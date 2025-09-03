@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "hybrid_llm/external_data.hpp"
+#include "hybrid_llm/ort/cast.hpp"
 #include "jit_node.hpp"
 #include "npu_op.hpp"
 #include "onnxruntime_cxx_api.h"
@@ -93,13 +94,12 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   bool prune_logits_ = false;
 
   Ort::ConstValue m_weights, m_scales, m_zeros, m_bias, m_packed_consts;
-  Ort::Op op_k{nullptr};
   Ort::Logger m_logger{nullptr};
   mutable uint16_t* input_data_mladf_ = nullptr;
   mutable uint16_t* output_data_ = nullptr;
 
-  Ort::Op cpu_cast_fp16_to_bf16_op_{nullptr};
-  Ort::Op cpu_cast_bf16_to_fp16_op_{nullptr};
+  OrtCast<Ort::BFloat16_t, Ort::Float16_t> ort_cast_bf16_to_fp16_;
+  OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;
 
   std::vector<int64_t> input_cast_indices_;
   std::vector<int64_t> output_cast_indices_;

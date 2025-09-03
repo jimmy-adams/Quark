@@ -43,6 +43,8 @@
 #include <future>
 #include <mutex>
 
+#include "hybrid_llm/ort/cast.hpp"
+#include "hybrid_llm/ort/simplified_layer_norm.hpp"
 #include "jit_node.hpp"
 #include "npu_op.hpp"
 #include "npu_utils.hpp"
@@ -92,7 +94,7 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   static int seq_len_;
   static std::once_flag initFlag_;
 
-  Ort::Op op_k{nullptr};
+  OrtSimplifiedLayerNorm ort_slrn_;
   std::vector<int64_t> shape_in_;
 
   // aie kernels from DD
@@ -107,9 +109,8 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   std::vector<int64_t> input_cast_indices_;
   std::vector<int64_t> output_cast_indices_;
 
-  Ort::Op cpu_cast_fp16_to_bf16_op_{nullptr};
-  Ort::Op cpu_cast_bf16_to_fp16_op_{nullptr};
-  Ort::Op cpu_cast_fp32_to_fp16_op_{nullptr};
+  OrtCast<Ort::BFloat16_t, Ort::Float16_t> ort_cast_bf16_to_fp16_;
+  OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;
 
   inline static const char* op_type_ = "SLRN";
 

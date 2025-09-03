@@ -44,6 +44,9 @@
 
 #include <filesystem>
 
+#include "hybrid_llm/ort/cast.hpp"
+#include "hybrid_llm/ort/simplified_layer_norm.hpp"
+#include "hybrid_llm/ort/skip_simplified_layer_norm.hpp"
 #include "jit_node.hpp"
 #include "npu_op.hpp"
 #include "npu_utils.hpp"
@@ -94,10 +97,8 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
 
   static std::once_flag initFlag;
   float epsilon_;
-  Ort::Op op_k{nullptr};
-  Ort::Op op_k2{nullptr};
-  Ort::Op op_sln_{nullptr};
-  Ort::Op op_sln2_{nullptr};
+  OrtSkipSimplifiedLayerNorm ort_sslrn_;
+  OrtSimplifiedLayerNorm ort_slrn_;
 
   // aie kernels from DD
   inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
@@ -154,10 +155,10 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
   int up_block_size;
   int64_t dp_k, dp_n, dp_bits;
   int dp_block_size;
-  Ort::Op cpu_cast_fp16_to_bf16_op_{nullptr};
-  Ort::Op cpu_cast_bf16_to_fp16_op_{nullptr};
-  Ort::Op cpu_cast_bf16_to_fp32_op_{nullptr};
-  Ort::Op cpu_cast_fp32_to_fp16_op_{nullptr};
+
+  OrtCast<Ort::BFloat16_t, Ort::Float16_t> ort_cast_bf16_to_fp16_;
+  OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;
+  OrtCast<float, Ort::Float16_t> ort_cast_fp32_to_fp16_;
 
   bool has_gelu = true;
 

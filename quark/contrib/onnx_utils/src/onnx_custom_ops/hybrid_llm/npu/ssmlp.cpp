@@ -170,98 +170,12 @@ AMDSSMLPKernel::AMDSSMLPKernel(
   initializeSharedBuffers(bo_data_up_);
   initializeSharedBuffers(bo_data_down_);
 
-  // Create fp16 to bf16 cast
-  {
-    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
-    constexpr size_t type_constraint_count = 1;
-    std::array<const char*, type_constraint_count> type_constraint_names = {
-      "T1"};
-    std::array<ONNXTensorElementDataType, type_constraint_count>
-      type_constraint_values = {from};
-    std::vector<Ort::OpAttr> attrs1;
-    attrs1.reserve(1);
-    attrs1.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-    cpu_cast_fp16_to_bf16_op_ =
-      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
-                      type_constraint_values.data(), type_constraint_count,
-                      attrs1.data(), attrs1.size(), 1, 1);
-  }
+  ort_cast_bf16_to_fp16_.construct(info);
+  ort_cast_fp16_to_bf16_.construct(info);
+  ort_cast_fp32_to_fp16_.construct(info);
 
-  // Create bf16 to fp16 cast
-  {
-    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
-    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    constexpr size_t type_constraint_count = 1;
-    std::array<const char*, type_constraint_count> type_constraint_names = {
-      "T1"};
-    std::array<ONNXTensorElementDataType, type_constraint_count>
-      type_constraint_values = {from};
-    std::vector<Ort::OpAttr> attrs2;
-    attrs2.reserve(1);
-    attrs2.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-    cpu_cast_bf16_to_fp16_op_ =
-      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
-                      type_constraint_values.data(), type_constraint_count,
-                      attrs2.data(), attrs2.size(), 1, 1);
-  }
-
-  // Create bf16 to fp32 cast
-  {
-    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
-    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
-    constexpr size_t type_constraint_count = 1;
-    std::array<const char*, type_constraint_count> type_constraint_names = {
-      "T1"};
-    std::array<ONNXTensorElementDataType, type_constraint_count>
-      type_constraint_values = {from};
-    std::vector<Ort::OpAttr> attrs2;
-    attrs2.reserve(1);
-    attrs2.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-    cpu_cast_bf16_to_fp32_op_ =
-      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
-                      type_constraint_values.data(), type_constraint_count,
-                      attrs2.data(), attrs2.size(), 1, 1);
-  }
-
-  // Create fp32 to fp16 cast
-  {
-    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
-    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    constexpr size_t type_constraint_count = 1;
-    std::array<const char*, type_constraint_count> type_constraint_names = {
-      "T1"};
-    std::array<ONNXTensorElementDataType, type_constraint_count>
-      type_constraint_values = {from};
-    std::vector<Ort::OpAttr> attrs2;
-    attrs2.reserve(1);
-    attrs2.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-    cpu_cast_fp32_to_fp16_op_ =
-      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
-                      type_constraint_values.data(), type_constraint_count,
-                      attrs2.data(), attrs2.size(), 1, 1);
-  }
-
-  // onnx built in sslrn op
-  // MY_LOG(2) << "initialization for onnx SkipSimplifiedLayerNormalization "
-  //             "builtin op..."
-  //          << std::endl;
-
-  const char* add_type_constraint_names[2] = {"T"};
-  ONNXTensorElementDataType add_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT};
-  // Create attributes
   epsilon_ = info.GetAttribute<float>("epsilon");
-  float epsilon = epsilon_;
-  auto attr_epsilon =
-    Ort::OpAttr("epsilon", &epsilon, 1, OrtOpAttrType::ORT_OP_ATTR_FLOAT);
-  Ort::OpAttr k_attrs[1] = {std::move(attr_epsilon)};
-  // Create OP to call the appropriate built in operator
-  // In this use case, we are using an ONNX Contrib OP from Microsoft
-  op_k = Ort::Op::Create(info.Copy(), "SkipSimplifiedLayerNormalization",
-                         "com.microsoft", 1, add_type_constraint_names,
-                         add_type_constraint_values, 1, k_attrs, 1, 3,
-                         4);  // 1 attributes, 3 inputs, 2 outputs
+  ort_sslrn_.construct(info);
 
   setMladfVersion(info);
 
@@ -1096,9 +1010,6 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   auto in_data = input.GetTensorData<uint16_t>();
   auto skip_data = skip.GetTensorData<uint16_t>();
 
-  Ort::MemoryInfo memory_info =
-    Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-
   std::vector<bool> input_cast = {false, false};
   bool output_cast = false;
 
@@ -1142,13 +1053,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
       uint16_t* add_input_0_map = add_op0.map<uint16_t*>();
 
-      Ort::Value input_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-        memory_info, (Ort::BFloat16_t*)add_input_0_map, input_count,
-        dimensions_input.data(), dimensions_input.size());
-      // Cast from fp16 to bf16
-      const OrtValue* fp16_input[1] = {input};
-      OrtValue* bf16_input[1] = {input_bf16};
-      cpu_cast_fp16_to_bf16_op_.Invoke(context, fp16_input, 1, bf16_input, 1);
+      ort_cast_fp16_to_bf16_.execute((Ort::BFloat16_t*)add_input_0_map, input,
+                                     context);
       input_ptr = add_input_0_map;
       need_op0_copy = false;
       RecordDuration(Metric::XRTBOSync,
@@ -1164,15 +1070,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         skip.GetTensorTypeAndShapeInfo().GetElementCount();
       npu_skip_buffer_.resize(input_count_skip);
 
-      Ort::Value input_skip_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-        memory_info, npu_skip_buffer_.data(), input_count_skip,
-        dimensions_skip.data(), dimensions_skip.size());
-
-      // Cast from fp16 to bf16
-      const OrtValue* fp16_input_skip[1] = {skip};
-      OrtValue* bf16_input_skip[1] = {input_skip_bf16};
-      cpu_cast_fp16_to_bf16_op_.Invoke(context, fp16_input_skip, 1,
-                                       bf16_input_skip, 1);
+      ort_cast_fp16_to_bf16_.execute((Ort::BFloat16_t*)npu_skip_buffer_.data(),
+                                     skip, context);
       skip_ptr = (uint16_t*)npu_skip_buffer_.data();
     });
   } else
@@ -1313,37 +1212,11 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
                                         input_b.Data<float>(), num_elements);
     });
 
-    // Create memory info
-    Ort::MemoryInfo memory_info =
-      Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
-    // Create input tensor
-
-    {
-      Ort::Value input_tensor_a = Ort::Value::CreateTensor<float>(
-        memory_info, input_a.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value input_tensor_b = Ort::Value::CreateTensor<float>(
-        memory_info, input_b.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value output_tensor_1 = Ort::Value::CreateTensor<float>(
-        memory_info, output_1.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value output_tensor_2 = Ort::Value::CreateTensor<float>(
-        memory_info, output_2.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value ort_wts_val = Ort::Value::CreateTensor<float>(
-        memory_info, wts_data_.data(), num_el, dimensions_wts.data(),
-        dimensions_wts.size());
-      const OrtValue* inputs[3] = {input_tensor_a, input_tensor_b,
-                                   ort_wts_val.GetConst()};
-
-      OrtValue* outputs[4] = {output_tensor_1, nullptr, nullptr,
-                              output_tensor_2};
-
-      op_k.Invoke(context, inputs, 3, outputs, 4);
-    }
+    ort_sslrn_.execute(output_1.Data<float>(), output_2.Data<float>(),
+                       input_a.Data<float>(), input_b.Data<float>(),
+                       input_shape, wts_data_.data(), dimensions_wts, context);
 
     RecordDuration(Metric::Casting, [&]() {
       float_to_bfloat16_2_avx512_unrolled_2(
@@ -1725,13 +1598,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
             add2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
           });
           uint16_t* output_data_1 = add2_outputs[0].map<uint16_t*>();
-          Ort::Value output_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-            memory_info, (Ort::BFloat16_t*)output_data_1, output_count,
-            dimensions_input.data(), dimensions_input.size());
-          const OrtValue* bf16_output[1] = {output_bf16};
-          OrtValue* fp16_output[1] = {skip_input_bias_add_output};
-          cpu_cast_bf16_to_fp16_op_.Invoke(context, bf16_output, 1, fp16_output,
-                                           1);
+          ort_cast_bf16_to_fp16_.execute((Ort::Float16_t*)skip_out_data,
+                                         (Ort::BFloat16_t*)output_data_1,
+                                         dimensions_input, context);
         });
       } else {
         if (!isAsyncMode()) {
@@ -1790,13 +1659,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
           rms_norm2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
         });
         uint16_t* output_data_ = rms_norm2_outputs[0].map<uint16_t*>();
-        Ort::Value output_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-          memory_info, (Ort::BFloat16_t*)output_data_, output_count,
-          dimensions_input.data(), dimensions_input.size());
-        const OrtValue* bf16_output[1] = {output_bf16};
-        OrtValue* fp16_output[1] = {output};
-        cpu_cast_bf16_to_fp16_op_.Invoke(context, bf16_output, 1, fp16_output,
-                                         1);
+        ort_cast_bf16_to_fp16_.execute((Ort::Float16_t*)ssmlp_out_data,
+                                       (Ort::BFloat16_t*)output_data_,
+                                       dimensions_input, context);
       });
     } else {
       if (!isAsyncMode()) {
@@ -1839,38 +1704,12 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       (int64_t)B, (int64_t)M,
       (int64_t)K};  // Replace with your actual input shape
 
-    // Create memory info
-    Ort::MemoryInfo memory_info =
-      Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     auto dimensions_wts2 = m2_weights.GetTensorTypeAndShapeInfo().GetShape();
 
-    // Create input tensor
-
-    {
-      Ort::Value input_tensor_a = Ort::Value::CreateTensor<float>(
-        memory_info, output_2.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value input_tensor_b = Ort::Value::CreateTensor<float>(
-        memory_info, input_b.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value output_tensor_1 = Ort::Value::CreateTensor<float>(
-        memory_info, output_1.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-      Ort::Value output_tensor_2 = Ort::Value::CreateTensor<float>(
-        memory_info, input_a.Data<float>(), num_elements, input_shape.data(),
-        input_shape.size());
-
-      Ort::Value ort_wts2_val = Ort::Value::CreateTensor<float>(
-        memory_info, wts2_data_.data(), num_el2, dimensions_wts2.data(),
-        dimensions_wts2.size());
-      const OrtValue* inputs[3] = {input_tensor_a, input_tensor_b,
-                                   ort_wts2_val.GetConst()};
-
-      OrtValue* outputs[4] = {output_tensor_1, nullptr, nullptr,
-                              output_tensor_2};
-
-      op_k.Invoke(context, inputs, 3, outputs, 4);
-    }
+    ort_sslrn_.execute(output_1.Data<float>(), input_a.Data<float>(),
+                       output_2.Data<float>(), input_b.Data<float>(),
+                       input_shape, wts2_data_.data(), dimensions_wts2,
+                       context);
 
     auto output_token_tensor =
       ctx.GetOutput(0, dimensions_input);  // Output activation
@@ -1882,13 +1721,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
     RecordDuration(Metric::Casting, [&]() {
       if (!output_cast_indices_.empty()) {
-        Ort::Value output_fp32 = Ort::Value::CreateTensor<float>(
-          memory_info, output_1.Data<float>(), sslrn_cnt,
-          dimensions_input.data(), dimensions_input.size());
-        const OrtValue* fp32_tensor[1] = {output_fp32};
-        OrtValue* fp16_output[1] = {output_token_tensor};
-        cpu_cast_fp32_to_fp16_op_.Invoke(context, fp32_tensor, 1, fp16_output,
-                                         1);
+        ort_cast_fp32_to_fp16_.execute((Ort::Float16_t*)sslrn_out_data_token,
+                                       output_1.Data<float>(), dimensions_input,
+                                       context);
       } else
         float_to_bfloat16_2_avx512_unrolled_2(output_1.Data<float>(),
                                               sslrn_out_data_token,
@@ -1906,13 +1741,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
       RecordDuration(Metric::Casting, [&]() {
         if (!output_cast_indices_.empty()) {
-          Ort::Value output_fp32 = Ort::Value::CreateTensor<float>(
-            memory_info, input_a.Data<float>(), skip_cnt,
-            dimensions_input.data(), dimensions_input.size());
-          const OrtValue* bf16_output[1] = {output_fp32};
-          OrtValue* fp16_output[1] = {skip_input_bias_add_output_token};
-          cpu_cast_fp32_to_fp16_op_.Invoke(context, bf16_output, 1, fp16_output,
-                                           1);
+          ort_cast_fp32_to_fp16_.execute((Ort::Float16_t*)skip_out_data_token,
+                                         input_a.Data<float>(),
+                                         dimensions_input, context);
         } else
           float_to_bfloat16_2_avx512_unrolled_2(input_a.Data<float>(),
                                                 skip_out_data_token,

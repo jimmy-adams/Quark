@@ -289,7 +289,6 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   std::string impl_;
   std::string quant_mode_;
   Ort::ConstValue m_packed_consts_;
-  Ort::Op op_k{nullptr};
 
   bool use_aie_rope_ = true;
   bool use_aie_gqo_ = true;

@@ -1,7 +1,15 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
 set(target onnx_custom_ops_hybrid_llm_ort)
-set(srcs "cast.cpp" "gqa.cpp" "rotary_embedding.cpp" "transpose.cpp")
+set(
+  srcs
+  "cast.cpp"
+  "gqa.cpp"
+  "rotary_embedding.cpp"
+  "simplified_layer_norm.cpp"
+  "skip_simplified_layer_norm.cpp"
+  "transpose.cpp"
+)
 
 source_group(
   TREE "${CMAKE_CURRENT_SOURCE_DIR}"

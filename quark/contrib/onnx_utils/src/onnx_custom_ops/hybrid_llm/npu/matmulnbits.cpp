@@ -290,41 +290,8 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 
   initializeSharedBuffers(bo_data_);
 
-  // Create fp16 to bf16 cast
-  {
-    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
-    constexpr size_t type_constraint_count = 1;
-    std::array<const char*, type_constraint_count> type_constraint_names = {
-      "T1"};
-    std::array<ONNXTensorElementDataType, type_constraint_count>
-      type_constraint_values = {from};
-    std::vector<Ort::OpAttr> attrs1;
-    attrs1.reserve(1);
-    attrs1.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-    cpu_cast_fp16_to_bf16_op_ =
-      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
-                      type_constraint_values.data(), type_constraint_count,
-                      attrs1.data(), attrs1.size(), 1, 1);
-  }
-
-  // Create bf16 to fp16 cast
-  {
-    auto from = ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
-    auto to = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
-    constexpr size_t type_constraint_count = 1;
-    std::array<const char*, type_constraint_count> type_constraint_names = {
-      "T1"};
-    std::array<ONNXTensorElementDataType, type_constraint_count>
-      type_constraint_values = {from};
-    std::vector<Ort::OpAttr> attrs2;
-    attrs2.reserve(1);
-    attrs2.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-    cpu_cast_bf16_to_fp16_op_ =
-      Ort::Op::Create(info, "Cast", "", 21, type_constraint_names.data(),
-                      type_constraint_values.data(), type_constraint_count,
-                      attrs2.data(), attrs2.size(), 1, 1);
-  }
+  ort_cast_fp16_to_bf16_.construct(info);
+  ort_cast_bf16_to_fp16_.construct(info);
 
   // get packed consts
   const bool packed_consts = (6 == info.GetInputCount());
@@ -713,19 +680,8 @@ void AMDMatMulNBitsKernel::Compute(OrtKernelContext* context,
     RecordDuration(Metric::Casting, [&]() {
       in_data_buffer =
         allocator_.AllocateBuffer(sizeof(Ort::BFloat16_t) * input_count);
-      // auto input_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-      //   allocator_ptr, input_shape.data(), input_shape.size());
-      // std::memcpy(input_bf16.GetTensorMutableRawData(),
-      // npu_input_buffer_.data(),
-      //             input_count);
-      Ort::Value input_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-        memory_info, in_data_buffer.Data<Ort::BFloat16_t>(), input_count,
-        input_shape.data(), input_shape.size());
-
-      // Cast from fp16 to bf16
-      const OrtValue* fp16_input[1] = {input_tensor};
-      OrtValue* bf16_input[1] = {input_bf16};
-      cpu_cast_fp16_to_bf16_op_.Invoke(context, fp16_input, 1, bf16_input, 1);
+      ort_cast_fp16_to_bf16_.execute(in_data_buffer.Data<Ort::BFloat16_t>(),
+                                     input_tensor, context);
     });
     in_data_ptr = (uint16_t*)in_data_buffer.Data();
   } else {
@@ -832,10 +788,6 @@ void AMDMatMulNBitsKernel::Compute(OrtKernelContext* context,
   const Clock::time_point execute_end = Clock::now();
 #endif
 
-  // const OrtValue* bf16_output[1] = {output_bf16};
-  // OrtValue* fp16_output[1] = {output_tensor};
-  // cpu_cast_bf16_to_fp16_op_.Invoke(context, bf16_output, 1, fp16_output, 1);
-
   // we know that matmulnbits only has one output so any value implies casting
   if (!output_cast_indices_.empty()) {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
@@ -864,14 +816,9 @@ void AMDMatMulNBitsKernel::Compute(OrtKernelContext* context,
 
     if constexpr (!gpu_cast_en_) {
       RecordDuration(Metric::Casting, [&]() {
-        Ort::Value output_bf16 = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-          memory_info, (Ort::BFloat16_t*)out_data_ptr, output_count,
-          out_shape.data(), out_shape.size());
-
-        const OrtValue* bf16_output[1] = {output_bf16};
-        OrtValue* fp16_output[1] = {output_tensor};
-        cpu_cast_bf16_to_fp16_op_.Invoke(context, bf16_output, 1, fp16_output,
-                                         1);
+        ort_cast_bf16_to_fp16_.execute((Ort::Float16_t*)out,
+                                       (Ort::BFloat16_t*)out_data_ptr,
+                                       out_shape, context);
       });
     }
   }

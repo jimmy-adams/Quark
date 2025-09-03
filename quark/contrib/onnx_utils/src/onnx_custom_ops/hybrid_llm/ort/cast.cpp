@@ -60,5 +60,6 @@ template class OrtCast<Ort::BFloat16_t, Ort::Float16_t>;
 template class OrtCast<Ort::Float16_t, Ort::BFloat16_t>;
 template class OrtCast<Ort::BFloat16_t, float>;
 template class OrtCast<Ort::Float16_t, float>;
+template class OrtCast<float, Ort::Float16_t>;
 
 }  // namespace ryzenai::onnx_utils
