@@ -68,6 +68,7 @@ export_qsafetensors_list = [
     ("Qwen_Qwen1.5-0.5B", "w_mxfp4_a_mxfp4"),
     ("Qwen_Qwen1.5-0.5B", "w_mxfp6_e3m2_a_mxfp6_e3m2"),
     ("Qwen_Qwen1.5-0.5B", "w_mxfp6_e2m3_a_mxfp6_e2m3"),
+    ("Qwen_Qwen1.5-0.5B", "w_fp8_per_channel_static_a_fp8_per_token_dynamic"),
     ("Meta_Llama_2_7b", "W_UInt4_A_Bfloat16_Per_Group_Asym"),
     ("Meta_Llama_2_7b", "W_Int4_Per_Group_Sym"),
     ("Meta_Llama_2_7b", "W_Int4_Per_Channel_Sym"),

@@ -709,4 +709,27 @@ for model_name in "${models_for_new_config[@]}"; do
     done
 done
 
+# w_fp8_per_channel_static_a_fp8_per_token_dynamic
+model_name='Qwen_Qwen1.5-0.5B'
+MODEL_DIR=${MODEL_DATAPATH[${model_name}]}
+
+# export hf_format
+SECONDS=0
+log_file=${log_dir}/${model_name}_w_fp8_per_channel_static_a_fp8_per_token_dynamic_export_hf.log
+cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --quant_scheme w_fp8_per_channel_static_a_fp8_per_token_dynamic --model_export hf_format --output_dir export_hf_format >> ${log_file} 2>&1"
+
+echo ${cmd} |tee -a ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
+# import hf_format
+SECONDS=0
+cmd="python3 internal_scripts/quantize_quark.py --model_dir $MODEL_DIR --model_reload --import_file_format hf_format --import_model_dir export_hf_format >> ${log_file} 2>&1"
+
+echo ${cmd} |tee -a ${log_file}
+eval ${cmd}
+date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
+TOTAL_TIME=$((TOTAL_TIME+SECONDS))
+
 echo "${TOTAL_TIME}" |tee -a ${log_dir}/llm_total_time.log
