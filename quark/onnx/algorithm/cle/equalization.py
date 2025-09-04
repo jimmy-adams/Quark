@@ -10,10 +10,8 @@ import onnx
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto, TensorProto, numpy_helper
 
-from quark.shares.utils.log import ScreenLogger, log_errors
-
-from .optimize import Optimize
-from .quant_utils import (
+from quark.onnx.optimize import Optimize
+from quark.onnx.quant_utils import (
     get_model_node_output_node_name_dict,
     get_model_weight_name_dict,
     get_output_nodes_of_node,
@@ -22,6 +20,7 @@ from .quant_utils import (
     remove_initializers,
     remove_nodes,
 )
+from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 
@@ -454,7 +453,6 @@ def cle_transforms(
     )
     cle_pattern_list = []
 
-    logger.info("Start CrossLayerEqualization...")
     cle_pattern_list = equalization.get_cle_pattern_pair()
     logger.info(f"CrossLayerEqualization pattern num: {len(cle_pattern_list)}")
     equalization.process_cle_transforms(
@@ -466,5 +464,4 @@ def cle_transforms(
         cle_scale_use_threshold,
         cle_total_layer_diff_threshold,
     )
-    logger.info("CrossLayerEqualization Done.")
     return equalization.model

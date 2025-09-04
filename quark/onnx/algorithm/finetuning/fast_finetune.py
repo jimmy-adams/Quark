@@ -11,10 +11,11 @@ import numpy as np
 import onnx
 from tqdm import tqdm
 
-from quark.onnx.finetuning.onnx_evaluate import average_L2, inference_model
-from quark.onnx.finetuning.onnx_subgraph import Subgraph
-from quark.onnx.finetuning.torch_utils import optimize_module, setup_seed
 from quark.shares.utils.log import ScreenLogger
+
+from .onnx_evaluate import average_L2, inference_model
+from .onnx_subgraph import Subgraph
+from .torch_utils import optimize_module, setup_seed
 
 logger = ScreenLogger(__name__)
 
@@ -61,7 +62,6 @@ def fast_finetune(
     fixed_seed = extra_options.get("FastFinetune", {}).get("FixedSeed", 1705472343)
     setup_seed(fixed_seed)
 
-    logger.info(f"Start running fast finetune with seed {fixed_seed} ...")
     sg = Subgraph(reference_model, quant_model, use_external_data_format, data_reader, extra_options)
 
     assert len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list), (
@@ -184,7 +184,6 @@ def fast_finetune(
     logger.info(f"ONNX inference costs {onnx_inference_time:.1f}s and Torch training costs {torch_training_time:.1f}s")
     finetuned_model = sg.convert_qmodel_batch_size() if sg.dynamic_batch else sg.qmodel
 
-    logger.info(f"Finished running fast finetune for {len(sg.subgraph_qmodel_list)} modules.")
     sg.clean_up()
 
     return finetuned_model

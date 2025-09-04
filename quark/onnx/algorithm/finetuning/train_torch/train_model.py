@@ -9,9 +9,9 @@ import numpy
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from quark.onnx.finetuning.create_torch.base_qdq_quantizers import AdaroundINTQuantizer, INTQuantizer
 from quark.shares.utils.log import ScreenLogger, log_errors
 
+from ..create_torch.base_qdq_quantizers import AdaroundINTQuantizer, INTQuantizer
 from .train_model_loss import TrainLoss
 from .train_model_param import TrainParameters
 

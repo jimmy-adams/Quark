@@ -15,14 +15,6 @@ from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import find_by_name
 from tqdm import tqdm
 
-from quark.onnx.finetuning.create_torch.create_model_utils import (
-    ComputeOperations,
-    DequantizeLinearOps,
-    QuantizeLinearOps,
-)
-from quark.onnx.finetuning.onnx_evaluate import average_L2, inference_model
-from quark.onnx.finetuning.onnx_subgraph import Subgraph
-from quark.onnx.mprecision.mixing_fn import mixing_fn
 from quark.onnx.quant_utils import (
     BFP_OP_DEFAULT_ATTRS,
     COP_BFP_OP_NAME,
@@ -36,6 +28,16 @@ from quark.onnx.quant_utils import (
     scale2pos,
 )
 from quark.shares.utils.log import ScreenLogger, log_errors
+
+from ..finetuning.create_torch.create_model_utils import (
+    ComputeOperations,
+    DequantizeLinearOps,
+    QuantizeLinearOps,
+)
+from ..finetuning.onnx_evaluate import average_L2, inference_model
+from ..finetuning.onnx_subgraph import Subgraph
+from ..finetuning.torch_utils import optimize_module
+from .mixing_fn import mixing_fn
 
 logger = ScreenLogger(__name__)
 
@@ -663,7 +665,6 @@ def auto_mixprecision(
             f_bias = None if sg.f_bias_list[i] is None else np.array(sg.f_bias_list[i]).reshape(-1)
 
             start_time = time.perf_counter()
-            from quark.onnx.finetuning.torch_utils import optimize_module
 
             opt_weight, opt_bias = optimize_module(
                 module, f_weight, f_bias, q_input_data, f_input_data, f_output_data, extra_options

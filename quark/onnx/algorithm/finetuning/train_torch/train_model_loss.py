@@ -8,8 +8,7 @@ from typing import Any, Tuple
 import numpy as np
 import torch
 
-from quark.onnx.finetuning.create_torch.base_qdq_quantizers import AdaroundConstants
-
+from ..create_torch.base_qdq_quantizers import AdaroundConstants
 from .train_model_param import TrainParameters
 
 

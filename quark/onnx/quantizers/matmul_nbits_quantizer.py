@@ -285,7 +285,7 @@ class MatMulNBitsQuantizer:
             self._process_subgraph(graph_stack)
             self.model.clean_initializers()
         elif self.algo_config.algorithm in ["GPTQ"]:
-            from quark.onnx.gptq.gptq import GptqProcessor
+            from quark.onnx.algorithm.gptq.gptq import GptqProcessor
 
             gptq_processor = GptqProcessor(
                 self.model_gptq,

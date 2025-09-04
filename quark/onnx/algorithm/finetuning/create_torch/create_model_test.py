@@ -10,7 +10,7 @@ import onnx
 import onnxruntime
 import torch
 
-from quark.onnx.finetuning.create_torch.create_model import TorchModel
+from .create_model import TorchModel
 
 
 def onnx_to_torch(onnx_model_path: str) -> TorchModel:

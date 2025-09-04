@@ -15,9 +15,7 @@ from onnx import helper, numpy_helper, onnx_pb
 from onnxruntime.transformers.onnx_model import OnnxModel
 from tqdm.auto import tqdm
 
-from quark.onnx.quant_utils import create_infer_session_for_onnx_model
-
-from .quant_utils import create_tmp_dir
+from quark.onnx.quant_utils import create_infer_session_for_onnx_model, create_tmp_dir
 
 
 class SmoothQuant:

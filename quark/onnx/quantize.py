@@ -25,6 +25,11 @@ from onnxruntime.quantization.quant_utils import (
 )
 from onnxsim import simplify
 
+from quark.onnx.algorithm import (
+    apply_post_quant_algorithms,
+    apply_pre_quant_algorithms,
+    replace_all_clip6_to_relu,
+)
 from quark.onnx.calibration import (
     CachedDataReader,
     Int16Method,
@@ -38,10 +43,6 @@ from quark.onnx.calibration import (
 from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 
-from .bias_correction import bias_correction
-from .equalization import cle_transforms, replace_all_clip6_to_relu
-from .finetuning.fast_finetune import fast_finetune
-from .mprecision.auto_mixprecision import auto_mixprecision
 from .optimize import optimize
 from .quant_utils import (
     COP_DOMAIN,
@@ -89,9 +90,7 @@ from .quantizers import (
     create_matmul_nbits_quantizer,
     create_static_quantizer,
 )
-from .quarot import rotation_transforms
 from .registry import NPUCnnRegistry, NPUTransformerRegistry, QDQRegistry, QLinearOpsRegistry
-from .smooth_quant import smooth_transforms
 
 logger = ScreenLogger(__name__)
 
@@ -596,81 +595,37 @@ def quantize_static(
             )
 
     if include_cle:
-        cle_balance_method = "max"
-        cle_steps = 1
-        cle_weight_threshold = 0.5
-        cle_scale_append_bias = True
-        cle_scale_use_threshold = True
-        cle_total_layer_diff_threshold = 2e-7
-
-        if "CLEBalanceMethod" in extra_options:
-            cle_balance_method = extra_options["CLEBalanceMethod"]
-        if "CLEWeightThreshold" in extra_options:
-            cle_weight_threshold = extra_options["CLEWeightThreshold"]
-        if "CLEScaleUseThreshold" in extra_options:
-            cle_scale_use_threshold = extra_options["CLEScaleUseThreshold"]
-        if "CLEScaleAppendBias" in extra_options:
-            cle_scale_append_bias = extra_options["CLEScaleAppendBias"]
-        if "CLESteps" in extra_options:
-            cle_steps = extra_options["CLESteps"]
-        if "CLETotalLayerDiffThreshold" in extra_options:
-            cle_total_layer_diff_threshold = extra_options["CLETotalLayerDiffThreshold"]
-        if nodes_to_exclude is None:
-            nodes_to_exclude = []
-        model_transformed = cle_transforms(
+        model_transformed = apply_pre_quant_algorithms(
             float_model,
-            op_types_to_quantize,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            cle_steps,
-            cle_balance_method,
-            cle_weight_threshold,
-            cle_scale_append_bias,
-            cle_scale_use_threshold,
-            cle_total_layer_diff_threshold,
+            op_types_to_quantize=op_types_to_quantize,
+            nodes_to_quantize=nodes_to_quantize,
+            nodes_to_exclude=nodes_to_exclude,
+            extra_options=extra_options,
+            algorithm="CLE",
         )
         float_model = cache_onnx_model_and_infer_shapes(
             model_transformed, cache_path, use_external_data_format, encrypt_algo, secret_key
         )
 
     if include_rotation:
-        from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
-
-        logger.info("Start rotation ....")
-        hidden_size = extra_options.get("RMatrixDim", 4096)
-        random_had = extra_options.get("UseRandomHad", False)
-        rotation_config_file = extra_options.get("RConfigPath")
-        assert rotation_config_file is not None, (
-            'Error! Please specify the rotation config file via extra_options["RConfigPath"]'
+        model_rotated = apply_pre_quant_algorithms(
+            float_model,
+            data_reader=cached_data_reader,
+            use_external_data_format=use_external_data_format,
+            extra_options=extra_options,
+            algorithm="QuaRot",
         )
-
-        try:
-            r1_matrix = get_rotation_matrix(num_channels=hidden_size, random=random_had)
-        except AssertionError as e:
-            raise AssertionError(
-                "Error! The dim of the target R1 matrix is not support while requiring random_had as true."
-            )
-        r1_matrix_np = r1_matrix.numpy()
-
-        r_matrixs = {"R1": r1_matrix_np}
-
-        model_rotated = rotation_transforms(float_model, r_matrixs, rotation_config_file, use_external_data_format)
         float_model = cache_onnx_model_and_infer_shapes(
             model_rotated, cache_path, use_external_data_format, encrypt_algo, secret_key
         )
-        logger.info("Rotation complete!")
 
     if include_sq:
-        smooth_alpha = 0.5
-        if "SmoothAlpha" in extra_options:
-            smooth_alpha = extra_options["SmoothAlpha"]
-        logger.info(f"Start smoothing model, the smooth alpha was set as {smooth_alpha}")
-        if use_external_data_format:
-            new_prop = float_model.metadata_props.add()
-            new_prop.key = "cache_path"
-            new_prop.value = os.path.dirname(cache_path)
-        model_smoothed = smooth_transforms(
-            float_model, cached_data_reader, alpha=smooth_alpha, use_external_data_format=use_external_data_format
+        model_smoothed = apply_pre_quant_algorithms(
+            float_model,
+            data_reader=cached_data_reader,
+            use_external_data_format=use_external_data_format,
+            extra_options=extra_options,
+            algorithm="SmoothQuant",
         )
         float_model = cache_onnx_model_and_infer_shapes(
             model_smoothed, cache_path, use_external_data_format, encrypt_algo, secret_key
@@ -912,26 +867,28 @@ def quantize_static(
         quant_model = convert_fp16_scale_to_fp32(quant_model)
 
     if extra_options.get("BiasCorrection", False):
-        quant_model = bias_correction(
+        quant_model = apply_post_quant_algorithms(
             float_model,
             quant_model,
-            use_external_data_format,
             cached_data_reader,
-            activation_type,
-            calibrate_method,
-            extra_options,
+            calibrate_method=calibrate_method,
+            activation_type=activation_type,
+            use_external_data_format=use_external_data_format,
+            extra_options=extra_options,
+            algorithm="BiasCorrection",
         )
         cached_data_reader.reset_iter()
 
     if include_auto_mp:
-        quant_model = auto_mixprecision(
+        quant_model = apply_post_quant_algorithms(
             float_model,
             quant_model,
-            use_external_data_format,
             cached_data_reader,
-            activation_type,
-            weight_type,
-            extra_options,
+            activation_type=activation_type,
+            weight_type=weight_type,
+            use_external_data_format=use_external_data_format,
+            extra_options=extra_options,
+            algorithm="AutoMixprecision",
         )
         cached_data_reader.reset_iter()
 
@@ -946,22 +903,25 @@ def quantize_static(
             )
 
     if include_fast_ft:
-        quant_model = fast_finetune(
-            float_model, quant_model, use_external_data_format, cached_data_reader, extra_options
+        quant_model = apply_post_quant_algorithms(
+            float_model,
+            quant_model,
+            cached_data_reader,
+            use_external_data_format=use_external_data_format,
+            extra_options=extra_options,
+            algorithm="FastFinetune",
         )
         cached_data_reader.reset_iter()
 
     if extra_options.get("UseGPTQ", False):
-        from .gptq.gptq import GptqProcessor
-
-        gptq_processor = GptqProcessor(
+        quant_model = apply_post_quant_algorithms(
             float_model,
             quant_model,
             cached_data_reader,
-            extra_options,
             use_external_data_format=use_external_data_format,
+            extra_options=extra_options,
+            algorithm="GPTQ",
         )
-        quant_model = gptq_processor.apply()
         cached_data_reader.reset_iter()
 
     if extra_options.get("BF16WithClip", False):

@@ -13,8 +13,9 @@ import torch
 from torch import nn
 
 from quark.onnx.calibration import PowerOfTwoMethod
-from quark.onnx.finetuning.torch_utils import convert_onnx_to_torch, parse_options_to_params, train_torch_module_api
 from quark.onnx.quantize import quantize_static
+
+from .torch_utils import convert_onnx_to_torch, parse_options_to_params, train_torch_module_api
 
 data_shape = [1, 3, 56, 56]
 input_data = np.random.randint(0, high=256, size=data_shape).astype(np.float32)
