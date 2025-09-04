@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import pytest
 import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -388,6 +389,18 @@ def test_smoke_export_quark_perchannel_safetensors(tmpdir: str):
             exporter.export_quark_model(model, quant_config=quant_config)
 
 
+class MyModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+        self.lin = nn.Linear(10, 10)
+        self.lin2 = nn.Linear(10, 20)
+        self.relu = nn.ReLU()
+
+    def forward(self, x: torch.Tensor):
+        return self.relu(self.lin(x))
+
+
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize(
@@ -405,16 +418,22 @@ def test_smoke_export_onnx(global_config):
     """
     quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
-        calib_dataloader = get_dataloader()
-        batch_iter = iter(calib_dataloader)
-        input_args = next(batch_iter)
+        with torch_device:
+            model = MyModel()
+            model.eval()
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            # for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-            for multi_gpu in [False]:
-                model = quantize_model(quant_config, multi_gpu=multi_gpu)
+            quantizer = ModelQuantizer(quant_config)
 
-                export_onnx(model=model, output_dir=tmpdir, input_args=(input_args.to(model.device),))
+            calib_dataloader = DataLoader(torch.rand(3, 10, device=torch_device))
+
+            quant_model = quantizer.quantize_model(model, calib_dataloader)
+
+            # Inference with quantized model
+            for inp in calib_dataloader:
+                quant_model(inp)
+
+            export_onnx(model=model, output_dir=tmpdir, input_args=(torch.rand(4, 10, device=torch_device),))
 
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620

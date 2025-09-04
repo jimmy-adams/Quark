@@ -264,6 +264,7 @@ class OnnxExporter(BaseExporter):
         do_constant_folding: bool,
         operator_export_type: torch.onnx.OperatorExportTypes,
         uint4_int4_flag: bool,
+        dynamo: bool = False,
     ) -> None:
         super().__init__()
         # Declare attributes that will be set by _export method
@@ -278,6 +279,7 @@ class OnnxExporter(BaseExporter):
         self.do_constant_folding = do_constant_folding
         self.operator_export_type = operator_export_type
         self.uint4_int4_flag = uint4_int4_flag
+        self.dynamo = dynamo
 
     def _validate(self) -> None:
         """Validate ONNX export parameters."""
@@ -306,17 +308,28 @@ class OnnxExporter(BaseExporter):
         onnx_path = self.output_dir / "quark_model.onnx"
 
         # Export to ONNX
-        torch.onnx.export(
-            self.model.eval(),
-            self.input_args,
-            str(onnx_path),
-            verbose=self.verbose,
-            input_names=self.input_names,
-            output_names=self.output_names,
-            opset_version=self.opset_version,
-            do_constant_folding=self.do_constant_folding,
-            operator_export_type=self.operator_export_type,
-        )
+        try:
+            torch.onnx.export(
+                self.model.eval(),
+                self.input_args,
+                str(onnx_path),
+                verbose=self.verbose,
+                input_names=self.input_names,
+                output_names=self.output_names,
+                opset_version=self.opset_version,
+                do_constant_folding=self.do_constant_folding,
+                operator_export_type=self.operator_export_type,
+                dynamo=self.dynamo,
+            )
+        except Exception as e:
+            if not self.dynamo:
+                raise Exception(
+                    f"The ONNX export failed during `torch.onnx.export` call. This could be due to an issue in the model definition not compatible with torch.jit.trace-based ONNX export, or other issues. Consider trying to export using `dynamo=True`, refer to `quark.torch.export.api.export_onnx` API documentation. Error: {e}"
+                )
+            else:
+                raise Exception(
+                    f"The ONNX export failed during `torch.onnx.export` call. Consider trying to export using `dynamo=False`, refer to `quark.torch.export.api.export_onnx` API documentation. Error: {e}"
+                )
 
         # Handle uint4/int4 conversion if needed
         if self.uint4_int4_flag:
@@ -489,6 +502,7 @@ def export_onnx(
     do_constant_folding: bool = True,
     operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
     uint4_int4_flag: bool = False,
+    dynamo: bool = False,
 ) -> None:
     """
     Export the onnx graph of the quantized PyTorch model.
@@ -503,6 +517,7 @@ def export_onnx(
     :param bool do_constant_folding: Flag to apply constant folding optimization. Defaults to ``True``.
     :param torch.onnx.OperatorExportTypes operator_export_type: Export operator type in onnx graph. The choices include ``OperatorExportTypes.ONNX``, ``OperatorExportTypes.ONNX_FALLTHROUGH``, ``OperatorExportTypes.ONNX_ATEN`` and ``OperatorExportTypes.ONNX_ATEN_FALLBACK``. Defaults to ``OperatorExportTypes.ONNX``.
     :param bool uint4_int4_flag: Flag to indicate uint4/int4 quantized model or not. Defaults to ``False``.
+    :param bool dynamo: Whether to export the model with ``torch.export`` ExportedProgram instead of TorchScript. Please refer to `PyTorch documentation <https://docs.pytorch.org/docs/stable/onnx_dynamo.html#torch.onnx.export>`__ for more details. Defaults to ``False``.
 
     :return: None
 
@@ -529,6 +544,7 @@ def export_onnx(
         do_constant_folding=do_constant_folding,
         operator_export_type=operator_export_type,
         uint4_int4_flag=uint4_int4_flag,
+        dynamo=dynamo,
     )
     exporter._export()
 
