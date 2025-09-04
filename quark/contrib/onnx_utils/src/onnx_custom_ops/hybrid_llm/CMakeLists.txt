@@ -50,7 +50,7 @@ if(ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU)
   target_include_directories(
     ${target}
     PRIVATE
-      ${PROJECT_SOURCE_DIR}/external/packages/Microsoft.AI.DirectML.1.15.1/include
+      ${PROJECT_SOURCE_DIR}/external/packages/Microsoft.AI.DirectML.1.15.4/include
       ${CMAKE_CURRENT_SOURCE_DIR}
       ${PROJECT_SOURCE_DIR}/src/onnx_custom_ops/shared_memory
   )

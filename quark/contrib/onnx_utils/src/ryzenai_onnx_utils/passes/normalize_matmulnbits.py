@@ -14,6 +14,17 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
+def create_empty_bias_tensor(matmul: onnx.NodeProto, extractor: onnx.utils.Extractor) -> onnx.TensorProto:
+    n = onnx.helper.get_node_attr_value(matmul, "N")
+    dtype = ryzenai_onnx_utils.matcher.get_dtype(matmul.input[0], extractor)
+    empty_bias = np.zeros([n], onnx.helper.tensor_dtype_to_np_dtype(dtype))
+    empty_bias_tensor = onnx.numpy_helper.from_array(
+        empty_bias,
+        ryzenai_onnx_utils.matcher.input_name_from_node_name(matmul.name, "bias"),
+    )
+    return empty_bias_tensor
+
+
 def replacement(
     extractor: onnx.utils.Extractor,
     pass_id: str,
@@ -78,25 +89,27 @@ def replacement(
     if input_num <= 4:
         new_inputs.append("")
 
+    new_nodes = []
+
     new_outputs = matmul.output
     if input_num <= 5:
         if len(subgraph) > 1:
             # if there's an add after, take its value as the bias
             add = subgraph[1]
             if ryzenai_onnx_utils.matcher.is_initializer(add.input[0], extractor):
-                bias_name = add.input[0]
+                new_inputs.append(add.input[0])
+                new_outputs = add.output
+            elif ryzenai_onnx_utils.matcher.is_initializer(add.input[1], extractor):
+                new_inputs.append(add.input[1])
+                new_outputs = add.output
             else:
-                bias_name = add.input[1]
-            new_inputs.append(bias_name)
-            new_outputs = add.output
+                # if both inputs are not initializers, we can't fuse the add
+                empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
+                new_inputs.append(empty_bias_tensor.name)
+                new_initializers.append(empty_bias_tensor)
+                new_nodes.append(add)
         else:
-            n = onnx.helper.get_node_attr_value(matmul, "N")
-            dtype = ryzenai_onnx_utils.matcher.get_dtype(matmul.input[0], extractor)
-            empty_bias = np.zeros([n], onnx.helper.tensor_dtype_to_np_dtype(dtype))
-            empty_bias_tensor = onnx.numpy_helper.from_array(
-                empty_bias,
-                ryzenai_onnx_utils.matcher.input_name_from_node_name(matmul.name, "bias"),
-            )
+            empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
             new_inputs.append(empty_bias_tensor.name)
             new_initializers.append(empty_bias_tensor)
 
@@ -115,8 +128,9 @@ def replacement(
         domain=matmul.domain,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_node)
+    new_nodes.append(new_node)
 
-    return [new_node], new_initializers, None
+    return new_nodes, new_initializers, None
 
 
 PATTERN = [

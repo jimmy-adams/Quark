@@ -29,13 +29,41 @@ def replacement(
     lora = params.get_bool_attr("lora", False)
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
-    packed_weight_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-        node, 1, extractor, k, n, block_size, bias_offset, lora
-    )
-    new_inputs = [*node.input, packed_weight_tensor.name]
-    new_initializers = [packed_weight_tensor]
+    try:
+        packed_weight_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+            node, 1, extractor, k, n, block_size, bias_offset, lora
+        )
+        new_initializers = [packed_weight_tensor]
+    except RuntimeError:
+        # shape may be unsupported, revert back to CPU MatMulNBits
+        matmul_node = onnx.helper.make_node(
+            "MatMulNBits",
+            # add empty group idx to align with CPU spec
+            inputs=[*node.input[:4], "", *node.input[4:]],
+            outputs=node.output,
+            domain="com.microsoft",
+            name=node.name,
+        )
+        ryzenai_onnx_utils.matcher.copy_attributes(node, matmul_node)
+        return [matmul_node], [], None
+
+    npu_only = params.get_bool_attr("npu_only", False)
+    if npu_only:
+        new_inputs = [node.input[0]]
+        for i in range(1, 5):
+            dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[i], extractor)
+            new_name = node.input[i] + ".empty"
+            new_initializers.append(onnx.helper.make_tensor(new_name, dtype, [0], []))
+            new_inputs.append(new_name)
+
+        new_inputs.append(packed_weight_tensor.name)
+        op_type = "MatMulNBitsBf"
+
+    else:
+        new_inputs = [*node.input, packed_weight_tensor.name]
+        op_type = node.op_type
     matmul_node = onnx.helper.make_node(
-        node.op_type,
+        op_type,
         inputs=new_inputs,
         outputs=node.output,
         domain=domain,

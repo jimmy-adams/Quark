@@ -20,16 +20,28 @@ def replacement(
     n = onnx.helper.get_node_attr_value(node, "o_proj_N")
     block_size = onnx.helper.get_node_attr_value(node, "o_proj_block_size")
     assert len(node.input) == 16, f"Expect 16 inputs for GQO {node.name}, got {len(node.input)}"
+    num_gqa_inputs = len(node.input) - 4
     bias_offset = 3
     lora = params.get_bool_attr("lora", False)
-    # TODO: update input index for o_proj
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
     packed_weight_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-        node, len(node.input) - 4, extractor, k, n, block_size, bias_offset, lora
+        node, num_gqa_inputs, extractor, k, n, block_size, bias_offset, lora
     )
+    new_initializers = [packed_weight_tensor]
 
-    new_inputs = [*node.input, packed_weight_tensor.name]
+    npu_only = params.get_bool_attr("npu_only", False)
+    if npu_only:
+        new_inputs = list(node.input[:num_gqa_inputs])
+
+        for i in range(num_gqa_inputs, len(node.input)):
+            dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[i], extractor)
+            new_name = node.input[i] + ".empty"
+            new_initializers.append(onnx.helper.make_tensor(new_name, dtype, [0], []))
+            new_inputs.append(new_name)
+        new_inputs.append(packed_weight_tensor.name)
+    else:
+        new_inputs = [*node.input, packed_weight_tensor.name]
     new_node = onnx.helper.make_node(
         "GQO",
         inputs=new_inputs,
@@ -41,7 +53,7 @@ def replacement(
 
     return (
         [new_node],
-        [packed_weight_tensor],
+        new_initializers,
         None,
     )
 

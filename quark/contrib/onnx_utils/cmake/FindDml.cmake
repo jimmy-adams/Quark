@@ -33,7 +33,7 @@ if(NOT TARGET dml)
     ${target}
     SYSTEM
     INTERFACE
-      ${PROJECT_SOURCE_DIR}/external/packages/Microsoft.AI.DirectML.1.15.1/include
+      ${PROJECT_SOURCE_DIR}/external/packages/Microsoft.AI.DirectML.1.15.4/include
       ${PROJECT_SOURCE_DIR}/external/packages/Microsoft.Direct3D.D3D12.1.614.1/build/native/include
   )
 

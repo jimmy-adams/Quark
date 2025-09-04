@@ -40,18 +40,30 @@ def replacement(
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
 
     new_initializers = []
+    npu_only = params.get_bool_attr("npu_only", False)
+    if npu_only:
+        if node.op_type == "SSMLP":
+            new_inputs = [*node.input[:bias_offset], *[""] * 9, node.input[12]]
+        else:
+            new_inputs = [*node.input[:bias_offset], *[""] * 9, node.input[13:15]]
+        for i in range(bias_offset, bias_offset + 9):
+            dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[i], extractor)
+            new_name = node.input[i] + ".empty"
+            new_initializers.append(onnx.helper.make_tensor(new_name, dtype, [0], []))
+            new_inputs[i] = new_name
+    else:
+        new_inputs = list(node.input)
+
     for index, label in matmuls:
         k = onnx.helper.get_node_attr_value(node, f"{label}_K")
         n = onnx.helper.get_node_attr_value(node, f"{label}_N")
         block_size = onnx.helper.get_node_attr_value(node, f"{label}_block_size")
-        new_initializers.append(
-            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-                node, index, extractor, k, n, block_size, None, lora
-            )
+        new_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+            node, index, extractor, k, n, block_size, None, lora
         )
-    new_names = [x.name for x in new_initializers]
+        new_initializers.append(new_tensor)
+        new_inputs.append(new_tensor.name)
 
-    new_inputs = [*node.input, *new_names]
     new_node = onnx.helper.make_node(
         node.op_type,
         inputs=new_inputs,

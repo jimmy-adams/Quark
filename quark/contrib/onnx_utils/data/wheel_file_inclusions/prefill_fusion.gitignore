@@ -50,5 +50,3 @@ src/ryzenai_onnx_utils
 !src/ryzenai_onnx_utils/preprocess.py
 !src/ryzenai_onnx_utils/typing.py
 !src/ryzenai_onnx_utils/utils.py
-
-src\ryzenai_onnx_utils\passes\hybrid_llm_add_npu_weights_only

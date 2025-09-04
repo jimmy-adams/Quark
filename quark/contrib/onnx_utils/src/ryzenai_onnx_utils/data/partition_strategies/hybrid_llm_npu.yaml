@@ -11,6 +11,8 @@ attributes:
     npu_jit: true
     # flag to enable logits prune
     prune_logits: false
+    # delete unpacked NPU weights
+    npu_only: true
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 # NOTE: any new passes that you add here may need to be added to the
@@ -32,7 +34,7 @@ passes:
     # convert any new ops
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
-    - hybrid_llm_add_npu_weights_only
+    - hybrid_llm_add_npu_weights
     - simplify_casts
     # - hybrid_llm_add_cast_attributes
     - hybrid_llm_add_empty_cast_attributes
