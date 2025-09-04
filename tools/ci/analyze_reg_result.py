@@ -208,7 +208,7 @@ def compare_vision_accs(model_list, quant_config_list, golden_file, curr_file, l
                         acc_diff_count += 1
                         acc_diff_df.loc[len(acc_diff_df)] = compared_line
                 if model == "resnet18":
-                    if curr_data < df_curr.at[model, "ptq"] or compared_result == "ERROR":
+                    if curr_data < df_curr.at[model, "qat"] or compared_result == "ERROR":
                         error_count += 1
                         err_overview_df.loc[len(err_overview_df)] = compared_line
                     elif "drops" in compared_result:
