@@ -122,7 +122,6 @@ CUDA_VISIBLE_DEVICES=${gpu1},${gpu2},${gpu3},${gpu4} accelerate launch --num_pro
                      --fsdp "full_shard auto_wrap" \
                      --fsdp_config ${FSDP_CONFIG} \
                      --model ${MODEL_DIR} \
-                     --model_trust_remote_code \
                      --quant_scheme w_uint4_asym \
                      --group_size 128 \
                      --finetune_dataset wikitext \
