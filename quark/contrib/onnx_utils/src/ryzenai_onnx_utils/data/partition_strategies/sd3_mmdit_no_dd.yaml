@@ -10,6 +10,8 @@ attributes:
     op_config: "ops-config.json"
 # in order
 passes:
+# SDFusionTb160BF16
+    - sd3.tb160_bf
 # # pad
 #     - sd3.dynamic_pad_mmdit
 # silu
