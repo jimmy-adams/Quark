@@ -414,6 +414,7 @@ oss
 ort
 ORT
 oss
+OSSCAR
 OutputIndex
 OutputQDQ
 overfitting
