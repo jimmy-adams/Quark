@@ -152,9 +152,9 @@ Test the accuracy of the quantized model with CLE on the ImageNet val dataset:
      - 59 MB
    * - Prec@1
      - 83.456 %
-     - 70.050 %
-     - 79.654 %
+     - 70.194 %
+     - 79.610 %
    * - Prec@5
      - 96.580 %
-     - 88.502 %
-     - 94.900 %
+     - 88.456 %
+     - 94.894 %

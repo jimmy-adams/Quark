@@ -151,11 +151,11 @@ Test the accuracy of the quantized model with ADAROUND on the ImageNet val datas
      - 2.4 MB
    * - P rec@1
      - 65.424 %
-     - 1.714 %
+     - 1.708 %
      - 39.790 %
    * - P rec@5
      - 85.788 %
-     - 5.694 %
+     - 5.690 %
      - 63.004 %
 
 .. note::
