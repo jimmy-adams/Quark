@@ -158,6 +158,7 @@ def main(args: argparse.Namespace) -> None:
             kv_cache_scheme=args.kv_cache_dtype,
             min_kv_scale=args.min_kv_scale,
             attention_scheme=args.attention_dtype,
+            exclude_layers=args.exclude_layers,
         )
 
         # 4-2. In-place replacement of model modules with quantized versions.

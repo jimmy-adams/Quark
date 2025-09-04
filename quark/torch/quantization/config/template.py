@@ -680,8 +680,7 @@ DEFAULT_TEMPLATES = {
         "q_layer_name": "*language_model.*.q_proj",
         "exclude_layers_name": [
             "multi_modal_projector*",
-            "*feed_forward.router*",
-            "*feed_forward.router*",
+            "*feed_forward.router",
             "vision_model*",
             "*lm_head",
         ],
