@@ -319,6 +319,24 @@ AWQ_MAP = {
         ],
         model_decoder_layers="language_model.model.layers",
     ),
+    "gpt_oss": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+        ],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 # GPTQ configs, these are the default configs for each model, can be updated by user
