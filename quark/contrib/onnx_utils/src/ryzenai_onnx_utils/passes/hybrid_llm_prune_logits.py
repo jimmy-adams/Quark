@@ -9,7 +9,7 @@ last MatMulNBits node (lm_head) in LLMs by pruning the last output from seq_len
 import onnx
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
 def is_logits_node(output_name: str) -> bool:
@@ -73,15 +73,36 @@ def replacement(
 
 
 PATTERN = [
-    "MatMulNBits([?,?,?,?],a1621)",
-    "SkipSimplifiedLayerNormalization([?,a1621,?], [a1624,?,?,a1622])",
-    "MatMulNBits([a1624,?,?,?],a1629)",
-    "MatMulNBits([a1624,?,?,?],a1634)",
-    "Sigmoid(a1629,a1635)",
-    "Mul([a1629,a1635],a1636)",
-    "Mul([a1636,a1634],a1637)",
-    "MatMulNBits([a1637,?,?,?,?],a1641)",
-    "SkipSimplifiedLayerNormalization([a1622,a1641,?], [a1644])",
-    "MatMulNBits([a1644,?,?,?],?)",
+    SubPass(
+        "SSMLP",
+        [
+            "MatMulNBits([?,?,?,?],a1621)",
+            "SkipSimplifiedLayerNormalization([?,a1621,?], [a1624,?,?,a1622])",
+            "MatMulNBits([a1624,?,?,?],a1629)",
+            "MatMulNBits([a1624,?,?,?],a1634)",
+            "Sigmoid(a1629,a1635)",
+            "Mul([a1629,a1635],a1636)",
+            "Mul([a1636,a1634],a1637)",
+            "MatMulNBits([a1637,?,?,?,?],a1641)",
+            "SkipSimplifiedLayerNormalization([a1622,a1641,?], [a1644])",
+            "MatMulNBits([a1644,?,?,?],?)",
+        ],
+    ),
+    SubPass(
+        "SSGMLP",
+        [
+            "MatMulNBits([?,?,?,?],a1)",
+            "SimplifiedLayerNormalization([a1,?],a2)",
+            "SkipSimplifiedLayerNormalization([?,a2,?],[a5,?,?,a7])",
+            "MatMulNBits([a5,?,?,?],a11)",
+            "MatMulNBits([a5,?,?,?],a15)",
+            "Gelu(a11,a16)",
+            "Mul([a16,a15],a17)",
+            "MatMulNBits([a17,?,?,?],a21)",
+            "SimplifiedLayerNormalization([a21,?],a23)",
+            "SkipSimplifiedLayerNormalization([a7,a23,?],[a24])",
+            "MatMulNBits([a24,?,?,?],?)",
+        ],
+    ),
 ]
 REPLACEMENT = replacement
