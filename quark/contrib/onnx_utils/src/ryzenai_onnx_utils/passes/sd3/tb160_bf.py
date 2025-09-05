@@ -225,8 +225,11 @@ def replacement(
     if not is_tb160fusion_supported(extractor, subgraph, params):
         return subgraph, [], None
 
-    tb160fusion_domain = params.get_domain("SDFusionTb160")
     preemption = params.get_bool_attr("preemption", False)
+    if preemption:
+        return subgraph, [], None
+
+    tb160fusion_domain = params.get_domain("SDFusionTb160")
     new_nodes = []
     tvis = []
     initializers: list[onnx.TensorProto] = []
