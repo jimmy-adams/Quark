@@ -1,6 +1,8 @@
 // Copyright (c) 2025 Advanced Micro Devices, Inc.
 
 #include "dynamic_dispatch.hpp"
+
+#include "ort.hpp"
 #if defined(FUSION_PROFILING)
 #include "profiling/profiling.hpp"
 #endif  // FUSION_PROFILING
@@ -168,8 +170,8 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   }
 }
 
-std::pair<std::string, OpsFusion::DDConfig> getConfig(ModelType model_type,
-                                                      bool preemption) {
+std::pair<std::string, OpsFusion::DDConfig> getConfig(
+  ModelType model_type, bool preemption, const std::string& model_hash) {
   std::string kernel_name;
   OpsFusion::DDConfig cfg = {};
 
@@ -208,12 +210,15 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(ModelType model_type,
       cfg.enable_preemption = false;
       cfg.use_lazy_scratch_bo = false;
       cfg.txn_opt = false;
+      if (!model_hash.empty()) cfg.constbo_sharing_key = model_hash;
       break;
     case ModelType::Llm_Token:
       kernel_name = "DPU_ELF";
       cfg.model_name = "DPU_ELF";
       cfg.use_elf_flow = true;
       cfg.enable_preemption = preemption;
+      if (!model_hash.empty()) cfg.const_iter_key = model_hash;
+
       break;
     default:
       throw std::runtime_error("Unknown model type: " +
@@ -273,15 +278,16 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       meta = OpsFusion::load_meta_json(meta_json);
     }
 
-    bool preemption =
+    bool preemption_default =
       session_configs.at("hybrid_opt_enable_npu_preemption") == "1";
-    try {
-      preemption = info.GetAttribute<int64_t>("preemption") == 1;
-    } catch (const Ort::Exception&) {
-      // if it's not found, continue with an default value
-    }
-    auto [kernel_name, cfg] = getConfig(model_type_, preemption);
+    bool preemption =
+      getAttribute<int64_t>(info, "preemption", preemption_default) == 1;
+    auto model_hash = getAttribute<std::string>(info, "model_hash", "");
 
+    auto [kernel_name, cfg] =
+      model_type_ == ModelType::Unknown
+        ? getConfig(model_type_, preemption, model_hash)
+        : getConfig(model_type_, preemption, model_hash);
     cfg.cache_dir = cache_directory_;
     if (auto xclbin_path = dd_root_ + xclbin_;
         xclbin_[0] == '/' && fs::exists(fs::path(xclbin_path))) {
@@ -549,7 +555,6 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       past_seq_len_ = seq_len;
     }
   }
-
   auto input_indices = external_buffers_.getInputIndices();
   std::vector<::Tensor> input_Tensor;
   input_Tensor.reserve(input_indices.size());

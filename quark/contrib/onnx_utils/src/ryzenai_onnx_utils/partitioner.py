@@ -478,7 +478,7 @@ def _run_manual_passes(
     save_as_external: bool,
     location: str,
     passes: Sequence[str | dict[str, Any]],
-    size_threshold,
+    size_threshold: int,
 ) -> None:
     if not passes:
         return
@@ -635,6 +635,12 @@ def partition_main(args: argparse.Namespace) -> None:
     dd_files_path_abs.mkdir(parents=True, exist_ok=True)
 
     strategy = load_strategy(strategy_path)
+    default_enable_model_hash = strategy.get("attributes", {}).get("enable_model_hash", False)
+    enable_model_hash = runtime_attributes.get("enable_model_hash", default_enable_model_hash)
+    if enable_model_hash:
+        hash_val = ryzenai_onnx_utils.matcher.compute_model_md5(input_path)
+        strategy["attributes"]["model_hash"] = hash_val
+
     params = ryzenai_onnx_utils.ReplaceParams(
         strategy["attributes"], output_model_path, dd_files_path, dd_files_path_abs
     )

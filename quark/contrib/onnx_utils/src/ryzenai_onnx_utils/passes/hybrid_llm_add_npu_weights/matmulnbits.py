@@ -30,7 +30,7 @@ def replacement(
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
     try:
-        packed_weight_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+        packed_weight_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
             node, 1, extractor, k, n, block_size, bias_offset, lora
         )
         new_initializers = [packed_weight_tensor]
@@ -70,6 +70,9 @@ def replacement(
         name=node.name,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(node, matmul_node)
+    if "model_hash" in params.attributes:
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "wts_hash", hash_val)
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "model_hash", params.attributes["model_hash"])
 
     return [matmul_node], new_initializers, None
 

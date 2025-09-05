@@ -10,6 +10,7 @@
 #include "hybrid_llm/external_data.hpp"
 #include "npu_utils.hpp"
 #include "onnxruntime_cxx_api.h"
+#include "ort.hpp"
 
 namespace fs = std::filesystem;
 
@@ -45,7 +46,8 @@ void loadBin(void* bindata, const std::string& fname, size_t size,
 #endif
 }
 
-NpuOp::NpuOp(const OrtKernelInfo* kernel_info) {
+NpuOp::NpuOp(const OrtKernelInfo* kernel_info, size_t shared_weights)
+  : shared_weights_(shared_weights) {
   Ort::ConstKernelInfo info{kernel_info};
   node_name_ = info.GetNodeName();
   logger_ = info.GetLogger();
@@ -55,7 +57,8 @@ NpuOp::~NpuOp() { resetDpmToDefault(); }
 
 proto::Header NpuOp::initializeNpuOp(
   const char* op_type,
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs,
+  Ort::ConstKernelInfo& info) {
   rebind_.try_emplace(op_type, false);
 
   initializeDynamicDpm(session_configs);
@@ -74,6 +77,9 @@ proto::Header NpuOp::initializeNpuOp(
   setLastNode(header);
 
   lora_.enableLora(session_configs);
+
+  auto model_key = getAttribute<std::string>(info, "model_hash", "");
+  shared_weights_.setModelKey(model_key);
 
   return header;
 }
@@ -134,7 +140,9 @@ proto::Header NpuOp::setExternalData(
 
 const fs::path& NpuOp::externalData() const { return external_data_; }
 
-bool NpuOp::useExternalData() const { return !external_data_.empty(); }
+bool NpuOp::useExternalData() const {
+  return !external_data_.empty() && !shared_weights_.useSharedWeights();
+}
 
 size_t NpuOp::getInitPromptSize(
   const std::unordered_map<std::string, std::string>& session_configs) const {

@@ -20,7 +20,7 @@
 #include "common.hpp"
 #include "hybrid_llm/external_data.hpp"
 #include "jit_node_impl.hpp"
-
+#include "ort.hpp"
 namespace ryzenai::onnx_utils {
 
 template class JitNode<AMDSSMLPKernel>;
@@ -153,7 +153,7 @@ void AMDSSMLPKernel::initialize(
 AMDSSMLPKernel::AMDSSMLPKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs)
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs), NpuOp(k_info, 0) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -163,7 +163,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
 
-  auto header = initializeNpuOp(op_type_, session_configs);
+  auto header = initializeNpuOp(op_type_, session_configs, info);
   // info.GetInputName(9) + ".bin";
 
   initializeSharedBuffers(bo_data_gate_);
@@ -725,6 +725,7 @@ void AMDSSMLPKernel::loadDataImpl(int idx) {
   initialize((const uint8_t*)bo_data_gate_[idx].Data(), jit_tensor_gate_.size,
              gp_block_size, gate_ptr, gp_k, gp_n, bo_data_gate_[idx].Size(),
              true, use_shared_buffer);
+
   auto up_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
       up_proj_.get();
@@ -952,12 +953,12 @@ static void silu_cpu(std::uint16_t* in_ptr, std::uint16_t* out_ptr, int M,
 void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   // to dump to file
   // MY_LOG(2) << "\n\n- AMD SSLRN compute start ...\n";
-
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
   int cnt = cnt_;
   bool wait_for_data = false;
+
   if (useExternalData()) {
     auto t1 = std::chrono::high_resolution_clock::now();
 

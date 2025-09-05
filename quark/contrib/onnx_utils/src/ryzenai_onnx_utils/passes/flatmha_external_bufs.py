@@ -65,20 +65,6 @@ PATTERN = [
     [
         "CastAvx(?, a1)",
         "MladfMatMul([a1,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?], ?)",
-        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
-    ],
-    [
-        "FlatRMSAdd([?,?], [?, a1])",
-        "MladfMatMul([a1,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?], ?)",
-        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
-    ],
-    [
-        "CastAvx(?, a1)",
-        "MladfMatMul([a1,?,?,?,?], a0)",
         "MladfMatMul([a1,?,?,?,?], ?)",
         "FLATMHA([a0,?,?,?,?], [?,?])",
     ],
@@ -95,4 +81,4 @@ PATTERN = [
         "FLATMHA([a0,?,?,?,?], [?,?])",
     ],
 ]
-REPLACEMENT = [replacement] * 5
+REPLACEMENT = [replacement] * 3

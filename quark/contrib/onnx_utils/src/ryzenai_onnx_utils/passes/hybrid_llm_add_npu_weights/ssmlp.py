@@ -54,14 +54,16 @@ def replacement(
     else:
         new_inputs = list(node.input)
 
+    hash_vals = []
     for index, label in matmuls:
         k = onnx.helper.get_node_attr_value(node, f"{label}_K")
         n = onnx.helper.get_node_attr_value(node, f"{label}_N")
         block_size = onnx.helper.get_node_attr_value(node, f"{label}_block_size")
-        new_tensor = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+        new_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
             node, index, extractor, k, n, block_size, None, lora
         )
         new_initializers.append(new_tensor)
+        hash_vals.append(hash_val)
         new_inputs.append(new_tensor.name)
 
     new_node = onnx.helper.make_node(
@@ -72,6 +74,11 @@ def replacement(
         name=node.name,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(node, new_node)
+    if "model_hash" in params.attributes:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "model_hash", params.attributes["model_hash"])
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "gate_wts_hash", hash_vals[0])
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "up_wts_hash", hash_vals[1])
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "down_wts_hash", hash_vals[2])
 
     return [new_node], new_initializers, None
 

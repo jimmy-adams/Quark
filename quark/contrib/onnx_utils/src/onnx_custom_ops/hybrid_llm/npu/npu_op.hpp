@@ -16,6 +16,7 @@
 
 #include "execution_provider.hpp"
 #include "lora.hpp"
+#include "shared_weights.hpp"
 
 struct OrtKernelInfo;
 
@@ -67,7 +68,7 @@ struct OrtTensor {
 
 class NpuOp : public ExecutionProviderExtensions {
  public:
-  explicit NpuOp(const OrtKernelInfo* kernel_info);
+  explicit NpuOp(const OrtKernelInfo* kernel_info, size_t shared_weights);
   virtual ~NpuOp();
 
   inline static Lora lora_;
@@ -79,7 +80,8 @@ class NpuOp : public ExecutionProviderExtensions {
    */
   proto::Header initializeNpuOp(
     const char* op_type,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs,
+    Ort::ConstKernelInfo& info);
 
   /**
    * @brief Get the name of the node name
@@ -100,7 +102,6 @@ class NpuOp : public ExecutionProviderExtensions {
 
   void setLastNode(const proto::Header& header);
   bool lastNode(std::string_view node_name);
-
   void setDynamicJitFactor(
     const std::unordered_map<std::string, std::string>& session_configs);
   float dynamicJitFactor() const;
@@ -218,6 +219,7 @@ class NpuOp : public ExecutionProviderExtensions {
   const std::string& pdiName() const;
 
   std::map<std::string, std::any> getCommonAttrs() const;
+  SharedWeights shared_weights_;
 
  private:
   bool preemption_ = false;
@@ -230,7 +232,6 @@ class NpuOp : public ExecutionProviderExtensions {
   std::filesystem::path external_data_;
   bool continue_on_exception_ = false;
   size_t max_seq_length_ = 3072;
-
   bool async_in_ort_ops_ = false;
   std::string max_perf_ = "";
   bool async_gemm_ssmlp_ = false;

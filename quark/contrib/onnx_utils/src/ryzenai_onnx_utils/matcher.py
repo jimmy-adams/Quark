@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import collections.abc
 import copy
+import hashlib
 import inspect
 import itertools
 import os
@@ -1172,6 +1173,18 @@ def load_model(path: Path | str, load_external_data: bool, infer_shapes: bool = 
     if not load_external_data:
         model.metadata_props.add(key="onnx_utils_load", value=str(path.parent))
     return model
+
+
+def compute_model_md5(onnx_path: os.PathLike[Any]) -> str:
+    model = onnx.load_model(onnx_path, load_external_data=True)
+    md5 = hashlib.md5()
+
+    # Initializers are stored in graph.initializer
+    # Sort by name to ensure stable ordering
+    for init in sorted(model.graph.initializer, key=lambda t: t.name):
+        md5.update(init.raw_data)
+
+    return md5.hexdigest()
 
 
 def load_extractor(path: Path | str, load_external_data: bool, infer_shapes: bool = True) -> onnx.utils.Extractor:

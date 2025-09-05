@@ -415,6 +415,7 @@ def optimize_model(
             save_as_external,
             f"{input_path.stem}.{external_data_extension}",
             optimizer.pre_optimize_passes(),
+            size_threshold,
         )
     optimizer.optimize(
         input_path,
@@ -931,6 +932,7 @@ def main(args: argparse.Namespace) -> None:
                 save_as_external,
                 f"{args.output_path.stem}.{args.external_data_extension}",
                 optimizer.finalize(),
+                args.size_threshold,
             )
     dynamic_shape_infer(
         args.output_path,

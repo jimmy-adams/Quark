@@ -121,7 +121,7 @@ void AMDSLRNKernel::initialize(
 AMDSLRNKernel::AMDSLRNKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs)
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs), NpuOp(k_info, 0) {
 #ifdef NPU_SLRN_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -130,7 +130,7 @@ AMDSLRNKernel::AMDSLRNKernel(
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
 
-  auto header = initializeNpuOp(op_type_, session_configs);
+  auto header = initializeNpuOp(op_type_, session_configs, info);
 
   // Get Logger
   logger_ = info.GetLogger();

@@ -225,7 +225,7 @@ void AMDSSGMLPKernel::initialize(
 AMDSSGMLPKernel::AMDSSGMLPKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs)
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs), NpuOp(k_info, 0) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -249,7 +249,7 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
   // "(null)";
   Ort::ConstKernelInfo info{k_info};
 
-  auto header = initializeNpuOp(op_type_, session_configs);
+  auto header = initializeNpuOp(op_type_, session_configs, info);
   // info.GetInputName(9) + ".bin";
 
   initializeSharedBuffers(bo_data_gate_);

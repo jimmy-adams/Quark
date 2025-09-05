@@ -573,7 +573,7 @@ void AMDGQOKernel::initializeMatMulNBits(const uint8_t* preformat_consts,
 AMDGQOKernel::AMDGQOKernel(
   const OrtKernelInfo* k_info, const OrtApi& api,
   const std::unordered_map<std::string, std::string>& session_configs)
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs), NpuOp(k_info, 1) {
 #ifdef NPU_GQO_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -581,9 +581,7 @@ AMDGQOKernel::AMDGQOKernel(
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
   auto num_inputs = info.GetInputCount();
-
-  auto header = initializeNpuOp(op_type_, session_configs);
-
+  auto header = initializeNpuOp(op_type_, session_configs, info);
   // Get attrs
   auto do_rotary = getAttribute<int64_t>(info, "do_rotary");
   kv_num_heads_ = getAttribute<int64_t>(info, "kv_num_heads");
@@ -602,6 +600,7 @@ AMDGQOKernel::AMDGQOKernel(
                                                std::vector<int64_t>({0}));
   output_cast_indices_ = getAttributes<int64_t>(
     info, "hybrid_llm_cast_output", std::vector<int64_t>({0, 1, 2}));
+  shared_weights_.setWeightKey(0, info, "wts_hash");
 
   setMladfVersion(info);
   mha_aie_kernel_info_.setVersion(mladfVersion());
@@ -715,6 +714,7 @@ void AMDGQOKernel::loadLoraData(const proto::Header& header) {
 }
 
 void AMDGQOKernel::readDataImpl(int idx) {
+  if (shared_weights_.useSharedWeights()) return;
   updateJitBuffer(dynamicJitFactor(), bo_data_[idx], jit_tensor_info_.size,
                   jit_max_bo_size_);
   loadBin(bo_data_[idx].Data(), externalData().string(), jit_tensor_info_.size,
@@ -1295,22 +1295,34 @@ void AMDGQOKernel::executeMatMulNBitsAie(std::vector<xrt::bo>& inputs,
 
     wait_for_data_ = false;
   }
+
   gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
+
   auto o_wts = gemm_->get_const();
   if (isAsyncMode())
     mm_outputs_ = {bo_map_["mm_in"]};
   else
     mm_outputs_ = gemm_->get_outputs(M);
-  std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
-  if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
   // inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   // mm_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   tryContinueOnException([&]() {
     RecordDuration(Metric::KernelExecution, [&]() {
-      gemm_->execute(o_in, mm_outputs_,
-                     !isAsyncModeGqo() && !continueOnException());
+      if (shared_weights_.useSharedWeights()) {
+        std::vector<xrt::bo> o_in = {inputs[0]};
+        if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
+        std::vector<uint64_t> const_addrs = {shared_weights_.weightAddr(0)};
+        std::vector<uint64_t> out_addrs;
+        gemm_->execute(o_in, const_addrs, mm_outputs_, out_addrs,
+                       !isAsyncModeGqo() && !continueOnException());
+      } else {
+        std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
+        if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
+        gemm_->execute(o_in, mm_outputs_,
+                       !isAsyncModeGqo() && !continueOnException());
+      }
     });
   });
+
   if (!isAsyncMode()) {
     RecordDuration(Metric::XRTBOSync,
                    [&]() { mm_outputs_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE); });
@@ -1581,7 +1593,6 @@ void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
   std::vector<int> grp_size = {static_cast<int>(matmulnbits_attrs_.block_size)};
   attrs_gemm["group_size"] = grp_size;
   attrs_gemm["mem_opt"] = 1;
-
   std::vector<OpArgMap> arg_map_gemm =
     gemm_->get_buffer_reqs(inputs_gemm, outputs_gemm, attrs_gemm);
   auto size_map_gemm = get_NPU_tensor_size(arg_map_gemm, mladfVersion());
@@ -1748,6 +1759,7 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
   if (bmm1_inputs_.empty()) {
     initializeKernels();
   }
+  shared_weights_.setWeightAddr(0);
   rebind_bmm_ = false;
   rebind_matmul_ = false;
   wait_for_data_ = false;
@@ -1790,15 +1802,12 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
   const uint16_t* mm_inp = nullptr;
   RyzenMM::BufferRef output_ptr1;
 
-  // when RoPE cache is dynamic, we get the cache from input when the first op
-  // instance call Compute().
   if (use_aie_rope_ && !cos_sin_cache_) {
     std::tie(cos_sin_cache_, cos_shape_) = getRopeCache(
       &allocator_, cos_cache_fp16, sin_cache_fp16, rotary_interleaved_);
   } else if (cos_shape_.empty()) {
     cos_shape_ = cos_cache_fp16.GetTensorTypeAndShapeInfo().GetShape();
   }
-
   // Query data / shape
   auto qkv_shape = packed_qkv.GetTensorTypeAndShapeInfo().GetShape();
   auto past_k_shape = past_k.GetTensorTypeAndShapeInfo().GetShape();
@@ -1822,6 +1831,7 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
   int total_seq_len = seq_len_k[0] + 1;
 
   const auto npu_kernel_size = getNPUKernelGranularity(total_seq_len);
+
   get_buffer_size(npu_kernel_size);
   inter_buffer_update();
 
@@ -1939,6 +1949,7 @@ void AMDGQOKernel::Compute(OrtKernelContext* context,
 
   // Allocate output (primary output shape is same as query shape
   // [batch_size, sequence_length, hidden_size])
+
   std::vector<int64_t> output_shape(
     {batch_size, seq_len, head_size * num_heads_});
 
@@ -2062,6 +2073,7 @@ bool AMDGQOKernel::executeMatMulNBits(OrtKernelContext* context,
     out_shape.push_back(qkv_shape[i]);
 
   out_shape.push_back(matmulnbits_attrs_.n);
+
   auto output_tensor = ctx.GetOutput(2, {out_shape.begin(), out_shape.end()});
   auto out = output_tensor.GetTensorMutableData<uint16_t>();
   auto output_shape1 = output_tensor.GetTensorTypeAndShapeInfo().GetShape();
@@ -2120,7 +2132,7 @@ bool AMDGQOKernel::setUseAieRope(
   }
   /// if cos/sin cache is const tensor, then set rotary_embedding_dim to
   /// cos_shape[1] * 2, we need to pass this param to ort RoPE kernel.
-  /// if not, set it to default value 0.
+  /// if not, set it to default value 0.f
   if (is_const_cache) {
     auto cos_shape = const_cos_.GetTensorTypeAndShapeInfo().GetShape();
     auto inferred_rotary_embedding_dim = cos_shape[1] * 2;

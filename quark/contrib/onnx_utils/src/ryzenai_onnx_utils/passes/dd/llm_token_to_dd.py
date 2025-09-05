@@ -57,6 +57,8 @@ def replacement(
 
     # must match with ModelType enum for Llm_Token in dynamic_dispatch.hpp
     ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))
+    if "model_hash" in params.attributes:
+        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_hash", params.attributes["model_hash"])
 
     return [subgraph[0], dd_node], [], None
 

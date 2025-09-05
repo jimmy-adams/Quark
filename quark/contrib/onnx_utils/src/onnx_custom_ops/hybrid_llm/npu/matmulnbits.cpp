@@ -11,6 +11,7 @@
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 #include "../gpu/opInterface.h"
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
+#include "ort.hpp"
 
 /*
 GPU and NPU both defines Tensor class in different namespaces, GPU defines
@@ -212,10 +213,20 @@ void AMDMatMulNBitsKernel::execute(const uint16_t* input_data,
     RecordDuration(Metric::XRTBOSync,
                    [&]() { input_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE); });
 
-    std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
-    if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
-    RecordDuration(Metric::KernelExecution,
-                   [&]() { gemm_->execute(inputs, output_bos); });
+    if (shared_weights_.useSharedWeights()) {
+      std::vector<xrt::bo> inputs = {input_bos[0]};
+      if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
+      std::vector<uint64_t> const_addrs = {shared_weights_.weightAddr(0)};
+      std::vector<uint64_t> out_addrs;
+      RecordDuration(Metric::KernelExecution, [&]() {
+        gemm_->execute(inputs, const_addrs, output_bos, out_addrs, true);
+      });
+    } else {
+      std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
+      if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
+      RecordDuration(Metric::KernelExecution,
+                     [&]() { gemm_->execute(inputs, output_bos); });
+    }
     RecordDuration(Metric::XRTBOSync,
                    [&]() { output_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE); });
     uint16_t* mm_out = output_bos[0].map<uint16_t*>();
@@ -229,7 +240,7 @@ void AMDMatMulNBitsKernel::execute(const uint16_t* input_data,
 AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs)
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs), NpuOp(k_info, 1) {
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -244,7 +255,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     op_type_ = "MatMulNBitsBf";
   }
 
-  auto header = initializeNpuOp(op_type_, session_configs);
+  auto header = initializeNpuOp(op_type_, session_configs, info);
 
   // Get OP attributes
   m_N = info.GetAttribute<int64_t>("N");
@@ -252,7 +263,6 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   m_bits = info.GetAttribute<int64_t>("bits");
   m_block_size = info.GetAttribute<int64_t>("block_size");
   setMladfVersion(info);
-
   try {
     m_acc_level = info.GetAttribute<int64_t>("accuracy_level");
   } catch (const Ort::Exception&) {
@@ -268,6 +278,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     // cast input activations by default
     input_cast_indices_ = {0};
   }
+  shared_weights_.setWeightKey(0, info, "wts_hash");
 
   try {
     output_cast_indices_ =
@@ -475,6 +486,7 @@ void AMDMatMulNBitsKernel::loadDataImpl(int idx) {
 }
 
 void AMDMatMulNBitsKernel::readDataImpl(int idx) {
+  if (shared_weights_.useSharedWeights()) return;
   updateJitBuffer(dynamicJitFactor(), bo_data_[idx], jit_tensor_info_.size,
                   jit_max_bo_size_);
   run_instances__++;
@@ -554,6 +566,7 @@ void AMDMatMulNBitsKernel::Compute(OrtKernelContext* context,
   Ort::KernelContext ctx(context);
 
   initializeKernels();
+  shared_weights_.setWeightAddr(0);
 
   manageDynamicDpmState();
 
@@ -605,6 +618,7 @@ void AMDMatMulNBitsKernel::Compute(OrtKernelContext* context,
   bool wait_for_data = false;
   if (useExternalData()) {
     readData();
+
     if (isJitEnabled()) {
       cnt_wts = 0;
     }
@@ -628,7 +642,6 @@ void AMDMatMulNBitsKernel::Compute(OrtKernelContext* context,
   // Extracting the input and output information
   auto input_tensor = ctx.GetInput(0);  // Input activations
   auto input_data = input_tensor.GetTensorData<uint16_t>();  // bfloat16 input
-  // auto input_data = input_tensor.GetTensorData<float>();  // bfloat16 input
   auto input_shape = input_tensor.GetTensorTypeAndShapeInfo().GetShape();
 
   auto prompt_size = input_shape[1];

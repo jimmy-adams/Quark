@@ -1,5 +1,6 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import hashlib
 from typing import Any
 
 import numpy as np
@@ -95,6 +96,25 @@ def preprocess_matmulnbits_weights(
     )
 
 
+def buffer_md5sum(data: bytes) -> str:
+    """
+    This is a Python implementation of a similar function in DynamicDispatch:
+    calculate_md5sum()
+
+    Args:
+        data (bytes): Data to compute MD5 checksum for.
+
+    Returns:
+        str: MD5 checksum of the input data.
+    """
+    buffer_size = 1024 * 4
+    md5 = hashlib.md5()
+    for i in range(0, len(data), buffer_size):
+        chunk = data[i : i + buffer_size]
+        md5.update(chunk)
+    return md5.hexdigest()
+
+
 def preprocess_matmulnbits_packed_weights(
     node: onnx.NodeProto,
     start_index: int,
@@ -104,7 +124,7 @@ def preprocess_matmulnbits_packed_weights(
     block_size: int,
     bias_offset: int | None,
     lora: bool = False,
-) -> onnx.TensorProto:
+) -> tuple[onnx.TensorProto, str]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
     )
@@ -129,15 +149,17 @@ def preprocess_matmulnbits_packed_weights(
         raise
 
     packed_weight_name = node.input[start_index] + ".packed"
+    packed_weight_bytes = packed_weight.tobytes()
     packed_weight_tensor = onnx.helper.make_tensor(
         packed_weight_name,
         onnx.TensorProto.INT8,
         packed_weight.shape,
-        packed_weight.tobytes(),
+        packed_weight_bytes,
         True,
     )
+    hash_val = buffer_md5sum(packed_weight_bytes)
 
-    return packed_weight_tensor
+    return packed_weight_tensor, hash_val
 
 
 def _extract_qmoe_arrays(

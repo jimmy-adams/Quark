@@ -17,7 +17,7 @@ struct OgaObjects {
 
 class OgaEnvironment : public ::testing::Environment {
  public:
-  OgaEnvironment(const char* model_path) {
+  explicit OgaEnvironment(const char* model_path) {
     model_ = OgaModel::Create(model_path);
     tokenizer_ = OgaTokenizer::Create(*model_);
     tokenizer_stream_ = OgaTokenizerStream::Create(*tokenizer_);
@@ -66,24 +66,25 @@ TEST(HybridLlmOga, KVcacheReuse) {
   params->SetSearchOption("min_length", 20);
 
   std::unique_ptr<OgaSequences> seq;
-  std::vector<std::vector<int32_t>> idsi(text.size()), idso(text.size());
-  std::vector<int32_t> idso_rewind;
+  std::vector<std::vector<int32_t>> ids_in(text.size());
+  std::vector<std::vector<int32_t>> ids_out(text.size());
+  std::vector<int32_t> ids_out_rewind;
   for (int i = 0; i < (int)text.size(); i++) {
     seq = OgaSequences::Create();
     std::string ts = std::string("<|user|>") + text[i] + "<|end|><|assistant|>";
     tokenizer->Encode(ts.c_str(), *seq);
-    idsi[i].resize(seq->SequenceCount(0));
-    memcpy(idsi[i].data(), seq->SequenceData(0),
+    ids_in[i].resize(seq->SequenceCount(0));
+    memcpy(ids_in[i].data(), seq->SequenceData(0),
            seq->SequenceCount(0) * sizeof(int32_t));
   }
   if (verbose) {
     std::cout << "input tokens length:  ";
     for (int j = 0; j < (int)text.size(); j++) {
-      std::cout << idsi[j].size() << " ";
+      std::cout << ids_in[j].size() << " ";
     }
     std::cout << "\n";
   }
-  int rewind_pos = 0;
+  size_t rewind_pos = 0;
 
   auto generator = OgaGenerator::Create(*model, *params);
 #ifdef USE_SPAN
@@ -95,7 +96,7 @@ TEST(HybridLlmOga, KVcacheReuse) {
 #endif
   for (int j = 0; j < (int)text.size(); j++) {
     total = 0;
-    generator->AppendTokens(idsi[j].data(), idsi[j].size());
+    generator->AppendTokens(ids_in[j].data(), ids_in[j].size());
     while (!generator->IsDone()) {
       generator->GenerateNextToken();
       const auto num_tokens = generator->GetSequenceCount(0);
@@ -107,7 +108,7 @@ TEST(HybridLlmOga, KVcacheReuse) {
       oseq = generator->GetSequenceData(0);
       oseq_size = generator->GetSequenceCount(0);
 #endif
-      idso[j].emplace_back(new_token);
+      ids_out[j].emplace_back(new_token);
       auto decoded_answer = tokenizer_stream->Decode(new_token);
       if (verbose) {
         std::cout << decoded_answer << std::flush;
@@ -117,16 +118,16 @@ TEST(HybridLlmOga, KVcacheReuse) {
     }
     if (verbose) {
       std::cout << "\n====END Answer " << j << " ===== LenIn/LenOut/LenAll "
-                << idsi[j].size() << " " << idso[j].size() << " " << oseq_size
-                << "\n\n";
+                << ids_in[j].size() << " " << ids_out[j].size() << " "
+                << oseq_size << "\n\n";
     }
   }
   if (verbose) {
     std::cout << "test rewind to the Q1+A1 position\n";
   }
-  rewind_pos = idsi[0].size() + idso[0].size();
+  rewind_pos = ids_in[0].size() + ids_out[0].size();
   generator->RewindTo(rewind_pos);
-  generator->AppendTokens(idsi[1].data(), idsi[1].size());
+  generator->AppendTokens(ids_in[1].data(), ids_in[1].size());
   total = 0;
   while (!generator->IsDone()) {
     generator->GenerateNextToken();
@@ -138,7 +139,7 @@ TEST(HybridLlmOga, KVcacheReuse) {
     oseq = generator->GetSequenceData(0);
     oseq_size = generator->GetSequenceCount(0);
 #endif
-    idso_rewind.emplace_back(new_token);
+    ids_out_rewind.emplace_back(new_token);
     auto decoded_answer = tokenizer_stream->Decode(new_token);
     if (verbose) {
       std::cout << decoded_answer << std::flush;
@@ -146,11 +147,10 @@ TEST(HybridLlmOga, KVcacheReuse) {
     total++;
     if (total >= totalL) break;
   }
-  EXPECT_EQ(idso_rewind, idso[1]);
+  EXPECT_EQ(ids_out_rewind, ids_out[1]);
 }
 
 int main(int argc, char** argv) {
-  std::cout << "Running main() from gtest_main.cc\n";
   testing::InitGoogleTest(&argc, argv);
 
   if (argc != 2) {
