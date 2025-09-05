@@ -8,12 +8,10 @@ namespace ryzenai::onnx_utils {
 
 template <typename kFrom, typename kTo>
 void OrtCast<kFrom, kTo>::construct(const Ort::ConstKernelInfo& info) {
-  constexpr size_t type_constraint_count = 2;
-  std::array<const char*, type_constraint_count> type_constraint_names = {"T1",
-                                                                          "T2"};
+  constexpr size_t type_constraint_count = 1;
+  std::array<const char*, type_constraint_count> type_constraint_names = {"T1"};
   std::array<ONNXTensorElementDataType, type_constraint_count>
-    type_constraint_values = {Ort::TypeToTensorType<kFrom>().type,
-                              Ort::TypeToTensorType<kTo>().type};
+    type_constraint_values = {Ort::TypeToTensorType<kFrom>().type};
   std::vector<Ort::OpAttr> attrs1;
   attrs1.reserve(1);
   auto to = Ort::TypeToTensorType<kTo>().type;

@@ -14,6 +14,9 @@
 #include "onnxruntime/core/providers/shared_library/provider_bridge_provider.cc"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
+static_assert(ORT_API_VERSION == 23,
+              "RyzenAI EP requires ORT 1.23: Upgrade ORT or disable the EP");
+
 using namespace onnxruntime;
 
 namespace onnxruntime {
@@ -140,8 +143,7 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
     bool gpu_token = false;
 #endif
 
-    OrtMemoryInfo mi{"RMM", OrtAllocatorType::OrtDeviceAllocator, OrtDevice(),
-                     0, OrtMemTypeDefault};
+    OrtMemoryInfo mi{"RMM", OrtAllocatorType::OrtDeviceAllocator};
 
     if (gpu_prefill || gpu_token)
       allocator =
@@ -351,13 +353,19 @@ struct Provider : onnxruntime::Provider {
 
 static Provider provider_;
 static OrtEpFactory factory_{
-  ORT_API_VERSION,
-  [](const OrtEpFactory*) -> const char* { return ONNX_UTILS_RYZENAI_EP_NAME; },
-  [](const OrtEpFactory*) -> const char* { return "AMD"; },
+  /* .ort_version_supported = */ ORT_API_VERSION,
+  /* .GetName = */
+  [](const OrtEpFactory*) noexcept -> const char* {
+    return ONNX_UTILS_RYZENAI_EP_NAME;
+  },
+  /* .GetVendor = */
+  [](const OrtEpFactory*) noexcept -> const char* { return "AMD"; },
+  /* .GetSupportedDevices = */
   [](_In_ OrtEpFactory* self,
      _In_reads_(num_devices) const OrtHardwareDevice* const* devices,
      _In_ size_t num_devices, _Inout_ OrtEpDevice** ep_devices,
-     _In_ size_t max_ep_devices, _Out_ size_t* num_ep_devices) -> OrtStatus* {
+     _In_ size_t max_ep_devices,
+     _Out_ size_t* num_ep_devices) noexcept -> OrtStatus* {
     const auto epapi = api_->GetEpApi();
     size_t out_count = 0;
 
@@ -390,21 +398,44 @@ static OrtEpFactory factory_{
     *num_ep_devices = out_count;
     return nullptr;
   },
-  nullptr,
-  nullptr};
+  /* .CreateEp = */ nullptr,
+  /* .ReleaseEp = */ nullptr,
+  /* .GetVendorId = */
+  [](const OrtEpFactory*) noexcept -> uint32_t {
+    return 0x1002;  // AMD
+  },
+  /* .GetVersion = */
+  [](const OrtEpFactory*) noexcept -> const char* { return "1.6.0"; },
+  /* .ValidateCompiledModelCompatibilityInfo = */ nullptr,
+  /* .CreateAllocator = */ nullptr,
+  /* .ReleaseAllocator = */ nullptr,
+  /* .CreateDataTransfer = */
+  [](OrtEpFactory*, OrtDataTransferImpl** data_transfer) noexcept
+    -> OrtStatus* { return nullptr; },
+  /* .IsStreamAware = */
+  [](const OrtEpFactory*) noexcept -> bool { return false; },
+  /* .CreateSyncStreamForDevice = */ nullptr,
+};
 
 }  // namespace ryzenai
+
+namespace ryzenai::onnx_utils {
+extern const char* ExecutionProvider;
+}  // namespace ryzenai::onnx_utils
 
 extern "C" {
 __declspec(dllexport) const onnxruntime::Provider* ORT_API_CALL
 GetProvider(void) {
+  // this method is called only in EP mode,
+  // so it's the right place to switch EP name
+  ryzenai::onnx_utils::ExecutionProvider = ONNX_UTILS_RYZENAI_EP_NAME;
   return &ryzenai::provider_;
 }
 
 __declspec(dllexport) OrtStatus* ORT_API_CALL CreateEpFactories(
   _In_ const char* registered_name, _In_ const OrtApiBase* ort_api_base,
-  _Inout_ OrtEpFactory** factories, _In_ size_t max_factories,
-  _Out_ size_t* num_factories) {
+  _In_ const OrtLogger* ort_logger, _Inout_ OrtEpFactory** factories,
+  _In_ size_t max_factories, _Out_ size_t* num_factories) {
   ryzenai::api_ = ort_api_base->GetApi(ORT_API_VERSION);
   *factories = &ryzenai::factory_;
   *num_factories = 1;
