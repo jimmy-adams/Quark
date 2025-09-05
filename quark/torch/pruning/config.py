@@ -76,13 +76,12 @@ class LayerImportancePruneConfig(AlgoConfig):
     """
     Configuration for layer importance depth wise prune algorithm (for LLM model).
 
-    Attributes:
-        delete_layer_num (int): Number of layers to delete (at least 1).
-        delete_layers_index (List[int]): Specific indexes of layers to delete.
-        save_gpu_memory (bool): Whether to save GPU memory (tradeoff speed vs. memory).
-        layer_num_field (str): Field name for number of layers.
-        model_decoder_layers (str): Field name for decoder layers.
-        layer_norm_field (str): Field name for normalization layer.
+    :param int delete_layer_num: Number of layers to delete (at least 1).
+    :param List[int] delete_layers_index: Specific indexes of layers to delete.
+    :param bool save_gpu_memory: Whether to save GPU memory (tradeoff speed vs. memory).
+    :param str layer_num_field: Field name for number of layers.
+    :param str model_decoder_layers: Field name for decoder layers.
+    :param str layer_norm_field: Field name for normalization layer.
     """
 
     name: str = "layer_importance_depth_pruning"

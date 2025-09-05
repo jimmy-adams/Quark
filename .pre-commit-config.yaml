@@ -36,3 +36,8 @@ repos:
         language: python
         entry: python ./tools/git_hooks_script/check_init/check_init.py
         args: ['./quark']
+
+- repo: https://github.com/kynan/nbstripout
+  rev: 0.8.1
+  hooks:
+    - id: nbstripout

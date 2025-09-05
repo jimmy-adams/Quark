@@ -275,7 +275,8 @@ Recipe 5: Quantization & GGUF_Export with AWQ (W_uint4 A_float16 per_group asymm
                              --model_export gguf
 
 Recipe 6: OCP MX Quantization
-~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 
 Quark now supports the datatype OCP MXINT8, MXFP8E4M3, MXFP8E5M2, MXFP4, MXFP6E3M2, MXFP6E2M3. Take ``w_mxfp4_a_mxfp4`` scheme as an example to quantize the model to datatype OCP MX:
 
@@ -434,6 +435,18 @@ For a new model that is not listed in Quark, you need to modify some relevant fi
           scheme="int4_wo_128",
           quant_algo="awq"
       )
+
+End to end tutorials
+--------------------
+
+In addition to the snippets above, you can refer to end-to-end tutorials:
+
+.. toctree::
+   :caption: More examples
+   :maxdepth: 1
+
+   FP4 Post Training Quantization (PTQ) for LLM models <../tutorials/torch/example_fp4>
+   FP8 Post Training Quantization (PTQ) for LLM models <../tutorials/torch/example_fp8>
 
 Tutorial: Generating AWQ Configuration Automatically (Experimental)
 -------------------------------------------------------------------

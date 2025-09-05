@@ -99,11 +99,9 @@ Field Descriptions
 - **Description**: ``module2inspect`` is the minimal module for adjustment in the AWQ algorithm. We perform a grid search to compare the MSE loss between the quantized output and the float output, identify the scale that minimizes the loss as the optimal scale, and then, during the apply-scale phase, integrate this scale into the weights of the preceding operation and the layers.
 
 .. image:: ../_static/awq_module2inspect.png
-
    :alt: module2inspect
    :width: 500px
    :align: center
-
 
 ``prev_op``
 ^^^^^^^^^^^
@@ -167,7 +165,7 @@ How to Write Your Own AWQ Config
 ------------------------
 
 This is a code snippet demonstrating AWQ quantization.
-We also provide a complete end-to-end demo: `AWQ Demo <../tutorials/torch/example_awq.html>`_
+We also provide a complete end-to-end demo: `AWQ Demo <../tutorials/torch/example_awq>`_
 
 .. code-block:: python
 
@@ -182,3 +180,13 @@ We also provide a complete end-to-end demo: `AWQ Demo <../tutorials/torch/exampl
        quantizer = ModelQuantizer(quant_config, multi_device=True)
        quantized_model: PreTrainedModel = quantizer.quantize_model(model, calib_dataloader)
        return quantized_model
+
+5. Next Steps
+-------------
+
+.. toctree::
+   :hidden:
+   :caption: Next Steps
+   :maxdepth: 1
+
+   AWQ end-to-end demo <../tutorials/torch/example_awq>

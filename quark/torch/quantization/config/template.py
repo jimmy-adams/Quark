@@ -351,14 +351,12 @@ class LLMTemplate:
 
     @classmethod
     def get(cls, model_type: str) -> LLMTemplate:
-        """
-        Get a template by model type.
+        """Get a template by model type.
 
-        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``model.config.model_type`` attribute.
-        When the model_type field is not defined, the ``model.config.architecture[0]`` is assigned as the model_type..
+        :param str model_type: Type of the model. It is obtained from the original LLM HuggingFace model's ``model.config.model_type`` attribute. When the model_type field is not defined, the ``model.config.architecture[0]`` is assigned as the model_type..
 
+        Available model types:
 
-        **Available model types:**
             - llama
             - mllama
             - llama4
@@ -385,10 +383,6 @@ class LLMTemplate:
             - instella
             - gpt_oss
 
-        **Note:** To get the most up-to-date list of available model types, use :py:meth:`~LLMTemplate.list_available()`.
-
-            **For unsupported models:** If your model type is not in the supported list, you can create a custom template using :py:meth:`~LLMTemplate.__init__()` and :py:meth:`~LLMTemplate.register_template()`
-
         :return: The template object.
         :rtype: LLMTemplate
 
@@ -400,6 +394,7 @@ class LLMTemplate:
 
             template = LLMTemplate.get("llama")
             print(template)
+
         """
         if model_type not in cls._templates:
             available = ", ".join(cls.list_available())

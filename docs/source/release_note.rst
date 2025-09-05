@@ -1,5 +1,5 @@
 Release Notes
-==============
+=============
 
 Release 0.11
 ------------
@@ -299,7 +299,7 @@ Release 0.9
 
    -  Quantized models can be reloaded with no memory overhead
 
-         -  The method ``ModelImporter.import_model_info`` used to reload a quantized model checkpoint now supports using a non-quantized backbone placed on  ``torch.device("meta")`` (`reference <https://docs.pytorch.org/docs/stable/meta.html>`_) device, avoiding the memory overhead of instantiating the non-quantized model on device. More details are available `here <https://quark.docs.amd.com/latest/pytorch/export/quark_export_hf.html#loading-quantized-models-saved-in-hugging-face-format-safetensors-format>`_.
+         -  The method ``ModelImporter.import_model_info`` used to reload a quantized model checkpoint now supports using a non-quantized backbone placed on  ``torch.device("meta")`` (`see PyTorch reference <https://docs.pytorch.org/docs/stable/meta.html>`_) device, avoiding the memory overhead of instantiating the non-quantized model on device. More details are available `here <https://quark.docs.amd.com/latest/pytorch/export/quark_export_hf.html#loading-quantized-models-saved-in-hugging-face-format-safetensors-format>`_.
 
            .. code-block:: python
 
@@ -323,7 +323,7 @@ Release 0.9
 
    -  Deprecations and breaking changes
 
-      -  Some quantization schemes in AMD Quark LLM PTQ example are deprecated (`reference <https://quark.docs.amd.com/latest/pytorch/example_quark_torch_llm_ptq.html>`_):
+      -  Some quantization schemes in AMD Quark LLM PTQ example are deprecated (`see torch LLM PTQ reference <https://quark.docs.amd.com/latest/pytorch/example_quark_torch_llm_ptq.html>`_):
 
          -  ``w_mx_fp4_a_mx_fp4_sym`` is deprecated in favor of: ``w_mxfp4_a_mxfp4``,
          -  ``w_mx_fp6_e3m2_sym`` in favor of ``w_mxfp6_e3m2``,

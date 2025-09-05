@@ -78,9 +78,10 @@ autoapi_dirs = ['../../quark']
 autoapi_keep_files = True
 autoapi_add_toctree_entry = False
 autoapi_options = ["members", "show-module-summary"]
-autoapi_ignore = []
+autoapi_ignore = ['*/quark/contrib/*']  # TODO: include contrib into documentation soon
+                                        # TODO: https://github.com/readthedocs/sphinx-autoapi/issues/312 must use *subfolder* pattern
 
-FACTORY_TYPES = {"typing.List": "[]", "typing.Dict": "{}", "str": "''"}
+FACTORY_TYPES = {"typing.List": "[]", "list": "[]", "typing.Dict": "{}", "dict": "{}", "str": "''"}
 
 def fix_signature(app, what, name, obj, options, signature, return_annotation):
     """
@@ -113,7 +114,7 @@ def fix_signature(app, what, name, obj, options, signature, return_annotation):
                         break
 
                 if default is None:
-                    raise RuntimeError("should not happen")
+                    raise RuntimeError(f"Unexpected data type for <factory>. Details:\n\twhat={what}, \n\tname={name}, \n\tobj={obj}, \n\toptions={options}, \n\tsignature={signature}, \n\treturn_annotation={return_annotation}")
 
                 fixed_arg = arg.replace("<factory>", default)
 
@@ -135,6 +136,7 @@ nitpick_ignore_regex = [(r'py:class', r'.*')]
 # Bypass `WARNING: more than one target found for cross-reference 'Config': quark.onnx.quantization.config.config.Config, quark.torch.pruning.config.Config, quark.torch.quantization.config.config.Config`, etc.
 suppress_warnings = [
     'ref.python',
+    'autoapi.python_import_resolution'
 ]
 
 graphviz_output_format = 'svg'

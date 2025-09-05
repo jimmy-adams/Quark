@@ -37,21 +37,21 @@ logger = ScreenLogger(__name__)
 
 
 class ModelQuantizer:
-    """
-    Provides an API for quantizing deep learning models using ONNX. This class handles the
-    configuration and processing of the model for quantization based on user-defined parameters.
-    Args:
-        config (Config): Configuration object containing settings for quantization.
+    """Provides an API for quantizing deep learning models using ONNX.
+
+    This class handles the configuration and processing of the model for quantization based on user-defined parameters.
+
+    :param Config config: Configuration object containing settings for quantization.
+
     Note:
-        It is essential to ensure that the 'config' provided has all necessary quantization parameters defined.
-        This class assumes that the model is compatible with the quantization settings specified in 'config'.
+        - It is essential to ensure that the 'config' provided has all necessary quantization parameters defined.
+        - This class assumes that the model is compatible with the quantization settings specified in 'config'.
     """
 
     def __init__(self, config: Union[Config, QConfig]) -> None:
-        """
-        Initializes the ModelQuantizer with the provided configuration.
-        Args:
-            config (Config): Configuration object containing global quantization settings.
+        """Initializes the ModelQuantizer with the provided configuration.
+
+        :param Config config: Configuration object containing global quantization settings.
         """
         if isinstance(config, Config):
             logger.warning("Config has been replaced by QConfig. The old API will be removed in the next release.")
@@ -115,13 +115,14 @@ class ModelQuantizer:
         calibration_data_path: str | None = None,
         algorithms: list[AlgoConfig] | None = None,
     ) -> onnx.ModelProto | None:
-        """
-        Quantizes the given ONNX model and saves the output to the specified path or returns a ModelProto.
+        """Quantizes the given ONNX model and saves the output to the specified path or returns a ModelProto.
+
         :param Union[str, Path, onnx.ModelProto] model_input: Path to the input ONNX model file or a ModelProto.
         :param Optional[Union[str, Path]] model_output: Path where the quantized ONNX model will be saved. Defaults to ``None``, in which case the model is not saved but the function returns a ModelProto.
         :param Union[CalibrationDataReader, None] calibration_data_reader: Data reader for model calibration. Defaults to ``None``.
         :param List[AlgoConfig] algorithms: List of algorithms like CLE, SmoothQuant and AdaRound. Defaults to ``None``.
-        :return: ``None``
+
+        :return: None
         """
         if isinstance(self.config, QuantizationConfig):
             algorithms = algorithms or []

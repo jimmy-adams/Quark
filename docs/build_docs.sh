@@ -32,11 +32,15 @@ build_docs() {
         export PATH=~/bin:${PATH}
 
         find "./_docs/tutorials/" -type f -name "*.ipynb" -print0 | while IFS= read -r -d $'\0' notebook_file; do
-            echo "Processing: $notebook_file"
+            echo "Converting Jupyter Notebook into ReStructuredText file: $notebook_file"
             jupyter nbconvert --to rst "${notebook_file}"
             rm -v ${notebook_file}
         done
     else
+        find "./_docs/tutorials/" -type f -name "*.ipynb" -print0 | while IFS= read -r -d $'\0' notebook_file; do
+            echo "Clearing outputs from Jupyter Notebook cells: ${notebook_file}"
+            jupyter nbconvert --clear-output --inplace "${notebook_file}"
+        done
         unset QUARK_SPHINX_BUILD_SKIP_TUTORIALS
         install_jupyter_notebooks_dependencies
     fi
@@ -69,7 +73,7 @@ build_docs() {
     fi
 
     # Using LC_ALL=C to avoid https://stackoverflow.com/questions/14547631/python-locale-error-unsupported-locale-setting
-    SPHINX_BUILD_CMD="LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/ --show-traceback ${sphinx_build_fail_on_warning_args}"
+    SPHINX_BUILD_CMD="LC_ALL=C sphinx-build -M html ./_docs/ ../_docs_build/ -v --show-traceback ${sphinx_build_fail_on_warning_args}"
     echo "${SPHINX_BUILD_CMD}"
     bash -c "${SPHINX_BUILD_CMD}"
 

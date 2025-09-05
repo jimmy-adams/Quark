@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Union
 
 import numpy as np
 import onnx
@@ -58,9 +58,7 @@ logger = ScreenLogger(__name__)
 
 
 class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
-    """
-    This class inerites from the official onnxruntime ONNXQuantizer and makes quantization
-    pipelines more flexible while retaining full compatibility with the base class.
+    """This class specializes onnxruntime ONNXQuantizer to makes quantization more flexible while retaining full compatibility with the base class.
 
     :param onnx.ModelProto model: ONNX model to calibrate.
     :param bool per_channel: Quantize weights per channel.
@@ -108,9 +106,7 @@ class ONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
 
 class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
-    """
-    This class inerites from the official onnxruntime ONNXQuantizer and expand the QOP quantization
-    to support for power-of-2 scale.
+    """This class inherits from the official onnxruntime ONNXQuantizer and expand the QOP quantization to support for power-of-2 scale.
 
     :param onnx.ModelProto model: ONNX model to calibrate.
     :param bool per_channel: Quantize weights per channel.
@@ -135,8 +131,8 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         reduce_range: bool,
         mode: QuantizationMode.QLinearOps,
         static: bool,
-        weight_qType: Any,
-        activation_qType: Any,
+        weight_qType: Union[QuantType, ExtendedQuantType],
+        activation_qType: Union[QuantType, ExtendedQuantType],
         tensors_range: Any,
         nodes_to_quantize: list[str],
         nodes_to_exclude: list[str],
@@ -229,17 +225,6 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         )
         self.activation_qType = get_tensor_type_from_qType(activation_qType)
         self.weight_qType = get_tensor_type_from_qType(weight_qType)
-        """
-            Dictionary specifying the min and max values for tensors. It has following format:
-                {
-                    "param_name": [min, max]
-                }
-            example:
-                {
-                    'Conv_3:0': [np.float32(0), np.float32(0.5)],
-                    'Conv_4:0': [np.float32(1), np.float32(3.5)]
-                }
-        """
         self.tensors_range = tensors_range
         self.nodes_to_quantize = nodes_to_quantize  # specific nodes to quantize
         self.nodes_to_exclude = nodes_to_exclude  # specific nodes to exclude
@@ -280,11 +265,16 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     def _get_quantization_params(
         self, param_name: str, use_scale: Any = None, use_zeropoint: Any = None, zero_point_type: Any = None
     ) -> Any:
-        """
-        Create initializers and inputs in the graph for zero point and scale of output.
+        """Create initializers and inputs in the graph for zero point and scale of output.
+
         Zero point and scale values are obtained from self.quantization_params if specified.
-            parameter param_name: Name of the quantization parameter.
-            return: result, scale_name, zero_point_name, scale_shape, zero_point_shape.
+
+        :param str param_name: Name of the quantization parameter.
+        :param Any use_scale: Scale to be used
+        :param Any use_zeropoint: Zero point to be used
+        :param Any zero_point_type: Zero point type to be used
+
+        :return: result, scale_name, zero_point_name, scale_shape, zero_point_shape.
         """
 
         if zero_point_type in [ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16]:
@@ -393,8 +383,9 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         return self.model.model
 
     def quantize_bias_static(self, bias_name: str, input_name: str, weight_name: str, beta: float = 1.0) -> Any:
-        """
-        Quantized the bias. Zero Point == 0 and Scale == Input_Scale * Weight_Scale
+        """Quantized the bias.
+
+        Zero Point == 0 and Scale == Input_Scale * Weight_Scale
         """
         # Handle case where bias already in quantization map
         if bias_name in self.quantized_value_map:
@@ -471,17 +462,22 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         axis: int = -1,
         from_subgraph: bool = False,
     ) -> Any:
-        """
-        Given a node, this function quantizes the inputs as follows:
-            - If input is an initializer, quantize the initializer data, replace old initializer
-              with new initializer
+        """Given a node, this function quantizes the inputs.
+
+        The quantization logic is as follows:
+
+            - If input is an initializer, quantize the initializer data, replace old initializer with new initializer
             - Else, add QuantizeLinear nodes to perform quantization
-            parameter node: node being quantized in NodeProto format.
-            parameter indices: input indices to quantize.
-            return: (List of quantized input names,
-                     List of zero point names used for input quantization,
-                     List of scale names used for input quantization,
-                     List of new QuantizeLinear nodes created)
+
+        :param NodeProto node: node being quantized in NodeProto format.
+        :param List[int] indices: input indices to quantize.
+        :param bool initializer_use_weight_qType: qType to be used by the initializer.
+        :param bool reduce_range: Quantize weights with 7-bits.
+        :param bool op_level_per_channel: Quantize weights per channel.
+        :param int axis: Axis to be quantized
+        :param bool from_subgraph: Start quantization from the specified subgraph
+
+        :return: Tuple[List[str], List[str], List[str], List[NodeProto]]
         """
 
         scale_names = []
@@ -598,11 +594,14 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     def quantize_initializer(
         self, weight: Any, qType: Any, method: Any, reduce_range: bool = False, keep_float_weight: bool = False
     ) -> tuple[str, str, str]:
-        """
+        """Quantizes the specified initializer
+
         :param weight: TensorProto initializer
         :param qType: type to quantize to. Note that it may be different with weight_qType because of mixed precision
-        :param keep_float_weight: Whether to quantize the weight. In some cases, we only want to qunatize scale and zero point.
-                                  If keep_float_weight is False, quantize the weight, or don't quantize the weight.
+        :param method: Calibration method to use.
+        :param bool reduce_range: Quantize weights with 7-bits.
+        :param bool keep_float_weight: Whether to quantize the weight. In some cases, we only want to quantize scale and zero point. If keep_float_weight is False, quantize the weight, or don't quantize the weight.
+
         :return: quantized weight name, zero point name, scale name
         """
         # Find if this input is already quantized
@@ -700,7 +699,7 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     def quantize_weight_per_channel(
         self,
         weight_name: str,
-        weight_qType: Any,
+        weight_qType: Union[QuantType, ExtendedQuantType],
         channel_axis: Any,
         method: Any,
         reduce_range: bool = True,

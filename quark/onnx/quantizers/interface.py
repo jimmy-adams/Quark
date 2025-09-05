@@ -143,6 +143,9 @@ def create_static_quantizer(
     :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
     :param QuantType weight_type: The quantization type of weight. Default is QuantType.QInt8.
     :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
+    :param enable_npu_cnn: Enable enable_npu_cnn
+    :param enable_npu_transformer: Enable enable_npu_transformer
+    :param Union[QuantFormat, ExtendedQuantFormat] quant_format: Quantization format. Default is QuantFormat.QDQ.
     :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
     :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
