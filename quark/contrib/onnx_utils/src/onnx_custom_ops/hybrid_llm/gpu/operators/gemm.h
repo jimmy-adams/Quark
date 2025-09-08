@@ -49,8 +49,9 @@ struct GemmParams {
 // This class abstracts a DirectML GEMM operator.
 class GemmOperator : public DmlOperator {
  public:
-  explicit GemmOperator(const Context& context, bool disableMetacmds,
-                        const GemmParams& params);
+  explicit GemmOperator(
+    const Context& context, bool disableMetacmds, const GemmParams& params
+  );
   virtual ~GemmOperator() {}
 
   // Uses a simple reference function to compute the outputs of this operator.

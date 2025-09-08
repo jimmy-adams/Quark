@@ -25,7 +25,8 @@ namespace ryzenai::onnx_utils {
 
 SimplifiedLayerNormKernel::SimplifiedLayerNormKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   printLog("Constructing SimplifiedLayerNorm Kernel custom op...\n");
 
@@ -111,14 +112,17 @@ SimplifiedLayerNormKernel::SimplifiedLayerNormKernel(
 
     createGpu(session_configs, input_count, 0, 0);
 
-    printLog(" GPU Path: Constructing ", nodeName(),
-             " of type SimplifiedLayerNormKernel Custom op\n ");
+    printLog(
+      " GPU Path: Constructing ", nodeName(),
+      " of type SimplifiedLayerNormKernel Custom op\n "
+    );
 
     auto* dml_instance = dmlInstance();
     const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
-    dml_instance->CreateSlrnOp(nodeName(), tensor_inputs, tensor_outputs,
-                               attrForSlrn);
+    dml_instance->CreateSlrnOp(
+      nodeName(), tensor_inputs, tensor_outputs, attrForSlrn
+    );
 
     initializeGpu();
 
@@ -136,8 +140,9 @@ SimplifiedLayerNormKernel::SimplifiedLayerNormKernel(
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
 
-  printLog("Constructed ", nodeName(),
-           " of type SimplifiedLayerNorm Custom op\n\n ");
+  printLog(
+    "Constructed ", nodeName(), " of type SimplifiedLayerNorm Custom op\n\n "
+  );
 }
 
 SimplifiedLayerNormKernel::~SimplifiedLayerNormKernel() {
@@ -147,24 +152,27 @@ SimplifiedLayerNormKernel::~SimplifiedLayerNormKernel() {
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
 }
 
-void SimplifiedLayerNormKernel::run_cpu_reshape(OrtKernelContext* context,
-                                                Ort::ConstValue& input,
-                                                OrtValue* shape_tensor) {
+void SimplifiedLayerNormKernel::run_cpu_reshape(
+  OrtKernelContext* context, Ort::ConstValue& input, OrtValue* shape_tensor
+) {
   std::vector<const OrtValue*> reshape1_inputs;
   reshape1_inputs.push_back(input);
   reshape1_inputs.push_back(shape_tensor);
   std::vector<const OrtValue*> reshape1_outputs;
   reshape1_outputs.push_back(input);
-  reshape1_.Invoke(context, (OrtValue* const*)reshape1_inputs.data(), 2,
-                   (OrtValue* const*)reshape1_outputs.data(), 1);
+  reshape1_.Invoke(
+    context, (OrtValue* const*)reshape1_inputs.data(), 2,
+    (OrtValue* const*)reshape1_outputs.data(), 1
+  );
   auto out_shape = input.GetTensorTypeAndShapeInfo().GetShape();
   std::cout << "out shape after run_cpu_reshape:" << out_shape[0] << ","
             << out_shape[1] << "," << out_shape[2] << std::endl;
 }
 
 void SimplifiedLayerNormKernel::Compute(OrtKernelContext* context) {
-  printLog("Executing ", nodeName(),
-           " of type SimplifiedLayerNormKernel Custom op\n\n");
+  printLog(
+    "Executing ", nodeName(), " of type SimplifiedLayerNormKernel Custom op\n\n"
+  );
 
   Ort::KernelContext ctx(context);
   const auto input_num = ctx.GetInputCount();
@@ -199,8 +207,9 @@ void SimplifiedLayerNormKernel::Compute(OrtKernelContext* context) {
         outputs.push_back(output);
       }
 
-      cpu_op_.Invoke(context, inputs.data(), input_num, outputs.data(),
-                     output_num);
+      cpu_op_.Invoke(
+        context, inputs.data(), input_num, outputs.data(), output_num
+      );
       if (!shape_out_.empty()) {
         // run_cpu_reshape(context, ctx.GetOutput(0, dimensions),
         // shape_out_tensor_);
@@ -209,8 +218,10 @@ void SimplifiedLayerNormKernel::Compute(OrtKernelContext* context) {
         reshape_inputs.push_back(shape_out_tensor_);
         std::vector<const OrtValue*> reshape_outputs;
         reshape_outputs.push_back(ctx.GetOutput(0, dimensions));
-        reshape2_.Invoke(context, (OrtValue* const*)reshape_inputs.data(), 2,
-                         (OrtValue* const*)reshape_outputs.data(), 1);
+        reshape2_.Invoke(
+          context, (OrtValue* const*)reshape_inputs.data(), 2,
+          (OrtValue* const*)reshape_outputs.data(), 1
+        );
         auto out_shape =
           ctx.GetOutput(0, dimensions).GetTensorTypeAndShapeInfo().GetShape();
         std::cout << "out shape after run_cpu_reshape:" << out_shape[0] << ","
@@ -221,16 +232,19 @@ void SimplifiedLayerNormKernel::Compute(OrtKernelContext* context) {
     }
     case Backend::Gpu: {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-      printLog("GPU Path for: ", nodeName(),
-               " of type SimplifiedLayerNormKernel Custom op\n");
+      printLog(
+        "GPU Path for: ", nodeName(),
+        " of type SimplifiedLayerNormKernel Custom op\n"
+      );
 
       auto* dml_instance = dmlInstance();
       auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
       auto reBindD3DResc = computeGpu(ctx);
       dml_instance->InitializeSlrn(nodeName(), tensor_inputs, tensor_outputs);
-      dml_instance->ComputeSlrn(nodeName(), tensor_inputs, tensor_outputs,
-                                reBindD3DResc);
+      dml_instance->ComputeSlrn(
+        nodeName(), tensor_inputs, tensor_outputs, reBindD3DResc
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
       break;
     }
@@ -245,8 +259,10 @@ void SimplifiedLayerNormKernel::Compute(OrtKernelContext* context) {
     }
   }
 
-  printLog("\nExecution done for: ", nodeName(),
-           " of type SimplifiedLayerNormKernel Custom op\n\n");
+  printLog(
+    "\nExecution done for: ", nodeName(),
+    " of type SimplifiedLayerNormKernel Custom op\n\n"
+  );
   // std::cout << "SimplifiedLayerNormKernel::Compute end" << std::endl;
 }
 

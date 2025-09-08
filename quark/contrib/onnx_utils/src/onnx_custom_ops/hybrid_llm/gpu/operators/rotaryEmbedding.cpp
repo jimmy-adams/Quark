@@ -18,8 +18,9 @@ std::string GetErrorMessage(HRESULT hr) {
 
 namespace ryzenai::onnx_utils {
 
-void PrintTensorDesc(const DmlTensorDesc& tensorDesc,
-                     const std::string& tensorName) {
+void PrintTensorDesc(
+  const DmlTensorDesc& tensorDesc, const std::string& tensorName
+) {
   std::cout << "Tensor: " << tensorName << std::endl;
   std::cout << "Data Type: " << tensorDesc.desc.Type << std::endl;
   std::cout << "Dimensions: ";
@@ -37,7 +38,8 @@ void PrintTensorDesc(const DmlTensorDesc& tensorDesc,
 // =====================================================================================================================
 void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   const Context& pContext, std::vector<CComPtr<IDMLOperator>>& dmlOperators,
-  std::shared_ptr<DmlTensorDesc>& dmlDescInputOutput) {
+  std::shared_ptr<DmlTensorDesc>& dmlDescInputOutput
+) {
   // Now convert them to the DirectML representation.
   DmlTensorDesc dmlTensorInput = {};
   DmlTensorDesc dmlTensorPositionIds = {};
@@ -57,33 +59,39 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
 
   std::vector<int64> inputOutputShape = {
     m_ropeParams.batchSize, m_ropeParams.sequenceLength, m_ropeParams.numHeads,
-    m_ropeParams.headSize};
+    m_ropeParams.headSize
+  };
 
   std::vector<int64> splitInputOutputShape1 = {
     m_ropeParams.batchSize, m_ropeParams.sequenceLength, m_ropeParams.numHeads,
-    m_ropeParams.rotaryEmbeddingDim};
+    m_ropeParams.rotaryEmbeddingDim
+  };
 
   std::vector<int64> splitInputOutputShape2 = {
     m_ropeParams.batchSize, m_ropeParams.sequenceLength, m_ropeParams.numHeads,
-    m_ropeParams.headSize - m_ropeParams.rotaryEmbeddingDim};
+    m_ropeParams.headSize - m_ropeParams.rotaryEmbeddingDim
+  };
 
   const std::vector<int64> autoStrides{-1, -1, -1, -1};
 
   DmlTensorDesc inputOutputTensorDesc = {};
   std::shared_ptr<TensorDesc> tmpio = CreateTensorDesc(
-    L"IOTensor", m_ropeParams.order, m_dataType, inputOutputShape, autoStrides);
+    L"IOTensor", m_ropeParams.order, m_dataType, inputOutputShape, autoStrides
+  );
   ConvertTensorDesc(*tmpio, &inputOutputTensorDesc);
 
   DmlTensorDesc dmlSplitInputOutput1 = {};
-  std::shared_ptr<TensorDesc> splitInputOutputTensorDesc1 =
-    CreateTensorDesc(L"splitInputOutputTensor1", m_ropeParams.order, m_dataType,
-                     splitInputOutputShape1, autoStrides);
+  std::shared_ptr<TensorDesc> splitInputOutputTensorDesc1 = CreateTensorDesc(
+    L"splitInputOutputTensor1", m_ropeParams.order, m_dataType,
+    splitInputOutputShape1, autoStrides
+  );
   ConvertTensorDesc(*splitInputOutputTensorDesc1, &dmlSplitInputOutput1);
 
   DmlTensorDesc dmlSplitInputOutput2 = {};
-  std::shared_ptr<TensorDesc> splitInputOutputTensorDesc2 =
-    CreateTensorDesc(L"splitInputOutputTensor2", m_ropeParams.order, m_dataType,
-                     splitInputOutputShape2, autoStrides);
+  std::shared_ptr<TensorDesc> splitInputOutputTensorDesc2 = CreateTensorDesc(
+    L"splitInputOutputTensor2", m_ropeParams.order, m_dataType,
+    splitInputOutputShape2, autoStrides
+  );
   ConvertTensorDesc(*splitInputOutputTensorDesc2, &dmlSplitInputOutput2);
 
   // if we want to use an incoming DmlTensorDesc instead of local one
@@ -92,7 +100,8 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
 
   std::shared_ptr<DmlTensorDesc> stridedInputOutputTensorDesc;
   std::shared_ptr<TensorDesc> stdtmpio = CreateTensorDesc(
-    L"IOTensor", m_ropeParams.order, m_dataType, inputOutputShape, autoStrides);
+    L"IOTensor", m_ropeParams.order, m_dataType, inputOutputShape, autoStrides
+  );
 
   // dmlDescInputOutput : Check for null
   if (dmlDescInputOutput) {
@@ -103,8 +112,9 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
 
   ConvertTensorDesc(*stdtmpio, stridedInputOutputTensorDesc.get());
 
-  std::array<DML_TENSOR_DESC, 2> splitTensorDescs = {dmlSplitInputOutput1.desc,
-                                                     dmlSplitInputOutput2.desc};
+  std::array<DML_TENSOR_DESC, 2> splitTensorDescs = {
+    dmlSplitInputOutput1.desc, dmlSplitInputOutput2.desc
+  };
 
   // Check if partial rotary embedding is required
   m_isPartialRotaryEmbedding =
@@ -129,19 +139,24 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
 
   std::vector<int64> partialInputOutputShape = {
     m_ropeParams.batchSize, m_ropeParams.sequenceLength, m_ropeParams.numHeads,
-    m_ropeParams.rotaryEmbeddingDim};
+    m_ropeParams.rotaryEmbeddingDim
+  };
 
   DmlTensorDesc dmlPartialStridedInputOutput = {};
   std::shared_ptr<TensorDesc> partialStridedInputOutputTensorDesc =
-    CreateTensorDesc(L"partialStridedInputOutputTensor", m_ropeParams.order,
-                     m_dataType, partialInputOutputShape, autoStrides);
-  ConvertTensorDesc(*partialStridedInputOutputTensorDesc,
-                    &dmlPartialStridedInputOutput);
+    CreateTensorDesc(
+      L"partialStridedInputOutputTensor", m_ropeParams.order, m_dataType,
+      partialInputOutputShape, autoStrides
+    );
+  ConvertTensorDesc(
+    *partialStridedInputOutputTensorDesc, &dmlPartialStridedInputOutput
+  );
 
   DmlTensorDesc dmlPartialInputOutput = {};
-  std::shared_ptr<TensorDesc> partialInputOutputTensorDesc =
-    CreateTensorDesc(L"partialInputOutputTensor", m_ropeParams.order,
-                     m_dataType, partialInputOutputShape, autoStrides);
+  std::shared_ptr<TensorDesc> partialInputOutputTensorDesc = CreateTensorDesc(
+    L"partialInputOutputTensor", m_ropeParams.order, m_dataType,
+    partialInputOutputShape, autoStrides
+  );
   ConvertTensorDesc(*partialInputOutputTensorDesc, &dmlPartialInputOutput);
 
   DML_ELEMENT_WISE_IDENTITY_OPERATOR_DESC copyInputDesc{};
@@ -149,7 +164,8 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   copyInputDesc.OutputTensor = &dmlPartialInputOutput.desc;
   copyInputDesc.ScaleBias = &scaleBias;
   const DML_OPERATOR_DESC copyInputDmlDesc = {
-    DML_OPERATOR_ELEMENT_WISE_IDENTITY, &copyInputDesc};
+    DML_OPERATOR_ELEMENT_WISE_IDENTITY, &copyInputDesc
+  };
 
   const uint32_t halfRoraryEmbeddingDim = m_ropeParams.rotaryEmbeddingDim / 2;
 
@@ -164,7 +180,8 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   ConvertTensorDesc(*m_interTensorDescVec[1], &dmlTensorPartialInputData);
 
   const DML_TENSOR_DESC splitInputTensors[2] = {
-    dmlTensorSplitInputData[0].desc, dmlTensorSplitInputData[1].desc};
+    dmlTensorSplitInputData[0].desc, dmlTensorSplitInputData[1].desc
+  };
 
   DML_SPLIT_OPERATOR_DESC splitPartialInputDesc{};
   splitPartialInputDesc.InputTensor = &dmlTensorPartialInputData.desc;
@@ -175,8 +192,9 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
       ? static_cast<uint32_t>(m_interTensorDescVec[0]->dims.size()) - 1
       : static_cast<uint32_t>(m_interTensorDescVec[0]->dims.size()) - 2;
 
-  const DML_OPERATOR_DESC splitPartialInputDmlDesc = {DML_OPERATOR_SPLIT,
-                                                      &splitPartialInputDesc};
+  const DML_OPERATOR_DESC splitPartialInputDmlDesc = {
+    DML_OPERATOR_SPLIT, &splitPartialInputDesc
+  };
 
   // Swap the 2 halves and join them together
   DML_JOIN_OPERATOR_DESC joinPartialInputDesc{};
@@ -184,8 +202,9 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   joinPartialInputDesc.OutputTensor = &dmlTensorJoinedData.desc;
   joinPartialInputDesc.Axis = splitPartialInputDesc.Axis;
   joinPartialInputDesc.InputCount = 2;
-  const DML_OPERATOR_DESC joinPartialInputDmlDesc = {DML_OPERATOR_JOIN,
-                                                     &joinPartialInputDesc};
+  const DML_OPERATOR_DESC joinPartialInputDmlDesc = {
+    DML_OPERATOR_JOIN, &joinPartialInputDesc
+  };
 
   // Gather the cos/sin values based on the position ids
   DmlTensorDesc dmlTensorGatheredCosSin = {};
@@ -197,8 +216,9 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   gatherCosSinDesc.OutputTensor = &dmlTensorGatheredCosSin.desc;
   gatherCosSinDesc.Axis = 2;
   gatherCosSinDesc.IndexDimensions = 2;
-  const DML_OPERATOR_DESC gatherCosSinDmlDesc{DML_OPERATOR_GATHER,
-                                              &gatherCosSinDesc};
+  const DML_OPERATOR_DESC gatherCosSinDmlDesc{
+    DML_OPERATOR_GATHER, &gatherCosSinDesc
+  };
 
   // After gathering cos/sin, reshape and broadcast them to match the number of
   // heads of the input data
@@ -224,14 +244,16 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   } else {
     if (m_dataType != DML_TENSOR_DATA_TYPE_FLOAT32) {
       throw std::runtime_error(
-        "RotaryEmbedding only supports Float16 and Float32");
+        "RotaryEmbedding only supports Float16 and Float32"
+      );
     }
     signRange.ValueStart.Float32 = -1.0f;
     signRange.ValueDelta.Float32 = 2.0f;
     signRange.ValueDataType = DML_TENSOR_DATA_TYPE_FLOAT32;
   }
-  const DML_OPERATOR_DESC signRangeDmlDesc = {DML_OPERATOR_FILL_VALUE_SEQUENCE,
-                                              &signRange};
+  const DML_OPERATOR_DESC signRangeDmlDesc = {
+    DML_OPERATOR_FILL_VALUE_SEQUENCE, &signRange
+  };
 
   // tile Sign tensor to match rotated input
   DmlTensorDesc dmlTensorBroadcastedSign = {};
@@ -243,8 +265,9 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   mulSignDesc.BTensor = &dmlTensorBroadcastedSign.desc;
   // mulSignDesc.BTensor = &dmlTensorJoinedData.desc;
   mulSignDesc.OutputTensor = &dmlTensorJoinedData.desc;
-  const DML_OPERATOR_DESC mulSignDmlDesc = {DML_OPERATOR_ELEMENT_WISE_MULTIPLY,
-                                            &mulSignDesc};
+  const DML_OPERATOR_DESC mulSignDmlDesc = {
+    DML_OPERATOR_ELEMENT_WISE_MULTIPLY, &mulSignDesc
+  };
 
   // Multiply the non-rotated data with the cos and the rotated data with the
   // sin
@@ -253,15 +276,17 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   mulCosSinDesc.BTensor = &dmlTensorBroadcastedCosSin.desc;
   mulCosSinDesc.OutputTensor = &dmlTensorJoinedData.desc;
   const DML_OPERATOR_DESC mulCosSinDmlDesc = {
-    DML_OPERATOR_ELEMENT_WISE_MULTIPLY, &mulCosSinDesc};
+    DML_OPERATOR_ELEMENT_WISE_MULTIPLY, &mulCosSinDesc
+  };
 
   // Add the multiplied cos and sin values together
   DML_ELEMENT_WISE_ADD_OPERATOR_DESC addDesc{};
   addDesc.ATensor = &dmlPartialInputOutput.desc;
   addDesc.BTensor = &dmlPartialInputOutput.desc;
   addDesc.OutputTensor = &dmlPartialStridedInputOutput.desc;
-  const DML_OPERATOR_DESC addDmlDesc = {DML_OPERATOR_ELEMENT_WISE_ADD,
-                                        &addDesc};
+  const DML_OPERATOR_DESC addDmlDesc = {
+    DML_OPERATOR_ELEMENT_WISE_ADD, &addDesc
+  };
 
   // Handle partial rotary embedding
   DML_JOIN_OPERATOR_DESC joinOutputDesc{};
@@ -303,7 +328,8 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
   for (size_t i = 0; i < opDescs.size(); ++i) {
     // Create the operator.
     status = pContext.DmlDevice()->CreateOperator(
-      opDescs[i], IID_PPV_ARGS(&dmlOperators[i + offset]));
+      opDescs[i], IID_PPV_ARGS(&dmlOperators[i + offset])
+    );
 
     if (FAILED(status)) {
       throw std::runtime_error("Failed to compile RoPE DirectML operator.");
@@ -316,7 +342,8 @@ void RotaryEmbeddingOperator::CreateRotaryEmbeddingOperator(
 // embedding operation with the given parameters.
 RotaryEmbeddingOperator::RotaryEmbeddingOperator(
   const Context& pContext, const RotaryEmbeddingParams& params,
-  bool disableCompile)
+  bool disableCompile
+)
   : m_ropeParams(params), m_dataType(StringToDataType(params.dataType)) {
   SharedInit();
 
@@ -327,15 +354,18 @@ RotaryEmbeddingOperator::RotaryEmbeddingOperator(
   CreateRotaryEmbeddingOperator(pContext, dmlOperators, nullDmlTensor);
 
   std::vector<DML_GRAPH_NODE_DESC> dmlGraphNodes(
-    static_cast<uint32_t>(dmlOperators.size()));
+    static_cast<uint32_t>(dmlOperators.size())
+  );
   std::vector<DML_OPERATOR_GRAPH_NODE_DESC> dmlOperatorGraphNodes(
-    static_cast<uint32_t>(dmlOperators.size()));
+    static_cast<uint32_t>(dmlOperators.size())
+  );
 
   for (size_t i = 0; i < dmlOperators.size(); ++i) {
     // Create the operator.
     dmlOperatorGraphNodes[i] = DML_OPERATOR_GRAPH_NODE_DESC{dmlOperators[i]};
-    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{DML_GRAPH_NODE_TYPE_OPERATOR,
-                                           &dmlOperatorGraphNodes[i]};
+    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{
+      DML_GRAPH_NODE_TYPE_OPERATOR, &dmlOperatorGraphNodes[i]
+    };
   }
 
   // Construct the graph
@@ -521,11 +551,14 @@ RotaryEmbeddingOperator::RotaryEmbeddingOperator(
   DML_GRAPH_DESC graphDesc = {};
 
   std::vector<DML_GRAPH_EDGE_DESC> dmlInputEdges(
-    static_cast<uint32_t>(inputEdges.size()));
+    static_cast<uint32_t>(inputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlOutputEdges(
-    static_cast<uint32_t>(outputEdges.size()));
+    static_cast<uint32_t>(outputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlIntermediateEdges(
-    static_cast<uint32_t>(intermediateEdges.size()));
+    static_cast<uint32_t>(intermediateEdges.size())
+  );
 
   // Build the graph description from the above edges
   graphDesc.InputCount = static_cast<uint32_t>(m_inputTensorDescVec.size());
@@ -556,7 +589,8 @@ RotaryEmbeddingOperator::RotaryEmbeddingOperator(
     static_cast<uint32_t>(intermediateEdges.size());
   for (size_t i = 0; i < graphDesc.IntermediateEdgeCount; ++i) {
     dmlIntermediateEdges[i] = DML_GRAPH_EDGE_DESC{
-      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]};
+      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]
+    };
   }
   graphDesc.IntermediateEdges = dmlIntermediateEdges.data();
 
@@ -569,8 +603,9 @@ RotaryEmbeddingOperator::RotaryEmbeddingOperator(
   DML_EXECUTION_FLAGS executionFlags = DML_EXECUTION_FLAG_NONE;
   executionFlags |= DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION;
 
-  status = dmlDevice1->CompileGraph(&graphDesc, executionFlags,
-                                    IID_PPV_ARGS(&m_operator));
+  status = dmlDevice1->CompileGraph(
+    &graphDesc, executionFlags, IID_PPV_ARGS(&m_operator)
+  );
   if (FAILED(status)) {
     throw std::runtime_error("Failed to compile graph to a DirectML operator.");
   }
@@ -639,13 +674,15 @@ void RotaryEmbeddingOperator::SharedInit() {
     m_ropeParams.sequenceLength,
     m_ropeParams.inputShape.back(),
   };
-  const std::vector<int64> sizePositionIds{m_ropeParams.batchSize,
-                                           m_ropeParams.sequenceLength};
+  const std::vector<int64> sizePositionIds{
+    m_ropeParams.batchSize, m_ropeParams.sequenceLength
+  };
   const std::vector<int64> sizeCache = m_ropeParams.cosShape;
 
-  const std::vector<int64> sizeOutput{m_ropeParams.batchSize,
-                                      m_ropeParams.sequenceLength,
-                                      m_ropeParams.inputShape.back()};
+  const std::vector<int64> sizeOutput{
+    m_ropeParams.batchSize, m_ropeParams.sequenceLength,
+    m_ropeParams.inputShape.back()
+  };
 
   const std::vector<int64> autoStrides_1d{-1};
   const std::vector<int64> autoStrides_2d{-1, -1};
@@ -655,89 +692,106 @@ void RotaryEmbeddingOperator::SharedInit() {
 
   // 0
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"InputTensor", m_ropeParams.order, m_dataType, sizeInput, autoStrides_3d));
+    L"InputTensor", m_ropeParams.order, m_dataType, sizeInput, autoStrides_3d
+  ));
   // 1
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
     L"PositionIdsTensor", m_ropeParams.order, DML_TENSOR_DATA_TYPE_INT32,
-    sizePositionIds, autoStrides_2d));
+    sizePositionIds, autoStrides_2d
+  ));
   // 2
-  m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"CosCacheTensor", m_ropeParams.order, m_dataType,
-                     sizeCache, autoStrides_2d));
+  m_inputTensorDescVec.emplace_back(CreateTensorDesc(
+    L"CosCacheTensor", m_ropeParams.order, m_dataType, sizeCache, autoStrides_2d
+  ));
   // 3
-  m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"SinCacheTensor", m_ropeParams.order, m_dataType,
-                     sizeCache, autoStrides_2d));
-  m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"OutputTensor", m_ropeParams.order, m_dataType,
-                     sizeOutput, autoStrides_3d));
+  m_inputTensorDescVec.emplace_back(CreateTensorDesc(
+    L"SinCacheTensor", m_ropeParams.order, m_dataType, sizeCache, autoStrides_2d
+  ));
+  m_outputTensorDescVec.emplace_back(CreateTensorDesc(
+    L"OutputTensor", m_ropeParams.order, m_dataType, sizeOutput, autoStrides_3d
+  ));
 
   // Additional tensor descriptions for intermediate tensors
   const std::vector<int64> splitInputDataTensorShape =
     m_ropeParams.interleaved
-      ? std::vector<int64>({m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-                            m_ropeParams.numHeads,
-                            m_ropeParams.rotaryEmbeddingDim / 2, 1})
-      : std::vector<int64>({m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-                            m_ropeParams.numHeads, 1,
-                            m_ropeParams.rotaryEmbeddingDim / 2});
+      ? std::vector<int64>(
+          {m_ropeParams.batchSize, m_ropeParams.sequenceLength,
+           m_ropeParams.numHeads, m_ropeParams.rotaryEmbeddingDim / 2, 1}
+        )
+      : std::vector<int64>(
+          {m_ropeParams.batchSize, m_ropeParams.sequenceLength,
+           m_ropeParams.numHeads, 1, m_ropeParams.rotaryEmbeddingDim / 2}
+        );
 
   const std::vector<int64> partialInputDataTensorShape =
     m_ropeParams.interleaved
-      ? std::vector<int64>({m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-                            m_ropeParams.numHeads,
-                            m_ropeParams.rotaryEmbeddingDim / 2, 2})
-      : std::vector<int64>({m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-                            m_ropeParams.numHeads, 2,
-                            m_ropeParams.rotaryEmbeddingDim / 2});
+      ? std::vector<int64>(
+          {m_ropeParams.batchSize, m_ropeParams.sequenceLength,
+           m_ropeParams.numHeads, m_ropeParams.rotaryEmbeddingDim / 2, 2}
+        )
+      : std::vector<int64>(
+          {m_ropeParams.batchSize, m_ropeParams.sequenceLength,
+           m_ropeParams.numHeads, 2, m_ropeParams.rotaryEmbeddingDim / 2}
+        );
 
   const std::vector<int64> gatheredCosSinShape = {
     1, m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-    m_ropeParams.rotaryEmbeddingDim / 2};
+    m_ropeParams.rotaryEmbeddingDim / 2
+  };
 
   const std::vector<int64> reshapedCosSinShape =
     m_ropeParams.interleaved
-      ? std::vector<int64>({m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-                            1, m_ropeParams.rotaryEmbeddingDim / 2, 1})
-      : std::vector<int64>({m_ropeParams.batchSize, m_ropeParams.sequenceLength,
-                            1, 1, m_ropeParams.rotaryEmbeddingDim / 2});
+      ? std::vector<int64>(
+          {m_ropeParams.batchSize, m_ropeParams.sequenceLength, 1,
+           m_ropeParams.rotaryEmbeddingDim / 2, 1}
+        )
+      : std::vector<int64>(
+          {m_ropeParams.batchSize, m_ropeParams.sequenceLength, 1, 1,
+           m_ropeParams.rotaryEmbeddingDim / 2}
+        );
 
   const std::vector<int64> signTensorShape = {2};
   const std::vector<int64> reshapedSignShape =
     m_ropeParams.interleaved ? std::vector<int64>({1, 1, 1, 1, 2})
                              : std::vector<int64>({1, 1, 1, 2, 1});
-  m_interTensorDescVec.emplace_back(
-    CreateTensorDesc(L"SplitInputDataTensor", m_ropeParams.order, m_dataType,
-                     splitInputDataTensorShape, autoStrides_5d));
-
-  m_interTensorDescVec.emplace_back(
-    CreateTensorDesc(L"JoinedDataTensor", m_ropeParams.order, m_dataType,
-                     partialInputDataTensorShape, autoStrides_5d));
-
-  m_interTensorDescVec.emplace_back(
-    CreateTensorDesc(L"GatheredCosSinTensor", m_ropeParams.order, m_dataType,
-                     gatheredCosSinShape, autoStrides));
-
-  std::vector<int64> reshapeStride = ComputeStrides(reshapedCosSinShape);
-  m_interTensorDescVec.emplace_back(
-    CreateTensorDesc(L"BroadcastedCosSinTensor", m_ropeParams.order, m_dataType,
-                     partialInputDataTensorShape, reshapeStride));
+  m_interTensorDescVec.emplace_back(CreateTensorDesc(
+    L"SplitInputDataTensor", m_ropeParams.order, m_dataType,
+    splitInputDataTensorShape, autoStrides_5d
+  ));
 
   m_interTensorDescVec.emplace_back(CreateTensorDesc(
-    L"SignTensor", L"N", m_dataType, signTensorShape, autoStrides_1d));
+    L"JoinedDataTensor", m_ropeParams.order, m_dataType,
+    partialInputDataTensorShape, autoStrides_5d
+  ));
+
+  m_interTensorDescVec.emplace_back(CreateTensorDesc(
+    L"GatheredCosSinTensor", m_ropeParams.order, m_dataType,
+    gatheredCosSinShape, autoStrides
+  ));
+
+  std::vector<int64> reshapeStride = ComputeStrides(reshapedCosSinShape);
+  m_interTensorDescVec.emplace_back(CreateTensorDesc(
+    L"BroadcastedCosSinTensor", m_ropeParams.order, m_dataType,
+    partialInputDataTensorShape, reshapeStride
+  ));
+
+  m_interTensorDescVec.emplace_back(CreateTensorDesc(
+    L"SignTensor", L"N", m_dataType, signTensorShape, autoStrides_1d
+  ));
 
   std::vector<int64> reshapeSignStride = ComputeStrides(reshapedSignShape);
   m_interTensorDescVec.emplace_back(CreateTensorDesc(
     L"BroadcastedSignCosSinTensor", m_ropeParams.order, m_dataType,
-    partialInputDataTensorShape, reshapeSignStride));
+    partialInputDataTensorShape, reshapeSignStride
+  ));
 }
 
 #ifdef CPU_IMPL
 // =====================================================================================================================
-void RotaryEmbeddingOperator::CpuImpl(const float* input,
-                                      const int64_t* position_ids,
-                                      const float* cos_cache,
-                                      const float* sin_cache, float* output) {
+void RotaryEmbeddingOperator::CpuImpl(
+  const float* input, const int64_t* position_ids, const float* cos_cache,
+  const float* sin_cache, float* output
+) {
   const int batch_size = m_ropeParams.batchSize;
   const int sequence_length = m_ropeParams.sequenceLength;
   const int n_heads = m_ropeParams.numHeads;

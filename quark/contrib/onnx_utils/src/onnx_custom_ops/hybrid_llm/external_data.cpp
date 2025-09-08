@@ -7,7 +7,8 @@
 namespace ryzenai::onnx_utils::proto {
 
 Header getHeader(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   const auto& external_data_file = session_configs.at("external_data_file");
 
   // Used for 2 purposes
@@ -15,7 +16,8 @@ Header getHeader(
   // 2. get parent path to find where JIT weights are
   if (external_data_file.empty()) {
     throw std::invalid_argument(
-      "external_data_file not specified in the session options");
+      "external_data_file not specified in the session options"
+    );
   }
 
   const auto& external_data_blob_size_str =
@@ -40,11 +42,13 @@ Header getHeader(
 Header getHeader(std::string_view external_data_path) {
   Header header;
 
-  if (std::fstream header_stream(external_data_path.data(),
-                                 std::ios::in | std::ios::binary);
+  if (std::fstream header_stream(
+        external_data_path.data(), std::ios::in | std::ios::binary
+      );
       !header.ParseFromIstream(&header_stream)) {
-    throw std::invalid_argument("Cannot read header from " +
-                                std::string{external_data_path});
+    throw std::invalid_argument(
+      "Cannot read header from " + std::string{external_data_path}
+    );
   }
 
   return header;
@@ -59,8 +63,9 @@ Header getHeader(const void* header_addr, size_t header_size) {
 }
 
 void saveHeader(const Header& header, std::string_view path) {
-  std::fstream fout(path.data(),
-                    std::ios::out | std::ios::trunc | std::ios::binary);
+  std::fstream fout(
+    path.data(), std::ios::out | std::ios::trunc | std::ios::binary
+  );
   if (!fout.is_open()) {
     throw std::invalid_argument("Cannot open " + std::string{path});
   }

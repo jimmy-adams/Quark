@@ -40,7 +40,8 @@ ConvIntOperator::ConvIntOperator(
   const Context& context,
   bool
     disableMetacmds,  // If metacommands should be disabled for this operator.
-  const ConvIntParams& params)
+  const ConvIntParams& params
+)
   : m_params(params),
     m_inputType(StringToDataType(params.dataType)),
     m_outputType(params.hasScales ? m_inputType : DML_TENSOR_DATA_TYPE_INT32) {
@@ -77,12 +78,15 @@ ConvIntOperator::ConvIntOperator(
     shapeY.push_back(outputSize[idx]);
   }
 
-  const std::vector<int64> stridesX(params.stridesX,
-                                    params.stridesX + shapeX.size());
-  const std::vector<int64> stridesW(params.stridesW,
-                                    params.stridesW + shapeW.size());
-  const std::vector<int64> stridesY(params.stridesY,
-                                    params.stridesY + shapeY.size());
+  const std::vector<int64> stridesX(
+    params.stridesX, params.stridesX + shapeX.size()
+  );
+  const std::vector<int64> stridesW(
+    params.stridesW, params.stridesW + shapeW.size()
+  );
+  const std::vector<int64> stridesY(
+    params.stridesY, params.stridesY + shapeY.size()
+  );
 
   m_inputTensorDescVec.resize(ConvIntInputCount);
   m_inputTensorDescVec[ConvIntInputX] =
@@ -91,11 +95,13 @@ ConvIntOperator::ConvIntOperator(
     CreateTensorDesc(L"W", params.orderW, m_inputType, shapeW, stridesW);
 
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"Y", params.orderY, m_outputType, shapeY, stridesY));
+    CreateTensorDesc(L"Y", params.orderY, m_outputType, shapeY, stridesY)
+  );
 
   // The following tensors are optional.
-  const std::vector<int64> shapeWQuant{1, (params.quantWPerK ? params.k : 1), 1,
-                                       1};
+  const std::vector<int64> shapeWQuant{
+    1, (params.quantWPerK ? params.k : 1), 1, 1
+  };
   const std::vector<int64> shapeScalar{1, 1, 1, 1};
   const std::vector<int64> autoStrides{-1, -1, -1, -1};
 
@@ -123,7 +129,8 @@ ConvIntOperator::ConvIntOperator(
   if (params.hasScales) {
     if (params.hasYZero) {
       m_inputTensorDescVec[ConvIntInputYZp] = CreateTensorDesc(
-        L"YZp", L"NCHW", m_inputType, shapeScalar, autoStrides);
+        L"YZp", L"NCHW", m_inputType, shapeScalar, autoStrides
+      );
     }
 
     if (params.bias) {
@@ -132,7 +139,8 @@ ConvIntOperator::ConvIntOperator(
 
       // DirectML expects int32 values for the bias.
       m_inputTensorDescVec[ConvIntInputB] = CreateTensorDesc(
-        L"B", L"NCHW", DML_TENSOR_DATA_TYPE_INT32, shapeB, stridesB);
+        L"B", L"NCHW", DML_TENSOR_DATA_TYPE_INT32, shapeB, stridesB
+      );
     }
   }
 
@@ -215,8 +223,9 @@ ConvIntOperator::ConvIntOperator(
 }
 
 // =====================================================================================================================
-void ConvIntOperator::BindInputs(CComPtr<IDMLBindingTable> bindingTable,
-                                 const TensorVector& inputs) const {
+void ConvIntOperator::BindInputs(
+  CComPtr<IDMLBindingTable> bindingTable, const TensorVector& inputs
+) const {
   size_t indices[ConvIntInputCount] = {};
   uint32 count = 0;
 

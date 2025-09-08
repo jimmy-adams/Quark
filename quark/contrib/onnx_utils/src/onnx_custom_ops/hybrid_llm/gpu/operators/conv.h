@@ -88,8 +88,9 @@ struct GenericConvParams {
 // This class abstracts a DirectML convolution operator.
 class ConvOperator : public DmlOperator {
  public:
-  explicit ConvOperator(const Context& context, bool disableMetacmds,
-                        const ConvParams& params);
+  explicit ConvOperator(
+    const Context& context, bool disableMetacmds, const ConvParams& params
+  );
   virtual ~ConvOperator() {}
 
   //// Uses a simple reference function to compute the outputs of this operator.

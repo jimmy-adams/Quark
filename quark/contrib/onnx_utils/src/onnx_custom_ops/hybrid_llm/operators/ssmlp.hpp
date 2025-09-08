@@ -24,7 +24,8 @@ class SSMlpKernel : public HybridKernel {
  public:
   SSMlpKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~SSMlpKernel();
 

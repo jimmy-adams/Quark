@@ -33,10 +33,12 @@ static const GemmParams GemmDefaults = {
 };
 
 // =====================================================================================================================
-GemmOperator::GemmOperator(const Context& context,
-                           bool disableMetacmds,  // If metacommands should be
-                                                  // disabled for this operator.
-                           const GemmParams& params)
+GemmOperator::GemmOperator(
+  const Context& context,
+  bool disableMetacmds,  // If metacommands should be
+                         // disabled for this operator.
+  const GemmParams& params
+)
   : m_gemm(params), m_dataType(StringToDataType(params.dataType)) {
   if ((m_dataType != DML_TENSOR_DATA_TYPE_FLOAT32) &&
       (m_dataType != DML_TENSOR_DATA_TYPE_FLOAT16)) {
@@ -63,26 +65,34 @@ GemmOperator::GemmOperator(const Context& context,
   const std::vector<int64> sizeB{m_gemm.batches, heightB, widthB};
   const std::vector<int64> sizeY{m_gemm.batches, m_gemm.m, m_gemm.n};
 
-  const std::vector<int64> stridesA{params.stridesA[0], params.stridesA[1],
-                                    params.stridesA[2]};
-  const std::vector<int64> stridesB{params.stridesB[0], params.stridesB[1],
-                                    params.stridesB[2]};
-  const std::vector<int64> stridesC{params.stridesC[0], params.stridesC[1],
-                                    params.stridesC[2]};
-  const std::vector<int64> stridesY{params.stridesY[0], params.stridesY[1],
-                                    params.stridesY[2]};
+  const std::vector<int64> stridesA{
+    params.stridesA[0], params.stridesA[1], params.stridesA[2]
+  };
+  const std::vector<int64> stridesB{
+    params.stridesB[0], params.stridesB[1], params.stridesB[2]
+  };
+  const std::vector<int64> stridesC{
+    params.stridesC[0], params.stridesC[1], params.stridesC[2]
+  };
+  const std::vector<int64> stridesY{
+    params.stridesY[0], params.stridesY[1], params.stridesY[2]
+  };
 
   m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"A", params.orderA, m_dataType, sizeA, stridesA));
+    CreateTensorDesc(L"A", params.orderA, m_dataType, sizeA, stridesA)
+  );
   m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"B", params.orderB, m_dataType, sizeB, stridesB));
+    CreateTensorDesc(L"B", params.orderB, m_dataType, sizeB, stridesB)
+  );
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"Y", params.orderY, m_dataType, sizeY, stridesY));
+    CreateTensorDesc(L"Y", params.orderY, m_dataType, sizeY, stridesY)
+  );
 
   if (params.hasC) {
     // Note that C always has the same size as Y.
     m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"C", params.orderC, m_dataType, sizeY, stridesC));
+      CreateTensorDesc(L"C", params.orderC, m_dataType, sizeY, stridesC)
+    );
   } else {
     m_inputTensorDescVec.emplace_back(std::shared_ptr<TensorDesc>());
   }
@@ -129,7 +139,8 @@ GemmOperator::GemmOperator(const Context& context,
   desc.Desc = &dmlDesc;
 
   m_operator = context.CompileOperator(
-    &desc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16));
+    &desc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16)
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

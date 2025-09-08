@@ -15,8 +15,9 @@
 namespace ryzenai {
 
 struct MemcpyKernel : public onnxruntime::OpKernel {
-  static void Register(ONNX_NAMESPACE::KernelRegistry& kr,
-                       const std::string& eptype);
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
 
   MemcpyKernel(const onnxruntime::OpKernelInfo& info);
 
@@ -32,11 +33,14 @@ struct ProxyKernel : public onnxruntime::OpKernel {
 };
 
 struct CastProxyKernel : public ProxyKernel {
-  static void Register(ONNX_NAMESPACE::KernelRegistry& kr,
-                       const std::string& eptype);
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
 
-  CastProxyKernel(const onnxruntime::OpKernelInfo& info,
-                  ONNX_NAMESPACE::TensorProto_DataType from);
+  CastProxyKernel(
+    const onnxruntime::OpKernelInfo& info,
+    ONNX_NAMESPACE::TensorProto_DataType from
+  );
 
   Status Compute(onnxruntime::OpKernelContext* ctx) const override;
 
@@ -46,11 +50,14 @@ struct CastProxyKernel : public ProxyKernel {
 };
 
 struct TransposeProxyKernel : public ProxyKernel {
-  static void Register(ONNX_NAMESPACE::KernelRegistry& kr,
-                       const std::string& eptype);
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
 
-  TransposeProxyKernel(const onnxruntime::OpKernelInfo& info,
-                       ONNX_NAMESPACE::TensorProto_DataType type);
+  TransposeProxyKernel(
+    const onnxruntime::OpKernelInfo& info,
+    ONNX_NAMESPACE::TensorProto_DataType type
+  );
 
   Status Compute(onnxruntime::OpKernelContext* ctx) const override;
 
@@ -60,12 +67,15 @@ struct TransposeProxyKernel : public ProxyKernel {
 };
 
 struct RotaryEmbeddingProxyKernel : public ProxyKernel {
-  static void Register(ONNX_NAMESPACE::KernelRegistry& kr,
-                       const std::string& eptype);
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
 
-  RotaryEmbeddingProxyKernel(const onnxruntime::OpKernelInfo& info,
-                             ONNX_NAMESPACE::TensorProto_DataType T_type,
-                             ONNX_NAMESPACE::TensorProto_DataType M_type);
+  RotaryEmbeddingProxyKernel(
+    const onnxruntime::OpKernelInfo& info,
+    ONNX_NAMESPACE::TensorProto_DataType T_type,
+    ONNX_NAMESPACE::TensorProto_DataType M_type
+  );
 
   Status Compute(onnxruntime::OpKernelContext* ctx) const override;
 
@@ -76,8 +86,9 @@ struct RotaryEmbeddingProxyKernel : public ProxyKernel {
 };
 
 struct GroupQueryAttentionKernel : public onnxruntime::OpKernel {
-  static void Register(ONNX_NAMESPACE::KernelRegistry& kr,
-                       const std::string& eptype);
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
 
   GroupQueryAttentionKernel(const onnxruntime::OpKernelInfo& info);
 
@@ -85,12 +96,14 @@ struct GroupQueryAttentionKernel : public onnxruntime::OpKernel {
 };
 
 struct SkipSimplifiedLayerNormalizationProxyKernel : public ProxyKernel {
-  static void Register(ONNX_NAMESPACE::KernelRegistry& kr,
-                       const std::string& eptype);
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
 
   SkipSimplifiedLayerNormalizationProxyKernel(
     const onnxruntime::OpKernelInfo& info,
-    ONNX_NAMESPACE::TensorProto_DataType type, int rank);
+    ONNX_NAMESPACE::TensorProto_DataType type, int rank
+  );
 
   Status Compute(onnxruntime::OpKernelContext* ctx) const override;
 

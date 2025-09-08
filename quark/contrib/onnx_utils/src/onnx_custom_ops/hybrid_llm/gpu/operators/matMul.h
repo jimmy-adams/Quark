@@ -62,14 +62,16 @@ enum MatMulIntInputs : int32 {
 // This class abstracts the DirectML Matrix Multiply Integer operator.
 class MatMulIntOperator : public DmlOperator {
  public:
-  explicit MatMulIntOperator(const Context& context, bool disableMetacmds,
-                             const MatMulIntParams& params);
+  explicit MatMulIntOperator(
+    const Context& context, bool disableMetacmds, const MatMulIntParams& params
+  );
   virtual ~MatMulIntOperator() {}
 
   // We use a custom input tensor ordering because we abstract two DML operators
   // using one class.
-  virtual void BindInputs(CComPtr<IDMLBindingTable> bindingTable,
-                          const TensorVector& inputs) const;
+  virtual void BindInputs(
+    CComPtr<IDMLBindingTable> bindingTable, const TensorVector& inputs
+  ) const;
 
  private:
   const MatMulIntParams m_params;

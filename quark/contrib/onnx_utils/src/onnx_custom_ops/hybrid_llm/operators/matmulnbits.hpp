@@ -29,7 +29,8 @@ class MatMulNBitsKernel : public HybridKernel {
  public:
   MatMulNBitsKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~MatMulNBitsKernel();
 
@@ -68,15 +69,16 @@ struct MatMulNBitsBase : public HybridOperator<MatMulNBitsKernel, kName> {
   size_t GetOutputTypeCount() const noexcept override { return 1; }
 
   OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
-    size_t index) const noexcept override {
+    size_t index
+  ) const noexcept override {
     if (index >= 4)
       return OrtCustomOpInputOutputCharacteristic::INPUT_OUTPUT_OPTIONAL;
     else
       return INPUT_OUTPUT_REQUIRED;
   }
 
-  OrtCustomOpInputOutputCharacteristic GetOutputCharacteristic(
-    size_t /* index */) const noexcept override {
+  OrtCustomOpInputOutputCharacteristic
+  GetOutputCharacteristic(size_t /* index */) const noexcept override {
     return INPUT_OUTPUT_REQUIRED;
   }
 };
@@ -100,7 +102,8 @@ struct MatMulNBits : MatMulNBitsBase<kMatMulNBits> {
   }
 
   ONNXTensorElementDataType GetOutputType(
-    size_t index) const noexcept override {
+    size_t index
+  ) const noexcept override {
     if (index == 0) {
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
     } else {
@@ -123,7 +126,8 @@ struct MatMulNBitsBf : MatMulNBitsBase<kMatMulNBitsBf> {
   }
 
   ONNXTensorElementDataType GetOutputType(
-    size_t index) const noexcept override {
+    size_t index
+  ) const noexcept override {
     if (index == 0) {
       return ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
     } else {

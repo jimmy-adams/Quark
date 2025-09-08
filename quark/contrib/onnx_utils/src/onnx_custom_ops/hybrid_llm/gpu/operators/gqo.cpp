@@ -9,8 +9,10 @@
 namespace ryzenai::onnx_utils {
 
 // =====================================================================================================================
-void GQOOperator::CreateInputEdge(std::string name, uint32 graphInputIndex,
-                                  uint32 toNodeIndex, uint32 toNodeInputIndex) {
+void GQOOperator::CreateInputEdge(
+  std::string name, uint32 graphInputIndex, uint32 toNodeIndex,
+  uint32 toNodeInputIndex
+) {
   std::string edgeName = name;
   DML_INPUT_GRAPH_EDGE_DESC edge = {};
   edge.GraphInputIndex = graphInputIndex;
@@ -20,10 +22,10 @@ void GQOOperator::CreateInputEdge(std::string name, uint32 graphInputIndex,
 }
 
 // =====================================================================================================================
-void GQOOperator::CreateIntermediateEdge(std::string name, uint32 fromNodeIndex,
-                                         uint32 fromNodeOutputIndex,
-                                         uint32 toNodeIndex,
-                                         uint32 toNodeInputIndex) {
+void GQOOperator::CreateIntermediateEdge(
+  std::string name, uint32 fromNodeIndex, uint32 fromNodeOutputIndex,
+  uint32 toNodeIndex, uint32 toNodeInputIndex
+) {
   DML_INTERMEDIATE_GRAPH_EDGE_DESC edge = {};
   edge.FromNodeIndex = fromNodeIndex;
   edge.FromNodeOutputIndex = fromNodeOutputIndex;
@@ -33,8 +35,9 @@ void GQOOperator::CreateIntermediateEdge(std::string name, uint32 fromNodeIndex,
 }
 
 // =====================================================================================================================
-void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
-                                        bool rebuildOp) {
+void GQOOperator::DynamicInitialization(
+  const Context& pContext, void* params, bool rebuildOp
+) {
   m_firstRun = false;
   GQOParams* gqoParams = (GQOParams*)params;
 
@@ -48,11 +51,14 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
 
   if (!rebuildOp || !m_isGraphConstructed) {
     m_rotEmbQueryOp = std::make_shared<RotaryEmbeddingOperator>(
-      pContext, m_gqoParams.rotEmbQuery, useGraph);
+      pContext, m_gqoParams.rotEmbQuery, useGraph
+    );
     m_rotEmbKeyOp = std::make_shared<RotaryEmbeddingOperator>(
-      pContext, m_gqoParams.rotEmbKey, useGraph);
+      pContext, m_gqoParams.rotEmbKey, useGraph
+    );
     m_internalMatmul = std::make_shared<MatMulNBitsOperator>(
-      pContext, m_gqoParams.matMulNBits, useGraph);
+      pContext, m_gqoParams.matMulNBits, useGraph
+    );
   }
   m_groupQueryOp =
     std::make_shared<GQAOperator>(pContext, m_gqoParams.gqa, useGraph);
@@ -69,9 +75,11 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
       std::make_shared<DmlTensorDesc>();
 
     m_rotEmbQueryOp.get()->CreateRotaryEmbeddingOperator(
-      pContext, dmlOperators, dmlInputToGQAFromRopeQ);
-    m_rotEmbKeyOp.get()->CreateRotaryEmbeddingOperator(pContext, dmlOperators,
-                                                       dmlInputToGQAFromRopeK);
+      pContext, dmlOperators, dmlInputToGQAFromRopeQ
+    );
+    m_rotEmbKeyOp.get()->CreateRotaryEmbeddingOperator(
+      pContext, dmlOperators, dmlInputToGQAFromRopeK
+    );
 
     bool is_partial_rope = false;
     is_partial_rope = m_rotEmbQueryOp.get()->IsPartialRotaryEmbedding();
@@ -81,9 +89,11 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
       std::make_shared<DmlTensorDesc>();
     m_groupQueryOp.get()->CreateGQAOperator(
       pContext, dmlOperators, dmlInputToGQAFromRopeQ, dmlInputToGQAFromRopeK,
-      dmlInputToMatMulFromGQA);
-    m_internalMatmul.get()->CreateMatmulNBitOperator(pContext, dmlOperators,
-                                                     dmlInputToMatMulFromGQA);
+      dmlInputToMatMulFromGQA
+    );
+    m_internalMatmul.get()->CreateMatmulNBitOperator(
+      pContext, dmlOperators, dmlInputToMatMulFromGQA
+    );
 
     m_inputTensorDescVec.clear();
     m_outputTensorDescVec.clear();
@@ -97,38 +107,48 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
       m_inputTensorDescVec.emplace_back(pDesc);
     }
     m_inputTensorDescVec.emplace_back(
-      m_rotEmbKeyOp.get()->GetInputTensorDescVector()[0]);
+      m_rotEmbKeyOp.get()->GetInputTensorDescVector()[0]
+    );
     m_inputTensorDescVec.emplace_back(
-      m_groupQueryOp.get()->GetInputTensorDescVector()[2]);
+      m_groupQueryOp.get()->GetInputTensorDescVector()[2]
+    );
     if (m_gqoParams.gqa.sequenceLength == 1)
       m_inputTensorDescVec.emplace_back(
-        m_groupQueryOp.get()->GetInputTensorDescVector()[3]);
+        m_groupQueryOp.get()->GetInputTensorDescVector()[3]
+      );
 
     for (int i = 1;
          i < m_internalMatmul.get()->GetInputTensorDescVector().size(); i++) {
       m_inputTensorDescVec.emplace_back(
-        m_internalMatmul.get()->GetInputTensorDescVector()[i]);
+        m_internalMatmul.get()->GetInputTensorDescVector()[i]
+      );
     }
 
     // output
     m_outputTensorDescVec.emplace_back(
-      m_groupQueryOp.get()->GetOutputTensorDescVector()[1]);
+      m_groupQueryOp.get()->GetOutputTensorDescVector()[1]
+    );
     m_outputTensorDescVec.emplace_back(
-      m_groupQueryOp.get()->GetOutputTensorDescVector()[2]);
+      m_groupQueryOp.get()->GetOutputTensorDescVector()[2]
+    );
 
     m_outputTensorDescVec.emplace_back(
-      m_internalMatmul.get()->GetOutputTensorDescVector()[0]);
+      m_internalMatmul.get()->GetOutputTensorDescVector()[0]
+    );
 
     std::vector<DML_GRAPH_NODE_DESC> dmlGraphNodes(
-      static_cast<uint32_t>(dmlOperators.size()));
+      static_cast<uint32_t>(dmlOperators.size())
+    );
     std::vector<DML_OPERATOR_GRAPH_NODE_DESC> dmlOperatorGraphNodes(
-      static_cast<uint32_t>(dmlOperators.size()));
+      static_cast<uint32_t>(dmlOperators.size())
+    );
 
     for (size_t i = 0; i < dmlOperators.size(); ++i) {
       // Create the operator.
       dmlOperatorGraphNodes[i] = DML_OPERATOR_GRAPH_NODE_DESC{dmlOperators[i]};
-      dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{DML_GRAPH_NODE_TYPE_OPERATOR,
-                                             &dmlOperatorGraphNodes[i]};
+      dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{
+        DML_GRAPH_NODE_TYPE_OPERATOR, &dmlOperatorGraphNodes[i]
+      };
     }
 
     uint32 nodeCount = 0;
@@ -162,59 +182,84 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
     };
 
     if (is_partial_rope) {
-      CreateInputEdge("inputToSplitInputEdge",
-                      RopeQueryInputIndex::rqInputDataIndex, qSplitInputOpIndex,
-                      0);
+      CreateInputEdge(
+        "inputToSplitInputEdge", RopeQueryInputIndex::rqInputDataIndex,
+        qSplitInputOpIndex, 0
+      );
 
-      CreateIntermediateEdge("partialInputToCopyInputEdge", qSplitInputOpIndex,
-                             0, qCopyInputOpIndex, 0);
+      CreateIntermediateEdge(
+        "partialInputToCopyInputEdge", qSplitInputOpIndex, 0, qCopyInputOpIndex,
+        0
+      );
     } else {
       // Rotary Embedding Query graph construction
-      CreateInputEdge("inputToCopyInputEdge",
-                      RopeQueryInputIndex::rqInputDataIndex, qCopyInputOpIndex,
-                      0);
+      CreateInputEdge(
+        "inputToCopyInputEdge", RopeQueryInputIndex::rqInputDataIndex,
+        qCopyInputOpIndex, 0
+      );
     }
-    CreateInputEdge("positionIdsToGatherCosEdge",
-                    RopeQueryInputIndex::positionIdsIndex, qGatherCosOpIndex,
-                    1);
-    CreateInputEdge("positionIdsToGatherSinEdge",
-                    RopeQueryInputIndex::positionIdsIndex, qGatherSinOpIndex,
-                    1);
-    CreateInputEdge("cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex,
-                    qGatherCosOpIndex, 0);
-    CreateInputEdge("sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex,
-                    qGatherSinOpIndex, 0);
+    CreateInputEdge(
+      "positionIdsToGatherCosEdge", RopeQueryInputIndex::positionIdsIndex,
+      qGatherCosOpIndex, 1
+    );
+    CreateInputEdge(
+      "positionIdsToGatherSinEdge", RopeQueryInputIndex::positionIdsIndex,
+      qGatherSinOpIndex, 1
+    );
+    CreateInputEdge(
+      "cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex, qGatherCosOpIndex,
+      0
+    );
+    CreateInputEdge(
+      "sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex, qGatherSinOpIndex,
+      0
+    );
 
-    CreateIntermediateEdge("inputToSplitEdge", qCopyInputOpIndex, 0,
-                           qSplitPartialInputOpIndex, 0);
-    CreateIntermediateEdge("nonRotatedDataToMulEdge", qCopyInputOpIndex, 0,
-                           qMulCosOpIndex, 0);
-    CreateIntermediateEdge("secondHalfDataToJoinEdge",
-                           qSplitPartialInputOpIndex, 1,
-                           qJoinPartialInputOpIndex, 0);
-    CreateIntermediateEdge("firstHalfDataToJoinEdge", qSplitPartialInputOpIndex,
-                           0, qJoinPartialInputOpIndex, 1);
-    CreateIntermediateEdge("cosToMulEdge", qGatherCosOpIndex, 0, qMulCosOpIndex,
-                           1);
-    CreateIntermediateEdge("rotatedDataToMulEdge", qJoinPartialInputOpIndex, 0,
-                           qMulSinOpIndex, 0);
-    CreateIntermediateEdge("sinToMulEdge", qGatherSinOpIndex, 0, qMulSinOpIndex,
-                           1);
-    CreateIntermediateEdge("rotatedSinToMulEdge", qMulSinOpIndex, 0,
-                           qMulSignOpIndex, 0);
-    CreateIntermediateEdge("signToMulEdge", qSignRangeOpIndex, 0,
-                           qMulSignOpIndex, 1);
-    CreateIntermediateEdge("nonRotatedCosToAddEdge", qMulCosOpIndex, 0,
-                           qAddOpIndex, 0);
-    CreateIntermediateEdge("rotatedSinToAddEdge", qMulSignOpIndex, 0,
-                           qAddOpIndex, 1);
+    CreateIntermediateEdge(
+      "inputToSplitEdge", qCopyInputOpIndex, 0, qSplitPartialInputOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "nonRotatedDataToMulEdge", qCopyInputOpIndex, 0, qMulCosOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "secondHalfDataToJoinEdge", qSplitPartialInputOpIndex, 1,
+      qJoinPartialInputOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "firstHalfDataToJoinEdge", qSplitPartialInputOpIndex, 0,
+      qJoinPartialInputOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "cosToMulEdge", qGatherCosOpIndex, 0, qMulCosOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "rotatedDataToMulEdge", qJoinPartialInputOpIndex, 0, qMulSinOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "sinToMulEdge", qGatherSinOpIndex, 0, qMulSinOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "rotatedSinToMulEdge", qMulSinOpIndex, 0, qMulSignOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "signToMulEdge", qSignRangeOpIndex, 0, qMulSignOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "nonRotatedCosToAddEdge", qMulCosOpIndex, 0, qAddOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "rotatedSinToAddEdge", qMulSignOpIndex, 0, qAddOpIndex, 1
+    );
 
     if (is_partial_rope) {
-      CreateIntermediateEdge("addToJoinOutputEdge", qAddOpIndex, 0,
-                             qJoinOutputOpIndex, 0);
+      CreateIntermediateEdge(
+        "addToJoinOutputEdge", qAddOpIndex, 0, qJoinOutputOpIndex, 0
+      );
 
-      CreateIntermediateEdge("remainingInputToJoinOutputEdge",
-                             qSplitInputOpIndex, 1, qJoinOutputOpIndex, 1);
+      CreateIntermediateEdge(
+        "remainingInputToJoinOutputEdge", qSplitInputOpIndex, 1,
+        qJoinOutputOpIndex, 1
+      );
     }
 
     uint16_t kCopyInputOpIndex = nodeCount++;
@@ -245,59 +290,83 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
     if (is_partial_rope) {
       CreateInputEdge(
         "inputToSplitInputEdge", RopeKeyInputIndex::rkInputDataIndex,
-        /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0);
+        /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0
+      );
 
       CreateIntermediateEdge(
         "partialInputToCopyInputEdge",
         /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0,
-        kCopyInputOpIndex, 0);
+        kCopyInputOpIndex, 0
+      );
     } else {
       // Rotary Embedding Key graph construction
-      CreateInputEdge("inputToCopyInputEdge",
-                      RopeKeyInputIndex::rkInputDataIndex, kCopyInputOpIndex,
-                      0);
+      CreateInputEdge(
+        "inputToCopyInputEdge", RopeKeyInputIndex::rkInputDataIndex,
+        kCopyInputOpIndex, 0
+      );
     }
-    CreateInputEdge("positionIdsToGatherCosEdge",
-                    RopeQueryInputIndex::positionIdsIndex, kGatherCosOpIndex,
-                    1);
-    CreateInputEdge("positionIdsToGatherSinEdge",
-                    RopeQueryInputIndex::positionIdsIndex, kGatherSinOpIndex,
-                    1);
-    CreateInputEdge("cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex,
-                    kGatherCosOpIndex, 0);
-    CreateInputEdge("sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex,
-                    kGatherSinOpIndex, 0);
+    CreateInputEdge(
+      "positionIdsToGatherCosEdge", RopeQueryInputIndex::positionIdsIndex,
+      kGatherCosOpIndex, 1
+    );
+    CreateInputEdge(
+      "positionIdsToGatherSinEdge", RopeQueryInputIndex::positionIdsIndex,
+      kGatherSinOpIndex, 1
+    );
+    CreateInputEdge(
+      "cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex, kGatherCosOpIndex,
+      0
+    );
+    CreateInputEdge(
+      "sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex, kGatherSinOpIndex,
+      0
+    );
 
-    CreateIntermediateEdge("inputToSplitEdge", kCopyInputOpIndex, 0,
-                           kSplitPartialInputOpIndex, 0);
-    CreateIntermediateEdge("nonRotatedDataToMulEdge", kCopyInputOpIndex, 0,
-                           kMulCosOpIndex, 0);
-    CreateIntermediateEdge("secondHalfDataToJoinEdge",
-                           kSplitPartialInputOpIndex, 1,
-                           kJoinPartialInputOpIndex, 0);
-    CreateIntermediateEdge("firstHalfDataToJoinEdge", kSplitPartialInputOpIndex,
-                           0, kJoinPartialInputOpIndex, 1);
-    CreateIntermediateEdge("cosToMulEdge", kGatherCosOpIndex, 0, kMulCosOpIndex,
-                           1);
-    CreateIntermediateEdge("rotatedDataToMulEdge", kJoinPartialInputOpIndex, 0,
-                           kMulSinOpIndex, 0);
-    CreateIntermediateEdge("sinToMulEdge", kGatherSinOpIndex, 0, kMulSinOpIndex,
-                           1);
-    CreateIntermediateEdge("rotatedSinToMulEdge", kMulSinOpIndex, 0,
-                           kMulSignOpIndex, 0);
-    CreateIntermediateEdge("signToMulEdge", kSignRangeOpIndex, 0,
-                           kMulSignOpIndex, 1);
-    CreateIntermediateEdge("nonRotatedCosToAddEdge", kMulCosOpIndex, 0,
-                           kAddOpIndex, 0);
-    CreateIntermediateEdge("rotatedSinToAddEdge", kMulSignOpIndex, 0,
-                           kAddOpIndex, 1);
+    CreateIntermediateEdge(
+      "inputToSplitEdge", kCopyInputOpIndex, 0, kSplitPartialInputOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "nonRotatedDataToMulEdge", kCopyInputOpIndex, 0, kMulCosOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "secondHalfDataToJoinEdge", kSplitPartialInputOpIndex, 1,
+      kJoinPartialInputOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "firstHalfDataToJoinEdge", kSplitPartialInputOpIndex, 0,
+      kJoinPartialInputOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "cosToMulEdge", kGatherCosOpIndex, 0, kMulCosOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "rotatedDataToMulEdge", kJoinPartialInputOpIndex, 0, kMulSinOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "sinToMulEdge", kGatherSinOpIndex, 0, kMulSinOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "rotatedSinToMulEdge", kMulSinOpIndex, 0, kMulSignOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "signToMulEdge", kSignRangeOpIndex, 0, kMulSignOpIndex, 1
+    );
+    CreateIntermediateEdge(
+      "nonRotatedCosToAddEdge", kMulCosOpIndex, 0, kAddOpIndex, 0
+    );
+    CreateIntermediateEdge(
+      "rotatedSinToAddEdge", kMulSignOpIndex, 0, kAddOpIndex, 1
+    );
 
     if (is_partial_rope) {
-      CreateIntermediateEdge("addToJoinOutputEdge", kAddOpIndex, 0,
-                             kJoinOutputOpIndex, 0);
+      CreateIntermediateEdge(
+        "addToJoinOutputEdge", kAddOpIndex, 0, kJoinOutputOpIndex, 0
+      );
 
-      CreateIntermediateEdge("remainingInputToJoinOutputEdge",
-                             kSplitInputOpIndex, 1, kJoinOutputOpIndex, 1);
+      CreateIntermediateEdge(
+        "remainingInputToJoinOutputEdge", kSplitInputOpIndex, 1,
+        kJoinOutputOpIndex, 1
+      );
     }
 
     const bool isFp16 = (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16);
@@ -326,48 +395,66 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
 
     if (isFp16) {
       // Link the query/key/value inputs to the cast nodes
-      CreateInputEdge("inputFromMatmulToGqaVCastEdge",
-                      GqaInputIndex::gqaInputFromMatmulIndex,
-                      gqaInValueCastOpIndex, 0);  // Value
+      CreateInputEdge(
+        "inputFromMatmulToGqaVCastEdge", GqaInputIndex::gqaInputFromMatmulIndex,
+        gqaInValueCastOpIndex, 0
+      );  // Value
 
       if (is_partial_rope) {
-        CreateIntermediateEdge("inputFromRopeQAddToGqaQCastEdge",
-                               qJoinOutputOpIndex, 0, gqaInQueryCastOpIndex,
-                               0);  // Query
-        CreateIntermediateEdge("inputFromRopeKAddToGqaKCastEdge",
-                               kJoinOutputOpIndex, 0, gqaInKeyCastOpIndex,
-                               0);  // Key
+        CreateIntermediateEdge(
+          "inputFromRopeQAddToGqaQCastEdge", qJoinOutputOpIndex, 0,
+          gqaInQueryCastOpIndex,
+          0
+        );  // Query
+        CreateIntermediateEdge(
+          "inputFromRopeKAddToGqaKCastEdge", kJoinOutputOpIndex, 0,
+          gqaInKeyCastOpIndex,
+          0
+        );  // Key
       } else {
-        CreateIntermediateEdge("inputFromRopeQAddToGqaQCastEdge", qAddOpIndex,
-                               0, gqaInQueryCastOpIndex, 0);  // Query
-        CreateIntermediateEdge("inputFromRopeKAddToGqaKCastEdge", kAddOpIndex,
-                               0, gqaInKeyCastOpIndex, 0);  // Key
+        CreateIntermediateEdge(
+          "inputFromRopeQAddToGqaQCastEdge", qAddOpIndex, 0,
+          gqaInQueryCastOpIndex, 0
+        );  // Query
+        CreateIntermediateEdge(
+          "inputFromRopeKAddToGqaKCastEdge", kAddOpIndex, 0,
+          gqaInKeyCastOpIndex, 0
+        );  // Key
       }
       // Link the input cast nodes to MHA
-      CreateIntermediateEdge("inputFromGqaQCastToMhaEdge",
-                             gqaInQueryCastOpIndex, 0, gqaMhaOpIndex,
-                             0);  // Query
-      CreateIntermediateEdge("inputFromGqaKCastToMhaEdge", gqaInKeyCastOpIndex,
-                             0, gqaMhaOpIndex, 1);  // Key
-      CreateIntermediateEdge("inputFromGqaVCastToMhaEdge",
-                             gqaInValueCastOpIndex, 0, gqaMhaOpIndex,
-                             2);  // value
+      CreateIntermediateEdge(
+        "inputFromGqaQCastToMhaEdge", gqaInQueryCastOpIndex, 0, gqaMhaOpIndex,
+        0
+      );  // Query
+      CreateIntermediateEdge(
+        "inputFromGqaKCastToMhaEdge", gqaInKeyCastOpIndex, 0, gqaMhaOpIndex, 1
+      );  // Key
+      CreateIntermediateEdge(
+        "inputFromGqaVCastToMhaEdge", gqaInValueCastOpIndex, 0, gqaMhaOpIndex,
+        2
+      );  // value
     } else {
       if (is_partial_rope) {
-        CreateIntermediateEdge("inputQFromRopeQAddToMhaEdge",
-                               qJoinOutputOpIndex, 0, gqaMhaOpIndex,
-                               0);  // Query
-        CreateIntermediateEdge("inputKFromRopeKAddToMhaEdge",
-                               kJoinOutputOpIndex, 0, gqaMhaOpIndex, 1);  // Key
+        CreateIntermediateEdge(
+          "inputQFromRopeQAddToMhaEdge", qJoinOutputOpIndex, 0, gqaMhaOpIndex,
+          0
+        );  // Query
+        CreateIntermediateEdge(
+          "inputKFromRopeKAddToMhaEdge", kJoinOutputOpIndex, 0, gqaMhaOpIndex, 1
+        );  // Key
       } else {
         // Link the query/key/value inputs to MHA
-        CreateIntermediateEdge("inputQFromRopeQAddToMhaEdge", qAddOpIndex, 0,
-                               gqaMhaOpIndex, 0);  // Query
-        CreateIntermediateEdge("inputKFromRopeKAddToMhaEdge", kAddOpIndex, 0,
-                               gqaMhaOpIndex, 1);  // Key
+        CreateIntermediateEdge(
+          "inputQFromRopeQAddToMhaEdge", qAddOpIndex, 0, gqaMhaOpIndex, 0
+        );  // Query
+        CreateIntermediateEdge(
+          "inputKFromRopeKAddToMhaEdge", kAddOpIndex, 0, gqaMhaOpIndex, 1
+        );  // Key
       }
-      CreateInputEdge("inputVToMhaEdge", GqaInputIndex::gqaInputFromMatmulIndex,
-                      gqaMhaOpIndex, 2);  // Value
+      CreateInputEdge(
+        "inputVToMhaEdge", GqaInputIndex::gqaInputFromMatmulIndex,
+        gqaMhaOpIndex, 2
+      );  // Value
     }
 
     constexpr uint32_t dmlPastSequenceLengthsIndex = 11;
@@ -396,26 +483,33 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
 
       inputCount = gqaNodePastSequenceLengthCount;
       // Link the PastSequenceLengths input to MHA
-      CreateInputEdge("inputPastSeqLengthToMhaEdge",
-                      GQAPastSeqLenInputIndex::pastSequenceLengthOpIndex,
-                      gqaMhaOpIndex, dmlPastSequenceLengthsIndex);
+      CreateInputEdge(
+        "inputPastSeqLengthToMhaEdge",
+        GQAPastSeqLenInputIndex::pastSequenceLengthOpIndex, gqaMhaOpIndex,
+        dmlPastSequenceLengthsIndex
+      );
     } else {
       // Create a zero scalar edge for the past sequence lengths
       uint16_t gqaZeroScalarOpIndex = nodeCount++;
 
       // Link the zero scalar to MHA
-      CreateIntermediateEdge("zeroScalarToMhaEdge", gqaZeroScalarOpIndex, 0,
-                             gqaMhaOpIndex, dmlPastSequenceLengthsIndex);
+      CreateIntermediateEdge(
+        "zeroScalarToMhaEdge", gqaZeroScalarOpIndex, 0, gqaMhaOpIndex,
+        dmlPastSequenceLengthsIndex
+      );
     }
 
     if (isFp16) {
       // Link MHA's output to the output cast nodes
-      CreateIntermediateEdge("mhaToCastEdge", gqaMhaOpIndex, 0,
-                             gqaOutQueryCastOpIndex, 0);
-      CreateIntermediateEdge("mhaToCastEdge", gqaMhaOpIndex, 1,
-                             gqaOutKeyCastOpIndex, 0);
-      CreateIntermediateEdge("mhaToCastEdge", gqaMhaOpIndex, 2,
-                             gqaOutValueCastOpIndex, 0);
+      CreateIntermediateEdge(
+        "mhaToCastEdge", gqaMhaOpIndex, 0, gqaOutQueryCastOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "mhaToCastEdge", gqaMhaOpIndex, 1, gqaOutKeyCastOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "mhaToCastEdge", gqaMhaOpIndex, 2, gqaOutValueCastOpIndex, 0
+      );
 
       // Link the output cast nodes to the graph's outputs
       DML_OUTPUT_GRAPH_EDGE_DESC castToOutputKeyEdge = {};
@@ -450,31 +544,37 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
     uint32 matmulWeightsIndex = inputCount++;
     uint32 matmulScaleIndex = inputCount++;
 
-    CreateInputEdge("inputWeightsToDequantBEdge", matmulWeightsIndex,
-                    deQuantBOpIndex, 0);
-    CreateInputEdge("inputScaleToDequantBEdge", matmulScaleIndex,
-                    deQuantBOpIndex, 1);
+    CreateInputEdge(
+      "inputWeightsToDequantBEdge", matmulWeightsIndex, deQuantBOpIndex, 0
+    );
+    CreateInputEdge(
+      "inputScaleToDequantBEdge", matmulScaleIndex, deQuantBOpIndex, 1
+    );
 
     if (m_gqoParams.matMulNBits.hasZeroPoint) {
       uint32 matmulZeroPointIndex = inputCount++;
-      CreateInputEdge("inputZeroPointToDequantBEdge", matmulZeroPointIndex,
-                      deQuantBOpIndex, 2);
+      CreateInputEdge(
+        "inputZeroPointToDequantBEdge", matmulZeroPointIndex, deQuantBOpIndex, 2
+      );
     }
 
     if (isFp16) {
-      CreateIntermediateEdge("inputFromGqaToGemmEdge", gqaOutQueryCastOpIndex,
-                             0, gemmOpIndex, 0);
+      CreateIntermediateEdge(
+        "inputFromGqaToGemmEdge", gqaOutQueryCastOpIndex, 0, gemmOpIndex, 0
+      );
     } else {
-      CreateIntermediateEdge("inputFromGqaToGemmEdge", gqaMhaOpIndex, 0,
-                             gemmOpIndex, 0);
+      CreateIntermediateEdge(
+        "inputFromGqaToGemmEdge", gqaMhaOpIndex, 0, gemmOpIndex, 0
+      );
     }
 
     if (m_gqoParams.matMulNBits.hasC) {
       uint32 matmulCIndex = inputCount;
       CreateInputEdge("inputCToGemmEdge", matmulCIndex, gemmOpIndex, 2);
     }
-    CreateIntermediateEdge("inputFromDequantBToGemmEdge", deQuantBOpIndex, 0,
-                           gemmOpIndex, 1);
+    CreateIntermediateEdge(
+      "inputFromDequantBToGemmEdge", deQuantBOpIndex, 0, gemmOpIndex, 1
+    );
 
     graphInputCount = inputCount;
 
@@ -487,11 +587,14 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
     DML_GRAPH_DESC graphDesc = {};
 
     std::vector<DML_GRAPH_EDGE_DESC> dmlInputEdges(
-      static_cast<uint32_t>(m_inputEdges.size()));
+      static_cast<uint32_t>(m_inputEdges.size())
+    );
     std::vector<DML_GRAPH_EDGE_DESC> dmlOutputEdges(
-      static_cast<uint32_t>(m_outputEdges.size()));
+      static_cast<uint32_t>(m_outputEdges.size())
+    );
     std::vector<DML_GRAPH_EDGE_DESC> dmlIntermediateEdges(
-      static_cast<uint32_t>(m_intermediateEdges.size()));
+      static_cast<uint32_t>(m_intermediateEdges.size())
+    );
 
     // Build the graph description from the above edges
     graphDesc.InputCount = static_cast<uint32_t>(graphInputCount);
@@ -522,7 +625,8 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
       static_cast<uint32_t>(m_intermediateEdges.size());
     for (size_t i = 0; i < graphDesc.IntermediateEdgeCount; ++i) {
       dmlIntermediateEdges[i] = DML_GRAPH_EDGE_DESC{
-        DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &m_intermediateEdges[i]};
+        DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &m_intermediateEdges[i]
+      };
     }
     graphDesc.IntermediateEdges = dmlIntermediateEdges.data();
 
@@ -536,11 +640,13 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
     executionFlags |= DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION;
 
     CComPtr<IDMLCompiledOperator> compiledGraph;
-    status = dmlDevice1->CompileGraph(&graphDesc, executionFlags,
-                                      IID_PPV_ARGS(&compiledGraph));
+    status = dmlDevice1->CompileGraph(
+      &graphDesc, executionFlags, IID_PPV_ARGS(&compiledGraph)
+    );
     if (FAILED(status)) {
       throw std::runtime_error(
-        "Failed to compile graph to a DirectML operator.");
+        "Failed to compile graph to a DirectML operator."
+      );
     }
     m_operator = std::move(compiledGraph);
     m_isGraphConstructed = true;
@@ -587,7 +693,8 @@ void GQOOperator::DynamicInitialization(const Context& pContext, void* params,
 // operation with the given parameters.
 GQOOperator::GQOOperator(
   const Context& pContext, const GQOParams& params,
-  bool disableCompile)  // Parameters for the GQO operator.
+  bool disableCompile
+)  // Parameters for the GQO operator.
   : m_gqoParams(params), m_dataType(StringToDataType(params.gqa.dataType)) {
   const uint32_t queryHiddenSize = m_gqoParams.qkvPackedInputShape[2];
   const uint32_t queryNumHeads = m_gqoParams.gqa.num_heads;
@@ -606,8 +713,9 @@ GQOOperator::GQOOperator(
                   m_gqoParams.gqa.sequenceLength * queryHeadSize;
 
   m_qkvOffsetsVector.push_back(q_size * Tensor::ElementSize(m_dataType));
-  m_qkvOffsetsVector.push_back((q_size + kv_size) *
-                               Tensor::ElementSize(m_dataType));
+  m_qkvOffsetsVector.push_back(
+    (q_size + kv_size) * Tensor::ElementSize(m_dataType)
+  );
 
   // Set Rope params
   // copy the params from query to key as most of them are same
@@ -615,14 +723,17 @@ GQOOperator::GQOOperator(
   m_gqoParams.rotEmbKey.numHeads = m_gqoParams.gqa.kv_num_heads;
 
   // set the Q input shape for the Rotary Embedding Query
-  m_gqoParams.rotEmbQuery.inputShape = {m_gqoParams.gqa.batchSize,
-                                        m_gqoParams.gqa.sequenceLength, q_size};
+  m_gqoParams.rotEmbQuery.inputShape = {
+    m_gqoParams.gqa.batchSize, m_gqoParams.gqa.sequenceLength, q_size
+  };
   // set the K input shape for the Rotary Embedding Key
-  m_gqoParams.rotEmbKey.inputShape = {m_gqoParams.gqa.batchSize,
-                                      m_gqoParams.gqa.sequenceLength, kv_size};
+  m_gqoParams.rotEmbKey.inputShape = {
+    m_gqoParams.gqa.batchSize, m_gqoParams.gqa.sequenceLength, kv_size
+  };
   // Set the V input shape for GQA
-  m_gqoParams.gqa.inputValueShape = {m_gqoParams.gqa.batchSize,
-                                     m_gqoParams.gqa.sequenceLength, kv_size};
+  m_gqoParams.gqa.inputValueShape = {
+    m_gqoParams.gqa.batchSize, m_gqoParams.gqa.sequenceLength, kv_size
+  };
 
   m_gqoParams.gqa.inputQueryShape = m_gqoParams.rotEmbQuery.inputShape;
   m_gqoParams.gqa.inputKeyShape = m_gqoParams.rotEmbKey.inputShape;
@@ -634,14 +745,17 @@ GQOOperator::GQOOperator(
 // Update node mapping for each operator
 void GQOOperator::UpdateNodeMappings() {
   m_fusedOps[2]->SetInputTensorVector(
-    0, m_fusedOps[0]->GetOutputTensorVector()[0]);  // Update tensor object 0 of
-                                                    // GQA from RopeQ
+    0, m_fusedOps[0]->GetOutputTensorVector()[0]
+  );  // Update tensor object 0 of
+      // GQA from RopeQ
   m_fusedOps[2]->SetInputTensorVector(
-    1, m_fusedOps[1]->GetOutputTensorVector()[0]);  // Update tensor object 1 of
-                                                    // GQA from RopeK
+    1, m_fusedOps[1]->GetOutputTensorVector()[0]
+  );  // Update tensor object 1 of
+      // GQA from RopeK
   m_fusedOps[3]->SetInputTensorVector(
-    0, m_fusedOps[2]->GetOutputTensorVector()[0]);  // Update tensor object 0 of
-                                                    // Matmul from GQA
+    0, m_fusedOps[2]->GetOutputTensorVector()[0]
+  );  // Update tensor object 0 of
+      // Matmul from GQA
 }
 
 }  // namespace ryzenai::onnx_utils

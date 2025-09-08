@@ -20,7 +20,8 @@ GatherOperator::GatherOperator(
   const Context& context,
   bool disableMetacmds,  // If metacommands should be
                          // disabled for this operator.
-  const GatherParams& params)
+  const GatherParams& params
+)
   : m_gather(params), m_dataType(StringToDataType(params.dataType)) {
   m_gather.indexDimensions = params.indicesShape.size();
 
@@ -36,11 +37,14 @@ GatherOperator::GatherOperator(
   const std::vector<int64> strides{-1, -1, -1};
 
   m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"InputTensor", params.order, m_dataType, size, strides));
-  m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"IndicesTensor", params.order, m_dataType, size, strides));
+    CreateTensorDesc(L"InputTensor", params.order, m_dataType, size, strides)
+  );
+  m_inputTensorDescVec.emplace_back(
+    CreateTensorDesc(L"IndicesTensor", params.order, m_dataType, size, strides)
+  );
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"OutputTensor", params.order, m_dataType, size, strides));
+    CreateTensorDesc(L"OutputTensor", params.order, m_dataType, size, strides)
+  );
 
   ConvertTensorDesc(*m_inputTensorDescVec[0], &dmlInputTensor);
   ConvertTensorDesc(*m_inputTensorDescVec[1], &dmlIndicesTensor);
@@ -59,7 +63,8 @@ GatherOperator::GatherOperator(
   DML_OPERATOR_DESC opDesc = {DML_OPERATOR_GATHER, &dmlDesc};
 
   m_operator = context.CompileOperator(
-    &opDesc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16));
+    &opDesc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16)
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

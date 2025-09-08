@@ -33,7 +33,8 @@ namespace ryzenai::onnx_utils {
 
 MatMulNBitsKernel::MatMulNBitsKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   // printLog("Constructing MatMulNBitsKernel custom op...");
 
@@ -55,29 +56,34 @@ MatMulNBitsKernel::MatMulNBitsKernel(
   constexpr auto type_constraint_count = 4;
 
   std::array<const char*, type_constraint_count> type_constraint_names = {
-    "T1", "T2", "T3", "T4"};
+    "T1", "T2", "T3", "T4"
+  };
   std::array<ONNXTensorElementDataType, type_constraint_count>
-    type_constraint_values = {ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16,
-                              ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,
-                              ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,
-                              ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32};
+    type_constraint_values = {
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16,
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8, ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32
+    };
 
   constexpr size_t attr_count = 5;
   std::vector<Ort::OpAttr> attrs;
   // no default constructor for OpAttr
   attrs.reserve(attr_count);
-  attrs.emplace_back("accuracy_level", &accuracy_level_, 1,
-                     OrtOpAttrType::ORT_OP_ATTR_INT);
+  attrs.emplace_back(
+    "accuracy_level", &accuracy_level_, 1, OrtOpAttrType::ORT_OP_ATTR_INT
+  );
   attrs.emplace_back("bits", &bits_, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-  attrs.emplace_back("block_size", &block_size_, 1,
-                     OrtOpAttrType::ORT_OP_ATTR_INT);
+  attrs.emplace_back(
+    "block_size", &block_size_, 1, OrtOpAttrType::ORT_OP_ATTR_INT
+  );
   attrs.emplace_back("K", &k_, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
   attrs.emplace_back("N", &n_, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
 
   cpu_op_ = Ort::Op::Create(
     info, "MatMulNBits", domain.c_str(), version, type_constraint_names.data(),
     type_constraint_values.data(), type_constraint_count, attrs.data(),
-    attr_count, input_count, output_count);
+    attr_count, input_count, output_count
+  );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
@@ -86,19 +92,23 @@ MatMulNBitsKernel::MatMulNBitsKernel(
       const size_t gpu_input_num = input_count == 6 ? 5 : input_count;
       createGpu(session_configs, gpu_input_num, 0, 0);
 
-      printLog(" GPU Path: Constructing ", nodeName(),
-               " of type MatMulNBitsKernel Custom op");
+      printLog(
+        " GPU Path: Constructing ", nodeName(),
+        " of type MatMulNBitsKernel Custom op"
+      );
 
       auto* dml_instance = dmlInstance();
       const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
-      dml_instance->CreateMatMulNBitsOperator(nodeName(), tensor_inputs,
-                                              tensor_outputs, block_size_);
+      dml_instance->CreateMatMulNBitsOperator(
+        nodeName(), tensor_inputs, tensor_outputs, block_size_
+      );
 
       initializeGpu();
       if (!withCustomAllocator() && !dml_instance->IsJitWtsLoaderEnabled()) {
         // set D3D resources and upload consts / weights
-        dml_instance->InitializeMatMulNBits(nodeName(), tensor_inputs,
-                                            tensor_outputs);
+        dml_instance->InitializeMatMulNBits(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
     } catch (const std::exception& e) {
       std::cerr << "Exception caught in MatMulNBitsKernel constructor: "
@@ -119,8 +129,9 @@ MatMulNBitsKernel::MatMulNBitsKernel(
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
 
-  printLog("Constructed ", nodeName(),
-           " of type MatMulNBitsKernel Custom op\n ");
+  printLog(
+    "Constructed ", nodeName(), " of type MatMulNBitsKernel Custom op\n "
+  );
 }
 MatMulNBitsKernel::~MatMulNBitsKernel() {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
@@ -205,11 +216,13 @@ void MatMulNBitsKernel::Compute(OrtKernelContext* context) {
       auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
       if (withCustomAllocator() || dml_instance->IsJitWtsLoaderEnabled()) {
-        dml_instance->InitializeMatMulNBits(nodeName(), tensor_inputs,
-                                            tensor_outputs);
+        dml_instance->InitializeMatMulNBits(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
-      dml_instance->ComputeMatMulNBitsGPU(nodeName(), tensor_inputs,
-                                          tensor_outputs, reBindD3DResc);
+      dml_instance->ComputeMatMulNBitsGPU(
+        nodeName(), tensor_inputs, tensor_outputs, reBindD3DResc
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
       break;
     }

@@ -8,6 +8,7 @@ repos:
     rev: v6.0.0
     hooks:
     -   id: check-added-large-files
+    -   id: check-merge-conflict
     -   id: check-yaml
         # these are checked below
         exclude: quark\/contrib\/onnx_utils\/src\/ryzenai_onnx_utils\/data\/partition_strategies\/.*
@@ -19,15 +20,33 @@ repos:
     -   id: debug-statements
     -   id: end-of-file-fixer
     -   id: mixed-line-ending
+    -   id: pretty-format-json
+        args: [--autofix, --no-sort-keys]
     -   id: requirements-txt-fixer
     -   id: trailing-whitespace
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.12.4
+    rev: v0.12.12
     hooks:
     -   id: ruff-check
         args: [ --fix ]
     -   id: ruff-format
+
+-   repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v21.1.0
+    hooks:
+    -   id: clang-format
+        types_or: [c++, c, proto]
+
+-   repo: https://github.com/BlankSpruce/gersemi
+    rev: 0.22.1
+    hooks:
+    -   id: gersemi
+
+-   repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.18.1
+    hooks:
+    -   id: markdownlint-cli2
 
 -   repo: local
     hooks:
@@ -36,8 +55,3 @@ repos:
         language: python
         entry: python ./tools/git_hooks_script/check_init/check_init.py
         args: ['./quark']
-
-- repo: https://github.com/kynan/nbstripout
-  rev: 0.8.1
-  hooks:
-    - id: nbstripout

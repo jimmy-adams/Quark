@@ -45,7 +45,7 @@
 | LLM Post Training Quantization (PTQ)  | [Model Support](examples/torch/language_modeling/llm_ptq/example_quark_torch_llm_ptq.rst)         |
 | LLM Quantization Aware Training (QAT) | [Model Support](examples/torch/language_modeling/llm_qat/example_quark_torch_llm_qat.rst)         |
 | Vision Model Quantization             | [Model Support](examples/torch/vision/model_support.md)                                           |
-| Quark for ONNX                        | [Model Support](examples/onnx/model_support.md)
+| Quark for ONNX                        | [Model Support](examples/onnx/model_support.md)                                                   |
 
 ## Installation
 

@@ -69,14 +69,16 @@ enum ConvIntInputs : int32 {
 // This class abstracts the two DirectML integer convolution operators.
 class ConvIntOperator : public DmlOperator {
  public:
-  explicit ConvIntOperator(const Context& context, bool disableMetacmds,
-                           const ConvIntParams& params);
+  explicit ConvIntOperator(
+    const Context& context, bool disableMetacmds, const ConvIntParams& params
+  );
   virtual ~ConvIntOperator() {}
 
   // We use a custom input tensor ordering because we abstract two DML operators
   // using one class.
-  virtual void BindInputs(CComPtr<IDMLBindingTable> bindingTable,
-                          const TensorVector& inputs) const;
+  virtual void BindInputs(
+    CComPtr<IDMLBindingTable> bindingTable, const TensorVector& inputs
+  ) const;
 
  private:
   const ConvIntParams m_params;

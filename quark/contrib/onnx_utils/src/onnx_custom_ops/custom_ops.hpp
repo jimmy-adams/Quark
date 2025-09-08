@@ -24,7 +24,8 @@ ONNX_UTILS_EXPORT
 void LoraCompute(const char* bin_path_prefix);
 
 ONNX_UTILS_EXPORT OrtStatus* ORT_API_CALL RyzenAI_RegisterCustomOps(
-  OrtSessionOptions* options, const OrtApiBase* api_base);
+  OrtSessionOptions* options, const OrtApiBase* api_base
+);
 
 #ifdef __cplusplus
 }

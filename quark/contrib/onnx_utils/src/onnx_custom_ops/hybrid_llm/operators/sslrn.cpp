@@ -29,7 +29,8 @@ namespace ryzenai::onnx_utils {
 
 SkipSimplifiedLayerNormKernel::SkipSimplifiedLayerNormKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   std::cout << "Constructing SkipSimplifiedLayerNorm Kernel custom op...\n";
 
@@ -52,7 +53,8 @@ SkipSimplifiedLayerNormKernel::SkipSimplifiedLayerNormKernel(
   cpu_op_ = Ort::Op::Create(
     info, "SkipSimplifiedLayerNormalization", domain.c_str(), version,
     type_constraint_names.data(), type_constraint_values.data(),
-    type_constraint_count, nullptr, 0, input_count, output_count);
+    type_constraint_count, nullptr, 0, input_count, output_count
+  );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
@@ -67,15 +69,17 @@ SkipSimplifiedLayerNormKernel::SkipSimplifiedLayerNormKernel(
       auto* dml_instance = dmlInstance();
       const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
-      dml_instance->CreateSkipSimplifiedLayerNormOp(nodeName(), tensor_inputs,
-                                                    tensor_outputs, epsilon_);
+      dml_instance->CreateSkipSimplifiedLayerNormOp(
+        nodeName(), tensor_inputs, tensor_outputs, epsilon_
+      );
 
       initializeGpu();
 
       if (!withCustomAllocator() && !dml_instance->IsJitWtsLoaderEnabled()) {
         // set D3D resources and upload consts / weights
         dml_instance->InitializeSkipSimplifiedLayerNorm(
-          nodeName(), tensor_inputs, tensor_outputs);
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
     } catch (const std::exception& e) {
       std::cerr << "Exception caught in SSLRM constructor: " << e.what()
@@ -140,8 +144,9 @@ void SkipSimplifiedLayerNormKernel::Compute(OrtKernelContext* context) {
       computeGpu(ctx);
       auto* dml_instance = dmlInstance();
       auto& [tensor_inputs, tensor_outputs] = gpuTensors();
-      dml_instance->ComputeSkipSimplifiedLayerNormGPU(nodeName(), tensor_inputs,
-                                                      tensor_outputs);
+      dml_instance->ComputeSkipSimplifiedLayerNormGPU(
+        nodeName(), tensor_inputs, tensor_outputs
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
       break;
     }

@@ -24,13 +24,15 @@ class SimplifiedLayerNormKernel : public HybridKernel {
  public:
   SimplifiedLayerNormKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~SimplifiedLayerNormKernel();
 
   void Compute(OrtKernelContext* context);
-  void run_cpu_reshape(OrtKernelContext* context, Ort::ConstValue& input,
-                       OrtValue* shape_tensor);
+  void run_cpu_reshape(
+    OrtKernelContext* context, Ort::ConstValue& input, OrtValue* shape_tensor
+  );
 
  private:
   float epsilon_ = 0.0f;

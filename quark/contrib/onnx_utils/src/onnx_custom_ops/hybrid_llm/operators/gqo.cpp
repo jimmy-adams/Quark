@@ -31,7 +31,8 @@ namespace ryzenai::onnx_utils {
 
 GQOKernel::GQOKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   printLog("Constructing GQOKernel custom op...");
 
@@ -40,8 +41,10 @@ GQOKernel::GQOKernel(
   const auto input_count = kernel_info.GetInputCount();
   const auto output_count = kernel_info.GetOutputCount();
 
-  printLog("GQOKernel custom op attributes:\n", "Input count: ", input_count,
-           "\n", "Output count: ", output_count);
+  printLog(
+    "GQOKernel custom op attributes:\n", "Input count: ", input_count, "\n",
+    "Output count: ", output_count
+  );
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   if (usingGpu()) {
@@ -69,8 +72,9 @@ GQOKernel::GQOKernel(
       const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
       mapped_output_tensors_.resize(tensor_outputs.size());
 
-      printLog(" GPU Path: Constructing ", nodeName(),
-               " of type GQO Custom op\n ");
+      printLog(
+        " GPU Path: Constructing ", nodeName(), " of type GQO Custom op\n "
+      );
 
       dml_instance->CreateGQOOp(nodeName(), tensor_inputs, attrForGQO);
     } catch (const std::exception& e) {
@@ -257,8 +261,9 @@ void GQOKernel::Compute(OrtKernelContext* context) {
                 val.GetTensorTypeAndShapeInfo().GetElementCount();
               tensor_outputs[i].UseRMMBuffer(
                 gpuAllocator_.AllocateBuffer(GetPackedTensorSize(
-                  val.GetTensorTypeAndShapeInfo().GetElementType(),
-                  elementCount)));
+                  val.GetTensorTypeAndShapeInfo().GetElementType(), elementCount
+                ))
+              );
             }
           }
         }
@@ -268,13 +273,15 @@ void GQOKernel::Compute(OrtKernelContext* context) {
       bool rebindD3DResc = computeGpu(ctx);
 
       dml_instance->GQOOpDynamicInitialization(
-        nodeName(), tensor_inputs, tensor_outputs, isKVShapeChanged_);
+        nodeName(), tensor_inputs, tensor_outputs, isKVShapeChanged_
+      );
       // When KV cache shape changes, we need to reinitialize the op with new
       // size
       isKVShapeChanged_ = false;
 
-      dml_instance->ComputeGQOGPU(nodeName(), tensor_inputs, tensor_outputs,
-                                  rebindD3DResc);
+      dml_instance->ComputeGQOGPU(
+        nodeName(), tensor_inputs, tensor_outputs, rebindD3DResc
+      );
 #ifdef ONNX_UTILS_ENABLE_CUSTOM_OP_GPU_PROFILING
       const Clock::time_point copy_start = Clock::now();
 #endif
@@ -282,9 +289,10 @@ void GQOKernel::Compute(OrtKernelContext* context) {
       if (!withCustomAllocator()) {
         // copy only matmulnbit output to onnx. No need for kv cache to be
         // copied
-        memcpy(tensor_outputs[2].pExternalBuffer,
-               mapped_output_tensors_[2].first,
-               mapped_output_tensors_[2].second);
+        memcpy(
+          tensor_outputs[2].pExternalBuffer, mapped_output_tensors_[2].first,
+          mapped_output_tensors_[2].second
+        );
       }
 
 #ifdef ONNX_UTILS_ENABLE_CUSTOM_OP_GPU_PROFILING

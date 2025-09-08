@@ -10,8 +10,10 @@
 namespace ryzenai::onnx_utils {
 
 template <typename R>
-R getAttribute(const Ort::ConstKernelInfo& kernel_info, const char* name,
-               std::optional<R> default_value = std::nullopt) {
+R getAttribute(
+  const Ort::ConstKernelInfo& kernel_info, const char* name,
+  std::optional<R> default_value = std::nullopt
+) {
   try {
     return kernel_info.GetAttribute<R>(name);
   } catch (const Ort::Exception&) {
@@ -23,7 +25,8 @@ R getAttribute(const Ort::ConstKernelInfo& kernel_info, const char* name,
 template <typename R>
 std::vector<R> getAttributes(
   const Ort::ConstKernelInfo& kernel_info, const char* name,
-  std::optional<std::vector<R>> default_value = std::nullopt) {
+  std::optional<std::vector<R>> default_value = std::nullopt
+) {
   try {
     return kernel_info.GetAttributes<R>(name);
   } catch (const Ort::Exception&) {

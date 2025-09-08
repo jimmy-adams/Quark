@@ -38,11 +38,12 @@ const char* ExecutionProvider = kOnnxUtilsEp;
 
 // Called by ONNX Runtime to register the library's custom operators with the
 // provided session options.
-OrtStatus* ORT_API_CALL RegisterCustomOps(OrtSessionOptions* options,
-                                          const OrtApiBase* api) {
+OrtStatus* ORT_API_CALL
+RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
   Ort::InitApi(
-    api->GetApi(ORT_API_VERSION));  // Manually initialize the OrtApi to enable
-                                    // use of C++ API classes and functions.
+    api->GetApi(ORT_API_VERSION)
+  );  // Manually initialize the OrtApi to enable
+      // use of C++ API classes and functions.
 
   Ort::ConstSessionOptions options_obj{options};
 
@@ -84,8 +85,9 @@ OrtStatus* ORT_API_CALL RegisterCustomOps(OrtSessionOptions* options,
 }
 
 #ifdef ONNX_UTILS_USE_RYZENAI_EP
-OrtStatus* ORT_API_CALL RyzenAI_RegisterCustomOps(OrtSessionOptions* options,
-                                                  const OrtApiBase* api_base) {
+OrtStatus* ORT_API_CALL RyzenAI_RegisterCustomOps(
+  OrtSessionOptions* options, const OrtApiBase* api_base
+) {
   // this method is called only in EP mode,
   // so it's the right place to switch EP name
   ryzenai::onnx_utils::ExecutionProvider = ONNX_UTILS_RYZENAI_EP_NAME;

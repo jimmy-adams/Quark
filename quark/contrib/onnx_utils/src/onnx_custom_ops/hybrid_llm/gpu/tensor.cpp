@@ -171,9 +171,10 @@ int32 Tensor::DimIndex(const TensorDesc& desc, int32 order) {
   return index;
 }
 
-void Tensor::SetResource(CComPtr<ID3D12Resource> resource,
-                         void* pMappedResource, uint64_t d3dRescOffset,
-                         Context* pContext, bool ignoreExternalResource) {
+void Tensor::SetResource(
+  CComPtr<ID3D12Resource> resource, void* pMappedResource,
+  uint64_t d3dRescOffset, Context* pContext, bool ignoreExternalResource
+) {
   if (ignoreExternalResource == false) {
     m_resource = resource;
     m_d3dRescOffset = d3dRescOffset;
@@ -238,7 +239,8 @@ void Tensor::CreateResource(Context* pContext) {
 
     if (FAILED(d3d12Device->CreatePlacedResource(
           m_heap, 0, &resourceDesc, D3D12_RESOURCE_STATE_COMMON, nullptr,
-          IID_PPV_ARGS(&m_resource)))) {
+          IID_PPV_ARGS(&m_resource)
+        ))) {
       throw std::runtime_error("Failed to create a tensor's placed resource.");
     }
   }
@@ -247,7 +249,8 @@ void Tensor::CreateResource(Context* pContext) {
     // Just map the buffer resource to get our CPU mapping.
     if (FAILED(m_resource->Map(0, nullptr, &m_pMappedResource))) {
       throw std::runtime_error(
-        "Failed to map the system memory placed resource.");
+        "Failed to map the system memory placed resource."
+      );
     }
   } else {
     if (pContext->GetInfo().noPaging == false) {
@@ -272,8 +275,9 @@ void Tensor::CreateResource(Context* pContext) {
 }
 
 // =====================================================================================================================
-Tensor::Tensor(const TensorDesc& desc, Context* pContext,
-               bool forceCreateD3DResc)
+Tensor::Tensor(
+  const TensorDesc& desc, Context* pContext, bool forceCreateD3DResc
+)
   : m_desc(desc),
     m_systemMem(pContext->GetInfo().systemMem),
     m_pBuffer(nullptr),

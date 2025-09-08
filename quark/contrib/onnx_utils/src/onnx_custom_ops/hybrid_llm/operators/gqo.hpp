@@ -31,7 +31,8 @@ class GQOKernel : public HybridKernel {
  public:
   GQOKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~GQOKernel();
 
@@ -77,7 +78,8 @@ struct GQO : HybridOperator<GQOKernel, kGQO> {
     : HybridOperator(session_options, GetSessionConfigKeys()) {}
 
   OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
-    size_t index) const noexcept override {
+    size_t index
+  ) const noexcept override {
     switch (index) {
       case 0:   // query
       case 3:   // past key

@@ -27,11 +27,13 @@ namespace ryzenai::onnx_utils {
 struct CastAvxKernel : ExecutionProviderExtensions {
   CastAvxKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs)
+    const std::unordered_map<std::string, std::string>& session_configs
+  )
     : ort_(ort_api) {
     const auto info_obj = Ort::ConstKernelInfo(info);
     to_ = static_cast<ONNXTensorElementDataType>(
-      info_obj.GetAttribute<int64_t>("to"));
+      info_obj.GetAttribute<int64_t>("to")
+    );
   }
 
   void Compute(OrtKernelContext* context) {
@@ -49,48 +51,56 @@ struct CastAvxKernel : ExecutionProviderExtensions {
     if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
         to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
 #ifdef DD_COMPUTEX
-      bfp::float_buffer_to_bfloat16_avx((float*)input_data, elements,
-                                        (uint16_t*)output_data);
+      bfp::float_buffer_to_bfloat16_avx(
+        (float*)input_data, elements, (uint16_t*)output_data
+      );
 #else
       RecordDuration(Metric::Casting, [&]() {
-        ryzenai::float_buffer_to_bfloat16((float*)input_data, elements,
-                                          (uint16_t*)output_data,
-                                          check_avx512_and_bf16_support());
+        ryzenai::float_buffer_to_bfloat16(
+          (float*)input_data, elements, (uint16_t*)output_data,
+          check_avx512_and_bf16_support()
+        );
       });
 #endif  // DD_COMPUTEX
     } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 &&
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
 #ifdef DD_COMPUTEX
-      bfp::bfloat16_buffer_to_float_avx((uint16_t*)input_data, elements,
-                                        (float*)output_data,
-                                        check_avx512_and_bf16_support());
+      bfp::bfloat16_buffer_to_float_avx(
+        (uint16_t*)input_data, elements, (float*)output_data,
+        check_avx512_and_bf16_support()
+      );
 #else
       RecordDuration(Metric::Casting, [&]() {
-        ryzenai::bfloat16_buffer_to_float((uint16_t*)input_data, elements,
-                                          (float*)output_data,
-                                          check_avx512_and_bf16_support());
+        ryzenai::bfloat16_buffer_to_float(
+          (uint16_t*)input_data, elements, (float*)output_data,
+          check_avx512_and_bf16_support()
+        );
       });
 #endif  // DD_COMPUTEX
 #ifndef DD_COMPUTEX
     } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 &&
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
       RecordDuration(Metric::Casting, [&]() {
-        ryzenai::float16_buffer_to_bfloat16((uint16_t*)input_data, elements,
-                                            (uint16_t*)output_data,
-                                            check_avx512_and_bf16_support());
+        ryzenai::float16_buffer_to_bfloat16(
+          (uint16_t*)input_data, elements, (uint16_t*)output_data,
+          check_avx512_and_bf16_support()
+        );
       });
     } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 &&
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
       RecordDuration(Metric::Casting, [&]() {
-        ryzenai::bfloat16_buffer_to_float16((uint16_t*)input_data, elements,
-                                            (uint16_t*)output_data,
-                                            check_avx512_and_bf16_support());
+        ryzenai::bfloat16_buffer_to_float16(
+          (uint16_t*)input_data, elements, (uint16_t*)output_data,
+          check_avx512_and_bf16_support()
+        );
       });
 #endif
     } else {
-      throw std::invalid_argument("Unsupported CastAvx type from " +
-                                  std::string(type_to_str(input_dtype)) +
-                                  " to " + std::string(type_to_str(to_)));
+      throw std::invalid_argument(
+        "Unsupported CastAvx type from " +
+        std::string(type_to_str(input_dtype)) + " to " +
+        std::string(type_to_str(to_))
+      );
     }
   }
 

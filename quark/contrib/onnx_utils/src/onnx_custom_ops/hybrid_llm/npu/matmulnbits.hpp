@@ -49,19 +49,23 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
                               public NpuOp {
   AMDMatMulNBitsKernel(
     const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   ~AMDMatMulNBitsKernel() override;
   void Compute(OrtKernelContext* context, bool with_custom_allocator);
-  void initialize(std::vector<int8_t>& b, std::vector<int8_t>& zeros,
-                  std::vector<float>& scales, std::vector<float>& bias,
-                  std::string shape_l);
-  void initialize(const uint8_t* preformat_consts, size_t size,
-                  bool use_shared_buffer = false);
+  void initialize(
+    std::vector<int8_t>& b, std::vector<int8_t>& zeros,
+    std::vector<float>& scales, std::vector<float>& bias, std::string shape_l
+  );
+  void initialize(
+    const uint8_t* preformat_consts, size_t size, bool use_shared_buffer = false
+  );
   void initializeLora();
-  void execute(const uint16_t* input_data, std::vector<int64_t> input_shape,
-               uint16_t* output_data, std::vector<int64_t> output_shape,
-               std::vector<int> wts_shape, int grp_size, int run_cnt,
-               bool input_sync) const;
+  void execute(
+    const uint16_t* input_data, std::vector<int64_t> input_shape,
+    uint16_t* output_data, std::vector<int64_t> output_shape,
+    std::vector<int> wts_shape, int grp_size, int run_cnt, bool input_sync
+  ) const;
   // Currently float32 flow is unsupported
   // need to handle input/output buffer allocation
   // void execute(const float* input_data, float* out,

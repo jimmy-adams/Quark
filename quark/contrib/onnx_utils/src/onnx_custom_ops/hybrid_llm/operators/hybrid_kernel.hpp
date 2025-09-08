@@ -28,29 +28,33 @@ class HybridKernel {
  public:
   HybridKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
  protected:
   template <typename R>
-  R getAttribute(const char* name,
-                 std::optional<R> default_value = std::nullopt) const {
-    return ryzenai::onnx_utils::getAttribute<R>(kernel_info_, name,
-                                                default_value);
+  R getAttribute(
+    const char* name, std::optional<R> default_value = std::nullopt
+  ) const {
+    return ryzenai::onnx_utils::getAttribute<R>(
+      kernel_info_, name, default_value
+    );
   }
 
   template <typename R>
   std::vector<R> getAttributes(
-    const char* name,
-    std::optional<std::vector<R>> default_value = std::nullopt) const {
-    return ryzenai::onnx_utils::getAttributes<R>(kernel_info_, name,
-                                                 default_value);
+    const char* name, std::optional<std::vector<R>> default_value = std::nullopt
+  ) const {
+    return ryzenai::onnx_utils::getAttributes<R>(
+      kernel_info_, name, default_value
+    );
   }
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   void createGpu(
     const std::unordered_map<std::string, std::string>& session_configs,
-    size_t gpu_input_num, int op_chaining_input_idx,
-    int op_chaining_output_idx);
+    size_t gpu_input_num, int op_chaining_input_idx, int op_chaining_output_idx
+  );
   void initializeGpu();
   bool computeGpu(const Ort::KernelContext& ctx);
   inline bool usingGpu() const {
@@ -59,10 +63,12 @@ class HybridKernel {
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 
   void setTokenBackend(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   void setDisableNpuOps(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   bool disableNpuOps() const;
 
   const std::string& nodeName() const;

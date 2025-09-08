@@ -22,7 +22,8 @@ namespace ryzenai::onnx_utils {
 
 LutKernel::LutKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   // printLog("Constructing LutKernel custom op...");
 
@@ -42,10 +43,11 @@ LutKernel::LutKernel(
   }
 
   if (use_external_data_) {
-    hFile_ = CreateFile(external_data_path_.c_str(),  // File name
-                        GENERIC_READ | GENERIC_WRITE,
-                        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    hFile_ = CreateFile(
+      external_data_path_.c_str(),  // File name
+      GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
+    );
 
     const auto& hybrid_opt_embedding_mmap_str =
       session_configs.at("hybrid_opt_embedding_mmap");
@@ -67,10 +69,12 @@ LutKernel::LutKernel(
     auto tensor_size = tensor.size();
 
     if (hybrid_opt_embedding_mmap) {
-      hMapping_ = CreateFileMapping(hFile_, nullptr,
-                                    PAGE_READONLY,  // Read access
-                                    0, 0,
-                                    nullptr);  // No name
+      hMapping_ = CreateFileMapping(
+        hFile_, nullptr,
+        PAGE_READONLY,  // Read access
+        0, 0,
+        nullptr
+      );  // No name
 
       if (hMapping_ == nullptr) {
         CloseHandle(hFile_);
@@ -143,8 +147,10 @@ static void embedding_lut(void* data, size_t index) {
   auto out_data_ptr = &base_out_data_ptr[index * embedding_dim];
   // index can technically be in range [-vocab_size, vocab_size - 1]
   // lut_index = (lut_index + indices_dims.at(1)) % indices_dims.at(1);
-  memcpy(out_data_ptr, &lut_data_ptr[lut_index * embedding_dim],
-         embedding_dim * sizeof(std::uint16_t));
+  memcpy(
+    out_data_ptr, &lut_data_ptr[lut_index * embedding_dim],
+    embedding_dim * sizeof(std::uint16_t)
+  );
 }
 
 void LutKernel::Compute(OrtKernelContext* context) {
@@ -162,7 +168,8 @@ void LutKernel::Compute(OrtKernelContext* context) {
 
   if (!use_external_data_ && use_external_lut) {
     throw std::runtime_error(
-      "external_data_file not specified and LUT not in memory!");
+      "external_data_file not specified and LUT not in memory!"
+    );
   }
 
   const std::uint16_t* lut_data_ptr = nullptr;
@@ -206,11 +213,13 @@ void LutKernel::Compute(OrtKernelContext* context) {
   }
   */
 
-  embedding_payload payload = {indices_data_ptr, lut_data_ptr, out_data_ptr,
-                               embedding_dim_};
+  embedding_payload payload = {
+    indices_data_ptr, lut_data_ptr, out_data_ptr, embedding_dim_
+  };
 
-  ctx.ParallelFor(embedding_lut, static_cast<size_t>(indices_count), 0,
-                  &payload);
+  ctx.ParallelFor(
+    embedding_lut, static_cast<size_t>(indices_count), 0, &payload
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

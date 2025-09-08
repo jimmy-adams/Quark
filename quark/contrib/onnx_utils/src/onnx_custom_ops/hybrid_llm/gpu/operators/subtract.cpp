@@ -12,7 +12,8 @@ namespace ryzenai::onnx_utils {
 // shape
 std::vector<int64_t> PadShapeWithOnesForBroadCast(
   const std::vector<int64_t>& referenceShape,
-  const std::vector<int64_t>& targetShape) {
+  const std::vector<int64_t>& targetShape
+) {
   std::vector<int64_t> paddedShape = targetShape;
   while (paddedShape.size() < referenceShape.size()) {
     paddedShape.insert(paddedShape.begin(), 1);
@@ -21,8 +22,9 @@ std::vector<int64_t> PadShapeWithOnesForBroadCast(
 }
 
 // =====================================================================================================================
-SubOperator::SubOperator(const Context& context, bool disableMetacmds,
-                         const SubParams& params)
+SubOperator::SubOperator(
+  const Context& context, bool disableMetacmds, const SubParams& params
+)
   : m_params(params), m_dataType(StringToDataType(params.dataType)) {
   std::vector<int64_t> broadcastedInputShapeB =
     PadShapeWithOnesForBroadCast(m_params.inputShapeA, m_params.inputShapeB);
@@ -37,17 +39,18 @@ SubOperator::SubOperator(const Context& context, bool disableMetacmds,
   std::vector<int64_t> outputStrides =
     std::vector<int64_t>(m_params.outputShape.size(), -1);
 
-  m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"InputTensorA", m_params.order, m_dataType,
-                     m_params.inputShapeA, stridesA));
+  m_inputTensorDescVec.emplace_back(CreateTensorDesc(
+    L"InputTensorA", m_params.order, m_dataType, m_params.inputShapeA, stridesA
+  ));
 
-  m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"InputTensorB", m_params.order, m_dataType,
-                     m_params.inputShapeA, stridesB));
+  m_inputTensorDescVec.emplace_back(CreateTensorDesc(
+    L"InputTensorB", m_params.order, m_dataType, m_params.inputShapeA, stridesB
+  ));
 
-  m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"OutputTensor", m_params.order, m_dataType,
-                     m_params.outputShape, outputStrides));
+  m_outputTensorDescVec.emplace_back(CreateTensorDesc(
+    L"OutputTensor", m_params.order, m_dataType, m_params.outputShape,
+    outputStrides
+  ));
 
   // Convert the tensor descriptions to DirectML tensor descriptions
   ConvertTensorDesc(*m_inputTensorDescVec[0], &dmlInputTensorA);
@@ -64,7 +67,8 @@ SubOperator::SubOperator(const Context& context, bool disableMetacmds,
 
   // Compile the operator
   m_operator = context.CompileOperator(
-    &opDesc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16));
+    &opDesc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16)
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

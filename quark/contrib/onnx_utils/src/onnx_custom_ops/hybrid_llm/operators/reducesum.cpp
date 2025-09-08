@@ -30,7 +30,8 @@ namespace ryzenai::onnx_utils {
 ReduceSumKernel::ReduceSumKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
   [[maybe_unused]] const std::unordered_map<std::string, std::string>&
-    session_configs)
+    session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   std::cout << "Constructing ReduceSum Kernel custom op...\n";
 
@@ -46,21 +47,25 @@ ReduceSumKernel::ReduceSumKernel(
   std::cout << "CPU Path: ReduceSumKernel custom op\n";
   const char* add_type_constraint_names[2] = {"T", "I"};
   const ONNXTensorElementDataType add_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64};
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64
+  };
 
   auto keepdims =
     Ort::OpAttr("keepdims", &keepdims_attr_, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-  auto noop_empty_axis =
-    Ort::OpAttr("noop_with_empty_axes", &noop_with_empty_axes_attr_, 1,
-                OrtOpAttrType::ORT_OP_ATTR_INT);
+  auto noop_empty_axis = Ort::OpAttr(
+    "noop_with_empty_axes", &noop_with_empty_axes_attr_, 1,
+    OrtOpAttrType::ORT_OP_ATTR_INT
+  );
   constexpr auto attr_count = 2;
-  Ort::OpAttr red_sum_attrs[attr_count] = {std::move(keepdims),
-                                           std::move(noop_empty_axis)};
+  Ort::OpAttr red_sum_attrs[attr_count] = {
+    std::move(keepdims), std::move(noop_empty_axis)
+  };
   // TODO(mohmohit): check llama3
-  cpu_op_ =
-    Ort::Op::Create(info, "ReduceSum", "ai.onnx", 10, add_type_constraint_names,
-                    add_type_constraint_values, 1, red_sum_attrs, attr_count,
-                    input_count, output_count);
+  cpu_op_ = Ort::Op::Create(
+    info, "ReduceSum", "ai.onnx", 10, add_type_constraint_names,
+    add_type_constraint_values, 1, red_sum_attrs, attr_count, input_count,
+    output_count
+  );
   std::cout << "constructed ReduceSumKernel custom op\n";
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
 
@@ -148,8 +153,9 @@ void ReduceSumKernel::Compute(OrtKernelContext* context) {
   switch (backend) {
     case Backend::Cpu: {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
-      cpu_op_.Invoke(context, inputs.data(), input_num, outputs.data(),
-                     output_num);
+      cpu_op_.Invoke(
+        context, inputs.data(), input_num, outputs.data(), output_num
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
       break;
     }
@@ -161,8 +167,9 @@ void ReduceSumKernel::Compute(OrtKernelContext* context) {
       auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
       if (withCustomAllocator() || dml_instance->IsJitWtsLoaderEnabled()) {
-        dml_instance->InitializeReduce(nodeName(), tensor_inputs,
-                                       tensor_outputs);
+        dml_instance->InitializeReduce(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
       // TODO(agurmukh): update to use rebind
       dml_instance->ComputeReduceGPU(nodeName(), tensor_inputs, tensor_outputs);

@@ -11,20 +11,23 @@ namespace ryzenai::onnx_utils {
 
 class OrtGQA : public OrtOperator {
  public:
-  void construct(const Ort::ConstKernelInfo& info, int64_t do_rotary,
-                 float scale, int64_t rotary_interleaved, int64_t num_heads,
-                 int64_t kv_num_heads, int64_t rotary_embedding_dim,
-                 float softcap);
-  void execute(float* output_data, float* present_k_data, float* present_v_data,
-               float* q_data, float* k_data, float* v_data, float* past_k_data,
-               float* past_v_data, const std::vector<int64_t>& q_shape,
-               const std::vector<int64_t>& kv_shape,
-               const std::vector<int64_t>& past_k_shape,
-               const std::vector<int64_t>& past_v_shape,
-               const std::vector<int64_t>& present_k_shape,
-               const std::vector<int64_t>& present_v_shape, int64_t seq_len,
-               const Ort::ConstValue& cos_cache,
-               const Ort::ConstValue& sin_cache, OrtKernelContext* context);
+  void construct(
+    const Ort::ConstKernelInfo& info, int64_t do_rotary, float scale,
+    int64_t rotary_interleaved, int64_t num_heads, int64_t kv_num_heads,
+    int64_t rotary_embedding_dim, float softcap
+  );
+  void execute(
+    float* output_data, float* present_k_data, float* present_v_data,
+    float* q_data, float* k_data, float* v_data, float* past_k_data,
+    float* past_v_data, const std::vector<int64_t>& q_shape,
+    const std::vector<int64_t>& kv_shape,
+    const std::vector<int64_t>& past_k_shape,
+    const std::vector<int64_t>& past_v_shape,
+    const std::vector<int64_t>& present_k_shape,
+    const std::vector<int64_t>& present_v_shape, int64_t seq_len,
+    const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
+    OrtKernelContext* context
+  );
 };
 
 }  // namespace ryzenai::onnx_utils

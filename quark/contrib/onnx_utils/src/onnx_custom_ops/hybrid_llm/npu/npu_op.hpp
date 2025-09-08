@@ -57,8 +57,9 @@ void conditionalTry(F&& f, bool condition, const std::string& label) {
   }
 }
 
-void loadBin(void* bin_data, const std::string& fname, size_t size,
-             uint64_t offset);
+void loadBin(
+  void* bin_data, const std::string& fname, size_t size, uint64_t offset
+);
 
 struct OrtTensor {
   std::vector<int64_t> shape;
@@ -81,7 +82,8 @@ class NpuOp : public ExecutionProviderExtensions {
   proto::Header initializeNpuOp(
     const char* op_type,
     const std::unordered_map<std::string, std::string>& session_configs,
-    Ort::ConstKernelInfo& info);
+    Ort::ConstKernelInfo& info
+  );
 
   /**
    * @brief Get the name of the node name
@@ -91,31 +93,37 @@ class NpuOp : public ExecutionProviderExtensions {
   const std::string& name() const;
 
   proto::Header setExternalData(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   const std::filesystem::path& externalData() const;
   bool useExternalData() const;
 
   void setFreeAfterPrefill(
     const std::unordered_map<std::string, std::string>& session_configs,
-    const proto::Header& header, std::string_view op_type);
+    const proto::Header& header, std::string_view op_type
+  );
   bool freeAfterPrefill(std::string_view node_name) const;
 
   void setLastNode(const proto::Header& header);
   bool lastNode(std::string_view node_name);
   void setDynamicJitFactor(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   float dynamicJitFactor() const;
 
   void setContinueOnException(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   bool continueOnException() const;
 
   void setMaxSeqLength(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   std::size_t maxSeqLength() const;
 
   void setExecutionMode(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   bool isAsyncMode() const;
   bool isAsyncModeGqo() const;
   template <typename F>
@@ -124,7 +132,8 @@ class NpuOp : public ExecutionProviderExtensions {
   }
 
   size_t getInitPromptSize(
-    const std::unordered_map<std::string, std::string>& session_configs) const;
+    const std::unordered_map<std::string, std::string>& session_configs
+  ) const;
 
   virtual void initializeKernels() = 0;
   virtual void get_buffer_size(size_t kernel_size) = 0;
@@ -184,12 +193,14 @@ class NpuOp : public ExecutionProviderExtensions {
   // and will need to re-bind
   inline static std::unordered_map<const char*, bool> rebind_{};
 
-  static inline int runCommandSilently(const std::string& cmd,
-                                       Ort::Logger& ort_logger);
+  static inline int runCommandSilently(
+    const std::string& cmd, Ort::Logger& ort_logger
+  );
   inline static std::unordered_map<std::string, xrt::bo> bo_map_{};
 
   void initializeDynamicDpm(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   void manageDynamicDpmState();
 
@@ -207,15 +218,18 @@ class NpuOp : public ExecutionProviderExtensions {
   size_t get_non_share_size() { return non_share_size_; }
 
   void setPreemption(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   bool preemption() const;
 
   void setQos(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   const std::map<std::string, uint32_t>& qos() const;
 
   void setPdiName(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   const std::string& pdiName() const;
 
   std::map<std::string, std::any> getCommonAttrs() const;
@@ -253,8 +267,10 @@ class NpuOp : public ExecutionProviderExtensions {
  * @param new_size the requested buffer size
  * @param max_size max buffer size for this operator
  */
-void updateJitBuffer(float scale_factor, RyzenMM::BufferRef& buffer_data,
-                     size_t new_size, size_t max_size);
+void updateJitBuffer(
+  float scale_factor, RyzenMM::BufferRef& buffer_data, size_t new_size,
+  size_t max_size
+);
 
 }  // namespace ryzenai::onnx_utils
 

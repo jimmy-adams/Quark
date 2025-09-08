@@ -19,7 +19,8 @@
 namespace ryzenai::onnx_utils {
 
 std::vector<const OrtCustomOp*> create_hybrid_llm_ops(
-  const Ort::ConstSessionOptions& options) {
+  const Ort::ConstSessionOptions& options
+) {
   std::vector<const OrtCustomOp*> hybrid_llm_ops;
   hybrid_llm_ops.emplace_back(GetCustomOp<Cast>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<Gather>(options));

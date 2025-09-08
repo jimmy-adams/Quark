@@ -119,15 +119,18 @@ class DmlOperator {
 
   // The DirectML tensor binding order may not match our tensor order. These
   // functions handle that issue.
-  virtual void BindInputs(CComPtr<IDMLBindingTable> bindingTable,
-                          const TensorVector& inputs);
-  virtual void BindOutputs(CComPtr<IDMLBindingTable> bindingTable,
-                           const TensorVector& outputs);
+  virtual void BindInputs(
+    CComPtr<IDMLBindingTable> bindingTable, const TensorVector& inputs
+  );
+  virtual void BindOutputs(
+    CComPtr<IDMLBindingTable> bindingTable, const TensorVector& outputs
+  );
 
   // Initialize the input/output tensors
-  virtual void InitializeTensors(Context* pContext,
-                                 bool forceCreateInputD3DResc = false,
-                                 bool forceCreateOutputD3DResc = false);
+  virtual void InitializeTensors(
+    Context* pContext, bool forceCreateInputD3DResc = false,
+    bool forceCreateOutputD3DResc = false
+  );
 
   //// Initialize the input/output tensors
   // virtual std::vector<void*>& GetMappedInputTensors();
@@ -135,9 +138,10 @@ class DmlOperator {
 
   // workaround : update node mappings in of gqo operator
   virtual void UpdateNodeMappings() {}
-  virtual void DynamicInitialization([[maybe_unused]] const Context& pContext,
-                                     [[maybe_unused]] void* params,
-                                     [[maybe_unused]] bool rebuildOp = false) {}
+  virtual void DynamicInitialization(
+    [[maybe_unused]] const Context& pContext, [[maybe_unused]] void* params,
+    [[maybe_unused]] bool rebuildOp = false
+  ) {}
 
   virtual bool IsFirstRun() { return m_firstRun; }
   void FirstRunDone() { m_firstRun = false; }
@@ -147,7 +151,8 @@ class DmlOperator {
     const std::vector<CComPtr<IDMLOperator>>& dmlOperators,
     const std::vector<DML_INPUT_GRAPH_EDGE_DESC>& inputEdges,
     const std::vector<DML_INTERMEDIATE_GRAPH_EDGE_DESC>& intermediateEdges,
-    const std::vector<DML_OUTPUT_GRAPH_EDGE_DESC>& outputEdges);
+    const std::vector<DML_OUTPUT_GRAPH_EDGE_DESC>& outputEdges
+  );
 
   // QKV offset vector
   virtual std::vector<int64_t> GetQKVOffsetsVector() { return {0}; }
@@ -168,8 +173,9 @@ class DmlOperator {
     return m_fusedOps;
   }
 
-  void UpdateResourceForJit(CComPtr<ID3D12Resource> resource,
-                            void* mappedResc) {
+  void UpdateResourceForJit(
+    CComPtr<ID3D12Resource> resource, void* mappedResc
+  ) {
     m_jitResource = resource;
     m_cpuMappedJitResource = mappedResc;
   }
@@ -201,15 +207,19 @@ class DmlOperator {
   static std::vector<int64> ComputeStrides(const std::vector<int64>& shape);
   static std::shared_ptr<TensorDesc> CreateTensorDesc(
     hstring name, hstring order, DML_TENSOR_DATA_TYPE dataType,
-    const std::vector<int64>& shape, const std::vector<int64>& strides);
+    const std::vector<int64>& shape, const std::vector<int64>& strides
+  );
 
-  static void ConvertTensorDesc(const TensorDesc& tensorDesc,
-                                DmlTensorDesc* pDmlDesc);
-  static void ConvertActivationFuncInfo(const ActivationFuncInfo& info,
-                                        DmlActivationFuncDesc* pDmlDesc);
-  void BuildBufferBindDesc(const std::shared_ptr<Tensor>& pTensor,
-                           DML_BUFFER_BINDING* pBinding,
-                           DML_BINDING_DESC* pDesc);
+  static void ConvertTensorDesc(
+    const TensorDesc& tensorDesc, DmlTensorDesc* pDmlDesc
+  );
+  static void ConvertActivationFuncInfo(
+    const ActivationFuncInfo& info, DmlActivationFuncDesc* pDmlDesc
+  );
+  void BuildBufferBindDesc(
+    const std::shared_ptr<Tensor>& pTensor, DML_BUFFER_BINDING* pBinding,
+    DML_BINDING_DESC* pDesc
+  );
 
   CComPtr<IDMLCompiledOperator> m_operator;
   TensorDescVector m_inputTensorDescVec;

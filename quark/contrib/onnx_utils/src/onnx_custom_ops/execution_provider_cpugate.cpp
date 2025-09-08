@@ -17,8 +17,9 @@ struct Manager;
 struct RemoteOp : Op {
   RemoteOp(Manager* m, OpParams p);
 
-  void Invoke(std::vector<const OrtValue*> input,
-              std::vector<OrtValue*> output) override;
+  void Invoke(
+    std::vector<const OrtValue*> input, std::vector<OrtValue*> output
+  ) override;
 
   Manager* manager = nullptr;
   OpParams params;
@@ -50,7 +51,8 @@ struct Manager : Interface {
         op->params.version, op->type_constraint_names.data(),
         op->type_constraint_values.data(), op->params.type_constraint.size(),
         op->params.attrs.data(), op->params.attrs.size(),
-        op->params.input_count, op->params.output_count);
+        op->params.input_count, op->params.output_count
+      );
     });
 
     return op;
@@ -69,8 +71,8 @@ struct Manager : Interface {
     Ort::SessionOptions so;
 
     so.AddConfigEntry(
-      "manager",
-      std::to_string(reinterpret_cast<std::uintptr_t>(this)).c_str());
+      "manager", std::to_string(reinterpret_cast<std::uintptr_t>(this)).c_str()
+    );
 
     so.DisableCpuMemArena();
     so.DisableMemPattern();
@@ -100,7 +102,9 @@ struct Manager : Interface {
         Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault),
         nullptr, 0, &zero, 1,
         static_cast<ONNXTensorElementDataType>(
-          ONNX_NAMESPACE::TensorProto_DataType_UINT8))};
+          ONNX_NAMESPACE::TensorProto_DataType_UINT8
+        )
+      )};
 
       session->Run({}, input_names, tensors, 1, output_names, tensors, 1);
     }};
@@ -114,7 +118,8 @@ struct Manager : Interface {
   void OnKernelConstructed(const OrtKernelInfo* info) {
     if (guard_.try_lock())
       throw std::runtime_error{
-        "Was supposed to be locked in Manager::Initialize()"};
+        "Was supposed to be locked in Manager::Initialize()"
+      };
     for (const auto& init : init_functions_) init(info);
     init_functions_.clear();
   }
@@ -127,12 +132,15 @@ struct Manager : Interface {
     kernel_ctx_ = nullptr;
   }
 
-  void InvokeOrtOp(Ort::Op& op, std::vector<const OrtValue*> input,
-                   std::vector<OrtValue*> output) {
+  void InvokeOrtOp(
+    Ort::Op& op, std::vector<const OrtValue*> input,
+    std::vector<OrtValue*> output
+  ) {
     std::lock_guard<std::mutex> lock(guard_);
 
-    op.Invoke(kernel_ctx_, input.data(), input.size(), output.data(),
-              output.size());
+    op.Invoke(
+      kernel_ctx_, input.data(), input.size(), output.data(), output.size()
+    );
   }
 
  private:
@@ -144,13 +152,15 @@ struct Manager : Interface {
       const auto uint8 = ONNX_NAMESPACE::TypeProto::Create();
 
       uint8->mutable_tensor_type()->set_elem_type(
-        ONNX_NAMESPACE::TensorProto_DataType_UINT8);
+        ONNX_NAMESPACE::TensorProto_DataType_UINT8
+      );
 
       NodeArg* const i = &gr.GetOrCreateNodeArg("i", uint8.get());
       NodeArg* const o = &gr.GetOrCreateNodeArg("o", uint8.get());
 
-      gr.AddNode("theGate", "Gate", "", {&i, 1}, {&o, 1}, {},
-                 "com.ryzenai.cpu");
+      gr.AddNode(
+        "theGate", "Gate", "", {&i, 1}, {&o, 1}, {}, "com.ryzenai.cpu"
+      );
 
       gr.SetInputs({&i, 1});
       gr.SetOutputs({&o, 1});
@@ -191,8 +201,9 @@ RemoteOp::RemoteOp(Manager* m, OpParams p) : manager(m), params(std::move(p)) {
   }
 }
 
-void RemoteOp::Invoke(std::vector<const OrtValue*> input,
-                      std::vector<OrtValue*> output) {
+void RemoteOp::Invoke(
+  std::vector<const OrtValue*> input, std::vector<OrtValue*> output
+) {
   manager->InvokeOrtOp(ort_op, std::move(input), std::move(output));
 }
 
@@ -240,11 +251,13 @@ struct CustomOperator
   }
 
   OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
-    size_t) const noexcept {
+    size_t
+  ) const noexcept {
     return INPUT_OUTPUT_VARIADIC;
   }
   OrtCustomOpInputOutputCharacteristic GetOutputCharacteristic(
-    size_t) const noexcept {
+    size_t
+  ) const noexcept {
     return INPUT_OUTPUT_VARIADIC;
   }
 
@@ -257,7 +270,8 @@ struct CustomOperator
 
 extern "C" {
 __declspec(dllexport) OrtStatus* ORT_API_CALL RyzenAI_RegisterCPUGateCustomOps(
-  OrtSessionOptions* options, const OrtApiBase* api_base) {
+  OrtSessionOptions* options, const OrtApiBase* api_base
+) {
   static Ort::CustomOpDomain domain{"com.ryzenai.cpu"};
   static ryzenai::CPUGate::CustomOperator cpu_gate_op;
 

@@ -11,7 +11,8 @@
 
 namespace {
 std::vector<OpsFusion::Metadata::TensorInfo> get_external_tensors(
-  const OpsFusion::Metadata& meta) {
+  const OpsFusion::Metadata& meta
+) {
   std::vector<OpsFusion::Metadata::TensorInfo> external_buffers;
 
   std::array<std::string, 2> ext_buf_names = {"ext_buf_0", "ext_buf_1"};
@@ -26,8 +27,9 @@ std::vector<OpsFusion::Metadata::TensorInfo> get_external_tensors(
   return external_buffers;
 }
 
-void fillSkipExtBufCopy(const std::string& session_option,
-                        std::vector<bool>& skip_ext_buf_copy) {
+void fillSkipExtBufCopy(
+  const std::string& session_option, std::vector<bool>& skip_ext_buf_copy
+) {
   std::string token;
   std::istringstream tokenStream(session_option);
 
@@ -42,12 +44,11 @@ void fillSkipExtBufCopy(const std::string& session_option,
 
 namespace ryzenai::onnx_utils {
 
-void ExternalBuffers::construct(const Ort::ConstKernelInfo& info,
-                                const OpsFusion::Metadata& meta,
-                                ModelType model_type,
-                                const std::string& skip_ext_buf_copy,
-                                bool legacy_llm_prefill,
-                                bool io_bind_kv_cache) {
+void ExternalBuffers::construct(
+  const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
+  ModelType model_type, const std::string& skip_ext_buf_copy,
+  bool legacy_llm_prefill, bool io_bind_kv_cache
+) {
   auto external_tensors = get_external_tensors(meta);
 
   // for fusion prefill, assumption is KV cache is flattened from OGA/ORT
@@ -63,14 +64,16 @@ void ExternalBuffers::construct(const Ort::ConstKernelInfo& info,
     if (skip_ext_buf_copy_[tensor_index]) {
       external_buffers_.emplace_back(nullptr, tensor_info.size);
     } else {
-      external_buffers_.emplace_back(_aligned_malloc(tensor_info.size, 4096),
-                                     tensor_info.size);
+      external_buffers_.emplace_back(
+        _aligned_malloc(tensor_info.size, 4096), tensor_info.size
+      );
       // memset(external_buffers_.back().first, 0, tensor_info.size);
     }
     for (const auto& tensor_name : tensor_info.packed_tensors) {
       auto offset = meta.tensor_map.at(tensor_name).offset;
       external_buffer_addresses_.try_emplace(
-        tensor_name, external_buffers_.size() - 1, offset);
+        tensor_name, external_buffers_.size() - 1, offset
+      );
 
       // assume tensor_index 0 corresponds to KV cache
       if (bind_kv_cache && (kKvCacheTensorIndex == tensor_index) &&
@@ -115,15 +118,17 @@ void ExternalBuffers::construct(const Ort::ConstKernelInfo& info,
 void ExternalBuffers::initialize(
   const Ort::KernelContext& ctx,
   const std::vector<std::vector<int64_t>>& input_shapes,
-  const std::vector<std::vector<int64_t>>& output_shapes) {
+  const std::vector<std::vector<int64_t>>& output_shapes
+) {
   for (const auto& [index, name] : external_input_indices_) {
     auto external_tensor = getInputTensor(ctx, index, input_shapes.at(index));
     const auto [tensor_index, offset] = external_buffer_addresses_.at(name);
 
-    auto size =
-      std::accumulate(input_shapes.at(index).begin(),
-                      input_shapes.at(index).end(), 1ULL, std::multiplies<>()) *
-      Utils::get_size_of_type(external_tensor.dtype);
+    auto size = std::accumulate(
+                  input_shapes.at(index).begin(), input_shapes.at(index).end(),
+                  1ULL, std::multiplies<>()
+                ) *
+                Utils::get_size_of_type(external_tensor.dtype);
     if (skip_ext_buf_copy_[tensor_index]) {
       uintptr_t ptr_val;
       std::memcpy(&ptr_val, external_tensor.data, sizeof(uintptr_t));
@@ -131,7 +136,8 @@ void ExternalBuffers::initialize(
     } else {
       std::memcpy(
         static_cast<std::byte*>(external_buffers_[tensor_index].first) + offset,
-        external_tensor.data, size);
+        external_tensor.data, size
+      );
     }
   }
 
@@ -179,8 +185,11 @@ std::vector<xrt::bo> ExternalBuffers::getExternalBuffersBO() const {
   std::vector<xrt::bo> external_bufs_bo;
 
   for (const auto& [ptr, size] : external_buffers_) {
-    external_bufs_bo.push_back(ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
-      ryzenai::RyzenMM::UnmanagedBufferPtr(ptr)));
+    external_bufs_bo.push_back(
+      ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
+        ryzenai::RyzenMM::UnmanagedBufferPtr(ptr)
+      )
+    );
   }
 
   return external_bufs_bo;
@@ -192,8 +201,8 @@ bool ExternalBuffers::bindKvCache() const {
 
 void ExternalBuffers::copyKvCacheToOrtTensors(
   const Ort::KernelContext& ctx,
-  const std::vector<std::vector<int64_t>>& output_shapes,
-  int64_t seq_len_index) {
+  const std::vector<std::vector<int64_t>>& output_shapes, int64_t seq_len_index
+) {
   int thr = 2;
   std::vector<std::future<void>> futures(thr);
   int cnt = 0;
@@ -214,9 +223,10 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
       const auto kv_num_heads = output_shapes[index][1];
       const void* src = external_buffers_[tensor_index].first;
       void* dst = external_tensor.data;
-      auto total_size =
-        std::accumulate(output_shapes[index].begin(),
-                        output_shapes[index].end(), 1ULL, std::multiplies<>());
+      auto total_size = std::accumulate(
+        output_shapes[index].begin(), output_shapes[index].end(), 1ULL,
+        std::multiplies<>()
+      );
 
       if (!bindKvCache()) {
         std::memset(dst, 0, total_size);
@@ -231,8 +241,9 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
         // }
 
         auto size = seq_len * output_shapes[index][3];
-        auto new_offset = (i * output_shapes[index][2] *
-                           output_shapes[index][3] * sizeof(uint16_t));
+        auto new_offset =
+          (i * output_shapes[index][2] * output_shapes[index][3] *
+           sizeof(uint16_t));
 
         // Launch async task
         // futures[slot] = std::async(std::launch::async, [src, offset,
@@ -242,7 +253,8 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
           (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
                             new_offset),
           size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset),
-          check_avx512_and_bf16_support());
+          check_avx512_and_bf16_support()
+        );
         // });
 
         ++cnt;
@@ -257,7 +269,8 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
 size_t ExternalBuffers::getAttentionMaskIndex() const {
   if (attention_mask_index_ == std::numeric_limits<size_t>::max()) {
     throw std::invalid_argument(
-      "No input with the name 'attention_mask' found!");
+      "No input with the name 'attention_mask' found!"
+    );
   }
   return attention_mask_index_;
 }

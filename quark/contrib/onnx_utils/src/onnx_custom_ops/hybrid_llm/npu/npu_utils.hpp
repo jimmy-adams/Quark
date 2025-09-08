@@ -14,7 +14,8 @@ inline std::size_t alignTo4096(std::size_t size) {
 }
 
 inline std::map<std::string, size_t> get_NPU_tensor_size(
-  const std::vector<OpArgMap>& arg_map, std::string op_version) {
+  const std::vector<OpArgMap>& arg_map, std::string op_version
+) {
   std::map<std::string, size_t> size_map;
   size_t pad_bo_size = 0;
   size_t c_bo_size = 0;

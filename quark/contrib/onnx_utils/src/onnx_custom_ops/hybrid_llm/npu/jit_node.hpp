@@ -55,9 +55,9 @@ struct ExternalTensorInfo {
   // std::string filename;
 };
 
-ExternalTensorInfo getExternalTensorInfo(const proto::Header& header,
-                                         const std::string& node_name,
-                                         int tensor_index);
+ExternalTensorInfo getExternalTensorInfo(
+  const proto::Header& header, const std::string& node_name, int tensor_index
+);
 
 /// @brief How far to read ahead from file to memory. Must be >=1 and >loadAhead
 constexpr int kJitReadAhead = 3;
@@ -71,7 +71,8 @@ class JitNode {
  public:
   explicit JitNode(
     JitNode<T>* op_inter,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   virtual ~JitNode() = default;
 
   /**
@@ -120,7 +121,8 @@ class JitNode {
   inline static bool jit_enable_ = true;
 
   void setReadAhead(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   void loadJitData(int idx, bool is_constructor);
 };

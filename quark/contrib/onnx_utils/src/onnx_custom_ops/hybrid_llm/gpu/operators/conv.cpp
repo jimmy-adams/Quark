@@ -138,10 +138,12 @@ void ConvOperator::ValidateConvParams(const ConvParams& params) const {
 }
 
 // =====================================================================================================================
-ConvOperator::ConvOperator(const Context& context,
-                           bool disableMetacmds,  // If metacommands should be
-                                                  // disabled for this operator.
-                           const ConvParams& params)
+ConvOperator::ConvOperator(
+  const Context& context,
+  bool disableMetacmds,  // If metacommands should be
+                         // disabled for this operator.
+  const ConvParams& params
+)
   : m_dataType(StringToDataType(params.dataType)) {
   ValidateConvParams(params);
 
@@ -224,26 +226,33 @@ ConvOperator::ConvOperator(const Context& context,
     shapeB.push_back(1);
   }
 
-  const std::vector<int64> stridesX(params.stridesX,
-                                    params.stridesX + shapeX.size());
-  const std::vector<int64> stridesW(params.stridesW,
-                                    params.stridesW + shapeW.size());
-  const std::vector<int64> stridesY(params.stridesY,
-                                    params.stridesY + shapeY.size());
+  const std::vector<int64> stridesX(
+    params.stridesX, params.stridesX + shapeX.size()
+  );
+  const std::vector<int64> stridesW(
+    params.stridesW, params.stridesW + shapeW.size()
+  );
+  const std::vector<int64> stridesY(
+    params.stridesY, params.stridesY + shapeY.size()
+  );
   std::vector<int64> stridesB(shapeY.size(), -1);
 
   stridesB[1] = params.strideB;
 
   m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"X", params.orderX, m_dataType, shapeX, stridesX));
+    CreateTensorDesc(L"X", params.orderX, m_dataType, shapeX, stridesX)
+  );
   m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"W", params.orderW, m_dataType, shapeW, stridesW));
+    CreateTensorDesc(L"W", params.orderW, m_dataType, shapeW, stridesW)
+  );
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"Y", params.orderY, m_dataType, shapeY, stridesY));
+    CreateTensorDesc(L"Y", params.orderY, m_dataType, shapeY, stridesY)
+  );
 
   if (params.bias) {
     m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"B", L"", m_dataType, shapeB, stridesB));
+      CreateTensorDesc(L"B", L"", m_dataType, shapeB, stridesB)
+    );
   } else {
     m_inputTensorDescVec.emplace_back(std::shared_ptr<TensorDesc>());
   }
@@ -313,7 +322,8 @@ ConvOperator::ConvOperator(const Context& context,
   desc.Desc = &dmlDesc;
 
   m_operator = context.CompileOperator(
-    &desc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16));
+    &desc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16)
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

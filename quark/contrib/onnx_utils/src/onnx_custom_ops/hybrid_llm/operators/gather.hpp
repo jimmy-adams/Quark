@@ -28,15 +28,17 @@ class GatherKernel : public HybridKernel {
  public:
   GatherKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~GatherKernel();
 
   void Compute(OrtKernelContext* context);
 
  private:
-  void RegisterKernel(const ONNXTensorElementDataType& type,
-                      const OrtKernelInfo* info);
+  void RegisterKernel(
+    const ONNXTensorElementDataType& type, const OrtKernelInfo* info
+  );
 
   OrtApi ort_{};
   Ort::KernelInfo info_{nullptr};

@@ -10,7 +10,8 @@ namespace ryzenai::onnx_utils {
 
 void MatMulNBitsOperator::CreateMatmulNBitOperator(
   const Context& pContext, std::vector<CComPtr<IDMLOperator>>& dmlOperators,
-  std::shared_ptr<DmlTensorDesc>& dmlDescInFromGQA) {
+  std::shared_ptr<DmlTensorDesc>& dmlDescInFromGQA
+) {
   // Now convert them to the DirectML representation.
   std::shared_ptr<DmlTensorDesc> dmlTensorA = {};
   DmlTensorDesc dmlTensorB = {};
@@ -76,8 +77,9 @@ void MatMulNBitsOperator::CreateMatmulNBitOperator(
     static_cast<uint32_t>(quantizationParametersTensors.size());
   dequantizeDesc.QuantizationTensors = quantizationParametersTensors.data();
   dequantizeDesc.OutputTensor = &dmlTensorQBDequant.desc;
-  DML_OPERATOR_DESC dequantizeOpDesc = {DML_OPERATOR_DEQUANTIZE,
-                                        &dequantizeDesc};
+  DML_OPERATOR_DESC dequantizeOpDesc = {
+    DML_OPERATOR_DEQUANTIZE, &dequantizeDesc
+  };
 
   DML_GEMM_OPERATOR_DESC gemmDesc = {};
   gemmDesc.ATensor = &dmlTensorA.get()->desc;
@@ -100,7 +102,8 @@ void MatMulNBitsOperator::CreateMatmulNBitOperator(
   for (size_t i = 0; i < opDescs.size(); ++i) {
     // Create the operator.
     status = pContext.DmlDevice()->CreateOperator(
-      &opDescs[i], IID_PPV_ARGS(&dmlOperators[i + offset]));
+      &opDescs[i], IID_PPV_ARGS(&dmlOperators[i + offset])
+    );
 
     if (FAILED(status)) {
       throw std::runtime_error("Failed to compile a DirectML operator.");
@@ -111,9 +114,9 @@ void MatMulNBitsOperator::CreateMatmulNBitOperator(
 // =====================================================================================================================
 // Constructs an DirectML-based MatMulNBitsOperator which evaluates a Gemm
 // operation with the given parameters.
-MatMulNBitsOperator::MatMulNBitsOperator(const Context& pContext,
-                                         const MatMulNBitsParams& params,
-                                         bool disableCompile)
+MatMulNBitsOperator::MatMulNBitsOperator(
+  const Context& pContext, const MatMulNBitsParams& params, bool disableCompile
+)
   : m_gemm(params),
     m_dataType(StringToDataType(params.dataType)),
     m_quantDataType(StringToDataType(params.quantizedB)) {
@@ -126,16 +129,19 @@ MatMulNBitsOperator::MatMulNBitsOperator(const Context& pContext,
   CreateMatmulNBitOperator(pContext, dmlOperators, nullDmlTensor);
 
   std::vector<DML_GRAPH_NODE_DESC> dmlGraphNodes(
-    static_cast<uint32_t>(dmlOperators.size()));
+    static_cast<uint32_t>(dmlOperators.size())
+  );
 
   std::vector<DML_OPERATOR_GRAPH_NODE_DESC> dmlOperatorGraphNodes(
-    static_cast<uint32_t>(dmlOperators.size()));
+    static_cast<uint32_t>(dmlOperators.size())
+  );
 
   for (size_t i = 0; i < dmlOperators.size(); ++i) {
     // Create the operator.
     dmlOperatorGraphNodes[i] = DML_OPERATOR_GRAPH_NODE_DESC{dmlOperators[i]};
-    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{DML_GRAPH_NODE_TYPE_OPERATOR,
-                                           &dmlOperatorGraphNodes[i]};
+    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{
+      DML_GRAPH_NODE_TYPE_OPERATOR, &dmlOperatorGraphNodes[i]
+    };
   }
 
   // Construct the graph
@@ -192,11 +198,14 @@ MatMulNBitsOperator::MatMulNBitsOperator(const Context& pContext,
 
   DML_GRAPH_DESC graphDesc = {};
   std::vector<DML_GRAPH_EDGE_DESC> dmlInputEdges(
-    static_cast<uint32_t>(inputEdges.size()));
+    static_cast<uint32_t>(inputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlOutputEdges(
-    static_cast<uint32_t>(outputEdges.size()));
+    static_cast<uint32_t>(outputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlIntermediateEdges(
-    static_cast<uint32_t>(intermediateEdges.size()));
+    static_cast<uint32_t>(intermediateEdges.size())
+  );
 
   // build the graph description from the above edges
   graphDesc.InputCount = static_cast<uint32_t>(inputEdges.size());
@@ -227,7 +236,8 @@ MatMulNBitsOperator::MatMulNBitsOperator(const Context& pContext,
     static_cast<uint32_t>(intermediateEdges.size());
   for (size_t i = 0; i < graphDesc.IntermediateEdgeCount; ++i) {
     dmlIntermediateEdges[i] = DML_GRAPH_EDGE_DESC{
-      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]};
+      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]
+    };
   }
   graphDesc.IntermediateEdges = dmlIntermediateEdges.data();
 
@@ -240,8 +250,9 @@ MatMulNBitsOperator::MatMulNBitsOperator(const Context& pContext,
   DML_EXECUTION_FLAGS executionFlags = DML_EXECUTION_FLAG_NONE;
   executionFlags |= DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION;
 
-  status = dmlDevice1->CompileGraph(&graphDesc, executionFlags,
-                                    IID_PPV_ARGS(&m_operator));
+  status = dmlDevice1->CompileGraph(
+    &graphDesc, executionFlags, IID_PPV_ARGS(&m_operator)
+  );
   if (FAILED(status)) {
     throw std::runtime_error("Failed to compile a DirectML operator.");
   }
@@ -287,41 +298,51 @@ void MatMulNBitsOperator::SharedInit() {
   const std::vector<int64> sizeB{m_gemm.batches, heightB, widthB};
   const std::vector<int64> sizeY{m_gemm.batches, m_gemm.m, m_gemm.n};
 
-  const std::vector<int64> sizeQBS{m_gemm.batches, heightB,
-                                   widthB / m_gemm.quantizedBlockB};
-  const std::vector<int64> sizeQBZ{m_gemm.batches, heightB,
-                                   widthB / m_gemm.quantizedBlockB};
+  const std::vector<int64> sizeQBS{
+    m_gemm.batches, heightB, widthB / m_gemm.quantizedBlockB
+  };
+  const std::vector<int64> sizeQBZ{
+    m_gemm.batches, heightB, widthB / m_gemm.quantizedBlockB
+  };
 
   const std::vector<int64> stridesQBS{-1, -1, -1};
   const std::vector<int64> stridesQBZ{-1, -1, -1};
 
-  const std::vector<int64> stridesA{m_gemm.stridesA[0], m_gemm.stridesA[1],
-                                    m_gemm.stridesA[2]};
-  const std::vector<int64> stridesB{m_gemm.stridesB[0], m_gemm.stridesB[1],
-                                    m_gemm.stridesB[2]};
-  const std::vector<int64> stridesY{m_gemm.stridesY[0], m_gemm.stridesY[1],
-                                    m_gemm.stridesY[2]};
+  const std::vector<int64> stridesA{
+    m_gemm.stridesA[0], m_gemm.stridesA[1], m_gemm.stridesA[2]
+  };
+  const std::vector<int64> stridesB{
+    m_gemm.stridesB[0], m_gemm.stridesB[1], m_gemm.stridesB[2]
+  };
+  const std::vector<int64> stridesY{
+    m_gemm.stridesY[0], m_gemm.stridesY[1], m_gemm.stridesY[2]
+  };
 
+  m_inputTensorDescVec.emplace_back(
+    CreateTensorDesc(L"ATensorData", m_gemm.orderA, m_dataType, sizeA, stridesA)
+  );
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"ATensorData", m_gemm.orderA, m_dataType, sizeA, stridesA));
+    L"BTensorData", m_gemm.orderB, m_quantDataType, sizeB, stridesB
+  ));
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"BTensorData", m_gemm.orderB, m_quantDataType, sizeB, stridesB));
-  m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"BTensorScale", m_gemm.orderB, m_dataType, sizeQBS, stridesQBS));
+    L"BTensorScale", m_gemm.orderB, m_dataType, sizeQBS, stridesQBS
+  ));
   if (m_gemm.hasZeroPoint) {
     // if zero point is used then its type is same as BTensorData, i.e
     // uint4/int4
-    m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"BTensorZeroPoint", m_gemm.orderB, m_quantDataType,
-                       sizeQBZ, stridesQBZ));
+    m_inputTensorDescVec.emplace_back(CreateTensorDesc(
+      L"BTensorZeroPoint", m_gemm.orderB, m_quantDataType, sizeQBZ, stridesQBZ
+    ));
   }
 
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"Y", m_gemm.orderY, m_dataType, sizeY, stridesY));
+    CreateTensorDesc(L"Y", m_gemm.orderY, m_dataType, sizeY, stridesY)
+  );
   if (m_gemm.hasC) {
     // Note that C always has the same size as Y.
     m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-      L"CTensorData", m_gemm.orderY, m_dataType, sizeY, stridesY));
+      L"CTensorData", m_gemm.orderY, m_dataType, sizeY, stridesY
+    ));
   }
 }
 

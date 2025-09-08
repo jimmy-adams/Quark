@@ -18,8 +18,10 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
   explicit Operator(const Ort::ConstSessionOptions& session_options)
     : Operator(session_options, {}) {}
 
-  Operator(const Ort::ConstSessionOptions& session_options,
-           const std::unordered_set<std::string>& keys) {
+  Operator(
+    const Ort::ConstSessionOptions& session_options,
+    const std::unordered_set<std::string>& keys
+  ) {
     setSessionConfigKeys(session_options, keys);
   }
 
@@ -42,23 +44,23 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
 
   virtual size_t GetOutputTypeCount() const noexcept { return 1; }
 
-  virtual ONNXTensorElementDataType GetInputType(
-    size_t /* index */) const noexcept {
+  virtual ONNXTensorElementDataType
+  GetInputType(size_t /* index */) const noexcept {
     return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
   }
 
-  virtual ONNXTensorElementDataType GetOutputType(
-    size_t /* index */) const noexcept {
+  virtual ONNXTensorElementDataType
+  GetOutputType(size_t /* index */) const noexcept {
     return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
   }
 
-  virtual OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
-    size_t /* index */) const noexcept {
+  virtual OrtCustomOpInputOutputCharacteristic
+  GetInputCharacteristic(size_t /* index */) const noexcept {
     return INPUT_OUTPUT_VARIADIC;
   }
 
-  virtual OrtCustomOpInputOutputCharacteristic GetOutputCharacteristic(
-    size_t /* index */) const noexcept {
+  virtual OrtCustomOpInputOutputCharacteristic
+  GetOutputCharacteristic(size_t /* index */) const noexcept {
     return INPUT_OUTPUT_VARIADIC;
   }
 
@@ -71,8 +73,10 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
   }
 
  protected:
-  void setSessionConfigKeys(const Ort::ConstSessionOptions& session_options,
-                            const std::unordered_set<std::string>& keys) {
+  void setSessionConfigKeys(
+    const Ort::ConstSessionOptions& session_options,
+    const std::unordered_set<std::string>& keys
+  ) {
     for (const auto& key : keys) {
       const auto epkey = "ep.ryzenailightexecutionprovider." + key;
 

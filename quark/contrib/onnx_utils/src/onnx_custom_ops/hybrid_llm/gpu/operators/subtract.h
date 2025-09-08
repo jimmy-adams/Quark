@@ -19,8 +19,9 @@ struct SubParams {
 // This class abstracts a DirectML subtraction operator.
 class SubOperator : public DmlOperator {
  public:
-  explicit SubOperator(const Context& context, bool disableMetacmds,
-                       const SubParams& params);
+  explicit SubOperator(
+    const Context& context, bool disableMetacmds, const SubParams& params
+  );
   virtual ~SubOperator() {}
 
  private:

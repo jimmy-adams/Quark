@@ -1,68 +1,168 @@
 {
-    "ubuntu": {
-        "22.04": {
-            "cpu": {
-                "description": "CPU image with Ubuntu for quark",
-                "dockerfile": "images/Dockerfile.cpu",
-                "": {
-                    "ubuntu:22.04": {
-                        "image_type": ["devel", "runtime", "base"],
-                        "python": ["3.9", "3.10", "3.11", "3.12"],
-                        "pytorch": ["2.5.1", "2.6.0", "2.7.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    }
-                }
-            },
-            "rocm": {
-                "description": "ROCm-enabled image for quark",
-                "dockerfile": "images/Dockerfile.rocm",
-                "6.2.4" : {
-                    "rocm/dev-ubuntu-22.04:6.2.4-complete": {
-                        "image_type": ["devel"],
-                        "python": ["3.10", "3.11", "3.12"],
-                        "pytorch": ["2.6.0", "2.7.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    },
-                    "rocm/dev-ubuntu-22.04:6.2.4": {
-                        "image_type": ["base", "runtime"],
-                        "python": ["3.10", "3.11", "3.12"],
-                        "pytorch": ["2.6.0", "2.7.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    }
-                },
-                "6.2" : {
-                    "rocm/dev-ubuntu-22.04:6.2-complete": {
-                        "image_type": ["devel"],
-                        "python": ["3.10", "3.11", "3.12"],
-                        "pytorch": ["2.5.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    },
-                    "rocm/dev-ubuntu-22.04:6.2": {
-                        "image_type": ["base", "runtime"],
-                        "python": ["3.10", "3.11", "3.12"],
-                        "pytorch": ["2.5.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    }
-                }
-            },
-            "cuda": {
-                "description": "CUDA-enabled image for quark",
-                "dockerfile": "images/Dockerfile.cuda",
-                "11.8.0": {
-                    "nvidia/cuda:11.8.0-devel-ubuntu22.04": {
-                        "image_type": ["devel"],
-                        "python": ["3.9", "3.10", "3.11", "3.12"],
-                        "pytorch": ["2.5.1", "2.6.0", "2.7.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    },
-                    "nvidia/cuda:11.8.0-runtime-ubuntu22.04": {
-                        "image_type": ["runtime", "base"],
-                        "python": ["3.9", "3.10", "3.11", "3.12"],
-                        "pytorch": ["2.5.1", "2.6.0", "2.7.1"],
-                        "onnxruntime": ["1.20.1", "1.21.1", "1.22.0"]
-                    }
-                }
-            }
+  "ubuntu": {
+    "22.04": {
+      "cpu": {
+        "description": "CPU image with Ubuntu for quark",
+        "dockerfile": "images/Dockerfile.cpu",
+        "": {
+          "ubuntu:22.04": {
+            "image_type": [
+              "devel",
+              "runtime",
+              "base"
+            ],
+            "python": [
+              "3.9",
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.5.1",
+              "2.6.0",
+              "2.7.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          }
         }
+      },
+      "rocm": {
+        "description": "ROCm-enabled image for quark",
+        "dockerfile": "images/Dockerfile.rocm",
+        "6.2.4": {
+          "rocm/dev-ubuntu-22.04:6.2.4-complete": {
+            "image_type": [
+              "devel"
+            ],
+            "python": [
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.6.0",
+              "2.7.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          },
+          "rocm/dev-ubuntu-22.04:6.2.4": {
+            "image_type": [
+              "base",
+              "runtime"
+            ],
+            "python": [
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.6.0",
+              "2.7.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          }
+        },
+        "6.2": {
+          "rocm/dev-ubuntu-22.04:6.2-complete": {
+            "image_type": [
+              "devel"
+            ],
+            "python": [
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.5.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          },
+          "rocm/dev-ubuntu-22.04:6.2": {
+            "image_type": [
+              "base",
+              "runtime"
+            ],
+            "python": [
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.5.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          }
+        }
+      },
+      "cuda": {
+        "description": "CUDA-enabled image for quark",
+        "dockerfile": "images/Dockerfile.cuda",
+        "11.8.0": {
+          "nvidia/cuda:11.8.0-devel-ubuntu22.04": {
+            "image_type": [
+              "devel"
+            ],
+            "python": [
+              "3.9",
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.5.1",
+              "2.6.0",
+              "2.7.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          },
+          "nvidia/cuda:11.8.0-runtime-ubuntu22.04": {
+            "image_type": [
+              "runtime",
+              "base"
+            ],
+            "python": [
+              "3.9",
+              "3.10",
+              "3.11",
+              "3.12"
+            ],
+            "pytorch": [
+              "2.5.1",
+              "2.6.0",
+              "2.7.1"
+            ],
+            "onnxruntime": [
+              "1.20.1",
+              "1.21.1",
+              "1.22.0"
+            ]
+          }
+        }
+      }
     }
+  }
 }

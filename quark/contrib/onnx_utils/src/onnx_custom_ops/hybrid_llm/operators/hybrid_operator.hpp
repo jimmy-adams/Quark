@@ -13,8 +13,10 @@ namespace ryzenai::onnx_utils {
 template <typename Kernel, const char* Name>
 class HybridOperator : public Operator<Kernel, Name> {
  public:
-  HybridOperator(const Ort::ConstSessionOptions& session_options,
-                 std::unordered_set<std::string> session_config_keys)
+  HybridOperator(
+    const Ort::ConstSessionOptions& session_options,
+    std::unordered_set<std::string> session_config_keys
+  )
     : Operator(session_options) {
     auto combined_keys = session_configs_;
     combined_keys.merge(session_config_keys);
@@ -39,7 +41,8 @@ class HybridOperator : public Operator<Kernel, Name> {
     "hybrid_opt_enable_npu_qos",
     "hybrid_opt_disable_npu_ops",
     "hybrid_opt_npu_pdi_name",
-    "hybrid_opt_enable_npu_lora"};
+    "hybrid_opt_enable_npu_lora"
+  };
 };
 
 }  // namespace ryzenai::onnx_utils

@@ -10,7 +10,8 @@
 namespace ryzenai::onnx_utils {
 
 DML_INPUT_GRAPH_EDGE_DESC SSMLPGeluOperator::CreateInputEdge(
-  uint32 graphInputIndex, uint32 toNodeIndex, uint32 toNodeInputIndex) {
+  uint32 graphInputIndex, uint32 toNodeIndex, uint32 toNodeInputIndex
+) {
   DML_INPUT_GRAPH_EDGE_DESC edge = {};
   edge.GraphInputIndex = graphInputIndex;
   edge.ToNodeIndex = toNodeIndex;
@@ -20,7 +21,8 @@ DML_INPUT_GRAPH_EDGE_DESC SSMLPGeluOperator::CreateInputEdge(
 
 DML_INTERMEDIATE_GRAPH_EDGE_DESC SSMLPGeluOperator::CreateIntermediateEdge(
   uint32 fromNodeIndex, uint32 fromNodeOutputIndex, uint32 toNodeIndex,
-  uint32 toNodeInputIndex) {
+  uint32 toNodeInputIndex
+) {
   DML_INTERMEDIATE_GRAPH_EDGE_DESC edge = {};
   edge.FromNodeIndex = fromNodeIndex;
   edge.FromNodeOutputIndex = fromNodeOutputIndex;
@@ -31,7 +33,8 @@ DML_INTERMEDIATE_GRAPH_EDGE_DESC SSMLPGeluOperator::CreateIntermediateEdge(
 
 void SSMLPGeluOperator::DequantizeBForMatmul(
   DmlTensorDesc& dmlTensorQBDequant, const TensorDesc* inputTensorDesc,
-  const DML_TENSOR_DATA_TYPE& dequantDataType) {
+  const DML_TENSOR_DATA_TYPE& dequantDataType
+) {
   TensorDesc dequantBTensor = *inputTensorDesc;
   dequantBTensor.dataType = dequantDataType;
   dequantBTensor.name = L"dequantB";
@@ -52,7 +55,8 @@ void SSMLPGeluOperator::DequantizeBForMatmul(
 // operation with the given parameters.
 SSMLPGeluOperator::SSMLPGeluOperator(
   const Context& pContext, bool disableMetacmds,
-  const SSMLPGeluParams& params)  // Parameters for the SSMLP operator.
+  const SSMLPGeluParams& params
+)  // Parameters for the SSMLP operator.
   : m_ssMlp(params),
     m_dataType(StringToDataType(params.sslrnTop.dataType)),
     m_quantDataType(StringToDataType(params.matMulNBitsGate.quantizedB)) {
@@ -69,8 +73,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   ConvertTensorDesc(*m_inputTensorDescVec[sg_xInputIndex], &normTop_dmlTensorX);
   ConvertTensorDesc(*m_inputTensorDescVec[sg_xInputIndex], &normTop_dmlTensorY);
 
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_topScaleIndex],
-                    &normTop_dmlTensorS);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_topScaleIndex], &normTop_dmlTensorS
+  );
 
   uint32_t dmlDimCount = m_inputTensorDescVec[sg_xInputIndex]->dims.size();
 
@@ -79,8 +84,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
 
   uint32_t absoluteAxis = static_cast<uint32_t>(onnxAxis);
   assert(absoluteAxis < m_ssMlp.normTop.onnxDimCount);
-  std::vector<int64_t> onnxAxes(static_cast<int64_t>(dmlDimCount) -
-                                static_cast<int64_t>(absoluteAxis));
+  std::vector<int64_t> onnxAxes(
+    static_cast<int64_t>(dmlDimCount) - static_cast<int64_t>(absoluteAxis)
+  );
 
   std::iota(onnxAxes.begin(), onnxAxes.end(), onnxAxis);
 
@@ -99,8 +105,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // skip input to sslrntop
   ConvertTensorDesc(*m_inputTensorDescVec[sg_skipIndex], &sslrnTop_skipDesc);
 
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_topGammaIndex],
-                    &sslrnTop_mvnScaleDesc);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_topGammaIndex], &sslrnTop_mvnScaleDesc
+  );
 
   if (m_ssMlp.sslrnTop.hasBias) assert("m_ssMlp.sslrnTop.hasBias = true");
 
@@ -108,8 +115,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     assert("m_ssMlp.sslrnTop.hasNonMVNBias = true");
 
   // output
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_xInputIndex],
-                    &sslrnTop_outputDesc);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_xInputIndex], &sslrnTop_outputDesc
+  );
 
   // MatMulNBits Gate
   // ----------------------------------------------------------------------------------
@@ -118,26 +126,32 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   DmlTensorDesc mmGate_dmlTensorQBZ = {};
   DmlTensorDesc mmGate_outputDesc = {};
 
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_weightsGateQ4Index],
-                    &mmGate_dmlTensorB);
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_weightGateScaleIndex],
-                    &mmGate_dmlTensorQBS);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_weightsGateQ4Index], &mmGate_dmlTensorB
+  );
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_weightGateScaleIndex], &mmGate_dmlTensorQBS
+  );
   if (m_ssMlp.matMulNBitsGate.hasZeroPoint) {
-    ConvertTensorDesc(*m_inputTensorDescVec[sg_weightGateZeroPointIndex],
-                      &mmGate_dmlTensorQBZ);
+    ConvertTensorDesc(
+      *m_inputTensorDescVec[sg_weightGateZeroPointIndex], &mmGate_dmlTensorQBZ
+    );
   }
 
-  const std::vector<int64> sizeY{m_ssMlp.matMulNBitsGate.batches,
-                                 m_ssMlp.matMulNBitsGate.m,
-                                 m_ssMlp.matMulNBitsGate.n};
+  const std::vector<int64> sizeY{
+    m_ssMlp.matMulNBitsGate.batches, m_ssMlp.matMulNBitsGate.m,
+    m_ssMlp.matMulNBitsGate.n
+  };
 
-  const std::vector<int64> stridesY{m_ssMlp.matMulNBitsGate.stridesY[0],
-                                    m_ssMlp.matMulNBitsGate.stridesY[1],
-                                    m_ssMlp.matMulNBitsGate.stridesY[2]};
+  const std::vector<int64> stridesY{
+    m_ssMlp.matMulNBitsGate.stridesY[0], m_ssMlp.matMulNBitsGate.stridesY[1],
+    m_ssMlp.matMulNBitsGate.stridesY[2]
+  };
 
   std::shared_ptr<TensorDesc> gateGemmOutput = CreateTensorDesc(
     L"gateGemmOutput", m_ssMlp.matMulNBitsGate.orderY,
-    StringToDataType(m_ssMlp.matMulNBitsGate.dataType), sizeY, stridesY);
+    StringToDataType(m_ssMlp.matMulNBitsGate.dataType), sizeY, stridesY
+  );
   ConvertTensorDesc(*gateGemmOutput, &mmGate_outputDesc);
 
   if (m_ssMlp.matMulNBitsGate.hasC) {
@@ -156,13 +170,16 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   DmlTensorDesc mmUp_dmlTensorQBZ = {};
   DmlTensorDesc mmUp_outputDesc = {};
 
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_weightsUpQ4Index],
-                    &mmUp_dmlTensorB);
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_weightUpScaleIndex],
-                    &mmUp_dmlTensorQBS);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_weightsUpQ4Index], &mmUp_dmlTensorB
+  );
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_weightUpScaleIndex], &mmUp_dmlTensorQBS
+  );
   if (m_ssMlp.matMulNBitsUp.hasZeroPoint) {
-    ConvertTensorDesc(*m_inputTensorDescVec[sg_weightUpZeroPointIndex],
-                      &mmUp_dmlTensorQBZ);
+    ConvertTensorDesc(
+      *m_inputTensorDescVec[sg_weightUpZeroPointIndex], &mmUp_dmlTensorQBZ
+    );
   }
 
   if (m_ssMlp.matMulNBitsUp.hasC) {
@@ -170,13 +187,15 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     assert("m_ssMlp.matMulNBitsUp.hasC = true");
   }
 
-  const std::vector<int64> sizeYUp{m_ssMlp.matMulNBitsUp.batches,
-                                   m_ssMlp.matMulNBitsUp.m,
-                                   m_ssMlp.matMulNBitsUp.n};
+  const std::vector<int64> sizeYUp{
+    m_ssMlp.matMulNBitsUp.batches, m_ssMlp.matMulNBitsUp.m,
+    m_ssMlp.matMulNBitsUp.n
+  };
 
   std::shared_ptr<TensorDesc> upGemmOutput = CreateTensorDesc(
     L"upGemmOutput", m_ssMlp.matMulNBitsUp.orderY,
-    StringToDataType(m_ssMlp.matMulNBitsUp.dataType), sizeYUp, stridesY);
+    StringToDataType(m_ssMlp.matMulNBitsUp.dataType), sizeYUp, stridesY
+  );
   ConvertTensorDesc(*upGemmOutput, &mmUp_outputDesc);
 
   // Matmul_Down
@@ -186,13 +205,16 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   DmlTensorDesc mmDown_dmlTensorQBZ = {};
   DmlTensorDesc mmDown_outputDesc = {};
 
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_weightsDownQ4Index],
-                    &mmDown_dmlTensorB);
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_weightDownScaleIndex],
-                    &mmDown_dmlTensorQBS);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_weightsDownQ4Index], &mmDown_dmlTensorB
+  );
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_weightDownScaleIndex], &mmDown_dmlTensorQBS
+  );
   if (m_ssMlp.matMulNBitsDown.hasZeroPoint) {
-    ConvertTensorDesc(*m_inputTensorDescVec[sg_weightDownZeroPointIndex],
-                      &mmDown_dmlTensorQBZ);
+    ConvertTensorDesc(
+      *m_inputTensorDescVec[sg_weightDownZeroPointIndex], &mmDown_dmlTensorQBZ
+    );
   }
 
   if (m_ssMlp.matMulNBitsDown.hasC) {
@@ -200,13 +222,15 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     assert("m_ssMlp.matMulNBitsDown.hasC = true");
   }
 
-  const std::vector<int64> sizeYDown{m_ssMlp.matMulNBitsDown.batches,
-                                     m_ssMlp.matMulNBitsDown.m,
-                                     m_ssMlp.matMulNBitsDown.n};
+  const std::vector<int64> sizeYDown{
+    m_ssMlp.matMulNBitsDown.batches, m_ssMlp.matMulNBitsDown.m,
+    m_ssMlp.matMulNBitsDown.n
+  };
 
   std::shared_ptr<TensorDesc> downGemmOutput = CreateTensorDesc(
     L"downGemmOutput", m_ssMlp.matMulNBitsDown.orderY,
-    StringToDataType(m_ssMlp.matMulNBitsDown.dataType), sizeYDown, stridesY);
+    StringToDataType(m_ssMlp.matMulNBitsDown.dataType), sizeYDown, stridesY
+  );
   ConvertTensorDesc(*downGemmOutput, &mmDown_outputDesc);
 
   // Norm Bottom
@@ -214,17 +238,20 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   DmlTensorDesc normBottom_dmlTensorS = {};
   DmlTensorDesc normBottom_dmlTensorY = {};
 
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_xInputIndex],
-                    &normBottom_dmlTensorY);
-  ConvertTensorDesc(*m_inputTensorDescVec[sg_bottomScaleIndex],
-                    &normBottom_dmlTensorS);
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_xInputIndex], &normBottom_dmlTensorY
+  );
+  ConvertTensorDesc(
+    *m_inputTensorDescVec[sg_bottomScaleIndex], &normBottom_dmlTensorS
+  );
 
   // SSLRNBottom
   // ----------------------------------------------------------------------------------
   DmlTensorDesc sslrnBottom_mvnScaleDesc = {};
   if (m_ssMlp.sslrnTop.hasScale)
-    ConvertTensorDesc(*m_inputTensorDescVec[sg_bottomGammaIndex],
-                      &sslrnBottom_mvnScaleDesc);
+    ConvertTensorDesc(
+      *m_inputTensorDescVec[sg_bottomGammaIndex], &sslrnBottom_mvnScaleDesc
+    );
 
   // Main output off the node
   DmlTensorDesc outputDesc = {};
@@ -254,8 +281,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   normTop_dmlDesc.Epsilon = m_ssMlp.normTop.epsilon;
   normTop_dmlDesc.FusedActivation = nullptr;
 
-  DML_OPERATOR_DESC normTopOpDesc = {DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2,
-                                     &normTop_dmlDesc};
+  DML_OPERATOR_DESC normTopOpDesc = {
+    DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2, &normTop_dmlDesc
+  };
 
   // SSLRN
   // ---------------------------------------------------------------------------------------------
@@ -263,8 +291,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   paSkipAddDesc.ATensor = &normTop_dmlTensorY.desc;
   paSkipAddDesc.BTensor = &sslrnTop_skipDesc.desc;
   paSkipAddDesc.OutputTensor = &sslrnTop_inputDesc.desc;
-  DML_OPERATOR_DESC paSkipAddOpDesc = {DML_OPERATOR_ELEMENT_WISE_ADD,
-                                       &paSkipAddDesc};
+  DML_OPERATOR_DESC paSkipAddOpDesc = {
+    DML_OPERATOR_ELEMENT_WISE_ADD, &paSkipAddDesc
+  };
 
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC paMvnDesc = {};
   paMvnDesc.InputTensor = &sslrnTop_inputDesc.desc;
@@ -278,14 +307,16 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   paMvnDesc.UseVariance = true;
   paMvnDesc.Epsilon = epsilon;
   paMvnDesc.FusedActivation = nullptr;
-  DML_OPERATOR_DESC paMvnOpDesc = {DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2,
-                                   &paMvnDesc};
+  DML_OPERATOR_DESC paMvnOpDesc = {
+    DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2, &paMvnDesc
+  };
 
   // GATE MATMULNBITS
   // ----------------------------------------------------------------------------------
   DmlTensorDesc dmlTensorQBDequant = {};
-  DequantizeBForMatmul(dmlTensorQBDequant, m_inputTensorDescVec[4].get(),
-                       m_dataType);
+  DequantizeBForMatmul(
+    dmlTensorQBDequant, m_inputTensorDescVec[4].get(), m_dataType
+  );
 
   std::vector<DML_TENSOR_DESC> quantizationParametersTensors;
   quantizationParametersTensors.push_back(mmGate_dmlTensorQBS.desc);
@@ -305,8 +336,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     static_cast<uint32_t>(quantizationParametersTensors.size());
   gateDequantizeDesc.QuantizationTensors = quantizationParametersTensors.data();
   gateDequantizeDesc.OutputTensor = &dmlTensorQBDequant.desc;
-  DML_OPERATOR_DESC gateDequantizeOpDesc = {DML_OPERATOR_DEQUANTIZE,
-                                            &gateDequantizeDesc};
+  DML_OPERATOR_DESC gateDequantizeOpDesc = {
+    DML_OPERATOR_DEQUANTIZE, &gateDequantizeDesc
+  };
 
   DML_GEMM_OPERATOR_DESC gateGemmDesc = {};
   gateGemmDesc.ATensor = &sslrnTop_outputDesc.desc;
@@ -337,8 +369,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     upQuantizationParametersTensors.push_back(mmUp_dmlTensorQBZ.desc);
   }
   DmlTensorDesc dmlTensorQBDequantUp = {};
-  DequantizeBForMatmul(dmlTensorQBDequantUp, m_inputTensorDescVec[7].get(),
-                       m_dataType);
+  DequantizeBForMatmul(
+    dmlTensorQBDequantUp, m_inputTensorDescVec[7].get(), m_dataType
+  );
 
   DML_DEQUANTIZE_OPERATOR_DESC upDequantizeDesc = {};
   upDequantizeDesc.InputTensor = &mmUp_dmlTensorB.desc;
@@ -350,8 +383,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     static_cast<uint32_t>(upQuantizationParametersTensors.size());
   upDequantizeDesc.QuantizationTensors = upQuantizationParametersTensors.data();
   upDequantizeDesc.OutputTensor = &dmlTensorQBDequantUp.desc;
-  DML_OPERATOR_DESC upDequantizeOpDesc = {DML_OPERATOR_DEQUANTIZE,
-                                          &upDequantizeDesc};
+  DML_OPERATOR_DESC upDequantizeOpDesc = {
+    DML_OPERATOR_DEQUANTIZE, &upDequantizeDesc
+  };
 
   DML_GEMM_OPERATOR_DESC upGemmDesc = {};
   upGemmDesc.ATensor = &sslrnTop_outputDesc.desc;
@@ -383,8 +417,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   }
 
   DmlTensorDesc dmlTensorQBDequantDown = {};
-  DequantizeBForMatmul(dmlTensorQBDequantDown, m_inputTensorDescVec[10].get(),
-                       m_dataType);
+  DequantizeBForMatmul(
+    dmlTensorQBDequantDown, m_inputTensorDescVec[10].get(), m_dataType
+  );
 
   DML_DEQUANTIZE_OPERATOR_DESC downDequantizeDesc = {};
   downDequantizeDesc.InputTensor = &mmDown_dmlTensorB.desc;
@@ -398,8 +433,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   downDequantizeDesc.QuantizationTensors =
     downQuantizationParametersTensors.data();
   downDequantizeDesc.OutputTensor = &dmlTensorQBDequantDown.desc;
-  DML_OPERATOR_DESC downDequantizeOpDesc = {DML_OPERATOR_DEQUANTIZE,
-                                            &downDequantizeDesc};
+  DML_OPERATOR_DESC downDequantizeOpDesc = {
+    DML_OPERATOR_DEQUANTIZE, &downDequantizeDesc
+  };
 
   DML_GEMM_OPERATOR_DESC downGemmDesc = {};
   downGemmDesc.ATensor = &gelu_outputDesc.desc;
@@ -427,7 +463,8 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   normBottom_dmlDesc.Epsilon = m_ssMlp.normBottom.epsilon;
 
   DML_OPERATOR_DESC normBottomOpDesc = {
-    DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2, &normBottom_dmlDesc};
+    DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2, &normBottom_dmlDesc
+  };
 
   // SSLRN
   // ---------------------------------------------------------------------------------------------
@@ -435,8 +472,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   skipBiasAddDesc.ATensor = &normBottom_dmlTensorY.desc;
   skipBiasAddDesc.BTensor = &sslrnTop_inputDesc.desc;
   skipBiasAddDesc.OutputTensor = &inputSkipBiasSum.desc;
-  DML_OPERATOR_DESC skipBiasAddOpDesc = {DML_OPERATOR_ELEMENT_WISE_ADD,
-                                         &skipBiasAddDesc};
+  DML_OPERATOR_DESC skipBiasAddOpDesc = {
+    DML_OPERATOR_ELEMENT_WISE_ADD, &skipBiasAddDesc
+  };
 
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC mvnDesc = {};
   mvnDesc.InputTensor = &inputSkipBiasSum.desc;
@@ -450,8 +488,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   mvnDesc.UseVariance = true;
   mvnDesc.Epsilon = epsilon;
   mvnDesc.FusedActivation = nullptr;
-  DML_OPERATOR_DESC mvnOpDesc = {DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2,
-                                 &mvnDesc};
+  DML_OPERATOR_DESC mvnOpDesc = {
+    DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2, &mvnDesc
+  };
 
   // Construct the graph
   std::vector<const DML_OPERATOR_DESC*> opDescs;
@@ -462,25 +501,29 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // TOP NORM
   // ------------------------------------------------------------------------
   opDescs.push_back(&normTopOpDesc);
-  DML_INPUT_GRAPH_EDGE_DESC dataInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_xInputIndex,
-                    SSMLPGeluNodeIndex::sg_paNormTopIndex, 0);
+  DML_INPUT_GRAPH_EDGE_DESC dataInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_xInputIndex, SSMLPGeluNodeIndex::sg_paNormTopIndex,
+    0
+  );
   inputEdges.push_back(dataInputEdge);
-  DML_INPUT_GRAPH_EDGE_DESC scaleInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_topScaleIndex,
-                    SSMLPGeluNodeIndex::sg_paNormTopIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC scaleInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_topScaleIndex,
+    SSMLPGeluNodeIndex::sg_paNormTopIndex, 1
+  );
   inputEdges.push_back(scaleInputEdge);
 
   // TOP SSLRN
   // ------------------------------------------------------------------------
   opDescs.push_back(&paSkipAddOpDesc);
-  DML_INPUT_GRAPH_EDGE_DESC skipInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_skipIndex,
-                    SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0);
+  DML_INPUT_GRAPH_EDGE_DESC skipInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_skipIndex, SSMLPGeluNodeIndex::sg_paSkipAddOpIndex,
+    0
+  );
   inputEdges.push_back(skipInputEdge);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC normToSkipInputEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_paNormTopIndex, 0,
-                           SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 1);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC normToSkipInputEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_paNormTopIndex, 0,
+    SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 1
+  );
   intermediateEdges.push_back(normToSkipInputEdge);
 
   // TO DO --------------
@@ -488,13 +531,15 @@ SSMLPGeluOperator::SSMLPGeluOperator(
 
   // MVN
   opDescs.push_back(&paMvnOpDesc);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC paSkipAddToMvnEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC paSkipAddToMvnEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0,
+    SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0
+  );
   intermediateEdges.push_back(paSkipAddToMvnEdge);
-  DML_INPUT_GRAPH_EDGE_DESC gammaInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_topGammaIndex,
-                    SSMLPGeluNodeIndex::sg_paMvnOpIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC gammaInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_topGammaIndex, SSMLPGeluNodeIndex::sg_paMvnOpIndex,
+    1
+  );
   inputEdges.push_back(gammaInputEdge);
 
   // GATE MATMULNBITS
@@ -502,27 +547,32 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // input to gemm
   opDescs.push_back(&gateDequantizeOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC mvnToGateDequantizeEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_gateGemmOpIndex, 0);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_gateGemmOpIndex, 0
+    );
   intermediateEdges.push_back(mvnToGateDequantizeEdge);
 
   // input Weights to Dequantize
-  DML_INPUT_GRAPH_EDGE_DESC gateDequantizeInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_weightsGateQ4Index,
-                    SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 0);
+  DML_INPUT_GRAPH_EDGE_DESC gateDequantizeInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_weightsGateQ4Index,
+    SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 0
+  );
   inputEdges.push_back(gateDequantizeInputEdge);
 
   // input Scale to Dequantize
-  DML_INPUT_GRAPH_EDGE_DESC gateDequantizeScaleEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_weightGateScaleIndex,
-                    SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC gateDequantizeScaleEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_weightGateScaleIndex,
+    SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 1
+  );
   inputEdges.push_back(gateDequantizeScaleEdge);
 
   // input Zero Point to Dequantize
   if (m_ssMlp.matMulNBitsGate.hasZeroPoint) {
-    DML_INPUT_GRAPH_EDGE_DESC gateDequantizeZeroPointEdge =
-      CreateInputEdge(SSMLPGeluInputIndex::sg_weightGateZeroPointIndex,
-                      SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 2);
+    DML_INPUT_GRAPH_EDGE_DESC gateDequantizeZeroPointEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_weightGateZeroPointIndex,
+      SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 2
+    );
     inputEdges.push_back(gateDequantizeZeroPointEdge);
   }
 
@@ -532,16 +582,19 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // input to gemm from dequantize
   opDescs.push_back(&gateGemmOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC dequantizeToGemmEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_gateGemmOpIndex, 1);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_gateDequantizeOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_gateGemmOpIndex, 1
+    );
   intermediateEdges.push_back(dequantizeToGemmEdge);
 
   // GELU
   // ------------------------------------------------------------------------
   opDescs.push_back(&geluOpDesc);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC gateGemmToGeluEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_gateGemmOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_geluOpIndex, 0);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC gateGemmToGeluEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_gateGemmOpIndex, 0,
+    SSMLPGeluNodeIndex::sg_geluOpIndex, 0
+  );
   intermediateEdges.push_back(gateGemmToGeluEdge);
 
   //// MUL
@@ -563,27 +616,32 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // input to gemm
   opDescs.push_back(&upDequantizeOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC mvnToUpDequantizeEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_upGemmOpIndex, 0);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_upGemmOpIndex, 0
+    );
   intermediateEdges.push_back(mvnToUpDequantizeEdge);
 
   // input Weights to Dequantize
-  DML_INPUT_GRAPH_EDGE_DESC upDequantizeInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_weightsUpQ4Index,
-                    SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 0);
+  DML_INPUT_GRAPH_EDGE_DESC upDequantizeInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_weightsUpQ4Index,
+    SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 0
+  );
   inputEdges.push_back(upDequantizeInputEdge);
 
   // input Scale to Dequantize
-  DML_INPUT_GRAPH_EDGE_DESC upDequantizeScaleEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_weightUpScaleIndex,
-                    SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC upDequantizeScaleEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_weightUpScaleIndex,
+    SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 1
+  );
   inputEdges.push_back(upDequantizeScaleEdge);
 
   // input Zero Point to Dequantize
   if (m_ssMlp.matMulNBitsUp.hasZeroPoint) {
-    DML_INPUT_GRAPH_EDGE_DESC upDequantizeZeroPointEdge =
-      CreateInputEdge(SSMLPGeluInputIndex::sg_weightUpZeroPointIndex,
-                      SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 2);
+    DML_INPUT_GRAPH_EDGE_DESC upDequantizeZeroPointEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_weightUpZeroPointIndex,
+      SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 2
+    );
     inputEdges.push_back(upDequantizeZeroPointEdge);
   }
 
@@ -593,21 +651,24 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // input to gemm from dequantize
   opDescs.push_back(&upGemmOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC upDequantizeToGemmEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_upGemmOpIndex, 1);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_upDequantizeOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_upGemmOpIndex, 1
+    );
   intermediateEdges.push_back(upDequantizeToGemmEdge);
 
   // MUL
   // ------------------------------------------------------------------------
   opDescs.push_back(&mulOpDesc);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC actMulToMulEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_geluOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_mulOpIndex, 0);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC actMulToMulEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_geluOpIndex, 0, SSMLPGeluNodeIndex::sg_mulOpIndex, 0
+  );
   intermediateEdges.push_back(actMulToMulEdge);
 
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC upGemmToMulEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_upGemmOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_mulOpIndex, 1);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC upGemmToMulEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_upGemmOpIndex, 0, SSMLPGeluNodeIndex::sg_mulOpIndex,
+    1
+  );
   intermediateEdges.push_back(upGemmToMulEdge);
 
   // DOWN MATMULNBITS
@@ -615,27 +676,32 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // input to gemm
   opDescs.push_back(&downDequantizeOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC mulToDownDequantizeEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_mulOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_downGemmOpIndex, 0);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_mulOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_downGemmOpIndex, 0
+    );
   intermediateEdges.push_back(mulToDownDequantizeEdge);
 
   // input Weights to Dequantize
-  DML_INPUT_GRAPH_EDGE_DESC downDequantizeInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_weightsDownQ4Index,
-                    SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 0);
+  DML_INPUT_GRAPH_EDGE_DESC downDequantizeInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_weightsDownQ4Index,
+    SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 0
+  );
   inputEdges.push_back(downDequantizeInputEdge);
 
   // input Scale to Dequantize
-  DML_INPUT_GRAPH_EDGE_DESC downDequantizeScaleEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_weightDownScaleIndex,
-                    SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC downDequantizeScaleEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_weightDownScaleIndex,
+    SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 1
+  );
   inputEdges.push_back(downDequantizeScaleEdge);
 
   // input Zero Point to Dequantize
   if (m_ssMlp.matMulNBitsDown.hasZeroPoint) {
-    DML_INPUT_GRAPH_EDGE_DESC downDequantizeZeroPointEdge =
-      CreateInputEdge(SSMLPGeluInputIndex::sg_weightDownZeroPointIndex,
-                      SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 2);
+    DML_INPUT_GRAPH_EDGE_DESC downDequantizeZeroPointEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_weightDownZeroPointIndex,
+      SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 2
+    );
     inputEdges.push_back(downDequantizeZeroPointEdge);
   }
 
@@ -645,44 +711,54 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // input to gemm from dequantize
   opDescs.push_back(&downGemmOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC downDequantizeToGemmEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_downGemmOpIndex, 1);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_downDequantizeOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_downGemmOpIndex, 1
+    );
   intermediateEdges.push_back(downDequantizeToGemmEdge);
 
   // BOTTOM NORM
   // ------------------------------------------------------------------------
   opDescs.push_back(&normBottomOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC downGemmToNormBottomEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_downGemmOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_normBottomIndex, 0);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_downGemmOpIndex, 0,
+      SSMLPGeluNodeIndex::sg_normBottomIndex, 0
+    );
   intermediateEdges.push_back(downGemmToNormBottomEdge);
-  DML_INPUT_GRAPH_EDGE_DESC normBottomScaleInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_bottomScaleIndex,
-                    SSMLPGeluNodeIndex::sg_normBottomIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC normBottomScaleInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_bottomScaleIndex,
+    SSMLPGeluNodeIndex::sg_normBottomIndex, 1
+  );
   inputEdges.push_back(normBottomScaleInputEdge);
 
   // BOTTOM SSLRN
   // ------------------------------------------------------------------------
   opDescs.push_back(&skipBiasAddOpDesc);
   DML_INTERMEDIATE_GRAPH_EDGE_DESC normBottomToSkipAddEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_normBottomIndex, 0,
-                           SSMLPGeluNodeIndex::sg_skipAddOpIndex, 0);
+    CreateIntermediateEdge(
+      SSMLPGeluNodeIndex::sg_normBottomIndex, 0,
+      SSMLPGeluNodeIndex::sg_skipAddOpIndex, 0
+    );
   intermediateEdges.push_back(normBottomToSkipAddEdge);
 
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC mvnToSkipAddEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_skipAddOpIndex, 1);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC mvnToSkipAddEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0,
+    SSMLPGeluNodeIndex::sg_skipAddOpIndex, 1
+  );
   intermediateEdges.push_back(mvnToSkipAddEdge);
 
   opDescs.push_back(&mvnOpDesc);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC skipAddToMvnEdge =
-    CreateIntermediateEdge(SSMLPGeluNodeIndex::sg_skipAddOpIndex, 0,
-                           SSMLPGeluNodeIndex::sg_mvnOpIndex, 0);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC skipAddToMvnEdge = CreateIntermediateEdge(
+    SSMLPGeluNodeIndex::sg_skipAddOpIndex, 0, SSMLPGeluNodeIndex::sg_mvnOpIndex,
+    0
+  );
   intermediateEdges.push_back(skipAddToMvnEdge);
 
-  DML_INPUT_GRAPH_EDGE_DESC skipAddInputEdge =
-    CreateInputEdge(SSMLPGeluInputIndex::sg_bottomGammaIndex,
-                    SSMLPGeluNodeIndex::sg_mvnOpIndex, 1);
+  DML_INPUT_GRAPH_EDGE_DESC skipAddInputEdge = CreateInputEdge(
+    SSMLPGeluInputIndex::sg_bottomGammaIndex, SSMLPGeluNodeIndex::sg_mvnOpIndex,
+    1
+  );
   inputEdges.push_back(skipAddInputEdge);
 
   // OUTPUT
@@ -702,17 +778,23 @@ SSMLPGeluOperator::SSMLPGeluOperator(
 
   DML_GRAPH_DESC graphDesc = {};
   std::vector<DML_GRAPH_NODE_DESC> dmlGraphNodes(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
   std::vector<CComPtr<IDMLOperator>> dmlOperators(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
   std::vector<DML_OPERATOR_GRAPH_NODE_DESC> dmlOperatorGraphNodes(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlInputEdges(
-    static_cast<uint32_t>(inputEdges.size()));
+    static_cast<uint32_t>(inputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlOutputEdges(
-    static_cast<uint32_t>(outputEdges.size()));
+    static_cast<uint32_t>(outputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlIntermediateEdges(
-    static_cast<uint32_t>(intermediateEdges.size()));
+    static_cast<uint32_t>(intermediateEdges.size())
+  );
 
   // build the graph description from the above edges
   graphDesc.InputCount = static_cast<uint32_t>(inputEdges.size());
@@ -723,10 +805,12 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   for (size_t i = 0; i < graphDesc.NodeCount; ++i) {
     // Create the operator.
     status = pContext.DmlDevice()->CreateOperator(
-      opDescs[i], IID_PPV_ARGS(&dmlOperators[i]));
+      opDescs[i], IID_PPV_ARGS(&dmlOperators[i])
+    );
     dmlOperatorGraphNodes[i] = DML_OPERATOR_GRAPH_NODE_DESC{dmlOperators[i]};
-    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{DML_GRAPH_NODE_TYPE_OPERATOR,
-                                           &dmlOperatorGraphNodes[i]};
+    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{
+      DML_GRAPH_NODE_TYPE_OPERATOR, &dmlOperatorGraphNodes[i]
+    };
     if (FAILED(status)) {
       throw std::runtime_error("Failed to compile a DirectML operator.");
     }
@@ -755,7 +839,8 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     static_cast<uint32_t>(intermediateEdges.size());
   for (size_t i = 0; i < graphDesc.IntermediateEdgeCount; ++i) {
     dmlIntermediateEdges[i] = DML_GRAPH_EDGE_DESC{
-      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]};
+      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]
+    };
   }
   graphDesc.IntermediateEdges = dmlIntermediateEdges.data();
 
@@ -771,8 +856,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   }
   executionFlags |= DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION;
 
-  status = dmlDevice1->CompileGraph(&graphDesc, executionFlags,
-                                    IID_PPV_ARGS(&m_operator));
+  status = dmlDevice1->CompileGraph(
+    &graphDesc, executionFlags, IID_PPV_ARGS(&m_operator)
+  );
   if (FAILED(status)) {
     throw std::runtime_error("Failed to compile a DirectML operator.");
   }
@@ -812,8 +898,9 @@ void SSMLPGeluOperator::SharedInit() {
 
   m_inputTensorDescVec.resize(4);
   CreateTensorDescNorm(m_ssMlp.normTop, true);
-  CreateTensorDescSSLRN(m_ssMlp.sslrnTop, true, m_ssMlp.sslrnTop.hasScale,
-                        false);
+  CreateTensorDescSSLRN(
+    m_ssMlp.sslrnTop, true, m_ssMlp.sslrnTop.hasScale, false
+  );
 
   // For MatMulNBitsm Gate
   CreateTensorDescMatMul(m_ssMlp.matMulNBitsGate);
@@ -822,16 +909,19 @@ void SSMLPGeluOperator::SharedInit() {
 
   CreateTensorDescNorm(m_ssMlp.normBottom);
   // bottom sslrn only has weight input
-  CreateTensorDescSSLRN(m_ssMlp.sslrnBottom, false, m_ssMlp.sslrnTop.hasScale,
-                        true);
+  CreateTensorDescSSLRN(
+    m_ssMlp.sslrnBottom, false, m_ssMlp.sslrnTop.hasScale, true
+  );
 }
 
 // =====================================================================================================================
 void SSMLPGeluOperator::CreateTensorDescSSLRN(
   const SkipSimplifiedLayerNormParams& sslrnParam, bool skipInput,
-  bool scaleInput, bool createOutput) {
-  assert(sslrnParam.inputShape.size() == 2 ||
-         sslrnParam.inputShape.size() == 3);
+  bool scaleInput, bool createOutput
+) {
+  assert(
+    sslrnParam.inputShape.size() == 2 || sslrnParam.inputShape.size() == 3
+  );
 
   const uint32_t batchSize =
     sslrnParam.inputShape[0] == -1 ? 1 : sslrnParam.inputShape[0];
@@ -841,8 +931,9 @@ void SSMLPGeluOperator::CreateTensorDescSSLRN(
       : 1;
   const uint32_t hiddenSize = sslrnParam.inputShape.back();
 
-  const std::vector<int64> inputTensorShape = {batchSize, sequenceLength,
-                                               hiddenSize};   // 1
+  const std::vector<int64> inputTensorShape = {
+    batchSize, sequenceLength, hiddenSize
+  };  // 1
   const std::vector<int64> vectorShape = {1, 1, hiddenSize};  // 1
   const std::vector<int64> scalarShape = {1, 1, 1};           // 1
   const std::vector<int64> strides{-1, -1, -1};               // -1
@@ -850,32 +941,39 @@ void SSMLPGeluOperator::CreateTensorDescSSLRN(
 
   if (skipInput) {
     m_inputTensorDescVec[sg_skipIndex] = CreateTensorDesc(
-      L"SSLRNTopSkip", L"DHW", m_dataType, inputTensorShape, strides);
+      L"SSLRNTopSkip", L"DHW", m_dataType, inputTensorShape, strides
+    );
 
     m_inputTensorDescVec[sg_topGammaIndex] = CreateTensorDesc(
-      L"SSLRNTopMvnScale", L"DHW", m_dataType, vectorShape, strides);
+      L"SSLRNTopMvnScale", L"DHW", m_dataType, vectorShape, strides
+    );
   } else {
     m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-      L"SSLRNBottomMvnScale", L"DHW", m_dataType, vectorShape, strides));
+      L"SSLRNBottomMvnScale", L"DHW", m_dataType, vectorShape, strides
+    ));
   }
 
   if (sslrnParam.hasBias)
     assert(
-      "SSMLPGeluOperator::CreateTensorDescSSLRN: sslrnParam.hasBias is true");
+      "SSMLPGeluOperator::CreateTensorDescSSLRN: sslrnParam.hasBias is true"
+    );
 
   if (sslrnParam.hasNonMVNBias)
     assert(
       "SSMLPGeluOperator::CreateTensorDescSSLRN: sslrnParam.hasNonMVNBias is "
-      "true");
+      "true"
+    );
 
   if (createOutput) {
     // Final output of SSMLP is from SSLRNBottom node
     m_outputTensorDescVec.emplace_back(CreateTensorDesc(
-      L"SSLRNBottomOutput", L"DHW", m_dataType, inputTensorShape, strides));
+      L"SSLRNBottomOutput", L"DHW", m_dataType, inputTensorShape, strides
+    ));
 
-    m_tmpTensorDescSkipAdd =
-      CreateTensorDesc(L"SSLRNBottomSkipBiasSumOutput", L"DHW", m_dataType,
-                       inputTensorShape, strides);
+    m_tmpTensorDescSkipAdd = CreateTensorDesc(
+      L"SSLRNBottomSkipBiasSumOutput", L"DHW", m_dataType, inputTensorShape,
+      strides
+    );
     if (sslrnParam.outputCount > 1) {
       m_outputTensorDescVec.emplace_back(m_tmpTensorDescSkipAdd);
     }
@@ -883,8 +981,9 @@ void SSMLPGeluOperator::CreateTensorDescSSLRN(
 }
 
 // =====================================================================================================================
-void SSMLPGeluOperator::CreateTensorDescNorm(const NormParams& normParam,
-                                             bool xInput) {
+void SSMLPGeluOperator::CreateTensorDescNorm(
+  const NormParams& normParam, bool xInput
+) {
   const uint32_t batchSize =
     normParam.inputShape[0] == -1 ? 1 : normParam.inputShape[0];
   const uint32_t sequenceLength =
@@ -894,8 +993,9 @@ void SSMLPGeluOperator::CreateTensorDescNorm(const NormParams& normParam,
 
   const uint32_t hiddenSize = normParam.inputShape.back();
 
-  const std::vector<int64> inputTensorShape = {batchSize, sequenceLength,
-                                               hiddenSize};
+  const std::vector<int64> inputTensorShape = {
+    batchSize, sequenceLength, hiddenSize
+  };
   const std::vector<int64> vectorShape = {1, 1, hiddenSize};
   const std::vector<int64> scalarShape = {1, 1, 1};
   const std::vector<int64> strides{-1, -1, -1};
@@ -909,12 +1009,14 @@ void SSMLPGeluOperator::CreateTensorDescNorm(const NormParams& normParam,
       CreateTensorDesc(L"scale", L"DHW", m_dataType, vectorShape, strides);
   } else {
     m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"scale", L"DHW", m_dataType, vectorShape, strides));
+      CreateTensorDesc(L"scale", L"DHW", m_dataType, vectorShape, strides)
+    );
   }
 }
 
 void SSMLPGeluOperator::CreateTensorDescMatMul(
-  const MatMulNBitsParams& matParam) {
+  const MatMulNBitsParams& matParam
+) {
   const int64 heightA = matParam.transA ? matParam.k : matParam.m;
   const int64 widthA = matParam.transA ? matParam.m : matParam.k;
   const int64 heightB = matParam.transB ? matParam.n : matParam.k;
@@ -924,31 +1026,38 @@ void SSMLPGeluOperator::CreateTensorDescMatMul(
   const std::vector<int64> sizeB{matParam.batches, heightB, widthB};
   const std::vector<int64> sizeY{matParam.batches, matParam.m, matParam.n};
 
-  const std::vector<int64> sizeQBS{matParam.batches, heightB,
-                                   widthB / matParam.quantizedBlockB};
-  const std::vector<int64> sizeQBZ{matParam.batches, heightB,
-                                   widthB / matParam.quantizedBlockB};
+  const std::vector<int64> sizeQBS{
+    matParam.batches, heightB, widthB / matParam.quantizedBlockB
+  };
+  const std::vector<int64> sizeQBZ{
+    matParam.batches, heightB, widthB / matParam.quantizedBlockB
+  };
 
   const std::vector<int64> stridesQBS{-1, -1, -1};
   const std::vector<int64> stridesQBZ{-1, -1, -1};
 
-  const std::vector<int64> stridesA{matParam.stridesA[0], matParam.stridesA[1],
-                                    matParam.stridesA[2]};
-  const std::vector<int64> stridesB{matParam.stridesB[0], matParam.stridesB[1],
-                                    matParam.stridesB[2]};
-  const std::vector<int64> stridesY{matParam.stridesY[0], matParam.stridesY[1],
-                                    matParam.stridesY[2]};
+  const std::vector<int64> stridesA{
+    matParam.stridesA[0], matParam.stridesA[1], matParam.stridesA[2]
+  };
+  const std::vector<int64> stridesB{
+    matParam.stridesB[0], matParam.stridesB[1], matParam.stridesB[2]
+  };
+  const std::vector<int64> stridesY{
+    matParam.stridesY[0], matParam.stridesY[1], matParam.stridesY[2]
+  };
 
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"BTensorData", matParam.orderB, m_quantDataType, sizeB, stridesB));
+    L"BTensorData", matParam.orderB, m_quantDataType, sizeB, stridesB
+  ));
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"BTensorScale", matParam.orderB, m_dataType, sizeQBS, stridesQBS));
+    L"BTensorScale", matParam.orderB, m_dataType, sizeQBS, stridesQBS
+  ));
   if (matParam.hasZeroPoint) {
     // if zero point is used then its type is same as BTensorData, i.e
     // uint4/int4
-    m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"BTensorZeroPoint", matParam.orderB, m_quantDataType,
-                       sizeQBZ, stridesQBZ));
+    m_inputTensorDescVec.emplace_back(CreateTensorDesc(
+      L"BTensorZeroPoint", matParam.orderB, m_quantDataType, sizeQBZ, stridesQBZ
+    ));
   }
 
   if (matParam.hasC) {

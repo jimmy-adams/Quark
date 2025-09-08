@@ -3,8 +3,9 @@
 
 namespace ryzenai::onnx_utils {
 struct CoreLibKernel {
-  CoreLibKernel(const OrtApi& ort_api, const OrtKernelInfo* info,
-                const std::string& name);
+  CoreLibKernel(
+    const OrtApi& ort_api, const OrtKernelInfo* info, const std::string& name
+  );
   ~CoreLibKernel() noexcept;
 
   void Compute(OrtKernelContext* context);

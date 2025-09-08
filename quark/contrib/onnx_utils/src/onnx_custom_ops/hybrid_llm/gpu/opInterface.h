@@ -47,143 +47,181 @@ namespace DML_Ops {
 class DMLOps {
  public:
   ~DMLOps();
-  void ComputeMatMulGPU(const std::string& opName, std::vector<OnnxTensorInfo>&,
-                        std::vector<OnnxTensorInfo>&);
+  void ComputeMatMulGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&
+  );
 
-  void ComputeMatMulNBitsGPU(const std::string& opName,
-                             std::vector<OnnxTensorInfo>&,
-                             std::vector<OnnxTensorInfo>&, bool rebindIO);
+  void ComputeMatMulNBitsGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&, bool rebindIO
+  );
 
-  void ComputeRotaryEmbeddingGPU(const std::string& opName,
-                                 std::vector<OnnxTensorInfo>&,
-                                 std::vector<OnnxTensorInfo>&);
+  void ComputeRotaryEmbeddingGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&
+  );
 
-  void ComputeSlrn(const std::string& opName, std::vector<OnnxTensorInfo>&,
-                   std::vector<OnnxTensorInfo>&, bool rebindIO);
+  void ComputeSlrn(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&, bool rebindIO
+  );
 
-  void ComputeSkipSimplifiedLayerNormGPU(const std::string& opName,
-                                         std::vector<OnnxTensorInfo>&,
-                                         std::vector<OnnxTensorInfo>&);
+  void ComputeSkipSimplifiedLayerNormGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&
+  );
 
-  void ComputeSSMLPGPU(const std::string& opName,
-                       std::vector<OnnxTensorInfo>& pBufInput,
-                       std::vector<OnnxTensorInfo>& pBufOutput, bool rebindIO);
+  void ComputeSSMLPGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>& pBufInput,
+    std::vector<OnnxTensorInfo>& pBufOutput, bool rebindIO
+  );
 
-  void ComputeGatherGPU(const std::string& opName,
-                        std::vector<OnnxTensorInfo>& pBufInput,
-                        std::vector<OnnxTensorInfo>& pBufOutput);
+  void ComputeGatherGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>& pBufInput,
+    std::vector<OnnxTensorInfo>& pBufOutput
+  );
 
-  void Initialize(const std::string& opName,
-                  const std::vector<OnnxTensorInfo>& pTensorDescInput,
-                  const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+  void Initialize(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& pTensorDescInput,
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
   void DMLOps::ReinitializeAndBindIO(
     const std::string& opName,
     const std::vector<OnnxTensorInfo>& pTensorDescInput,
-    const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void InitializeMatMulNBits(const std::string& opName,
-                             const std::vector<OnnxTensorInfo>&,
-                             const std::vector<OnnxTensorInfo>&);
+  void InitializeMatMulNBits(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&
+  );
 
-  void InitializeRotaryEmbedding(const std::string& opName,
-                                 const std::vector<OnnxTensorInfo>&,
-                                 const std::vector<OnnxTensorInfo>&);
+  void InitializeRotaryEmbedding(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&
+  );
 
-  void InitializeSlrn(const std::string& opName,
-                      const std::vector<OnnxTensorInfo>&,
-                      const std::vector<OnnxTensorInfo>&);
+  void InitializeSlrn(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&
+  );
 
   void InitializeSkipSimplifiedLayerNorm(
     const std::string& opName,
     const std::vector<OnnxTensorInfo>& pTensorDescInput,
-    const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void InitializeSSMLP(const std::string& opName,
-                       const std::vector<OnnxTensorInfo>& pTensorDescInput,
-                       const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+  void InitializeSSMLP(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& pTensorDescInput,
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void CreateMatMulOperator(const std::string& opName,
-                            const std::vector<OnnxTensorInfo>&,
-                            const std::vector<OnnxTensorInfo>&);
+  void CreateMatMulOperator(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&
+  );
 
-  void CreateMatMulNBitsOperator(const std::string& opName,
-                                 const std::vector<OnnxTensorInfo>&,
-                                 const std::vector<OnnxTensorInfo>&,
-                                 int64_t block_size = 32);
+  void CreateMatMulNBitsOperator(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&, int64_t block_size = 32
+  );
 
-  void CreateRotaryEmbeddingOperator(const std::string& opName,
-                                     const std::vector<OnnxTensorInfo>&,
-                                     const std::vector<OnnxTensorInfo>&,
-                                     bool interleaved = false);
+  void CreateRotaryEmbeddingOperator(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&, bool interleaved = false
+  );
 
-  void CreateSlrnOp(const std::string& opName,
-                    const std::vector<OnnxTensorInfo>&,
-                    const std::vector<OnnxTensorInfo>&,
-                    const AttributeForSlrn& attr);
+  void CreateSlrnOp(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&, const AttributeForSlrn& attr
+  );
 
-  void CreateSkipSimplifiedLayerNormOp(const std::string& opName,
-                                       const std::vector<OnnxTensorInfo>&,
-                                       const std::vector<OnnxTensorInfo>&,
-                                       const float& epsilon);
+  void CreateSkipSimplifiedLayerNormOp(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&, const float& epsilon
+  );
 
-  void CreateGatherOperator(const std::string& opName,
-                            const std::vector<OnnxTensorInfo>&,
-                            const std::vector<OnnxTensorInfo>&);
+  void CreateGatherOperator(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&
+  );
 
-  void CreateSSMLPOp(const std::string& opName,
-                     const std::vector<OnnxTensorInfo>&,
-                     const std::vector<OnnxTensorInfo>&,
-                     const AttributeForSSMLP& attr);
+  void CreateSSMLPOp(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&, const AttributeForSSMLP& attr
+  );
 
-  void CreateReduceOp(const std::string& opName,
-                      const std::vector<OnnxTensorInfo>&,
-                      const std::vector<OnnxTensorInfo>&);
+  void CreateReduceOp(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const std::vector<OnnxTensorInfo>&
+  );
 
-  void InitializeReduce(const std::string& opName,
-                        const std::vector<OnnxTensorInfo>& pTensorDescInput,
-                        const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+  void InitializeReduce(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& pTensorDescInput,
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void ComputeReduceGPU(const std::string& opName, std::vector<OnnxTensorInfo>&,
-                        std::vector<OnnxTensorInfo>&);
+  void ComputeReduceGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&
+  );
 
-  void CreateSubOp(const std::string& opName,
-                   const std::vector<OnnxTensorInfo>& pTensorDescInput,
-                   const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+  void CreateSubOp(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& pTensorDescInput,
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void InitializeSub(const std::string& opName,
-                     const std::vector<OnnxTensorInfo>& pTensorDescInput,
-                     const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+  void InitializeSub(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& pTensorDescInput,
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void ComputeSubGPU(const std::string& opName,
-                     std::vector<OnnxTensorInfo>& pBufInput,
-                     std::vector<OnnxTensorInfo>& pBufOutput);
+  void ComputeSubGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>& pBufInput,
+    std::vector<OnnxTensorInfo>& pBufOutput
+  );
 
-  void CreateGQOOp(const std::string& opName,
-                   const std::vector<OnnxTensorInfo>&,
-                   const AttributeForGQO& attr);
+  void CreateGQOOp(
+    const std::string& opName, const std::vector<OnnxTensorInfo>&,
+    const AttributeForGQO& attr
+  );
 
   void GQOOpDynamicInitialization(
     const std::string& opName,
     const std::vector<OnnxTensorInfo>& pTensorDescInput,
     const std::vector<OnnxTensorInfo>& pTensorDescOutput,
-    const bool isOutputShapeChanged = false);
+    const bool isOutputShapeChanged = false
+  );
 
-  void InitializeGQO(const std::string& opName,
-                     const std::vector<OnnxTensorInfo>& pTensorDescInput,
-                     const std::vector<OnnxTensorInfo>& pTensorDescOutput);
+  void InitializeGQO(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& pTensorDescInput,
+    const std::vector<OnnxTensorInfo>& pTensorDescOutput
+  );
 
-  void ComputeGQOGPU(const std::string& opName, std::vector<OnnxTensorInfo>&,
-                     std::vector<OnnxTensorInfo>&, bool rebindIO);
+  void ComputeGQOGPU(
+    const std::string& opName, std::vector<OnnxTensorInfo>&,
+    std::vector<OnnxTensorInfo>&, bool rebindIO
+  );
 
   void UpdateResourceHandleAndTensorFlags(
     const std::string& opName,
     const std::vector<OnnxTensorInfo>& onnxTensorInput,
-    const std::vector<OnnxTensorInfo>& onnxTensorOutput);
+    const std::vector<OnnxTensorInfo>& onnxTensorOutput
+  );
 
-  void SetResourceAndConstFlag(std::shared_ptr<Tensor>& tensor,
-                               const OnnxTensorInfo& onnxTensorInfo,
-                               uint64_t offset);
+  void SetResourceAndConstFlag(
+    std::shared_ptr<Tensor>& tensor, const OnnxTensorInfo& onnxTensorInfo,
+    uint64_t offset
+  );
 
   /*void GetMappedInputOutputTensors(std::string nodeName,
                                    std::vector<void*>& mappedInputTensors,
@@ -191,7 +229,8 @@ class DMLOps {
   static std::shared_ptr<DMLOps> getInstance(
     std::optional<CComPtr<ID3D12Device3>> d3d12Device = std::nullopt,
     const std::optional<std::unordered_map<std::string, std::string>>
-      session_config = std::nullopt);
+      session_config = std::nullopt
+  );
 
   const Context* getContext() const;
   BF16ToFP16Shader* getCastShader() { return bf16_ptr.get(); }
@@ -199,27 +238,31 @@ class DMLOps {
     return m_OpLists.at(opName).get();
   }
 
-  const int64 getResourceSizePerInput(const std::string& opName,
-                                      const int64 index) const {
+  const int64 getResourceSizePerInput(
+    const std::string& opName, const int64 index
+  ) const {
     return getDMLOperator(opName)
       ->GetInputTensorDescVector()
       .at(index)
       ->totalBytes;
   }
-  const int64 getResourceSizePerOutput(const std::string& opName,
-                                       const int64 index) const {
+  const int64 getResourceSizePerOutput(
+    const std::string& opName, const int64 index
+  ) const {
     return getDMLOperator(opName)
       ->GetOutputTensorDescVector()
       .at(index)
       ->totalBytes;
   }
 
-  void CheckForOpChaining(const std::string& opInputName,
-                          const std::string& opOutputName,
-                          const std::string& opName);
+  void CheckForOpChaining(
+    const std::string& opInputName, const std::string& opOutputName,
+    const std::string& opName
+  );
 
   inline void RecordOrExecuteOperator(
-    const std::shared_ptr<DmlOperator>& pOperator, const std::string& opName);
+    const std::shared_ptr<DmlOperator>& pOperator, const std::string& opName
+  );
 
 #ifdef ONNX_UTILS_ENABLE_CUSTOM_OP_GPU_PROFILING
   const std::map<int, Duration>& GetPerfData(const std::string& opName) const;
@@ -235,7 +278,8 @@ class DMLOps {
   const bool& isGPURescMappedForCPU() const;
 
   const void SetSessionConfigs(
-    const std::unordered_map<std::string, std::string>& session_configs) {
+    const std::unordered_map<std::string, std::string>& session_configs
+  ) {
     m_session_configs = session_configs;
   }
 
@@ -256,12 +300,14 @@ class DMLOps {
     }
   }
 
-  bool InitializeJitTensorInfo(const std::string& node_name, int tensor_index,
-                               OnnxTensorInfo& tensorInfo,
-                               uint64_t tensorDataTypeSize) {
+  bool InitializeJitTensorInfo(
+    const std::string& node_name, int tensor_index, OnnxTensorInfo& tensorInfo,
+    uint64_t tensorDataTypeSize
+  ) {
     if (m_JitWtsLoader) {
       return m_JitWtsLoader->InitializeJitTensorInfo(
-        node_name, tensor_index, tensorInfo, tensorDataTypeSize);
+        node_name, tensor_index, tensorInfo, tensorDataTypeSize
+      );
     }
 
     return false;
@@ -309,19 +355,23 @@ class DMLOps {
 
   bool IsDynamicJitWtsLoaded() { return m_isDynamicJitWtsLoaded; }
 
-  void UpdateBindings(const std::string& opName,
-                      const std::vector<OnnxTensorInfo>& onnxTensorInput,
-                      const std::vector<OnnxTensorInfo>& onnxTensorOutput,
-                      bool rebindIO, bool updateTensors = true);
+  void UpdateBindings(
+    const std::string& opName,
+    const std::vector<OnnxTensorInfo>& onnxTensorInput,
+    const std::vector<OnnxTensorInfo>& onnxTensorOutput, bool rebindIO,
+    bool updateTensors = true
+  );
 
   void ReleaseJitWts();
   void UpdateJitParamsForOp(const std::string& opName);
 
  private:
   explicit DMLOps(const bool& mapGPURescForCPU);
-  DMLOps(const bool& mapGPURescForCPU, CComPtr<ID3D12Device3> d3d12Device,
-         const std::optional<std::unordered_map<std::string, std::string>>
-           session_config = std::nullopt);
+  DMLOps(
+    const bool& mapGPURescForCPU, CComPtr<ID3D12Device3> d3d12Device,
+    const std::optional<std::unordered_map<std::string, std::string>>
+      session_config = std::nullopt
+  );
   // Static instance pointer
   static std::weak_ptr<DMLOps> m_instance;
   std::shared_ptr<Context> m_Context;

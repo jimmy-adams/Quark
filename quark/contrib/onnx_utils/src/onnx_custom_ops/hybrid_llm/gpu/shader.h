@@ -37,25 +37,29 @@ class BaseShader {
     heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 
     HRESULT hr = m_ctx->D3d12Device()->CreateDescriptorHeap(
-      &heapDesc, IID_PPV_ARGS(&descriptorHeap_));
+      &heapDesc, IID_PPV_ARGS(&descriptorHeap_)
+    );
     if (FAILED(hr)) {
       throw std::runtime_error("Failed to create descriptor heap");
     }
 
     descriptorSize = m_ctx->D3d12Device()->GetDescriptorHandleIncrementSize(
-      D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+      D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+    );
   }
 
   // Compilation of shaders
   virtual CComPtr<ID3DBlob> CompileShaderFromFile(
     const std::wstring& shaderFile, const std::string& entryPoint,
-    const std::string& target) {
+    const std::string& target
+  ) {
     // Compile the shader
     CComPtr<ID3DBlob> shaderBlob = nullptr;
     CComPtr<ID3DBlob> errorBlob = nullptr;
-    HRESULT hr = D3DCompileFromFile(shaderFile.c_str(), nullptr, nullptr,
-                                    entryPoint.c_str(), target.c_str(), 0, 0,
-                                    &shaderBlob, &errorBlob);
+    HRESULT hr = D3DCompileFromFile(
+      shaderFile.c_str(), nullptr, nullptr, entryPoint.c_str(), target.c_str(),
+      0, 0, &shaderBlob, &errorBlob
+    );
 
     if (FAILED(hr)) {
       if (errorBlob) {
@@ -69,14 +73,16 @@ class BaseShader {
   // Compilation of shaders
   virtual CComPtr<ID3DBlob> CompileShaderFromString(
     const std::string shaderSource, const std::string& entryPoint,
-    const std::string& target) {
+    const std::string& target
+  ) {
     // Compile the shader
     CComPtr<ID3DBlob> shaderBlob = nullptr;
     CComPtr<ID3DBlob> errorBlob = nullptr;
 
-    HRESULT hr = D3DCompile(shaderSource.c_str(), shaderSource.size(), nullptr,
-                            nullptr, nullptr, entryPoint.c_str(),
-                            target.c_str(), 0, 0, &shaderBlob, &errorBlob);
+    HRESULT hr = D3DCompile(
+      shaderSource.c_str(), shaderSource.size(), nullptr, nullptr, nullptr,
+      entryPoint.c_str(), target.c_str(), 0, 0, &shaderBlob, &errorBlob
+    );
 
     if (FAILED(hr)) {
       if (errorBlob) {

@@ -35,7 +35,8 @@ MatMulIntOperator::MatMulIntOperator(
   const Context& context,
   bool
     disableMetacmds,  // If metacommands should be disabled for this operator.
-  const MatMulIntParams& params)
+  const MatMulIntParams& params
+)
   : m_params(params),
     m_inputType(StringToDataType(params.dataType)),
     m_outputType(params.hasScales ? m_inputType : DML_TENSOR_DATA_TYPE_INT32) {
@@ -48,19 +49,25 @@ MatMulIntOperator::MatMulIntOperator(
   }
 
   // The A, B, and Y tensors are the only required bindings.
-  const std::vector<int64> shapeA{params.batches, params.channels, params.m,
-                                  params.k};
-  const std::vector<int64> shapeB{params.batches, params.channels, params.k,
-                                  params.n};
-  const std::vector<int64> shapeY{params.batches, params.channels, params.m,
-                                  params.n};
+  const std::vector<int64> shapeA{
+    params.batches, params.channels, params.m, params.k
+  };
+  const std::vector<int64> shapeB{
+    params.batches, params.channels, params.k, params.n
+  };
+  const std::vector<int64> shapeY{
+    params.batches, params.channels, params.m, params.n
+  };
 
-  const std::vector<int64> stridesA(params.stridesA,
-                                    params.stridesA + shapeA.size());
-  const std::vector<int64> stridesB(params.stridesB,
-                                    params.stridesB + shapeB.size());
-  const std::vector<int64> stridesY(params.stridesY,
-                                    params.stridesY + shapeY.size());
+  const std::vector<int64> stridesA(
+    params.stridesA, params.stridesA + shapeA.size()
+  );
+  const std::vector<int64> stridesB(
+    params.stridesB, params.stridesB + shapeB.size()
+  );
+  const std::vector<int64> stridesY(
+    params.stridesY, params.stridesY + shapeY.size()
+  );
 
   m_inputTensorDescVec.resize(MatMulIntInputCount);
   m_inputTensorDescVec[MatMulIntInputA] =
@@ -69,15 +76,19 @@ MatMulIntOperator::MatMulIntOperator(
     CreateTensorDesc(L"B", params.orderB, m_inputType, shapeB, stridesB);
 
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"Y", params.orderY, m_outputType, shapeY, stridesY));
+    CreateTensorDesc(L"Y", params.orderY, m_outputType, shapeY, stridesY)
+  );
 
   // The following tensors are optional.
   const std::vector<int64> shapeAQuant{
-    1, 1, (params.quantizeARows ? params.m : 1), 1};
-  const std::vector<int64> shapeBQuant{1, 1, 1,
-                                       (params.quantizeBCols ? params.n : 1)};
+    1, 1, (params.quantizeARows ? params.m : 1), 1
+  };
+  const std::vector<int64> shapeBQuant{
+    1, 1, 1, (params.quantizeBCols ? params.n : 1)
+  };
   const std::vector<int64> shapeYQuant{
-    1, 1, (params.quantizeYRows ? params.m : 1), 1};
+    1, 1, (params.quantizeYRows ? params.m : 1), 1
+  };
   const std::vector<int64> autoStrides{-1, -1, -1, -1};
 
   if (params.hasScales) {
@@ -159,8 +170,9 @@ MatMulIntOperator::MatMulIntOperator(
 }
 
 // =====================================================================================================================
-void MatMulIntOperator::BindInputs(CComPtr<IDMLBindingTable> bindingTable,
-                                   const TensorVector& inputs) const {
+void MatMulIntOperator::BindInputs(
+  CComPtr<IDMLBindingTable> bindingTable, const TensorVector& inputs
+) const {
   size_t indices[MatMulIntInputCount] = {};
   uint32 count = 0;
 

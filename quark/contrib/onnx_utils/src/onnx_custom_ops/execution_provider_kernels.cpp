@@ -29,63 +29,75 @@ struct _TensorInfo {
 
     return Ort::Value::CreateTensor(
       cpu_mem, ptr, tensor->SizeInBytes(), dims.data(), dims.size(),
-      static_cast<ONNXTensorElementDataType>(type));
+      static_cast<ONNXTensorElementDataType>(type)
+    );
   }
 };
 
 static inline _TensorInfo<const onnxruntime::Tensor> _GetInput(
-  onnxruntime::OpKernelContext* ctx, int idx) {
+  onnxruntime::OpKernelContext* ctx, int idx
+) {
   return ctx->Input<onnxruntime::Tensor>(idx);
 }
 
 static inline _TensorInfo<onnxruntime::Tensor> _GetOutput(
-  onnxruntime::OpKernelContext* ctx, int idx, onnxruntime::TensorShape shape) {
+  onnxruntime::OpKernelContext* ctx, int idx, onnxruntime::TensorShape shape
+) {
   return ctx->Output(0, shape);
 }
 
 template <typename T>
-static inline T _GetAttr(const onnxruntime::OpKernelInfo& info,
-                         const char* key) {
+static inline T _GetAttr(
+  const onnxruntime::OpKernelInfo& info, const char* key
+) {
   T val;
   ORT_THROW_IF_ERROR(info.GetAttr<T>(key, &val));
   return val;
 }
 
 template <typename T>
-static inline std::vector<T> _GetAttrs(const onnxruntime::OpKernelInfo& info,
-                                       const char* key) {
+static inline std::vector<T> _GetAttrs(
+  const onnxruntime::OpKernelInfo& info, const char* key
+) {
   gsl::span<const T> val;
   ORT_THROW_IF_ERROR(info.GetAttrsAsSpan<T>(key, val));
   return {val.begin(), val.end()};
 }
 }  // namespace ryzenai
 
-void ryzenai::MemcpyKernel::Register(KernelRegistry& kr,
-                                     const std::string& eptype) {
-  ORT_THROW_IF_ERROR(
-    kr.Register({KernelDefBuilder::Create()
-                   ->SetName("MemcpyFromHost")
-                   .Provider(eptype.c_str())
-                   .SinceVersion(1)
-                   .TypeConstraint("T", DataTypeImpl::AllTensorTypes())
-                   .Build(),
-                 [](FuncManager& func_mgr, const OpKernelInfo& info,
-                    std::unique_ptr<OpKernel>& out) -> Status {
-                   out = std::make_unique<MemcpyKernel>(info);
-                   return Status::OK();
-                 }}));
-  ORT_THROW_IF_ERROR(
-    kr.Register({KernelDefBuilder::Create()
-                   ->SetName("MemcpyToHost")
-                   .Provider(eptype.c_str())
-                   .SinceVersion(1)
-                   .TypeConstraint("T", DataTypeImpl::AllTensorTypes())
-                   .Build(),
-                 [](FuncManager& func_mgr, const OpKernelInfo& info,
-                    std::unique_ptr<OpKernel>& out) -> Status {
-                   out = std::make_unique<MemcpyKernel>(info);
-                   return Status::OK();
-                 }}));
+void ryzenai::MemcpyKernel::Register(
+  KernelRegistry& kr, const std::string& eptype
+) {
+  ORT_THROW_IF_ERROR(kr.Register(
+    {KernelDefBuilder::Create()
+       ->SetName("MemcpyFromHost")
+       .Provider(eptype.c_str())
+       .SinceVersion(1)
+       .TypeConstraint("T", DataTypeImpl::AllTensorTypes())
+       .Build(),
+     [](
+       FuncManager& func_mgr, const OpKernelInfo& info,
+       std::unique_ptr<OpKernel>& out
+     ) -> Status {
+       out = std::make_unique<MemcpyKernel>(info);
+       return Status::OK();
+     }}
+  ));
+  ORT_THROW_IF_ERROR(kr.Register(
+    {KernelDefBuilder::Create()
+       ->SetName("MemcpyToHost")
+       .Provider(eptype.c_str())
+       .SinceVersion(1)
+       .TypeConstraint("T", DataTypeImpl::AllTensorTypes())
+       .Build(),
+     [](
+       FuncManager& func_mgr, const OpKernelInfo& info,
+       std::unique_ptr<OpKernel>& out
+     ) -> Status {
+       out = std::make_unique<MemcpyKernel>(info);
+       return Status::OK();
+     }}
+  ));
 }
 
 ryzenai::MemcpyKernel::MemcpyKernel(const onnxruntime::OpKernelInfo& info)
@@ -108,11 +120,12 @@ Status ryzenai::MemcpyKernel::Compute(onnxruntime::OpKernelContext* ctx) const {
 ryzenai::ProxyKernel::ProxyKernel(const onnxruntime::OpKernelInfo& info)
   : onnxruntime::OpKernel(info),
     ep_(*dynamic_cast<ryzenai::IExecutionProvider*>(
-      const_cast<onnxruntime::IExecutionProvider*>(
-        info.GetExecutionProvider()))) {}
+      const_cast<onnxruntime::IExecutionProvider*>(info.GetExecutionProvider())
+    )) {}
 
-void ryzenai::CastProxyKernel::Register(KernelRegistry& kr,
-                                        const std::string& eptype) {
+void ryzenai::CastProxyKernel::Register(
+  KernelRegistry& kr, const std::string& eptype
+) {
   for (const auto from :
        {TensorProto_DataType_FLOAT16, TensorProto_DataType_BFLOAT16,
         TensorProto_DataType_FLOAT})
@@ -123,31 +136,38 @@ void ryzenai::CastProxyKernel::Register(KernelRegistry& kr,
          .SinceVersion(21)
          .TypeConstraint("T1", DataTypeImpl::GetTensorTypeFromOnnxType(from))
          .Build(),
-       [from](FuncManager& func_mgr, const OpKernelInfo& info,
-              std::unique_ptr<OpKernel>& out) -> Status {
+       [from](
+         FuncManager& func_mgr, const OpKernelInfo& info,
+         std::unique_ptr<OpKernel>& out
+       ) -> Status {
          out = std::make_unique<CastProxyKernel>(info, from);
          return Status::OK();
-       }}));
+       }}
+    ));
 }
 
 ryzenai::CastProxyKernel::CastProxyKernel(
   const onnxruntime::OpKernelInfo& info,
-  ONNX_NAMESPACE::TensorProto_DataType from)
+  ONNX_NAMESPACE::TensorProto_DataType from
+)
   : ProxyKernel(info),
     type_(ONNXTensorElementDataType(from)),
     to_(_GetAttr<int64_t>(info, "to")) {
   std::vector<Ort::OpAttr> attrs;
 
   attrs.reserve(1);
-  attrs.emplace_back("to", &to_, (int)sizeof(to_),
-                     OrtOpAttrType::ORT_OP_ATTR_INT);
+  attrs.emplace_back(
+    "to", &to_, (int)sizeof(to_), OrtOpAttrType::ORT_OP_ATTR_INT
+  );
 
   cpu_op_ = ep_.GetCPUGate().CreateOp(
-    {"Cast", "", 21, {{"T1", type_}}, std::move(attrs), 1, 1});
+    {"Cast", "", 21, {{"T1", type_}}, std::move(attrs), 1, 1}
+  );
 }
 
 onnxruntime::Status ryzenai::CastProxyKernel::Compute(
-  onnxruntime::OpKernelContext* ctx) const {
+  onnxruntime::OpKernelContext* ctx
+) const {
   const auto I = _GetInput(ctx, 0);
   const auto O = _GetOutput(ctx, 0, I.tensor->Shape());
 
@@ -156,8 +176,9 @@ onnxruntime::Status ryzenai::CastProxyKernel::Compute(
   return Status::OK();
 }
 
-void ryzenai::TransposeProxyKernel::Register(KernelRegistry& kr,
-                                             const std::string& eptype) {
+void ryzenai::TransposeProxyKernel::Register(
+  KernelRegistry& kr, const std::string& eptype
+) {
   for (const auto type : {ONNX_NAMESPACE::TensorProto_DataType_BFLOAT16})
     ORT_THROW_IF_ERROR(kr.Register(
       {KernelDefBuilder::Create()
@@ -166,31 +187,38 @@ void ryzenai::TransposeProxyKernel::Register(KernelRegistry& kr,
          .SinceVersion(21)
          .TypeConstraint("T", DataTypeImpl::GetTensorTypeFromOnnxType(type))
          .Build(),
-       [type](FuncManager& func_mgr, const OpKernelInfo& info,
-              std::unique_ptr<OpKernel>& out) -> Status {
+       [type](
+         FuncManager& func_mgr, const OpKernelInfo& info,
+         std::unique_ptr<OpKernel>& out
+       ) -> Status {
          out = std::make_unique<TransposeProxyKernel>(info, type);
          return Status::OK();
-       }}));
+       }}
+    ));
 }
 
 ryzenai::TransposeProxyKernel::TransposeProxyKernel(
   const onnxruntime::OpKernelInfo& info,
-  ONNX_NAMESPACE::TensorProto_DataType type)
+  ONNX_NAMESPACE::TensorProto_DataType type
+)
   : ProxyKernel(info),
     type_(ONNXTensorElementDataType(type)),
     perm_(_GetAttrs<int64_t>(info, "perm")) {
   std::vector<Ort::OpAttr> attrs;
 
   attrs.reserve(1);
-  attrs.emplace_back("perm", perm_.data(), (int)perm_.size(),
-                     OrtOpAttrType::ORT_OP_ATTR_INTS);
+  attrs.emplace_back(
+    "perm", perm_.data(), (int)perm_.size(), OrtOpAttrType::ORT_OP_ATTR_INTS
+  );
 
   cpu_op_ = ep_.GetCPUGate().CreateOp(
-    {"Transpose", "ai.onnx", 21, {{"T", type_}}, std::move(attrs), 1, 1});
+    {"Transpose", "ai.onnx", 21, {{"T", type_}}, std::move(attrs), 1, 1}
+  );
 }
 
 Status ryzenai::TransposeProxyKernel::Compute(
-  onnxruntime::OpKernelContext* ctx) const {
+  onnxruntime::OpKernelContext* ctx
+) const {
   const auto I = _GetInput(ctx, 0);
   const auto I_dims = I.tensor->Shape().GetDims();
 
@@ -206,11 +234,13 @@ Status ryzenai::TransposeProxyKernel::Compute(
   return Status::OK();
 }
 
-void ryzenai::RotaryEmbeddingProxyKernel::Register(KernelRegistry& kr,
-                                                   const std::string& eptype) {
-  for (const auto& [T, M] :
-       {std::make_pair(ONNX_NAMESPACE::TensorProto_DataType_FLOAT,
-                       ONNX_NAMESPACE::TensorProto_DataType_INT64)})
+void ryzenai::RotaryEmbeddingProxyKernel::Register(
+  KernelRegistry& kr, const std::string& eptype
+) {
+  for (const auto& [T, M] : {std::make_pair(
+         ONNX_NAMESPACE::TensorProto_DataType_FLOAT,
+         ONNX_NAMESPACE::TensorProto_DataType_INT64
+       )})
     ORT_THROW_IF_ERROR(kr.Register(
       {KernelDefBuilder::Create()
          ->SetName("RotaryEmbedding")
@@ -220,17 +250,21 @@ void ryzenai::RotaryEmbeddingProxyKernel::Register(KernelRegistry& kr,
          .TypeConstraint("T", DataTypeImpl::GetTensorTypeFromOnnxType(T))
          .TypeConstraint("M", DataTypeImpl::GetTensorTypeFromOnnxType(M))
          .Build(),
-       [T, M](FuncManager& func_mgr, const OpKernelInfo& info,
-              std::unique_ptr<OpKernel>& out) -> Status {
+       [T, M](
+         FuncManager& func_mgr, const OpKernelInfo& info,
+         std::unique_ptr<OpKernel>& out
+       ) -> Status {
          out = std::make_unique<RotaryEmbeddingProxyKernel>(info, T, M);
          return Status::OK();
-       }}));
+       }}
+    ));
 }
 
 ryzenai::RotaryEmbeddingProxyKernel::RotaryEmbeddingProxyKernel(
   const onnxruntime::OpKernelInfo& info,
   ONNX_NAMESPACE::TensorProto_DataType T_type,
-  ONNX_NAMESPACE::TensorProto_DataType M_type)
+  ONNX_NAMESPACE::TensorProto_DataType M_type
+)
   : ProxyKernel(info),
     T_type_(ONNXTensorElementDataType(T_type)),
     M_type_(ONNXTensorElementDataType(M_type)),
@@ -241,64 +275,79 @@ ryzenai::RotaryEmbeddingProxyKernel::RotaryEmbeddingProxyKernel(
   std::vector<Ort::OpAttr> attrs;
 
   attrs.emplace_back("scale", &scale_, (int)sizeof(scale_), ORT_OP_ATTR_FLOAT);
-  attrs.emplace_back("interleaved", &interleaved_, (int)sizeof(interleaved_),
-                     ORT_OP_ATTR_INT);
-  attrs.emplace_back("rotary_embedding_dim", &rotary_dim_,
-                     (int)sizeof(rotary_dim_), ORT_OP_ATTR_INT);
-  attrs.emplace_back("num_heads", &num_heads_, (int)sizeof(num_heads_),
-                     ORT_OP_ATTR_INT);
+  attrs.emplace_back(
+    "interleaved", &interleaved_, (int)sizeof(interleaved_), ORT_OP_ATTR_INT
+  );
+  attrs.emplace_back(
+    "rotary_embedding_dim", &rotary_dim_, (int)sizeof(rotary_dim_),
+    ORT_OP_ATTR_INT
+  );
+  attrs.emplace_back(
+    "num_heads", &num_heads_, (int)sizeof(num_heads_), ORT_OP_ATTR_INT
+  );
 
-  cpu_op_ = ep_.GetCPUGate().CreateOp({"RotaryEmbedding",
-                                       "com.microsoft",
-                                       1,
-                                       {{"T", T_type_}, {"M", M_type_}},
-                                       std::move(attrs),
-                                       4,
-                                       1});
+  cpu_op_ = ep_.GetCPUGate().CreateOp(
+    {"RotaryEmbedding",
+     "com.microsoft",
+     1,
+     {{"T", T_type_}, {"M", M_type_}},
+     std::move(attrs),
+     4,
+     1}
+  );
 }
 
 Status ryzenai::RotaryEmbeddingProxyKernel::Compute(
-  onnxruntime::OpKernelContext* ctx) const {
+  onnxruntime::OpKernelContext* ctx
+) const {
   const auto I = _GetInput(ctx, 0);
   const auto O = _GetOutput(ctx, 0, I.tensor->Shape());
 
   cpu_op_->Invoke(
     {I.MakeOrtValue(), _GetInput(ctx, 1).MakeOrtValue(),
      _GetInput(ctx, 2).MakeOrtValue(), _GetInput(ctx, 3).MakeOrtValue()},
-    {O.MakeOrtValue()});
+    {O.MakeOrtValue()}
+  );
 
   return Status::OK();
 }
 
-void ryzenai::GroupQueryAttentionKernel::Register(KernelRegistry& kr,
-                                                  const std::string& eptype) {
-  ORT_THROW_IF_ERROR(
-    kr.Register({KernelDefBuilder::Create()
-                   ->SetName("GroupQueryAttention")
-                   .Provider(eptype.c_str())
-                   .SetDomain("com.microsoft")
-                   .SinceVersion(1)
-                   .TypeConstraint("T", DataTypeImpl::AllTensorTypes())
-                   .Build(),
-                 [](FuncManager& func_mgr, const OpKernelInfo& info,
-                    std::unique_ptr<OpKernel>& out) -> Status {
-                   out = std::make_unique<GroupQueryAttentionKernel>(info);
-                   return Status::OK();
-                 }}));
+void ryzenai::GroupQueryAttentionKernel::Register(
+  KernelRegistry& kr, const std::string& eptype
+) {
+  ORT_THROW_IF_ERROR(kr.Register(
+    {KernelDefBuilder::Create()
+       ->SetName("GroupQueryAttention")
+       .Provider(eptype.c_str())
+       .SetDomain("com.microsoft")
+       .SinceVersion(1)
+       .TypeConstraint("T", DataTypeImpl::AllTensorTypes())
+       .Build(),
+     [](
+       FuncManager& func_mgr, const OpKernelInfo& info,
+       std::unique_ptr<OpKernel>& out
+     ) -> Status {
+       out = std::make_unique<GroupQueryAttentionKernel>(info);
+       return Status::OK();
+     }}
+  ));
 }
 
 ryzenai::GroupQueryAttentionKernel::GroupQueryAttentionKernel(
-  const onnxruntime::OpKernelInfo& info)
+  const onnxruntime::OpKernelInfo& info
+)
   : OpKernel(info) {}
 
 Status ryzenai::GroupQueryAttentionKernel::Compute(
-  onnxruntime::OpKernelContext* ctx) const {
+  onnxruntime::OpKernelContext* ctx
+) const {
   abort();
   return Status::OK();
 }
 
 void ryzenai::SkipSimplifiedLayerNormalizationProxyKernel::Register(
-  KernelRegistry& kr, const std::string& eptype) {
+  KernelRegistry& kr, const std::string& eptype
+) {
   for (const auto type : {ONNX_NAMESPACE::TensorProto_DataType_FLOAT})
     ORT_THROW_IF_ERROR(kr.Register(
       {KernelDefBuilder::Create()
@@ -308,49 +357,61 @@ void ryzenai::SkipSimplifiedLayerNormalizationProxyKernel::Register(
          .SinceVersion(1)
          .TypeConstraint("T", DataTypeImpl::GetTensorTypeFromOnnxType(type))
          .Build(),
-       [type](FuncManager& func_mgr, const OpKernelInfo& info,
-              std::unique_ptr<OpKernel>& out) -> Status {
+       [type](
+         FuncManager& func_mgr, const OpKernelInfo& info,
+         std::unique_ptr<OpKernel>& out
+       ) -> Status {
          out = std::make_unique<SkipSimplifiedLayerNormalizationProxyKernel>(
-           info, type, 3 /* hardcoded rank value */);
+           info, type, 3 /* hardcoded rank value */
+         );
          return Status::OK();
-       }}));
+       }}
+    ));
 }
 
 ryzenai::SkipSimplifiedLayerNormalizationProxyKernel::
   SkipSimplifiedLayerNormalizationProxyKernel(
     const onnxruntime::OpKernelInfo& info,
-    ONNX_NAMESPACE::TensorProto_DataType type, int rank)
+    ONNX_NAMESPACE::TensorProto_DataType type, int rank
+  )
   : ProxyKernel(info),
     type_(ONNXTensorElementDataType(type)),
     rank_(rank),
     epsilon_(_GetAttr<float>(info, "epsilon")) {
   std::vector<Ort::OpAttr> attrs;
 
-  attrs.emplace_back("epsilon", &epsilon_, (int)sizeof(epsilon_),
-                     ORT_OP_ATTR_FLOAT);
+  attrs.emplace_back(
+    "epsilon", &epsilon_, (int)sizeof(epsilon_), ORT_OP_ATTR_FLOAT
+  );
 
-  cpu_op_ = ep_.GetCPUGate().CreateOp({"SkipSimplifiedLayerNormalization",
-                                       "com.microsoft",
-                                       1,
-                                       {{"T", type_}},
-                                       std::move(attrs),
-                                       3,
-                                       4});
+  cpu_op_ = ep_.GetCPUGate().CreateOp(
+    {"SkipSimplifiedLayerNormalization",
+     "com.microsoft",
+     1,
+     {{"T", type_}},
+     std::move(attrs),
+     3,
+     4}
+  );
 }
 
 Status ryzenai::SkipSimplifiedLayerNormalizationProxyKernel::Compute(
-  onnxruntime::OpKernelContext* ctx) const {
+  onnxruntime::OpKernelContext* ctx
+) const {
   const auto I = _GetInput(ctx, 0);
   const auto I_shape = I.tensor->Shape();
 
   if (I_shape.GetDims().size() != rank_)
     throw std::runtime_error{
-      "SkipSimplifiedLayerNormalizationProxyKernel: rank mismatch"};
+      "SkipSimplifiedLayerNormalizationProxyKernel: rank mismatch"
+    };
 
-  cpu_op_->Invoke({I.MakeOrtValue(), _GetInput(ctx, 1).MakeOrtValue(),
-                   _GetInput(ctx, 2).MakeOrtValue()},
-                  {_GetOutput(ctx, 0, I_shape).MakeOrtValue(), nullptr, nullptr,
-                   _GetOutput(ctx, 3, I_shape).MakeOrtValue()});
+  cpu_op_->Invoke(
+    {I.MakeOrtValue(), _GetInput(ctx, 1).MakeOrtValue(),
+     _GetInput(ctx, 2).MakeOrtValue()},
+    {_GetOutput(ctx, 0, I_shape).MakeOrtValue(), nullptr, nullptr,
+     _GetOutput(ctx, 3, I_shape).MakeOrtValue()}
+  );
 
   return Status::OK();
 }

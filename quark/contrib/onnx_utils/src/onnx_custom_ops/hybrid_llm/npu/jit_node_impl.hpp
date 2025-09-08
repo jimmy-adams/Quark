@@ -16,7 +16,8 @@ namespace ryzenai::onnx_utils {
 template <typename T>
 JitNode<T>::JitNode(
   JitNode<T>* op_inter,
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   static int offset = 0;
 
   topo_order_.push_back(this);
@@ -76,9 +77,10 @@ void JitNode<T>::loadData() const {
     // in this case, weightReady() will handle loading data
     return;
   } else if (state != JitState::Read) {
-    throw std::invalid_argument("Loading weights that haven't been read? " +
-                                std::to_string(idx_) + " " +
-                                std::to_string(static_cast<int>(state)));
+    throw std::invalid_argument(
+      "Loading weights that haven't been read? " + std::to_string(idx_) + " " +
+      std::to_string(static_cast<int>(state))
+    );
   }
   jit_state_[idx] = JitState::Loading;
   load_offset_ = (load_offset_ + 1) % read_ahead_;
@@ -107,9 +109,10 @@ void JitNode<T>::readData() const {
     return;
   }
   if (state != JitState::Unloaded) {
-    throw std::invalid_argument("Reading weights that haven't been unloaded? " +
-                                std::to_string(idx_) + " " +
-                                std::to_string(static_cast<int>(state)));
+    throw std::invalid_argument(
+      "Reading weights that haven't been unloaded? " + std::to_string(idx_) +
+      " " + std::to_string(static_cast<int>(state))
+    );
   }
   jit_state_[idx] = JitState::Reading;
   read_offset_ = (read_offset_ + 1) % read_ahead_;
@@ -135,7 +138,8 @@ void JitNode<T>::unloadData() const {
   jit_state_[idx] = JitState::Unloading;
   jit_futures_[idx] = std::async(std::launch::async, [idx]() {
     JitNode::topo_order_[idx]->unloadDataImpl(
-      JitNode::topo_order_[idx]->bo_idx_);
+      JitNode::topo_order_[idx]->bo_idx_
+    );
     // std::cout << "Unloaded in node " << idx << " from bo "
     //           << JitNode::topo_order_[idx]->bo_idx_ << std::endl;
     JitNode::jit_state_[idx] = JitState::Unloaded;
@@ -185,7 +189,8 @@ int JitNode<T>::weightsReady() const {
 
 template <typename T>
 void JitNode<T>::setReadAhead(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto& option = session_configs.at("hybrid_opt_npu_read_ahead");
   auto option_int = option.empty() ? kJitReadAhead : std::stoi(option);
   if (option_int < 0) {
@@ -208,7 +213,8 @@ bool JitNode<T>::isJitEnabled() const {
 
 template <typename T>
 void JitNode<T>::initializeSharedBuffers(
-  std::vector<RyzenMM::BufferRef>& buffers) const {
+  std::vector<RyzenMM::BufferRef>& buffers
+) const {
   if (read_ahead_ < 0) {
     buffers.emplace_back();
   } else if (buffers.empty()) {

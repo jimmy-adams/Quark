@@ -56,24 +56,28 @@ struct SSMLPGeluParams : public SSMLPParms {
 // This class implements SSMLP operator.
 class SSMLPGeluOperator : public DmlOperator {
  public:
-  explicit SSMLPGeluOperator(const Context& context, bool disableMetacmds,
-                             const SSMLPGeluParams& params);
+  explicit SSMLPGeluOperator(
+    const Context& context, bool disableMetacmds, const SSMLPGeluParams& params
+  );
   virtual ~SSMLPGeluOperator() {}
 
  private:
   void SharedInit();
   void CreateTensorDescMatMul(const MatMulNBitsParams& matParam);
   void CreateTensorDescNorm(const NormParams& sslrnParam, bool xInput = false);
-  void CreateTensorDescSSLRN(const SkipSimplifiedLayerNormParams& sslrnParam,
-                             bool skipInput = false, bool scaleInput = false,
-                             bool createOutput = false);
-  void DequantizeBForMatmul(DmlTensorDesc& dmlTensorQBDequant,
-                            const TensorDesc* inputTensorDesc,
-                            const DML_TENSOR_DATA_TYPE& dequantDataType);
+  void CreateTensorDescSSLRN(
+    const SkipSimplifiedLayerNormParams& sslrnParam, bool skipInput = false,
+    bool scaleInput = false, bool createOutput = false
+  );
+  void DequantizeBForMatmul(
+    DmlTensorDesc& dmlTensorQBDequant, const TensorDesc* inputTensorDesc,
+    const DML_TENSOR_DATA_TYPE& dequantDataType
+  );
 
   DML_INPUT_GRAPH_EDGE_DESC CreateInputEdge(uint32, uint32, uint32);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC CreateIntermediateEdge(uint32, uint32,
-                                                          uint32, uint32);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC CreateIntermediateEdge(
+    uint32, uint32, uint32, uint32
+  );
 
   const SSMLPGeluParams m_ssMlp;
   const DML_TENSOR_DATA_TYPE

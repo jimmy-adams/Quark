@@ -168,29 +168,36 @@ std::string printShape(const std::vector<int64_t>& vec) {
 }
 
 template <typename T, typename Allocator>
-auto createInputTensor(const OrtMemoryInfo* const memory_info,
-                       std::vector<T> input_data,
-                       std::vector<int64_t> input_shapes, Allocator* allocator,
-                       bool use_custom_allocator) {
+auto createInputTensor(
+  const OrtMemoryInfo* const memory_info, std::vector<T> input_data,
+  std::vector<int64_t> input_shapes, Allocator* allocator,
+  bool use_custom_allocator
+) {
   if (use_custom_allocator) {
-    auto tensor = Ort::Value::CreateTensor<T>(allocator, input_shapes.data(),
-                                              input_shapes.size());
-    std::memcpy(tensor.template GetTensorMutableData<T>(), input_data.data(),
-                input_data.size() * sizeof(T));
+    auto tensor = Ort::Value::CreateTensor<T>(
+      allocator, input_shapes.data(), input_shapes.size()
+    );
+    std::memcpy(
+      tensor.template GetTensorMutableData<T>(), input_data.data(),
+      input_data.size() * sizeof(T)
+    );
     return tensor;
   }
-  return Ort::Value::CreateTensor<T>(memory_info, input_data.data(),
-                                     input_data.size(), input_shapes.data(),
-                                     input_shapes.size());
+  return Ort::Value::CreateTensor<T>(
+    memory_info, input_data.data(), input_data.size(), input_shapes.data(),
+    input_shapes.size()
+  );
 }
 
-void printIoSummary(Ort::TypeInfo type_info, std::string_view name,
-                    std::string_view label) {
+void printIoSummary(
+  Ort::TypeInfo type_info, std::string_view name, std::string_view label
+) {
   std::cout << label << " name: " << name << "\n";
 
   std::cout << label << " tensor ";
   std::cout << tensorElementTypeToString(
-                 type_info.GetTensorTypeAndShapeInfo().GetElementType())
+                 type_info.GetTensorTypeAndShapeInfo().GetElementType()
+               )
             << "\n";
 
   std::cout << label << " dimension Count: "
@@ -204,9 +211,9 @@ void printIoSummary(Ort::TypeInfo type_info, std::string_view name,
   }
 }
 
-std::vector<std::string> printInputSummary(size_t count,
-                                           const Ort::Session& session,
-                                           OrtAllocator* allocator) {
+std::vector<std::string> printInputSummary(
+  size_t count, const Ort::Session& session, OrtAllocator* allocator
+) {
   std::vector<std::string> input_names(count);
   for (auto i = 0U; i < count; i++) {
     input_names[i] = session.GetInputNameAllocated(i, allocator).get();
@@ -216,9 +223,9 @@ std::vector<std::string> printInputSummary(size_t count,
   return input_names;
 }
 
-std::vector<std::string> printOutputSummary(size_t count,
-                                            const Ort::Session& session,
-                                            OrtAllocator* allocator) {
+std::vector<std::string> printOutputSummary(
+  size_t count, const Ort::Session& session, OrtAllocator* allocator
+) {
   std::vector<std::string> output_names(count);
   for (auto i = 0U; i < count; i++) {
     output_names[i] = session.GetOutputNameAllocated(i, allocator).get();
@@ -229,8 +236,9 @@ std::vector<std::string> printOutputSummary(size_t count,
 }
 
 template <typename T, typename Generator>
-std::vector<T> buildRandomData(const Ort::ShapeInferContext::Ints& shape,
-                               Generator gen) {
+std::vector<T> buildRandomData(
+  const Ort::ShapeInferContext::Ints& shape, Generator gen
+) {
   size_t raw_data_size = 1;
   for (const auto& elem : shape) {
     // assuming shape of 1 if shape is -1
@@ -263,8 +271,9 @@ std::vector<T> buildRandomData(const Ort::ShapeInferContext::Ints& shape,
 }
 
 template <typename T, typename U = T>
-void printOrtValue(const Ort::Value& value, int index,
-                   const std::string& label) {
+void printOrtValue(
+  const Ort::Value& value, int index, const std::string& label
+) {
   const auto* array = value.GetTensorData<T>();
   std::cout << label << ":[" << index << "]\n";
 
@@ -315,7 +324,8 @@ int entryPoint(const std::vector<std::string>& args) {
 
   // Use the CPU execution provider
   session_options.SetGraphOptimizationLevel(
-    GraphOptimizationLevel::ORT_DISABLE_ALL);
+    GraphOptimizationLevel::ORT_DISABLE_ALL
+  );
 #ifdef ONNX_UTILS_ENABLE_PROJECT_SHARED_MEMORY
   if constexpr (kUseCustomAllocator) {
     session_options.DisableMemPattern();
@@ -323,7 +333,8 @@ int entryPoint(const std::vector<std::string>& args) {
     session_options.AddConfigEntry(
       "custom_allocator",
       std::to_string(reinterpret_cast<std::uintptr_t>(&custom_allocator))
-        .c_str());
+        .c_str()
+    );
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_SHARED_MEMORY
 
@@ -382,32 +393,45 @@ int entryPoint(const std::vector<std::string>& args) {
         auto random_data =
           buildRandomData<float, RandomGenerator>(input_shapes[i], gen);
         input_tensors.push_back(
-          createInputTensor<float>(memory_info, random_data, input_shapes[i],
-                                   allocator_ptr, kUseCustomAllocator));
+          createInputTensor<float>(
+            memory_info, random_data, input_shapes[i], allocator_ptr,
+            kUseCustomAllocator
+          )
+        );
         break;
       }
       case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16: {
         auto random_data = buildRandomData<Ort::Float16_t, RandomGenerator>(
-          input_shapes[i], gen);
-        input_tensors.push_back(createInputTensor<Ort::Float16_t>(
-          memory_info, random_data, input_shapes[i], allocator_ptr,
-          kUseCustomAllocator));
+          input_shapes[i], gen
+        );
+        input_tensors.push_back(
+          createInputTensor<Ort::Float16_t>(
+            memory_info, random_data, input_shapes[i], allocator_ptr,
+            kUseCustomAllocator
+          )
+        );
         break;
       }
       case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64: {
         auto random_data =
           buildRandomData<int64_t, RandomGenerator>(input_shapes[i], gen);
-        input_tensors.push_back(createInputTensor<std::int64_t>(
-          memory_info, random_data, input_shapes[i], allocator_ptr,
-          kUseCustomAllocator));
+        input_tensors.push_back(
+          createInputTensor<std::int64_t>(
+            memory_info, random_data, input_shapes[i], allocator_ptr,
+            kUseCustomAllocator
+          )
+        );
         break;
       }
       case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32: {
         auto random_data =
           buildRandomData<int32_t, RandomGenerator>(input_shapes[i], gen);
-        input_tensors.push_back(createInputTensor<std::int32_t>(
-          memory_info, random_data, input_shapes[i], allocator_ptr,
-          kUseCustomAllocator));
+        input_tensors.push_back(
+          createInputTensor<std::int32_t>(
+            memory_info, random_data, input_shapes[i], allocator_ptr,
+            kUseCustomAllocator
+          )
+        );
         break;
       }
       default:
@@ -420,9 +444,10 @@ int entryPoint(const std::vector<std::string>& args) {
 
   for (int i = 0; i < input_count; i++) {
     // double-check the dimensions of the input tensor
-    assert(input_tensors[i].IsTensor() &&
-           input_tensors[i].GetTensorTypeAndShapeInfo().GetShape() ==
-             input_shapes[i]);
+    assert(
+      input_tensors[i].IsTensor() &&
+      input_tensors[i].GetTensorTypeAndShapeInfo().GetShape() == input_shapes[i]
+    );
   }
 
   for (int i = 0; i < input_count; i++) {
@@ -449,7 +474,8 @@ int entryPoint(const std::vector<std::string>& args) {
   // TODO(varunsh): we can also use the custom allocator for the output tensors
   std::vector<Ort::Value> output_tensors = session.Run(
     Ort::RunOptions{nullptr}, input_names.data(), input_tensors.data(),
-    input_count, output_names.data(), output_count);
+    input_count, output_names.data(), output_count
+  );
 
   //// output_tensor from previous run becomes input to this run
   // std::vector<Ort::Value> output_tensors2 = session.Run(

@@ -29,14 +29,16 @@ struct RotaryEmbeddingParams {
 // This class abstracts a DirectML RotaryEmbedding operator.
 class RotaryEmbeddingOperator : public DmlOperator {
  public:
-  explicit RotaryEmbeddingOperator(const Context& context,
-                                   const RotaryEmbeddingParams& params,
-                                   bool disableCompile = false);
+  explicit RotaryEmbeddingOperator(
+    const Context& context, const RotaryEmbeddingParams& params,
+    bool disableCompile = false
+  );
   virtual ~RotaryEmbeddingOperator() {}
 
   void CreateRotaryEmbeddingOperator(
     const Context& pContext, std::vector<CComPtr<IDMLOperator>>& dmlOperators,
-    std::shared_ptr<DmlTensorDesc>& dmlDesc);
+    std::shared_ptr<DmlTensorDesc>& dmlDesc
+  );
 
   bool IsPartialRotaryEmbedding() const { return m_isPartialRotaryEmbedding; }
 

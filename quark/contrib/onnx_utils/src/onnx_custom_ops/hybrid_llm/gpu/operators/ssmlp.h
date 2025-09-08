@@ -59,23 +59,27 @@ struct SSMLPParms {
 // This class implements SSMLP operator.
 class SSMLPOperator : public DmlOperator {
  public:
-  explicit SSMLPOperator(const Context& context, bool disableMetacmds,
-                         const SSMLPParms& params);
+  explicit SSMLPOperator(
+    const Context& context, bool disableMetacmds, const SSMLPParms& params
+  );
   virtual ~SSMLPOperator() {}
 
  private:
   void SharedInit();
   void CreateTensorDescMatMul(const MatMulNBitsParams& matParam);
-  void CreateTensorDescSSLRN(const SkipSimplifiedLayerNormParams& sslrnParam,
-                             bool onlyScaleInput = false,
-                             bool createOutput = false);
-  void DequantizeBForMatmul(DmlTensorDesc& dmlTensorQBDequant,
-                            const TensorDesc* inputTensorDesc,
-                            const DML_TENSOR_DATA_TYPE& dequantDataType);
+  void CreateTensorDescSSLRN(
+    const SkipSimplifiedLayerNormParams& sslrnParam,
+    bool onlyScaleInput = false, bool createOutput = false
+  );
+  void DequantizeBForMatmul(
+    DmlTensorDesc& dmlTensorQBDequant, const TensorDesc* inputTensorDesc,
+    const DML_TENSOR_DATA_TYPE& dequantDataType
+  );
 
   DML_INPUT_GRAPH_EDGE_DESC CreateInputEdge(uint32, uint32, uint32);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC CreateIntermediateEdge(uint32, uint32,
-                                                          uint32, uint32);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC CreateIntermediateEdge(
+    uint32, uint32, uint32, uint32
+  );
 
   const SSMLPParms m_ssMlp;
   const DML_TENSOR_DATA_TYPE

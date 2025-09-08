@@ -74,12 +74,14 @@ class AMDSSMLPKernel : public JitNode<AMDSSMLPKernel>, public NpuOp {
  public:
   AMDSSMLPKernel(
     const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   ~AMDSSMLPKernel();
   void initialize(
     const uint8_t* preformat_consts, size_t size, int block_size,
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-    int n, int bo_size, bool skip_input, bool use_shared_buffer = false);
+    int n, int bo_size, bool skip_input, bool use_shared_buffer = false
+  );
   void initializeLora();
   void Compute(OrtKernelContext* context);
   void readDataImpl(int idx) override;

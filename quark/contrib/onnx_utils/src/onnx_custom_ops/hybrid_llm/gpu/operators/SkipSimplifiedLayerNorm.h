@@ -26,7 +26,8 @@ class SkipSimplifiedLayerNormOperator : public DmlOperator {
  public:
   explicit SkipSimplifiedLayerNormOperator(
     const Context& context, bool disableMetacmds,
-    const SkipSimplifiedLayerNormParams& params);
+    const SkipSimplifiedLayerNormParams& params
+  );
   virtual ~SkipSimplifiedLayerNormOperator() {}
 
  private:

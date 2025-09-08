@@ -10,7 +10,8 @@ class OrtOperator {
  public:
   OrtOperator()
     : memory_info_(
-        Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)) {}
+        Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault)
+      ) {}
 
  protected:
   Ort::Op op_{nullptr};

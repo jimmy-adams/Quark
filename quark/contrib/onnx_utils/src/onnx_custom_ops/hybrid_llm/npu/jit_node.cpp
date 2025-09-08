@@ -6,9 +6,9 @@
 
 namespace ryzenai::onnx_utils {
 
-ExternalTensorInfo getExternalTensorInfo(const proto::Header& header,
-                                         const std::string& node_name,
-                                         int tensor_index) {
+ExternalTensorInfo getExternalTensorInfo(
+  const proto::Header& header, const std::string& node_name, int tensor_index
+) {
   if (header.operators().find(node_name) == header.operators().end()) {
     return {0, 0};
   }

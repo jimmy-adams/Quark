@@ -25,7 +25,8 @@ namespace ryzenai::onnx_utils {
 
 SSGMlpKernel::SSGMlpKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   printLog("Constructing SSMlp Kernel custom op...");
 
@@ -61,20 +62,23 @@ SSGMlpKernel::SSGMlpKernel(
 
       createGpu(session_configs, gpu_input_count, 1, 0);
 
-      printLog(" GPU Path: Constructing ", nodeName(),
-               " of type SSMlp Custom op ");
+      printLog(
+        " GPU Path: Constructing ", nodeName(), " of type SSMlp Custom op "
+      );
 
       auto* dml_instance = dmlInstance();
       const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
-      dml_instance->CreateSSMLPOp(nodeName(), tensor_inputs, tensor_outputs,
-                                  attrForSSMLP);
+      dml_instance->CreateSSMLPOp(
+        nodeName(), tensor_inputs, tensor_outputs, attrForSSMLP
+      );
 
       initializeGpu();
 
       if (!withCustomAllocator() && !dml_instance->IsJitWtsLoaderEnabled()) {
         // set D3D resources and upload consts / weights
-        dml_instance->InitializeSSMLP(nodeName(), tensor_inputs,
-                                      tensor_outputs);
+        dml_instance->InitializeSSMLP(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
     } catch (const std::exception& e) {
       std::cerr << "Exception caught in SSGMLP constructor: " << e.what()
@@ -149,13 +153,15 @@ void SSGMlpKernel::Compute(OrtKernelContext* context) {
       auto* dml_instance = dmlInstance();
       auto& [tensor_inputs, tensor_outputs] = gpuTensors();
       if (withCustomAllocator() || dml_instance->IsJitWtsLoaderEnabled()) {
-        dml_instance->InitializeSSMLP(nodeName(), tensor_inputs,
-                                      tensor_outputs);
+        dml_instance->InitializeSSMLP(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
       // PROFILE_THIS(dml_instance->ComputeSSMLPGPU(nodeName(), tensor_inputs,
       //                                             tensor_outputs));
-      dml_instance->ComputeSSMLPGPU(nodeName(), tensor_inputs, tensor_outputs,
-                                    reBindD3DResc);
+      dml_instance->ComputeSSMLPGPU(
+        nodeName(), tensor_inputs, tensor_outputs, reBindD3DResc
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
       break;
     }
@@ -171,8 +177,9 @@ void SSGMlpKernel::Compute(OrtKernelContext* context) {
   }
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  printLog("\nExecution done for: ", nodeName(),
-           " of type SSMlp Custom op\n\n");
+  printLog(
+    "\nExecution done for: ", nodeName(), " of type SSMlp Custom op\n\n"
+  );
 #endif
 }
 

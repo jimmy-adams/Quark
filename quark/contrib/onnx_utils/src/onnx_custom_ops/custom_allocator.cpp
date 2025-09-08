@@ -25,8 +25,11 @@ CustomAllocator::CustomAllocator(bool enable)
   : data_{std::make_unique<Data>()} {
   assert(enable);
 
-  Ort::ThrowOnError(Ort::GetApi().CreateCpuMemoryInfo(
-    OrtDeviceAllocator, OrtMemTypeDefault, &data_->memoryInfo));
+  Ort::ThrowOnError(
+    Ort::GetApi().CreateCpuMemoryInfo(
+      OrtDeviceAllocator, OrtMemTypeDefault, &data_->memoryInfo
+    )
+  );
 
   OrtAllocator::version = ORT_API_VERSION;
 

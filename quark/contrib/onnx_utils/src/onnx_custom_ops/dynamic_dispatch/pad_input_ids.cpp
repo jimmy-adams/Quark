@@ -25,7 +25,8 @@ void printIterable(const T& iter, const U& name) {
 
 PadInputIdsKernel::PadInputIdsKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto info_ptr = Ort::ConstKernelInfo(info);
 
   dd_cache_dir_ = getCacheDirectory(session_configs) + "/.cache";
@@ -52,15 +53,17 @@ void PadInputIdsKernel::read_attributes(const Ort::ConstKernelInfo& info_ptr) {
   if (std::filesystem::exists(op_dir)) {
     meta_json = op_dir.string();
   } else {
-    throw std::invalid_argument("Cannot find metajson in pad custom op: " +
-                                op_dir.string());
+    throw std::invalid_argument(
+      "Cannot find metajson in pad custom op: " + op_dir.string()
+    );
   }
   auto meta = OpsFusion::load_meta_json(meta_json);
   auto& shape_list = meta.dynamic_shape_list;
 
   for (const auto& entry : shape_list) {
     std::vector<int64_t> dimension = {
-      1, int64_t(entry.dyn_shapes.at("sequence_length_padded"))};
+      1, int64_t(entry.dyn_shapes.at("sequence_length_padded"))
+    };
     dimensions_.push_back(dimension);
   }
 }
@@ -74,8 +77,9 @@ void PadInputIdsKernel::Compute(OrtKernelContext* context) {
     throw std::invalid_argument("Input shape must be 2D for now");
   }
 
-  std::vector<int64_t> best_candidate(input_shape.size(),
-                                      std::numeric_limits<int64_t>::max());
+  std::vector<int64_t> best_candidate(
+    input_shape.size(), std::numeric_limits<int64_t>::max()
+  );
   bool found = false;
   for (const auto& candidate : dimensions_) {
     bool valid_candidate = true;

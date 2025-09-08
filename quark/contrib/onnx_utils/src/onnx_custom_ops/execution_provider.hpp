@@ -19,9 +19,10 @@ enum class Metric : uint32_t {
   Max
 };
 
-static const char* const MetricNames[] = {
-  "kernel exec", "casting",   "tiling",   "memcpy",
-  "transpose",   "kvcupdate", "splitqkv", "xrtbosync"};
+static const char* const MetricNames[] = {"kernel exec", "casting",
+                                          "tiling",      "memcpy",
+                                          "transpose",   "kvcupdate",
+                                          "splitqkv",    "xrtbosync"};
 
 static_assert(std::size(MetricNames) == static_cast<size_t>(Metric::Max));
 
@@ -54,9 +55,9 @@ struct IExecutionProvider {
   virtual bool IsPerformanceCountersEnabled() = 0;
 
   virtual void RecordDuration(Metric, Clock::duration) = 0;
-  virtual void QueryPerformanceCounters(const char* const** names,
-                                        uint32_t* count,
-                                        uint64_t* values) const = 0;
+  virtual void QueryPerformanceCounters(
+    const char* const** names, uint32_t* count, uint64_t* values
+  ) const = 0;
 };
 
 // must be called only from kernel constructor
@@ -74,8 +75,9 @@ struct ExecutionProviderExtensions {
 
     if (std::exchange(currentThreadIsProfiled, true)) abort();
 
-    Defer resetCurrentThreadIsProfiled{
-      [&] { currentThreadIsProfiled = false; }};
+    Defer resetCurrentThreadIsProfiled{[&] {
+      currentThreadIsProfiled = false;
+    }};
 
     // since currently we do not care about background thread activity, we want
     // to make sure we're not called from non-main thread

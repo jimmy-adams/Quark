@@ -14,8 +14,10 @@
 #include "onnxruntime/core/providers/shared_library/provider_bridge_provider.cc"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
-static_assert(ORT_API_VERSION == 23,
-              "RyzenAI EP requires ORT 1.23: Upgrade ORT or disable the EP");
+static_assert(
+  ORT_API_VERSION == 23,
+  "RyzenAI EP requires ORT 1.23: Upgrade ORT or disable the EP"
+);
 
 using namespace onnxruntime;
 
@@ -25,8 +27,8 @@ namespace onnxruntime {
 // it's safe to put abort() here.
 common::Status IExternalDataLoader::LoadTensor(
   const Env& env, const std::filesystem::path& data_file_path,
-  FileOffsetType data_offset, SafeInt<size_t> data_length,
-  Tensor& tensor) const {
+  FileOffsetType data_offset, SafeInt<size_t> data_length, Tensor& tensor
+) const {
   abort();
 }
 }  // namespace onnxruntime
@@ -54,8 +56,10 @@ struct Allocator : IAllocator, T {
 
 struct ExecutionProvider : onnxruntime::IExecutionProvider,
                            ryzenai::IExecutionProvider {
-  ExecutionProvider(const ProviderOptions& provider_options,
-                    const OrtSessionOptions& session_options)
+  ExecutionProvider(
+    const ProviderOptions& provider_options,
+    const OrtSessionOptions& session_options
+  )
     : onnxruntime::IExecutionProvider(ONNX_UTILS_RYZENAI_EP_NAME),
       provider_options_(provider_options),
       session_options_(session_options.GetConfigOptionsMap()),
@@ -87,7 +91,8 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
   std::vector<std::unique_ptr<ComputeCapability>> GetCapability(
     const onnxruntime::GraphViewer& gv, const IKernelLookup& kernel_lookup,
     const GraphOptimizerRegistry& graph_optimizer_registry,
-    IResourceAccountant* resource_accountant = nullptr) const override {
+    IResourceAccountant* resource_accountant = nullptr
+  ) const override {
     auto& snap = *snapshot_;
 
     std::vector<std::unique_ptr<ComputeCapability>> caps;
@@ -162,8 +167,8 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
       }
 
       onnxruntime::common::Status CopyTensor(
-        const onnxruntime::Tensor& src,
-        onnxruntime::Tensor& dst) const override {
+        const onnxruntime::Tensor& src, onnxruntime::Tensor& dst
+      ) const override {
         const size_t bytes = src.SizeInBytes();
         const void* src_p = src.DataRaw();
         void* dst_p = dst.MutableDataRaw();
@@ -179,22 +184,22 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
   }
 
   void RegisterStreamHandlers(
-    IStreamCommandHandleRegistry& /*stream_handle_registry*/,
-    AllocatorMap&) const override {}
+    IStreamCommandHandleRegistry& /*stream_handle_registry*/, AllocatorMap&
+  ) const override {}
 
-  std::unique_ptr<onnxruntime::IExternalDataLoader> GetExternalDataLoader()
-    const override {
+  std::unique_ptr<onnxruntime::IExternalDataLoader>
+  GetExternalDataLoader() const override {
     struct ExternalDataLoader : onnxruntime::IExternalDataLoader {
       bool CanLoad(const OrtMemoryInfo&) const override { return true; }
 
-      common::Status LoadTensor(const Env& env,
-                                const std::filesystem::path& data_file_path,
-                                FileOffsetType data_offset,
-                                SafeInt<size_t> data_length,
-                                Tensor& tensor) const override {
+      common::Status LoadTensor(
+        const Env& env, const std::filesystem::path& data_file_path,
+        FileOffsetType data_offset, SafeInt<size_t> data_length, Tensor& tensor
+      ) const override {
         return env.ReadFileIntoBuffer(
           data_file_path.native().c_str(), data_offset, data_length,
-          gsl::make_span((char*)tensor.MutableDataRaw(), tensor.SizeInBytes()));
+          gsl::make_span((char*)tensor.MutableDataRaw(), tensor.SizeInBytes())
+        );
       }
     };
 
@@ -213,14 +218,14 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
     return Status::OK();
   }
 
-  common::Status OnRunStart(
-    const onnxruntime::RunOptions& /*run_options*/) override {
+  common::Status
+  OnRunStart(const onnxruntime::RunOptions& /*run_options*/) override {
     return Status::OK();
   }
 
   common::Status OnRunEnd(
-    bool /*sync_stream*/,
-    const onnxruntime::RunOptions& /*run_options*/) override {
+    bool /*sync_stream*/, const onnxruntime::RunOptions& /*run_options*/
+  ) override {
     return Status::OK();
   }
 
@@ -229,7 +234,8 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
   ITuningContext* GetTuningContext() const override { return nullptr; }
 
   static std::shared_ptr<KernelRegistry> BuildKernelRegistry(
-    const std::string& eptype) {
+    const std::string& eptype
+  ) {
     std::shared_ptr<KernelRegistry> kr = KernelRegistry::Create();
 
     MemcpyKernel::Register(*kr, eptype);
@@ -286,8 +292,9 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
     performance_metrics_[size_t(m)].fetch_add(ns, std::memory_order_relaxed);
   }
 
-  void QueryPerformanceCounters(const char* const** names, uint32_t* count,
-                                uint64_t* values) const override {
+  void QueryPerformanceCounters(
+    const char* const** names, uint32_t* count, uint64_t* values
+  ) const override {
     if (names) *names = (const char* const*)MetricNames;
     if (count) *count = uint32_t(Metric::Max);
     if (values)
@@ -345,7 +352,8 @@ struct Provider : onnxruntime::Provider {
     const OrtKeyValuePairs* const* ep_metadata, size_t num_devices,
     ProviderOptions& provider_options, const OrtSessionOptions& session_options,
     const OrtLogger& logger,
-    std::unique_ptr<onnxruntime::IExecutionProvider>& ep) override {
+    std::unique_ptr<onnxruntime::IExecutionProvider>& ep
+  ) override {
     ep = std::make_unique<ExecutionProvider>(provider_options, session_options);
     return Status::OK();
   }
@@ -361,11 +369,12 @@ static OrtEpFactory factory_{
   /* .GetVendor = */
   [](const OrtEpFactory*) noexcept -> const char* { return "AMD"; },
   /* .GetSupportedDevices = */
-  [](_In_ OrtEpFactory* self,
-     _In_reads_(num_devices) const OrtHardwareDevice* const* devices,
-     _In_ size_t num_devices, _Inout_ OrtEpDevice** ep_devices,
-     _In_ size_t max_ep_devices,
-     _Out_ size_t* num_ep_devices) noexcept -> OrtStatus* {
+  [](
+    _In_ OrtEpFactory* self,
+    _In_reads_(num_devices) const OrtHardwareDevice* const* devices,
+    _In_ size_t num_devices, _Inout_ OrtEpDevice** ep_devices,
+    _In_ size_t max_ep_devices, _Out_ size_t* num_ep_devices
+  ) noexcept -> OrtStatus* {
     const auto epapi = api_->GetEpApi();
     size_t out_count = 0;
 
@@ -385,7 +394,8 @@ static OrtEpFactory factory_{
 
       if (out_count == max_ep_devices)
         return api_->CreateStatus(
-          ORT_FAIL, "GetSupportedDevices: output buffer too small");
+          ORT_FAIL, "GetSupportedDevices: output buffer too small"
+        );
 
       OrtEpDevice* ep_dev = nullptr;
 
@@ -410,8 +420,9 @@ static OrtEpFactory factory_{
   /* .CreateAllocator = */ nullptr,
   /* .ReleaseAllocator = */ nullptr,
   /* .CreateDataTransfer = */
-  [](OrtEpFactory*, OrtDataTransferImpl** data_transfer) noexcept
-    -> OrtStatus* { return nullptr; },
+  [](
+    OrtEpFactory*, OrtDataTransferImpl** data_transfer
+  ) noexcept -> OrtStatus* { return nullptr; },
   /* .IsStreamAware = */
   [](const OrtEpFactory*) noexcept -> bool { return false; },
   /* .CreateSyncStreamForDevice = */ nullptr,
@@ -435,29 +446,34 @@ GetProvider(void) {
 __declspec(dllexport) OrtStatus* ORT_API_CALL CreateEpFactories(
   _In_ const char* registered_name, _In_ const OrtApiBase* ort_api_base,
   _In_ const OrtLogger* ort_logger, _Inout_ OrtEpFactory** factories,
-  _In_ size_t max_factories, _Out_ size_t* num_factories) {
+  _In_ size_t max_factories, _Out_ size_t* num_factories
+) {
   ryzenai::api_ = ort_api_base->GetApi(ORT_API_VERSION);
   *factories = &ryzenai::factory_;
   *num_factories = 1;
   return nullptr;
 }
 
-__declspec(dllexport) OrtStatus* ORT_API_CALL ReleaseEpFactory(OrtEpFactory**,
-                                                               size_t) {
+__declspec(dllexport) OrtStatus* ORT_API_CALL
+ReleaseEpFactory(OrtEpFactory**, size_t) {
   return nullptr;
 }
 
 __declspec(dllexport) void RyzenAI_SetSessionOptions(
-  OrtSessionOptions* options) {
+  OrtSessionOptions* options
+) {
   ryzenai::api_->DisableMemPattern(options);
   ryzenai::api_->DisableCpuMemArena(options);
 
   ryzenai::api_->AddSessionConfigEntry(
-    options, "session.use_device_allocator_for_initializers", "1");
-  ryzenai::api_->AddSessionConfigEntry(options,
-                                       "session.inter_op.allow_spinning", "0");
-  ryzenai::api_->AddSessionConfigEntry(options,
-                                       "session.intra_op.allow_spinning", "0");
+    options, "session.use_device_allocator_for_initializers", "1"
+  );
+  ryzenai::api_->AddSessionConfigEntry(
+    options, "session.inter_op.allow_spinning", "0"
+  );
+  ryzenai::api_->AddSessionConfigEntry(
+    options, "session.intra_op.allow_spinning", "0"
+  );
   ryzenai::api_->AddSessionConfigEntry(options, "custom_allocator", "RMM");
 }
 
@@ -465,7 +481,8 @@ __declspec(dllexport) void RyzenAI_Shutdown() { ryzenai::provider_.Shutdown(); }
 
 __declspec(dllexport) bool
 RyzenAI_QueryCurrentExecutionProviderPerformanceCounters(
-  const char* const** names, uint32_t* count, uint64_t* values) {
+  const char* const** names, uint32_t* count, uint64_t* values
+) {
   if (const auto ep = ryzenai::current_ep_.load(std::memory_order_relaxed)) {
     ep->QueryPerformanceCounters(names, count, values);
     return true;

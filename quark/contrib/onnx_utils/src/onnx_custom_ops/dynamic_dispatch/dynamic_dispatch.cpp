@@ -10,8 +10,9 @@
 namespace {
 
 template <int kHeads, int kHiddenSize>
-void saveKVcache(const std::string& filename, const void* data,
-                 size_t total_seq_len) {
+void saveKVcache(
+  const std::string& filename, const void* data, size_t total_seq_len
+) {
   std::ofstream file(filename, std::ios::binary);
 
   if (!file) {
@@ -29,9 +30,10 @@ void saveKVcache(const std::string& filename, const void* data,
 }
 
 template <int kHeads, int kHiddenSize>
-void loadKVCache(const std::string& filename, void* data,
-                 size_t output_total_seq_len, bool load_k = true,
-                 bool load_v = true) {
+void loadKVCache(
+  const std::string& filename, void* data, size_t output_total_seq_len,
+  bool load_k = true, bool load_v = true
+) {
   std::ifstream file(filename, std::ios::binary);
   if (!file) {
     throw std::ios_base::failure("Failed to open file: " + filename);
@@ -61,9 +63,11 @@ void loadKVCache(const std::string& filename, void* data,
 
   // offsets for k_cache and v_cache, respectively
   std::array<size_t, 2> input_offsets = {
-    0U, cache_const_size * input_total_seq_len * sizeof(uint16_t)};
+    0U, cache_const_size * input_total_seq_len * sizeof(uint16_t)
+  };
   std::array<size_t, 2> output_offsets = {
-    0U, cache_const_size * output_total_seq_len * sizeof(uint16_t)};
+    0U, cache_const_size * output_total_seq_len * sizeof(uint16_t)
+  };
 
   auto offset_min = load_k ? 0 : 1;
   auto offset_max = load_v ? 2 : 1;
@@ -102,7 +106,8 @@ bool isLlmModel(ModelType model_type) {
 size_t getStackSize(
   ModelType model_type,
   const std::unordered_map<std::string, std::string>& session_configs,
-  bool preemption) {
+  bool preemption
+) {
   const auto& stack_size_str = session_configs.at("fusion_opt_stack_size");
   if (stack_size_str.empty()) {
     // for legacy models, there may not be an value
@@ -122,7 +127,8 @@ size_t getStackSize(
 }  // namespace
 
 std::string getCacheDirectory(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   if (const auto& dd_cache_config = session_configs.at("dd_cache");
       !dd_cache_config.empty()) {
     // Need to remove ".cache" at the end of the string if it's present as on
@@ -146,12 +152,14 @@ std::string getCacheDirectory(
 
   throw std::runtime_error(
     "At least one of external_data_file and dd_cache session options must be "
-    "set");
+    "set"
+  );
 }
 
 DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : dd_root_(session_configs.at("dd_root")),
     compile_fusion_rt_(session_configs.at("compile_fusion_rt")),
     dd_const_key_(session_configs.at("onnx_custom_ops_const_key")) {
@@ -171,7 +179,8 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
 }
 
 std::pair<std::string, OpsFusion::DDConfig> getConfig(
-  ModelType model_type, bool preemption, const std::string& model_hash) {
+  ModelType model_type, bool preemption, const std::string& model_hash
+) {
   std::string kernel_name;
   OpsFusion::DDConfig cfg = {};
 
@@ -222,8 +231,9 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
 
       break;
     default:
-      throw std::runtime_error("Unknown model type: " +
-                               std::to_string(static_cast<int>(model_type)));
+      throw std::runtime_error(
+        "Unknown model type: " + std::to_string(static_cast<int>(model_type))
+      );
   }
 
   return {kernel_name, cfg};
@@ -260,7 +270,8 @@ const std::string ModelTypeToString(ModelType type) {
 
 void DynamicDispatchKernelBase::initialize_fusion_rt(
   const Ort::ConstKernelInfo& info,
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   if (rt_ == nullptr) {
     OpsFusion::Metadata meta;
     auto dd_cache = cache_directory_ + "/.cache";
@@ -271,7 +282,8 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
 #else
       throw std::runtime_error(
         "Cannot use a combined metadata file without DD computex-2024 "
-        "branch");
+        "branch"
+      );
 #endif  // DD_COMPUTEX
     } else {
       const auto op_dir = dd_cache + "/" + node_name_;
@@ -295,7 +307,8 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       // legacy name and external xclbin file exists
       auto xclbin_content = OpsFusion::read_bin_file<char>(xclbin_path);
       rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-        xclbin_path, xclbin_content, kernel_name);
+        xclbin_path, xclbin_content, kernel_name
+      );
     } else {
       if (xclbin_[0] == '/') {
         // legacy name but no external xclbin file exists so assume it's in
@@ -318,9 +331,10 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       rt_->compile(meta, "", cfg);
       rt_->save_state(metastate_filename);
     }
-    rt_->load_state(metastate_filepath,
-                    OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(),
-                    dd_const_key_, cfg);
+    rt_->load_state(
+      metastate_filepath, OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(),
+      dd_const_key_, cfg
+    );
 
     rt_->init(meta, "", cfg);
 
@@ -331,13 +345,16 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     auto skip_ext_buf_copy = session_configs.at("fusion_opt_skip_ext_buf_copy");
     bool io_bind_kv_cache =
       session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
-    external_buffers_.construct(info, meta, model_type_, skip_ext_buf_copy,
-                                legacy_llm_prefill_model_, io_bind_kv_cache);
+    external_buffers_.construct(
+      info, meta, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_,
+      io_bind_kv_cache
+    );
   }
 }
 
 void DynamicDispatchKernelBase::read_attributes(
-  const Ort::ConstKernelInfo& info_ptr) {
+  const Ort::ConstKernelInfo& info_ptr
+) {
   xclbin_ = info_ptr.GetAttribute<std::string>("xclbin");
   try {
     model_type_ = ModelType(info_ptr.GetAttribute<int64_t>("model_type"));
@@ -373,9 +390,10 @@ void DynamicDispatchKernelBase::read_attributes(
     auto key = "input_shape_" + std::to_string(i);
     input_shapes_[i] = info_ptr.GetAttributes<int64_t>(key.c_str());
     if (input_shapes_[i].empty()) {
-      parse_dynamic_dims_string(info_ptr.GetAttribute<std::string>(key.c_str()),
-                                dynamic_input_shapes_[i],
-                                is_inputs_dims_dynamic_[i]);
+      parse_dynamic_dims_string(
+        info_ptr.GetAttribute<std::string>(key.c_str()),
+        dynamic_input_shapes_[i], is_inputs_dims_dynamic_[i]
+      );
     }
   }
 
@@ -390,9 +408,10 @@ void DynamicDispatchKernelBase::read_attributes(
     auto key = "output_shape_" + std::to_string(i);
     output_shapes_[i] = info_ptr.GetAttributes<int64_t>(key.c_str());
     if (output_shapes_[i].size() == 0) {
-      parse_dynamic_dims_string(info_ptr.GetAttribute<std::string>(key.c_str()),
-                                dynamic_output_shapes_[i],
-                                is_outputs_dims_dynamic_[i]);
+      parse_dynamic_dims_string(
+        info_ptr.GetAttribute<std::string>(key.c_str()),
+        dynamic_output_shapes_[i], is_outputs_dims_dynamic_[i]
+      );
     }
   }
   try {
@@ -409,7 +428,8 @@ void DynamicDispatchKernelBase::read_attributes(
 
 void DynamicDispatchKernelBase::parse_dynamic_dims_string(
   const std::string& dynamic_dims_str, std::vector<std::string>& dims,
-  std::vector<bool>& is_dynamic) {
+  std::vector<bool>& is_dynamic
+) {
   dims.clear();
   is_dynamic.clear();
   std::istringstream dim_stream(dynamic_dims_str);
@@ -418,17 +438,20 @@ void DynamicDispatchKernelBase::parse_dynamic_dims_string(
     dim.erase(dim.begin(), std::find_if(dim.begin(), dim.end(), [](int ch) {
                 return !std::isspace(ch);
               }));
-    dim.erase(std::find_if(dim.rbegin(), dim.rend(),
-                           [](int ch) { return !std::isspace(ch); })
-                .base(),
-              dim.end());
+    dim.erase(
+      std::find_if(
+        dim.rbegin(), dim.rend(), [](int ch) { return !std::isspace(ch); }
+      ).base(),
+      dim.end()
+    );
     dims.push_back(dim);
     is_dynamic.push_back(std::any_of(dim.begin(), dim.end(), ::isalpha));
   }
 }
 
 int64_t DynamicDispatchKernelBase::find_dynamic_shape_list(
-  const OpsFusion::DynamicShapeInfo& partial_shape_info) {
+  const OpsFusion::DynamicShapeInfo& partial_shape_info
+) {
   for (int64_t i = 0; i < dynamic_dim_maps_.size(); ++i) {
     const auto& candidate = dynamic_dim_maps_[i];
     bool match = true;
@@ -487,9 +510,10 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         seq_len = static_cast<uint32_t>(input_shape[0] * input_shape[1]);
       } else {
         auto attention_mask_idx = external_buffers_.getAttentionMaskIndex();
-        auto attention_mask =
-          getInputTensor(ctx, static_cast<int>(attention_mask_idx),
-                         input_shapes_[attention_mask_idx]);
+        auto attention_mask = getInputTensor(
+          ctx, static_cast<int>(attention_mask_idx),
+          input_shapes_[attention_mask_idx]
+        );
         seq_len = *((uint32_t*)attention_mask.data) - 1;
       }
 
@@ -497,8 +521,10 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
 #if defined(FUSION_PROFILING)
         __TIC__(external_buffers_initialize)
         external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
-        __TOC__(onnx_utils, fusionruntime, external_buffers_initialize, false,
-                __FILE__)
+        __TOC__(
+          onnx_utils, fusionruntime, external_buffers_initialize, false,
+          __FILE__
+        )
 #else
         RecordDuration(Metric::MemCpy, [&]() {
           external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
@@ -511,11 +537,14 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
 #if defined(FUSION_PROFILING)
         __TIC__(external_buffers_syncForDevice)
         external_buffers_.syncForDevice(rt_.get());
-        __TOC__(onnx_utils, fusionruntime, external_buffers_syncForDevice,
-                false, __FILE__)
+        __TOC__(
+          onnx_utils, fusionruntime, external_buffers_syncForDevice, false,
+          __FILE__
+        )
 #else
-        RecordDuration(Metric::XRTBOSync,
-                       [&]() { external_buffers_.syncForDevice(rt_.get()); });
+        RecordDuration(Metric::XRTBOSync, [&]() {
+          external_buffers_.syncForDevice(rt_.get());
+        });
 #endif  // FUSION_PROFILING
       } else if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
         // TODO(varunsh): this is assuming the new prompt will not be the same
@@ -523,8 +552,10 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
 #if defined(FUSION_PROFILING)
         __TIC__(external_buffers_initialize)
         external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
-        __TOC__(onnx_utils, fusionruntime, external_buffers_initialize, false,
-                __FILE__)
+        __TOC__(
+          onnx_utils, fusionruntime, external_buffers_initialize, false,
+          __FILE__
+        )
 #else
         RecordDuration(Metric::MemCpy, [&]() {
           external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
@@ -539,11 +570,14 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
 #if defined(FUSION_PROFILING)
         __TIC__(external_buffers_syncForDevice)
         external_buffers_.syncForDevice(rt_.get());
-        __TOC__(onnx_utils, fusionruntime, external_buffers_syncForDevice,
-                false, __FILE__)
+        __TOC__(
+          onnx_utils, fusionruntime, external_buffers_syncForDevice, false,
+          __FILE__
+        )
 #else
-        RecordDuration(Metric::XRTBOSync,
-                       [&]() { external_buffers_.syncForDevice(rt_.get()); });
+        RecordDuration(Metric::XRTBOSync, [&]() {
+          external_buffers_.syncForDevice(rt_.get());
+        });
 #endif  // FUSION_PROFILING
       }
 
@@ -565,7 +599,8 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   for (const auto& index : input_indices) {
     ::Tensor input_tensor;
     runtime_input_shapes.push_back(
-      ctx.GetInput(index).GetTensorTypeAndShapeInfo().GetShape());
+      ctx.GetInput(index).GetTensorTypeAndShapeInfo().GetShape()
+    );
     if (input_shapes_[index].size() != 0) {
       input_tensor = getInputTensor(ctx, index, input_shapes_[index]);
     } else {
@@ -576,8 +611,11 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
           continue;
         }
         dynamic_dim_map.dyn_shapes.insert(
-          std::make_pair(dynamic_input_shapes_[index][dim_i],
-                         runtime_input_shapes[index][dim_i]));
+          std::make_pair(
+            dynamic_input_shapes_[index][dim_i],
+            runtime_input_shapes[index][dim_i]
+          )
+        );
       }
     }
 
@@ -611,7 +649,9 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         } else {
           output_shape.push_back(
             dynamic_dim_maps_[symbolic_dims_indice].dyn_shapes.at(
-              dynamic_output_shapes_[index][dim_i]));
+              dynamic_output_shapes_[index][dim_i]
+            )
+          );
         }
       }
       output_tensor = getOutputTensor(ctx, index, output_shape);
@@ -633,8 +673,9 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   rt_->execute(input_Tensor, output_Tensor);
   __TOC__(onnx_utils, fusionruntime, execute, false, __FILE__)
 #else
-  RecordDuration(Metric::KernelExecution,
-                 [&]() { rt_->execute(input_Tensor, output_Tensor); });
+  RecordDuration(Metric::KernelExecution, [&]() {
+    rt_->execute(input_Tensor, output_Tensor);
+  });
 #endif  // FUSION_PROFILING
 
   if (external_buffers_.hasExternalBuffers()) {
@@ -643,20 +684,24 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     external_buffers_.syncForHost(rt_.get());
     __TOC__(onnx_utils, fusionruntime, syncForHost, false, __FILE__)
 #else
-    RecordDuration(Metric::XRTBOSync,
-                   [&]() { external_buffers_.syncForHost(rt_.get()); });
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      external_buffers_.syncForHost(rt_.get());
+    });
 #endif  // FUSION_PROFILING
     if (model_type_ == ModelType::Llm_Prefill) {
 #if defined(FUSION_PROFILING)
       __TIC__(copyKvCacheToOrtTensors)
-      external_buffers_.copyKvCacheToOrtTensors(ctx, output_shapes_,
-                                                seq_len_index_);
-      __TOC__(onnx_utils, fusionruntime, copyKvCacheToOrtTensors, false,
-              __FILE__)
+      external_buffers_.copyKvCacheToOrtTensors(
+        ctx, output_shapes_, seq_len_index_
+      );
+      __TOC__(
+        onnx_utils, fusionruntime, copyKvCacheToOrtTensors, false, __FILE__
+      )
 #else
       RecordDuration(Metric::Casting, [&]() {
-        external_buffers_.copyKvCacheToOrtTensors(ctx, output_shapes_,
-                                                  seq_len_index_);
+        external_buffers_.copyKvCacheToOrtTensors(
+          ctx, output_shapes_, seq_len_index_
+        );
       });
 #endif  // FUSION_PROFILING
     } else {

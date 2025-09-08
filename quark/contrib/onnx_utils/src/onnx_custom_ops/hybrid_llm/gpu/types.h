@@ -76,8 +76,9 @@ constexpr void* VoidPtrInc(void* p, T numBytes) {
 // function.
 template <typename T>
 T Pow2Align(T value, uint64 alignment) {
-  return ((value + static_cast<T>(alignment) - 1) &
-          ~(static_cast<T>(alignment) - 1));
+  return (
+    (value + static_cast<T>(alignment) - 1) & ~(static_cast<T>(alignment) - 1)
+  );
 }
 
 // =====================================================================================================================

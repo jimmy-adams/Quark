@@ -17,7 +17,8 @@ class DynamicPadKernel {
  public:
   DynamicPadKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   void Compute(OrtKernelContext* context);
 
@@ -34,7 +35,8 @@ class DynamicPadKernel {
   void read_attributes(const Ort::ConstKernelInfo& info_ptr);
 
   std::vector<int64_t> get_best_candidate(
-    const std::vector<int64_t>& input_shape);
+    const std::vector<int64_t>& input_shape
+  );
 };
 
 template <const char* Name, typename Kernel>

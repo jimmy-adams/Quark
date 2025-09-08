@@ -23,8 +23,9 @@ class SharedWeights {
   void setModelKey(std::string key);
 
   void setWeightKey(int index, std::string key);
-  void setWeightKey(int index, const Ort::ConstKernelInfo& info,
-                    const char* attr_name);
+  void setWeightKey(
+    int index, const Ort::ConstKernelInfo& info, const char* attr_name
+  );
 
   void setWeightAddr(int index);
   size_t weightAddr(int index) const;

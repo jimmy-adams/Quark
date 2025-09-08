@@ -14,7 +14,8 @@ struct GatherParams {
     2;  // The number of actual index dimensions within the IndicesTensor
   int32 batch = 1;  // Batches
   int32 strides[3] = {
-    -1, -1, -1};  // Strides, from outer to inner, in elements, -1 means packed.
+    -1, -1, -1
+  };  // Strides, from outer to inner, in elements, -1 means packed.
   // Tensor properties.
   std::vector<int64_t> inputShape;    // The shape of the input tensor.
   std::vector<int64_t> indicesShape;  // The shape of the indices tensor.
@@ -29,8 +30,9 @@ struct GatherParams {
 // This class abstracts a DirectML convolution operator.
 class GatherOperator : public DmlOperator {
  public:
-  explicit GatherOperator(const Context& context, bool disableMetacmds,
-                          const GatherParams& params);
+  explicit GatherOperator(
+    const Context& context, bool disableMetacmds, const GatherParams& params
+  );
   virtual ~GatherOperator() {}
 
  private:

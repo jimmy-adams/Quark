@@ -63,13 +63,15 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
  public:
   AMDSLRNKernel(
     const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   ~AMDSLRNKernel();
 
   void initialize(
     const uint8_t* preformat_consts, size_t size, int block_size,
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-    int n, int bo_size, bool skip_input, bool use_shared_buffer);
+    int n, int bo_size, bool skip_input, bool use_shared_buffer
+  );
 
   void Compute(OrtKernelContext* context);
   // stage 2
@@ -103,9 +105,10 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
     rms_norm_{nullptr};
   std::vector<Tensor> rms_norm_inputs_, rms_norm_outputs_;
 
-  std::vector<size_t> supported_lengths{
-    32768, 16384, 8192, 4096, 3072, 2048, 1920, 1792, 1664, 1536, 1408,
-    1280,  1152,  1024, 768,  640,  512,  384,  256,  128,  64,   32};
+  std::vector<size_t> supported_lengths{32768, 16384, 8192, 4096, 3072, 2048,
+                                        1920,  1792,  1664, 1536, 1408, 1280,
+                                        1152,  1024,  768,  640,  512,  384,
+                                        256,   128,   64,   32};
 
   std::vector<int64_t> input_cast_indices_;
   std::vector<int64_t> output_cast_indices_;

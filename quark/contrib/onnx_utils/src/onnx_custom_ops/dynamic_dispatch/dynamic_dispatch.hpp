@@ -33,18 +33,21 @@ namespace fs = std::filesystem;
 namespace ryzenai::onnx_utils {
 
 std::string getCacheDirectory(
-  const std::unordered_map<std::string, std::string>& session_configs);
+  const std::unordered_map<std::string, std::string>& session_configs
+);
 
 class DynamicDispatchKernelBase {
  public:
   DynamicDispatchKernelBase(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
  protected:
   void initialize_fusion_rt(
     const Ort::ConstKernelInfo& info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ModelType model_type_ = ModelType::Unknown;
   std::string cache_directory_;
@@ -69,7 +72,8 @@ class DynamicDispatchKernelBase {
   int64_t seq_len_index_ = -1;
   std::vector<OpsFusion::DynamicShapeInfo> dynamic_dim_maps_;
   int64_t find_dynamic_shape_list(
-    const OpsFusion::DynamicShapeInfo& partial_shape_info);
+    const OpsFusion::DynamicShapeInfo& partial_shape_info
+  );
 
  private:
   // if the legacy LLM prefill model support can be dropped, this should be
@@ -77,9 +81,10 @@ class DynamicDispatchKernelBase {
   bool legacy_llm_prefill_model_ = false;
 
   void read_attributes(const Ort::ConstKernelInfo& info_ptr);
-  void parse_dynamic_dims_string(const std::string& dynamic_dims_str,
-                                 std::vector<std::string>& dims,
-                                 std::vector<bool>& is_dynamic);
+  void parse_dynamic_dims_string(
+    const std::string& dynamic_dims_str, std::vector<std::string>& dims,
+    std::vector<bool>& is_dynamic
+  );
 };
 
 #ifdef DD_COMPUTEX
@@ -107,16 +112,18 @@ struct DynamicDispatch : Operator<Kernel, Name> {
     : Operator(session_options, GetSessionConfigKeys()) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
-    return {"dd_cache",
-            "model_name",
-            "dd_root",
-            "compile_fusion_rt",
-            "onnx_custom_ops_const_key",
-            "fusion_opt_skip_ext_buf_copy",
-            "fusion_opt_stack_size",
-            "external_data_file",
-            "fusion_opt_io_bind_kv_cache",
-            "hybrid_opt_enable_npu_preemption"};
+    return {
+      "dd_cache",
+      "model_name",
+      "dd_root",
+      "compile_fusion_rt",
+      "onnx_custom_ops_const_key",
+      "fusion_opt_skip_ext_buf_copy",
+      "fusion_opt_stack_size",
+      "external_data_file",
+      "fusion_opt_io_bind_kv_cache",
+      "hybrid_opt_enable_npu_preemption"
+    };
   }
 };
 

@@ -14,16 +14,18 @@ void conv_1x1_padding(::Tensor &input, ::Tensor &output);
 
 void conv_3x3_padding(::Tensor &input, ::Tensor &output);
 
-void conv_output_padding(::Tensor &aie_output, ::Tensor &output,
-                         bool is_3x3_conv);
+void conv_output_padding(
+  ::Tensor &aie_output, ::Tensor &output, bool is_3x3_conv
+);
 
 void conv_3x3_padding(::Tensor &input, std::vector<int64_t> shapes);
 void conv_1x1_padding(::Tensor &input, std::vector<int64_t> shapes);
 
 void conv_padding(::Tensor &input, ::Tensor &output, bool is_3x3_conv);
 
-void conv_padding(::Tensor &input, std::vector<int64_t> shapes,
-                  bool is_3x3_conv);
+void conv_padding(
+  ::Tensor &input, std::vector<int64_t> shapes, bool is_3x3_conv
+);
 
 }  // namespace ryzenai::onnx_utils
 

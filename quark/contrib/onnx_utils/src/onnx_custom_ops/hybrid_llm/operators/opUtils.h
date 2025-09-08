@@ -74,8 +74,9 @@ inline hstring ElementFormat(ONNXTensorElementDataType dataType) {
   return format;
 }
 
-inline uint64_t GetPackedTensorSize(ONNXTensorElementDataType dataType,
-                                    uint64_t elementCount) {
+inline uint64_t GetPackedTensorSize(
+  ONNXTensorElementDataType dataType, uint64_t elementCount
+) {
   uint64_t sizeInBytes = 0;
 
   switch (dataType) {
@@ -147,9 +148,8 @@ void printLog(Args... args) {
 
 template <typename T>
 typename std::enable_if<
-  std::is_same_v<T, int64_t> ||
-  std::is_same_v<T, int32_t>>::type static HandleNegativeAxis(T& value,
-                                                              int64_t size) {
+  std::is_same_v<T, int64_t> || std::is_same_v<T, int32_t>>::
+  type static HandleNegativeAxis(T& value, int64_t size) {
   if (value < 0) {
     value = value + size;
   }
@@ -163,11 +163,12 @@ static void HandleNegativeAxis(std::vector<T>& vec, size_t size) {
 }
 
 template <typename T>
-typename std::enable_if<std::is_same_v<T, int64_t> ||
-                        std::is_same_v<T, int32_t>>::
-  type static getOutputDimsELWOps(const std::vector<T>& in_dims0,
-                                  const std::vector<T>& in_dims1,
-                                  std::vector<T>& out_dims) {
+typename std::enable_if<
+  std::is_same_v<T, int64_t> || std::is_same_v<T, int32_t>>::
+  type static getOutputDimsELWOps(
+    const std::vector<T>& in_dims0, const std::vector<T>& in_dims1,
+    std::vector<T>& out_dims
+  ) {
   // ONNX follows numpy broadcasting rules for elements wise operators.
   // https://github.com/onnx/onnx/blob/main/docs/Broadcasting.md
   auto errorMag = [&]() -> std::string {

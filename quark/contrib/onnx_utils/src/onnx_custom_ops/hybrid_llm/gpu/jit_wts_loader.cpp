@@ -15,7 +15,8 @@ namespace ryzenai::onnx_utils {
 
 JitWtsLoader::JitWtsLoader(
   const std::unordered_map<std::string, std::string>& session_configs,
-  std::unique_ptr<proto::Header> protoHeader) {
+  std::unique_ptr<proto::Header> protoHeader
+) {
   m_protoHeader = std::move(protoHeader);
 
   const auto& external_data_file = session_configs.at("external_data_file");
@@ -33,9 +34,11 @@ JitWtsLoader::JitWtsLoader(
                m_protoHeader->external_data().filename())
                 .string();
 
-  m_fileHandle = CreateFileA(m_wtsFile.c_str(), GENERIC_READ | GENERIC_WRITE,
-                             FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                             OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
+  m_fileHandle = CreateFileA(
+    m_wtsFile.c_str(), GENERIC_READ | GENERIC_WRITE,
+    FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
+    FILE_FLAG_OVERLAPPED, NULL
+  );
   if (m_fileHandle == INVALID_HANDLE_VALUE) {
     throw std::invalid_argument("Cannot open file " + m_wtsFile);
   }
@@ -61,7 +64,8 @@ JitWtsLoader::JitWtsLoader(
            k < m_protoHeader->layers().at(currentLayer).operators().size();
            k++) {
         staticHeapSizeDesc.operators.insert(
-          m_protoHeader->layers().at(currentLayer).operators().at(k));
+          m_protoHeader->layers().at(currentLayer).operators().at(k)
+        );
       }
       staticHeapSizeDesc.sizeInBytes += layersize;
     }
@@ -84,7 +88,8 @@ JitWtsLoader::JitWtsLoader(
            k < m_protoHeader->layers().at(currentLayer).operators().size();
            k++) {
         dynamicHeapSizeDesc.operators.insert(
-          m_protoHeader->layers().at(currentLayer).operators().at(k));
+          m_protoHeader->layers().at(currentLayer).operators().at(k)
+        );
       }
       dynamicHeapSizeDesc.sizeInBytes += layersize;
     }
@@ -107,10 +112,10 @@ uint32_t JitWtsLoader::GetHeapId(const std::string& node_name) {
   return heapId;
 }
 
-bool JitWtsLoader::InitializeJitTensorInfo(const std::string& node_name,
-                                           int tensor_index,
-                                           OnnxTensorInfo& tensorInfo,
-                                           uint64_t tensorDataTypeSize) {
+bool JitWtsLoader::InitializeJitTensorInfo(
+  const std::string& node_name, int tensor_index, OnnxTensorInfo& tensorInfo,
+  uint64_t tensorDataTypeSize
+) {
   const auto& tensor =
     m_protoHeader->operators().at(node_name).data().at(tensor_index);
   const auto& opType = m_protoHeader->operators().at(node_name).op_type();
@@ -181,7 +186,8 @@ void JitWtsLoader::PrefillWts(uint32_t heapIdx, uint64_t resourceSize) {
     bool ret = ReadFile(
       m_fileHandle,
       static_cast<byte*>(m_heapSizeDesc[heapIdx].buffer.Data()) + chunkOffset,
-      chunkSize, &read, &cr.overlap);
+      chunkSize, &read, &cr.overlap
+    );
 
     if (!ret && GetLastError() != ERROR_IO_PENDING) {
       CloseHandle(cr.hEvent);
@@ -191,8 +197,9 @@ void JitWtsLoader::PrefillWts(uint32_t heapIdx, uint64_t resourceSize) {
     eventHandles[i] = cr.hEvent;
   }
 
-  WaitForMultipleObjects(eventHandles.size(), eventHandles.data(), TRUE,
-                         INFINITE);
+  WaitForMultipleObjects(
+    eventHandles.size(), eventHandles.data(), TRUE, INFINITE
+  );
 
   for (auto handle : eventHandles) {
     CloseHandle(handle);
@@ -201,8 +208,9 @@ void JitWtsLoader::PrefillWts(uint32_t heapIdx, uint64_t resourceSize) {
 
 JitWtsLoader::~JitWtsLoader() { CloseHandle(m_fileHandle); }
 
-void JitWtsLoader::CreateResourceForJit(uint64_t resourceSize,
-                                        uint32_t heapIdx) {
+void JitWtsLoader::CreateResourceForJit(
+  uint64_t resourceSize, uint32_t heapIdx
+) {
   auto buffer = RyzenMM::GPUAllocator<'JIT0'>().AllocateBuffer(resourceSize);
 
   std::lock_guard<std::mutex> lock(stateMutex);
@@ -231,7 +239,8 @@ void JitWtsLoader::RequestLoadWeights(uint32_t heapIdx, bool wait) {
 
   CreateResourceForJit(resourceSize, heapIdx);
   m_jit_futures[heapIdx] = std::async(
-    std::launch::async, &JitWtsLoader::PrefillWts, this, heapIdx, resourceSize);
+    std::launch::async, &JitWtsLoader::PrefillWts, this, heapIdx, resourceSize
+  );
 
   if (wait) {
     m_jit_futures[heapIdx].wait();

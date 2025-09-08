@@ -33,7 +33,8 @@ Header getHeader(const void* header, size_t header_size);
  * @return Header
  */
 Header getHeader(
-  const std::unordered_map<std::string, std::string>& session_configs);
+  const std::unordered_map<std::string, std::string>& session_configs
+);
 
 void saveHeader(const proto::Header& header, std::string_view path);
 

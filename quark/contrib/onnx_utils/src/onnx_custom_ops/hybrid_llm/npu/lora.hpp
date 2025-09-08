@@ -18,7 +18,8 @@ namespace ryzenai::onnx_utils {
 class Lora {
  public:
   void enableLora(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   bool isEnabled() const;
   std::filesystem::path header() const;
   std::filesystem::path data() const;
@@ -37,7 +38,8 @@ class LoraBuffer {
   void addBo(
     size_t k, size_t n,
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* gemm,
-    RyzenMM::Allocator allocator);
+    RyzenMM::Allocator allocator
+  );
   void* data(int index) const;
   void zeroesData(size_t index) const;
   void zeroesAllData() const;

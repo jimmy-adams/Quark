@@ -33,13 +33,15 @@ std::string toUtf8String(std::wstring_view str) {
   // this check requires the size to be passed when using .data() method of a
   // string_view object. This is being done but clang-tidy cannot detect this
   // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-  const int len = WideCharToMultiByte(CP_UTF8, 0, str.data(), src_len, nullptr,
-                                      0, nullptr, nullptr);
+  const int len = WideCharToMultiByte(
+    CP_UTF8, 0, str.data(), src_len, nullptr, 0, nullptr, nullptr
+  );
   assert(len > 0);
   std::string new_str(static_cast<size_t>(len) - 1, '\0');
   [[maybe_unused]] const int ret = WideCharToMultiByte(
     // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-    CP_UTF8, 0, str.data(), src_len, new_str.data(), len, nullptr, nullptr);
+    CP_UTF8, 0, str.data(), src_len, new_str.data(), len, nullptr, nullptr
+  );
   assert(len == ret);
   return new_str;
 }

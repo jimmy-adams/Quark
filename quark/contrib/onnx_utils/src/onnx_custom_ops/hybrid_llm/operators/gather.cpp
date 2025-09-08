@@ -29,7 +29,8 @@ namespace ryzenai::onnx_utils {
 
 GatherKernel::GatherKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   std::cout << "Constructing GatherKernel custom op...\n";
 
@@ -69,8 +70,9 @@ GatherKernel::GatherKernel(
   std::cout << "Constructed " << nodeName() << " of type Gather Custom op\n\n ";
 }
 
-void GatherKernel::RegisterKernel(const ONNXTensorElementDataType& type,
-                                  const OrtKernelInfo* info) {
+void GatherKernel::RegisterKernel(
+  const ONNXTensorElementDataType& type, const OrtKernelInfo* info
+) {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
   int input_count = 2;
   int attr_count = 1;
@@ -78,16 +80,23 @@ void GatherKernel::RegisterKernel(const ONNXTensorElementDataType& type,
   std::cout << "CPU Path: GatherKernel custom op\n";
   const char* add_type_constraint_names[2] = {"T", "Tind"};
   const ONNXTensorElementDataType add_type_constraint_values[2] = {
-    type, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64};
+    type, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64
+  };
 
-  auto axis = Ort::OpAttr("axis", &axis_attr_, 1 /*size*/,
-                          OrtOpAttrType::ORT_OP_ATTR_INT);
+  auto axis = Ort::OpAttr(
+    "axis", &axis_attr_, 1 /*size*/, OrtOpAttrType::ORT_OP_ATTR_INT
+  );
   Ort::OpAttr gather_attrs[1] = {std::move(axis)};
-  cpu_op_map_.insert(OpMap::value_type(
-    type, Ort::Op::Create(info, "Gather", "", 13 /*kernel version*/,
-                          add_type_constraint_names, add_type_constraint_values,
-                          2 /*constraint count*/, gather_attrs, attr_count,
-                          input_count, out_count)));
+  cpu_op_map_.insert(
+    OpMap::value_type(
+      type,
+      Ort::Op::Create(
+        info, "Gather", "", 13 /*kernel version*/, add_type_constraint_names,
+        add_type_constraint_values, 2 /*constraint count*/, gather_attrs,
+        attr_count, input_count, out_count
+      )
+    )
+  );
 #endif
 }
 
@@ -145,8 +154,9 @@ void GatherKernel::Compute(OrtKernelContext* context) {
       if (type_op == cpu_op_map_.end()) {
         throw std::runtime_error("Unsupported type for inputs\n");
       }
-      type_op->second.Invoke(context, inputs.data(), input_num, outputs,
-                             output_num);
+      type_op->second.Invoke(
+        context, inputs.data(), input_num, outputs, output_num
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
       break;
     }

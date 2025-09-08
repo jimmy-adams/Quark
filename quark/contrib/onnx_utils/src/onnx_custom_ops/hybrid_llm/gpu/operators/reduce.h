@@ -25,8 +25,9 @@ struct ReduceParams {
 // This class abstracts a DirectML convolution operator.
 class ReduceOperator : public DmlOperator {
  public:
-  explicit ReduceOperator(const Context& context, bool disableMetacmds,
-                          const ReduceParams& params);
+  explicit ReduceOperator(
+    const Context& context, bool disableMetacmds, const ReduceParams& params
+  );
   virtual ~ReduceOperator() {}
 
  private:

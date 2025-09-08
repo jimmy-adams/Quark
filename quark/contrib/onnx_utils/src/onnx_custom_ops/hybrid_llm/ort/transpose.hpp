@@ -10,9 +10,10 @@ namespace ryzenai::onnx_utils {
 class OrtTranspose : public OrtOperator {
  public:
   void construct(const Ort::ConstKernelInfo& info, std::vector<int64_t> perm);
-  void execute(Ort::BFloat16_t* output_data, Ort::BFloat16_t* input_data,
-               const std::vector<int64_t>& input_shape,
-               OrtKernelContext* context);
+  void execute(
+    Ort::BFloat16_t* output_data, Ort::BFloat16_t* input_data,
+    const std::vector<int64_t>& input_shape, OrtKernelContext* context
+  );
 
  private:
   std::vector<int64_t> perm_;

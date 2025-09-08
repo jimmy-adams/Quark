@@ -46,9 +46,10 @@ class GqaKernelInfo {
  private:
   const static inline std::set<int> kSupportedSeqLenV1{128,  256,  512, 1024,
                                                        2048, 3072, 4096};
-  const static inline std::set<int> kSupportedSeqLenV2{
-    128,  256,  512,  640,  1024, 1152, 1280, 1536,
-    1664, 2048, 2176, 2304, 2560, 2816, 3072, 4096};
+  const static inline std::set<int> kSupportedSeqLenV2{128,  256,  512,  640,
+                                                       1024, 1152, 1280, 1536,
+                                                       1664, 2048, 2176, 2304,
+                                                       2560, 2816, 3072, 4096};
   const static inline std::set<int> kSupportedNumHeads{2,  4,  8,  12,
                                                        16, 24, 28, 32};
 
@@ -112,29 +113,30 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
  public:
   AMDGQOKernel(
     const OrtKernelInfo* info, const OrtApi& api,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   void set_kv_cache(void* shared_k_cache, void* shared_v_cache);
   void set_params();
   void rebind_bmm_params();
 
   // void initialize_matmul_nbits(const OrtKernelInfo* k_info);
-  uint16_t* AMDGQOKernel::rope_aie_execute(const uint16_t* input, const int N,
-                                           const int S, const int H,
-                                           const int pad_S, bool b_isK,
-                                           int iRewindPos);
-  void AMDGQOKernel::executeMatMulNBitsAie(const uint16_t* input_data,
-                                           uint16_t* out,
-                                           std::vector<int64_t> input_shape,
-                                           std::pair<size_t, size_t> wts_shape,
-                                           int grp_size, int run_cnt);
-  void AMDGQOKernel::executeMatMulNBitsAie(std::vector<xrt::bo>& inputs,
-                                           uint16_t* out,
-                                           std::vector<int64_t> output_shape,
-                                           std::pair<size_t, size_t> wts_shape,
-                                           int grp_size, int run_cnt);
-  void aie_execute(OrtTensor& query_states, OrtTensor& key_states,
-                   OrtTensor& value_states, OrtTensor& attention_mask,
-                   int iRewindPos);
+  uint16_t* AMDGQOKernel::rope_aie_execute(
+    const uint16_t* input, const int N, const int S, const int H,
+    const int pad_S, bool b_isK, int iRewindPos
+  );
+  void AMDGQOKernel::executeMatMulNBitsAie(
+    const uint16_t* input_data, uint16_t* out, std::vector<int64_t> input_shape,
+    std::pair<size_t, size_t> wts_shape, int grp_size, int run_cnt
+  );
+  void AMDGQOKernel::executeMatMulNBitsAie(
+    std::vector<xrt::bo>& inputs, uint16_t* out,
+    std::vector<int64_t> output_shape, std::pair<size_t, size_t> wts_shape,
+    int grp_size, int run_cnt
+  );
+  void aie_execute(
+    OrtTensor& query_states, OrtTensor& key_states, OrtTensor& value_states,
+    OrtTensor& attention_mask, int iRewindPos
+  );
   void Compute(OrtKernelContext* context, bool with_custom_allocator);
   AMDGQOKernel::~AMDGQOKernel();
 
@@ -150,39 +152,44 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void initializeKernels() final;
   bool setUseAieRope(
     const Ort::ConstKernelInfo& info, int64_t& rotary_embedding_dim,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   void setUseAieGqa(
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   void parseUnpackedWeights(const Ort::ConstKernelInfo& info);
-  void initializeMatMulNBits(const std::vector<int8_t>& b,
-                             const std::vector<int8_t>& zeros,
-                             const std::vector<float>& scales,
-                             const std::vector<float>& bias);
-  void initializeMatMulNBits(const uint8_t* preformat_consts, size_t size,
-                             bool use_shared_buffer = false);
-  bool executeMatMulNBits(OrtKernelContext* context,
-                          const std::vector<int64_t>& qkv_shape,
-                          bool is_prefill, int64_t seq_len,
-                          const uint16_t* mm_inp);
-  void updateKvCache(OrtKernelContext* context, Ort::BFloat16_t* k_rope_data,
-                     Ort::BFloat16_t* v_data_ptr, uint16_t* present_k_data,
-                     uint16_t* present_v_data, uint16_t* past_k_data,
-                     uint16_t* past_v_data, uint64_t total_seq_len,
-                     const int head_size, int iRewindPos, const int N_kv,
-                     const int seq_len,
-                     ONNXTensorElementDataType present_k_data_type,
-                     bool with_custom_allocator);
-  const Ort::BFloat16_t* inputCast(std::vector<Ort::BFloat16_t>& npu_qkv_input,
-                                   const Ort::ConstValue& packed_qkv,
-                                   OrtKernelContext* context);
+  void initializeMatMulNBits(
+    const std::vector<int8_t>& b, const std::vector<int8_t>& zeros,
+    const std::vector<float>& scales, const std::vector<float>& bias
+  );
+  void initializeMatMulNBits(
+    const uint8_t* preformat_consts, size_t size, bool use_shared_buffer = false
+  );
+  bool executeMatMulNBits(
+    OrtKernelContext* context, const std::vector<int64_t>& qkv_shape,
+    bool is_prefill, int64_t seq_len, const uint16_t* mm_inp
+  );
+  void updateKvCache(
+    OrtKernelContext* context, Ort::BFloat16_t* k_rope_data,
+    Ort::BFloat16_t* v_data_ptr, uint16_t* present_k_data,
+    uint16_t* present_v_data, uint16_t* past_k_data, uint16_t* past_v_data,
+    uint64_t total_seq_len, const int head_size, int iRewindPos, const int N_kv,
+    const int seq_len, ONNXTensorElementDataType present_k_data_type,
+    bool with_custom_allocator
+  );
+  const Ort::BFloat16_t* inputCast(
+    std::vector<Ort::BFloat16_t>& npu_qkv_input,
+    const Ort::ConstValue& packed_qkv, OrtKernelContext* context
+  );
   RyzenMM::BufferRef runCpuGqa(
     const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,
     uint16_t* k_data_ptr, Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data,
     uint16_t* past_v_data, uint16_t* present_k_data, uint16_t* present_v_data,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     int64_t past_sequence_length, uint64_t seq_len_k, uint64_t total_seq_len,
-    bool past_present_share_buffer, OrtKernelContext* context);
+    bool past_present_share_buffer, OrtKernelContext* context
+  );
   std::future<void> AMDGQOKernel::runAieGqa(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
     Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
@@ -191,44 +198,47 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     int64_t past_sequence_length, const int32_t* seq_len_k,
     bool past_present_share_buffer, bool with_custom_allocator,
-    OrtKernelContext* context);
+    OrtKernelContext* context
+  );
 
-  RyzenMM::BufferRef runCpuRope(const GQAattrs& gqa_attrs,
-                                Ort::BFloat16_t* q_data_ptr,
-                                Ort::BFloat16_t* bf16_k_rope_data,
-                                uint16_t* k_data_ptr, const int32_t* seq_len_k,
-                                uint64_t rewind_pos,
-                                const Ort::ConstValue& cos_cache,
-                                const Ort::ConstValue& sin_cache,
-                                OrtKernelContext* context);
+  RyzenMM::BufferRef runCpuRope(
+    const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,
+    Ort::BFloat16_t* bf16_k_rope_data, uint16_t* k_data_ptr,
+    const int32_t* seq_len_k, uint64_t rewind_pos,
+    const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
+    OrtKernelContext* context
+  );
   std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
     const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,
     uint16_t* k_data_ptr, int64_t S_padded, int64_t rewind_pos,
-    Ort::BFloat16_t* bf16_k_rope_data);
+    Ort::BFloat16_t* bf16_k_rope_data
+  );
 
   void save_present_kv_to_shared_buffer(
     uint16_t* dst_k, uint16_t* dst_v, uint16_t* past_k, uint16_t* past_v,
     int irewindpos, const uint16_t* src_k, const uint16_t* src_v,
     const int num_heads, const int num_group, const int buffer_seq_len,
-    const int seq_len, const int head_size);
+    const int seq_len, const int head_size
+  );
 
   std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> copyRewindKvCache(
     RyzenMM::BufferRef& kv_concat_buf_bf16, uint16_t* past_k_data,
     uint16_t* past_v_data, GQAattrs& gqa_attrs, int64_t total_seq_len,
-    int64_t past_sequence_length, int64_t rewind_pos,
-    OrtKernelContext* context);
+    int64_t past_sequence_length, int64_t rewind_pos, OrtKernelContext* context
+  );
 
-  void runAieMhaRewind(const GQAattrs& gqa_attrs,
-                       Ort::BFloat16_t* k_concat_buf_bf16_p,
-                       Ort::BFloat16_t* v_concat_buf_bf16_p,
-                       uint64_t rewind_pos, uint64_t S_padded,
-                       uint64_t total_seq_len, uint16_t* bf16_q_rope,
-                       Ort::BFloat16_t* bf16_k_rope_data,
-                       Ort::BFloat16_t* v_data_ptr);
+  void runAieMhaRewind(
+    const GQAattrs& gqa_attrs, Ort::BFloat16_t* k_concat_buf_bf16_p,
+    Ort::BFloat16_t* v_concat_buf_bf16_p, uint64_t rewind_pos,
+    uint64_t S_padded, uint64_t total_seq_len, uint16_t* bf16_q_rope,
+    Ort::BFloat16_t* bf16_k_rope_data, Ort::BFloat16_t* v_data_ptr
+  );
 
-  void runAieMha(const GQAattrs& gqa_attrs, uint16_t* bf16_q_rope,
-                 Ort::BFloat16_t* bf16_k_rope_data, Ort::BFloat16_t* v_data_ptr,
-                 uint16_t* bf16_k_rope_padded, int64_t S_padded);
+  void runAieMha(
+    const GQAattrs& gqa_attrs, uint16_t* bf16_q_rope,
+    Ort::BFloat16_t* bf16_k_rope_data, Ort::BFloat16_t* v_data_ptr,
+    uint16_t* bf16_k_rope_padded, int64_t S_padded
+  );
 
   int64_t kv_num_heads_;
   int64_t num_heads_;

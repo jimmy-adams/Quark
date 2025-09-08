@@ -28,7 +28,8 @@ namespace ryzenai::onnx_utils {
 
 SubKernel::SubKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   std::cout << "Constructing Sub Kernel custom op...\n";
 
@@ -43,12 +44,14 @@ SubKernel::SubKernel(
   const char* add_type_constraint_names[3] = {"T", "T1", "T3"};
   const ONNXTensorElementDataType add_type_constraint_values[3] = {
     ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32};
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32
+  };
 
   cpu_op_ = Ort::Op::Create(
     info, "Sub", "", 13 /*kernel version*/, add_type_constraint_names,
     add_type_constraint_values, 1 /*constraint count*/,
-    nullptr /*no attributes*/, attr_count, input_count, output_count);
+    nullptr /*no attributes*/, attr_count, input_count, output_count
+  );
   std::cout << "constructed SubKernel custom op\n";
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
 

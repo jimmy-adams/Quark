@@ -10,7 +10,8 @@
 namespace ryzenai::onnx_utils {
 
 std::vector<const OrtCustomOp*> create_dynamic_dispatch_ops(
-  const Ort::ConstSessionOptions& options) {
+  const Ort::ConstSessionOptions& options
+) {
   // Custom operators are static to ensure they remain valid until the library
   // is unloaded.
 
@@ -41,10 +42,11 @@ std::vector<const OrtCustomOp*> create_dynamic_dispatch_ops(
   const auto* dd =
     GetCustomOp<DynamicDispatch<dd_name, DynamicDispatchKernel>>(options);
 
-  return {cast_avx, dd, pad,
-          dynamic_pad
+  return {
+    cast_avx, dd, pad,
+    dynamic_pad
 #ifdef DD_COMPUTEX
-            dd_conv_padded
+      dd_conv_padded
 #endif  // DD_COMPUTEX
   };
 }

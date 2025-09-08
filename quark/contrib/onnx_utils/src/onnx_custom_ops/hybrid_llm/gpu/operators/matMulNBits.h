@@ -44,13 +44,15 @@ struct MatMulNBitsParams {
 // This class abstracts a DirectML GEMM operator.
 class MatMulNBitsOperator : public DmlOperator {
  public:
-  explicit MatMulNBitsOperator(const Context& context,
-                               const MatMulNBitsParams& params,
-                               bool disableCompile = false);
+  explicit MatMulNBitsOperator(
+    const Context& context, const MatMulNBitsParams& params,
+    bool disableCompile = false
+  );
   virtual ~MatMulNBitsOperator() {}
   void CreateMatmulNBitOperator(
     const Context& pContext, std::vector<CComPtr<IDMLOperator>>& dmlOperators,
-    std::shared_ptr<DmlTensorDesc>& dmlDescInFromGQA);
+    std::shared_ptr<DmlTensorDesc>& dmlDescInFromGQA
+  );
 
  private:
   void SharedInit();

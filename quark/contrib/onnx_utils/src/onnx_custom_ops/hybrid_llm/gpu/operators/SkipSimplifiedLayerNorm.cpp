@@ -12,7 +12,8 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
   const Context& context,
   bool
     disableMetacmds,  // If metacommands should be disabled for this operator.
-  const SkipSimplifiedLayerNormParams& params)
+  const SkipSimplifiedLayerNormParams& params
+)
   : m_SkipSimplifiedNorm(params),
     m_dataType(StringToDataType(params.dataType)) {
   if ((m_dataType != DML_TENSOR_DATA_TYPE_FLOAT32) &&
@@ -23,8 +24,10 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
     throw std::runtime_error(winrt::to_string(ss.str()));
   }
 
-  assert(m_SkipSimplifiedNorm.inputShape.size() == 2 ||
-         m_SkipSimplifiedNorm.inputShape.size() == 3);
+  assert(
+    m_SkipSimplifiedNorm.inputShape.size() == 2 ||
+    m_SkipSimplifiedNorm.inputShape.size() == 3
+  );
 
   const uint32_t batchSize = m_SkipSimplifiedNorm.inputShape[0] == -1
                                ? 1
@@ -36,34 +39,42 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
                                     : 1;
   const uint32_t hiddenSize = m_SkipSimplifiedNorm.inputShape.back();
 
-  const std::vector<int64> inputTensorShape = {batchSize, sequenceLength,
-                                               hiddenSize, 1};
+  const std::vector<int64> inputTensorShape = {
+    batchSize, sequenceLength, hiddenSize, 1
+  };
   const std::vector<int64> vectorShape = {1, 1, hiddenSize, 1};
   const std::vector<int64> scalarShape = {1, 1, 1, 1};
   const std::vector<int64> strides{-1, -1, -1, -1};
   const std::vector<int64> biasStrides = {0, 0, 1, 0};
 
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"InputTensor", L"DHW", m_dataType, inputTensorShape, strides));
+    L"InputTensor", L"DHW", m_dataType, inputTensorShape, strides
+  ));
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"SkipTensor", L"DHW", m_dataType, inputTensorShape, strides));
+    L"SkipTensor", L"DHW", m_dataType, inputTensorShape, strides
+  ));
 
   if (m_SkipSimplifiedNorm.hasScale)
     m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-      L"mvnScaleTensor", L"DHW", m_dataType, vectorShape, strides));
+      L"mvnScaleTensor", L"DHW", m_dataType, vectorShape, strides
+    ));
 
   if (m_SkipSimplifiedNorm.hasBias)
     m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-      L"mvnBiasTensor", L"DHW", m_dataType, vectorShape, strides));
+      L"mvnBiasTensor", L"DHW", m_dataType, vectorShape, strides
+    ));
 
   if (m_SkipSimplifiedNorm.hasNonMVNBias)
     m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-      L"NonMVNBiasTensor", L"DHW", m_dataType, vectorShape, biasStrides));
+      L"NonMVNBiasTensor", L"DHW", m_dataType, vectorShape, biasStrides
+    ));
 
   m_outputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"OutputTensor", L"DHW", m_dataType, inputTensorShape, strides));
+    L"OutputTensor", L"DHW", m_dataType, inputTensorShape, strides
+  ));
   m_outputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"SkipBiasSumOutputTensor", L"DHW", m_dataType, inputTensorShape, strides));
+    L"SkipBiasSumOutputTensor", L"DHW", m_dataType, inputTensorShape, strides
+  ));
 
   const float epsilon = m_SkipSimplifiedNorm.epsilon;
   std::array<uint32_t, 2> axes = {2, 3};
@@ -96,8 +107,9 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
   inputSkipAddDesc.ATensor = &inputDesc.desc;
   inputSkipAddDesc.BTensor = &skipDesc.desc;
   inputSkipAddDesc.OutputTensor = &inputDesc.desc;
-  DML_OPERATOR_DESC inputSkipAddOpDesc = {DML_OPERATOR_ELEMENT_WISE_ADD,
-                                          &inputSkipAddDesc};
+  DML_OPERATOR_DESC inputSkipAddOpDesc = {
+    DML_OPERATOR_ELEMENT_WISE_ADD, &inputSkipAddDesc
+  };
 
   DML_ELEMENT_WISE_ADD_OPERATOR_DESC inputSkipBiasAddDesc = {};
   if (m_SkipSimplifiedNorm.hasNonMVNBias) {
@@ -105,8 +117,9 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
     inputSkipBiasAddDesc.BTensor = &nonMVNBiasDesc.desc;
     inputSkipBiasAddDesc.OutputTensor = &inputDesc.desc;
   }
-  DML_OPERATOR_DESC inputSkipBiasAddOpDesc = {DML_OPERATOR_ELEMENT_WISE_ADD,
-                                              &inputSkipBiasAddDesc};
+  DML_OPERATOR_DESC inputSkipBiasAddOpDesc = {
+    DML_OPERATOR_ELEMENT_WISE_ADD, &inputSkipBiasAddDesc
+  };
 
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC mvnDesc = {};
   mvnDesc.InputTensor = &inputDesc.desc;
@@ -122,8 +135,9 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
   mvnDesc.Epsilon = epsilon;
   mvnDesc.FusedActivation = nullptr;
 
-  DML_OPERATOR_DESC mvnOpDesc = {DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2,
-                                 &mvnDesc};
+  DML_OPERATOR_DESC mvnOpDesc = {
+    DML_OPERATOR_MEAN_VARIANCE_NORMALIZATION2, &mvnDesc
+  };
 
   // Construct the graph
   std::vector<const DML_OPERATOR_DESC*> opDescs;
@@ -218,17 +232,23 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
   // need code from matmulnbits
   DML_GRAPH_DESC graphDesc = {};
   std::vector<DML_GRAPH_NODE_DESC> dmlGraphNodes(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
   std::vector<CComPtr<IDMLOperator>> dmlOperators(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
   std::vector<DML_OPERATOR_GRAPH_NODE_DESC> dmlOperatorGraphNodes(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlInputEdges(
-    static_cast<uint32_t>(inputEdges.size()));
+    static_cast<uint32_t>(inputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlOutputEdges(
-    static_cast<uint32_t>(outputEdges.size()));
+    static_cast<uint32_t>(outputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlIntermediateEdges(
-    static_cast<uint32_t>(intermediateEdges.size()));
+    static_cast<uint32_t>(intermediateEdges.size())
+  );
 
   // build the graph description from the above edges
   graphDesc.InputCount = static_cast<uint32_t>(inputEdges.size());
@@ -239,10 +259,12 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
   for (size_t i = 0; i < graphDesc.NodeCount; ++i) {
     // Create the operator.
     status = context.DmlDevice()->CreateOperator(
-      opDescs[i], IID_PPV_ARGS(&dmlOperators[i]));
+      opDescs[i], IID_PPV_ARGS(&dmlOperators[i])
+    );
     dmlOperatorGraphNodes[i] = DML_OPERATOR_GRAPH_NODE_DESC{dmlOperators[i]};
-    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{DML_GRAPH_NODE_TYPE_OPERATOR,
-                                           &dmlOperatorGraphNodes[i]};
+    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{
+      DML_GRAPH_NODE_TYPE_OPERATOR, &dmlOperatorGraphNodes[i]
+    };
     if (FAILED(status)) {
       throw std::runtime_error("Failed to compile a DirectML operator.");
     }
@@ -271,7 +293,8 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
     static_cast<uint32_t>(intermediateEdges.size());
   for (size_t i = 0; i < graphDesc.IntermediateEdgeCount; ++i) {
     dmlIntermediateEdges[i] = DML_GRAPH_EDGE_DESC{
-      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]};
+      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]
+    };
   }
   graphDesc.IntermediateEdges = dmlIntermediateEdges.data();
 
@@ -287,8 +310,9 @@ SkipSimplifiedLayerNormOperator::SkipSimplifiedLayerNormOperator(
   }
   executionFlags |= DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION;
 
-  status = dmlDevice1->CompileGraph(&graphDesc, executionFlags,
-                                    IID_PPV_ARGS(&m_operator));
+  status = dmlDevice1->CompileGraph(
+    &graphDesc, executionFlags, IID_PPV_ARGS(&m_operator)
+  );
   if (FAILED(status)) {
     throw std::runtime_error("Failed to compile a DirectML operator.");
   }

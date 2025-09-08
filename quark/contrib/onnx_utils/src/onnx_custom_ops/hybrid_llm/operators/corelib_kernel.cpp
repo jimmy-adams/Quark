@@ -6,8 +6,9 @@
 
 namespace ryzenai::onnx_utils {
 
-CoreLibKernel::CoreLibKernel(const OrtApi& ort_api, const OrtKernelInfo* info,
-                             const std::string& name)
+CoreLibKernel::CoreLibKernel(
+  const OrtApi& ort_api, const OrtKernelInfo* info, const std::string& name
+)
   : customOp_(FindCustomOpByName(name)),
     kernel_(customOp_->CreateKernel(customOp_, &ort_api, info)) {}
 

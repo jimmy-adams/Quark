@@ -58,7 +58,8 @@ class JitWtsLoader {
 
   JitWtsLoader(
     const std::unordered_map<std::string, std::string>& session_configs,
-    std::unique_ptr<proto::Header> protoHeader);
+    std::unique_ptr<proto::Header> protoHeader
+  );
   ~JitWtsLoader();
 
   void DynamicLoadWeights();
@@ -68,9 +69,10 @@ class JitWtsLoader {
   void ReleaseWeights();
 
   // PRoto
-  bool InitializeJitTensorInfo(const std::string& node_name, int tensor_index,
-                               OnnxTensorInfo& tensorInfo,
-                               uint64_t tensorDataTypeSize);
+  bool InitializeJitTensorInfo(
+    const std::string& node_name, int tensor_index, OnnxTensorInfo& tensorInfo,
+    uint64_t tensorDataTypeSize
+  );
 
   void PrefillWts(uint32_t heapIdx, uint64_t resourceSize);
 

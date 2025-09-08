@@ -24,8 +24,9 @@ struct OpParams {
 struct Op {
   virtual ~Op() = default;
 
-  virtual void Invoke(std::vector<const OrtValue*> input,
-                      std::vector<OrtValue*> output) = 0;
+  virtual void Invoke(
+    std::vector<const OrtValue*> input, std::vector<OrtValue*> output
+  ) = 0;
 };
 
 struct Interface {

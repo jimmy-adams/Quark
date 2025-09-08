@@ -59,8 +59,9 @@ class Tensor {
   // of -1 really means order 3, the innermost dimension.
   static int32 DimIndex(const TensorDesc& desc, int32 order);
 
-  Tensor(const TensorDesc& desc, Context* pContext,
-         bool forceCreateD3DResc = false);
+  Tensor(
+    const TensorDesc& desc, Context* pContext, bool forceCreateD3DResc = false
+  );
   Tensor(const Tensor&) = delete;
   Tensor& operator=(const Tensor&) = delete;
   ~Tensor();
@@ -76,9 +77,11 @@ class Tensor {
   // The tensor's GPU-visible resource.
   CComPtr<ID3D12Resource> Resource() const { return m_resource; }
   void* MappedResource() const { return m_pMappedResource; }
-  void SetResource(CComPtr<ID3D12Resource> resource, void* pMappedResource,
-                   uint64_t d3dRescOffset, Context* pContext = nullptr,
-                   bool ignoreExternalResource = false);
+  void SetResource(
+    CComPtr<ID3D12Resource> resource, void* pMappedResource,
+    uint64_t d3dRescOffset, Context* pContext = nullptr,
+    bool ignoreExternalResource = false
+  );
 
   void CreateResource(Context* pContext);
 

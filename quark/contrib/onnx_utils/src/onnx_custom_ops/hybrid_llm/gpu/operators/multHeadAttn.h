@@ -25,8 +25,9 @@ struct MhaParams {
 // This class abstracts a DirectML convolution operator.
 class MhaOperator : public DmlOperator {
  public:
-  explicit MhaOperator(const Context& context, bool disableMetacmds,
-                       const MhaParams& params);
+  explicit MhaOperator(
+    const Context& context, bool disableMetacmds, const MhaParams& params
+  );
   virtual ~MhaOperator() {}
 
  private:

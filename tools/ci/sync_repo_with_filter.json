@@ -1,23 +1,23 @@
 {
-    "include_patterns": [
-        "docs/",
-        "examples/",
-        "quark/",
-        "test/",
-        ".flake8",
-        ".gitignore",
-        ".style.yapf",
-        "CONTRIBUTORS.md",
-        "LICENSE",
-        "MANIFEST.in",
-        "README.md",
-        "mypy.ini",
-        "pyproject.toml",
-        "requirements.txt",
-        "setup.py"
-    ],
-    "exclude_patterns": [
-        "examples/**/internal_scripts",
-        "quark/contrib/README.md"
-    ]
+  "include_patterns": [
+    "docs/",
+    "examples/",
+    "quark/",
+    "test/",
+    ".flake8",
+    ".gitignore",
+    ".style.yapf",
+    "CONTRIBUTORS.md",
+    "LICENSE",
+    "MANIFEST.in",
+    "README.md",
+    "mypy.ini",
+    "pyproject.toml",
+    "requirements.txt",
+    "setup.py"
+  ],
+  "exclude_patterns": [
+    "examples/**/internal_scripts",
+    "quark/contrib/README.md"
+  ]
 }

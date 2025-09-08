@@ -58,8 +58,9 @@ std::string bf16ToFp16Shader = R"(
     }
 )";
 
-BF16ToFP16Shader::BF16ToFP16Shader(std::shared_ptr<Context> ctx,
-                                   bool isCustomAllocatorUsed)
+BF16ToFP16Shader::BF16ToFP16Shader(
+  std::shared_ptr<Context> ctx, bool isCustomAllocatorUsed
+)
   : BaseShader(ctx) {
   CreateRootSignature();
   CreatePipelineState(nullptr /*L"cast_bf16_to_fp16.hlsl"*/);
@@ -70,7 +71,8 @@ BF16ToFP16Shader::BF16ToFP16Shader(std::shared_ptr<Context> ctx,
   heapDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
   heapDesc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
   HRESULT hr = m_ctx->D3d12Device()->CreateDescriptorHeap(
-    &heapDesc, IID_PPV_ARGS(&m_heap));
+    &heapDesc, IID_PPV_ARGS(&m_heap)
+  );
   if (FAILED(hr)) {
     throw std::runtime_error("Failed to create SRV UAV heap");
   }
@@ -105,9 +107,10 @@ void BF16ToFP16Shader::CreateRootSignature() {
 
   CComPtr<ID3DBlob> serializedRootSignature;
   CComPtr<ID3DBlob> error;
-  if (FAILED(D3D12SerializeRootSignature(&rootSignatureDesc,
-                                         D3D_ROOT_SIGNATURE_VERSION_1,
-                                         &serializedRootSignature, &error))) {
+  if (FAILED(D3D12SerializeRootSignature(
+        &rootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1,
+        &serializedRootSignature, &error
+      ))) {
     std::stringstream ss;
     ss << "Failed to serialize our root signature: "
        << static_cast<const char*>(error->GetBufferPointer());
@@ -116,8 +119,8 @@ void BF16ToFP16Shader::CreateRootSignature() {
 
   if (FAILED(m_ctx->D3d12Device()->CreateRootSignature(
         0, serializedRootSignature->GetBufferPointer(),
-        serializedRootSignature->GetBufferSize(),
-        IID_PPV_ARGS(&rootSignature_)))) {
+        serializedRootSignature->GetBufferSize(), IID_PPV_ARGS(&rootSignature_)
+      ))) {
     throw std::runtime_error("Failed to create our root signature.");
   }
 }
@@ -126,8 +129,9 @@ void BF16ToFP16Shader::CreateRootSignature() {
 void BF16ToFP16Shader::CreatePipelineState(const wchar_t* shaderFile) {
   CComPtr<ID3DBlob> computeShader;
   if (!shaderFile) {
-    computeShader = CompileShaderFromString(bf16ToFp16Shader,
-                                            "BFloat16ToFloat16CS", "cs_5_0");
+    computeShader = CompileShaderFromString(
+      bf16ToFp16Shader, "BFloat16ToFloat16CS", "cs_5_0"
+    );
   } else {
     computeShader =
       CompileShaderFromFile(shaderFile, "BFloat16ToFloat16CS", "cs_5_0");
@@ -135,19 +139,22 @@ void BF16ToFP16Shader::CreatePipelineState(const wchar_t* shaderFile) {
 
   D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc = {};
   psoDesc.pRootSignature = rootSignature_.p;
-  psoDesc.CS = {computeShader->GetBufferPointer(),
-                computeShader->GetBufferSize()};
+  psoDesc.CS = {
+    computeShader->GetBufferPointer(), computeShader->GetBufferSize()
+  };
 
   HRESULT hr = m_ctx->D3d12Device()->CreateComputePipelineState(
-    &psoDesc, IID_PPV_ARGS(&pipelineState_));
+    &psoDesc, IID_PPV_ARGS(&pipelineState_)
+  );
   if (FAILED(hr)) {
     throw std::runtime_error("Failed to create pipeline state");
   }
 }
 
 // Dispatch the compute shader
-void BF16ToFP16Shader::Dispatch(UINT numGroupsX, UINT numGroupsY,
-                                UINT numGroupsZ) {
+void BF16ToFP16Shader::Dispatch(
+  UINT numGroupsX, UINT numGroupsY, UINT numGroupsZ
+) {
   m_ctx->GetExecCmdAlloc()->Reset();
   HRESULT hr =
     m_ctx->GetExecCmdList()->Reset(m_ctx->GetExecCmdAlloc(), nullptr);
@@ -159,13 +166,15 @@ void BF16ToFP16Shader::Dispatch(UINT numGroupsX, UINT numGroupsY,
   m_ctx->GetExecCmdList()->SetComputeRootSignature(rootSignature_.p);
 
   ID3D12DescriptorHeap* descriptorHeaps[] = {m_heap.p};
-  m_ctx->GetExecCmdList()->SetDescriptorHeaps(_countof(descriptorHeaps),
-                                              descriptorHeaps);
+  m_ctx->GetExecCmdList()->SetDescriptorHeaps(
+    _countof(descriptorHeaps), descriptorHeaps
+  );
 
   D3D12_GPU_DESCRIPTOR_HANDLE uavHandle =
     m_heap->GetGPUDescriptorHandleForHeapStart();
   m_ctx->GetExecCmdList()->SetComputeRootDescriptorTable(
-    0, uavHandle);  // input / Output UAV
+    0, uavHandle
+  );  // input / Output UAV
 
   D3D12_RESOURCE_BARRIER barrier = {};
   barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
@@ -179,7 +188,8 @@ void BF16ToFP16Shader::Dispatch(UINT numGroupsX, UINT numGroupsY,
 
   ID3D12CommandList* pCmdLists[] = {m_ctx->GetExecCmdList()};
   m_ctx->GetEvalQueue()->ExecuteCommandLists(
-    sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists);
+    sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists
+  );
 
   m_ctx->SignalBinaryFence(m_ctx->GetEvalQueue(), m_ctx->GetEvalFence());
   m_ctx->WaitForFence(m_ctx->GetEvalFence(), 1);
@@ -231,13 +241,15 @@ void BF16ToFP16Shader::CreateBuffers(size_t elementCount) {
   m_ctx->D3d12Device()->CreateCommittedResource(
     &heapProps, D3D12_HEAP_FLAG_NONE, &resourceDesc,
     D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
-    IID_PPV_ARGS(&pNewOutputputResource));
+    IID_PPV_ARGS(&pNewOutputputResource)
+  );
 
   m_inputOutputBuffer = std::move(pNewOutputputResource);
 
   // Map the CPU handle for input / output d3dresource
-  m_inputOutputBuffer->Map(0, nullptr,
-                           reinterpret_cast<void**>(&m_mappedInputOutputData));
+  m_inputOutputBuffer->Map(
+    0, nullptr, reinterpret_cast<void**>(&m_mappedInputOutputData)
+  );
 
   // Create UAV for the input / output buffer
   D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
@@ -252,14 +264,16 @@ void BF16ToFP16Shader::CreateBuffers(size_t elementCount) {
   // Create the actual UAV
   D3D12_CPU_DESCRIPTOR_HANDLE uavHandle =
     m_heap->GetCPUDescriptorHandleForHeapStart();
-  m_ctx->D3d12Device()->CreateUnorderedAccessView(m_inputOutputBuffer.p,
-                                                  nullptr, &uavDesc, uavHandle);
+  m_ctx->D3d12Device()->CreateUnorderedAccessView(
+    m_inputOutputBuffer.p, nullptr, &uavDesc, uavHandle
+  );
 }
 
 // Function to encapsulate the entire conversion process
 // inputBF16Data is Id3d12Resource* in case of custom allocator
-void BF16ToFP16Shader::ConvertBF16ToFP16(void* inputOutputBuffer,
-                                         size_t elementCount) {
+void BF16ToFP16Shader::ConvertBF16ToFP16(
+  void* inputOutputBuffer, size_t elementCount
+) {
   // max value 65535 (uint16_t) as set by d3d12 per group dimension
   // AMD hardware can go upto uint32_t max value, but to keep it compatible
   // across hardware, we will keep it uint16_t
@@ -284,9 +298,9 @@ void BF16ToFP16Shader::ConvertBF16ToFP16(void* inputOutputBuffer,
     numGroupsX = static_cast<uint32_t>(totalGroups);
   } else {
     numGroupsX = MAX_THREADS_PER_DIMENSION;
-    numGroupsY =
-      static_cast<uint32_t>((totalGroups + MAX_THREADS_PER_DIMENSION - 1) /
-                            MAX_THREADS_PER_DIMENSION);
+    numGroupsY = static_cast<uint32_t>(
+      (totalGroups + MAX_THREADS_PER_DIMENSION - 1) / MAX_THREADS_PER_DIMENSION
+    );
   }
 
   // Copy the input data to the input buffer
@@ -308,19 +322,24 @@ void BF16ToFP16Shader::ConvertBF16ToFP16(void* inputOutputBuffer,
     // Create the UAV
     D3D12_CPU_DESCRIPTOR_HANDLE uavHandle =
       m_heap->GetCPUDescriptorHandleForHeapStart();
-    m_ctx->D3d12Device()->CreateUnorderedAccessView(resourcePtr, nullptr,
-                                                    &uavDesc, uavHandle);
+    m_ctx->D3d12Device()->CreateUnorderedAccessView(
+      resourcePtr, nullptr, &uavDesc, uavHandle
+    );
 
     Dispatch(numGroupsX, numGroupsY, numGroupsZ);
   } else {
-    memcpy(m_mappedInputOutputData, inputOutputBuffer,
-           elementCount * sizeof(uint16_t));
+    memcpy(
+      m_mappedInputOutputData, inputOutputBuffer,
+      elementCount * sizeof(uint16_t)
+    );
 
     // Dispatch the compute shader
     Dispatch(numGroupsX, numGroupsY, numGroupsZ);
 
-    memcpy(inputOutputBuffer, m_mappedInputOutputData,
-           elementCount * sizeof(uint16_t));
+    memcpy(
+      inputOutputBuffer, m_mappedInputOutputData,
+      elementCount * sizeof(uint16_t)
+    );
   }
 }
 

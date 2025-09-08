@@ -21,7 +21,8 @@ namespace ryzenai::onnx_utils {
 
 MatMulKernel::MatMulKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   std::cout << "Constructing MatMulKernel custom op...\n";
 
@@ -31,10 +32,13 @@ MatMulKernel::MatMulKernel(
   std::cout << "CPU Path: MatMulKernel custom op\n";
   const char* add_type_constraint_names[1] = {"T"};
   const ONNXTensorElementDataType add_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT};
+    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+  };
 
-  cpu_op_ = Ort::Op::Create(info, "MatMul", "", 13, add_type_constraint_names,
-                            add_type_constraint_values, 1, nullptr, 0, 2, 1);
+  cpu_op_ = Ort::Op::Create(
+    info, "MatMul", "", 13, add_type_constraint_names,
+    add_type_constraint_values, 1, nullptr, 0, 2, 1
+  );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU

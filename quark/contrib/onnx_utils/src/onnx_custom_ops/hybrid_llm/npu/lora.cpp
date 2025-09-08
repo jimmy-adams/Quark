@@ -12,7 +12,8 @@ namespace fs = std::filesystem;
 namespace ryzenai::onnx_utils {
 
 void Lora::enableLora(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   try {
     auto value = session_configs.at("hybrid_opt_enable_npu_lora");
     enable_ = value.empty() ? false : value == "1";
@@ -95,7 +96,8 @@ inline size_t calculateLoraBoSize(int64_t K, int Rank, int64_t N) {
 void LoraBuffer::addBo(
   size_t k, size_t n,
   ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* gemm,
-  RyzenMM::Allocator allocator) {
+  RyzenMM::Allocator allocator
+) {
   const auto kMaxRank = 128;
   const auto bo_size = calculateLoraBoSize(k, kMaxRank, n);
   bo_sizes_.push_back(bo_size);

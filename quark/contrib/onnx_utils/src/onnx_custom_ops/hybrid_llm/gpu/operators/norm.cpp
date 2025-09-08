@@ -27,8 +27,9 @@ NormOperator::NormOperator(const Context& pContext, const NormParams& params)
 
   const uint32_t hiddenSize = m_norm.inputShape.back();
 
-  const std::vector<int64> inputTensorShape = {batchSize, sequenceLength,
-                                               hiddenSize};
+  const std::vector<int64> inputTensorShape = {
+    batchSize, sequenceLength, hiddenSize
+  };
   const std::vector<int64> vectorShape = {1, 1, m_norm.scaleShape};
   const std::vector<int64> scalarShape = {1, 1, 1};
   const std::vector<int64> strides{-1, -1, -1};
@@ -43,22 +44,27 @@ NormOperator::NormOperator(const Context& pContext, const NormParams& params)
 
   auto seqLenAfterReshape = hiddenSize / params.scaleShape;
   const std::vector<int64> reshapeTensor = {
-    batchSize, sequenceLength * seqLenAfterReshape, params.scaleShape};
+    batchSize, sequenceLength * seqLenAfterReshape, params.scaleShape
+  };
 
   m_inputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"X", L"DHW", m_dataType, reshapeTensor, strides));
+    CreateTensorDesc(L"X", L"DHW", m_dataType, reshapeTensor, strides)
+  );
 
   m_outputTensorDescVec.emplace_back(
-    CreateTensorDesc(L"Y", L"DHW", m_dataType, reshapeTensor, strides));
+    CreateTensorDesc(L"Y", L"DHW", m_dataType, reshapeTensor, strides)
+  );
 
   if (m_norm.hasScale) {
     m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"scale", L"DHW", m_dataType, vectorShape, strides));
+      CreateTensorDesc(L"scale", L"DHW", m_dataType, vectorShape, strides)
+    );
   }
 
   if (m_norm.hasBias) {
     m_inputTensorDescVec.emplace_back(
-      CreateTensorDesc(L"bias", L"DHW", m_dataType, vectorShape, strides));
+      CreateTensorDesc(L"bias", L"DHW", m_dataType, vectorShape, strides)
+    );
   }
 
   ConvertTensorDesc(*m_inputTensorDescVec[0], &dmlTensorX);
@@ -79,8 +85,9 @@ NormOperator::NormOperator(const Context& pContext, const NormParams& params)
   }
   uint32_t absoluteAxis = static_cast<uint32_t>(m_norm.onnxAxis);
   assert(absoluteAxis < m_norm.onnxDimCount);
-  std::vector<uint32_t> onnxAxes(static_cast<size_t>(dmlDimCount) -
-                                 static_cast<size_t>(absoluteAxis));
+  std::vector<uint32_t> onnxAxes(
+    static_cast<size_t>(dmlDimCount) - static_cast<size_t>(absoluteAxis)
+  );
 
   std::array<uint32_t, 1> axes = {3};
 
@@ -109,7 +116,8 @@ NormOperator::NormOperator(const Context& pContext, const NormParams& params)
   std::vector<DML_OUTPUT_GRAPH_EDGE_DESC> outputEdges;
 
   std::vector<CComPtr<IDMLOperator>> dmlOperators(
-    static_cast<uint32_t>(opDescs.size()));
+    static_cast<uint32_t>(opDescs.size())
+  );
 
   DML_INPUT_GRAPH_EDGE_DESC inputGraphEdge = {};
   inputGraphEdge.GraphInputIndex = 0;
@@ -132,15 +140,17 @@ NormOperator::NormOperator(const Context& pContext, const NormParams& params)
   HRESULT status = S_OK;
   for (size_t i = 0; i < opDescs.size(); ++i) {
     status = pContext.DmlDevice()->CreateOperator(
-      opDescs[i], IID_PPV_ARGS(&dmlOperators[i]));
+      opDescs[i], IID_PPV_ARGS(&dmlOperators[i])
+    );
 
     if (FAILED(status)) {
       throw std::runtime_error("Failed to compile a DirectML operator.");
     }
   }
 
-  CompileGraph(pContext, dmlOperators, inputEdges, intermediateEdges,
-               outputEdges);
+  CompileGraph(
+    pContext, dmlOperators, inputEdges, intermediateEdges, outputEdges
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

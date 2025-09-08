@@ -37,7 +37,8 @@ void conv_1x1_padding(::Tensor &input, ::Tensor &output) {
   attr["input_shape"] = std::vector<int>{1, yi, xi, ci};
   auto conv_ = std::make_unique<
     ::ryzenai::conv2matmul_noqdq<bfp::bfloat16_t, float, bfp::bfloat16_t>>(
-    a_dtype, "float", a_dtype, false, attr);
+    a_dtype, "float", a_dtype, false, attr
+  );
   auto [M, Cip, co_pad] = conv_->map_padded_shape(yi * xi, ci, co);
 
   if (ci < Cip) {  // Padding is required
@@ -58,8 +59,8 @@ void conv_1x1_padding(::Tensor &input, ::Tensor &output) {
     assert(output.data != nullptr);
     // Crash on free(output.data), seems output.data is invalid
     output.data = (bfp::bfloat16_t *)calloc(
-      co_pad * output.shape.at(1) * output.shape.at(2),
-      sizeof(bfp::bfloat16_t));
+      co_pad * output.shape.at(1) * output.shape.at(2), sizeof(bfp::bfloat16_t)
+    );
     assert(output.data != nullptr);
     output.shape.at(3) = co_pad;
   }
@@ -91,7 +92,8 @@ void conv_3x3_padding(::Tensor &input, ::Tensor &output) {
   attr["input_shape"] = std::vector<int>{1, ci, yi, xi};
   auto conv_ = std::make_unique<
     ::ryzenai::iconv_noqdq<bfp::bfloat16_t, float, bfp::bfloat16_t>>(
-    a_dtype, "float", a_dtype, false, attr);
+    a_dtype, "float", a_dtype, false, attr
+  );
   auto mapped_shape = conv_->map_padded_shape(param_shape);
   int Cip = mapped_shape[0];
   int co_pad = mapped_shape[3];
@@ -115,15 +117,16 @@ void conv_3x3_padding(::Tensor &input, ::Tensor &output) {
     assert(output.data != nullptr);
     // Crash on free(output.data), seems output.data is invalid
     output.data = (bfp::bfloat16_t *)calloc(
-      co_pad * output.shape.at(1) * output.shape.at(2),
-      sizeof(bfp::bfloat16_t));
+      co_pad * output.shape.at(1) * output.shape.at(2), sizeof(bfp::bfloat16_t)
+    );
     assert(output.data != nullptr);
     output.shape.at(3) = co_pad;
   }
 }
 
-void conv_output_padding(::Tensor &aie_output, ::Tensor &output,
-                         bool is_3x3_conv) {
+void conv_output_padding(
+  ::Tensor &aie_output, ::Tensor &output, bool is_3x3_conv
+) {
   int co = 0;
   int yo = 0;
   int xo = 0;
@@ -142,16 +145,18 @@ void conv_output_padding(::Tensor &aie_output, ::Tensor &output,
     bfp::bfloat16_t *a_padded = (bfp::bfloat16_t *)output.data;
     const uint32_t src_stride = 4;
     for (int i = 0; i < yo * xo; i++) {
-      memcpy(a_padded + i * co, a + i * src_stride,
-             (co * sizeof(bfp::bfloat16_t)));
+      memcpy(
+        a_padded + i * co, a + i * src_stride, (co * sizeof(bfp::bfloat16_t))
+      );
     }
   } else if (!is_3x3_conv && co == 4) {  // Depadding yo*xo*64 -> yo*xo*4
     bfp::bfloat16_t *a = (bfp::bfloat16_t *)aie_output.data;
     bfp::bfloat16_t *a_padded = (bfp::bfloat16_t *)output.data;
     const uint32_t src_stride = 64;
     for (int i = 0; i < yo * xo; i++) {
-      memcpy(a_padded + i * co, a + i * src_stride,
-             (co * sizeof(bfp::bfloat16_t)));
+      memcpy(
+        a_padded + i * co, a + i * src_stride, (co * sizeof(bfp::bfloat16_t))
+      );
     }
   }
 }
@@ -184,7 +189,8 @@ void conv_3x3_padding(::Tensor &input, std::vector<int64_t> shapes) {
   attr["input_shape"] = std::vector<int>{1, ci, yi, xi};
   auto conv_ = std::make_unique<
     ::ryzenai::iconv_noqdq<bfp::bfloat16_t, float, bfp::bfloat16_t>>(
-    a_dtype, "float", a_dtype, false, attr);
+    a_dtype, "float", a_dtype, false, attr
+  );
   auto mapped_shape = conv_->map_padded_shape(param_shape);
   int Cip = mapped_shape[0];
   int co_pad = mapped_shape[3];
@@ -208,7 +214,8 @@ void conv_3x3_padding(::Tensor &input, std::vector<int64_t> shapes) {
     assert(input.data != nullptr);
     // Crash on free(input.data), seems input.data is invalid
     input.data = (bfp::bfloat16_t *)calloc(
-      co_pad * input.shape.at(1) * input.shape.at(2), sizeof(bfp::bfloat16_t));
+      co_pad * input.shape.at(1) * input.shape.at(2), sizeof(bfp::bfloat16_t)
+    );
     assert(input.data != nullptr);
     input.shape.at(3) = co_pad;
   }
@@ -235,7 +242,8 @@ void conv_1x1_padding(::Tensor &input, std::vector<int64_t> shapes) {
   attr["input_shape"] = std::vector<int>{1, yi, xi, ci};
   auto conv_ = std::make_unique<
     ::ryzenai::conv2matmul_noqdq<bfp::bfloat16_t, float, bfp::bfloat16_t>>(
-    a_dtype, "float", a_dtype, false, attr);
+    a_dtype, "float", a_dtype, false, attr
+  );
   auto [M, Cip, co_pad] = conv_->map_padded_shape(yi * xi, ci, co);
 
   if (ci < Cip) {  // Padding is required
@@ -256,7 +264,8 @@ void conv_1x1_padding(::Tensor &input, std::vector<int64_t> shapes) {
     assert(input.data != nullptr);
     // Crash on free(output.data), seems output.data is invalid
     input.data = (bfp::bfloat16_t *)calloc(
-      co_pad * input.shape.at(1) * input.shape.at(2), sizeof(bfp::bfloat16_t));
+      co_pad * input.shape.at(1) * input.shape.at(2), sizeof(bfp::bfloat16_t)
+    );
     assert(input.data != nullptr);
     input.shape.at(3) = co_pad;
   }
@@ -270,8 +279,9 @@ void conv_padding(::Tensor &input, ::Tensor &output, bool is_3x3_conv) {
   }
 }
 
-void conv_padding(::Tensor &input, std::vector<int64_t> shapes,
-                  bool is_3x3_conv) {
+void conv_padding(
+  ::Tensor &input, std::vector<int64_t> shapes, bool is_3x3_conv
+) {
   if (is_3x3_conv) {
     conv_3x3_padding(input, shapes);
   } else {

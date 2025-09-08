@@ -84,10 +84,11 @@ static const hstring ActivationFuncStrings[] = {
   L"TRelu",        // TRelu       = 13
 };
 
-static_assert(sizeof(ActivationFuncStrings) /
-                  sizeof(ActivationFuncStrings[0]) ==
-                static_cast<int32>(ActivationFunc::Count),
-              "ActivationFuncStrings is out of date.");
+static_assert(
+  sizeof(ActivationFuncStrings) / sizeof(ActivationFuncStrings[0]) ==
+    static_cast<int32>(ActivationFunc::Count),
+  "ActivationFuncStrings is out of date."
+);
 
 DmlOperator::DmlOperator()
   : m_descCount(0), m_temporaryResSize(0), m_persistentResSize(0) {}
@@ -123,9 +124,11 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
   IDMLCompiledOperator* const pOperator = m_operator;
 
   if (FAILED(pCtx->DmlDevice()->CreateOperatorInitializer(
-        1, &pOperator, IID_PPV_ARGS(&opInitializer)))) {
+        1, &pOperator, IID_PPV_ARGS(&opInitializer)
+      ))) {
     throw std::runtime_error(
-      "Failed to create a DirectML operator initializer.");
+      "Failed to create a DirectML operator initializer."
+    );
   }
 
   const DML_BINDING_PROPERTIES initializeProps =
@@ -135,10 +138,13 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
 
   // The descriptor set and temporary resource is used for initialization and
   // execution. The persistent resource is only needed for execution.
-  const UINT neededDescriptors = Max(initializeProps.RequiredDescriptorCount,
-                                     executeProps.RequiredDescriptorCount);
-  const UINT64 neededTempSize = Max(initializeProps.TemporaryResourceSize,
-                                    executeProps.TemporaryResourceSize);
+  const UINT neededDescriptors = Max(
+    initializeProps.RequiredDescriptorCount,
+    executeProps.RequiredDescriptorCount
+  );
+  const UINT64 neededTempSize = Max(
+    initializeProps.TemporaryResourceSize, executeProps.TemporaryResourceSize
+  );
 
   D3D12_HEAP_PROPERTIES heapProps = {};
   heapProps.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -161,10 +167,11 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
 
     if (FAILED(pCtx->D3d12Device()->CreateCommittedResource(
           &heapProps, D3D12_HEAP_FLAG_NONE, &resourceDesc,
-          D3D12_RESOURCE_STATE_COMMON, nullptr,
-          IID_PPV_ARGS(&m_temporaryRes)))) {
+          D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&m_temporaryRes)
+        ))) {
       throw std::runtime_error(
-        "Failed to create the DirectML temporary buffer.");
+        "Failed to create the DirectML temporary buffer."
+      );
     }
   }
 
@@ -176,10 +183,11 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
 
     if (FAILED(pCtx->D3d12Device()->CreateCommittedResource(
           &heapProps, D3D12_HEAP_FLAG_NONE, &resourceDesc,
-          D3D12_RESOURCE_STATE_COMMON, nullptr,
-          IID_PPV_ARGS(&m_persistentRes)))) {
+          D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&m_persistentRes)
+        ))) {
       throw std::runtime_error(
-        "Failed to create the DirectML persistent buffer.");
+        "Failed to create the DirectML persistent buffer."
+      );
     }
   }
 
@@ -194,7 +202,8 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
     desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
 
     if (FAILED(pCtx->D3d12Device()->CreateDescriptorHeap(
-          &desc, IID_PPV_ARGS(&m_descHeap)))) {
+          &desc, IID_PPV_ARGS(&m_descHeap)
+        ))) {
       throw std::runtime_error("Failed to create a descriptor heap.");
     }
   }
@@ -210,7 +219,8 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
   if (m_bindingTable == nullptr) {
     // Create the binding table the first time we bind an operator.
     if (FAILED(pCtx->DmlDevice()->CreateBindingTable(
-          &tableDesc, IID_PPV_ARGS(&m_bindingTable)))) {
+          &tableDesc, IID_PPV_ARGS(&m_bindingTable)
+        ))) {
       throw std::runtime_error("Failed to create a DirectML binding table.");
     }
   } else {
@@ -246,27 +256,32 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
   // Build, submit, and wait on initialization.
   if (FAILED(pCtx->GetExecCmdAlloc()->Reset())) {
     throw std::runtime_error(
-      "Failed to reset the execution command allocator.");
+      "Failed to reset the execution command allocator."
+    );
   }
 
   if (FAILED(pCtx->GetExecCmdList()->Reset(pCtx->GetExecCmdAlloc(), nullptr))) {
     throw std::runtime_error(
-      "Failed to reset the execution command list for initialization.");
+      "Failed to reset the execution command list for initialization."
+    );
   }
 
   ID3D12DescriptorHeap* const pDescHeap = m_descHeap;
   pCtx->GetExecCmdList()->SetDescriptorHeaps(1, &pDescHeap);
-  pCtx->GetDmlRecorder()->RecordDispatch(pCtx->GetExecCmdList(), opInitializer,
-                                         m_bindingTable);
+  pCtx->GetDmlRecorder()->RecordDispatch(
+    pCtx->GetExecCmdList(), opInitializer, m_bindingTable
+  );
 
   if (FAILED(pCtx->GetExecCmdList()->Close())) {
     throw std::runtime_error(
-      "Failed to record the execution command list for initialization.");
+      "Failed to record the execution command list for initialization."
+    );
   }
 
   ID3D12CommandList* pInitCmdLists[] = {pCtx->GetExecCmdList()};
   pCtx->GetEvalQueue()->ExecuteCommandLists(
-    sizeof(pInitCmdLists) / sizeof(pInitCmdLists[0]), pInitCmdLists);
+    sizeof(pInitCmdLists) / sizeof(pInitCmdLists[0]), pInitCmdLists
+  );
 
   pCtx->SignalBinaryFence(pCtx->GetEvalQueue(), pCtx->GetEvalFence());
   pCtx->WaitForFence(pCtx->GetEvalFence(), 1);
@@ -276,7 +291,8 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
 
   if (FAILED(m_bindingTable->Reset(&tableDesc))) {
     throw std::runtime_error(
-      "Failed to reset a DirectML binding table for execution.");
+      "Failed to reset a DirectML binding table for execution."
+    );
   }
 
   if (executeProps.TemporaryResourceSize > 0) {
@@ -311,10 +327,11 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
 
     for (size_t idx = 0; idx < m_inputAndConstTensorVector.size(); ++idx) {
       if (m_inputAndConstTensorVector[idx] != nullptr) {
-        maxTensorSize =
-          Max(maxTensorSize,
-              static_cast<UINT64>(
-                m_inputAndConstTensorVector[idx]->Desc().totalBytes));
+        maxTensorSize = Max(
+          maxTensorSize, static_cast<UINT64>(
+                           m_inputAndConstTensorVector[idx]->Desc().totalBytes
+                         )
+        );
       }
     }
 
@@ -322,7 +339,8 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
       if (m_outputTensorVector[idx] != nullptr) {
         maxTensorSize = Max(
           maxTensorSize,
-          static_cast<UINT64>(m_outputTensorVector[idx]->Desc().totalBytes));
+          static_cast<UINT64>(m_outputTensorVector[idx]->Desc().totalBytes)
+        );
       }
     }
 
@@ -348,13 +366,16 @@ void DmlOperator::InitializeAndBindOperator(Context* pCtx) {
         if (FAILED(pCtx->D3d12Device()->CreateCommittedResource(
               &stagingHeapProps, D3D12_HEAP_FLAG_NONE, &resourceDesc,
               D3D12_RESOURCE_STATE_COMMON, nullptr,
-              IID_PPV_ARGS(&pCtx->m_copyState[idx].resource)))) {
+              IID_PPV_ARGS(&pCtx->m_copyState[idx].resource)
+            ))) {
           throw std::runtime_error(
-            "Failed to create the copy staging resource.");
+            "Failed to create the copy staging resource."
+          );
         }
 
         if (FAILED(pCtx->m_copyState[idx].resource->Map(
-              0, nullptr, &pCtx->m_copyState[idx].pBuffer))) {
+              0, nullptr, &pCtx->m_copyState[idx].pBuffer
+            ))) {
           throw std::runtime_error("Failed to map the copy staging resource.");
         }
       }
@@ -399,7 +420,8 @@ ActivationFunc DmlOperator::StringToActivationFunc(hstring activationFuncStr) {
 // =====================================================================================================================
 // Helper function which computes the stride of each dimension in a tensor.
 std::vector<int64> DmlOperator::ComputeStrides(
-  const std::vector<int64>& shape) {
+  const std::vector<int64>& shape
+) {
   std::vector<int64> strides(shape.size(), -1);
   auto nonBroadcastDimsIter = shape.rbegin();
   uint32_t elementCount = 1;
@@ -427,8 +449,9 @@ std::shared_ptr<TensorDesc> DmlOperator::CreateTensorDesc(
   hstring order,  // The dimension ordering (e.g., NCHW).
   DML_TENSOR_DATA_TYPE dataType,
   const std::vector<int64>& shape,  // The size of each dimension of the tensor.
-  const std::vector<int64>& strides)  // Each dimension's stride in elements or
-                                      // -1 for an automatic stride.
+  const std::vector<int64>& strides
+)  // Each dimension's stride in elements or
+   // -1 for an automatic stride.
 {
   if (shape.size() != strides.size()) {
     std::wstringstream ss;
@@ -578,8 +601,9 @@ std::shared_ptr<TensorDesc> DmlOperator::CreateTensorDesc(
 // =====================================================================================================================
 // Helper function which converts a TensorDesc into a DirectML tensor
 // descriptor.
-void DmlOperator::ConvertTensorDesc(const TensorDesc& tensorDesc,
-                                    DmlTensorDesc* pDmlDesc) {
+void DmlOperator::ConvertTensorDesc(
+  const TensorDesc& tensorDesc, DmlTensorDesc* pDmlDesc
+) {
   // Convert the size and stride arrays. DirectML requires us to left-pad up to
   // 4 dimensions.
   const size_t numDimensions = Max<size_t>(4, tensorDesc.dims.size());
@@ -637,8 +661,9 @@ void DmlOperator::ConvertTensorDesc(const TensorDesc& tensorDesc,
 // =====================================================================================================================
 // Helper function which converts an ActivationFuncInfo into a DirectML
 // descriptor.
-void DmlOperator::ConvertActivationFuncInfo(const ActivationFuncInfo& info,
-                                            DmlActivationFuncDesc* pDmlDesc) {
+void DmlOperator::ConvertActivationFuncInfo(
+  const ActivationFuncInfo& info, DmlActivationFuncDesc* pDmlDesc
+) {
   // Note that we set InputTensor and OutputTensor to null because we're fusing
   // this function to some other operator.
   switch (info.func) {
@@ -755,9 +780,10 @@ void DmlOperator::ConvertActivationFuncInfo(const ActivationFuncInfo& info,
 
 // =====================================================================================================================
 // We use this to populate every binding in our binding tables.
-void DmlOperator::BuildBufferBindDesc(const std::shared_ptr<Tensor>& pTensor,
-                                      DML_BUFFER_BINDING* pBinding,
-                                      DML_BINDING_DESC* pDesc) {
+void DmlOperator::BuildBufferBindDesc(
+  const std::shared_ptr<Tensor>& pTensor, DML_BUFFER_BINDING* pBinding,
+  DML_BINDING_DESC* pDesc
+) {
   if (pTensor != nullptr) {
     pBinding->Buffer =
       pTensor->IsDynamicJitConst() ? m_jitResource : pTensor->Resource();
@@ -774,8 +800,9 @@ void DmlOperator::BuildBufferBindDesc(const std::shared_ptr<Tensor>& pTensor,
 // =====================================================================================================================
 // This generic version assumes the operator creates its input tensors in the
 // same order that DirectML expects.
-void DmlOperator::BindInputs(CComPtr<IDMLBindingTable> bindingTable,
-                             const TensorVector& inputs) {
+void DmlOperator::BindInputs(
+  CComPtr<IDMLBindingTable> bindingTable, const TensorVector& inputs
+) {
   if (inputs.size() > 0) {
     std::vector<DML_BUFFER_BINDING> bindings(inputs.size());
     std::vector<DML_BINDING_DESC> descs(inputs.size());
@@ -791,8 +818,9 @@ void DmlOperator::BindInputs(CComPtr<IDMLBindingTable> bindingTable,
 // =====================================================================================================================
 // This generic version assumes the operator creates its output tensors in the
 // same order that DirectML expects.
-void DmlOperator::BindOutputs(CComPtr<IDMLBindingTable> bindingTable,
-                              const TensorVector& outputs) {
+void DmlOperator::BindOutputs(
+  CComPtr<IDMLBindingTable> bindingTable, const TensorVector& outputs
+) {
   if (outputs.size() > 0) {
     std::vector<DML_BUFFER_BINDING> bindings(outputs.size());
     std::vector<DML_BINDING_DESC> descs(outputs.size());
@@ -806,15 +834,18 @@ void DmlOperator::BindOutputs(CComPtr<IDMLBindingTable> bindingTable,
 }
 // =====================================================================================================================
 // Initialize the input/output tensors
-void DmlOperator::InitializeTensors(Context* pContext,
-                                    bool forceCreateInputD3DResc,
-                                    bool forceCreateOutputD3DResc) {
+void DmlOperator::InitializeTensors(
+  Context* pContext, bool forceCreateInputD3DResc, bool forceCreateOutputD3DResc
+) {
   try {
     m_inputAndConstTensorVector.clear();
     for (const std::shared_ptr<TensorDesc>& pDesc : m_inputTensorDescVec) {
       if (pDesc != nullptr && !pDesc->isInputFromPrevNode) {
-        m_inputAndConstTensorVector.emplace_back(std::make_unique<Tensor>(
-          *pDesc, pContext, !pDesc->isConst && forceCreateInputD3DResc));
+        m_inputAndConstTensorVector.emplace_back(
+          std::make_unique<Tensor>(
+            *pDesc, pContext, !pDesc->isConst && forceCreateInputD3DResc
+          )
+        );
       } else {
         m_inputAndConstTensorVector.emplace_back(nullptr);
       }
@@ -824,7 +855,8 @@ void DmlOperator::InitializeTensors(Context* pContext,
     for (const std::shared_ptr<TensorDesc>& pDesc : m_outputTensorDescVec) {
       if (pDesc != nullptr) {
         m_outputTensorVector.emplace_back(
-          std::make_unique<Tensor>(*pDesc, pContext, forceCreateOutputD3DResc));
+          std::make_unique<Tensor>(*pDesc, pContext, forceCreateOutputD3DResc)
+        );
       } else {
         m_outputTensorVector.emplace_back(nullptr);
       }
@@ -840,19 +872,25 @@ void DmlOperator::CompileGraph(
   const std::vector<CComPtr<IDMLOperator>>& dmlOperators,
   const std::vector<DML_INPUT_GRAPH_EDGE_DESC>& inputEdges,
   const std::vector<DML_INTERMEDIATE_GRAPH_EDGE_DESC>& intermediateEdges,
-  const std::vector<DML_OUTPUT_GRAPH_EDGE_DESC>& outputEdges) {
+  const std::vector<DML_OUTPUT_GRAPH_EDGE_DESC>& outputEdges
+) {
   std::vector<DML_GRAPH_NODE_DESC> dmlGraphNodes(
-    static_cast<uint32_t>(dmlOperators.size()));
+    static_cast<uint32_t>(dmlOperators.size())
+  );
   std::vector<DML_OPERATOR_GRAPH_NODE_DESC> dmlOperatorGraphNodes(
-    static_cast<uint32_t>(dmlOperators.size()));
+    static_cast<uint32_t>(dmlOperators.size())
+  );
 
   DML_GRAPH_DESC graphDesc = {};
   std::vector<DML_GRAPH_EDGE_DESC> dmlInputEdges(
-    static_cast<uint32_t>(inputEdges.size()));
+    static_cast<uint32_t>(inputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlOutputEdges(
-    static_cast<uint32_t>(outputEdges.size()));
+    static_cast<uint32_t>(outputEdges.size())
+  );
   std::vector<DML_GRAPH_EDGE_DESC> dmlIntermediateEdges(
-    static_cast<uint32_t>(intermediateEdges.size()));
+    static_cast<uint32_t>(intermediateEdges.size())
+  );
 
   // build the graph description from the above edges
   graphDesc.InputCount = static_cast<uint32_t>(inputEdges.size());
@@ -861,8 +899,9 @@ void DmlOperator::CompileGraph(
 
   for (size_t i = 0; i < graphDesc.NodeCount; ++i) {
     dmlOperatorGraphNodes[i] = DML_OPERATOR_GRAPH_NODE_DESC{dmlOperators[i]};
-    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{DML_GRAPH_NODE_TYPE_OPERATOR,
-                                           &dmlOperatorGraphNodes[i]};
+    dmlGraphNodes[i] = DML_GRAPH_NODE_DESC{
+      DML_GRAPH_NODE_TYPE_OPERATOR, &dmlOperatorGraphNodes[i]
+    };
   }
 
   graphDesc.Nodes = dmlGraphNodes.data();
@@ -888,7 +927,8 @@ void DmlOperator::CompileGraph(
     static_cast<uint32_t>(intermediateEdges.size());
   for (size_t i = 0; i < graphDesc.IntermediateEdgeCount; ++i) {
     dmlIntermediateEdges[i] = DML_GRAPH_EDGE_DESC{
-      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]};
+      DML_GRAPH_EDGE_TYPE_INTERMEDIATE, &intermediateEdges[i]
+    };
   }
   graphDesc.IntermediateEdges = dmlIntermediateEdges.data();
 
@@ -902,8 +942,9 @@ void DmlOperator::CompileGraph(
   DML_EXECUTION_FLAGS executionFlags = DML_EXECUTION_FLAG_NONE;
   executionFlags |= DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION;
 
-  status = dmlDevice1->CompileGraph(&graphDesc, executionFlags,
-                                    IID_PPV_ARGS(&m_operator));
+  status = dmlDevice1->CompileGraph(
+    &graphDesc, executionFlags, IID_PPV_ARGS(&m_operator)
+  );
   if (FAILED(status)) {
     throw std::runtime_error("Failed to compile a DirectML operator.");
   }

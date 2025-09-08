@@ -24,9 +24,9 @@
 #define _T(func) func
 #endif
 
-using TypedPtr =
-  std::variant<float*, double*, int8_t*, int16_t*, int32_t*, int64_t*, uint8_t*,
-               uint16_t*, uint32_t*, uint64_t*>;
+using TypedPtr = std::variant<
+  float*, double*, int8_t*, int16_t*, int32_t*, int64_t*, uint8_t*, uint16_t*,
+  uint32_t*, uint64_t*>;
 
 template <typename T>
 TypedPtr OnnxTypeToTypedPtr(T ptr, ONNXTensorElementDataType dtype) {
@@ -71,8 +71,9 @@ namespace ryzenai::onnx_utils {
  *
  * @return indexes
  */
-static std::vector<int64_t> offset2indexes(int64_t idx,
-                                           const std::vector<int64_t>& shape) {
+static std::vector<int64_t> offset2indexes(
+  int64_t idx, const std::vector<int64_t>& shape
+) {
   std::vector<int64_t> ret(shape.size());
   int64_t i = shape.size() - 1;
   while (idx > 0) {
@@ -91,8 +92,9 @@ static std::vector<int64_t> offset2indexes(int64_t idx,
  *
  * @return offset
  */
-static int64_t indexes2offset(const std::vector<int64_t>& indexes,
-                              const std::vector<int64_t>& shape) {
+static int64_t indexes2offset(
+  const std::vector<int64_t>& indexes, const std::vector<int64_t>& shape
+) {
   int64_t offset = 0;
   for (size_t i = 0; i < indexes.size(); i++) {
     offset = offset * shape[i] + indexes[i];
@@ -127,10 +129,10 @@ static size_t shape2size(const std::vector<int64_t>& shape) {
  * @return true if success, false otherwise
  */
 template <typename T>
-static bool pad_opt(T* output, const T* input,
-                    const std::vector<int64_t> input_shape,
-                    const std::vector<int64_t> output_shape,
-                    const T pad_value = 0) {
+static bool pad_opt(
+  T* output, const T* input, const std::vector<int64_t> input_shape,
+  const std::vector<int64_t> output_shape, const T pad_value = 0
+) {
   // optimize for SD cases
   if (input_shape.size() == 4 && output_shape.size() == 4 &&
       output_shape[0] == input_shape[0]) {
@@ -150,15 +152,19 @@ static bool pad_opt(T* output, const T* input,
             k * input_shape[2] * input_shape[3] + j * input_shape[3];
           auto out_offset =
             k * output_shape[2] * output_shape[3] + j * output_shape[3];
-          std::memcpy(output + out_offset, input + in_offset,
-                      input_shape[3] * sizeof(T));
-          std::fill(output + out_offset + input_shape[3],
-                    output + out_offset + output_shape[3], pad_value);
+          std::memcpy(
+            output + out_offset, input + in_offset, input_shape[3] * sizeof(T)
+          );
+          std::fill(
+            output + out_offset + input_shape[3],
+            output + out_offset + output_shape[3], pad_value
+          );
         }
-        std::fill(output + k * output_shape[2] * output_shape[3] +
-                    input_shape[2] * output_shape[3],
-                  output + (k + 1) * output_shape[2] * output_shape[3],
-                  pad_value);
+        std::fill(
+          output + k * output_shape[2] * output_shape[3] +
+            input_shape[2] * output_shape[3],
+          output + (k + 1) * output_shape[2] * output_shape[3], pad_value
+        );
       }
       return true;
     } else if (output_shape[3] == input_shape[3]) {
@@ -171,18 +177,22 @@ static bool pad_opt(T* output, const T* input,
           auto out_offset =
             i * output_shape[1] * output_shape[2] * output_shape[3] +
             j * output_shape[2] * output_shape[3];
-          std::memcpy(output + out_offset, input + in_offset,
-                      input_shape[2] * input_shape[3] * sizeof(T));
-          std::fill(output + out_offset + input_shape[2] * output_shape[3],
-                    output + out_offset + output_shape[2] * output_shape[3],
-                    pad_value);
+          std::memcpy(
+            output + out_offset, input + in_offset,
+            input_shape[2] * input_shape[3] * sizeof(T)
+          );
+          std::fill(
+            output + out_offset + input_shape[2] * output_shape[3],
+            output + out_offset + output_shape[2] * output_shape[3], pad_value
+          );
         }
-        std::fill(output +
-                    i * output_shape[1] * output_shape[2] * output_shape[3] +
-                    input_shape[1] * output_shape[2] * output_shape[3],
-                  output + (i + 1) * output_shape[1] * output_shape[2] *
-                             output_shape[3],
-                  pad_value);
+        std::fill(
+          output + i * output_shape[1] * output_shape[2] * output_shape[3] +
+            input_shape[1] * output_shape[2] * output_shape[3],
+          output +
+            (i + 1) * output_shape[1] * output_shape[2] * output_shape[3],
+          pad_value
+        );
       }
       return true;
     }
@@ -194,10 +204,13 @@ static bool pad_opt(T* output, const T* input,
     for (int64_t i = 0; i < output_shape[0]; i++) {
       auto in_offset = i * input_shape[1];
       auto out_offset = i * output_shape[1];
-      std::memcpy(output + out_offset, input + in_offset,
-                  input_shape[1] * sizeof(T));
-      std::fill(output + out_offset + input_shape[1],
-                output + out_offset + output_shape[1], pad_value);
+      std::memcpy(
+        output + out_offset, input + in_offset, input_shape[1] * sizeof(T)
+      );
+      std::fill(
+        output + out_offset + input_shape[1],
+        output + out_offset + output_shape[1], pad_value
+      );
     }
     return true;
   }
@@ -215,10 +228,10 @@ static bool pad_opt(T* output, const T* input,
  * @param pad_value value to pad
  */
 template <typename T>
-static void pad(T* output, const T* input,
-                const std::vector<int64_t> input_shape,
-                const std::vector<int64_t> output_shape,
-                const T pad_value = 0) {
+static void pad(
+  T* output, const T* input, const std::vector<int64_t> input_shape,
+  const std::vector<int64_t> output_shape, const T pad_value = 0
+) {
   // check if there is an optimized implementation
   if (pad_opt(output, input, input_shape, output_shape, pad_value)) return;
 
@@ -234,7 +247,8 @@ static void pad(T* output, const T* input,
 }
 DynamicPadKernel::DynamicPadKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   ker_info_ = info;
   auto info_ptr = Ort::ConstKernelInfo(info);
   logger_ = info_ptr.GetLogger();
@@ -278,10 +292,12 @@ void DynamicPadKernel::read_attributes(const Ort::ConstKernelInfo& info_ptr) {
     dim.erase(dim.begin(), std::find_if(dim.begin(), dim.end(), [](int ch) {
                 return !std::isspace(ch);
               }));
-    dim.erase(std::find_if(dim.rbegin(), dim.rend(),
-                           [](int ch) { return !std::isspace(ch); })
-                .base(),
-              dim.end());
+    dim.erase(
+      std::find_if(
+        dim.rbegin(), dim.rend(), [](int ch) { return !std::isspace(ch); }
+      ).base(),
+      dim.end()
+    );
     if (std::any_of(dim.begin(), dim.end(), ::isalpha)) {
       dyn_keys_[index] = dim;
     }
@@ -293,7 +309,8 @@ void DynamicPadKernel::read_attributes(const Ort::ConstKernelInfo& info_ptr) {
  * @brief Inference the best output shape from dynamic list candidates
  */
 std::vector<int64_t> DynamicPadKernel::get_best_candidate(
-  const std::vector<int64_t>& input_shape) {
+  const std::vector<int64_t>& input_shape
+) {
   // function to verify candidate
   // return score: smaller is better
   auto verify_candidate =
@@ -364,10 +381,13 @@ void DynamicPadKernel::Compute(OrtKernelContext* context) {
   std::visit(
     [&](auto&& arg) {
       using T = std::remove_pointer_t<std::decay_t<decltype(arg)>>;
-      _T(pad(static_cast<T*>(output_data), static_cast<const T*>(input_data),
-             input_shape, output_shape));
+      _T(pad(
+        static_cast<T*>(output_data), static_cast<const T*>(input_data),
+        input_shape, output_shape
+      ));
     },
-    typed);
+    typed
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

@@ -81,7 +81,8 @@ void AMDSSMLPKernel::initializeKernels() {
   if (!rms_norm_) {
     auto attr_rmsnorm_1 = getCommonAttrs();
     attr_rmsnorm_1.insert(
-      {{"skip_create_input_a", 1}, {"skip_create_output", 1}});
+      {{"skip_create_input_a", 1}, {"skip_create_output", 1}}
+    );
     // Qwen 2.53B lora model requires eps6
     if (lora_.isEnabled() && (epsilon_ < 1e-05) && (epsilon_ > 1e-07)) {
       attr_rmsnorm_1["eps_version"] = std::string("eps6");
@@ -93,9 +94,11 @@ void AMDSSMLPKernel::initializeKernels() {
     // SSLRN1
     rms_norm_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
-        "bfloat16", true, attr_rmsnorm_1);
+        "bfloat16", true, attr_rmsnorm_1
+      );
     add_ = std::make_unique<ryzenai::mladf_add<uint16_t, uint16_t, uint16_t>>(
-      "bfloat16", true, attr_add_1);
+      "bfloat16", true, attr_add_1
+    );
     seq_len_ = 0;
 
     std::vector<Tensor> const_Tensor;
@@ -103,8 +106,10 @@ void AMDSSMLPKernel::initializeKernels() {
 
     // SSLRN2
     auto attr_rmsnorm_2 = getCommonAttrs();
-    attr_rmsnorm_2.insert({{"skip_create_input_a", std::make_any<int>(1)},
-                           {"skip_create_output", std::make_any<int>(1)}});
+    attr_rmsnorm_2.insert(
+      {{"skip_create_input_a", std::make_any<int>(1)},
+       {"skip_create_output", std::make_any<int>(1)}}
+    );
     // Qwen 2.53B lora model requires eps6
     if (lora_.isEnabled() && (epsilon_ < 1e-05) && (epsilon_ > 1e-07)) {
       attr_rmsnorm_2["eps_version"] = std::string("eps6");
@@ -112,7 +117,8 @@ void AMDSSMLPKernel::initializeKernels() {
 
     rms_norm2_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
-        "bfloat16", true, attr_rmsnorm_2);
+        "bfloat16", true, attr_rmsnorm_2
+      );
 
     std::vector<Tensor> const_Tensor2;
     rms_norm2_->initialize_const_params(const_Tensor2);
@@ -123,14 +129,17 @@ void AMDSSMLPKernel::initializeKernels() {
 void AMDSSMLPKernel::initialize(
   const uint8_t* preformat_consts, size_t size, int block_size,
   ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-  int n, int bo_size, bool skip_input, bool use_shared_buffer) {
+  int n, int bo_size, bool skip_input, bool use_shared_buffer
+) {
   // Weights shape
   std::vector<size_t> consts_shape_dd = {size};
   // Constant tensors
-  Tensor packed_const_tensor = {(uint8_t*)preformat_consts, consts_shape_dd,
-                                "uint8"};
+  Tensor packed_const_tensor = {
+    (uint8_t*)preformat_consts, consts_shape_dd, "uint8"
+  };
   Tensor weight_tensor = {
-    nullptr, {static_cast<size_t>(k), static_cast<size_t>(n)}, "int4"};
+    nullptr, {static_cast<size_t>(k), static_cast<size_t>(n)}, "int4"
+  };
   std::vector<Tensor> constant_tensors = {weight_tensor, packed_const_tensor};
 
   // Initialize constant tensors (setting up XRT BOs)
@@ -152,7 +161,8 @@ void AMDSSMLPKernel::initialize(
 
 AMDSSMLPKernel::AMDSSMLPKernel(
   const OrtKernelInfo* k_info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : JitNode(this, session_configs), NpuOp(k_info, 0) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
@@ -190,16 +200,20 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
   auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
-  num_el = std::accumulate(dimensions_wts.begin(), dimensions_wts.end(),
-                           (size_t)1, std::multiplies<int64_t>());
+  num_el = std::accumulate(
+    dimensions_wts.begin(), dimensions_wts.end(), (size_t)1,
+    std::multiplies<int64_t>()
+  );
   wts_data_.reserve(num_el);
   for (int i = 0; i < num_el; i++) {
     wts_data_.push_back(wts_data_ort[i].ToFloat());
   }
   wts_ = allocator_.AllocateBuffer(num_el * sizeof(uint16_t));
   // Convert floating point to bfloat16 using avx512
-  float_to_bfloat16_2_avx512_unrolled_2(wts_data_.data(), wts_.Data<uint16_t>(),
-                                        num_el);  // K
+  float_to_bfloat16_2_avx512_unrolled_2(
+    wts_data_.data(), wts_.Data<uint16_t>(),
+    num_el
+  );  // K
   is_constant = 0;
   m2_weights = info.GetTensorConstantInput(12, &is_constant);
   const auto* wts2_data_ort = m2_weights.GetTensorData<Ort::Float16_t>();
@@ -214,9 +228,10 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
   wts2_ = allocator_.AllocateBuffer(num_el2 * sizeof(uint16_t));
   // Convert floating point to bfloat16 using avx512
-  float_to_bfloat16_2_avx512_unrolled_2(wts2_data_.data(),
-                                        wts2_.Data<uint16_t>(),
-                                        num_el2);  // K
+  float_to_bfloat16_2_avx512_unrolled_2(
+    wts2_data_.data(), wts2_.Data<uint16_t>(),
+    num_el2
+  );  // K
 
   // MY_LOG(2) << "initialization for SSLRN done." << std::endl;
 
@@ -258,7 +273,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     // Create qlinear-2 handle
     gate_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, attrs);
+      "bfloat16", "int4", "bfloat16", true, attrs
+    );
   }
   auto gp_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
@@ -268,7 +284,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     // Create qlinear-2 handle
     up_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, attrs);
+      "bfloat16", "int4", "bfloat16", true, attrs
+    );
   }
   auto up_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
@@ -278,7 +295,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     // Create qlinear-2 handle
     down_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, attrs);
+      "bfloat16", "int4", "bfloat16", true, attrs
+    );
   }
   auto dp_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
@@ -337,7 +355,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     std::vector<int8_t> gp_weights(gp_k * gp_n, 0);
     // fill this with zeros for Symmetric quantization
     std::vector<int8_t> gp_zpoints(
-      gp_zeros.GetTensorTypeAndShapeInfo().GetElementCount() * 2, 0);
+      gp_zeros.GetTensorTypeAndShapeInfo().GetElementCount() * 2, 0
+    );
 
     size_t gp_kblks = gp_k / gp_block_size;
 
@@ -384,7 +403,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     std::vector<int8_t> up_weights(up_k * up_n, 0);
     // fill this with zeros for Symmetric quantization
     std::vector<int8_t> up_zpoints(
-      up_zeros.GetTensorTypeAndShapeInfo().GetElementCount() * 2, 0);
+      up_zeros.GetTensorTypeAndShapeInfo().GetElementCount() * 2, 0
+    );
 
     size_t up_kblks = up_k / up_block_size;
 
@@ -428,7 +448,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     std::vector<int8_t> dp_weights(dp_k * dp_n, 0);
     // fill this with zeros for Symmetric quantization
     std::vector<int8_t> dp_zpoints(
-      dp_zeros.GetTensorTypeAndShapeInfo().GetElementCount() * 2, 0);
+      dp_zeros.GetTensorTypeAndShapeInfo().GetElementCount() * 2, 0
+    );
 
     size_t dp_kblks = dp_k / dp_block_size;
     int64_t zp_shape =
@@ -469,20 +490,25 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
     //////////////// Init Gate //////////////////
     // weights
-    std::tuple<int, int> gp_wts_shape = {static_cast<int>(gp_k),
-                                         static_cast<int>(gp_n)};
-    std::vector<size_t> gp_wts_shape_dd = {static_cast<size_t>(gp_k),
-                                           static_cast<size_t>(gp_n)};
+    std::tuple<int, int> gp_wts_shape = {
+      static_cast<int>(gp_k), static_cast<int>(gp_n)
+    };
+    std::vector<size_t> gp_wts_shape_dd = {
+      static_cast<size_t>(gp_k), static_cast<size_t>(gp_n)
+    };
 
     Tensor gp_wts_tensor = {gp_weights.data(), gp_wts_shape_dd, "int4"};
     Tensor gp_scl_tensor = {
-      gp_scales.data(), {(size_t)gp_block_size, 1}, "float"};
+      gp_scales.data(), {(size_t)gp_block_size, 1}, "float"
+    };
     Tensor gp_zps_tensor = {gp_zpoints.data(), gp_wts_shape_dd, "int4"};
     Tensor gp_bias_tensor = {
-      gp_bias.data(), {(size_t)gp_block_size, 1}, "float"};
+      gp_bias.data(), {(size_t)gp_block_size, 1}, "float"
+    };
 
-    std::vector<Tensor> gp_const_tensors = {gp_wts_tensor, gp_bias_tensor,
-                                            gp_scl_tensor, gp_zps_tensor};
+    std::vector<Tensor> gp_const_tensors = {
+      gp_wts_tensor, gp_bias_tensor, gp_scl_tensor, gp_zps_tensor
+    };
 
     std::map<std::string, std::any> gp_attrs;
     gp_attrs["default_shape"] = 1;
@@ -495,20 +521,25 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
     //////////////// Init Up //////////////////
     // weights
-    std::tuple<int, int> up_wts_shape = {static_cast<int>(up_k),
-                                         static_cast<int>(up_n)};
-    std::vector<size_t> up_wts_shape_dd = {static_cast<size_t>(up_k),
-                                           static_cast<size_t>(up_n)};
+    std::tuple<int, int> up_wts_shape = {
+      static_cast<int>(up_k), static_cast<int>(up_n)
+    };
+    std::vector<size_t> up_wts_shape_dd = {
+      static_cast<size_t>(up_k), static_cast<size_t>(up_n)
+    };
 
     Tensor up_wts_tensor = {up_weights.data(), up_wts_shape_dd, "int4"};
     Tensor up_scl_tensor = {
-      up_scales.data(), {(size_t)up_block_size, 1}, "float"};
+      up_scales.data(), {(size_t)up_block_size, 1}, "float"
+    };
     Tensor up_zps_tensor = {up_zpoints.data(), up_wts_shape_dd, "int4"};
     Tensor up_bias_tensor = {
-      up_bias.data(), {(size_t)up_block_size, 1}, "float"};
+      up_bias.data(), {(size_t)up_block_size, 1}, "float"
+    };
 
-    std::vector<Tensor> up_const_tensors = {up_wts_tensor, up_bias_tensor,
-                                            up_scl_tensor, up_zps_tensor};
+    std::vector<Tensor> up_const_tensors = {
+      up_wts_tensor, up_bias_tensor, up_scl_tensor, up_zps_tensor
+    };
 
     std::map<std::string, std::any> up_attrs;
     up_attrs["default_shape"] = 1;
@@ -521,20 +552,25 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
     //////////////// Init Down //////////////////
     // weights
-    std::tuple<int, int> dp_wts_shape = {static_cast<int>(dp_k),
-                                         static_cast<int>(dp_n)};
-    std::vector<size_t> dp_wts_shape_dd = {static_cast<size_t>(dp_k),
-                                           static_cast<size_t>(dp_n)};
+    std::tuple<int, int> dp_wts_shape = {
+      static_cast<int>(dp_k), static_cast<int>(dp_n)
+    };
+    std::vector<size_t> dp_wts_shape_dd = {
+      static_cast<size_t>(dp_k), static_cast<size_t>(dp_n)
+    };
 
     Tensor dp_wts_tensor = {dp_weights.data(), dp_wts_shape_dd, "int4"};
     Tensor dp_scl_tensor = {
-      dp_scales.data(), {(size_t)dp_block_size, 1}, "float"};
+      dp_scales.data(), {(size_t)dp_block_size, 1}, "float"
+    };
     Tensor dp_zps_tensor = {dp_zpoints.data(), dp_wts_shape_dd, "int4"};
     Tensor dp_bias_tensor = {
-      dp_bias.data(), {(size_t)dp_block_size, 1}, "float"};
+      dp_bias.data(), {(size_t)dp_block_size, 1}, "float"
+    };
 
-    std::vector<Tensor> dp_const_tensors = {dp_wts_tensor, dp_bias_tensor,
-                                            dp_scl_tensor, dp_zps_tensor};
+    std::vector<Tensor> dp_const_tensors = {
+      dp_wts_tensor, dp_bias_tensor, dp_scl_tensor, dp_zps_tensor
+    };
 
     std::map<std::string, std::any> dp_attrs;
     dp_attrs["default_shape"] = 1;
@@ -554,11 +590,13 @@ AMDSSMLPKernel::AMDSSMLPKernel(
         const uint8_t* value = gp_packed_consts.GetTensorData<uint8_t>();
         initialize(
           value, gp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-          gp_block_size, gp_ptr, gp_k, gp_n, 0, true);
+          gp_block_size, gp_ptr, gp_k, gp_n, 0, true
+        );
       } else {
         if (!useExternalData()) {
           throw std::invalid_argument(
-            "No external_data_file specified in session config");
+            "No external_data_file specified in session config"
+          );
         }
 
         jit_tensor_gate_ = getExternalTensorInfo(header, name(), -3);
@@ -574,11 +612,13 @@ AMDSSMLPKernel::AMDSSMLPKernel(
         const uint8_t* value = up_packed_consts.GetTensorData<uint8_t>();
         initialize(
           value, up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-          up_block_size, up_ptr, up_k, up_n, 0, true);
+          up_block_size, up_ptr, up_k, up_n, 0, true
+        );
       } else {
         if (!useExternalData()) {
           throw std::invalid_argument(
-            "No external_data_file specified in session config");
+            "No external_data_file specified in session config"
+          );
         }
 
         jit_tensor_up_ = getExternalTensorInfo(header, name(), -2);
@@ -594,11 +634,13 @@ AMDSSMLPKernel::AMDSSMLPKernel(
         const uint8_t* value = dp_packed_consts.GetTensorData<uint8_t>();
         initialize(
           value, dp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-          dp_block_size, dp_ptr, dp_k, dp_n, 0, true);
+          dp_block_size, dp_ptr, dp_k, dp_n, 0, true
+        );
       } else {
         if (!useExternalData()) {
           throw std::invalid_argument(
-            "No external_data_file specified in session config");
+            "No external_data_file specified in session config"
+          );
         }
 
         jit_tensor_down_ = getExternalTensorInfo(header, name(), -1);
@@ -615,11 +657,13 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     attr_mul.insert({{"skip_create_input", 1}, {"skip_create_output", 1}});
     // ElwMul
     ewmul_ = std::make_shared<ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>>(
-      "bfloat16", true, attr_mul);
+      "bfloat16", true, attr_mul
+    );
 
     // Silu
-    silu_ = std::make_shared<ryzenai::silu<uint16_t, uint16_t>>("bfloat16",
-                                                                true, attr_mul);
+    silu_ = std::make_shared<ryzenai::silu<uint16_t, uint16_t>>(
+      "bfloat16", true, attr_mul
+    );
   }
 
   get_buffer_size(getNPUKernelGranularity(getInitPromptSize(session_configs)));
@@ -648,8 +692,10 @@ void AMDSSMLPKernel::loadOneLoraData(const proto::Header& header, int idx) {
   ExternalTensorInfo jit_tensor_info =
     getExternalTensorInfo(header, name(), idx);
   if (jit_tensor_info.size > 0) {
-    loadBin(lora_buffers_.data(idx), lora_.data().string(),
-            jit_tensor_info.size, jit_tensor_info.offset);
+    loadBin(
+      lora_buffers_.data(idx), lora_.data().string(), jit_tensor_info.size,
+      jit_tensor_info.offset
+    );
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
     // loaded
@@ -700,19 +746,31 @@ AMDSSMLPKernel::~AMDSSMLPKernel() {
 }
 
 void AMDSSMLPKernel::readDataImpl(int idx) {
-  updateJitBuffer(dynamicJitFactor(), bo_data_gate_[idx], jit_tensor_gate_.size,
-                  jit_max_bo_size_gate_);
-  updateJitBuffer(dynamicJitFactor(), bo_data_up_[idx], jit_tensor_up_.size,
-                  jit_max_bo_size_up_);
-  updateJitBuffer(dynamicJitFactor(), bo_data_down_[idx], jit_tensor_down_.size,
-                  jit_max_bo_size_down_);
+  updateJitBuffer(
+    dynamicJitFactor(), bo_data_gate_[idx], jit_tensor_gate_.size,
+    jit_max_bo_size_gate_
+  );
+  updateJitBuffer(
+    dynamicJitFactor(), bo_data_up_[idx], jit_tensor_up_.size,
+    jit_max_bo_size_up_
+  );
+  updateJitBuffer(
+    dynamicJitFactor(), bo_data_down_[idx], jit_tensor_down_.size,
+    jit_max_bo_size_down_
+  );
   const auto external_data = externalData().string();
-  loadBin(bo_data_gate_[idx].Data(), external_data, jit_tensor_gate_.size,
-          jit_tensor_gate_.offset);
-  loadBin(bo_data_up_[idx].Data(), external_data, jit_tensor_up_.size,
-          jit_tensor_up_.offset);
-  loadBin(bo_data_down_[idx].Data(), external_data, jit_tensor_down_.size,
-          jit_tensor_down_.offset);
+  loadBin(
+    bo_data_gate_[idx].Data(), external_data, jit_tensor_gate_.size,
+    jit_tensor_gate_.offset
+  );
+  loadBin(
+    bo_data_up_[idx].Data(), external_data, jit_tensor_up_.size,
+    jit_tensor_up_.offset
+  );
+  loadBin(
+    bo_data_down_[idx].Data(), external_data, jit_tensor_down_.size,
+    jit_tensor_down_.offset
+  );
 }
 
 void AMDSSMLPKernel::loadDataImpl(int idx) {
@@ -722,24 +780,29 @@ void AMDSSMLPKernel::loadDataImpl(int idx) {
   auto gate_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
       gate_proj_.get();
-  initialize((const uint8_t*)bo_data_gate_[idx].Data(), jit_tensor_gate_.size,
-             gp_block_size, gate_ptr, gp_k, gp_n, bo_data_gate_[idx].Size(),
-             true, use_shared_buffer);
+  initialize(
+    (const uint8_t*)bo_data_gate_[idx].Data(), jit_tensor_gate_.size,
+    gp_block_size, gate_ptr, gp_k, gp_n, bo_data_gate_[idx].Size(), true,
+    use_shared_buffer
+  );
 
   auto up_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
       up_proj_.get();
 
-  initialize((const uint8_t*)bo_data_up_[idx].Data(), jit_tensor_up_.size,
-             up_block_size, up_ptr, up_k, up_n, bo_data_up_[idx].Size(), true,
-             use_shared_buffer);
+  initialize(
+    (const uint8_t*)bo_data_up_[idx].Data(), jit_tensor_up_.size, up_block_size,
+    up_ptr, up_k, up_n, bo_data_up_[idx].Size(), true, use_shared_buffer
+  );
 
   auto down_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
       down_proj_.get();
-  initialize((const uint8_t*)bo_data_down_[idx].Data(), jit_tensor_down_.size,
-             dp_block_size, down_ptr, dp_k, dp_n, bo_data_down_[idx].Size(),
-             true, use_shared_buffer);
+  initialize(
+    (const uint8_t*)bo_data_down_[idx].Data(), jit_tensor_down_.size,
+    dp_block_size, down_ptr, dp_k, dp_n, bo_data_down_[idx].Size(), true,
+    use_shared_buffer
+  );
 }
 void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
   // clang-format off
@@ -758,15 +821,18 @@ void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
 
   auto elwmul = (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ewmul_.get();
   std::vector<size_t> a_shape_g = {1, kernel_size, static_cast<size_t>(gp_k)};
-  std::vector<size_t> b_shape_g = {static_cast<size_t>(gp_k),
-                                   static_cast<size_t>(gp_n)};
+  std::vector<size_t> b_shape_g = {
+    static_cast<size_t>(gp_k), static_cast<size_t>(gp_n)
+  };
   std::vector<size_t> c_shape_g = {1, kernel_size, static_cast<size_t>(gp_n)};
-  std::vector<size_t> b_shape_u = {static_cast<size_t>(up_k),
-                                   static_cast<size_t>(up_n)};
+  std::vector<size_t> b_shape_u = {
+    static_cast<size_t>(up_k), static_cast<size_t>(up_n)
+  };
   std::vector<size_t> c_shape_u = {1, kernel_size, static_cast<size_t>(up_n)};
   std::vector<size_t> a_shape_d = {1, kernel_size, static_cast<size_t>(dp_k)};
-  std::vector<size_t> b_shape_d = {static_cast<size_t>(dp_k),
-                                   static_cast<size_t>(dp_n)};
+  std::vector<size_t> b_shape_d = {
+    static_cast<size_t>(dp_k), static_cast<size_t>(dp_n)
+  };
   std::vector<size_t> c_shape_d = {1, kernel_size, static_cast<size_t>(dp_n)};
   NPUTensor input_tensor_g = {nullptr, a_shape_g, "bfloat16"};
   NPUTensor wts_tensor_g = {nullptr, b_shape_g, "bfloat16"};
@@ -866,8 +932,10 @@ void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
   }
 }
 
-static void rmsnorm_cpu(std::uint16_t* in_ptr, std::uint16_t* const_ptr,
-                        std::uint16_t* out_ptr, int M, int K, float epsilon) {
+static void rmsnorm_cpu(
+  std::uint16_t* in_ptr, std::uint16_t* const_ptr, std::uint16_t* out_ptr,
+  int M, int K, float epsilon
+) {
   for (int i = 0; i < M; i++) {
     // step 1 calculate root mean square of row
 
@@ -912,8 +980,9 @@ static void rmsnorm_cpu(std::uint16_t* in_ptr, std::uint16_t* const_ptr,
 }
 
 template <bool accurate>
-static void silu_cpu(std::uint16_t* in_ptr, std::uint16_t* out_ptr, int M,
-                     int K) {
+static void silu_cpu(
+  std::uint16_t* in_ptr, std::uint16_t* out_ptr, int M, int K
+) {
   for (int i = 0; i < M; i++) {
     for (int j = 0; j < K; j++) {
       std::uint32_t val_int = in_ptr[i * K + j] << 16;
@@ -1037,11 +1106,13 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   if (rebind_add) {
     auto buffer_add = get_tensor_size("add");
 
-    add_->create_bo((void*)((int8_t*)get_fm() + buffer_add.first),
-                    buffer_add.second, 0);
+    add_->create_bo(
+      (void*)((int8_t*)get_fm() + buffer_add.first), buffer_add.second, 0
+    );
     auto buffer_add_1 = get_tensor_size("add1");
-    add_->create_bo((void*)((int8_t*)get_fm() + buffer_add_1.first),
-                    buffer_add_1.second, 1);
+    add_->create_bo(
+      (void*)((int8_t*)get_fm() + buffer_add_1.first), buffer_add_1.second, 1
+    );
   }
 
   bool need_op0_copy = true;
@@ -1054,12 +1125,14 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
       uint16_t* add_input_0_map = add_op0.map<uint16_t*>();
 
-      ort_cast_fp16_to_bf16_.execute((Ort::BFloat16_t*)add_input_0_map, input,
-                                     context);
+      ort_cast_fp16_to_bf16_.execute(
+        (Ort::BFloat16_t*)add_input_0_map, input, context
+      );
       input_ptr = add_input_0_map;
       need_op0_copy = false;
-      RecordDuration(Metric::XRTBOSync,
-                     [&]() { add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE); });
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      });
     });
   } else
     input_ptr = (uint16_t*)in_data;
@@ -1071,8 +1144,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         skip.GetTensorTypeAndShapeInfo().GetElementCount();
       npu_skip_buffer_.resize(input_count_skip);
 
-      ort_cast_fp16_to_bf16_.execute((Ort::BFloat16_t*)npu_skip_buffer_.data(),
-                                     skip, context);
+      ort_cast_fp16_to_bf16_.execute(
+        (Ort::BFloat16_t*)npu_skip_buffer_.data(), skip, context
+      );
       skip_ptr = (uint16_t*)npu_skip_buffer_.data();
     });
   } else
@@ -1091,8 +1165,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   std::vector<xrt::bo> rms_norm1_outputs_;
   std::vector<xrt::bo> add1_outputs_;
   const bool supported_shapes =
-    (M > 1) || (std::find(supported_lengths.begin(), supported_lengths.end(),
-                          M) != supported_lengths.end());
+    (M > 1) ||
+    (std::find(supported_lengths.begin(), supported_lengths.end(), M) !=
+     supported_lengths.end());
 
   RyzenMM::BufferRef input_a, input_b, output_1, output_2;
 
@@ -1113,12 +1188,14 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     rms_norm1_outputs_ = {add_inputs[1]};
     if (seq_len_ != M) {
       tryContinueOnException([&]() {
-        RecordDuration(Metric::Tiling,
-                       [&]() { add_->set_kernel_shape(a_shape); });
+        RecordDuration(Metric::Tiling, [&]() {
+          add_->set_kernel_shape(a_shape);
+        });
       });
       tryContinueOnException([&]() {
-        RecordDuration(Metric::Tiling,
-                       [&]() { rms_norm_->set_kernel_shape(a_shape); });
+        RecordDuration(Metric::Tiling, [&]() {
+          rms_norm_->set_kernel_shape(a_shape);
+        });
       });
       seq_len_ = M;
     }
@@ -1128,24 +1205,30 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       // Input BO
       if (need_op0_copy) {
         uint16_t* add_input_0_map = add_inputs[0].map<uint16_t*>();
-        MemCpy((void*)add_input_0_map, (uint16_t*)input_ptr,
-               add_operand_size_in_bytes);
+        MemCpy(
+          (void*)add_input_0_map, (uint16_t*)input_ptr,
+          add_operand_size_in_bytes
+        );
       }
-      RecordDuration(Metric::XRTBOSync,
-                     [&]() { add_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE); });
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        add_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      });
       uint16_t* add_input_1_map = add_inputs[1].map<uint16_t*>();
-      MemCpy((void*)add_input_1_map, (uint16_t*)skip_ptr,
-             add_operand_size_in_bytes);
-      RecordDuration(Metric::XRTBOSync,
-                     [&]() { add_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE); });
+      MemCpy(
+        (void*)add_input_1_map, (uint16_t*)skip_ptr, add_operand_size_in_bytes
+      );
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        add_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      });
     }
 
     constexpr bool rmsnorm_cpu_en = false;
 
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
-        add_->execute(add_inputs, add1_outputs_,
-                      rmsnorm_cpu_en || execute_async);
+        add_->execute(
+          add_inputs, add1_outputs_, rmsnorm_cpu_en || execute_async
+        );
       });
     });
 
@@ -1206,23 +1289,28 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       if (!output_2)
         output_2 = allocator_.AllocateBuffer(num_elements * sizeof(float));
 
-      bfloat16_to_float_avx512_unrolled((uint16_t*)input_ptr,
-                                        input_a.Data<float>(),
-                                        num_elements);  // M x K
-      bfloat16_to_float_avx512_unrolled((uint16_t*)skip_ptr,
-                                        input_b.Data<float>(), num_elements);
+      bfloat16_to_float_avx512_unrolled(
+        (uint16_t*)input_ptr, input_a.Data<float>(),
+        num_elements
+      );  // M x K
+      bfloat16_to_float_avx512_unrolled(
+        (uint16_t*)skip_ptr, input_b.Data<float>(), num_elements
+      );
     });
 
     auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
-    ort_sslrn_.execute(output_1.Data<float>(), output_2.Data<float>(),
-                       input_a.Data<float>(), input_b.Data<float>(),
-                       input_shape, wts_data_.data(), dimensions_wts, context);
+    ort_sslrn_.execute(
+      output_1.Data<float>(), output_2.Data<float>(), input_a.Data<float>(),
+      input_b.Data<float>(), input_shape, wts_data_.data(), dimensions_wts,
+      context
+    );
 
     RecordDuration(Metric::Casting, [&]() {
       float_to_bfloat16_2_avx512_unrolled_2(
         output_1.Data<float>(), sslrn_out_data_token1.Data<uint16_t>(),
-        M * K);  // M x K
+        M * K
+      );  // M x K
     });
   }
 
@@ -1261,26 +1349,33 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   auto silu = (ryzenai::silu<uint16_t, uint16_t>*)silu_.get();
   // Ryzen-AI implementation
   int gp_M = input_shape[0] * input_shape[1];
-  std::vector<size_t> gp_a_shape = {static_cast<size_t>(gp_M),
-                                    static_cast<size_t>(input_shape[2])};
+  std::vector<size_t> gp_a_shape = {
+    static_cast<size_t>(gp_M), static_cast<size_t>(input_shape[2])
+  };
 
-  std::vector<size_t> gp_c_shape = {static_cast<size_t>(gp_M),
-                                    static_cast<size_t>(gp_n)};
+  std::vector<size_t> gp_c_shape = {
+    static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+  };
 
-  std::vector<size_t> gp_wts_shape = {static_cast<size_t>(gp_k),
-                                      static_cast<size_t>(gp_n)};
+  std::vector<size_t> gp_wts_shape = {
+    static_cast<size_t>(gp_k), static_cast<size_t>(gp_n)
+  };
 
-  std::vector<size_t> up_wts_shape = {static_cast<size_t>(up_k),
-                                      static_cast<size_t>(up_n)};
+  std::vector<size_t> up_wts_shape = {
+    static_cast<size_t>(up_k), static_cast<size_t>(up_n)
+  };
 
-  std::vector<size_t> dp_wts_shape = {static_cast<size_t>(dp_k),
-                                      static_cast<size_t>(dp_n)};
+  std::vector<size_t> dp_wts_shape = {
+    static_cast<size_t>(dp_k), static_cast<size_t>(dp_n)
+  };
 
-  std::vector<size_t> dp_a_shape = {static_cast<size_t>(gp_M),
-                                    static_cast<size_t>(dp_k)};
+  std::vector<size_t> dp_a_shape = {
+    static_cast<size_t>(gp_M), static_cast<size_t>(dp_k)
+  };
 
-  std::vector<size_t> dp_c_shape = {static_cast<size_t>(gp_M),
-                                    static_cast<size_t>(dp_n)};
+  std::vector<size_t> dp_c_shape = {
+    static_cast<size_t>(gp_M), static_cast<size_t>(dp_n)
+  };
 
   // NOT: this assumes buffer layout is
   //[add_op0|add_op1|gate|up|down]
@@ -1295,36 +1390,51 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   auto curr_down_output_bo_size = get_xrt_bo_size(dp_->get_outputs(gp_M)[0]);
   auto curr_elwmul_output_bo_size = get_xrt_bo_size(ewmul->get_outputs()[0]);
 
-  if ((curr_gate_output_bo_size != gp_buffer_info.second) ||
-      (curr_up_output_bo_size != up_buffer_info.second) ||
-      (curr_down_output_bo_size != dp_buffer_info.second) ||
-      (curr_elwmul_output_bo_size != elwmul_buffer_info.second) ||
-      rebind_mlp ||      // this is in case add block rebinded
-      rebind_[op_type_]  // this is if add block doesnt run on npu
+  if (
+    (curr_gate_output_bo_size != gp_buffer_info.second) ||
+    (curr_up_output_bo_size != up_buffer_info.second) ||
+    (curr_down_output_bo_size != dp_buffer_info.second) ||
+    (curr_elwmul_output_bo_size != elwmul_buffer_info.second) ||
+    rebind_mlp ||      // this is in case add block rebinded
+    rebind_[op_type_]  // this is if add block doesnt run on npu
   ) {
     rebind_mlp = true;
   }
 
   if (rebind_mlp) {
-    gp_->create_bo((void*)((int8_t*)get_fm() + gp_buffer_info.first),
-                   gp_buffer_info.second, 1, gp_M);
+    gp_->create_bo(
+      (void*)((int8_t*)get_fm() + gp_buffer_info.first), gp_buffer_info.second,
+      1, gp_M
+    );
 
-    up_->create_bo((void*)((int8_t*)get_fm() + up_buffer_info.first),
-                   up_buffer_info.second, 1, gp_M);
+    up_->create_bo(
+      (void*)((int8_t*)get_fm() + up_buffer_info.first), up_buffer_info.second,
+      1, gp_M
+    );
 
-    dp_->create_bo((void*)((int8_t*)get_fm() + dp_buffer_info.first),
-                   dp_buffer_info.second, 1, gp_M);
+    dp_->create_bo(
+      (void*)((int8_t*)get_fm() + dp_buffer_info.first), dp_buffer_info.second,
+      1, gp_M
+    );
     if (mladfVersion() == "v2") {
       auto scratch0_buffer_info = get_tensor_size("scratch");
-      gp_->create_bo((void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-                     scratch0_buffer_info.second, 2, gp_M);
-      up_->create_bo((void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-                     scratch0_buffer_info.second, 2, gp_M);
-      dp_->create_bo((void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-                     scratch0_buffer_info.second, 2, gp_M);
+      gp_->create_bo(
+        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
+        scratch0_buffer_info.second, 2, gp_M
+      );
+      up_->create_bo(
+        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
+        scratch0_buffer_info.second, 2, gp_M
+      );
+      dp_->create_bo(
+        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
+        scratch0_buffer_info.second, 2, gp_M
+      );
     }
-    ewmul->create_bo((void*)((int8_t*)get_fm() + elwmul_buffer_info.first),
-                     elwmul_buffer_info.second, 2);
+    ewmul->create_bo(
+      (void*)((int8_t*)get_fm() + elwmul_buffer_info.first),
+      elwmul_buffer_info.second, 2
+    );
   }
 
   std::vector<xrt::bo> gate_inputs = {add_->get_inputs()[1]};
@@ -1348,8 +1458,10 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     if (sslrn_cpu_out) {  // M>1 but unsupported shapes for sslrn
       // Input BO
       uint16_t* in_map = gate_inputs.at(0).map<uint16_t*>();
-      MemCpy((void*)in_map, (void*)sslrn_out_data_token1.Data(),
-             gp_M * input_shape[2] * sizeof(uint16_t));
+      MemCpy(
+        (void*)in_map, (void*)sslrn_out_data_token1.Data(),
+        gp_M * input_shape[2] * sizeof(uint16_t)
+      );
       RecordDuration(Metric::XRTBOSync, [&]() {
         gate_inputs.at(0).sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
@@ -1369,26 +1481,30 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       wait = true;
     }
     tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution,
-                     [&]() { gp_->execute(gate_in, gate_outputs, wait); });
+      RecordDuration(Metric::KernelExecution, [&]() {
+        gp_->execute(gate_in, gate_outputs, wait);
+      });
     });
 
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution,
-                     [&]() { up_->execute(up_in, up_outputs, wait); });
+      RecordDuration(Metric::KernelExecution, [&]() {
+        up_->execute(up_in, up_outputs, wait);
+      });
     });
     // Silu
     // MY_LOG(2) << "exec up...";
     // TODO: Fixed M size for Silu for prefill phase
-    std::vector<size_t> a_shape_silu = {static_cast<size_t>(gp_M),
-                                        static_cast<size_t>(gp_n)};
+    std::vector<size_t> a_shape_silu = {
+      static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+    };
 
     if constexpr (!silu_cpu_en) {
       tryContinueOnException([&]() {
-        RecordDuration(Metric::Tiling,
-                       [&]() { silu->set_kernel_shape(a_shape_silu); });
+        RecordDuration(Metric::Tiling, [&]() {
+          silu->set_kernel_shape(a_shape_silu);
+        });
       });
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -1407,14 +1523,16 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       constexpr bool accurate = true;
       silu_cpu<accurate>(in_ptr, out_ptr, gp_M, gp_n);
 
-      RecordDuration(Metric::XRTBOSync,
-                     [&]() { gate_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE); });
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        gate_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      });
     }
 
     // MY_LOG(2) << "execute silu...";
     tryContinueOnException([&]() {
-      RecordDuration(Metric::Tiling,
-                     [&]() { ewmul->set_kernel_shape(a_shape_silu); });
+      RecordDuration(Metric::Tiling, [&]() {
+        ewmul->set_kernel_shape(a_shape_silu);
+      });
     });
     std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
     std::vector<xrt::bo> ewmul_outputs = ewmul->get_outputs();
@@ -1436,8 +1554,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     }
     // Don't wait if M=supported shape; i.e. NPU sslrn2
     tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution,
-                     [&]() { dp_->execute(dp_inputs, dp_outputs, wait); });
+      RecordDuration(Metric::KernelExecution, [&]() {
+        dp_->execute(dp_inputs, dp_outputs, wait);
+      });
     });
 
   } else {
@@ -1448,8 +1567,10 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     if (sslrn_cpu_out) {
       // Input BO
       uint16_t* in_map = gate_inputs.at(0).map<uint16_t*>();
-      MemCpy((void*)in_map, (void*)sslrn_out_data_token1.Data(),
-             gp_k * sizeof(uint16_t));
+      MemCpy(
+        (void*)in_map, (void*)sslrn_out_data_token1.Data(),
+        gp_k * sizeof(uint16_t)
+      );
       RecordDuration(Metric::XRTBOSync, [&]() {
         gate_inputs.at(0).sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
@@ -1472,22 +1593,26 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
     // Gate proj
     tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution,
-                     [&]() { gp_->execute(gate_in, gate_outputs, wait); });
+      RecordDuration(Metric::KernelExecution, [&]() {
+        gp_->execute(gate_in, gate_outputs, wait);
+      });
     });
 
     // Up proj
     tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution,
-                     [&]() { up_->execute(up_in, up_outputs, wait); });
+      RecordDuration(Metric::KernelExecution, [&]() {
+        up_->execute(up_in, up_outputs, wait);
+      });
     });
 
     // Silu
-    std::vector<size_t> a_shape_silu = {static_cast<size_t>(gp_M),
-                                        static_cast<size_t>(gp_n)};
+    std::vector<size_t> a_shape_silu = {
+      static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+    };
     tryContinueOnException([&]() {
-      RecordDuration(Metric::Tiling,
-                     [&]() { silu->set_kernel_shape(a_shape_silu); });
+      RecordDuration(Metric::Tiling, [&]() {
+        silu->set_kernel_shape(a_shape_silu);
+      });
     });
 
     tryContinueOnException([&]() {
@@ -1497,8 +1622,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     });
 
     tryContinueOnException([&]() {
-      RecordDuration(Metric::Tiling,
-                     [&]() { ewmul->set_kernel_shape(a_shape_silu); });
+      RecordDuration(Metric::Tiling, [&]() {
+        ewmul->set_kernel_shape(a_shape_silu);
+      });
     });
     std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
     std::vector<xrt::bo> ewmul_outputs = ewmul->get_outputs();
@@ -1518,8 +1644,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     }
 
     tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution,
-                     [&]() { dp_->execute(dp_inputs, dp_outputs, wait); });
+      RecordDuration(Metric::KernelExecution, [&]() {
+        dp_->execute(dp_inputs, dp_outputs, wait);
+      });
     });
   }
 
@@ -1599,9 +1726,10 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
             add2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
           });
           uint16_t* output_data_1 = add2_outputs[0].map<uint16_t*>();
-          ort_cast_bf16_to_fp16_.execute((Ort::Float16_t*)skip_out_data,
-                                         (Ort::BFloat16_t*)output_data_1,
-                                         dimensions_input, context);
+          ort_cast_bf16_to_fp16_.execute(
+            (Ort::Float16_t*)skip_out_data, (Ort::BFloat16_t*)output_data_1,
+            dimensions_input, context
+          );
         });
       } else {
         if (!isAsyncMode()) {
@@ -1660,9 +1788,10 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
           rms_norm2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
         });
         uint16_t* output_data_ = rms_norm2_outputs[0].map<uint16_t*>();
-        ort_cast_bf16_to_fp16_.execute((Ort::Float16_t*)ssmlp_out_data,
-                                       (Ort::BFloat16_t*)output_data_,
-                                       dimensions_input, context);
+        ort_cast_bf16_to_fp16_.execute(
+          (Ort::Float16_t*)ssmlp_out_data, (Ort::BFloat16_t*)output_data_,
+          dimensions_input, context
+        );
       });
     } else {
       if (!isAsyncMode()) {
@@ -1696,21 +1825,23 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         output_2 = allocator_.AllocateBuffer(num_elements * sizeof(float));
 
       RecordDuration(Metric::Casting, [&]() {
-        bfloat16_to_float_avx512_unrolled(dp_output_bo, input_b.Data<float>(),
-                                          num_elements);
+        bfloat16_to_float_avx512_unrolled(
+          dp_output_bo, input_b.Data<float>(), num_elements
+        );
       });
     }
     // Define input shape
     std::vector<int64_t> input_shape = {
-      (int64_t)B, (int64_t)M,
-      (int64_t)K};  // Replace with your actual input shape
+      (int64_t)B, (int64_t)M, (int64_t)K
+    };  // Replace with your actual input shape
 
     auto dimensions_wts2 = m2_weights.GetTensorTypeAndShapeInfo().GetShape();
 
-    ort_sslrn_.execute(output_1.Data<float>(), input_a.Data<float>(),
-                       output_2.Data<float>(), input_b.Data<float>(),
-                       input_shape, wts2_data_.data(), dimensions_wts2,
-                       context);
+    ort_sslrn_.execute(
+      output_1.Data<float>(), input_a.Data<float>(), output_2.Data<float>(),
+      input_b.Data<float>(), input_shape, wts2_data_.data(), dimensions_wts2,
+      context
+    );
 
     auto output_token_tensor =
       ctx.GetOutput(0, dimensions_input);  // Output activation
@@ -1722,13 +1853,15 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
     RecordDuration(Metric::Casting, [&]() {
       if (!output_cast_indices_.empty()) {
-        ort_cast_fp32_to_fp16_.execute((Ort::Float16_t*)sslrn_out_data_token,
-                                       output_1.Data<float>(), dimensions_input,
-                                       context);
+        ort_cast_fp32_to_fp16_.execute(
+          (Ort::Float16_t*)sslrn_out_data_token, output_1.Data<float>(),
+          dimensions_input, context
+        );
       } else
-        float_to_bfloat16_2_avx512_unrolled_2(output_1.Data<float>(),
-                                              sslrn_out_data_token,
-                                              M * K);  // M x K
+        float_to_bfloat16_2_avx512_unrolled_2(
+          output_1.Data<float>(), sslrn_out_data_token,
+          M * K
+        );  // M x K
     });
 
     if (num_outputs == 2) {
@@ -1742,13 +1875,15 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
       RecordDuration(Metric::Casting, [&]() {
         if (!output_cast_indices_.empty()) {
-          ort_cast_fp32_to_fp16_.execute((Ort::Float16_t*)skip_out_data_token,
-                                         input_a.Data<float>(),
-                                         dimensions_input, context);
+          ort_cast_fp32_to_fp16_.execute(
+            (Ort::Float16_t*)skip_out_data_token, input_a.Data<float>(),
+            dimensions_input, context
+          );
         } else
-          float_to_bfloat16_2_avx512_unrolled_2(input_a.Data<float>(),
-                                                skip_out_data_token,
-                                                M * K);  // M x K
+          float_to_bfloat16_2_avx512_unrolled_2(
+            input_a.Data<float>(), skip_out_data_token,
+            M * K
+          );  // M x K
       });
     }
 

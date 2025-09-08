@@ -20,12 +20,15 @@ void LoraCompute(const char* lora_name) {
 
 namespace ryzenai::onnx_utils {
 
-void loadBin(void* bindata, const std::string& fname, size_t size,
-             uint64_t offset) {
+void loadBin(
+  void* bindata, const std::string& fname, size_t size, uint64_t offset
+) {
 #if defined(_WIN32)
-  HANDLE f_handle = CreateFile(fname.c_str(), GENERIC_READ | GENERIC_WRITE,
-                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+  HANDLE f_handle = CreateFile(
+    fname.c_str(), GENERIC_READ | GENERIC_WRITE,
+    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+    FILE_ATTRIBUTE_NORMAL, nullptr
+  );
   DWORD read = 0;
   OVERLAPPED ol{};
   // Set the offset from the start of the file
@@ -36,8 +39,9 @@ void loadBin(void* bindata, const std::string& fname, size_t size,
     auto error_code = GetLastError();
     if (error_code != ERROR_IO_PENDING) {
       CloseHandle(f_handle);
-      throw std::runtime_error("Readfile from " + fname +
-                               " failed: " + std::to_string(error_code));
+      throw std::runtime_error(
+        "Readfile from " + fname + " failed: " + std::to_string(error_code)
+      );
     }
   }
   CloseHandle(f_handle);
@@ -58,7 +62,8 @@ NpuOp::~NpuOp() { resetDpmToDefault(); }
 proto::Header NpuOp::initializeNpuOp(
   const char* op_type,
   const std::unordered_map<std::string, std::string>& session_configs,
-  Ort::ConstKernelInfo& info) {
+  Ort::ConstKernelInfo& info
+) {
   rebind_.try_emplace(op_type, false);
 
   initializeDynamicDpm(session_configs);
@@ -88,7 +93,8 @@ const std::string& NpuOp::name() const { return node_name_; }
 
 void NpuOp::setFreeAfterPrefill(
   const std::unordered_map<std::string, std::string>& session_configs,
-  const proto::Header& header, std::string_view op_type) {
+  const proto::Header& header, std::string_view op_type
+) {
   free_after_prefill_ =
     session_configs.at("hybrid_opt_free_after_prefill") == "1";
   last_node_name_ = header.op_metadata().at(op_type).last();
@@ -109,7 +115,8 @@ bool NpuOp::lastNode(std::string_view node_name) {
 }
 
 void NpuOp::setDynamicJitFactor(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_dynamic_jit_factor");
   if (!value.empty()) {
     float user_value;
@@ -126,7 +133,8 @@ void NpuOp::setDynamicJitFactor(
 float NpuOp::dynamicJitFactor() const { return dynamic_jit_; }
 
 proto::Header NpuOp::setExternalData(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto header = proto::getHeader(session_configs);
 
   const auto& external_data_file = session_configs.at("external_data_file");
@@ -145,7 +153,8 @@ bool NpuOp::useExternalData() const {
 }
 
 size_t NpuOp::getInitPromptSize(
-  const std::unordered_map<std::string, std::string>& session_configs) const {
+  const std::unordered_map<std::string, std::string>& session_configs
+) const {
   size_t init_prompt_size = kSeqLengthDefault;
   if (session_configs.find("hybrid_opt_init_prompt_size") !=
       session_configs.end()) {
@@ -178,8 +187,10 @@ void NpuOp::inter_buffer_release() {
   }
 }
 
-void updateJitBuffer(float scale_factor, RyzenMM::BufferRef& buffer_data,
-                     size_t new_size, size_t max_size) {
+void updateJitBuffer(
+  float scale_factor, RyzenMM::BufferRef& buffer_data, size_t new_size,
+  size_t max_size
+) {
   RyzenMM::NPUAllocator<'NPJT'> allocator;
   const auto buffer_size = buffer_data ? buffer_data.Size() : 0;
   if (scale_factor > 0) {
@@ -207,10 +218,11 @@ int NpuOp::runCommandSilently(const std::string& cmd, Ort::Logger& ort_logger) {
   // Run via cmd.exe /C <command> to capture the usual shell semantics
   std::string command = "cmd.exe /C " + cmd;
 
-  BOOL success =
-    CreateProcessA(nullptr, command.data(), nullptr, nullptr, FALSE,
-                   CREATE_NO_WINDOW,  // No console window
-                   nullptr, nullptr, &si, &pi);
+  BOOL success = CreateProcessA(
+    nullptr, command.data(), nullptr, nullptr, FALSE,
+    CREATE_NO_WINDOW,  // No console window
+    nullptr, nullptr, &si, &pi
+  );
 
   if (!success) {
     DWORD error_code = GetLastError();
@@ -251,7 +263,8 @@ int NpuOp::runCommandSilently(const std::string& cmd, Ort::Logger& ort_logger) {
 }
 
 void NpuOp::initializeDynamicDpm(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   if (already_init_dynamic_dpm_) {
     return;
   }
@@ -271,12 +284,14 @@ void NpuOp::manageDynamicDpmState() {
   if (!g_performance_mode_set) {
     runCommandSilently(
       "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode performance",
-      this->logger_);
+      this->logger_
+    );
     g_performance_mode_set = true;
   } else if (lastNode(node_name_)) {
     runCommandSilently(
       "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode default",
-      this->logger_);
+      this->logger_
+    );
     g_performance_mode_set = false;
   }
 }
@@ -286,27 +301,31 @@ void NpuOp::resetDpmToDefault() {
   if (!is_reset && hybrid_opt_enable_dynamic_dpm_) {
     runCommandSilently(
       "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode default",
-      this->logger_);
+      this->logger_
+    );
     is_reset = true;
   }
 }
 
 void NpuOp::setContinueOnException(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_continue_on_exception");
   continue_on_exception_ = value.empty() ? false : value == "1";
 }
 bool NpuOp::continueOnException() const { return continue_on_exception_; }
 
 void NpuOp::setMaxSeqLength(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   const auto& value = session_configs.at("hybrid_opt_max_seq_length");
   if (!value.empty()) {
     auto seq_len = std::stoull(value);
     auto is_power_of_two = !(seq_len == 0) && !(seq_len & (seq_len - 1));
     if (!is_power_of_two) {
       throw std::invalid_argument(
-        "hybrid_opt_max_seq_length must be a power of two");
+        "hybrid_opt_max_seq_length must be a power of two"
+      );
     }
     max_seq_length_ = seq_len;
   }
@@ -314,7 +333,8 @@ void NpuOp::setMaxSeqLength(
 std::size_t NpuOp::maxSeqLength() const { return max_seq_length_; };
 
 void NpuOp::setExecutionMode(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_execution_mode");
   async_in_ort_ops_ =
     value.empty() ? false : (value.find("async") != std::string::npos);
@@ -343,14 +363,16 @@ void NpuOp::setMladfVersion(const Ort::ConstKernelInfo& info) {
 }
 
 void NpuOp::setPreemption(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_enable_npu_preemption");
   preemption_ = value.empty() ? false : value == "1";
 }
 bool NpuOp::preemption() const { return preemption_; }
 
 void NpuOp::setQos(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_enable_npu_qos");
   auto qos_enable = value.empty() || !preemption_ ? false : value == "1";
 
@@ -363,18 +385,21 @@ const std::map<std::string, uint32_t>& NpuOp::qos() const { return qos_map_; }
 const std::string& NpuOp::mladfVersion() const { return mladf_version_; }
 
 void NpuOp::setPdiName(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   pdi_name_ = session_configs.at("hybrid_opt_npu_pdi_name");
 }
 
 const std::string& NpuOp::pdiName() const { return pdi_name_; }
 
 std::map<std::string, std::any> NpuOp::getCommonAttrs() const {
-  return {{"op_version", mladfVersion()},
-          {"pdi_name", pdiName()},
-          {"preemption", preemption()},
-          {"lora", lora_.isEnabled()},
-          {"qos", qos()}};
+  return {
+    {"op_version", mladfVersion()},
+    {"pdi_name", pdiName()},
+    {"preemption", preemption()},
+    {"lora", lora_.isEnabled()},
+    {"qos", qos()}
+  };
 }
 
 }  // namespace ryzenai::onnx_utils

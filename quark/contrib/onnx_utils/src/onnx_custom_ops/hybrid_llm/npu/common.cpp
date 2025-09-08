@@ -52,8 +52,9 @@ uint16_t float_to_bfloat16_2(float f) {
   return val >> 16;
 }
 
-void float_to_bfloat16_avx512_unrolled(const float* v, uint16_t* out,
-                                       size_t size) {
+void float_to_bfloat16_avx512_unrolled(
+  const float* v, uint16_t* out, size_t size
+) {
   constexpr size_t nelems_in_vector = sizeof(__m512) / sizeof(float);
   constexpr size_t unroll_factor = 4;
   constexpr size_t nelems_per_loop = nelems_in_vector * unroll_factor;
@@ -72,16 +73,20 @@ void float_to_bfloat16_avx512_unrolled(const float* v, uint16_t* out,
 
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 0 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 1 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 2 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 3 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
 
     __m512i c0 = _mm512_srli_epi32(a0, 16);
     __m512i c1 = _mm512_srli_epi32(a1, 16);
@@ -124,8 +129,9 @@ void float_to_bfloat16_avx512_unrolled(const float* v, uint16_t* out,
   _mm_sfence();
 }
 
-void float_to_bfloat16_2_avx512_unrolled_2(const float* v, uint16_t* out,
-                                           size_t size) {
+void float_to_bfloat16_2_avx512_unrolled_2(
+  const float* v, uint16_t* out, size_t size
+) {
   constexpr size_t nelems_in_vector = sizeof(__m512) / sizeof(float);
   constexpr size_t unroll_factor = 4;
   constexpr size_t nelems_per_loop = nelems_in_vector * unroll_factor;
@@ -143,16 +149,20 @@ void float_to_bfloat16_2_avx512_unrolled_2(const float* v, uint16_t* out,
 
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 0 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 1 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 2 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)v32 + (i + nelems_in_vector * 3 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
 
     __m512i c0 = _mm512_srli_epi32(a0, 16);
     __m512i c1 = _mm512_srli_epi32(a1, 16);
@@ -210,16 +220,20 @@ void bfloat16_to_float_avx512_unrolled(const uint16_t* s, float* d, int n) {
 
     _mm_prefetch(
       (const char*)s + (i + nelems_in_vector * 0 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)s + (i + nelems_in_vector * 1 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)s + (i + nelems_in_vector * 2 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
     _mm_prefetch(
       (const char*)s + (i + nelems_in_vector * 3 + nelems_per_loop) * 4,
-      _MM_HINT_T0);
+      _MM_HINT_T0
+    );
 
     __m512 b0 = _mm512_cvtpbh_ps(a0);
     __m512 b1 = _mm512_cvtpbh_ps(a1);

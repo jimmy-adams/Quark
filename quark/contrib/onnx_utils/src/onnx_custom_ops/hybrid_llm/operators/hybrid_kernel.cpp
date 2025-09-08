@@ -11,7 +11,8 @@ namespace ryzenai::onnx_utils {
 
 HybridKernel::HybridKernel(
   [[maybe_unused]] const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : kernel_info_(info) {
   node_name_ = kernel_info_.GetNodeName();
 
@@ -42,7 +43,8 @@ HybridKernel::HybridKernel(
 }
 
 void HybridKernel::setTokenBackend(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_token_backend");
   if (!value.empty()) {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
@@ -57,8 +59,9 @@ void HybridKernel::setTokenBackend(
       return;
     }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-    throw std::invalid_argument("Unknown or unsupported token backend: " +
-                                value);
+    throw std::invalid_argument(
+      "Unknown or unsupported token backend: " + value
+    );
   }
 }
 
@@ -81,7 +84,8 @@ HybridKernel::gpuTensors() {
 
 void HybridKernel::createGpu(
   const std::unordered_map<std::string, std::string>& session_configs,
-  size_t gpu_input_num, int op_chaining_input_idx, int op_chaining_output_idx) {
+  size_t gpu_input_num, int op_chaining_input_idx, int op_chaining_output_idx
+) {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   try {
     dml_instance_->SetFirstAndLastNodeForJit(node_name_);
@@ -115,7 +119,8 @@ void HybridKernel::createGpu(
       if (isConstant) {
         if (dml_instance_->IsJitWtsLoaderEnabled() && (shape[0] == 0)) {
           bool success = dml_instance_->InitializeJitTensorInfo(
-            node_name_, idx, tensorInfo, GetPackedTensorSize(type, 1));
+            node_name_, idx, tensorInfo, GetPackedTensorSize(type, 1)
+          );
           if (!success) {
             continue;
           }
@@ -131,7 +136,8 @@ void HybridKernel::createGpu(
             int64 elementCount =
               val.GetTensorTypeAndShapeInfo().GetElementCount();
             tensorInfo.UseRMMBuffer(gpuAllocator_.AllocateBuffer(
-              GetPackedTensorSize(type, elementCount)));
+              GetPackedTensorSize(type, elementCount)
+            ));
           }
           tensorInfo.pExternalBuffer =
             const_cast<void*>(val.GetTensorRawData());
@@ -161,9 +167,11 @@ void HybridKernel::createGpu(
       OnnxTensorInfo tensorInfo;
       std::string outputName = kernel_info_.GetOutputName(i);
       if (outputName.empty()) {
-        printLog(" GPU Path: For ", node_name_, " Output[", i,
-                 "] : is invalid. Onnx includes this output in total num "
-                 "of outputs");
+        printLog(
+          " GPU Path: For ", node_name_, " Output[", i,
+          "] : is invalid. Onnx includes this output in total num "
+          "of outputs"
+        );
         continue;
       }
       tensorInfo.index = i;
@@ -191,7 +199,8 @@ void HybridKernel::createGpu(
     // output
     dml_instance_->CheckForOpChaining(
       tensor_inputs_[op_chaining_input_idx].name,
-      tensor_outputs_[op_chaining_output_idx].name, node_name_);
+      tensor_outputs_[op_chaining_output_idx].name, node_name_
+    );
 
   } catch (const std::exception& e) {
     std::cerr << "Exception caught in " + node_name_ + " constructor: "
@@ -219,14 +228,16 @@ void HybridKernel::initializeGpu() {
         int64 resourceSize =
           dml_instance_->getResourceSizePerInput(node_name_, i);
         tensor_inputs_[i].UseRMMBuffer(
-          gpuAllocator_.AllocateBuffer(resourceSize));
+          gpuAllocator_.AllocateBuffer(resourceSize)
+        );
       }
 
       for (size_t i = 0; i < tensor_outputs_.size(); i++) {
         int64 resourceSize =
           dml_instance_->getResourceSizePerOutput(node_name_, i);
         tensor_outputs_[i].UseRMMBuffer(
-          gpuAllocator_.AllocateBuffer(resourceSize));
+          gpuAllocator_.AllocateBuffer(resourceSize)
+        );
       }
     }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_SHARED_MEMORY
@@ -247,7 +258,8 @@ bool HybridKernel::computeGpu(const Ort::KernelContext& ctx) {
     if (!shape.empty() && shape[0] == 0) continue;
 #ifdef DEBUG
     auto type = ElementFormat(
-      ctx.GetInput(index).GetTensorTypeAndShapeInfo().GetElementType());
+      ctx.GetInput(index).GetTensorTypeAndShapeInfo().GetElementType()
+    );
 
     // This info should be already present during the c'tor's call
     assert(tensor_inputs_[i].dataType == type);
@@ -319,7 +331,8 @@ void HybridKernel::releaseGpuJitWeights() {
 }
 
 void HybridKernel::setDisableNpuOps(
-  const std::unordered_map<std::string, std::string>& session_configs) {
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
   auto value = session_configs.at("hybrid_opt_disable_npu_ops");
   disable_npu_ops_ = value.empty() ? false : value == "1";
 }

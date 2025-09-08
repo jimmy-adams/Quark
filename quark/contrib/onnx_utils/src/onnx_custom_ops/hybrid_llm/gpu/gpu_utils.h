@@ -33,15 +33,20 @@ struct OnnxTensorInfo {
   const auto& UseRMMBuffer(RyzenMM::BufferRef inp) {
     buffer = std::move(inp);
     d3dResource.Attach(
-      RyzenMM::Platform::DX::GetUnderlyingD3D12Resource(buffer));
+      RyzenMM::Platform::DX::GetUnderlyingD3D12Resource(buffer)
+    );
     pCpuMappedD3DResc = buffer.Data();
     return buffer;
   }
 
   void UseRMMAllocatedMemory(const void* ptr) {
-    d3dResource.Attach(RyzenMM::Platform::DX::GetUnderlyingD3D12Resource(
-      RyzenMM::NonResidentBufferRef::FromUnmanagedBuffer(
-        RyzenMM::UnmanagedBufferPtr(ptr), offsetInBytes)));
+    d3dResource.Attach(
+      RyzenMM::Platform::DX::GetUnderlyingD3D12Resource(
+        RyzenMM::NonResidentBufferRef::FromUnmanagedBuffer(
+          RyzenMM::UnmanagedBufferPtr(ptr), offsetInBytes
+        )
+      )
+    );
 
     void* ptr_w_offset = const_cast<void*>(ptr);
     std::uint8_t* base_ptr = (std::uint8_t*)ptr_w_offset - offsetInBytes;

@@ -24,13 +24,15 @@ struct GQOParams {
 // This class implements GQO operator.
 class GQOOperator : public DmlOperator {
  public:
-  explicit GQOOperator(const Context& context, const GQOParams& params,
-                       bool disableCompile = false);
+  explicit GQOOperator(
+    const Context& context, const GQOParams& params, bool disableCompile = false
+  );
   virtual ~GQOOperator() {}
 
   std::vector<int64_t> GetQKVOffsetsVector() { return m_qkvOffsetsVector; }
-  void DynamicInitialization(const Context& pContext, void* params,
-                             bool rebuildOp = false);
+  void DynamicInitialization(
+    const Context& pContext, void* params, bool rebuildOp = false
+  );
   bool IsFirstRun() { return m_firstRun; }
 
  private:

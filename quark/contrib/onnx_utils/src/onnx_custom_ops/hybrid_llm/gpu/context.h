@@ -50,16 +50,17 @@ struct TensorCopyState {
 // profile operators.
 class Context : public ExecutionProviderExtensions {
  public:
-  explicit Context(const ContextInfo& info,
-                   CComPtr<ID3D12Device3> d3d12Device = nullptr);
+  explicit Context(
+    const ContextInfo& info, CComPtr<ID3D12Device3> d3d12Device = nullptr
+  );
   Context(const Context&) = delete;
   Context& operator=(const Context&) = delete;
   ~Context();
 
   // Creates a DML operator object on our DML device.
-  CComPtr<IDMLCompiledOperator> CompileOperator(const DML_OPERATOR_DESC* pDesc,
-                                                bool disableMetacmds,
-                                                bool halfPrecision) const;
+  CComPtr<IDMLCompiledOperator> CompileOperator(
+    const DML_OPERATOR_DESC* pDesc, bool disableMetacmds, bool halfPrecision
+  ) const;
 
   // Enqueues an async make resident call. The context will wait for all paging
   // requests in BindOperator.
@@ -67,23 +68,28 @@ class Context : public ExecutionProviderExtensions {
 
   // Uploads tensors to the GPU. Must be called on inputs and outputs between
   // BindOperator and Evaluate.
-  void UploadInputOrConstData(const TensorVector& tensors,
-                              bool useCustomAllocator = false);
+  void UploadInputOrConstData(
+    const TensorVector& tensors, bool useCustomAllocator = false
+  );
 
-  void UploadConstData(const TensorVector& tensors,
-                       bool useCustomAllocator = false);
-  void UploadInputData(const TensorVector& tensors,
-                       bool useCustomAllocator = false);
+  void UploadConstData(
+    const TensorVector& tensors, bool useCustomAllocator = false
+  );
+  void UploadInputData(
+    const TensorVector& tensors, bool useCustomAllocator = false
+  );
 
   // Downloads tensors from the GPU. Must be called on outputs after Evaluate if
   // validation is on.
-  void DownloadData(const TensorVector& tensors,
-                    bool useCustomAllocator = false);
+  void DownloadData(
+    const TensorVector& tensors, bool useCustomAllocator = false
+  );
 
   // Executes the bound operator. Outputs will be written to the bound output
   // tensors.
   void ExecuteOperator(
-    const std::vector<std::shared_ptr<DmlOperator>>& pTargetOp);
+    const std::vector<std::shared_ptr<DmlOperator>>& pTargetOp
+  );
 
   const std::vector<float>& GpuTimes() const { return m_gpuTimes; }
 
@@ -111,8 +117,9 @@ class Context : public ExecutionProviderExtensions {
     return m_evalQueue;
   }  // We use this queue to execute operators.
 
-  void SignalBinaryFence(CComPtr<ID3D12CommandQueue> queue,
-                         CComPtr<ID3D12Fence> fence);
+  void SignalBinaryFence(
+    CComPtr<ID3D12CommandQueue> queue, CComPtr<ID3D12Fence> fence
+  );
   void WaitForFence(CComPtr<ID3D12Fence> fence, UINT64 value);
 
   const ContextInfo m_info;  // The context's create-time description.

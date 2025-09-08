@@ -54,7 +54,8 @@ TEST(HybridLlmOga, KVcacheReuse) {
   std::vector<std::string> text{
     "My name is Alex, I work as a data scientist at Orbital AI.",
     "I live in Berlin and enjoy playing the piano in my free time.",
-    "Where do I live and what do I enjoy doing?"};
+    "Where do I live and what do I enjoy doing?"
+  };
 
   if (verbose) {
     std::cout << "test_kvcache_reuse\n";
@@ -74,8 +75,10 @@ TEST(HybridLlmOga, KVcacheReuse) {
     std::string ts = std::string("<|user|>") + text[i] + "<|end|><|assistant|>";
     tokenizer->Encode(ts.c_str(), *seq);
     ids_in[i].resize(seq->SequenceCount(0));
-    memcpy(ids_in[i].data(), seq->SequenceData(0),
-           seq->SequenceCount(0) * sizeof(int32_t));
+    memcpy(
+      ids_in[i].data(), seq->SequenceData(0),
+      seq->SequenceCount(0) * sizeof(int32_t)
+    );
   }
   if (verbose) {
     std::cout << "input tokens length:  ";

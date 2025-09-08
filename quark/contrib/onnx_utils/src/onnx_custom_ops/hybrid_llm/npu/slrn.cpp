@@ -73,7 +73,8 @@ void AMDSLRNKernel::initializeKernels() {
 
   if (!rms_norm_) {
     std::map<std::string, std::any> attr_rmsnorm = {
-      {"op_version", mladfVersion()}};
+      {"op_version", mladfVersion()}
+    };
 
     if ((epsilon_ < 1e-05) && (epsilon_ > 1e-07)) {
       attr_rmsnorm["eps_version"] = std::string("eps6");
@@ -81,7 +82,8 @@ void AMDSLRNKernel::initializeKernels() {
 
     rms_norm_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
-        "bfloat16", true, attr_rmsnorm);
+        "bfloat16", true, attr_rmsnorm
+      );
 
     seq_len_ = 0;
 
@@ -93,14 +95,17 @@ void AMDSLRNKernel::initializeKernels() {
 void AMDSLRNKernel::initialize(
   const uint8_t* preformat_consts, size_t size, int block_size,
   ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-  int n, int bo_size, bool skip_input, bool use_shared_buffer) {
+  int n, int bo_size, bool skip_input, bool use_shared_buffer
+) {
   // Weights shape
   std::vector<size_t> consts_shape_dd = {size};
   // Constant tensors
-  Tensor packed_const_tensor = {(uint8_t*)preformat_consts, consts_shape_dd,
-                                "uint8"};
+  Tensor packed_const_tensor = {
+    (uint8_t*)preformat_consts, consts_shape_dd, "uint8"
+  };
   Tensor weight_tensor = {
-    nullptr, {static_cast<size_t>(k), static_cast<size_t>(n)}, "int4"};
+    nullptr, {static_cast<size_t>(k), static_cast<size_t>(n)}, "int4"
+  };
   std::vector<Tensor> constant_tensors = {weight_tensor, packed_const_tensor};
 
   // Initialize constant tensors (setting up XRT BOs)
@@ -120,7 +125,8 @@ void AMDSLRNKernel::initialize(
 
 AMDSLRNKernel::AMDSLRNKernel(
   const OrtKernelInfo* k_info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : JitNode(this, session_configs), NpuOp(k_info, 0) {
 #ifdef NPU_SLRN_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
@@ -173,16 +179,20 @@ AMDSLRNKernel::AMDSLRNKernel(
 
   auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
-  num_el = std::accumulate(dimensions_wts.begin(), dimensions_wts.end(),
-                           (size_t)1, std::multiplies<int64_t>());
+  num_el = std::accumulate(
+    dimensions_wts.begin(), dimensions_wts.end(), (size_t)1,
+    std::multiplies<int64_t>()
+  );
   wts_data_.reserve(num_el);
   for (int i = 0; i < num_el; i++) {
     wts_data_.push_back(wts_data_ort[i].ToFloat());
   }
   wts_ = allocator_.AllocateBuffer(num_el * sizeof(uint16_t));
   // Convert floating point to bfloat16 using avx512
-  float_to_bfloat16_2_avx512_unrolled_2(wts_data_.data(), wts_.Data<uint16_t>(),
-                                        num_el);  // K
+  float_to_bfloat16_2_avx512_unrolled_2(
+    wts_data_.data(), wts_.Data<uint16_t>(),
+    num_el
+  );  // K
 
   //  packed_consts=true load weights after all BO sizes set
   // loadFirstData();
@@ -218,8 +228,10 @@ AMDSLRNKernel::~AMDSLRNKernel() {
   rms_norm_.reset();
 }
 
-static void rmsnorm_cpu(std::uint16_t* in_ptr, std::uint16_t* const_ptr,
-                        std::uint16_t* out_ptr, int M, int K, float epsilon) {
+static void rmsnorm_cpu(
+  std::uint16_t* in_ptr, std::uint16_t* const_ptr, std::uint16_t* out_ptr,
+  int M, int K, float epsilon
+) {
   for (int i = 0; i < M; i++) {
     // step 1 calculate root mean square of row
 
@@ -316,14 +328,16 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
   if (input_cast[0]) {
     RecordDuration(Metric::Casting, [&]() {
-      ort_cast_fp16_to_bf16_.execute((Ort::BFloat16_t*)rms_norm_input_0_map,
-                                     input_tensor, context);
+      ort_cast_fp16_to_bf16_.execute(
+        (Ort::BFloat16_t*)rms_norm_input_0_map, input_tensor, context
+      );
     });
 
     in_data_ptr = rms_norm_input_0_map;
     need_op0_copy = false;
-    RecordDuration(Metric::XRTBOSync,
-                   [&]() { rms_norm_ip0.sync(XCL_BO_SYNC_BO_TO_DEVICE); });
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      rms_norm_ip0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    });
 
   } else {
     in_data_ptr = (uint16_t*)input_data;
@@ -331,8 +345,9 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
   std::vector<size_t> a_shape = {M, K};
 
-  if ((M > 1) || (std::find(supported_lengths.begin(), supported_lengths.end(),
-                            M) != supported_lengths.end())) {
+  if ((M > 1) ||
+      (std::find(supported_lengths.begin(), supported_lengths.end(), M) !=
+       supported_lengths.end())) {
     // auto output = ctx.GetOutput(0, input_shape);  // Output activation
     std::vector<xrt::bo> rms_norm_inputs_ = rms_norm_->get_inputs();
     std::vector<xrt::bo> rms_norm_outputs_ = rms_norm_->get_outputs();
@@ -341,8 +356,10 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
     if (need_op0_copy) {
       uint16_t* rms_norm_input_0_map = rms_norm_inputs_[0].map<uint16_t*>();
-      MemCpy((void*)rms_norm_input_0_map, (uint16_t*)in_data_ptr,
-             add_operand_size_in_bytes);
+      MemCpy(
+        (void*)rms_norm_input_0_map, (uint16_t*)in_data_ptr,
+        add_operand_size_in_bytes
+      );
     }
     RecordDuration(Metric::XRTBOSync, [&]() {
       rms_norm_inputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
@@ -388,9 +405,10 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
     if (!output_cast_indices_.empty()) {
       RecordDuration(Metric::Casting, [&]() {
-        ort_cast_bf16_to_fp16_.execute((Ort::Float16_t*)slrn_out_data_token,
-                                       (Ort::BFloat16_t*)out_ptr, input_shape,
-                                       context);
+        ort_cast_bf16_to_fp16_.execute(
+          (Ort::Float16_t*)slrn_out_data_token, (Ort::BFloat16_t*)out_ptr,
+          input_shape, context
+        );
       });
     } else {
       MemCpy(slrn_out_data_token, out_ptr, slrn_cnt * sizeof(uint16_t));
@@ -400,11 +418,13 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     if (!output_cast_indices_.empty()) {
       ort_slrn_.execute(
         (Ort::Float16_t*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
-        input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context);
+        input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+      );
     } else {
       ort_slrn_.execute(
         (Ort::BFloat16_t*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
-        input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context);
+        input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+      );
     }
   }
 

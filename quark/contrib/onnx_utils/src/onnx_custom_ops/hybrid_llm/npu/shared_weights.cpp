@@ -17,8 +17,10 @@ SharedWeights::SharedWeights(size_t count) { weights_.resize(count); }
 
 bool SharedWeights::useSharedWeights() const {
   return !weights_.empty() &&
-         std::all_of(weights_.begin(), weights_.end(),
-                     [](const SharedWeightsInfo& w) { return w.addr != 0; });
+         std::all_of(
+           weights_.begin(), weights_.end(),
+           [](const SharedWeightsInfo& w) { return w.addr != 0; }
+         );
 }
 
 void SharedWeights::setModelKey(std::string key) {
@@ -29,8 +31,9 @@ void SharedWeights::setWeightKey(int index, std::string key) {
   weights_.at(index).key = std::move(key);
 }
 
-void SharedWeights::setWeightKey(int index, const Ort::ConstKernelInfo& info,
-                                 const char* attr_name) {
+void SharedWeights::setWeightKey(
+  int index, const Ort::ConstKernelInfo& info, const char* attr_name
+) {
   weights_.at(index).key = getAttribute<std::string>(info, attr_name, "");
 }
 
@@ -39,7 +42,8 @@ void SharedWeights::setWeightAddr(int index) {
     return;
   }
   if (vitis::ai::WeakStore<std::string, OpsFusion::BoWithMap>::has(
-        model_key_)) {
+        model_key_
+      )) {
     auto weak_store_bo =
       vitis::ai::WeakStore<std::string, OpsFusion::BoWithMap>::get(model_key_);
     auto const_bo = weak_store_bo->buffer;

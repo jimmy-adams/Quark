@@ -25,7 +25,8 @@ namespace ryzenai::onnx_utils {
 
 RotaryEmbeddingKernel::RotaryEmbeddingKernel(
   const OrtApi& ort_api, const OrtKernelInfo* info,
-  const std::unordered_map<std::string, std::string>& session_configs)
+  const std::unordered_map<std::string, std::string>& session_configs
+)
   : HybridKernel(ort_api, info, session_configs) {
   std::cout << "Constructing RotaryEmbeddingKernel custom op...\n";
 
@@ -45,14 +46,16 @@ RotaryEmbeddingKernel::RotaryEmbeddingKernel(
 
       auto* dml_instance = dmlInstance();
       const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
-      dml_instance->CreateRotaryEmbeddingOperator(nodeName(), tensor_inputs,
-                                                  tensor_outputs, interleaved_);
+      dml_instance->CreateRotaryEmbeddingOperator(
+        nodeName(), tensor_inputs, tensor_outputs, interleaved_
+      );
 
       initializeGpu();
       if (!withCustomAllocator() && !dml_instance->IsJitWtsLoaderEnabled()) {
         // Set D3D resources and upload consts / weights
-        dml_instance->InitializeRotaryEmbedding(nodeName(), tensor_inputs,
-                                                tensor_outputs);
+        dml_instance->InitializeRotaryEmbedding(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
     } catch (const std::exception& e) {
       std::cerr << "Exception caught in ROPE constructor: " << e.what()
@@ -100,13 +103,15 @@ void RotaryEmbeddingKernel::Compute(OrtKernelContext* context) {
       auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
       if (withCustomAllocator() || dml_instance->IsJitWtsLoaderEnabled()) {
-        dml_instance->InitializeRotaryEmbedding(nodeName(), tensor_inputs,
-                                                tensor_outputs);
+        dml_instance->InitializeRotaryEmbedding(
+          nodeName(), tensor_inputs, tensor_outputs
+        );
       }
 
       // TODO(agurmukh): update to use rebind
-      dml_instance->ComputeRotaryEmbeddingGPU(nodeName(), tensor_inputs,
-                                              tensor_outputs);
+      dml_instance->ComputeRotaryEmbeddingGPU(
+        nodeName(), tensor_inputs, tensor_outputs
+      );
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
       break;
     }

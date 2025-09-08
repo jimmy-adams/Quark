@@ -29,8 +29,9 @@ class BF16ToFP16Shader : public BaseShader {
 
  public:
   // BF16ToFP16Shader() {}
-  BF16ToFP16Shader(std::shared_ptr<Context> ctx,
-                   bool isCustomAllocatorUsed = false);
+  BF16ToFP16Shader(
+    std::shared_ptr<Context> ctx, bool isCustomAllocatorUsed = false
+  );
   ~BF16ToFP16Shader() {}
 
   // Create and upload the buffers for input/output

@@ -21,13 +21,15 @@ const char* type_to_str(ONNXTensorElementDataType type) {
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64:
       return "int64";
     default:
-      throw std::invalid_argument("Invalid onnx type to convert to string: " +
-                                  std::to_string(type));
+      throw std::invalid_argument(
+        "Invalid onnx type to convert to string: " + std::to_string(type)
+      );
   }
 }
 
-::Tensor getInputTensor(const Ort::KernelContext& ctx, int index,
-                        const std::vector<int64_t>& shape) {
+::Tensor getInputTensor(
+  const Ort::KernelContext& ctx, int index, const std::vector<int64_t>& shape
+) {
   const auto tensor = ctx.GetInput(index);
   auto type = tensor.GetTensorTypeAndShapeInfo().GetElementType();
   auto* data = const_cast<void*>(tensor.GetTensorRawData());
@@ -46,8 +48,9 @@ const char* type_to_str(ONNXTensorElementDataType type) {
   return {data, shape_dd, dtype};
 }
 
-::Tensor getOutputTensor(const Ort::KernelContext& ctx, int index,
-                         const std::vector<int64_t>& shape) {
+::Tensor getOutputTensor(
+  const Ort::KernelContext& ctx, int index, const std::vector<int64_t>& shape
+) {
   auto tensor = ctx.GetOutput(index, shape);
   auto type = tensor.GetTensorTypeAndShapeInfo().GetElementType();
   auto* data = tensor.GetTensorMutableRawData();

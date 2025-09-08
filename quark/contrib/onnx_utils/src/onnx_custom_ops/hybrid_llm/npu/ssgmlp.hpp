@@ -71,20 +71,26 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
  public:
   AMDSSGMLPKernel(
     const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   ~AMDSSGMLPKernel();
   void initialize(
     const uint8_t* preformat_consts, size_t size, int block_size,
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-    int n, int bo_size, bool skip_input, bool use_shared_buffer = false);
+    int n, int bo_size, bool skip_input, bool use_shared_buffer = false
+  );
   void Compute(OrtKernelContext* context);
   void readDataImpl(int idx) override;
   void loadDataImpl(int idx) override;
   void unloadDataImpl(int idx) override {};
-  void sln_ort_cpu(OrtKernelContext* context, uint16_t* in_data, size_t B,
-                   size_t M, size_t K, uint16_t* out_data);
-  void sln_ort_cpu_2(OrtKernelContext* context, float* in_data, size_t B,
-                     size_t M, size_t K, float* out_data);
+  void sln_ort_cpu(
+    OrtKernelContext* context, uint16_t* in_data, size_t B, size_t M, size_t K,
+    uint16_t* out_data
+  );
+  void sln_ort_cpu_2(
+    OrtKernelContext* context, float* in_data, size_t B, size_t M, size_t K,
+    float* out_data
+  );
 
  private:
   void initializeKernels() final;

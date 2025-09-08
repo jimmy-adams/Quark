@@ -11,7 +11,8 @@ namespace ryzenai::onnx_utils {
 ReduceOperator::ReduceOperator(
   const Context& context,
   bool disableMetacmds,  // If metacommands should be disabled for this operator
-  const ReduceParams& params)
+  const ReduceParams& params
+)
   : m_Reduce(params), m_dataType(StringToDataType(params.dataType)) {
   DmlTensorDesc dmlInputTensor = {};
   DmlTensorDesc dmlOutputTensor = {};
@@ -19,9 +20,11 @@ ReduceOperator::ReduceOperator(
   const std::vector<int64> strides{-1, -1, -1};
 
   m_inputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"InputTensor", params.order, m_dataType, m_Reduce.inputShape, strides));
+    L"InputTensor", params.order, m_dataType, m_Reduce.inputShape, strides
+  ));
   m_outputTensorDescVec.emplace_back(CreateTensorDesc(
-    L"OutputTensor", params.order, m_dataType, m_Reduce.inputShape, strides));
+    L"OutputTensor", params.order, m_dataType, m_Reduce.inputShape, strides
+  ));
 
   ConvertTensorDesc(*m_inputTensorDescVec[0], &dmlInputTensor);
   ConvertTensorDesc(*m_outputTensorDescVec[0], &dmlOutputTensor);
@@ -35,7 +38,8 @@ ReduceOperator::ReduceOperator(
 
   DML_OPERATOR_DESC opDesc = {DML_OPERATOR_REDUCE, &dmlDesc};
   m_operator = context.CompileOperator(
-    &opDesc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16));
+    &opDesc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16)
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

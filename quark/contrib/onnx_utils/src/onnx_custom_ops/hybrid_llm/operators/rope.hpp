@@ -21,7 +21,8 @@ class RotaryEmbeddingKernel : public HybridKernel {
  public:
   RotaryEmbeddingKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~RotaryEmbeddingKernel();
 

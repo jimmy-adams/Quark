@@ -43,15 +43,17 @@ Context::Context(const ContextInfo& info, CComPtr<ID3D12Device3> d3d12Device)
     DMLCreateDevice(m_d3d12Device, flags, IID_PPV_ARGS(&m_dmlDevice));
   if (FAILED(hr)) {
     std::cout << GetErrorMessage(hr) << std::endl;
-    throw std::runtime_error("Failed to create a DirectML device: " +
-                             std::to_string(hr));
+    throw std::runtime_error(
+      "Failed to create a DirectML device: " + std::to_string(hr)
+    );
   }
 
   hr = m_dmlDevice->CreateCommandRecorder(IID_PPV_ARGS(&m_dmlRecorder));
   if (FAILED(hr)) {
     std::cout << GetErrorMessage(hr) << std::endl;
-    throw std::runtime_error("Failed to create a DirectML command recorder: " +
-                             std::to_string(hr));
+    throw std::runtime_error(
+      "Failed to create a DirectML command recorder: " + std::to_string(hr)
+    );
   }
 }
 
@@ -85,11 +87,13 @@ void Context::CreateDxObjects() {
       if (SUCCEEDED(m_dxgiAdapter->GetDesc3(&desc))) {
         CComPtr<ID3D12Device> testDevice;
         if (((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0) &&
-            SUCCEEDED(D3D12CreateDevice(m_dxgiAdapter, D3D_FEATURE_LEVEL_11_0,
-                                        IID_PPV_ARGS(&testDevice)))) {
+            SUCCEEDED(D3D12CreateDevice(
+              m_dxgiAdapter, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&testDevice)
+            ))) {
           // We require features in ID3D12Device3.
           if (SUCCEEDED(
-                testDevice->QueryInterface(IID_PPV_ARGS(&m_d3d12Device)))) {
+                testDevice->QueryInterface(IID_PPV_ARGS(&m_d3d12Device))
+              )) {
             // Save a name for the user to query.
             m_adapterName = desc.Description;
             break;
@@ -117,8 +121,9 @@ void Context::CreateDxObjects() {
 // =====================================================================================================================
 // Create all D3D12 objects we need to do useful things.
 void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
-  if (FAILED(d3d12Device->CreateFence(m_pagingValue, D3D12_FENCE_FLAG_NONE,
-                                      IID_PPV_ARGS(&m_pagingFence)))) {
+  if (FAILED(d3d12Device->CreateFence(
+        m_pagingValue, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_pagingFence)
+      ))) {
     throw std::runtime_error("Failed to create the paging fence.");
   }
 
@@ -137,13 +142,15 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
   if (m_info.systemMem == false) {
     queueDesc.Type = D3D12_COMMAND_LIST_TYPE_COPY;
 
-    if (FAILED(d3d12Device->CreateCommandQueue(&queueDesc,
-                                               IID_PPV_ARGS(&m_copyQueue)))) {
+    if (FAILED(d3d12Device->CreateCommandQueue(
+          &queueDesc, IID_PPV_ARGS(&m_copyQueue)
+        ))) {
       throw std::runtime_error("Failed to create a copy queue.");
     }
 
     if (FAILED(d3d12Device->CreateCommandAllocator(
-          D3D12_COMMAND_LIST_TYPE_COPY, IID_PPV_ARGS(&m_copyCmdAlloc)))) {
+          D3D12_COMMAND_LIST_TYPE_COPY, IID_PPV_ARGS(&m_copyCmdAlloc)
+        ))) {
       throw std::runtime_error("Failed to create the copy command allocator.");
     }
 
@@ -151,7 +158,8 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
       // This command list is rebuilt when tensors are uploaded or downloaded.
       if (FAILED(d3d12Device->CreateCommandList(
             0, D3D12_COMMAND_LIST_TYPE_COPY, m_copyCmdAlloc, nullptr,
-            IID_PPV_ARGS(&m_copyState[idx].cmdList)))) {
+            IID_PPV_ARGS(&m_copyState[idx].cmdList)
+          ))) {
         throw std::runtime_error("Failed to create the copy command list.");
       }
 
@@ -162,7 +170,8 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
       // Set this to 1 initially to prevent a deadlock if we wait once before
       // first use.
       if (FAILED(d3d12Device->CreateFence(
-            1, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_copyState[idx].fence)))) {
+            1, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_copyState[idx].fence)
+          ))) {
         throw std::runtime_error("Failed to create the copy fence.");
       }
 
@@ -180,20 +189,22 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
   queueDesc.Type = m_cmdListType;
   queueDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_DISABLE_GPU_TIMEOUT;
 
-  if (FAILED(d3d12Device->CreateCommandQueue(&queueDesc,
-                                             IID_PPV_ARGS(&m_evalQueue)))) {
+  if (FAILED(
+        d3d12Device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_evalQueue))
+      )) {
     throw std::runtime_error("Failed to create a D3D12 queue.");
   }
 
   if (FAILED(d3d12Device->CreateCommandAllocator(
-        m_cmdListType, IID_PPV_ARGS(&m_execCmdAlloc)))) {
+        m_cmdListType, IID_PPV_ARGS(&m_execCmdAlloc)
+      ))) {
     throw std::runtime_error("Failed to create the execute command allocator.");
   }
 
   // These command lists are empty until BindOperator is called.
-  if (FAILED(d3d12Device->CreateCommandList(0, m_cmdListType, m_execCmdAlloc,
-                                            nullptr,
-                                            IID_PPV_ARGS(&m_execCmdList)))) {
+  if (FAILED(d3d12Device->CreateCommandList(
+        0, m_cmdListType, m_execCmdAlloc, nullptr, IID_PPV_ARGS(&m_execCmdList)
+      ))) {
     throw std::runtime_error("Failed to create the execute command list.");
   }
 
@@ -203,8 +214,9 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
 
   // Set this to 1 initially to prevent a deadlock if we wait once before first
   // use.
-  if (FAILED(d3d12Device->CreateFence(1, D3D12_FENCE_FLAG_NONE,
-                                      IID_PPV_ARGS(&m_evalFence)))) {
+  if (FAILED(d3d12Device->CreateFence(
+        1, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_evalFence)
+      ))) {
     throw std::runtime_error("Failed to create the done fence.");
   }
 
@@ -217,8 +229,9 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
   queryHeapDesc.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
   queryHeapDesc.Count = 2;
 
-  if (FAILED(d3d12Device->CreateQueryHeap(&queryHeapDesc,
-                                          IID_PPV_ARGS(&m_timerQueryHeap)))) {
+  if (FAILED(d3d12Device->CreateQueryHeap(
+        &queryHeapDesc, IID_PPV_ARGS(&m_timerQueryHeap)
+      ))) {
     throw std::runtime_error("Failed to create the timer query heap.");
   }
 
@@ -237,8 +250,8 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
 
   if (FAILED(d3d12Device->CreateCommittedResource(
         &heapProps, D3D12_HEAP_FLAG_NONE, &resourceDesc,
-        D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-        IID_PPV_ARGS(&m_timerBuffer)))) {
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&m_timerBuffer)
+      ))) {
     throw std::runtime_error("Failed to create the timer read-back buffer.");
   }
 
@@ -251,8 +264,9 @@ void Context::CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device) {
 // =====================================================================================================================
 // A helper function which resets (0) and signals (1) the given fence on the
 // given queue.
-void Context::SignalBinaryFence(CComPtr<ID3D12CommandQueue> queue,
-                                CComPtr<ID3D12Fence> fence) {
+void Context::SignalBinaryFence(
+  CComPtr<ID3D12CommandQueue> queue, CComPtr<ID3D12Fence> fence
+) {
   if (FAILED(fence->Signal(0))) {
     throw std::runtime_error("Failed to set a fence to 0.");
   }
@@ -280,23 +294,28 @@ void Context::WaitForFence(CComPtr<ID3D12Fence> fence, UINT64 value) {
     switch (hr) {
       case DXGI_ERROR_DEVICE_HUNG:
         throw std::runtime_error(
-          "D3D12 Device Removed: DXGI_ERROR_DEVICE_HUNG");
+          "D3D12 Device Removed: DXGI_ERROR_DEVICE_HUNG"
+        );
         break;
       case DXGI_ERROR_DEVICE_REMOVED:
         throw std::runtime_error(
-          "D3D12 Device Removed: DXGI_ERROR_DEVICE_REMOVED");
+          "D3D12 Device Removed: DXGI_ERROR_DEVICE_REMOVED"
+        );
         break;
       case DXGI_ERROR_DEVICE_RESET:
         throw std::runtime_error(
-          "D3D12 Device Removed: DXGI_ERROR_DEVICE_RESET");
+          "D3D12 Device Removed: DXGI_ERROR_DEVICE_RESET"
+        );
         break;
       case DXGI_ERROR_DRIVER_INTERNAL_ERROR:
         throw std::runtime_error(
-          "D3D12 Device Removed: DXGI_ERROR_DEVICE_INTERNAL_ERROR");
+          "D3D12 Device Removed: DXGI_ERROR_DEVICE_INTERNAL_ERROR"
+        );
         break;
       case DXGI_ERROR_INVALID_CALL:
         throw std::runtime_error(
-          "D3D12 Device Removed: DXGI_ERROR_DEVICE_INVALID_CALL");
+          "D3D12 Device Removed: DXGI_ERROR_DEVICE_INVALID_CALL"
+        );
         break;
       default: {
         std::stringstream ss;
@@ -334,8 +353,9 @@ CComPtr<IDMLCompiledOperator> Context::CompileOperator(
   }
 
   CComPtr<IDMLCompiledOperator> compiledOperator;
-  if (FAILED(m_dmlDevice->CompileOperator(dmlOperator, flags,
-                                          IID_PPV_ARGS(&compiledOperator)))) {
+  if (FAILED(m_dmlDevice->CompileOperator(
+        dmlOperator, flags, IID_PPV_ARGS(&compiledOperator)
+      ))) {
     throw std::runtime_error("Failed to compile a DirectML operator.");
   }
 
@@ -348,32 +368,35 @@ CComPtr<IDMLCompiledOperator> Context::CompileOperator(
 void Context::MakeResident(CComPtr<ID3D12Heap> heap) {
   ID3D12Pageable* const pObject = heap;
 
-  if (FAILED(m_d3d12Device->EnqueueMakeResident(D3D12_RESIDENCY_FLAG_NONE, 1,
-                                                &pObject, m_pagingFence,
-                                                ++m_pagingValue))) {
+  if (FAILED(m_d3d12Device->EnqueueMakeResident(
+        D3D12_RESIDENCY_FLAG_NONE, 1, &pObject, m_pagingFence, ++m_pagingValue
+      ))) {
     throw std::runtime_error("Failed to make an allocation resident.");
   }
 }
 
 // =====================================================================================================================
 // Uploads constants / weights to the GPU.
-void Context::UploadConstData(const TensorVector& tensors,
-                              bool useCustomAllocator) {
+void Context::UploadConstData(
+  const TensorVector& tensors, bool useCustomAllocator
+) {
   UploadInputOrConstData(tensors, useCustomAllocator);
 }
 
 // =====================================================================================================================
 // Uploads constants / weights to the GPU.
-void Context::UploadInputData(const TensorVector& tensors,
-                              bool useCustomAllocator) {
+void Context::UploadInputData(
+  const TensorVector& tensors, bool useCustomAllocator
+) {
   UploadInputOrConstData(tensors, useCustomAllocator);
 }
 
 // =====================================================================================================================
 // Uploads tensors to the GPU. Must be called on inputs and outputs between
 // BindOperator and Evaluate.
-void Context::UploadInputOrConstData(const TensorVector& tensors,
-                                     bool useCustomAllocator) {
+void Context::UploadInputOrConstData(
+  const TensorVector& tensors, bool useCustomAllocator
+) {
   if (useCustomAllocator == true) {
     return;
   }
@@ -411,18 +434,22 @@ void Context::UploadInputOrConstData(const TensorVector& tensors,
           //   resource.
           const UINT64 copySize = Min(m_copyResourceSize, totalSize - offset);
 
-          memcpy(m_copyState[stateIdx].pBuffer,
-                 VoidPtrInc(tensors[idx]->Buffer(), offset),
-                 static_cast<size_t>(copySize));
+          memcpy(
+            m_copyState[stateIdx].pBuffer,
+            VoidPtrInc(tensors[idx]->Buffer(), offset),
+            static_cast<size_t>(copySize)
+          );
 
-          if (FAILED(m_copyState[stateIdx].cmdList->Reset(m_copyCmdAlloc,
-                                                          nullptr))) {
+          if (FAILED(
+                m_copyState[stateIdx].cmdList->Reset(m_copyCmdAlloc, nullptr)
+              )) {
             throw std::runtime_error("Failed to reset the copy command list.");
           }
 
           m_copyState[stateIdx].cmdList->CopyBufferRegion(
             tensors[idx]->Resource(), offset, m_copyState[stateIdx].resource, 0,
-            copySize);
+            copySize
+          );
 
           if (FAILED(m_copyState[stateIdx].cmdList->Close())) {
             throw std::runtime_error("Failed to record the copy command list.");
@@ -430,7 +457,8 @@ void Context::UploadInputOrConstData(const TensorVector& tensors,
 
           ID3D12CommandList* pCmdLists[] = {m_copyState[stateIdx].cmdList};
           m_copyQueue->ExecuteCommandLists(
-            sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists);
+            sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists
+          );
 
           // Signal this copy's fence but don't wait on it yet.
           SignalBinaryFence(m_copyQueue, m_copyState[stateIdx].fence);
@@ -479,8 +507,9 @@ void Context::UploadInputOrConstData(const TensorVector& tensors,
 // =====================================================================================================================
 // Downloads tensors from the GPU. Must be called on outputs after Evaluate if
 // validation is on.
-void Context::DownloadData(const TensorVector& tensors,
-                           bool useCustomAllocator) {
+void Context::DownloadData(
+  const TensorVector& tensors, bool useCustomAllocator
+) {
   if (useCustomAllocator == true) {
     return;
   }
@@ -506,9 +535,10 @@ void Context::DownloadData(const TensorVector& tensors,
             WaitForFence(m_copyState[stateIdx].fence, 1);
 
             if (m_copyState[stateIdx].pMemcpyDst) {
-              memcpy(m_copyState[stateIdx].pMemcpyDst,
-                     m_copyState[stateIdx].pBuffer,
-                     m_copyState[stateIdx].memcpySize);
+              memcpy(
+                m_copyState[stateIdx].pMemcpyDst, m_copyState[stateIdx].pBuffer,
+                m_copyState[stateIdx].memcpySize
+              );
             }
           }
 
@@ -519,14 +549,16 @@ void Context::DownloadData(const TensorVector& tensors,
           //   buffer.
           const UINT64 copySize = Min(m_copyResourceSize, totalSize - offset);
 
-          if (FAILED(m_copyState[stateIdx].cmdList->Reset(m_copyCmdAlloc,
-                                                          nullptr))) {
+          if (FAILED(
+                m_copyState[stateIdx].cmdList->Reset(m_copyCmdAlloc, nullptr)
+              )) {
             throw std::runtime_error("Failed to reset the copy command list.");
           }
 
           m_copyState[stateIdx].cmdList->CopyBufferRegion(
             m_copyState[stateIdx].resource, 0, tensors[idx]->Resource(), offset,
-            copySize);
+            copySize
+          );
 
           if (FAILED(m_copyState[stateIdx].cmdList->Close())) {
             throw std::runtime_error("Failed to record the copy command list.");
@@ -534,7 +566,8 @@ void Context::DownloadData(const TensorVector& tensors,
 
           ID3D12CommandList* pCmdLists[] = {m_copyState[stateIdx].cmdList};
           m_copyQueue->ExecuteCommandLists(
-            sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists);
+            sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists
+          );
 
           // Signal this copy's fence but don't wait on it yet.
           SignalBinaryFence(m_copyQueue, m_copyState[stateIdx].fence);
@@ -562,8 +595,10 @@ void Context::DownloadData(const TensorVector& tensors,
         WaitForFence(m_copyState[idx].fence, 1);
 
         if (m_copyState[idx].pMemcpyDst) {
-          memcpy(m_copyState[idx].pMemcpyDst, m_copyState[idx].pBuffer,
-                 m_copyState[idx].memcpySize);
+          memcpy(
+            m_copyState[idx].pMemcpyDst, m_copyState[idx].pBuffer,
+            m_copyState[idx].memcpySize
+          );
         }
       }
     }
@@ -590,11 +625,13 @@ void Context::DownloadData(const TensorVector& tensors,
 // the bound output tensors. If we should submit each trial in its own command
 // list.
 void Context::ExecuteOperator(
-  const std::vector<std::shared_ptr<DmlOperator>>& pTargetOpList) {
+  const std::vector<std::shared_ptr<DmlOperator>>& pTargetOpList
+) {
   // Rebuild the execute command list with the necessary commands.
   if (FAILED(m_execCmdAlloc->Reset())) {
     throw std::runtime_error(
-      "Failed to reset the execution command allocator.");
+      "Failed to reset the execution command allocator."
+    );
   }
 
   if (FAILED(m_execCmdList->Reset(m_execCmdAlloc, nullptr))) {
@@ -614,16 +651,18 @@ void Context::ExecuteOperator(
     D3D12_RESOURCE_BARRIER barrier = {};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
 
-    m_dmlRecorder->RecordDispatch(m_execCmdList, m_operator,
-                                  pTargetOp->m_bindingTable);
+    m_dmlRecorder->RecordDispatch(
+      m_execCmdList, m_operator, pTargetOp->m_bindingTable
+    );
 
     m_execCmdList->ResourceBarrier(1, &barrier);
   }
 
 #ifdef GPU_PROFILE
   m_execCmdList->EndQuery(m_timerQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, 1);
-  m_execCmdList->ResolveQueryData(m_timerQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP,
-                                  0, 2, m_timerBuffer, 0);
+  m_execCmdList->ResolveQueryData(
+    m_timerQueryHeap, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, m_timerBuffer, 0
+  );
 #endif
 
   if (FAILED(m_execCmdList->Close())) {
@@ -632,8 +671,9 @@ void Context::ExecuteOperator(
 
   RecordDuration(Metric::KernelExecution, [&]() {
     ID3D12CommandList* pCmdLists[] = {m_execCmdList};
-    m_evalQueue->ExecuteCommandLists(sizeof(pCmdLists) / sizeof(pCmdLists[0]),
-                                     pCmdLists);
+    m_evalQueue->ExecuteCommandLists(
+      sizeof(pCmdLists) / sizeof(pCmdLists[0]), pCmdLists
+    );
     // We need to wait for the queue to be idle once after all trials.
     SignalBinaryFence(m_evalQueue, m_evalFence);
     WaitForFence(m_evalFence, 1);

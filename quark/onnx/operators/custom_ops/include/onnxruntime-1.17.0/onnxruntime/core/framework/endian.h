@@ -21,7 +21,8 @@ enum class endian {
 };
 
 static_assert(
-    endian::native == endian::little || endian::native == endian::big,
-    "Only little-endian or big-endian native byte orders are supported.");
+  endian::native == endian::little || endian::native == endian::big,
+  "Only little-endian or big-endian native byte orders are supported."
+);
 
 }  // namespace onnxruntime

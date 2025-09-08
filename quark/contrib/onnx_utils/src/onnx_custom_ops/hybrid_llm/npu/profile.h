@@ -39,8 +39,10 @@ enum EventID : int {
 static inline size_t GetWorkingSetSizeInBytes() {
   PROCESS_MEMORY_COUNTERS pmc;
   if (!GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
-    throw std::runtime_error("GetProcessMemoryInfo failed with error code " +
-                             std::to_string(GetLastError()));
+    throw std::runtime_error(
+      "GetProcessMemoryInfo failed with error code " +
+      std::to_string(GetLastError())
+    );
   }
 
   return pmc.WorkingSetSize;

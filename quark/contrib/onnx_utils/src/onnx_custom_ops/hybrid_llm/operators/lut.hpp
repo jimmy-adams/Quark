@@ -17,7 +17,8 @@ class LutKernel : public HybridKernel {
  public:
   LutKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
-    const std::unordered_map<std::string, std::string>& session_configs);
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   ~LutKernel();
 
@@ -56,12 +57,13 @@ struct LutBase : public HybridOperator<LutKernel, kName> {
   size_t GetOutputTypeCount() const noexcept override { return 1; }
 
   OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
-    size_t index) const noexcept override {
+    size_t index
+  ) const noexcept override {
     return INPUT_OUTPUT_REQUIRED;
   }
 
-  OrtCustomOpInputOutputCharacteristic GetOutputCharacteristic(
-    size_t /* index */) const noexcept override {
+  OrtCustomOpInputOutputCharacteristic
+  GetOutputCharacteristic(size_t /* index */) const noexcept override {
     return INPUT_OUTPUT_REQUIRED;
   }
 };
@@ -83,7 +85,8 @@ struct Lut : LutBase<kLut> {
   }
 
   ONNXTensorElementDataType GetOutputType(
-    size_t index) const noexcept override {
+    size_t index
+  ) const noexcept override {
     return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
   }
 };

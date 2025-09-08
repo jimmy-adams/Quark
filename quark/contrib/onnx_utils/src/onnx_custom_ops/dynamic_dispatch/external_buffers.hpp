@@ -31,18 +31,22 @@ enum class ModelType {
 class ExternalBuffers {
  public:
   ~ExternalBuffers();
-  void construct(const Ort::ConstKernelInfo& info,
-                 const OpsFusion::Metadata& meta, ModelType model_type,
-                 const std::string& skip_ext_buf_copy, bool legacy_llm_prefill,
-                 bool io_bind_kv_cache);
-  void initialize(const Ort::KernelContext& ctx,
-                  const std::vector<std::vector<int64_t>>& input_shapes,
-                  const std::vector<std::vector<int64_t>>& output_shapes);
+  void construct(
+    const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
+    ModelType model_type, const std::string& skip_ext_buf_copy,
+    bool legacy_llm_prefill, bool io_bind_kv_cache
+  );
+  void initialize(
+    const Ort::KernelContext& ctx,
+    const std::vector<std::vector<int64_t>>& input_shapes,
+    const std::vector<std::vector<int64_t>>& output_shapes
+  );
 
   void copyKvCacheToOrtTensors(
     const Ort::KernelContext& ctx,
     const std::vector<std::vector<int64_t>>& output_shapes,
-    int64_t seq_len_index);
+    int64_t seq_len_index
+  );
   bool hasExternalBuffers() const;
 
   std::vector<size_t> getInputIndices() const;

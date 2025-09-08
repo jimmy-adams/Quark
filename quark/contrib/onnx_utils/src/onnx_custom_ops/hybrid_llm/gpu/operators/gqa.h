@@ -54,25 +54,29 @@ struct GQAParams {
 // This class implements GQO operator.
 class GQAOperator : public DmlOperator {
  public:
-  explicit GQAOperator(const Context& context, const GQAParams& params,
-                       bool disableCompile = false);
+  explicit GQAOperator(
+    const Context& context, const GQAParams& params, bool disableCompile = false
+  );
   virtual ~GQAOperator() {}
 
-  void CreateGQAOperator(const Context& pContext,
-                         std::vector<CComPtr<IDMLOperator>>& dmlOperators,
-                         std::shared_ptr<DmlTensorDesc>& dmlDescIn1,
-                         std::shared_ptr<DmlTensorDesc>& dmlDescIn2,
-                         std::shared_ptr<DmlTensorDesc>& dmlDescOut);
+  void CreateGQAOperator(
+    const Context& pContext, std::vector<CComPtr<IDMLOperator>>& dmlOperators,
+    std::shared_ptr<DmlTensorDesc>& dmlDescIn1,
+    std::shared_ptr<DmlTensorDesc>& dmlDescIn2,
+    std::shared_ptr<DmlTensorDesc>& dmlDescOut
+  );
 
  private:
   void SharedInit();
 
   DML_INPUT_GRAPH_EDGE_DESC CreateInputEdge(uint32, uint32, uint32);
-  DML_INTERMEDIATE_GRAPH_EDGE_DESC CreateIntermediateEdge(uint32, uint32,
-                                                          uint32, uint32);
-  void CreateDmlCastTensorDesc(DML_TENSOR_DATA_TYPE dataType,
-                               const DmlTensorDesc& dmlTensorDesc,
-                               DmlTensorDesc& castDmlTensorDesc);
+  DML_INTERMEDIATE_GRAPH_EDGE_DESC CreateIntermediateEdge(
+    uint32, uint32, uint32, uint32
+  );
+  void CreateDmlCastTensorDesc(
+    DML_TENSOR_DATA_TYPE dataType, const DmlTensorDesc& dmlTensorDesc,
+    DmlTensorDesc& castDmlTensorDesc
+  );
   GQAParams m_gqaParams;
   const DML_TENSOR_DATA_TYPE
     m_dataType;  // All tensors must use this data type.

@@ -40,41 +40,48 @@ void MhaOperator::ValidateMhaParams(const MhaParams& params) const {
 }
 
 // =====================================================================================================================
-MhaOperator::MhaOperator(const Context& context,
-                         bool disableMetacmds,  // If metacommands should be
-                                                // disabled for this operator.
-                         const MhaParams& params)
+MhaOperator::MhaOperator(
+  const Context& context,
+  bool disableMetacmds,  // If metacommands should be
+                         // disabled for this operator.
+  const MhaParams& params
+)
   : m_dataType(StringToDataType(params.dataType)) {
   ValidateMhaParams(params);
   m_inputTensorDescVec.resize(11);  // required binding sizes for MHA
   m_outputTensorDescVec.resize(3);
 
   if (params.packing == L"Cross") {
-    const std::vector<int64> sizeQ{params.batch, params.qSeq,
-                                   params.headCount * params.sizeHeads};
+    const std::vector<int64> sizeQ{
+      params.batch, params.qSeq, params.headCount * params.sizeHeads
+    };
 
-    const std::vector<int64> sizeKV{params.batch, params.kvSeq,
-                                    params.headCount, 2, params.sizeHeads};
+    const std::vector<int64> sizeKV{
+      params.batch, params.kvSeq, params.headCount, 2, params.sizeHeads
+    };
 
     const std::vector<int64> stridesQ{-1, -1, -1};
     const std::vector<int64> stridesKV{-1, -1, -1, -1, -1};
 
-    m_inputTensorDescVec.at(0) =
-      CreateTensorDesc(L"Q", L"NCDHW", m_dataType, sizeQ,
-                       stridesQ);  // map to Q, KV and QKV tensors
+    m_inputTensorDescVec.at(0) = CreateTensorDesc(
+      L"Q", L"NCDHW", m_dataType, sizeQ,
+      stridesQ
+    );  // map to Q, KV and QKV tensors
     m_inputTensorDescVec.at(4) =
       CreateTensorDesc(L"KV", L"NCDHW", m_dataType, sizeKV, stridesKV);
 
   } else if (params.packing == L"Self") {
-    const std::vector<int64> sizeQKV{params.batch, params.qSeq,
-                                     params.headCount, 3, params.sizeHeads};
+    const std::vector<int64> sizeQKV{
+      params.batch, params.qSeq, params.headCount, 3, params.sizeHeads
+    };
     const std::vector<int64> stridesQKV{-1, -1, -1, -1, -1};
     m_inputTensorDescVec.at(5) =
       CreateTensorDesc(L"QKV", L"NCDHW", m_dataType, sizeQKV, stridesQKV);
   }
 
-  const std::vector<int64> sizeOut{params.batch, params.qSeq,
-                                   params.headCount * params.sizeHeads};
+  const std::vector<int64> sizeOut{
+    params.batch, params.qSeq, params.headCount * params.sizeHeads
+  };
   const std::vector<int64> stridesOut{-1, -1, -1};
   m_outputTensorDescVec.at(0) =
     CreateTensorDesc(L"Output", L"NCDHW", m_dataType, sizeOut, stridesOut);
@@ -109,7 +116,8 @@ MhaOperator::MhaOperator(const Context& context,
   desc.Desc = &dmlDesc;
 
   m_operator = context.CompileOperator(
-    &desc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16));
+    &desc, disableMetacmds, (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16)
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

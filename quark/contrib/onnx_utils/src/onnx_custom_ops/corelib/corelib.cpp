@@ -25,8 +25,9 @@ using SessionConfigs = std::unordered_map<std::string, std::string>;
 
 struct CoreLibKernelBase {
  protected:
-  CoreLibKernelBase(const OrtKernelInfo* info,
-                    const SessionConfigs& session_configs)
+  CoreLibKernelBase(
+    const OrtKernelInfo* info, const SessionConfigs& session_configs
+  )
     : kinfo_(info), session_configs_(session_configs) {}
 
   template <typename R>
@@ -36,7 +37,8 @@ struct CoreLibKernelBase {
 
   template <typename R>
   std::vector<R> GetAttributes(
-    const char* name, std::optional<std::vector<R>> def = std::nullopt) const {
+    const char* name, std::optional<std::vector<R>> def = std::nullopt
+  ) const {
     return ryzenai::onnx_utils::getAttributes<R>(kinfo_, name, def);
   }
 
@@ -57,7 +59,8 @@ struct CoreLibKernelBase {
     proto::Header header = proto::getHeader(path.string());
 
     external_data_ = std::make_shared<ExternalData>(
-      ExternalData{std::move(header), std::move(path)});
+      ExternalData{std::move(header), std::move(path)}
+    );
 
     return external_data_;
   }
@@ -115,8 +118,10 @@ struct CoreLibMatmulKernelBase : CoreLibKernelBase {
 };
 
 struct CoreLibMatmulKernel_Gemm : CoreLibMatmulKernelBase {
-  CoreLibMatmulKernel_Gemm(const OrtApi& ort_api, const OrtKernelInfo* info,
-                           const SessionConfigs& session_configs)
+  CoreLibMatmulKernel_Gemm(
+    const OrtApi& ort_api, const OrtKernelInfo* info,
+    const SessionConfigs& session_configs
+  )
     : CoreLibMatmulKernelBase(info, session_configs) {
     corelib::Tensor cl_weights, cl_bias = corelib::MissingTensor;
 
@@ -136,7 +141,8 @@ struct CoreLibMatmulKernel_Gemm : CoreLibMatmulKernelBase {
             {weights.shape().begin(), weights.shape().end()},
             dataPath.string(),
             weights.offset(),
-            weights_attrs_};
+            weights_attrs_
+          };
         }
       }
     }
@@ -147,7 +153,8 @@ struct CoreLibMatmulKernel_Gemm : CoreLibMatmulKernelBase {
 
       cl_weights = corelib::ConstTensor{
         corelib::DataType::Native, ExtractShape(*weights),
-        (void*)weights->GetTensorRawData(), weights_attrs_};
+        (void*)weights->GetTensorRawData(), weights_attrs_
+      };
     }
 
     if (!cl_weights) {
@@ -156,26 +163,29 @@ struct CoreLibMatmulKernel_Gemm : CoreLibMatmulKernelBase {
       const auto zeros = GetConstInputTensor(3);
       const auto bias = GetConstInputTensor(4);
 
-      cl_weights =
-        corelib::QuantizedConstTensor{{{corelib::DataType::Int4,
-                                        {k_, n_},
-                                        (void*)weights->GetTensorData<void>(),
-                                        weights_attrs_},
-                                       {corelib::DataType::FP16,
-                                        {k_ / block_size_, n_},
-                                        (void*)scales->GetTensorData<void>()},
-                                       {corelib::DataType::Int4,
-                                        {k_ / block_size_, n_},
-                                        (void*)zeros->GetTensorData<void>()},
-                                       unsigned(block_size_)}};
+      cl_weights = corelib::QuantizedConstTensor{
+        {{corelib::DataType::Int4,
+          {k_, n_},
+          (void*)weights->GetTensorData<void>(),
+          weights_attrs_},
+         {corelib::DataType::FP16,
+          {k_ / block_size_, n_},
+          (void*)scales->GetTensorData<void>()},
+         {corelib::DataType::Int4,
+          {k_ / block_size_, n_},
+          (void*)zeros->GetTensorData<void>()},
+         unsigned(block_size_)}
+      };
 
-      cl_bias =
-        corelib::ConstTensor{corelib::DataType::FP16, ExtractShape(*bias),
-                             (void*)bias->GetTensorRawData()};
+      cl_bias = corelib::ConstTensor{
+        corelib::DataType::FP16, ExtractShape(*bias),
+        (void*)bias->GetTensorRawData()
+      };
     }
 
     op_ = corelib::MatMulOperator{
-      {input_, std::move(cl_weights), output_, std::move(cl_bias)}};
+      {input_, std::move(cl_weights), output_, std::move(cl_bias)}
+    };
   }
 
   void Compute(OrtKernelContext* context) {
@@ -191,41 +201,51 @@ struct CoreLibMatmulKernel_Gemm : CoreLibMatmulKernelBase {
   }
 
  private:
-  corelib::PlaceholderTensor input_{cast_input_ ? corelib::DataType::FP16
-                                                : corelib::DataType::BF16};
-  corelib::PlaceholderTensor output_{cast_output_ ? corelib::DataType::FP16
-                                                  : corelib::DataType::BF16};
+  corelib::PlaceholderTensor input_{
+    cast_input_ ? corelib::DataType::FP16 : corelib::DataType::BF16
+  };
+  corelib::PlaceholderTensor output_{
+    cast_output_ ? corelib::DataType::FP16 : corelib::DataType::BF16
+  };
   corelib::Dictionary weights_attrs_{
     // if set to true, older `v1` op_version is used
-    {"non_bfp16", non_bfp16_weights_}};
+    {"non_bfp16", non_bfp16_weights_}
+  };
 };
 
 struct CoreLibMatmulKernel_QGemm : CoreLibMatmulKernelBase {
-  CoreLibMatmulKernel_QGemm(const OrtApi& ort_api, const OrtKernelInfo* info,
-                            const SessionConfigs& session_configs)
+  CoreLibMatmulKernel_QGemm(
+    const OrtApi& ort_api, const OrtKernelInfo* info,
+    const SessionConfigs& session_configs
+  )
     : CoreLibMatmulKernelBase(info, session_configs) {
     // TODO: load weights and pass it to following function
-    QuantizedConstTensor weights{{{DataType::Int4, {}, nullptr},
-                                  {DataType::FP32, {}, nullptr},
-                                  {DataType::UInt16, {}, nullptr},
-                                  128}};
+    QuantizedConstTensor weights{
+      {{DataType::Int4, {}, nullptr},
+       {DataType::FP32, {}, nullptr},
+       {DataType::UInt16, {}, nullptr},
+       128}
+    };
 
     input_ = QuantizedPlaceholderTensor{
-      {DataType::UInt16, DataType::FP32, DataType::UInt16, 128}};
+      {DataType::UInt16, DataType::FP32, DataType::UInt16, 128}
+    };
 
     // TODO: pass input scales and zeropoint value to following calls
     input_.SetScales({}, nullptr);
     input_.SetZeroes({}, nullptr);
 
     output_ = QuantizedPlaceholderTensor{
-      {DataType::UInt16, DataType::FP32, DataType::UInt16, 128}};
+      {DataType::UInt16, DataType::FP32, DataType::UInt16, 128}
+    };
 
     // TODO: pass output scales and zeropoint value to following calls
     input_.SetScales({}, nullptr);
     input_.SetZeroes({}, nullptr);
 
     op_ = ryzenai::corelib::MatMulOperator{
-      {input_, weights, output_, ryzenai::corelib::MissingTensor}};
+      {input_, weights, output_, ryzenai::corelib::MissingTensor}
+    };
   }
 
   void Compute(OrtKernelContext* context) {
@@ -252,14 +272,16 @@ struct CoreLibCustomOp : Operator<Kernel, Name> {
 };
 
 std::vector<const OrtCustomOp*> create_corelib_ops(
-  const Ort::ConstSessionOptions& options) {
+  const Ort::ConstSessionOptions& options
+) {
   static const char matmulname[] = "MatMul";
   static const char qmatmulname[] = "QMatMul";
   const auto matmul =
     GetCustomOp<CoreLibCustomOp<matmulname, CoreLibMatmulKernel_Gemm>>(options);
   const auto qmatmul =
     GetCustomOp<CoreLibCustomOp<qmatmulname, CoreLibMatmulKernel_QGemm>>(
-      options);
+      options
+    );
   return {matmul, qmatmul};
 }
 }  // namespace ryzenai::onnx_utils
