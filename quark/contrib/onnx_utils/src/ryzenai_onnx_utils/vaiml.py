@@ -272,12 +272,13 @@ def main(args: argparse.Namespace) -> None:
             "Warning: Cannot generate OPS JSON because one or more required key attributes (num_heads, kv_num_heads, head_size, o_proj_N, gate_proj_N) are missing."
         )
     else:
+        is_v2 = args.ops_type == "bfp16"
         ops_json = {
             "xclbin": "llama2_mladf_2x4x4_v1_gemmbfp16_silu_mul_mha_rms_rope.xclbin",
             "overlay_json": f"{overlay_json}",
             "overlay": "2x4x4",
             "plugin_name": plugin_name,
-            "enable_v2": args.ops_type == "bfp16",
+            "enable_v2": is_v2,
             "op_types": [],
         }
 
@@ -342,7 +343,7 @@ def main(args: argparse.Namespace) -> None:
         if "gemm" in selected_ops:
             for (k_val, blk_size), n_set in sorted(matmulnbits_table.items()):
                 op = {
-                    "op_type": "gemm_w4abf16",
+                    "op_type": "gemm_w4abfp16" if is_v2 else "gemm_w4abf16",
                     "M": mlp_M_list,
                     "K": [k_val],
                     "N": sorted(n_set),
@@ -376,7 +377,7 @@ def main(args: argparse.Namespace) -> None:
                 "passes": [
                     {"name": "init", "plugin": "vaip-pass_init"},
                     {
-                        "name": "vaiml_partition",
+                        "name": "vaiml_llm_custom_op",
                         "plugin": "vaip-pass_vaiml_llm_custom_op",
                         "vaiml_config": {
                             "verbose": False,
@@ -386,7 +387,9 @@ def main(args: argparse.Namespace) -> None:
                             "run_archive": True,
                         },
                     },
-                ]
+                ],
+                "target": "VAIML",
+                "targets": [{"name": "VAIML", "pass": ["init", "vaiml_llm_custom_op"]}],
             }
         )
     )
@@ -406,5 +409,11 @@ def main(args: argparse.Namespace) -> None:
         ort.InferenceSession(
             path,
             providers=["VitisAIExecutionProvider"],
-            provider_options=[{"config_file": ep_config_file, "cache_dir": cache_dir}],
+            provider_options=[
+                {
+                    "config_file": ep_config_file,
+                    "cache_dir": cache_dir,
+                    "enable_preemption": "0",
+                }
+            ],
         )
