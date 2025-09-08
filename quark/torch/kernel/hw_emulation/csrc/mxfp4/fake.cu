@@ -132,13 +132,23 @@ __global__ void qdq_mxfp4_kernel(float_type* inp, float_type* out) {
 }
 
 void qdq_mxfp4_(torch::Tensor a, int group_size) {
+    int block_size;
+
     at::DeviceGuard device_guard(a.device());
     int numel = a.numel();
 
-    dim3 dimGrid(numel / 128, 1, 1);
-    dim3 dimBlock(128, 1, 1); // < 1024: we are good!
+    if (numel % 128 == 0) {
+        block_size = 128;
+    } else if (numel % 64 == 0) {
+        block_size = 64;
+    } else {
+        TORCH_CHECK(1 == 0, "Expected qdq_mxfp4 input number of elements to be a multiple of 64, but it is not!");
+    }
 
-    TORCH_CHECK(numel % 128 == 0, "Expected qdq_mxfp4_ input number of elements to be a multiple of 128, but it is not!");
+
+    dim3 dimGrid(numel / block_size, 1, 1);
+    dim3 dimBlock(block_size, 1, 1); // < 1024: we are good!
+
     TORCH_CHECK(group_size == 32, "Expected group_size=32 in qdq_mxfp4_!");
     TORCH_CHECK(a.is_contiguous(), "Expected qdq_mxfp4_ input to be contiguous!");
 
@@ -156,13 +166,22 @@ void qdq_mxfp4_(torch::Tensor a, int group_size) {
 }
 
 torch::Tensor qdq_mxfp4(torch::Tensor a, int group_size) {
+    int block_size;
+
     at::DeviceGuard device_guard(a.device());
     int numel = a.numel();
 
-    dim3 dimGrid(numel / 128, 1, 1);
-    dim3 dimBlock(128, 1, 1); // < 1024: we are good!
+    if (numel % 128 == 0) {
+        block_size = 128;
+    } else if (numel % 64 == 0) {
+        block_size = 64;
+    } else {
+        TORCH_CHECK(1 == 0, "Expected qdq_mxfp4 input number of elements to be a multiple of 64, but it is not!");
+    }
 
-    TORCH_CHECK(numel % 128 == 0, "Expected qdq_mxfp4 input number of elements to be a multiple of 128, but it is not!");
+    dim3 dimGrid(numel / block_size, 1, 1);
+    dim3 dimBlock(block_size, 1, 1); // < 1024: we are good!
+
     TORCH_CHECK(group_size == 32, "Expected group_size=32 in qdq_mxfp4!");
     TORCH_CHECK(a.is_contiguous(), "Expected qdq_mxfp4 input to be contiguous!");
 

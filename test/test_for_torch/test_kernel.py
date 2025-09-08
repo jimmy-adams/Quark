@@ -210,6 +210,7 @@ def test_mxfp4_fused_qdq():
         assert ref_mxfp4_qdq(inp_clone[0, 96 + i].item(), 2 ** (-2)) == val.item()
 
 
+@pytest.mark.parametrize("hidden_size", [64 * 32, 2880, 128 * 7])
 @pytest.mark.parametrize("float_dtype", [torch.bfloat16, torch.float16])
 @pytest.mark.parametrize("scalings", [[2.3, 0.03, 7.3, 0.1, 0.004, 17.3, 1e4, 1e-4]])
 @pytest.mark.parametrize("inplace", [True, False])
@@ -237,7 +238,7 @@ def test_mxfp4_fused_qdq():
     ],
 )
 def test_mxfp4_fused_qdq_match_quark(
-    float_dtype: torch.dtype, scalings: list[int], inplace: bool, kernel: str, device: str
+    float_dtype: torch.dtype, scalings: list[int], inplace: bool, kernel: str, device: str, hidden_size: int
 ):
     torch.manual_seed(0)
     qspec = FP4PerGroupSpec(
@@ -254,7 +255,6 @@ def test_mxfp4_fused_qdq_match_quark(
         device=device,
     )
 
-    hidden_size = 64 * 32
     inp = (torch.rand(1, hidden_size, dtype=float_dtype, device=device) - 0.5) * 2
     for i in range(hidden_size // 32):
         inp[:, i * 32 : (i + 1) * 32] = inp[:, i * 32 : (i + 1) * 32] * scalings[i % len(scalings)]
