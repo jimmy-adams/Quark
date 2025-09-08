@@ -1,10 +1,12 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.hybrid_llm
 import ryzenai_onnx_utils.utils
+from ryzenai_onnx_utils.lora import calculate_lora_input_size
 from ryzenai_onnx_utils.matcher import add_attribute
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype,
@@ -15,6 +17,43 @@ from ryzenai_onnx_utils.typing import PassOutputArgs
 from ..hybrid_llm_prune_logits import prune_config
 
 
+def create_lora_input(matmul: onnx.NodeProto, is_flat: bool = False) -> tuple[onnx.NodeProto, onnx.ValueInfoProto]:
+    N = onnx.helper.get_node_attr_value(matmul, "N")
+    K = onnx.helper.get_node_attr_value(matmul, "K")
+    lora_size = calculate_lora_input_size(K, N, is_flat)
+    lora_shape = (lora_size,)
+    lora_np = np.zeros(lora_shape, dtype=np.int8)
+    name_parts = matmul.name.split(".")
+    # expected lora tensor name format: <proj_type>_lora.<layer_num> (e.g., "q_proj_lora.0")
+    # except for "/lm_head/MatMulNBits" which is just "/lm_head/MatMulNBits_lora"
+    lora_tensor_name = (
+        (name_parts[-1] + "_lora." + name_parts[1]) if len(name_parts) > 1 else (name_parts[-1] + "_lora")
+    )
+
+    lora_tensor = onnx.helper.make_tensor(
+        lora_tensor_name,
+        onnx.TensorProto.INT8,
+        lora_shape,
+        lora_np.tobytes(),
+        True,
+    )
+
+    lora_const_node = onnx.helper.make_node(
+        "Constant",
+        inputs=[],
+        outputs=[lora_tensor_name],
+        value=lora_tensor,
+        name=lora_tensor_name + ".const",
+    )
+    new_tvi = onnx.helper.make_tensor_value_info(
+        lora_tensor_name,
+        onnx.TensorProto.INT8,
+        lora_shape,
+    )
+
+    return lora_const_node, new_tvi
+
+
 def replacement(
     extractor: onnx.utils.Extractor,
     pass_id: str,
@@ -23,6 +62,8 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("MladfMatMul")
     (matmul,) = subgraph
+    lora = params.get_bool_attr("lora", False)
+    match_index = int(pass_id.split("_")[-1])
 
     assert len(matmul.input) == 6
     assert len(matmul.output) == 1
@@ -58,6 +99,14 @@ def replacement(
     new_initializers = [new_weights, new_bias, new_scales, new_zeros]
     new_inputs.extend((new_weights.name, new_bias.name, new_scales.name, new_zeros.name))
 
+    new_nodes = [*pre_cast]
+    lora_input_index = 1
+    if lora:
+        lora_node, lora_tvi = create_lora_input(matmul, is_flat=True)
+        tvis.insert(lora_input_index, lora_tvi)
+        new_inputs.insert(lora_input_index, lora_node.output[0])
+        new_nodes.insert(lora_input_index, lora_node)
+
     matmul_output = matmul.output[0] + f".out{pass_id}"
     op_type = "MladfMatMul"
     matmul_node = onnx.helper.make_node(
@@ -67,12 +116,26 @@ def replacement(
         domain=domain,
         name=matmul.name,
     )
+    new_nodes.append(matmul_node)
     prune_config(matmul, matmul_node, params)
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
     op_version = "v2" if "is_bfp16" in params.attributes else "flat"
+    # lora uses flat op version
     add_attribute(matmul_node, "op_version", op_version)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
+    if lora:
+        add_attribute(matmul_node, "lora", lora)
+        external_buffers = []
+        # the second external buffer (for sincos cache and lora buffers)
+        ext_buf_index = 1
+        # layer num is number of present key outputs in the model
+        layer_num = len([i for i in extractor.graph.output if "present" in i.name and "key" in i.name])
+        # first buffer is for sincos cache, then two chunks of buffers for current workaround of split q/k,
+        # then v_matmul lora buffers (number equal to layer num), then this buffer
+        buf_idx = 1 + 3 * layer_num + match_index
+        external_buffers.extend([lora_input_index, ext_buf_index, buf_idx, buf_idx])
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         matmul.output[0] + f".out{pass_id}",
@@ -82,8 +145,9 @@ def replacement(
         ryzenai_onnx_utils.matcher.get_dtype(matmul.output[0], extractor),
     )
     tvis.extend(post_cast_tvi)
+    new_nodes.extend(post_cast)
 
-    return [*pre_cast, matmul_node, *post_cast], new_initializers, tvis
+    return new_nodes, new_initializers, tvis
 
 
 PATTERN = ["MatMulNBits([?,?,?,?], ?)"]

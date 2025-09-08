@@ -11,6 +11,8 @@ from ryzenai_onnx_utils.transform.cast import (
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
+from .matmulnbits import create_lora_input
+
 
 def replacement(
     extractor: onnx.utils.Extractor,
@@ -21,6 +23,9 @@ def replacement(
     domain = params.get_domain("MladfMatMul")
     matmul = subgraph[0]
     pad = subgraph[2]
+
+    lora = params.get_bool_attr("lora", False)
+    lora_addition = int(lora)
 
     assert len(matmul.input) == 6
 
@@ -51,6 +56,13 @@ def replacement(
     new_initializers = [new_weights, new_bias, new_scales, new_zeros]
     new_inputs.extend((new_weights.name, new_bias.name, new_scales.name, new_zeros.name))
 
+    lora_input_index = 1
+    if lora:
+        lora_node, lora_tvi = create_lora_input(matmul, is_flat=True)
+        tvis.insert(lora_input_index, lora_tvi)
+        new_inputs.insert(lora_input_index, lora_node.output[0])
+        new_nodes.insert(lora_input_index, lora_node)
+
     op_type = "MladfMatMul"
     matmul_node = onnx.helper.make_node(
         op_type,
@@ -61,10 +73,13 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
-    op_version = "v2" if "is_bfp16" in params.attributes else "flat"
+    op_version = "v2" if ("is_bfp16" in params.attributes) else "flat"
+    # lora uses flat op version
     add_attribute(matmul_node, "op_version", op_version)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
     add_attribute(matmul_node, "total_seq_len", matmul_output_shape[2])
+    if lora:
+        add_attribute(matmul_node, "lora", lora)
 
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
@@ -80,8 +95,15 @@ def replacement(
     alias_offset = (match_index) * 2
 
     external_buffers = []
+    if lora:
+        # lora input
+        layer_num = len([i for i in extractor.graph.output if "present" in i.name and "key" in i.name])
+        # first buffer is for sincos cache, then two chunks of buffers for current workaround of split q/k
+        buf_idx = 1 + 2 * layer_num + match_index
+        external_buffers.extend([lora_input_index, 1, buf_idx, buf_idx])
     # present v
-    external_buffers.extend([5, 0, buffer_offset + (buffer_factor - 1), alias_offset + 1])
+    present_v_index = 5 + lora_addition
+    external_buffers.extend([present_v_index, 0, buffer_offset + (buffer_factor - 1), alias_offset + 1])
     ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
 
     is_ttft = params.get_bool_attr("is_ttft", False)
@@ -92,7 +114,7 @@ def replacement(
         ryzenai_onnx_utils.matcher.add_attribute(
             matmul_node,
             "update_tensor_offsets",
-            [5, 0, mul_func, present_v_shape[-1] * 2],
+            [5 + lora_addition, 0, mul_func, present_v_shape[-1] * 2],
         )
 
     new_nodes.append(matmul_node)

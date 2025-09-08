@@ -119,6 +119,7 @@ venv.bak/
 
 # vscode project settings
 .vscode/
+.history
 
 # mkdocs documentation
 /site

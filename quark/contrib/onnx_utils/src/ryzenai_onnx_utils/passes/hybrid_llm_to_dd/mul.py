@@ -41,8 +41,12 @@ def replacement(
         domain=domain,
     )
     prune_config(mul, elw_mul, params)
+    op_version = "v2"
+    lora = params.get_bool_attr("lora", False)
+    if lora:
+        op_version = "flat"
 
-    ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "op_version", "v2")
+    ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "op_version", op_version)
     new_nodes.append(elw_mul)
 
     return new_nodes, [], new_tvis

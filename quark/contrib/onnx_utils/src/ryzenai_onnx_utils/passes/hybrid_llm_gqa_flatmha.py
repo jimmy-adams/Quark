@@ -368,7 +368,6 @@ def replacement(
         domain=domain,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(gqa, new_node)
-
     kv_num_heads = past_k_shape[1]
     num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
     seq_len = output_shape[1]
@@ -381,6 +380,9 @@ def replacement(
     )
     if not fuse_qk_mha:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "split_qk", 1)
+    lora = params.get_bool_attr("lora", False)
+    if lora:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "lora", lora)
     new_nodes.append(new_node)
 
     return new_nodes, new_initializers, new_tvis

@@ -61,7 +61,6 @@ def replacement(
 
 
 PATTERN = [
-    # TODO(varunsh): these extra patterns with 3 matmuls shouldn't be needed
     [
         "CastAvx(?, a1)",
         "MladfMatMul([a1,?,?,?,?], a0)",

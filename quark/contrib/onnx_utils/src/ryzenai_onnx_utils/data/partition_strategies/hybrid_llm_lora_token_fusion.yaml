@@ -1,0 +1,24 @@
+# Copyright (c) 2025 Advanced Micro Devices, Inc.
+
+---
+attributes:
+    # domain to use for new ops
+    domains: com.ryzenai
+    xclbins: "stx_LLM_TPS_mladf_2x4x4_bfp16_gemm_flat_rms_silu_mul"
+    op_namespaces: "hybrid"
+    is_llm: true
+    lora: true
+    fuse_qk_mha: false
+# define the passes to run. These passes are defined in passes/ and are executed
+# in order
+passes:
+    - normalize_matmulnbits
+    - hybrid_llm_kv_cache_to_bf16
+    - hybrid_llm_gqa_flatmha
+    - hybrid_llm_flatrmsadd
+    - hybrid_llm_to_dd
+    - simplify_casts
+    - remove_parallel_casts
+    - flatmha_external_bufs
+    - dd.llm_token_to_dd
+inherit_passes_after: !include [cleanup.yaml]

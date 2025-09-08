@@ -36,8 +36,11 @@ def replacement(
         domain=domain,
     )
     prune_config(sigmoid, silu, params)
-
-    ryzenai_onnx_utils.matcher.add_attribute(silu, "op_version", "v2")
+    op_version = "v2"
+    lora = params.get_bool_attr("lora", False)
+    if lora:
+        op_version = "flat"
+    ryzenai_onnx_utils.matcher.add_attribute(silu, "op_version", op_version)
     new_nodes.append(silu)
 
     return new_nodes, [], new_tvis

@@ -44,6 +44,30 @@ LORA_N_SV_DIM = 64
 LORA_RANK = 128
 
 
+# Calculate the size of LoRA input for NPU kernel mladfmatmulbias_lora, based on K and N dimensions.
+# Converted from DD C++ code: https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch/blob/961a118ff2bbee974fd0986b191dacb099268b89/src/ops/mladfmatmulbias/mladfmatmulbias_utils.hpp#L174
+def calculate_lora_input_size(K: int, N: int, is_flat: bool = False) -> int:
+    Rank = 128
+    if is_flat:
+        bf16_size = 2  # sizeof(uint16_t)
+        return K * Rank * bf16_size + N * Rank * bf16_size
+
+    # Calculate the size of the lora_a.
+    # Lora_a comes from a matrix of shape (K, Rank) and applied with padding, in
+    # the type of BF16.
+    lora_a_size = 2 * 2 * 2 * (1 + K / 128) * 4 * (Rank / 16) * 8 * 8
+    a_data_band = 2  # sizeof(uint16_t);
+    lora_a_data_size = lora_a_size * a_data_band
+
+    # Calculate the size of the lora_b.
+    # Lora_b comes from a matrix of shape (Rank, N) and applied with padding, in
+    # the type of BFP16.
+    ebs = 8
+    b_data_band = 1  # sizeof(uint8_t)
+    lora_b_data_size = ((Rank * N) / ebs) * (ebs + 1) * b_data_band
+    return int(lora_a_data_size + lora_b_data_size)
+
+
 class LoraWgt:
     def __init__(self, lora_a: npt.NDArray[Any], lora_b: npt.NDArray[Any], scaling_factor: float) -> None:
         self.lora_a = lora_a
@@ -207,21 +231,41 @@ def reshape_lora_b(lora_b: npt.NDArray[Any]) -> npt.NDArray[Any]:
     return lora_b
 
 
-def process_lora_a(args: argparse.Namespace, lora_a_data: npt.NDArray[Any], lora_scale: float) -> Any:
-    # print("Processing lora_a")
-    lora_a_re = reshape_lora_a_v2(lora_a_data * lora_scale)
-    if args.lora_type == "all_bfp":
-        return cast_bf16bfp16(lora_a_re).astype(np.int8)
-    else:
-        lora_a_int16 = np_fp32_2_int16(lora_a_re)
-        lowest_8_bits = (lora_a_int16 & 0xFF).astype(np.int8)
-        highest_8_bits = ((lora_a_int16 >> 8) & 0xFF).astype(np.int8)
-        lora_a_int8 = np.stack((lowest_8_bits, highest_8_bits), axis=-1)
-        return lora_a_int8
+def reformat_array_lora_flat(array: npt.NDArray[Any]) -> Any:
+    k, n = array.shape
+    sv_k = 128
+    sv_n = 32
+    n_gran = 8
+    if n % n_gran != 0:
+        raise ValueError("n:", n, "can't be divided by n_gran:", n_gran, " when reformat array")
+    # reshaped_array = array.reshape(k//sv_k, sv_k, n//sv_n, sv_n//n_gran, n_gran) #(0, 1, 2, 3, 4)
+    # reformated_array = reshaped_array.transpose(2, 0, 3, 1, 4)
+    reshaped_array = array.reshape(k // sv_k, sv_k // n_gran, n_gran, n // sv_n, sv_n // n_gran, n_gran)
+    #                              0        1             2       3        4             5
+    reformated_array = reshaped_array.transpose(3, 0, 1, 4, 2, 5)
+    return reformated_array
 
 
-def process_lora_b(lora_b_data: npt.NDArray[Any]) -> Any:
-    # print("Processing lora_b")
+def process_lora_flat(lora_data: npt.NDArray[Any]) -> Any:
+    lora_ref = np_fp32_2_int16(reformat_array_lora_flat(lora_data))
+    lowest_8_bits = (lora_ref & 0xFF).astype(np.int8)
+    highest_8_bits = ((lora_ref >> 8) & 0xFF).astype(np.int8)
+    lora_int8 = np.stack((lowest_8_bits, highest_8_bits), axis=-1)
+    return lora_int8
+
+
+def process_lora_a_v2(lora_a_data: npt.NDArray[Any]) -> Any:
+    # Processing lora_a into bf16
+    lora_a_re = reshape_lora_a_v2(lora_a_data)
+    lora_a_int16 = np_fp32_2_int16(lora_a_re)
+    lowest_8_bits = (lora_a_int16 & 0xFF).astype(np.int8)
+    highest_8_bits = ((lora_a_int16 >> 8) & 0xFF).astype(np.int8)
+    lora_a_int8 = np.stack((lowest_8_bits, highest_8_bits), axis=-1)
+    return lora_a_int8
+
+
+def process_lora_b_v2(lora_b_data: npt.NDArray[Any]) -> Any:
+    # Processing lora_b into bfp16
     lora_b_re = reshape_lora_b(lora_b_data)
     lora_b_final = cast_bf16bfp16(lora_b_re).astype(np.int8)
     return lora_b_final
@@ -380,17 +424,21 @@ def lora_process(
         print(f"lora_a_data.shape after padding = {lora_a_data.shape}")
         print(f"lora_b_data.shape after padding = {lora_b_data.shape}")
 
-    weights = LoraWgt(lora_a=lora_a_data, lora_b=lora_b_data, scaling_factor=args.scaling_factor)
+    if args.lora_type == "v2":
+        lora_a_final = process_lora_a_v2(lora_a_data * args.scaling_factor)
+        lora_b_final = process_lora_b_v2(lora_b_data)
+    else:
+        lora_a_final = process_lora_flat(lora_a_data * args.scaling_factor)
+        lora_b_final = process_lora_flat(lora_b_data)
 
-    lora_a_final = process_lora_a(args, weights.lora_a, weights.scaling_factor)
-    lora_b_final = process_lora_b(weights.lora_b)
     if args.verbose:
         print(f"lora_a_final.shape = {lora_a_final.shape}, dtype = {lora_a_final.dtype}")
         print(f"lora_b_final.shape = {lora_b_final.shape}, dtype = {lora_b_final.dtype}")
+
     lora_a_final = lora_a_final.flatten()
     lora_b_final = lora_b_final.flatten()
-    concated_lora_bfp16 = np.concatenate([lora_a_final, lora_b_final], axis=0)
-    return concated_lora_bfp16
+    concated_lora = np.concatenate([lora_a_final, lora_b_final], axis=0)
+    return concated_lora
 
 
 def write_operator(
@@ -442,8 +490,8 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
     lora_parser.add_argument(
         "--lora-type",
         type=str,
-        default="bf_bfp",
-        help="Type of LoRA adapter to process. Options: 'all_bfp', 'bf_bfp'",
+        default="flat",
+        help="Type of LoRA adapter to process. Options: 'flat', 'v2'",
     )
 
     lora_parser.add_argument(
@@ -562,7 +610,7 @@ def lora(args: argparse.Namespace) -> None:
                 print(f"\nProcessing LoRA layer: {layer_name}")
             lora_a_data = lora_raw_data[layer_name]["a"]
             lora_b_data = lora_raw_data[layer_name]["b"]
-            lora_oproj_bfp = lora_process(args, lora_a_data, lora_b_data, "")
+            lora_oproj_bfp = lora_process(args, lora_a_data, lora_b_data, layer_name)
             write_operator(args, layer_name, [lora_oproj_bfp], header, bin_file_name)
             written_tensors.append(layer_name)
     else:
@@ -577,7 +625,7 @@ def lora(args: argparse.Namespace) -> None:
                     print(f"-- Found LoRA data for {lora_name} in MatMulNBits layer {mm_name}...")
                 lora_a_data = lora_raw_data[lora_name]["a"]
                 lora_b_data = lora_raw_data[lora_name]["b"]
-                lora_oproj_bfp = lora_process(args, lora_a_data, lora_b_data, "")
+                lora_oproj_bfp = lora_process(args, lora_a_data, lora_b_data, lora_name)
                 lora_data_bfp[mm_name] = [lora_oproj_bfp]
                 write_operator(args, mm_name, lora_data_bfp[mm_name], header, bin_file_name)
                 written_tensors.append(mm_name)
@@ -593,7 +641,7 @@ def lora(args: argparse.Namespace) -> None:
                     print(f"-- Found LoRA data for {lora_name} in GQO layer {gqo_name}...")
                 lora_a_data = lora_raw_data[lora_name]["a"]
                 lora_b_data = lora_raw_data[lora_name]["b"]
-                lora_bfp = lora_process(args, lora_a_data, lora_b_data, "")
+                lora_bfp = lora_process(args, lora_a_data, lora_b_data, lora_name)
                 lora_data_bfp[gqo_name] = [lora_bfp]
                 write_operator(args, gqo_name, lora_data_bfp[gqo_name], header, bin_file_name)
                 written_tensors.append(gqo_name)
@@ -610,7 +658,7 @@ def lora(args: argparse.Namespace) -> None:
                     print(f"-- Found LoRA data for {lora_name_gate} gate_proj in SSMLP layer {ssmlp_name}...")
                 lora_a_data = lora_raw_data[lora_name_gate]["a"]
                 lora_b_data = lora_raw_data[lora_name_gate]["b"]
-                lora_bfp_gate = lora_process(args, lora_a_data, lora_b_data, "")
+                lora_bfp_gate = lora_process(args, lora_a_data, lora_b_data, lora_name_gate)
                 lora_data_bfp[ssmlp_name].append(lora_bfp_gate)
             else:
                 lora_data_bfp[ssmlp_name].append(None)
@@ -623,7 +671,7 @@ def lora(args: argparse.Namespace) -> None:
                     print(f"-- Found LoRA data for {lora_name_up} up_proj in SSMLP layer {ssmlp_name}...")
                 lora_a_data = lora_raw_data[lora_name_up]["a"]
                 lora_b_data = lora_raw_data[lora_name_up]["b"]
-                lora_bfp_up = lora_process(args, lora_a_data, lora_b_data, "")
+                lora_bfp_up = lora_process(args, lora_a_data, lora_b_data, lora_name_up)
                 lora_data_bfp[ssmlp_name].append(lora_bfp_up)
             else:
                 lora_data_bfp[ssmlp_name].append(None)
@@ -636,7 +684,7 @@ def lora(args: argparse.Namespace) -> None:
                     print(f"-- Found LoRA data for {lora_name_down} down_proj in SSMLP layer {ssmlp_name}...")
                 lora_a_data = lora_raw_data[lora_name_down]["a"]
                 lora_b_data = lora_raw_data[lora_name_down]["b"]
-                lora_bfp_down = lora_process(args, lora_a_data, lora_b_data, "")
+                lora_bfp_down = lora_process(args, lora_a_data, lora_b_data, lora_name_down)
                 lora_data_bfp[ssmlp_name].append(lora_bfp_down)
             else:
                 lora_data_bfp[ssmlp_name].append(None)

@@ -60,6 +60,8 @@ def replacement(
     new_initializers = []
     new_tvis = []
 
+    lora = params.get_bool_attr("lora", False)
+
     input_cast_0, input_tvi_0 = add_cast_dtype_to_bfloat16_auto(ssln.input[0], pass_id, domain, extractor)
     new_nodes.extend(input_cast_0)
     new_tvis.extend(input_tvi_0)
@@ -110,6 +112,8 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "c_shape", input_shape_0)
     ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "b_shape", input_shape_0)
     ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "is_gamma_ifm", [1])
+    if lora:
+        ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "lora", lora)
 
     return new_nodes, new_initializers, new_tvis
 

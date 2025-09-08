@@ -18,7 +18,10 @@ def generate_pattern(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> list[list[str]]:
     fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
+    lora = params.get_bool_attr("lora", False)
     hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA"}
+    if lora:
+        hints_key = {"MladfMatMul", "FlatRMSAdd", "FLATMHA", "SILU", "ELWMUL"}
     hints = ryzenai_onnx_utils.partitioner.make_hints(extractor, params, hints_key)
     engine = pg.PartitionGraph(extractor, hints, hints_key)
     engine.partition()
@@ -59,6 +62,9 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))
     if "model_hash" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_hash", params.attributes["model_hash"])
+    lora = params.get_bool_attr("lora", False)
+    if lora:
+        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "input_num", len(dd_node.input))
 
     return [subgraph[0], dd_node], [], None
 
