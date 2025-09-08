@@ -56,10 +56,9 @@ def update_table(report_path, commit_id, repo):
         link_df = pd.read_csv(file_path, index_col=None, sep="|", skiprows=[1], skipinitialspace=True)
         link_df = link_df.drop(columns=[link_df.columns[0], link_df.columns[-1]])
         link_df.columns = link_df.columns.str.strip()
-        # for release 0.7 and 0.8, 'regression_level' will be recognized to 'float64',for '0.6.0' 'regression_level' is object
-        # so I add code to convert all column dtypes into 'object'
-        link_df = link_df.applymap(str)
-        link_df = link_df.astype(object)
+
+        regression_level = str(regression_level).strip()
+        link_df["regression_level"] = link_df["regression_level"].astype(str).str.strip()
         link_df = link_df.apply(lambda col: col.str.strip() if col.dtype == "object" else col)
         print(link_df)
         has_index = link_df.index[
