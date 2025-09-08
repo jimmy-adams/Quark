@@ -124,7 +124,7 @@ def get_cli_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(raw_args=None) -> None:
+def main(raw_args: list[str] | None = None) -> None:
     """
     The entry-point to the Quark CLI. This function globally captures a list of user-provided command-line arguments,
     and feeds those forward into the appropriate subcommand's parser.

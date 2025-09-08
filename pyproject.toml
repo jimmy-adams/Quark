@@ -151,7 +151,10 @@ disable_error_code = ["override"]
 [[tool.mypy.overrides]]
 module = [
   "examples.*",
-  "quark.experimental.cli.*",
+  "quark.experimental.cli.quark_onnx.*",
+  "quark.experimental.cli.torch_llm.llm_ptq.*",
+  "quark.experimental.cli.torch_llm.llm_eval.*",
+  "quark.experimental.cli.torch_llm.module_replacement.*",
   "quark.torch.export.json_export.converter.*",
 ]
 ignore_errors = true

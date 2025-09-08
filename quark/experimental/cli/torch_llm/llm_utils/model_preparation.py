@@ -7,11 +7,9 @@ import random
 from typing import Dict, Optional, Tuple, Union
 
 import numpy as np
-import psutil
+import psutil  # type: ignore[import-untyped]
 import torch
 import torch.nn as nn
-from module_replacement.dbrx_expert import DbrxExperts_
-from module_replacement.replacement_utils import replace_llama4_experts_with_sequential
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -19,10 +17,13 @@ from transformers import (
     Llama4ForCausalLM,
     Llama4ForConditionalGeneration,
     MllamaForConditionalGeneration,
+    PreTrainedTokenizerBase,
 )
 from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
 from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
+from quark.experimental.cli.torch_llm.module_replacement.dbrx_expert import DbrxExperts_
+from quark.experimental.cli.torch_llm.module_replacement.replacement_utils import replace_llama4_experts_with_sequential
 from quark.torch.utils import setattr_recursive
 
 MODEL_NAME_KV_LAYERS_MAP = {
@@ -129,9 +130,13 @@ MODEL_NAME_PATTERN_MAP = {
 }
 
 
-def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: str | None = None) -> AutoTokenizer:
+def get_tokenizer(
+    ckpt_path: str,
+    max_seq_len: int = 2048,
+    model_type: str | None = None,
+) -> PreTrainedTokenizerBase:
     print(f"Initializing tokenizer from {ckpt_path}")
-    tokenizer = AutoTokenizer.from_pretrained(ckpt_path, padding_side="left", trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(ckpt_path, padding_side="left", trust_remote_code=True)  # type: ignore[no-untyped-call]
     if model_type and model_type in ["qwen", "qwen2"]:
         # qwen2 use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
@@ -146,7 +151,7 @@ def get_tokenizer(ckpt_path: str, max_seq_len: int = 2048, model_type: str | Non
     return tokenizer
 
 
-def prepare_for_moe_quant(model: nn.Module):
+def prepare_for_moe_quant(model: nn.Module) -> None:
     if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
@@ -162,7 +167,7 @@ def get_model(
     data_type: str = "auto",
     device: str = "cuda",
     multi_gpu: bool = False,
-    multi_device=False,
+    multi_device: bool = False,
     attn_implementation: str = "eager",
 ) -> tuple[nn.Module, torch.dtype]:
     if data_type == "float16":
@@ -176,7 +181,7 @@ def get_model(
     else:
         raise ValueError(f"{data_type} not support for current model")
     config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=True)
-    max_memory = None
+    max_memory: dict[Union[int, str], Union[int, str]] | None = None
     if multi_device:
         device = "auto"
         max_memory = get_device_max_memory()
@@ -238,11 +243,15 @@ def get_model_type(model: nn.Module) -> str:
     exit(2)
 
 
-def save_model(model: nn.Module, tokenizer: AutoTokenizer, save_dir: str) -> None:
+def save_model(
+    model: nn.Module,
+    tokenizer: PreTrainedTokenizerBase | None,
+    save_dir: str,
+) -> None:
     model.save_pretrained(save_dir, safe_serialization=True)
     if tokenizer is None and getattr(model.config, "_name_or_path", None):
         try:
-            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)
+            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)  # type: ignore[no-untyped-call]
             print(f"Save the tokenizer from pretrained: {model.config._name_or_path}")
         except Exception as e:
             print(f"An error occurred when loading tokenizer: {e}")
@@ -250,7 +259,7 @@ def save_model(model: nn.Module, tokenizer: AutoTokenizer, save_dir: str) -> Non
         tokenizer.save_pretrained(save_dir)
 
 
-def set_seed(seed):
+def set_seed(seed: int) -> None:
     random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
@@ -260,11 +269,11 @@ def set_seed(seed):
 
 
 def get_device_max_memory() -> dict[Union[int, str], Union[int, str]]:
+    max_memory: dict[Union[int, str], Union[int, str]] = {}
     for i in range(torch.cuda.device_count()):
         _ = torch.tensor([0], device=i)
         cuda_avail_memory = {i: torch.cuda.mem_get_info(i)[0] for i in range(torch.cuda.device_count())}
         cpu_avail_memory = psutil.virtual_memory().available
-        max_memory = {}
         for cuda_num, cuda_memory in cuda_avail_memory.items():
             cuda_memory_gb = cuda_memory / (10**9)
             print(f"GPU{cuda_num} cuda_avail_memory: {cuda_memory_gb:.1f}GB")

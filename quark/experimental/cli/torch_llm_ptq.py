@@ -12,6 +12,8 @@ try:
 
     import torch
     from transformers import AutoProcessor
+    from transformers.processing_utils import ProcessorMixin
+
 except ImportError:
     print(
         "AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/experimental/cli/requirements.txt`."
@@ -341,7 +343,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
         multimodal = True if model_type in ["mllama", "llama4"] else False
         if multimodal:
-            processor = AutoProcessor.from_pretrained(args.model_dir)
+            processor: ProcessorMixin = AutoProcessor.from_pretrained(args.model_dir)  # type: ignore[no-untyped-call]
             if args.model_export is not None:
                 export_dir = Path(args.output_dir)
                 export_dir.mkdir(parents=True, exist_ok=True)
@@ -371,8 +373,8 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
             if TPDeviceManager._tp_mesh is not None:
                 _move_quantizer_to_dict(model.model)
 
-                device = TPDeviceManager._device
-                tp_mesh = TPDeviceManager._tp_mesh
+                device = TPDeviceManager._device  # type: ignore[assignment]
+                tp_mesh: str = TPDeviceManager._tp_mesh  # type: ignore[assignment]
 
                 model.tensor_parallel(tp_mesh)
                 model.to(device)
