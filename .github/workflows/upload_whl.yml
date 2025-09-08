@@ -152,7 +152,7 @@ jobs:
               ${{ env.HARDWARE_TYPE }} \
               output_whl"
         else
-          echo "Quark CI only build and upload main and release branches or tags!"
+          echo "Quark CI only build and upload release branches or tags!"
           exit 1
         fi
     - name: Unit test to validate generated wheel

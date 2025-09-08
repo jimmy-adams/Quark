@@ -21,9 +21,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.11
+  PYTHON_VERSION: 3.12
   ONNXRUNTIME_VERSION: 1.22.0
-  PYTORCH_VERSION: 2.6.0
+  PYTORCH_VERSION: 2.7.1
   HARDWARE_TYPE: rocm-6.2.4
   DOCKER_IMAGE: rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview
   HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -102,7 +102,7 @@ jobs:
             ${{ env.PYTORCH_VERSION }} \
             ${{ env.HARDWARE_TYPE }} \
             output_whl \
-            1"
+            0"
         wheel_filename=$(ls output_whl/*.whl)
         echo "wheel_filename=${wheel_filename}" >> ${GITHUB_OUTPUT}
     - name: Setup JFrog CLI
@@ -116,22 +116,28 @@ jobs:
       run: |
         wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
         wheel_name=$(basename ${wheel_file})
+        zip_name_regex="^[^-]+-[^-]+" # "name-version" for either nightly or release versions
+        zip_name=$(echo ${wheel_name%.whl} | grep -oP ${zip_name_regex}).zip
         # check if there is a ${wheel_name} at the jf repository
         # e.g., jf rt s --count uai-pip-local/amd-quark-nightly/amd_quark-0.10.dev20250722*.whl
         wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_name})
         echo "Found ${wheel_count} wheels in ${ARTIFACTORY_DIR}/ with name ${wheel_name}"
+        zip_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${zip_name})
+        echo "Found ${zip_count} zip files in ${ARTIFACTORY_DIR}/ with name ${zip_name}"
         echo "must_overwrite_wheel=${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }}"
 
         if [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == true ]]; then
-          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_name}"
+          echo "Deleting existing artifacts (${ARTIFACTORY_DIR}/${wheel_name} and ${ARTIFACTORY_DIR}/${zip_name})"
           jf rt del ${ARTIFACTORY_DIR}/${wheel_name} --quiet
+          jf rt del ${ARTIFACTORY_DIR}/${zip_name} --quiet
         elif [[ ${wheel_count} -gt 0 && ${{ needs.parse_workflow_inputs.outputs.must_overwrite_wheel }} == false ]]; then
           echo "${ARTIFACTORY_DIR}/${wheel_name} already exist and overwrite_wheel is False. Aborting upload!"
           exit 1
         fi
 
-        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_name}"
+        echo "Uploading ${ARTIFACTORY_DIR}/${wheel_name} and ${ARTIFACTORY_DIR}/${zip_name}"
         jf rt upload  --flat --recursive=false ${wheel_file} ${ARTIFACTORY_DIR}/
+        jf rt upload  --flat --recursive=false ${zip_name} ${ARTIFACTORY_DIR}/
 
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
