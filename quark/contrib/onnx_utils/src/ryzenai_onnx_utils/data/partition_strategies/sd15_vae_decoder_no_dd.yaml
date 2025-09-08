@@ -34,6 +34,8 @@ passes:
     - sd15.mul_to_sd_mul
 # mha
     - sd15.mha_to_sd_mha
+# whitebox_checker
+    - sd3.whitebox_checker
 # set preemption and fastpm attr for sd nodes
     - sd15.set_preemption_fastpm_attr_for_sd_nodes
 # weights shuffle
