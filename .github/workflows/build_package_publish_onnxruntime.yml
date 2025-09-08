@@ -81,15 +81,7 @@ jobs:
         python-version: ${{ needs.parse_workflow_inputs.outputs.python_version }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
-      id: select_cuda_gpus
-      run: |
-        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
-        echo "Selected GPU IDs: ${ids}"
-        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Build ONNXRuntime wheel package
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
       run: |
         hardware_type="${{ needs.parse_workflow_inputs.outputs.hardware_type }}"
         if [[ ! ${hardware_type} =~ ^rocm ]]; then
@@ -114,17 +106,12 @@ jobs:
         docker run \
           --rm \
           --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
           --ipc=host \
           --cap-add=SYS_PTRACE \
           --security-opt seccomp=unconfined \
           --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
           -v /scratch:/scratch \
           -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           ${docker_image} \
           bash -c "${GITHUB_WORKSPACE}/tools/ci/build_onnxruntime_wheel.sh \
               ${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }} \
