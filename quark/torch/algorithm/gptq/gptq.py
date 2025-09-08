@@ -42,7 +42,7 @@ CUDA = torch.device("cuda")
 META = torch.device("meta")
 
 DEFAULT_COLUMNS_PER_GRAPH = 2048
-FALLBACK_COLUMNS_PER_GRAPH = [1024, 512, 256]
+FALLBACK_COLUMNS_PER_GRAPH = [1024, 512, 256, 128, 64]
 
 
 def record_graphs(kwargs: dict[str, Any], columns: int, device: torch.device) -> list[torch.cuda.CUDAGraph]:
@@ -239,7 +239,9 @@ def fasterquant_inner(
                         inputs["columns_per_graph"] = possible_columns_per_graph
                         break
                 else:
-                    raise ValueError(f"Unsupported columns number in GPTQ using CUDA Graph: {columns}")
+                    raise ValueError(
+                        f"Unsupported columns number in GPTQ using CUDA Graph: {columns}. Only multiples of 64 are supported. Consider using the environment variable `QUARK_GRAPH_DEBUG=1` to avoid using CUDA graphs in GPTQ algorithm - this may result in 3-4x slower quantization."
+                    )
 
         if inputs["columns_per_graph"] % inputs["blocksize"] != 0:  # type: ignore
             raise ValueError(
