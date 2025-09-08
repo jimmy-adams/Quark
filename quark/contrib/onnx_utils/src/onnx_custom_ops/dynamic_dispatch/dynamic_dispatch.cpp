@@ -110,7 +110,7 @@ size_t getStackSize(
       // prefill fusion needs a larger stack size for large dynamic shapes
       return 30;
     } else if (model_type == ModelType::Sd30_Mmdit ||
-               model_type == ModelType::Sd30_Decoder) {
+               model_type == ModelType::Sd30_VAE) {
       return preemption ? 30 : 60;
     }
     // use DD default value otherwise
@@ -189,7 +189,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
     case ModelType::Sd15_Unet:
     case ModelType::Sd15_Decoder:
     case ModelType::Sd30_Mmdit:
-    case ModelType::Sd30_Decoder:
+    case ModelType::Sd30_VAE:
       kernel_name = "SD";
       cfg.model_name = "SD";
       if (preemption) {
@@ -199,7 +199,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
         cfg.use_elf_flow = false;
       }
       if (model_type == ModelType::Sd30_Mmdit ||
-          model_type == ModelType::Sd30_Decoder) {
+          model_type == ModelType::Sd30_VAE) {
         cfg.use_lazy_scratch_bo = false;
       }
       break;
@@ -244,8 +244,8 @@ const std::string ModelTypeToString(ModelType type) {
       return "Sd15_Decoder";
     case ModelType::Sd30_Mmdit:
       return "Sd30_Mmdit";
-    case ModelType::Sd30_Decoder:
-      return "Sd30_Decoder";
+    case ModelType::Sd30_VAE:
+      return "Sd30_VAE";
     case ModelType::Llm_Prefill:
       return "Llm_Prefill";
     case ModelType::Llm_Token:

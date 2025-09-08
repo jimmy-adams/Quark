@@ -7,7 +7,7 @@ attributes:
     xclbins: "stx_SD_vae_fastpm_preempt_2x4x4"
     op_namespaces: "sd3"
     op_config: "ops-config.json"
-    model_type: SD30_DECODER
+    model_type: SD30_VAE
     preemption: true
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order. Inherited passes before are inserted before any passes listed here

@@ -22,7 +22,7 @@ enum class ModelType {
   Sd15_Unet,
   Sd15_Decoder,
   Sd30_Mmdit,
-  Sd30_Decoder,
+  Sd30_VAE,
   Llm_Prefill,
   Llm_Token,
   Unknown

@@ -232,10 +232,20 @@ class WhiteboxChecker:
 
         if op_infos_dict:
             op_infos: list[dict[str, Any]] = self.generate_ops_config(op_infos_dict)
+            # SD30_VAE is a special case, it can be either SD30_ENCODER or SD30_DECODER
+            # when the input channel is 3, it is SD30_ENCODER, otherwise it is SD30_DECODER
+            if self.params.attributes["model_type"] == "SD30_VAE":
+                model_type = (
+                    "SD30_ENCODER"
+                    if self.extractor.graph.input[0].type.tensor_type.shape.dim[1].dim_value == 3
+                    else "SD30_DECODER"
+                )
+            else:
+                model_type = self.params.attributes["model_type"]
             self.save_op_info_to_json(
                 self.params.abs_dd_files_path / self.params.attributes["op_config"],
                 self.params.attributes["xclbins"],
-                self.params.attributes["model_type"],
+                model_type,
                 op_infos,
             )
 

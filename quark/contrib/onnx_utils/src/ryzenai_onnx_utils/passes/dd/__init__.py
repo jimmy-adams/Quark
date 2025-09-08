@@ -14,7 +14,7 @@ class ModelType(enum.IntEnum):
     SD15_UNET = enum.auto()
     SD15_DECODER = enum.auto()
     SD30_MMDIT = enum.auto()
-    SD30_DECODER = enum.auto()
+    SD30_VAE = enum.auto()
     LLM_PREFILL = enum.auto()
     LLM_TOKEN = enum.auto()
     UNKNOWN = enum.auto()
