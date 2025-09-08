@@ -192,6 +192,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
     case ModelType::Sd30_VAE:
       kernel_name = "SD";
       cfg.model_name = "SD";
+      cfg.en_dynamic_subgraph_lazy_loading = true;
       if (preemption) {
         cfg.use_elf_flow = true;
         cfg.enable_preemption = true;
@@ -319,7 +320,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     }
     rt_->load_state(metastate_filepath,
                     OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(),
-                    dd_const_key_);
+                    dd_const_key_, cfg);
 
     rt_->init(meta, "", cfg);
 
