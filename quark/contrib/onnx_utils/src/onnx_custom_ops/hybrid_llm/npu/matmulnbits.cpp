@@ -228,11 +228,14 @@ void AMDMatMulNBitsKernel::execute(
 
     if (shared_weights_.useSharedWeights()) {
       std::vector<xrt::bo> inputs = {input_bos[0]};
-      if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
-      std::vector<uint64_t> const_addrs = {shared_weights_.weightAddr(0)};
+      if (lora_.isEnabled()) {
+        inputs.push_back(xrt::bo());  // dummy BO to fix input schema
+        inputs.push_back(lora_buffers_.getBo(0));
+      }
+      std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(0), 0};
       std::vector<uint64_t> out_addrs;
       RecordDuration(Metric::KernelExecution, [&]() {
-        gemm_->execute(inputs, const_addrs, output_bos, out_addrs, true);
+        gemm_->execute(inputs, input_addrs, output_bos, out_addrs, true);
       });
     } else {
       std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};

@@ -1419,11 +1419,16 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     RecordDuration(Metric::KernelExecution, [&]() {
       if (shared_weights_.useSharedWeights()) {
         std::vector<xrt::bo> o_in = {inputs[0]};
-        if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
-        std::vector<uint64_t> const_addrs = {shared_weights_.weightAddr(0)};
+        if (lora_.isEnabled()) {
+          o_in.push_back(xrt::bo());  // dummy BO to fix input schema
+          o_in.push_back(lora_buffers_.getBo(0));
+        }
+        std::vector<uint64_t> input_addrs = {
+          0, shared_weights_.weightAddr(0), 0
+        };
         std::vector<uint64_t> out_addrs;
         gemm_->execute(
-          o_in, const_addrs, mm_outputs_, out_addrs,
+          o_in, input_addrs, mm_outputs_, out_addrs,
           !isAsyncModeGqo() && !continueOnException()
         );
       } else {
