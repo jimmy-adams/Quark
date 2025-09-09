@@ -7,8 +7,8 @@ from __future__ import annotations
 import collections.abc
 import copy
 import hashlib
-import inspect
 import itertools
+import logging
 import os
 import sys
 from collections.abc import Iterable, MutableSequence, Sequence
@@ -25,6 +25,8 @@ import onnx.onnx_cpp2py_export.checker as c_checker
 from ryzenai_onnx_utils.typing import DtypeType, PassFunction, ReplaceParams, ShapeType, is_sequence_of, is_static_shape
 
 from .lexer import Lexer
+
+_logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     import argparse
@@ -59,11 +61,6 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
     )
 
     return matcher_parser
-
-
-def log(msg: str) -> None:
-    lineno = inspect.stack()[1].lineno
-    print(f"[Matcher:{lineno}]: {msg}")
 
 
 def input_name_from_node_name(node_name: str, suffix: str) -> str:
@@ -1376,13 +1373,13 @@ class Matcher:
     def print_match(self, model: onnx.ModelProto) -> None:
         print("=====================================================================")
         matched_subgraphs = self.match(model)
-        log(f"Found {len(matched_subgraphs)} subgraphs:")
+        _logger.info(f"Found {len(matched_subgraphs)} subgraphs:")
         for i, subgraph in enumerate(self.match(model)):
             subgraph_names = ", ".join([f"{item.name}({item.op_type})" for item in subgraph])
             print(f"\tSubgraph{i}: {subgraph_names}")
 
         pattern_text = "\n\t".join(self.lexer.lines)
-        log(f"Pattern is:\n\t{pattern_text}")
+        _logger.info(f"Pattern is:\n\t{pattern_text}")
         print("=====================================================================")
 
     # replace some subgraph to new
@@ -1399,7 +1396,7 @@ class Matcher:
         replacement_count = -1 if matched_subgraphs and all(not elem for elem in matched_subgraphs) else 0
 
         if max_to_replace is not None and max_to_replace < len(matched_subgraphs):
-            print(f"Reducing {len(matched_subgraphs)} to first {max_to_replace}")
+            _logger.info(f"Reducing {len(matched_subgraphs)} to first {max_to_replace}")
             matched_subgraphs = matched_subgraphs[:max_to_replace]
 
         # resolve main graph

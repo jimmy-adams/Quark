@@ -9,6 +9,9 @@ import importlib
 import importlib.resources
 import importlib.util
 import json
+import logging
+import logging.handlers
+import os
 import shutil
 import sys
 from collections.abc import Iterable, Sequence
@@ -87,6 +90,8 @@ try:
 except ImportError:
     dd = None
 
+_logger = logging.getLogger(__name__)
+
 
 def configure_parser(subparser: argparse._SubParsersAction[Any]) -> None:
     partition_parser: argparse.ArgumentParser = subparser.add_parser("partition")
@@ -133,6 +138,7 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> None:
         action="store_true",
         help="Answer yes to any confirmations that may come up",
     )
+    # alias for setting the console log level to debug
     partition_parser.add_argument(
         "-v",
         "--verbose",
@@ -157,6 +163,30 @@ def get_parser() -> argparse.ArgumentParser:
         default=0,
         type=int,
         help="Size threshold for moving things to ONNX external data.",
+    )
+
+    console_log_group = parser.add_mutually_exclusive_group()
+    console_log_group.add_argument(
+        "--console-log-level",
+        choices=["off", "debug", "info", "warning", "error", "critical"],
+        default="warning",
+        help="Set the log level for console logging",
+    )
+    console_log_group.add_argument(
+        "-v",
+        "--verbose",
+        action="count",
+        default=0,
+        # TODO(varunsh): once the -v flag in partitioner is removed, this can be removed
+        dest="global_verbose",
+        help="Alias for setting --console-log-level. Use -v for info, -vv for debug",
+    )
+
+    parser.add_argument(
+        "--file-log-level",
+        choices=["off", "debug", "info", "warning", "error", "critical"],
+        default="info",
+        help="Set the log level for file logging",
     )
     subparsers = parser.add_subparsers(dest="subparser")
 
@@ -189,23 +219,16 @@ def get_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def print_verbose(message: str, verbose: int, level: int) -> None:
-    if verbose >= level:
-        print(message)
-
-
 def replace(
     pattern: list[str] | str,
     replacement: PassFunction,
     params: ryzenai_onnx_utils.ReplaceParams,
     extractor: onnx.utils.Extractor,
     pass_id: str,
-    verbose: int,
     indent: str = "",
     pass_name: str | None = None,
 ) -> int:
-    onnx_matcher_quiet = verbose <= 1
-    matcher = ryzenai_onnx_utils.matcher.Matcher(pattern, onnx_matcher_quiet)
+    matcher = ryzenai_onnx_utils.matcher.Matcher(pattern, True)
 
     max_to_replace = None
     # Setting max_to_replace value applies to every pass, including cast passes which can cause inconsistency, filter using pass_name to narrow down the scope
@@ -215,9 +238,9 @@ def replace(
     # Use a specific policy to build new subgraphs and replace matching subgraphs.
     replaced_num = matcher.replace(extractor, replacement, pass_id, params, max_to_replace)
     if replaced_num < 0:
-        print_verbose(f"{indent}Finished pass", verbose, 1)
+        _logger.info(f"{indent}Finished pass")
     else:
-        print_verbose(f"{indent}Replaced {replaced_num} nodes", verbose, 1)
+        _logger.info(f"{indent}Replaced {replaced_num} nodes")
     return replaced_num
 
 
@@ -309,18 +332,17 @@ def partition(
     extractor: onnx.utils.Extractor,
     passes: Sequence[str | dict[str, Any]],
     params: ryzenai_onnx_utils.ReplaceParams,
-    verbose: int,
     runtime_attributes: dict[str, Any] | None = None,
 ) -> tuple[onnx.ModelProto, int]:
     def recurse(sub_graph: onnx.GraphProto) -> tuple[int, onnx.GraphProto]:
         sub_model = onnx.helper.make_model(sub_graph, producer_name="from_subgraph")
         sub_extractor = ryzenai_onnx_utils.matcher.get_extractor(sub_model)
-        sub_model, sub_total_replace_num = partition(sub_extractor, passes, params, verbose, runtime_attributes)
+        sub_model, sub_total_replace_num = partition(sub_extractor, passes, params, runtime_attributes)
         return sub_total_replace_num, sub_model.graph
 
     if runtime_attributes is None:
         runtime_attributes = {}
-    print_verbose("Starting passes...", verbose, 1)
+    _logger.info("Starting passes...")
 
     total_replaced_num = 0
 
@@ -328,20 +350,20 @@ def partition(
         if node.op_type != "Constant":
             for attr in node.attribute:
                 if attr.type == onnx.AttributeProto.GRAPH:
-                    print_verbose(f"Starting passes of {node.name, node.op_type}...", verbose, 1)
+                    _logger.info(f"Starting passes of {node.name, node.op_type}...")
                     replaced_num, new_subgraph = recurse(attr.g)
                     total_replaced_num += replaced_num
                     ryzenai_onnx_utils.matcher.set_attribute(node, attr.name, new_subgraph)
-                    print_verbose(f"End passes of {node.name, node.op_type}.", verbose, 1)
+                    _logger.info(f"End passes of {node.name, node.op_type}.")
                 elif attr.type == onnx.AttributeProto.GRAPHS:
                     new_graphs = []
-                    print_verbose(f"Starting passes of {node.name, node.op_type}...", verbose, 1)
+                    _logger.info(f"Starting passes of {node.name, node.op_type}...")
                     for subgraph in attr.graphs:
                         replaced_num, new_subgraph = recurse(subgraph)
                         total_replaced_num += replaced_num
                         new_graphs.append(new_subgraph)
                     ryzenai_onnx_utils.matcher.set_attribute(node, attr.name, new_graphs)
-                    print_verbose(f"End passes of {node.name, node.op_type}.", verbose, 1)
+                    _logger.info(f"End passes of {node.name, node.op_type}.")
 
     # if any global passes are run, we must always save the graph because we don't know
     # if the graph has been modified or not
@@ -363,11 +385,7 @@ def partition(
             **runtime_attributes,
         }
         current_pass = cast(PassModule, importlib.import_module(f"ryzenai_onnx_utils.passes.{pass_name}"))
-        print_verbose(
-            f"Starting pass {pass_name} ({pass_index + 1} of {len(passes)})...",
-            verbose,
-            1,
-        )
+        _logger.info(f"Starting pass {pass_name} ({pass_index + 1} of {len(passes)})...")
         if (
             current_pass.PATTERN  # ensure that there's at least one pattern
             and not callable(current_pass.PATTERN)  # and it's not a callable
@@ -387,16 +405,12 @@ def partition(
                 else:
                     subpass_name = (replacement.__module__).split(".")[-1]
                 if subpass_name in pass_exclusions:
-                    print_verbose(
-                        f"  Skipping subpass {subpass_name} ({subpass_index + 1} of {len(current_pass.REPLACEMENT)})...",
-                        verbose,
-                        1,
+                    _logger.info(
+                        f"  Skipping subpass {subpass_name} ({subpass_index + 1} of {len(current_pass.REPLACEMENT)})..."
                     )
                     continue
-                print_verbose(
-                    f"  Starting subpass {subpass_name} ({subpass_index + 1} of {len(current_pass.REPLACEMENT)})...",
-                    verbose,
-                    1,
+                _logger.info(
+                    f"  Starting subpass {subpass_name} ({subpass_index + 1} of {len(current_pass.REPLACEMENT)})..."
                 )
                 replaced_num = replace(
                     cast(str | list[str], pattern),
@@ -404,7 +418,6 @@ def partition(
                     pass_params,
                     extractor,
                     f"{pass_index}_{subpass_index}",
-                    verbose,
                     "  ",
                     pass_name,
                 )
@@ -428,7 +441,6 @@ def partition(
                     pass_params,
                     extractor,
                     f"{pass_index}_{subpass_index}",
-                    verbose,
                 )
                 if replaced_num < 0:
                     any_global_passes = True
@@ -441,7 +453,6 @@ def partition(
                 pass_params,
                 extractor,
                 str(pass_index),
-                verbose,
                 "",
                 pass_name,
             )
@@ -453,11 +464,7 @@ def partition(
         # if any global passes ran, set the minimum node replacement count to 1
         total_replaced_num = max(total_replaced_num, 1)
 
-    print_verbose(
-        f"Replaced at least {total_replaced_num} node(s) in total across {len(passes)} passes",
-        verbose,
-        1,
-    )
+    _logger.info(f"Replaced at least {total_replaced_num} node(s) in total across {len(passes)} passes")
 
     if total_replaced_num > 0:
         domains = params.get_domains()
@@ -467,7 +474,7 @@ def partition(
     try:
         ryzenai_onnx_utils.matcher.graph_topological_sort(extractor, True)
     except RuntimeError as e:
-        print("*** This graph is invalid. Examine the saved model: " + str(e))
+        _logger.warning("*** This graph is invalid. Examine the saved model: " + str(e))
 
     return extractor.model, total_replaced_num
 
@@ -600,7 +607,14 @@ def partition_main(args: argparse.Namespace) -> None:
     dd_files_path: Path = args.dd_files_path
     strategy_path = args.strategy
     save_as_external = args.save_as_external
-    verbose = args.verbose
+    if args.verbose > 0:
+        _logger.warning(
+            "Using deprecated --verbose/-v flag. Use --console-log-level [level] or use --verbose/-v before 'partition' instead."
+        )
+        if args.verbose > 1:
+            logging.getLogger().handlers[0].setLevel(logging.DEBUG)
+        else:
+            logging.getLogger().handlers[0].setLevel(logging.INFO)
     runtime_attributes = parse_runtime_attributes(args.attributes)
 
     input_path = input_path.absolute()
@@ -650,39 +664,34 @@ def partition_main(args: argparse.Namespace) -> None:
         passes_per_iteration = len(strategy["passes"])
         run_all_passes = True
     else:
-        print_verbose(
-            f"Running passes iteratively {passes_per_iteration} at a time...",
-            verbose,
-            1,
-        )
+        _logger.info(f"Running passes iteratively {passes_per_iteration} at a time...")
         run_all_passes = False
 
     any_replaced = False
     for i in range(0, len(strategy["passes"]), passes_per_iteration):
         stop_index = min(i + passes_per_iteration, len(strategy["passes"]))
 
-        print_verbose("Loading model...", verbose, 1)
+        _logger.info("Loading model...")
         try:
             extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data)
 
         except onnx.onnx_cpp2py_export.shape_inference.InferenceError:
-            print_verbose("Shape inference failed, continuing...", verbose, 1)
+            _logger.info("Shape inference failed, continuing...")
             extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data, False)
         del extractor.model.graph.initializer[:]
-        print_verbose("Loaded model", verbose, 1)
+        _logger.info("Loaded model")
 
         model, total_replaced_num = partition(
             extractor,
             strategy["passes"][i:stop_index],
             params,
-            verbose,
             runtime_attributes,
         )
 
         if total_replaced_num > 0:
             any_replaced = True
             if not run_all_passes:
-                print_verbose("Saving temporary model...", verbose, 1)
+                _logger.info("Saving temporary model...")
                 external_data_name = f"{curr_output_model.stem}.{args.external_data_extension}"
                 ryzenai_onnx_utils.matcher.save_external_data_with_extractor(
                     model,
@@ -694,19 +703,19 @@ def partition_main(args: argparse.Namespace) -> None:
                 )
 
                 ryzenai_onnx_utils.matcher.save_model_without_external_data(model, curr_output_model)
-                print_verbose("Saved temporary model", verbose, 1)
+                _logger.info("Saved temporary model")
 
                 input_path = copy.copy(curr_output_model)
                 curr_output_model = copy.copy(next_output_model)
                 next_output_model = copy.copy(input_path)
 
     if any_replaced:
-        print_verbose("Saving final model...", verbose, 1)
+        _logger.info("Saving final model...")
         if not run_all_passes:
             try:
                 extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data)
             except onnx.onnx_cpp2py_export.shape_inference.InferenceError:
-                print_verbose("Shape inference failed, continuing...", verbose, 1)
+                _logger.info("Shape inference failed, continuing...")
                 extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data, False)
         else:
             # reset the model with the updated model returned from the partitioner
@@ -724,13 +733,13 @@ def partition_main(args: argparse.Namespace) -> None:
 
         ryzenai_onnx_utils.matcher.save_model_without_external_data(extractor.model, output_model_path)
 
-        print_verbose("Saved final model", verbose, 1)
+        _logger.info("Saved final model")
 
         if args.combine_dd:
             assert dd is not None, "DD Python library could not be imported"
-            print_verbose("Combining DD files...", verbose, 1)
+            _logger.info("Combining DD files...")
             dd.combine_dd(dd_files_path, dd_files_path_abs, output_path)
-            print_verbose("Combined DD files", verbose, 1)
+            _logger.info("Combined DD files")
 
         # onnx.checker.check_model(output_path / "replaced.onnx", full_check=True)
 
@@ -781,11 +790,58 @@ def pattern_match(args: argparse.Namespace) -> None:
         print(original_pattern)
 
 
+class RelativePathFilter(logging.Filter):
+    """
+    Filter to modify log records to include the relative path instead of the
+    absolute path.
+    """
+
+    def filter(self, record):
+        pathname = record.pathname
+        record.relativepath = None
+        abs_sys_paths_map = map(os.path.abspath, sys.path)
+        # longer paths first
+        abs_sys_paths = sorted(abs_sys_paths_map, key=len, reverse=True)
+        for path in abs_sys_paths:
+            if not path.endswith(os.sep):
+                path += os.sep
+            if pathname.startswith(path):
+                record.relativepath = os.path.relpath(pathname, path)
+                break
+        return True
+
+
 def main() -> None:
     parser = get_parser()
     args = parser.parse_args()
 
     sys.setrecursionlimit(args.recursion_limit)
+
+    # assuming console handler will be the first handler
+    console_handler = logging.getLogger().handlers[0]
+    if args.console_log_level == "off":
+        logging.getLogger().removeHandler(console_handler)
+    else:
+        if args.global_verbose > 0:
+            if args.verbose > 1:
+                console_handler.setLevel(logging.DEBUG)
+            else:
+                console_handler.setLevel(logging.INFO)
+        else:
+            console_handler.setLevel(args.console_log_level.upper())
+
+    # assuming file handler will be the last handler
+    file_handler = logging.getLogger().handlers[-1]
+    if args.file_log_level == "off":
+        logging.getLogger().removeHandler(file_handler)
+    else:
+        file_handler.setLevel(args.file_log_level.upper())
+        file_handler.addFilter(RelativePathFilter())
+        if isinstance(file_handler, logging.handlers.RotatingFileHandler):
+            # change rotation from x.log -> x.log.1 to x.log -> x.1.log
+            file_handler.namer = lambda name: name.replace(".log", "") + ".log"
+            # start a new log every time
+            file_handler.doRollover()
 
     if args.subparser == "partition":
         partition_main(args)
