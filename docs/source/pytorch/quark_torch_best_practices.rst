@@ -88,11 +88,15 @@ QuaRot eliminates activation outliers using a rotation technique (Hadamard trans
                              --quant_scheme w_int8_a_int8_per_tensor_sym \
                              --quant_algo quarot
 
+.. tip::
 
+   ``--quant_algo quarot`` is a specific subcase of using the more general rotation algorithm (using :py:class:`.RotationConfig`), configured to use ``R1``, ``R2`` and ``R4`` rotations as hadamard matrices, with ``R4`` being online (not fused).
 
 - **Rotation**
 
-QuaRot employs an online Hadamard transform in its algorithm, requiring kernel support for hardware deployment. Inspired by QuaRot and QServer, AMD Quark introduces the "Rotation" method, which enhances accuracy without requiring kernel modifications.
+QuaRot employs an online Hadamard transform in its algorithm, requiring kernel support for hardware deployment. Inspired by QuaRot and QServer, AMD Quark introduces the "Rotation" method, which by default only applies the fused ``R1`` rotation, requiring no specific kernel for deployment.
+
+This default behavior can be configured and largely modified according to the :py:class:`.RotationConfig`.
 
 .. code-block:: bash
 

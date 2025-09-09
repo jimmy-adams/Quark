@@ -280,6 +280,7 @@ information
 inp
 InstanceNorm
 InstanceNormalization
+invertible
 iofc
 isQuantType
 iter
@@ -504,6 +505,7 @@ quants
 QuantType
 quarot
 QuaRot
+QuaRotConfig
 quickstart
 QUInt
 Qwen

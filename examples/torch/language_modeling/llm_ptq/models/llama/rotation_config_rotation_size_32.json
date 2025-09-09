@@ -1,5 +1,5 @@
 {
-  "name": "quarot",
+  "name": "rotation",
   "backbone": "model",
   "model_decoder_layers": "model.layers",
   "v_proj": "self_attn.v_proj",

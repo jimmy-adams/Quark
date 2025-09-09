@@ -4,6 +4,10 @@ Release Notes
 Release 0.11
 ------------
 
+-  **AMD Quark for PyTorch**
+
+   - The pre-quantization algorithms "rotation" and "quarot" are fused together into a single rotation algorithm. It can be configured using :py:class:`.RotationConfig`. By default, only ``R1`` rotation is applied.
+
 -  **Quark ONNX API Refactor**
 
    -  Before Refactor:

@@ -31,7 +31,6 @@ from quark.torch.quantization import (
     Int4PerTensorSpec,
     Int8PerTensorSpec,
     QuantizationConfig,
-    QuaRotConfig,
     RotationConfig,
     SmoothQuantConfig,
     Uint4PerGroupSpec,
@@ -764,7 +763,7 @@ def test_smoke_quarot():
     Test Features:
         Pre-Quant Optimization:   QuaRot
     """
-    quarot_config = QuaRotConfig(
+    quarot_config = RotationConfig(
         scaling_layers=set_config_for_rotation_quarot(),
         backbone="model",
         model_decoder_layers="model.layers",
@@ -772,6 +771,7 @@ def test_smoke_quarot():
         o_proj="self_attn.o_proj",
         self_attn="self_attn",
         mlp="mlp",
+        r2=True,
         r3=False,
         r4=False,
     )

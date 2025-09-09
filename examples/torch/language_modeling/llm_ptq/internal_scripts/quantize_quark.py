@@ -132,7 +132,7 @@ def main(args: argparse.Namespace) -> None:
     # 4. Quantization
     if not args.skip_quantization:
         # 4-1. Set quantization configuration
-        quant_config = get_config(args, model_type)
+        quant_config = get_config(args, model_type, root_dir="..")
         # 4-2. In-place replacement of model modules with quantized versions.
         quantizer = ModelQuantizer(quant_config, args.multi_device)
         model = quantizer.quantize_model(model, calib_dataloader)

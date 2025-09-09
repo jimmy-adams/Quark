@@ -12,7 +12,10 @@ import torch.nn as nn
 from tqdm import tqdm
 
 from quark.torch.algorithm.processor import BaseAlgoProcessor
+from quark.torch.algorithm.rotation.hadamard import matmul_hadU
 from quark.torch.algorithm.rotation.rotation_utils import (
+    InputRotationWrapper,
+    add_qk_rotation_after_function_call_in_forward,
     get_rotation_matrix,
     rotate_in_channels_,
     rotate_out_channels_,
@@ -30,13 +33,27 @@ __all__ = ["RotationProcessor"]
 
 
 class RotationProcessor(BaseAlgoProcessor):
-    def __init__(self, model: nn.Module, pre_quant_opt_config: RotationConfig, _data_loader: Any) -> None:
-        self.pre_quant_opt_config = pre_quant_opt_config
-        self.scaling_modules = self.pre_quant_opt_config.scaling_layers
-        self.modules = get_model_layers(model, self.pre_quant_opt_config.model_decoder_layers)
+    def __init__(self, model: nn.Module, rotation_config: RotationConfig, _data_loader: Any) -> None:
+        self.rotation_config = rotation_config
+        self.scaling_modules = rotation_config.scaling_layers
+        self.modules = get_model_layers(model, rotation_config.model_decoder_layers)
         self.scaling_layers = self.get_scaling_layers()
         assert self.scaling_layers is not None
         self.model = model
+
+        self.quarot_config = rotation_config
+        self.scaling_modules = rotation_config.scaling_layers
+        self.modules = get_model_layers(model, rotation_config.model_decoder_layers)
+        self.scaling_layers = self.get_scaling_layers()
+        assert self.scaling_layers is not None
+        self.model = model
+        self.optimized_rotation_path = rotation_config.optimized_rotation_path
+
+        self.layers = get_model_layers(self.model, rotation_config.model_decoder_layers)
+
+        self.rotation_size: int | None = rotation_config.rotation_size
+        self.random_r1 = rotation_config.random_r1
+        self.random_r2 = rotation_config.random_r2
 
     def apply(self) -> None:
         # R1 needs to be applied on embed_tokens as:
@@ -47,9 +64,21 @@ class RotationProcessor(BaseAlgoProcessor):
         # and end up with `R1^(-1) @ W_e @ R1` which is wrong.
         self.model = untie_parameters(self.model)
 
-        rotation = get_rotation_matrix(self.model.config.hidden_size, random=self.pre_quant_opt_config.random)
-        self.rotate(rotation)
-        clear_memory()
+        # R1 can be disabled. In Quarot/SpinQuant, it is always offline (can be fully fused into other layers).
+        if self.quarot_config.r1:
+            self.r1()
+
+        # R2 can be disabled. In Quarot/SpinQuant, it is always offline (can be fully fused into other layers).
+        if self.quarot_config.r2:
+            self.r2()
+
+        # R3 is useful only in case KV cache is quantized. It is online (can not be fully fused into other layers).
+        if self.quarot_config.r3:
+            self.r3()
+
+        # R4 is online, can not be fully fused into other layers.
+        if self.quarot_config.r4:
+            self.r4()
 
     def rotate(self, rotation: torch.Tensor) -> None:
         rotated_list = []
@@ -146,3 +175,107 @@ class RotationProcessor(BaseAlgoProcessor):
                         )
             scaling_layers.extend(scaling_layers_cur)
         return scaling_layers
+
+    def r1(self) -> None:
+        if self.rotation_size is not None:
+            r1_rotation_size = self.rotation_size
+        else:
+            r1_rotation_size = self.model.config.hidden_size
+
+        if self.optimized_rotation_path is None:
+            r1_rotation = get_rotation_matrix(r1_rotation_size, random=self.random_r1)
+        else:
+            r1_rotation = torch.load(self.optimized_rotation_path)["R1"]
+
+        rotated_list = []
+
+        for layers_pattern in tqdm(self.scaling_layers, desc="R1 Rotation"):
+            prev_modules = [
+                get_nested_attr_from_module(self.model, layer_name) for layer_name in layers_pattern["prev_modules"]
+            ]
+            norm_module = get_nested_attr_from_module(self.model, layers_pattern["norm_module"])
+            next_modules = [
+                get_nested_attr_from_module(self.model, layer_name) for layer_name in layers_pattern["next_modules"]
+            ]
+
+            prev_out_channels_dims = self.get_prev_out_channels_dims(prev_modules)
+
+            transform_norm_and_linear(
+                prev_modules=prev_modules,
+                norm_module=norm_module,
+                next_modules=next_modules,
+                prev_out_channels_dims=prev_out_channels_dims,
+            )
+
+            for index in range(len(prev_out_channels_dims)):
+                if prev_out_channels_dims[index] == 0 and prev_modules[index] not in rotated_list:
+                    rotate_out_channels_(prev_modules[index], rotation=r1_rotation)
+                    rotated_list.append(prev_modules[index])
+                else:
+                    if prev_modules[index] not in rotated_list:
+                        rotate_in_channels_(prev_modules[index], rotation=r1_rotation)
+                        rotated_list.append(prev_modules[index])
+
+            for fc in next_modules:
+                if fc not in rotated_list:
+                    rotate_in_channels_(fc, rotation=r1_rotation)
+                    rotated_list.append(fc)
+
+        clear_memory()
+
+    def r2(self) -> None:
+        if self.rotation_size is not None:
+            r2_rotation_size = self.rotation_size
+        else:
+            r2_rotation_size = self.model.config.hidden_size // self.model.config.num_attention_heads
+
+        if self.optimized_rotation_path is None:
+            rotation2 = get_rotation_matrix(r2_rotation_size, random=self.random_r2)
+        else:
+            rotations2 = torch.load(self.optimized_rotation_path)
+
+        for idx, layer in tqdm(enumerate(self.layers), desc="R2 Rotation", total=self.model.config.num_hidden_layers):
+            layer_proj_v = get_model_layers(layer, self.quarot_config.v_proj)
+            layer_proj_o = get_model_layers(layer, self.quarot_config.o_proj)
+
+            if self.optimized_rotation_path is not None:
+                rotation2 = rotations2[f"model.layers.{idx}.self_attn.R2"]
+
+            rotation2 = rotation2.to(layer_proj_v.weight.device)
+            rotate_out_channels_(layer_proj_v, rotation=rotation2)
+
+            rotation2 = rotation2.to(layer_proj_o.weight.device)
+            rotate_in_channels_(layer_proj_o, rotation=rotation2)
+
+            clear_memory()
+
+    def r3(self) -> None:
+        if self.rotation_size is not None:
+            raise NotImplementedError("R3 does not support custom rotation size at the moment. Please open an issue.")
+
+        for layer in tqdm(self.layers, desc="R3 Rotation"):
+            add_qk_rotation_after_function_call_in_forward(
+                get_model_layers(layer, self.quarot_config.self_attn),
+                "apply_rotary_pos_emb",  # this is the name of the function called in Llama that actually does RoPE
+            )
+            clear_memory()
+
+    def r4(self) -> None:
+        if self.rotation_size is not None:
+            custom_rotation_size = True
+        else:
+            custom_rotation_size = False
+
+        for layer in tqdm(self.layers, desc="R4 Rotation"):
+            mlp = get_model_layers(layer, self.quarot_config.mlp)
+            dtype = mlp.down_proj.weight.dtype
+
+            if custom_rotation_size:
+                rotation4 = get_rotation_matrix(self.rotation_size, random=False)  # type: ignore[arg-type]
+
+                rotate_in_channels_(mlp.down_proj, rotation=rotation4)
+            else:
+                mlp.down_proj.weight.data = matmul_hadU(mlp.down_proj.weight.data).to(dtype)
+
+            mlp.down_proj = InputRotationWrapper(mlp.down_proj, self.rotation_size)
+            clear_memory()

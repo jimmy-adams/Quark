@@ -21,7 +21,6 @@ from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportance
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
 from quark.torch.algorithm.qronos.qronos import QronosProcessor
-from quark.torch.algorithm.quarot.quarot import QuaRotProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.utils.auto_config import add_auto_config, is_auto_config_needed
 from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
@@ -38,7 +37,7 @@ __all__ = ["apply_advanced_quant_algo", "apply_advanced_pruning_algo", "blockwis
 
 PROCESSOR_MAP = {
     "rotation": RotationProcessor,
-    "quarot": QuaRotProcessor,
+    "quarot": RotationProcessor,
     "smooth": SmoothQuantProcessor,
     "autosmoothquant": AutoSmoothQuantProcessor,
     "awq": AwqProcessor,
