@@ -47,6 +47,7 @@ def update_table(report_path, commit_id, repo):
         regression_level = report_path.split("/")[1].split("_")[0]
     else:
         regression_level = report_path.split("_")[0]
+    regression_level = str(regression_level).strip()
     framework = parts[1]
     platform = "_".join(parts[2:])
     link = "[report link](https://pages.gitenterprise.xilinx.com/" + repo + "/" + report_path + ")"
