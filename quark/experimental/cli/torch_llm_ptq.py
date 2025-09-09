@@ -305,6 +305,20 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         parser.add_argument(
             "--use_tp", action="store_true", help="Enable tensor parallelism exclusively for model evaluation."
         )
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument(
+            "--trust_remote_code",
+            action="store_true",
+            dest="trust_remote_code",
+            help="Enable execution of custom model code from the Hub (use only with repositories you fully trust).",
+        )
+        group.add_argument(
+            "--no_trust_remote_code",
+            action="store_false",
+            dest="trust_remote_code",
+            help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
+        )
+        parser.set_defaults(trust_remote_code=True)
 
     def run(self) -> None:
         """
@@ -335,7 +349,13 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
             device = args.device
 
         model, model_dtype = get_model(
-            args.model_dir, args.data_type, device, args.multi_gpu, args.multi_device, args.model_attn_implementation
+            args.model_dir,
+            args.data_type,
+            device,
+            args.multi_gpu,
+            args.multi_device,
+            args.model_attn_implementation,
+            args.trust_remote_code,
         )
         prepare_for_moe_quant(model)
 

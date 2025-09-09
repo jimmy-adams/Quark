@@ -19,6 +19,13 @@ from transformers import (
     MllamaForConditionalGeneration,
     PreTrainedTokenizerBase,
 )
+
+from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+
+if is_transformers_version_higher_or_equal("4.55.1"):
+    from transformers import Mxfp4Config  # type: ignore[attr-defined]
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+
 from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
 from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
@@ -169,6 +176,7 @@ def get_model(
     multi_gpu: bool = False,
     multi_device: bool = False,
     attn_implementation: str = "eager",
+    trust_remote_code: bool = True,
 ) -> tuple[nn.Module, torch.dtype]:
     if data_type == "float16":
         model_dtype = torch.float16
@@ -180,7 +188,7 @@ def get_model(
         model_dtype = data_type
     else:
         raise ValueError(f"{data_type} not support for current model")
-    config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=True)
+    config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=trust_remote_code)
     max_memory: dict[Union[int, str], Union[int, str]] | None = None
     if multi_device:
         device = "auto"
@@ -193,7 +201,7 @@ def get_model(
             device_map=device,
             torch_dtype=model_dtype,
             max_memory=max_memory,
-            trust_remote_code=True,
+            trust_remote_code=trust_remote_code,
             attn_implementation=attn_implementation,
         )
     elif config.model_type == "llama4":
@@ -202,8 +210,19 @@ def get_model(
             device_map=device,
             torch_dtype=model_dtype,
             max_memory=max_memory,
-            trust_remote_code=True,
+            trust_remote_code=trust_remote_code,
             attn_implementation=attn_implementation,
+        )
+    elif config.model_type == "gpt_oss":
+        quantization_config = Mxfp4Config(dequantize=True)  # type: ignore[attr-defined]
+        model = AutoModelForCausalLM.from_pretrained(
+            ckpt_path,
+            device_map=device,
+            torch_dtype=model_dtype,
+            max_memory=max_memory,
+            trust_remote_code=trust_remote_code,
+            attn_implementation=attn_implementation,
+            quantization_config=quantization_config,
         )
     else:
         try:
@@ -212,12 +231,16 @@ def get_model(
                 device_map=device,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
-                trust_remote_code=True,
+                trust_remote_code=trust_remote_code,
                 attn_implementation=attn_implementation,
             )
         except Exception as e:
             model = AutoModelForCausalLM.from_pretrained(
-                ckpt_path, device_map=device, torch_dtype=model_dtype, max_memory=max_memory, trust_remote_code=True
+                ckpt_path,
+                device_map=device,
+                torch_dtype=model_dtype,
+                max_memory=max_memory,
+                trust_remote_code=trust_remote_code,
             )
     if multi_device and hasattr(model, "hf_device_map"):
         print("device_map:", model.hf_device_map)
