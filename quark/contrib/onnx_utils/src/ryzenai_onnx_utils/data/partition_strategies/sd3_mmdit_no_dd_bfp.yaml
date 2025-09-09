@@ -26,16 +26,23 @@ passes:
     - sd3.slice_to_sd_slice
 # layernorm
     - sd15.layernorm_to_sd_layernorm
+    # - sd3.layernorm_bfp
 # resize
     - sd15.resize_to_sd_resize
 # gemm
     - sd3.matmul_add_to_sd_gemm_bfp
     - sd15.matmul_add_to_sd_gemm
-# gemm_concat + mha v1.1
+# gemm_rn_concat + flash mha
+    - sd3_5.mha_to_sd_mha_with_gemm_rmsnorm_concat_trans
+# gemm_rn + flash mha
+    - sd3_5.mha_to_sd_mha_with_gemm_rmsnorm_trans
+# gemm_concat + flash mha
     - sd3.mha_to_sd_mha_with_gemm_concat_trans
     - sd3.gemm_concat_trans_bfp
 # mha
     - sd15.mha_to_sd_mha
+# rmsnorm
+    - sd3_5.rmsnorm_to_sd_rmsnorm
 # concat
     - sd15.concat_to_sd_concat
 # mul_add
