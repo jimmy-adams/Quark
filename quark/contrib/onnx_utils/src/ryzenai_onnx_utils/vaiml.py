@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import importlib
 import importlib.resources
+import io
 import json
 import os
 import shutil
@@ -95,6 +96,22 @@ def get_attr_tuple(attr: onnx.AttributeProto) -> tuple[str, Any]:
         return (attr.name, tuple(s.decode("utf-8") for s in attr.strings))
     else:
         return (attr.name, f"(unsupported type {attr.type})")
+
+
+def get_dummy_model(cache_dir: Path) -> Path:
+    model = """
+    <
+   ir_version: 10,
+   opset_import: ["" : 21],
+   producer_name: "simple_model_producer"
+>
+simple_model (float[1,3,224,224] input) => (float[1,3,224,224] output) {
+   output = Identity (input)
+}
+    """
+    dummy_path = cache_dir / "llm-dummy.onnx"
+    onnx.save(onnx.load(io.BytesIO(model.encode()), format="onnxtxt"), dummy_path)
+    return dummy_path
 
 
 def main(args: argparse.Namespace) -> None:
@@ -400,7 +417,7 @@ def main(args: argparse.Namespace) -> None:
 
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    dummy_model = importlib.resources.files("ryzenai_onnx_utils") / "data/vaiml/llm-dummy.onnx"
+    dummy_model = get_dummy_model(cache_dir)
 
     with importlib.resources.as_file(dummy_model) as path:
         if not path.exists():
