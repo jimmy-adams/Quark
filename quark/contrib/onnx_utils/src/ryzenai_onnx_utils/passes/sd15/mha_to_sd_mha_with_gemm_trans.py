@@ -202,9 +202,15 @@ def replacement(
 
     mha_q_input_shape = get_shape(mha_node.input[0], extractor)
     mha_k_input_shape = get_shape(mha_node.input[1], extractor)
-    M, N = mha_q_input_shape[-2], mha_k_input_shape[-2]  # mq, mk
-    op_version = get_op_version(M, N)
-
+    B, M, K, N = (
+        mha_q_input_shape[0],
+        mha_q_input_shape[-2],
+        mha_q_input_shape[-1],
+        mha_k_input_shape[-2],
+    )  # bq, mq, nq, mk
+    num_heads = get_attribute(mha_node, "num_heads")
+    is_preemption = params.get_bool_attr("preemption", False)
+    op_version = get_op_version(B, M, K, N, num_heads, is_preemption)
     ret_nodes, _, ret_tvis = make_sd_mha_node(mha_node, pass_id, extractor, params, domain, op_namespace, op_version)
 
     if ret_nodes is None:
