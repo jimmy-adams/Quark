@@ -129,6 +129,7 @@ def preprocess_matmulnbits_packed_weights(
         node, start_index, extractor, n, bias_offset
     )
     bias_enable = bias_offset is not None
+    allow_weights_pad = False
 
     try:
         packed_weight: npt.NDArray[Any] = matmulnbits.matmulnbits_pack_const_float32(
@@ -143,6 +144,7 @@ def preprocess_matmulnbits_packed_weights(
             asymmetric_quant,
             mladf_version,
             lora,
+            allow_weights_pad,
         )
     except RuntimeError:
         print(f"{node.name} failed to generate NPU prepacked weights")
@@ -224,6 +226,7 @@ def preprocess_qmoe_packed_weights(
     node: onnx.NodeProto, extractor: onnx.utils.Extractor, bits: int, block_size_orig: int
 ) -> tuple[list[onnx.TensorProto], list[int], list[tuple[int, int, int, int]]]:
     lora = False
+    allow_weights_pad = False
 
     packed_weight_tensors = []
     packed_expert_sizes: list[int] = []
@@ -270,6 +273,7 @@ def preprocess_qmoe_packed_weights(
                     asymmetric_quant,
                     mladf_version,
                     lora,
+                    allow_weights_pad,
                 )
 
                 packed_weights.append(packed_weight)
