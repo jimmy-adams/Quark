@@ -27,13 +27,17 @@ def get_commit_id_from_record(report_path):
 def add_new_line(regression_level, framework, platform, commit_id, link, df):
     print("do not have this line")
     new_row = {
-        "regression_level": regression_level,
-        "framework": framework,
-        "platform": platform,
-        "quark_version": commit_id,
-        "link": link,
+        "regression_level": str(regression_level).strip(),
+        "framework": str(framework).strip(),
+        "platform": str(platform).strip(),
+        "quark_version": str(commit_id).strip(),
+        "link": str(link).strip(),
     }
+    print(f"Adding new row: {new_row}")
+    print(f"DataFrame dtypes before adding: {df.dtypes.to_dict()}")
     df.loc[len(df)] = new_row
+    print(f"DataFrame after adding new row:\n{df}")
+    print(f"DataFrame dtypes after adding: {df.dtypes.to_dict()}")
 
 
 # if already has this file and this link, update the commit id in md; if not, add this line in md
@@ -47,14 +51,15 @@ def update_table(report_path, commit_id, repo):
         regression_level = report_path.split("/")[1].split("_")[0]
     else:
         regression_level = report_path.split("_")[0]
-    regression_level = str(regression_level).strip()
     framework = parts[1]
     platform = "_".join(parts[2:])
     link = "[report link](https://pages.gitenterprise.xilinx.com/" + repo + "/" + report_path + ")"
 
     if os.path.exists(file_path) and os.path.getsize(file_path) > 0:
         # pandas cannot use markdown format, so needs to process.
-        link_df = pd.read_csv(file_path, index_col=None, sep="|", skiprows=[1], skipinitialspace=True)
+        link_df = pd.read_csv(
+            file_path, index_col=None, sep="|", skiprows=[1], skipinitialspace=True, dtype={"regression_level": str}
+        )
         link_df = link_df.drop(columns=[link_df.columns[0], link_df.columns[-1]])
         link_df.columns = link_df.columns.str.strip()
 
@@ -72,9 +77,14 @@ def update_table(report_path, commit_id, repo):
         else:
             print("have this line, update commit id")
             tmp_idx = has_index.to_list()[0]
+            print(f"Updating row at index {tmp_idx}, current value: {link_df.loc[has_index, 'quark_version'].values}")
             link_df.loc[has_index, "quark_version"] = commit_id
+            print(f"Updated value: {link_df.loc[has_index, 'quark_version'].values}")
     else:
         link_df = pd.DataFrame(columns=["regression_level", "framework", "platform", "quark_version", "link"])
+        link_df = link_df.astype(
+            {"regression_level": str, "framework": str, "platform": str, "quark_version": str, "link": str}
+        )
         add_new_line(regression_level, framework, platform, commit_id, link, link_df)
     print(link_df)
     # new created link_table.md use same align rule like previous.
