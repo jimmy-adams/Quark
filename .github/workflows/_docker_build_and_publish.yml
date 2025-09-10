@@ -61,6 +61,13 @@ on:
       QUARK_CLASSIC_REPO_ONLY:
         required: true
 
+permissions:
+  contents: write
+  id-token: write
+  pages: write
+  pull-requests: write
+  checks: write
+
 jobs:
   build-and-publish-docker-image:
     runs-on: [ AMDNeuralOpt, Ubuntu ]  # AMDNeuralOpt is needed because XCO Enterprise runenrs do not support Docker Build Secrets
