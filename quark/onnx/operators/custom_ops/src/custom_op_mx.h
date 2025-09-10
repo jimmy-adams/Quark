@@ -15,6 +15,8 @@
 #include "cuda_runtime_api.h"
 #endif
 
+#include "custom_op_bfp.h"
+
 struct MXFixNeuronKernel {
   MXFixNeuronKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info, std::string& scale_dtype,

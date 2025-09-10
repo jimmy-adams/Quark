@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 
-#include "custom_op_bfp.h"
 #include "mx/mx.h"
 #ifdef USE_CUDA
 #include "cuda_runtime_api.h"
