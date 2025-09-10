@@ -27,6 +27,7 @@ from quark.torch.utils.device import TPDeviceManager
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
@@ -43,13 +44,15 @@ SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_mx6_a_mx6": "mx6",
 }
 
+SUPPORT_GROUP_SIZE = [32, 64, 128]
+
 
 def map_quant_scheme_to_template_scheme(quant_scheme: str, group_size: int) -> str:
     # Map quant_scheme to template_scheme
     if quant_scheme not in SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES:
         raise ValueError(f"Unsupported quant_scheme: {quant_scheme}")
     if quant_scheme in ["w_int4_per_group_sym", "w_uint4_per_group_asym"]:
-        if group_size in [32, 64, 128]:
+        if group_size in SUPPORT_GROUP_SIZE:
             return f"{SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]}_{group_size}"
         else:
             raise ValueError(f"Unsupported group_size: {group_size} for quant_scheme: {quant_scheme}")
@@ -152,11 +155,25 @@ def main(args: argparse.Namespace) -> None:
             model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
         )
         template = LLMTemplate.get(model_config_type)
+        # add layer_quant_config
+        layer_config = {}
+        if args.group_size_per_layer is not None:
+            for layer_info in args.group_size_per_layer:
+                try:
+                    layer_name = layer_info[0]
+                    layer_group_size = int(layer_info[1])
+                except ValueError:
+                    raise ValueError(
+                        f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
+                    )
+                layer_quant_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, layer_group_size)
+                layer_config[layer_name] = layer_quant_scheme
         quant_config = template.get_config(
             scheme=template_scheme,
             algorithm=args.quant_algo,
             kv_cache_scheme=args.kv_cache_dtype,
             min_kv_scale=args.min_kv_scale,
+            layer_config=layer_config,
             attention_scheme=args.attention_dtype,
             exclude_layers=args.exclude_layers,
         )
@@ -294,6 +311,14 @@ if __name__ == "__main__":
     # Argument for quantization
     parser.add_argument("--skip_quantization", action="store_true")
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
+    parser.add_argument(
+        "--group_size_per_layer",
+        action="append",
+        nargs=2,
+        metavar=("PATTERN", "GROUP_SIZE"),
+        help="Set a specific group size for layers matching the given pattern. This argument can be repeated for multiple patterns. "
+        "Usage: `--group_size_per_layer lm_head 32`.",
+    )
     parser.add_argument(
         "--quant_scheme",
         help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
@@ -450,7 +475,10 @@ if __name__ == "__main__":
         help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
     )
     parser.set_defaults(trust_remote_code=True)
-
     args = parser.parse_args()
 
+    if args.group_size_per_layer is not None:
+        for layer_info in args.group_size_per_layer:
+            assert len(layer_info) == 2, "args.group_size_per_layer is not pair"
+            assert int(layer_info[1]) in SUPPORT_GROUP_SIZE, f"only support group_size {SUPPORT_GROUP_SIZE}"
     main(args)
