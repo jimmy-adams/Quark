@@ -7,7 +7,7 @@ from typing import Any, List
 import numpy as np
 import onnx
 import onnx.numpy_helper
-from onnx import ModelProto, NodeProto, TensorProto
+from onnx import ModelProto, NodeProto, TensorProto, helper
 
 from quark.shares.utils.log import ScreenLogger
 
@@ -19,6 +19,7 @@ from .quant_utils import (
     avg_pool_op_type,
     check_hard_sigmoid_condition,
     is_node_needs_annotated,
+    is_version_below,
     pos2scale,
     scale2pos,
 )
@@ -896,7 +897,10 @@ class QuantInfoManager:
                         new_bias_scale = act_scale * weights_scale
                         for initializer in self.model.model.graph.initializer:
                             if initializer.name == bias_node.input[2]:
-                                data_type = onnx.mapping.TENSOR_TYPE_TO_NP_TYPE[initializer.data_type]
+                                if is_version_below(onnx, "1.19.0"):
+                                    data_type = onnx.mapping.TENSOR_TYPE_TO_NP_TYPE[initializer.data_type]  # type: ignore
+                                else:
+                                    data_type = helper.tensor_dtype_to_np_dtype(initializer.data_type)
                                 if data_type != np.int32:
                                     logger.warning(
                                         f"The bias scale != activation scale * weights scale in QDQ of {node.name} because the bias qdq is not int32. Please check it."

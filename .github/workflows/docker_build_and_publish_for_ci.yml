@@ -24,7 +24,7 @@ on:
       onnxruntime-version:
         required: true
         type: string
-        description: "Single-quoted list of ONNX Runtime versions separated by commas (e.g. `1.22.0` or `'1.20.1','1.22.0'`)"
+        description: "Single-quoted list of ONNX Runtime versions separated by commas (e.g. `1.22.1` or `'1.20.1','1.22.1'`)"
       image-version:
         required: true
         type: string
@@ -83,7 +83,7 @@ jobs:
     - name: Select onnxruntime version for the new image
       id: select_onnxruntime_version
       run: |
-        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.20.1\",\"1.21.1\",\"1.22.0\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.20.1\",\"1.21.1\",\"1.22.1\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_onnxruntime_version=$(grep 'selected_onnxruntime_version' ${GITHUB_OUTPUT})"
     - name: Select image version for the new image
       id: select_image_version

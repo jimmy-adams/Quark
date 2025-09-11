@@ -12,6 +12,7 @@ import platform
 import re
 import subprocess
 import tempfile
+import types
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -27,7 +28,6 @@ from onnx import onnx_pb as onnx_proto
 from onnx.onnx_ml_pb2 import GraphProto, ModelProto, NodeProto, TensorProto
 from onnx.reference import ReferenceEvaluator
 from onnxruntime import SessionOptions
-from onnxruntime import __version__ as OrtVersion
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import (
@@ -56,19 +56,41 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.version import __version__ as versions
 from quark.version import git_version as commitid
 
-try:
-    from onnx.reference.custom_element_types import float8e4m3fn  # type: ignore
-except ImportError:
-    float8e4m3fn = None  # type: ignore
 
-# INT4 np.dtypes added in ONNX 1.16. These map to np.int8/np.uint8 because numpy
-# does not support sub-byte types.
-try:
-    from onnx.reference import custom_element_types  # type: ignore
-    from onnx.reference.custom_element_types import int4, uint4  # type: ignore
-except ImportError:
-    int4 = None  # type: ignore
-    uint4 = None  # type: ignore
+def is_version_below(package: types.ModuleType, target_version: str) -> bool:
+    """
+    This function checks whether the package is below a specified version.
+
+    Args:
+        package (class ModuleType): The package name, such as onnx or onnxruntime, etc.
+        target_version (str): The version to compare against the current package's version.
+
+    Returns:
+        True if the current version is less than the target version, False otherwise.
+    """
+    if not isinstance(package, types.ModuleType):
+        raise TypeError(f"The package argument expects class ModuleType type, but you have {type(package)}")
+    return pv.parse(package.__version__) < pv.parse(target_version)
+
+
+if is_version_below(onnx, "1.19.0"):
+    try:
+        from onnx.reference.custom_element_types import float8e4m3fn  # type: ignore
+    except ImportError:
+        float8e4m3fn = None  # type: ignore
+
+    # INT4 np.dtypes added in ONNX 1.16. These map to np.int8/np.uint8 because numpy
+    # does not support sub-byte types.
+    try:
+        from onnx.reference import custom_element_types  # type: ignore
+        from onnx.reference.custom_element_types import int4, uint4  # type: ignore
+    except ImportError:
+        int4 = None  # type: ignore
+        uint4 = None  # type: ignore
+else:
+    import ml_dtypes
+    from ml_dtypes import float8_e4m3fn as float8e4m3fn
+    from ml_dtypes import int4, uint4
 
 logger = ScreenLogger(__name__)
 
@@ -201,20 +223,6 @@ def check_and_create_path(path: str) -> str:
     else:
         logger.info(f"The path '{path}' already exists.")
     return path
-
-
-def is_ort_version_below(target_version: str) -> bool:
-    """
-    This function checks whether the current version of ONNX Runtime (ORT) is below a specified version.
-
-    Args:
-        target_version (str): The version to compare against the current ORT version.
-
-    Returns:
-        True if the current ORT version is less than the target version, False otherwise.
-    """
-    current_version = pv.parse(OrtVersion)  # Assuming OrtVersion is a string representing the current ORT version.
-    return current_version < pv.parse(target_version)
 
 
 def register_custom_ops_library(session_options: SessionOptions, device: str = "CPU") -> None:
@@ -371,7 +379,10 @@ def create_range_dict(dtype_ranges: dict[str, tuple[int, int]]) -> Any:
         if dtype.lower() not in ["int4", "uint4"]:
             np_dtype = getattr(np, dtype.lower())
         else:
-            np_dtype = getattr(custom_element_types, dtype.lower())
+            if is_version_below(onnx, "1.19.0"):
+                np_dtype = getattr(custom_element_types, dtype.lower())
+            else:
+                np_dtype = getattr(ml_dtypes, dtype.lower())
 
         array_pair = (np.array(range_pair[0], dtype=np_dtype), np.array(range_pair[1], dtype=np_dtype))
         result[tensor_proto_dtype] = array_pair

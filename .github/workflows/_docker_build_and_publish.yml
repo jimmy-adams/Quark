@@ -22,7 +22,7 @@ on:
       onnxruntime-version:
         required: true
         type: string
-        description: "ONNX Runtime version (e.g., 1.22.0)"
+        description: "ONNX Runtime version (e.g., 1.22.1)"
       image-type:
         required: true
         type: string

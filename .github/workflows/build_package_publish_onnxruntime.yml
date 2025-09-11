@@ -11,7 +11,7 @@ on:
       onnxruntime-version:
         required: true
         type: string
-        description: "ONNX Runtime version, which must be a git tag (e.g. v1.22.0)"
+        description: "ONNX Runtime version, which must be a git tag (e.g. v1.22.1)"
       hardware-type:
         required: true
         type: string
@@ -51,7 +51,7 @@ jobs:
     - name: Select ONNXRuntime version
       id: get_onnxruntime_version
       run: |
-        echo "onnxruntime_version=${{ inputs.onnxruntime-version || 'v1.22.0' }}" >> ${GITHUB_OUTPUT}
+        echo "onnxruntime_version=${{ inputs.onnxruntime-version || 'v1.22.1' }}" >> ${GITHUB_OUTPUT}
         echo "Setting onnxruntime_version=$(grep 'onnxruntime_version' ${GITHUB_OUTPUT})"
     - name: Select Hardware type
       id: get_hardware_type
@@ -140,7 +140,7 @@ jobs:
         export ARTIFACTORY_DIR=${REPO_ROOT}/${{ needs.parse_workflow_inputs.outputs.hardware_type }}
         echo "Artifactory path to be used: ${ARTIFACTORY_DIR}"
 
-        # e.g., jf rt s --count uai-pip-local/onnxruntime/rocm-6.2/onnxruntime_rocm-1.22.0-cp311-cp311-linux_x86_64.whl
+        # e.g., jf rt s --count uai-pip-local/onnxruntime/rocm-6.2/onnxruntime_rocm-1.22.1-cp311-cp311-linux_x86_64.whl
         wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
         echo "Found ${wheel_count} at ${ARTIFACTORY_DIR}"
 

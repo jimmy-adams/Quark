@@ -4,6 +4,7 @@
 #
 from typing import Any, Union
 
+import onnxruntime
 from onnx import NodeProto
 from onnxruntime.quantization.operators.activation import QDQRemovableActivation, QLinearActivation
 from onnxruntime.quantization.operators.argmax import QArgMax
@@ -33,7 +34,7 @@ from onnxruntime.quantization.quant_utils import QuantizationMode
 from .operators.quant_ops.hardsigmoid import QDQHardSigmoid
 from .operators.quant_ops.layernorm import QDQLayerNorm
 from .operators.quant_ops.prelu import QDQPRelu
-from .quant_utils import is_ort_version_below
+from .quant_utils import is_version_below
 
 CommonOpsRegistry = {
     "Gather": GatherQuant,
@@ -99,7 +100,7 @@ QDQRegistry = {
 QDQRegistry["InstanceNormalization"] = QDQNormalization
 QDQRegistry["LayerNormalization"] = QDQLayerNorm
 
-if is_ort_version_below("1.18.0"):
+if is_version_below(onnxruntime, "1.18.0"):
     from .operators.quant_ops.softmax import QDQSoftmax
 
     QDQRegistry["Softmax"] = QDQSoftmax

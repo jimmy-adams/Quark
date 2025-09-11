@@ -15,7 +15,7 @@ from onnxruntime.quantization import CalibrationDataReader
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
 from quark.onnx import CalibrationMethod, Config, ModelQuantizer, PowerOfTwoMethod, QuantizationConfig
-from quark.onnx.quant_utils import is_ort_version_below
+from quark.onnx.quant_utils import is_version_below
 from quark.onnx.quantization.config.custom_config import DEFAULT_ADAROUND_PARAMS
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -102,7 +102,7 @@ def prepare_model(output_dir):
 
 
 def generate_int4_config(config_name: str) -> Any:
-    if is_ort_version_below("1.19.0"):
+    if is_version_below(onnxruntime, "1.19.0"):
         raise RuntimeError("The onnxruntime version is below 1.19.0 and does not support int4 and uint4 quantization.")
 
     U4S4_AAWS_POF2S_CONFIG = QuantizationConfig(
@@ -229,7 +229,7 @@ class TestQuantization(unittest.TestCase):
         return output
 
     def exec_quantize(self, config_name, tmpdir):
-        if is_ort_version_below("1.19.0"):
+        if is_version_below(onnxruntime, "1.19.0"):
             with self.assertRaises(Exception) as context:
                 config = generate_int4_config(config_name)
             self.assertIn(
@@ -257,7 +257,7 @@ class TestQuantization(unittest.TestCase):
 
     @use_temporary_directory
     def test_quantize_S4S4(self, tmpdir: str):
-        config_name = "U4S4_AAWS"
+        config_name = "S4S4_AAWS"
         self.exec_quantize(config_name, tmpdir)
 
     @use_temporary_directory

@@ -18,7 +18,7 @@ from onnx import onnx_pb as onnx_proto
 from quark.shares.utils.log import ScreenLogger
 
 try:
-    from onnx.reference.op_run import to_array_extended
+    from onnx.reference.op_run import to_array_extended  # type: ignore
 except ImportError:
     # old version of onnx.
     to_array_extended = None  # type: ignore

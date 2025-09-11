@@ -13,7 +13,7 @@ from onnx import TensorProto, helper
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Config, ModelQuantizer
-from quark.onnx.quant_utils import is_ort_version_below
+from quark.onnx.quant_utils import is_version_below
 from quark.onnx.quantization.config.custom_config import A16W8_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -152,7 +152,7 @@ def tensor_quantize(output_dir):
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_adjust_bias_scale(self, tmpdir: str):
-        if not is_ort_version_below("1.18.0"):
+        if not is_version_below(onnxruntime, "1.18.0"):
             output = tensor_quantize(tmpdir)
             comp_equal = np.allclose(output, output_golden, atol=1e2)
             self.assertEqual(comp_equal, True)

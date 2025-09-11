@@ -24,7 +24,7 @@ jobs:
       fail-fast: true
       matrix:
         python-version: ["3.12"]
-        onnxruntime-version: ["1.22.0"]
+        onnxruntime-version: ["1.22.1"]
         torch-version: ["2.7.1"]
     runs-on: [Ubuntu, ROCm]
     steps:

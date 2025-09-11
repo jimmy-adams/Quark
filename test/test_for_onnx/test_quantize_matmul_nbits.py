@@ -11,7 +11,7 @@ from onnxruntime.quantization import CalibrationDataReader
 from testing_utils import prepare_model_vit
 
 from quark.onnx import Config, ModelQuantizer
-from quark.onnx.quant_utils import is_ort_version_below
+from quark.onnx.quant_utils import is_version_below
 from quark.onnx.quantization.config.custom_config import MATMUL_NBITS_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 
@@ -221,7 +221,7 @@ class TestTensorQuantize(unittest.TestCase):
 
     @use_temporary_directory
     def test_quantize_hqq(self, tmpdir: str):
-        if not is_ort_version_below("1.18.0"):
+        if not is_version_below(onnxruntime, "1.18.0"):
             output_hqq = tensor_quantize_matmul_4bits_hqq(tmpdir)
             comp_equal = np.allclose(output_hqq, output_tensor_hqq, atol=1e-1)
             self.assertEqual(comp_equal, True)

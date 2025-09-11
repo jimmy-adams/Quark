@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import onnx
 import onnx.numpy_helper
+import onnxruntime
 from onnx import ModelProto, TensorProto
 from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization.base_quantizer import QuantizationParams, to_array_extended
@@ -41,10 +42,10 @@ from onnxruntime.quantization.quant_utils import (
     quantize_nparray,
 )
 
-from quark.onnx.quant_utils import is_ort_version_below
+from quark.onnx.quant_utils import is_version_below
 from quark.shares.utils.log import ScreenLogger
 
-if not is_ort_version_below("1.19.0"):
+if not is_version_below(onnxruntime, "1.19.0"):
     from onnxruntime.quantization.quant_utils import pack_bytes_to_4bit
 
 from onnxruntime.quantization.calibrate import TensorData
@@ -985,13 +986,14 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                             f"\nraw={str(q_weight_initializer)[:200]}."
                         )
             elif qType in (onnx.TensorProto.INT4, onnx.TensorProto.UINT4):
-                if is_ort_version_below("1.19.0"):
+                if is_version_below(onnxruntime, "1.19.0"):
                     raise RuntimeError(f"onnxruntime version >= 1.19 is required to support {qType} quantization.")
 
-                if q_weight_data.dtype not in (np.int8, np.uint8):
-                    raise RuntimeError(
-                        f"Quantized weights for {q_weight_name} must be 8-bit before packing as 4-bit values."
-                    )
+                if is_version_below(onnx, "1.19.0"):
+                    if q_weight_data.dtype not in (np.int8, np.uint8):
+                        raise RuntimeError(
+                            f"Quantized weights for {q_weight_name} must be 8-bit before packing as 4-bit values."
+                        )
 
                 # We do not use onnx.helper.pack_float32_to_4bit() due to performance.
                 # This can be the difference between a large model taking 30 minutes to quantize vs 5 minutes.

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import onnx
+import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import (
@@ -69,7 +70,7 @@ from .quant_utils import (
     get_eltwise_op,
     get_exclude_nodes,
     get_matmul_nodes_without_weights,
-    is_ort_version_below,
+    is_version_below,
     load_tensors_range,
     match_exclude_subgraphs,
     print_fp32_nodes,
@@ -109,7 +110,7 @@ def check_static_quant_arguments(
         ExtendedQuantType.QBFloat16,
     ]
     ort_int4_types = []
-    if not is_ort_version_below("1.19.0"):
+    if not is_version_below(onnxruntime, "1.19.0"):
         ort_int4_types = [QuantType.QInt4, QuantType.QUInt4]
     if (
         activation_type in vitis_qwb_types or weight_type in vitis_qwb_types
@@ -130,7 +131,7 @@ def check_fast_fintune_arguments(
     activation_type: Union[QuantType, ExtendedQuantType],
     weight_type: Union[QuantType, ExtendedQuantType],
 ) -> None:
-    if not is_ort_version_below("1.19.0"):
+    if not is_version_below(onnxruntime, "1.19.0"):
         int_types = [QuantType.QInt4, QuantType.QUInt4]
         if activation_type in int_types or weight_type in int_types:
             raise ValueError("Fast finetune does not support int4 or uint4.")
@@ -381,7 +382,7 @@ def quantize_static(
     use_fp32_scale = extra_options.get("UseFP32Scale", quantize_fp16)
     if quantize_fp16:
         optimize_model = False
-        if is_ort_version_below("1.18.0"):
+        if is_version_below(onnxruntime, "1.18.0"):
             logger.warning(
                 "The parameter QuantizeFP16 only takes effect in onnxruntime 1.18 and above. It will output a model same as the input model if onnxruntime version is 1.17 or lower."
             )

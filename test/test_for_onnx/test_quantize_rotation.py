@@ -14,7 +14,7 @@ import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Config, ModelQuantizer
-from quark.onnx.quant_utils import is_ort_version_below
+from quark.onnx.quant_utils import is_version_below
 from quark.onnx.quantization.config.custom_config import INT8_TRANSFORMER_DEFAULT_CONFIG
 
 input_tensor = np.array(
@@ -279,21 +279,21 @@ def tensor_quantize_rotation_abnormal3():
 
 class TestTensorQuantize(unittest.TestCase):
     def test_quantize_correct(self):
-        if not is_ort_version_below("1.18.0"):
+        if not is_version_below(onnxruntime, "1.18.0"):
             torch.manual_seed(42)
             output = tensor_quantize_rotation("correct")
             comp_equal = np.allclose(output, output_tensor_correct, atol=1e-1)
             self.assertEqual(comp_equal, True)
 
     def test_quantize_whole(self):
-        if not is_ort_version_below("1.18.0"):
+        if not is_version_below(onnxruntime, "1.18.0"):
             torch.manual_seed(42)
             output = tensor_quantize_rotation("whole")
             comp_equal = np.allclose(output, output_tensor_whole, atol=1e-1)
             self.assertEqual(comp_equal, True)
 
     def test_quantize_abnormal(self):
-        if not is_ort_version_below("1.18.0"):
+        if not is_version_below(onnxruntime, "1.18.0"):
             # Trigger no rotation config
             torch.manual_seed(42)
             with self.assertRaises(AssertionError) as context:
