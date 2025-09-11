@@ -117,49 +117,6 @@ def run_calibration(
                 "Please provide another temporary directory with sufficient disk space via the option 'TmpDir'."
             )
 
-    except (MemoryError, RuntimeError) as e:
-        logger.error(f"Encountered an error (commonly due to host OOM while caching data): {e}")
-
-        if calibrate_method == PowerOfTwoMethod.MinMSE:
-            logger.warning(
-                "Will automatically set the 'calibrate_method' to NonOverflow with minimal resource requirement and retry."
-            )
-            calib_data_reader.reset_iter()
-            tensors_range = calibrate_model(
-                model_input,
-                calib_data_reader,
-                op_types_to_calibrate,
-                activation_type,
-                PowerOfTwoMethod.NonOverflow,
-                use_external_data_format,
-                execution_providers,
-                quantized_tensor_type,
-                calib_extra_options,
-            )
-        elif calibrate_method in (
-            CalibrationMethod.Percentile,
-            CalibrationMethod.Entropy,
-            CalibrationMethod.Distribution,
-            LayerWiseMethod.LayerWisePercentile,
-        ):
-            logger.warning(
-                "Will automatically set the 'calibrate_method' to MinMax with minimal resource requirement and retry."
-            )
-            calib_data_reader.reset_iter()
-            tensors_range = calibrate_model(
-                model_input,
-                calib_data_reader,
-                op_types_to_calibrate,
-                activation_type,
-                CalibrationMethod.MinMax,
-                use_external_data_format,
-                execution_providers,
-                quantized_tensor_type,
-                calib_extra_options,
-            )
-        else:
-            logger.warning("Please reduce the size of calibration dataset via the option 'CalibDataSize'.")
-
     except onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException as e:
         logger.error(f"Encountered an error (commonly occurs when initializing an inference session): {e}")
 
@@ -181,18 +138,59 @@ def run_calibration(
             logger.warning("Please switch to another execution provider via the argument 'execution_providers'.")
 
     except Exception as e:
-        logger.error(f"Encountered an unexpected error: {e}")
+        memory_usage = get_memory_usage()
+        logger.warning(f"Currently the host memory usage is {memory_usage:.1f}%.")
+
+        if memory_usage < 95:
+            logger.error(f"Encountered an unexpected error: {e}")
+
+            if calibrate_method == PowerOfTwoMethod.MinMSE:
+                logger.warning(
+                    "Will automatically set the 'calibrate_method' to the simple and faster method 'NonOverflow' and retry."
+                )
+                calib_data_reader.reset_iter()
+                tensors_range = calibrate_model(
+                    model_input,
+                    calib_data_reader,
+                    op_types_to_calibrate,
+                    activation_type,
+                    PowerOfTwoMethod.NonOverflow,
+                    use_external_data_format,
+                    execution_providers,
+                    quantized_tensor_type,
+                    calib_extra_options,
+                )
+            elif calibrate_method in (
+                CalibrationMethod.Percentile,
+                CalibrationMethod.Entropy,
+                CalibrationMethod.Distribution,
+                LayerWiseMethod.LayerWisePercentile,
+            ):
+                logger.warning(
+                    "Will automatically set the 'calibrate_method' to the simple and faster method 'MinMax' and retry."
+                )
+                calib_data_reader.reset_iter()
+                tensors_range = calibrate_model(
+                    model_input,
+                    calib_data_reader,
+                    op_types_to_calibrate,
+                    activation_type,
+                    CalibrationMethod.MinMax,
+                    use_external_data_format,
+                    execution_providers,
+                    quantized_tensor_type,
+                    calib_extra_options,
+                )
+        else:
+            logger.error(f"Encountered an error (commonly due to host OOM while caching data): {e}")
+
+            logger.warning("Please reduce the size of calibration dataset via the option 'CalibDataSize'.")
 
     finally:
         if tensors_range is None:
-            memory_usage = get_memory_usage()
-
-            if memory_usage < 90:
-                logger.info(f"The host memory usage is {memory_usage:.1f}%.")
-                raise RuntimeError("The calibration failed, please check your model and data reader.")
-            else:
-                logger.warning(f"The host memory usage is {memory_usage:.1f}%.")
-                raise RuntimeError("The calibration failed, please consider to reduce the data size.")
+            raise RuntimeError(
+                "The calibration failed, please follow the hints to take action or check your model and data reader."
+            )
 
     end_time = time.perf_counter()
     calib_time = end_time - start_time

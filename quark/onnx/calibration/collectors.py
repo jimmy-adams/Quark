@@ -275,10 +275,20 @@ def compute_minmse_worker(
     code from the collector.
     """
 
-    def _check_non_batchdim(data_arr: list[Any]) -> bool:
+    def _all_dims_equal(data_arr: list[Any]) -> bool:
+        if isinstance(data_arr, list) and len(data_arr) > 1:
+            ref_shape = data_arr[0].shape
+            for arr in data_arr[1:]:
+                if arr.shape != ref_shape:
+                    return False
+        return True
+
+    def _nonbatch_dims_equal(data_arr: list[Any]) -> bool:
         if isinstance(data_arr, list) and len(data_arr) > 1 and len(data_arr[0].shape) > 1:
             ref_shape = data_arr[0].shape[1:]
-            return all(arr.shape[1:] == ref_shape for arr in data_arr)
+            for arr in data_arr[1:]:
+                if arr.shape[1:] != ref_shape:
+                    return False
         return True
 
     def _mostcommon_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any]:
@@ -299,9 +309,14 @@ def compute_minmse_worker(
     def _percentile_mode(
         data_arr: list[Any], act_type: Any, symmetric: Any, method: Any, percentile: Any
     ) -> tuple[Any, Any]:
-        # Concat in batch dim, note that np.array() requires batch dims to be exactly the same
-        assert _check_non_batchdim(data_arr) and "Non-batch dims should be the same!"
-        d = np.concatenate(data_arr, axis=0).flatten()
+        if _all_dims_equal(data_arr):
+            # The np.array() requires all dims to be exactly the same
+            d = np.array(data_arr).flatten()
+        elif _nonbatch_dims_equal(data_arr):
+            # The np.concatenate() requires array dims except for the concat axis must match exactly
+            d = np.concatenate(data_arr, axis=0).flatten()
+        else:
+            raise ValueError("The dims of samples do not match exactly!")
 
         if symmetric:
             lower_limit = -np.percentile(np.abs(d), percentile)
@@ -315,9 +330,14 @@ def compute_minmse_worker(
         return (rmin_mse, rmax_mse)
 
     def _all_arrays_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any]:
-        # Concat in batch dim, note that np.array() requires batch dims to be exactly the same
-        assert _check_non_batchdim(data_arr) and "Non-batch dims should be the same!"
-        d = np.concatenate(data_arr, axis=0).flatten()
+        if _all_dims_equal(data_arr):
+            # The np.array() requires all dims to be exactly the same
+            d = np.array(data_arr).flatten()
+        elif _nonbatch_dims_equal(data_arr):
+            # The np.concatenate() requires array dims except for the concat axis must match exactly
+            d = np.concatenate(data_arr, axis=0).flatten()
+        else:
+            raise ValueError("The dims of samples do not match exactly!")
 
         rmin_mse, rmax_mse, _, _, _ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
