@@ -203,6 +203,7 @@ def weights_shuffle_dit160fusion(
     extractor: onnx.utils.Extractor,
     preemption: bool,
 ):
+    sd_dit_type = "tb_bfp16"
     meant2be = nodes[0]
     if meant2be == "SDGemm" or meant2be == "SDGemm_bfp":
         # gemm
@@ -220,14 +221,14 @@ def weights_shuffle_dit160fusion(
             b_name = add.input[1]
         weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(w_name, extractor)
         bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(b_name, extractor)
-        weight_bfp: np.ndarray = sd.dit160fusion_gemm_to_bfp16(
+        weight_bfp: np.ndarray = sd.dit_fusion_gemm_to_bfp16(
             weight.astype(np.float32),
             bias.astype(np.float32),
             meant2be,
             np.array([B, M, K], dtype=np.int32),
             True,
             nonlinear,
-            "bfp16",
+            sd_dit_type,
             True,
             preemption,
         )
@@ -255,8 +256,11 @@ def replacement(
 ):
     if not is_dit160_fusion_supported(extractor, subgraph, params):
         return subgraph, [], None
-    dit160_fusion_domain = params.get_domain("SD160Fusion")
     preemption = params.get_bool_attr("preemption", False)
+    if preemption:
+        return subgraph, [], None
+
+    dit160_fusion_domain = params.get_domain("SDDITTBBFP16")
     new_nodes = []
     tvis = []
     initializers: list[onnx.TensorProto] = []
@@ -441,7 +445,7 @@ def replacement(
     # print("segmengts:", sub_size)
     # print("offsets:", total_size)
     # print("final:", dit160_fusion_wf.shape)
-    dit160_fusion_wname = add3.output[0] + f"_SDDit160Fusion_weight_{pass_id}"
+    dit160_fusion_wname = add3.output[0] + f"_SDDITTBBFP16_weight_{pass_id}"
     dit160_fusion_wft = onnx.helper.make_tensor(
         dit160_fusion_wname,
         onnx.TensorProto.UINT8,
@@ -457,7 +461,7 @@ def replacement(
 
     # print(add0_bf2bfp_output)
     dit160_fusion = onnx.helper.make_node(
-        "SDFusionTb160BFP16",
+        "SDDITTBBFP16",
         inputs=[
             matmul0_bf2bfp_output,
             pre_cast0_output,
@@ -466,7 +470,7 @@ def replacement(
         ],
         outputs=dit160fusion_out,
         domain=dit160_fusion_domain,
-        name=add3.output[0] + f"_SDFusionTb160BFP16_fusedop_{pass_id}",
+        name=add3.output[0] + f"_SDDITTBBFP16_fusedop_{pass_id}",
     )
     matmul1_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul1.input[0], extractor)
     add_attribute(dit160_fusion, "input_shape", matmul0_input_shape)
@@ -477,6 +481,7 @@ def replacement(
         add_attribute(dit160_fusion, "output_shape1", add2_output_shape)
     add_attribute(dit160_fusion, "in_dtypes", ["bfp16ebs8", "bfp16ebs8"])
     add_attribute(dit160_fusion, "out_dtypes", ["bfp16ebs8"])
+    add_attribute(dit160_fusion, "sd_dit_type", ["tb_bfp16"])
     kvs = dit160_fusion_attrs(extractor, subgraph)
     for i in range(len(kvs)):
         add_attribute(dit160_fusion, kvs[i][0], kvs[i][1])

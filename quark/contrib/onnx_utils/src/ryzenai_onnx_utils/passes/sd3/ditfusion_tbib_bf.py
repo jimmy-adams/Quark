@@ -27,7 +27,7 @@ def _get_matmul_params(
     return get_matmul_params(input_shape, weight_shape, output_shape)
 
 
-def is_tb160fusion_supported(
+def is_dittbib_supported(
     extractor: onnx.utils.Extractor,
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
@@ -40,139 +40,19 @@ def is_tb160fusion_supported(
         "sd15": {},
         "sd3": {
             ((2, 160, 1536), (2, 160, 1536)),
+            ((2, 1024, 1536), (2, 1024, 1536)),
         },
     }
     return (input_shape, output_shape) in supported_shapes[op_namespace]
 
 
-def tb160fusion_attrs(
-    extractor: onnx.utils.Extractor,
-    subgraph: list[onnx.NodeProto],
-) -> list[list[str | list[str] | list[int] | bool]]:
-    kvs = []
-    gemm0 = ["SDGemm", subgraph[0], subgraph[1]]
-    gemm1 = ["SDGemm", subgraph[2], subgraph[3]]
-    gemm2 = ["SDGemm", subgraph[5], subgraph[6]]
-    gemm3 = ["SDGemm", subgraph[8], subgraph[9]]
-    gemm4 = ["SDGemm", subgraph[25], subgraph[26], subgraph[27]]
-    gemm5 = ["SDGemm", subgraph[28], subgraph[29]]
-    gemm6 = ["SDGemm", subgraph[11], subgraph[12]]
-    gemm7 = ["SDGemm", subgraph[14], subgraph[15]]
-    gemm8 = ["SDGemm", subgraph[17], subgraph[18]]
-    ln0 = ["SDLayerNorm", subgraph[22]]
-    ln1 = ["SDLayerNorm", subgraph[32]]
-    add0 = ["SDAdd", subgraph[21]]
-    add1 = ["SDAdd", subgraph[24]]
-    add2 = ["SDAdd", subgraph[31]]
-    add3 = ["SDAdd", subgraph[34]]
-    mul0 = ["SDMul", subgraph[20]]
-    mul1 = ["SDMul", subgraph[23]]
-    mul2 = ["SDMul", subgraph[30]]
-    mul3 = ["SDMul", subgraph[33]]
-    gemm_dix = 0
-    ln_dix = 0
-    add_dix = 0
-    mul_dix = 0
-    nodes = [
-        gemm0,
-        gemm1,
-        gemm2,
-        gemm3,
-        gemm4,
-        gemm5,
-        gemm6,
-        gemm7,
-        gemm8,
-        ln0,
-        ln1,
-        add0,
-        add1,
-        add2,
-        add3,
-        mul0,
-        mul1,
-        mul2,
-        mul3,
-    ]
-    for i in range(len(nodes)):
-        node = nodes[i]
-        meant2b = node[0]
-        if meant2b == "SDGemm_bfp" or meant2b == "SDGemm":
-            matmul = node[1]
-            B, M, K, N = _get_matmul_params(matmul, extractor)
-            kvs.append([f"gemm{gemm_dix}_input_shape", [B, M, K]])
-            kvs.append([f"gemm{gemm_dix}_output_shape", [B, M, N]])
-            kvs.append([f"gemm{gemm_dix}_weight_shape", [K, N]])
-            kvs.append([f"gemm{gemm_dix}_bias_enable", True])
-            if len(node) >= 4:
-                nonlinear_node = node[3]
-                kvs.append([f"gemm{gemm_dix}_nonlinear", nonlinear_node.op_type])
-            if meant2b == "SDGemm_bfp":
-                kvs.append(
-                    [
-                        f"gemm{gemm_dix}_in_dtypes",
-                        ["bfp16ebs8", "bfp16ebs8", "bfloat16"],
-                    ]
-                )
-                kvs.append([f"gemm{gemm_dix}_out_dtypes", ["bfp16ebs8"]])
-            if meant2b == "SDGemm":
-                kvs.append([f"gemm{gemm_dix}_in_dtypes", ["bfloat16", "bfloat16", "bfloat16"]])
-                kvs.append([f"gemm{gemm_dix}_out_dtypes", ["bfloat16"]])
-            gemm_dix += 1
-        if meant2b == "SDLayerNorm":
-            layernorm = node[1]
-            gamma_name = layernorm.input[1]
-            gamma_f = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gamma_name, extractor)
-            beta_name = layernorm.input[2]
-            beta_f = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(beta_name, extractor)
-            input_shape = ryzenai_onnx_utils.matcher.get_shape(layernorm.input[0], extractor)
-            output_shape = ryzenai_onnx_utils.matcher.get_shape(layernorm.output[0], extractor)
-            kvs.append([f"layernorm{ln_dix}_in_dtypes", ["bfloat16", "bfloat16", "bfloat16"]])
-            kvs.append([f"layernorm{ln_dix}_out_dtypes", ["bfloat16"]])
-            kvs.append([f"layernorm{ln_dix}_gamma_shape", gamma_f.shape])
-            kvs.append([f"layernorm{ln_dix}_beta_shape", beta_f.shape])
-            kvs.append([f"layernorm{ln_dix}_input_shape", input_shape])
-            kvs.append([f"layernorm{ln_dix}_output_shape", output_shape])
-            ln_dix += 1
-        if meant2b == "SDAdd":
-            add = node[1]
-            input_shape = ryzenai_onnx_utils.matcher.get_shape(add.input[0], extractor)
-            input_shape1 = ryzenai_onnx_utils.matcher.get_shape(add.input[1], extractor)
-            output_shape = ryzenai_onnx_utils.matcher.get_shape(add.output[0], extractor)
-            kvs.append([f"add{ln_dix}_input_shape", input_shape])
-            kvs.append([f"add{ln_dix}_a_shape", input_shape])
-            kvs.append([f"add{ln_dix}_input_shape1", input_shape1])
-            kvs.append([f"add{ln_dix}_b_shape", input_shape1])
-            kvs.append([f"add{ln_dix}_output_shape", output_shape])
-            kvs.append([f"add{ln_dix}_c_shape", output_shape])
-            kvs.append([f"add{ln_dix}_in_dtypes", ["bfloat16", "bfloat16"]])
-            kvs.append([f"add{ln_dix}_out_dtypes", ["bfloat16"]])
-            add_dix += 1
-        if meant2b == "SDMul":
-            mul = node[1]
-            input_shape = ryzenai_onnx_utils.matcher.get_shape(mul.input[0], extractor)
-            input_shape1 = ryzenai_onnx_utils.matcher.get_shape(mul.input[1], extractor)
-            output_shape = ryzenai_onnx_utils.matcher.get_shape(mul.output[0], extractor)
-            kvs.append([f"mul{ln_dix}_input_shape", input_shape])
-            kvs.append([f"mul{ln_dix}_a_shape", input_shape])
-            kvs.append([f"mul{ln_dix}_input_shape1", input_shape1])
-            kvs.append([f"mul{ln_dix}_b_shape", input_shape1])
-            kvs.append([f"mul{ln_dix}_output_shape", output_shape])
-            kvs.append([f"mul{ln_dix}_c_shape", output_shape])
-            kvs.append([f"mul{ln_dix}_in_dtypes", ["bfloat16", "bfloat16"]])
-            kvs.append([f"mul{ln_dix}_out_dtypes", ["bfloat16"]])
-            mul_dix += 1
-
-    return kvs
-
-
-def weights_shuffle_tb160fusion(
+def weights_shuffle_dittbib(
     nodes: list[str | onnx.NodeProto],
     extractor: onnx.utils.Extractor,
     preemption: bool,
+    sd_dit_type: str,
 ) -> np.ndarray | None:
     meant2be = nodes[0]
-    fusion_tb160_type = "bf16"
     if meant2be == "SDGemm" or meant2be == "SDGemm_bfp":
         # gemm
         matmul = nodes[1]
@@ -189,14 +69,14 @@ def weights_shuffle_tb160fusion(
             b_name = add.input[1]
         weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(w_name, extractor)
         bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(b_name, extractor)
-        weight_bfp: np.ndarray = sd.dit160fusion_gemm_to_bfp16(
+        weight_bfp: np.ndarray = sd.dit_fusion_gemm_to_bfp16(
             weight.astype(np.float32),
             bias.astype(np.float32),
             meant2be,
             np.array([B, M, K], dtype=np.int32),
             True,
             nonlinear,
-            fusion_tb160_type,
+            sd_dit_type,
             True,
             preemption,
         )
@@ -222,14 +102,14 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    if not is_tb160fusion_supported(extractor, subgraph, params):
+    if not is_dittbib_supported(extractor, subgraph, params):
         return subgraph, [], None
 
     preemption = params.get_bool_attr("preemption", False)
     if preemption:
         return subgraph, [], None
 
-    tb160fusion_domain = params.get_domain("SDFusionTb160")
+    dittbib_domain = params.get_domain("SDFusionTb160")
     new_nodes = []
     tvis = []
     initializers: list[onnx.TensorProto] = []
@@ -242,6 +122,15 @@ def replacement(
     wts_shape = [64]
     cast_dummy_wts_tvi = onnx.helper.make_tensor_value_info(cast_dummy_wts, wts_type, wts_shape)
     tvis.append(cast_dummy_wts_tvi)
+    matmul0_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.input[0], extractor)
+    sd_dit_type = ""
+    sd_dit_op_name = ""
+    if matmul0_input_shape[1] == 160:
+        sd_dit_type = "tb_bf16"
+        sd_dit_op_name = "SDDITTBBF16"
+    if matmul0_input_shape[1] == 1024:
+        sd_dit_type = "ib_bf16"
+        sd_dit_op_name = "SDDITIBBF16"
 
     matmul1 = subgraph[2]
     pre_cast0_output = matmul1.input[0] + f".out{pass_id}"
@@ -250,19 +139,18 @@ def replacement(
         matmul1.input[0],
         pre_cast0_output,
         matmul1_input_shape,
-        tb160fusion_domain,
+        dittbib_domain,
         ryzenai_onnx_utils.matcher.get_dtype(matmul1.input[0], extractor),
     )
     new_nodes.extend(pre_cast_0)
     tvis.extend(pre_cast0_tvi)
 
     pre_cast1_output = matmul0.input[0] + f".out{pass_id}"
-    matmul0_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.input[0], extractor)
     pre_cast1, pre_cast1_tvi = add_cast_dtype_to_bfloat16(
         matmul0.input[0],
         pre_cast1_output,
         matmul0_input_shape,
-        tb160fusion_domain,
+        dittbib_domain,
         ryzenai_onnx_utils.matcher.get_dtype(matmul0.input[0], extractor),
     )
     new_nodes.extend(pre_cast1)
@@ -275,7 +163,7 @@ def replacement(
         add0.input[0],
         pre_cast2_output,
         add0_input_shape,
-        tb160fusion_domain,
+        dittbib_domain,
         ryzenai_onnx_utils.matcher.get_dtype(add0.input[0], extractor),
     )
     new_nodes.extend(pre_cast2)
@@ -289,12 +177,12 @@ def replacement(
         add3_bf2float16_in,
         add3.output[0],
         add3_output_shape,
-        tb160fusion_domain,
+        dittbib_domain,
         ryzenai_onnx_utils.matcher.get_dtype(add3.output[0], extractor),
     )
     new_nodes.extend(post_cast1)
     tvis.extend(post_cast1_tvi)
-    tb160fusionbf_out = [add3_bf2float16_in]
+    dittbibbf_out = [add3_bf2float16_in]
 
     add2 = subgraph[31]
     add2_output_shape = ryzenai_onnx_utils.matcher.get_shape(add2.output[0], extractor)
@@ -305,12 +193,12 @@ def replacement(
             add2_bf2float16_in,
             add2.output[0],
             add2_output_shape,
-            tb160fusion_domain,
+            dittbib_domain,
             ryzenai_onnx_utils.matcher.get_dtype(add3.output[0], extractor),
         )
         new_nodes.extend(post_cast2)
         tvis.extend(post_cast2_tvi)
-        tb160fusionbf_out.insert(0, add2_bf2float16_in)
+        dittbibbf_out.insert(0, add2_bf2float16_in)
 
     matmul1 = subgraph[2]
     gemm0 = ["SDGemm", subgraph[0], subgraph[1]]
@@ -325,53 +213,48 @@ def replacement(
     ln0 = ["SDLayerNorm", subgraph[22]]
     ln1 = ["SDLayerNorm", subgraph[32]]
     nodes = [gemm0, gemm1, ln0, gemm2, gemm3, gemm4, gemm5, gemm6, ln1, gemm7, gemm8]
-    tb160fusion_w = np.array([], dtype=np.uint8)
+    dittbib_w = np.array([], dtype=np.uint8)
     for i in range(len(nodes)):
-        weights = weights_shuffle_tb160fusion(nodes[i], extractor, preemption)
+        weights = weights_shuffle_dittbib(nodes[i], extractor, preemption, sd_dit_type)
         assert weights is not None
-        tb160fusion_w = np.concatenate((tb160fusion_w, weights))
+        dittbib_w = np.concatenate((dittbib_w, weights))
 
-    tb160fusion_wf = tb160fusion_w.flatten()
-    tb160fusion_wname = add3.output[0] + f"_SDFusionTb160_weight_{pass_id}"
-    tb160fusion_wft = onnx.helper.make_tensor(
-        tb160fusion_wname,
+    dittbib_wf = dittbib_w.flatten()
+    dittbib_wname = add3.output[0] + f"_SDFusionTb160_weight_{pass_id}"
+    dittbib_wft = onnx.helper.make_tensor(
+        dittbib_wname,
         onnx.TensorProto.UINT8,
-        tb160fusion_wf.shape,
-        tb160fusion_wf.tobytes(),
+        dittbib_wf.shape,
+        dittbib_wf.tobytes(),
         True,
     )
-    initializers.append(tb160fusion_wft)
-    tb160fusion_tvi = onnx.helper.make_tensor_value_info(
-        tb160fusion_wname, onnx.TensorProto.UINT8, tb160fusion_wf.shape
-    )
-    tvis.append(tb160fusion_tvi)
+    initializers.append(dittbib_wft)
+    dittbib_tvi = onnx.helper.make_tensor_value_info(dittbib_wname, onnx.TensorProto.UINT8, dittbib_wf.shape)
+    tvis.append(dittbib_tvi)
 
-    tb160fusion = onnx.helper.make_node(
-        "SDFusionTb160BF16",
+    dittbib = onnx.helper.make_node(
+        sd_dit_op_name,
         inputs=[
             pre_cast1_output,
             pre_cast0_output,
             pre_cast2_output,
-            tb160fusion_wft.name,
+            dittbib_wft.name,
         ],
-        outputs=tb160fusionbf_out,
-        domain=tb160fusion_domain,
+        outputs=dittbibbf_out,
+        domain=dittbib_domain,
         name=add3.output[0] + f"_SDFusionTb160_fusedop_{pass_id}",
     )
     matmul1_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul1.input[0], extractor)
-    add_attribute(tb160fusion, "input_shape", matmul0_input_shape)
-    add_attribute(tb160fusion, "input_shape1", matmul1_input_shape)
-    add_attribute(tb160fusion, "input_shape2", add0_input_shape)
-    add_attribute(tb160fusion, "output_shape", add3_output_shape)
+    add_attribute(dittbib, "input_shape", matmul0_input_shape)
+    add_attribute(dittbib, "input_shape1", matmul1_input_shape)
+    add_attribute(dittbib, "input_shape2", add0_input_shape)
+    add_attribute(dittbib, "output_shape", add3_output_shape)
     if len(add2_fanout) > 1:
-        add_attribute(tb160fusion, "output_shape1", add2_output_shape)
-    add_attribute(tb160fusion, "in_dtypes", ["bfloat16", "bfp16ebs8"])
-    add_attribute(tb160fusion, "out_dtypes", ["bfloat16"])
-    kvs = tb160fusion_attrs(extractor, subgraph)
-    for i in range(len(kvs)):
-        add_attribute(tb160fusion, kvs[i][0], kvs[i][1])
-
-    new_nodes.append(tb160fusion)
+        add_attribute(dittbib, "output_shape1", add2_output_shape)
+    add_attribute(dittbib, "in_dtypes", ["bfloat16", "bfp16ebs8"])
+    add_attribute(dittbib, "out_dtypes", ["bfloat16"])
+    add_attribute(dittbib, "sd_dit_type", [sd_dit_type])
+    new_nodes.append(dittbib)
 
     (add2_out_shape,) = ryzenai_onnx_utils.matcher.get_shapes(add2.output, extractor)
     add2_out_type = ryzenai_onnx_utils.matcher.get_dtype(add2.output[0], extractor)
