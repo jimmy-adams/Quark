@@ -271,6 +271,7 @@ Recipe 5: Quantization & GGUF_Export with AWQ (W_uint4 A_float16 per_group asymm
                              --quant_scheme w_uint4_per_group_asym \
                              --quant_algo awq \
                              --num_calib_data 128 \
+                             --dataset pileval_for_awq_benchmark \
                              --group_size 32 \
                              --model_export gguf
 
