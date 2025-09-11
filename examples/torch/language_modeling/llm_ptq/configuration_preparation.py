@@ -73,7 +73,7 @@ MXFP8_PER_GROUP_SPEC = OCP_MXFP8_E4M3_SPEC(is_dynamic=True)
 
 
 # Step 3: Set up the overall `Config` for the model.
-def get_config(args: argparse.Namespace, model_type: str, root_dir: str = ".") -> Config:
+def get_config(args: argparse.Namespace, model_type: str) -> Config:
     quant_scheme = args.quant_scheme
     model_dir = args.model_dir
     kv_cache_dtype = args.kv_cache_dtype
@@ -236,7 +236,7 @@ def get_config(args: argparse.Namespace, model_type: str, root_dir: str = ".") -
                 if quant_algo_config_file is not None and quant_algo_config_file[i] != ""
                 else None
             )
-            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type, root_dir=root_dir)
+            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
             algo_configs.append(algo_config)
 
     quant_config = Config(
@@ -253,25 +253,25 @@ def get_config(args: argparse.Namespace, model_type: str, root_dir: str = ".") -
     return quant_config
 
 
-def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type, root_dir: str):
+def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
     if quant_algo == "rotation":
-        default_algo_config_file = Path(root_dir, "models", model_type, "rotation_config.json")
+        default_algo_config_file = Path("models", model_type, "rotation_config.json")
     elif quant_algo == "quarot":
-        default_algo_config_file = Path(root_dir, "models", model_type, "quarot_config.json")
+        default_algo_config_file = Path("models", model_type, "quarot_config.json")
     elif quant_algo == "smoothquant":
-        default_algo_config_file = Path(root_dir, "models", model_type, "smooth_config.json")
+        default_algo_config_file = Path("models", model_type, "smooth_config.json")
     elif quant_algo == "awq":
-        default_algo_config_file = Path(root_dir, "models", model_type, "awq_config.json")
+        default_algo_config_file = Path("models", model_type, "awq_config.json")
     elif quant_algo == "autosmoothquant":
-        default_algo_config_file = Path(root_dir, "models", model_type, "autosmoothquant_config.json")
+        default_algo_config_file = Path("models", model_type, "autosmoothquant_config.json")
     elif quant_algo == "gptq":
         if quant_scheme not in ["w_uint4_per_group_asym", "w_uint4_per_channel_asym", "w_mxfp4_a_mxfp4"]:
             logger.warning(
                 f"GPTQ is only tested with uint4_per_group, w_uint4_per_channel_asym, and w_mxfp4_a_mxfp4 quantization in Quark, be careful to apply GPTQ on {quant_scheme}."
             )
-        default_algo_config_file = Path(root_dir, "models", model_type, "gptq_config.json")
+        default_algo_config_file = Path("models", model_type, "gptq_config.json")
     elif quant_algo == "qronos":
-        default_algo_config_file = Path(root_dir, "model", model_type, "qronos_config.json")
+        default_algo_config_file = Path("model", model_type, "qronos_config.json")
 
     quant_algo_config_file_path = (
         quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
