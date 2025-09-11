@@ -14,15 +14,6 @@ import onnx
 import onnx.numpy_helper
 from onnx import ModelProto, NodeProto
 from onnx import onnx_pb as onnx_proto
-
-from quark.shares.utils.log import ScreenLogger
-
-try:
-    from onnx.reference.op_run import to_array_extended  # type: ignore
-except ImportError:
-    # old version of onnx.
-    to_array_extended = None  # type: ignore
-
 from onnxruntime.quantization.base_quantizer import QuantizationParams
 from onnxruntime.quantization.calibrate import TensorData
 from onnxruntime.quantization.onnx_model import ONNXModel
@@ -39,6 +30,8 @@ from onnxruntime.quantization.quant_utils import (
     tensor_proto_to_array,
 )
 from onnxruntime.quantization.registry import CreateOpQuantizer
+
+from quark.shares.utils.log import ScreenLogger
 
 from ..quant_utils import (
     ONNX_BFP_QTYPES_LIST,
@@ -657,19 +650,6 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
                 q_weight_initializer.name = q_weight_name
                 # Do not remove .flatten().copy() numpy is not clear about data persistence.
                 q_weight_initializer.raw_data = q_weight_data.flatten().copy().tobytes()
-                # Commented out this check since this QType is just for experimental usage.
-                """
-                if to_array_extended is not None:
-                    # This test should not be needed but it helped catch some issues
-                    # with data persistence and tobytes.
-                    check = to_array_extended(q_weight_initializer)
-                    if check.shape != weight_data.shape or check.tobytes(
-                    ) != q_weight_data.tobytes():
-                        raise RuntimeError(
-                            f"The initializer of shape {weight_data.shape} could not be created, expecting "
-                            f"{q_weight_data.tobytes()[:10]}, got {check.tobytes()[:10]} and shape={weight.shape}"
-                            f"\nraw={str(q_weight_initializer)[:200]}.")
-                """
             elif qType in ONNX_BFP_QTYPES_LIST:
                 # We just use original values for BFP data types, because the quantized weight is not actually used
                 q_weight_initializer = onnx.TensorProto()
