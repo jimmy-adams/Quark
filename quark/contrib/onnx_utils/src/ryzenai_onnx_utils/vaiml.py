@@ -23,16 +23,13 @@ import onnxruntime as ort
 
 
 # TODO(varunsh): this should be updated to inherit parser arguments from the others somehow
-def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.ArgumentParser:
+def configure_parser(
+    subparser: argparse._SubParsersAction[Any],
+) -> argparse.ArgumentParser:
     vaiml_parser: argparse.ArgumentParser = subparser.add_parser(
         "vaiml", description="Summarize ONNX model and dump plugin config"
     )
 
-    vaiml_parser.add_argument(
-        "model_folder",
-        type=str,
-        help="Path to folder containing model.onnx and genai_config.json",
-    )
     vaiml_parser.add_argument(
         "--plugin_name",
         type=str,
@@ -55,6 +52,17 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
         choices=["bf16", "bfp16"],
         default="bf16",
         help='Type of ops to generate: "bf16" (default) or "bfp16"',
+    )
+    input_group = vaiml_parser.add_mutually_exclusive_group(required=True)
+    input_group.add_argument(
+        "--ops-json",
+        type=str,
+        help="An ops.json file with operator names and shapes already specified",
+    )
+    input_group.add_argument(
+        "--model-dir",
+        type=str,
+        help="Path to folder containing model.onnx and genai_config.json",
     )
     group = vaiml_parser.add_mutually_exclusive_group()
     group.add_argument(
@@ -114,8 +122,7 @@ simple_model (float[1,3,224,224] input) => (float[1,3,224,224] output) {
     return dummy_path
 
 
-def main(args: argparse.Namespace) -> None:
-    model_dir = args.model_folder
+def generate_ops_json(args, model_dir):
     all_supported_ops = [
         "bmm1",
         "bmm2",
@@ -381,10 +388,22 @@ def main(args: argparse.Namespace) -> None:
         jf.write(compacted)
 
     print(f"✅  OPS JSON written to: {json_path}")
+    return json_path
 
-    if not args.compile:
-        print("OPS JSON created, Returning")
-        return
+
+def main(args: argparse.Namespace) -> None:
+    if args.ops_json is None:
+        model_dir = args.model_dir
+        json_path = generate_ops_json(args, model_dir)
+
+        if not args.compile:
+            print("OPS JSON created, Returning")
+            return
+    else:
+        json_path = args.ops_json
+        if not os.path.isfile(json_path):
+            print(f"❌ Error: ops.json file '{json_path}' not found")
+            sys.exit(1)
 
     ep_config_file = Path("vitisai_config.json")
 
