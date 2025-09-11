@@ -132,8 +132,8 @@ void OrtGQA::execute(
   );
 
   Ort::KernelContext ctx(context);
-  auto seqlens_k = ctx.GetInput(3);
-  auto total_seqlen = ctx.GetInput(4);
+  auto seqlens_k = ctx.GetInput(5);
+  auto total_seqlen = ctx.GetInput(6);
   const OrtValue* inputs[9] = {fp_q,         fp_k,      fp_v,
                                fp_p_k,       fp_p_v,    seqlens_k,
                                total_seqlen, cos_cache, sin_cache};

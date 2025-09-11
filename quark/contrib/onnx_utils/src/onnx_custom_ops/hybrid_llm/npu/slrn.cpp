@@ -92,37 +92,6 @@ void AMDSLRNKernel::initializeKernels() {
   }
 }
 
-void AMDSLRNKernel::initialize(
-  const uint8_t* preformat_consts, size_t size, int block_size,
-  ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-  int n, int bo_size, bool skip_input, bool use_shared_buffer
-) {
-  // Weights shape
-  std::vector<size_t> consts_shape_dd = {size};
-  // Constant tensors
-  Tensor packed_const_tensor = {
-    (uint8_t*)preformat_consts, consts_shape_dd, "uint8"
-  };
-  Tensor weight_tensor = {
-    nullptr, {static_cast<size_t>(k), static_cast<size_t>(n)}, "int4"
-  };
-  std::vector<Tensor> constant_tensors = {weight_tensor, packed_const_tensor};
-
-  // Initialize constant tensors (setting up XRT BOs)
-  std::map<std::string, std::any> attrs;
-  attrs["default_shape"] = 1;
-  attrs["op_version"] = mladfVersion();
-  attrs["max_m"] = maxSeqLength();
-  attrs["group_size"] = static_cast<int>(block_size);
-  attrs["num_preformat_tensors"] = 1;
-  // attrs["tensor_size"] = use_shared_buffer ? static_cast<int>(size) : 0;
-  // attrs["use_host_buffer"] = 1;
-  // attrs["skip_create_input"] = 1;
-  // attrs["skip_create_output"] = 1;
-
-  ptr->initialize_const_params(constant_tensors, attrs);
-}
-
 AMDSLRNKernel::AMDSLRNKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs

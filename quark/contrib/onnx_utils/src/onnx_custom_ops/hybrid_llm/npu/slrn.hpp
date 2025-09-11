@@ -67,12 +67,6 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   );
   ~AMDSLRNKernel();
 
-  void initialize(
-    const uint8_t* preformat_consts, size_t size, int block_size,
-    ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* ptr, int k,
-    int n, int bo_size, bool skip_input, bool use_shared_buffer
-  );
-
   void Compute(OrtKernelContext* context);
   // stage 2
   void readDataImpl(int idx) override {};

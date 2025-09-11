@@ -15,7 +15,7 @@ def replacement(
 ) -> PassOutputArgs:
     node = subgraph[0]
 
-    initializers = [5, 6]
+    initializers = [7, 8]  # sin/cos cache
 
     new_nodes = []
     new_inputs = list(node.input)

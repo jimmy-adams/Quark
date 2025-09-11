@@ -85,14 +85,22 @@ struct RotaryEmbeddingProxyKernel : public ProxyKernel {
   const int64_t interleaved_, rotary_dim_, num_heads_;
 };
 
-struct GroupQueryAttentionKernel : public onnxruntime::OpKernel {
+struct GroupQueryAttentionProxyKernel : public ProxyKernel {
   static void Register(
     ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
   );
 
-  GroupQueryAttentionKernel(const onnxruntime::OpKernelInfo& info);
+  GroupQueryAttentionProxyKernel(
+    const onnxruntime::OpKernelInfo& info,
+    ONNX_NAMESPACE::TensorProto_DataType type
+  );
 
   Status Compute(onnxruntime::OpKernelContext* ctx) const override;
+
+ private:
+  const ONNXTensorElementDataType type_;
+  const int64_t do_rotary_, kv_num_heads_, num_heads_, rotary_interleaved_;
+  const float scale_, softcap_;
 };
 
 struct SkipSimplifiedLayerNormalizationProxyKernel : public ProxyKernel {
@@ -111,5 +119,25 @@ struct SkipSimplifiedLayerNormalizationProxyKernel : public ProxyKernel {
   const ONNXTensorElementDataType type_;
   const int rank_;
   const float epsilon_;
+};
+
+struct SimplifiedLayerNormalizationProxyKernel : public ProxyKernel {
+  static void Register(
+    ONNX_NAMESPACE::KernelRegistry& kr, const std::string& eptype
+  );
+
+  SimplifiedLayerNormalizationProxyKernel(
+    const onnxruntime::OpKernelInfo& info,
+    ONNX_NAMESPACE::TensorProto_DataType type, int rank
+  );
+
+  Status Compute(onnxruntime::OpKernelContext* ctx) const override;
+
+ private:
+  const ONNXTensorElementDataType type_;
+  const int rank_;
+  const float epsilon_;
+  const int64_t axis_;
+  const int64_t stash_type_;
 };
 }  // namespace ryzenai

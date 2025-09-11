@@ -242,8 +242,9 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
     CastProxyKernel::Register(*kr, eptype);
     TransposeProxyKernel::Register(*kr, eptype);
     RotaryEmbeddingProxyKernel::Register(*kr, eptype);
-    GroupQueryAttentionKernel::Register(*kr, eptype);
+    GroupQueryAttentionProxyKernel::Register(*kr, eptype);
     SkipSimplifiedLayerNormalizationProxyKernel::Register(*kr, eptype);
+    SimplifiedLayerNormalizationProxyKernel::Register(*kr, eptype);
 
     return kr;
   }

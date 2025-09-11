@@ -67,8 +67,9 @@ def replacement(
 
         n_blocks_per_col = (k + block_size - 1) // block_size
         zero_points_blob_size = n * ((n_blocks_per_col * bits + 7) // 8)
-        # assuming uint8 zero points!
-        zero_points_np = np.zeros([zero_points_blob_size], np.uint8)
+        # assuming uint8 zero points and 4 bit packing.
+        # Use default value of 2**(bits-1) = 8 -> 0x88 packed
+        zero_points_np = np.full([zero_points_blob_size], 0x88, np.uint8)
 
         zero_points_tensor_name = ryzenai_onnx_utils.matcher.input_name_from_node_name(matmul.name, "qzeros")
         new_inputs.append(zero_points_tensor_name)

@@ -104,7 +104,7 @@ SimplifiedLayerNormKernel::SimplifiedLayerNormKernel(
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   // GPU stuff below
-  {
+  if (usingGpu()) {
     AttributeForSlrn attrForSlrn;
     attrForSlrn.epsilon = getAttribute<float>("epsilon", 0.0f);
     attrForSlrn.shapeIn = shape_in_;

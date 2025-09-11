@@ -5,6 +5,7 @@ This pass simplifies MatMulNBits operators that are in the original domain by
 removing any optional inputs that are empty or zero.
 """
 
+import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -41,7 +42,8 @@ def replacement(
     zeros_name = ""
     if input_num >= 4 and matmul.input[3]:
         zeros = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[3], extractor)
-        zeros_name = matmul.input[3] if zeros.any() else ""
+        # assuming packed int4 weights so default zero point value is 8 -> 0x88 packed
+        zeros_name = "" if np.all(zeros == 0x88) else matmul.input[3]
 
     if bias_name:
         new_inputs.extend([zeros_name, g_idx_name, bias_name])
