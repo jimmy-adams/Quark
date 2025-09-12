@@ -56,41 +56,74 @@ def update_table(report_path, commit_id, repo):
     link = "[report link](https://pages.gitenterprise.xilinx.com/" + repo + "/" + report_path + ")"
 
     if os.path.exists(file_path) and os.path.getsize(file_path) > 0:
-        # pandas cannot use markdown format, so needs to process.
-        link_df = pd.read_csv(
-            file_path, index_col=None, sep="|", skiprows=[1], skipinitialspace=True, dtype={"regression_level": str}
+        # Manually parse Markdown table instead of using pandas read_csv
+        rows = []
+        with open(file_path) as f:
+            lines = f.readlines()
+
+        # Skip header separator line and extract data rows
+        for i in range(2, len(lines)):
+            line = lines[i].strip()
+            if line and line.startswith("|"):
+                parts = [str(p.strip()) for p in line.split("|")[1:6]]
+                if len(parts) >= 5:
+                    rows.append(parts)
+        # Create DataFrame from parsed data
+        link_df = pd.DataFrame(
+            rows, columns=["regression_level", "framework", "platform", "quark_version", "link"], dtype=str
         )
-        link_df = link_df.drop(columns=[link_df.columns[0], link_df.columns[-1]])
-        link_df.columns = link_df.columns.str.strip()
+        link_df = link_df.apply(lambda col: col.str.strip() if col.dtype == "object" else col)
+
+        for col in link_df.columns:
+            link_df[col] = link_df[col].astype(str).str.strip()
+        link_df["quark_version"] = link_df["quark_version"].astype(str).str.strip()
+        link_df["framework"] = link_df["framework"].str.strip()
+        link_df["platform"] = link_df["platform"].str.strip()
 
         regression_level = str(regression_level).strip()
-        link_df["regression_level"] = link_df["regression_level"].astype(str).str.strip()
-        link_df = link_df.apply(lambda col: col.str.strip() if col.dtype == "object" else col)
-        print(link_df)
+
         has_index = link_df.index[
             (link_df["regression_level"] == regression_level)
             & (link_df["framework"] == framework)
             & (link_df["platform"] == platform)
         ]
+
         if has_index.to_list() == []:
             add_new_line(regression_level, framework, platform, commit_id, link, link_df)
         else:
             print("have this line, update commit id")
             tmp_idx = has_index.to_list()[0]
             print(f"Updating row at index {tmp_idx}, current value: {link_df.loc[has_index, 'quark_version'].values}")
-            link_df.loc[has_index, "quark_version"] = commit_id
+            # Ensure commit_id is converted to string type
+            link_df.loc[has_index, "quark_version"] = str(commit_id).strip()
             print(f"Updated value: {link_df.loc[has_index, 'quark_version'].values}")
     else:
+        # File doesn't exist or is empty, create a new DataFrame
         link_df = pd.DataFrame(columns=["regression_level", "framework", "platform", "quark_version", "link"])
-        link_df = link_df.astype(
-            {"regression_level": str, "framework": str, "platform": str, "quark_version": str, "link": str}
-        )
+        # Ensure all columns are string type
+        for col in link_df.columns:
+            link_df[col] = link_df[col].astype(str)
         add_new_line(regression_level, framework, platform, commit_id, link, link_df)
+
     print(link_df)
-    # new created link_table.md use same align rule like previous.
-    link_df = link_df.to_markdown(index=False, colalign=("left", "left", "left", "left", "left"))
+
+    # Manually generate Markdown table to avoid Pandas auto-formatting
+    def dataframe_to_markdown(df):
+        """Generate Markdown table with aligned columns"""
+        col_widths = {col: max(df[col].apply(lambda x: len(str(x))).max(), len(col)) for col in df.columns}
+        headers = "| " + " | ".join(f"{col:<{col_widths[col]}}" for col in df.columns) + " |\n"
+        separators = "| " + " | ".join(":" + "-" * (col_widths[col] - 1) for col in df.columns) + " |\n"
+        rows = ""
+        for _, row in df.iterrows():
+            row_str = " | ".join(f"{str(row[col]):<{col_widths[col]}}" for col in df.columns)
+            rows += f"| {row_str} |\n"
+        return headers + separators + rows
+
+    # Use manually generated Markdown table
+    link_df_md = dataframe_to_markdown(link_df)
+
     with open(file_path, "w") as f:
-        f.write(link_df)
+        f.write(link_df_md)
 
 
 if __name__ == "__main__":
