@@ -398,7 +398,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     // Convert to KXN uint8
     // mladf version 2 only support uint input, so no need to correct data to
     // int
-    uint8_t wts_type_off = (mladfVersion() == "v2") ? 0 : 8;
+    uint8_t wts_type_off = 8;
     const uint8_t* wts = m_weights.GetTensorData<uint8_t>();
     for (int64_t i = 0; i < m_K; i += 2) {
       for (int64_t j = 0; j < m_N; j++) {

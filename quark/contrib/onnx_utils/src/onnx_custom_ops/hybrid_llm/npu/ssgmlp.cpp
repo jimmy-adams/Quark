@@ -518,7 +518,7 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
     // Convert to KXN uint8
     // mladf version 2 only support uint input, so no need to correct data to
     // int
-    uint8_t wts_type_off = (mladfVersion() == "v2") ? 0 : 8;
+    uint8_t wts_type_off = 8;
     for (int64_t i = 0; i < gp_k; i += 2) {
       for (int64_t j = 0; j < gp_n; j++) {
         auto srcv = gp_wts[j * gp_k / 2 + i / 2];

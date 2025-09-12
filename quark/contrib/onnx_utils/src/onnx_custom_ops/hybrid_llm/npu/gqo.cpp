@@ -535,7 +535,7 @@ void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
   // Convert to KXN uint8
   // mladf version 2 only support uint input, so no need to correct data to
   // int
-  uint8_t wts_type_off = (mladfVersion() == "v2") ? 0 : 8;
+  uint8_t wts_type_off = 8;
   const uint8_t* wts = weights_tensor.GetTensorData<uint8_t>();
   for (int64_t i = 0; i < k; i += 2) {
     for (int64_t j = 0; j < n; j++) {
