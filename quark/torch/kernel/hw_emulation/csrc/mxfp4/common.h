@@ -24,6 +24,17 @@
     #__x " is incorrect datatype, must be " #__dtype \
   )
 
+// Check for bfloat16 support
+// V100 is compute capability 7.0 and doesn't support __nv_bfloat16 (requires
+// >= 8.0) ROCm/HIP generally supports bfloat16 on modern GPUs
+#if defined(__HIP_PLATFORM_AMD__) || defined(__HIP_PLATFORM_HCC__)
+#define BFLOAT16_SUPPORTED 1
+#elif defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800
+#define BFLOAT16_SUPPORTED 1
+#else
+#define BFLOAT16_SUPPORTED 0
+#endif
+
 #define FLOAT16_MANTISSA_BITS 10
 #define FLOAT16_EXP_BITS 5
 #define FLOAT16_EXP_BIAS 15
@@ -73,31 +84,37 @@ inline __device__ int bf16_or_half2int_rn(const __half h) {
   return __half2int_rn(h);
 }
 
+#if BFLOAT16_SUPPORTED
 template <>
 inline __device__ int bf16_or_half2int_rn(const __nv_bfloat16 h) {
   // __bfloat162int_rn is not implemented in ROCm hip/amd_detail/amd_hip_bf16.h.
   return __float2int_rn(__bfloat162float(h));
 }
+#endif
 
 template <>
 inline __device__ __half float_to_bf16_or_half(const float x) {
   return __float2half(x);
 }
 
+#if BFLOAT16_SUPPORTED
 template <>
 inline __device__ __nv_bfloat16 float_to_bf16_or_half(const float x) {
   return __float2bfloat16(x);
 }
+#endif
 
 template <>
 inline __device__ float bf16_or_half_to_float(const __half x) {
   return __half2float(x);
 }
 
+#if BFLOAT16_SUPPORTED
 template <>
 inline __device__ float bf16_or_half_to_float(const __nv_bfloat16 x) {
   return __bfloat162float(x);
 }
+#endif
 
 template <>
 inline __device__ __half shfl_xor_bf16_or_half(__half x, int laneMask) {
@@ -109,6 +126,7 @@ inline __device__ __half shfl_xor_bf16_or_half(__half x, int laneMask) {
 #endif
 }
 
+#if BFLOAT16_SUPPORTED
 template <>
 inline __device__ __nv_bfloat16
 shfl_xor_bf16_or_half(__nv_bfloat16 x, int laneMask) {
@@ -121,16 +139,19 @@ shfl_xor_bf16_or_half(__nv_bfloat16 x, int laneMask) {
   );
 #endif
 }
+#endif
 
 template <>
 inline __device__ __half e8m0_to_half(__half scale) {
   return scale;
 }
 
+#if BFLOAT16_SUPPORTED
 template <>
 inline __device__ __nv_bfloat16 e8m0_to_half(__nv_bfloat16 scale) {
   return scale;
 }
+#endif
 
 template <>
 inline __device__ __half e8m0_to_half(uint8_t scale) {
@@ -159,6 +180,7 @@ inline __device__ __half e8m0_to_half(uint8_t scale) {
   return scale_half;
 }
 
+#if BFLOAT16_SUPPORTED
 template <>
 inline __device__ __nv_bfloat16 e8m0_to_half(uint8_t scale) {
   int16_t scale_exp = (int16_t)scale - 127;
@@ -175,6 +197,7 @@ inline __device__ __nv_bfloat16 e8m0_to_half(uint8_t scale) {
 
   return scale_half;
 }
+#endif
 
 #endif
 #endif

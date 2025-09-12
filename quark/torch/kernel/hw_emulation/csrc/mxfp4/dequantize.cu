@@ -109,6 +109,7 @@ void dq_uint8_mxfp4_to_half(torch::Tensor inp, torch::Tensor scales, torch::Tens
         }
     }
     else if (out.scalar_type() == at::ScalarType::BFloat16) {
+#if BFLOAT16_SUPPORTED
         if (scales.scalar_type() == at::ScalarType::BFloat16) {
             dq_uint8_mxfp4_to_half_kernel<__nv_bfloat16, __nv_bfloat16, BFLOAT16_EXP_BITS, BFLOAT16_MANTISSA_BITS, BFLOAT16_EXP_BIAS><<<dimGrid, dimBlock, 0, stream>>>(
                 (uint8_t*) inp.data_ptr(),
@@ -126,6 +127,9 @@ void dq_uint8_mxfp4_to_half(torch::Tensor inp, torch::Tensor scales, torch::Tens
         else {
             TORCH_CHECK(false, "Wrong scale dtype in dq_uint8_mxfp4_to_half!");
         }
+#else
+        TORCH_CHECK(false, "BFloat16 operations are not supported on this GPU (requires compute capability >= 8.0 or AMD GPU).");
+#endif
     }
     else {
         TORCH_CHECK(false, "Wrong output dtype in dq_uint8_mxfp4_to_half!");
