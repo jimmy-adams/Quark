@@ -32,6 +32,11 @@ def is_dittbib_supported(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> bool:
+    layernorm1 = subgraph[32]
+    ln1_fanout = ryzenai_onnx_utils.matcher.find_nodes_by_input(layernorm1.output[0], extractor.graph)
+    if len(ln1_fanout) > 1:
+        return False
+
     matmul0 = subgraph[0]
     input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.input[0], extractor)
     output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.output[0], extractor)
@@ -109,7 +114,7 @@ def replacement(
     if preemption:
         return subgraph, [], None
 
-    dittbib_domain = params.get_domain("SDFusionTb160")
+    dittbib_domain = params.get_domain("SDDITTBBF16")
     new_nodes = []
     tvis = []
     initializers: list[onnx.TensorProto] = []
