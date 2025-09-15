@@ -680,11 +680,14 @@ void AMDMatMulNBitsKernel::Compute(
   auto kernel_min_M = static_cast<int64_t>(kKernelMinM);
   auto prune_logits_en =
     prune_logits_ && prompt_size >= kernel_min_M && input_shape[0] == 1;
+
   if (!prune_logits_en) {
     // when disable, the buffer size will be the same as it in initialization
     get_buffer_size(npu_kernel_size);
-    inter_buffer_update();
+  } else {
+    get_buffer_size(kernel_min_M);
   }
+  inter_buffer_update();
 
   // FIXME : Allocator still under test.
   Ort::MemoryInfo memory_info =
