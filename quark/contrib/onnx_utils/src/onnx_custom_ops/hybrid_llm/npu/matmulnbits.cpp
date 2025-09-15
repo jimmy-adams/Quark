@@ -850,8 +850,10 @@ void AMDMatMulNBitsKernel::Compute(
 
   // we know that matmulnbits only has one output so any value implies casting
   if (!output_cast_indices_.empty()) {
+    auto casted = false;
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-    if constexpr (gpu_cast_en_) {
+    if (gpu_cast_en_ && RyzenMM::IsKnown(out_data_ptr)) {
+      casted = true;
       RecordDuration(Metric::Casting, [&]() {
         async_cast_exe.wait();
         init_cast_op = true;
@@ -875,7 +877,7 @@ void AMDMatMulNBitsKernel::Compute(
     }
 #endif
 
-    if constexpr (!gpu_cast_en_) {
+    if (!casted) {
       RecordDuration(Metric::Casting, [&]() {
         ort_cast_bf16_to_fp16_.execute(
           (Ort::Float16_t*)out, (Ort::BFloat16_t*)out_data_ptr, out_shape,
