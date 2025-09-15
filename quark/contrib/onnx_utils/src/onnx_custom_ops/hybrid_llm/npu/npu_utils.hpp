@@ -4,7 +4,14 @@
 
 #ifndef GUARD_ONNX_CUSTOM_OPS_HYBRID_LLM_NPU_UTIL
 #define GUARD_ONNX_CUSTOM_OPS_HYBRID_LLM_NPU_UTIL
+#include <ryzenai/ryzen_mm.h>
+
 #include <ops/op_interface.hpp>
+
+#include "common.hpp"
+#include "ops/mladfrmsnorm/mladfrmsnorm.hpp"
+
+namespace ryzenai::onnx_utils {
 
 constexpr auto kSeqLengthDefault = 3072;
 
@@ -52,4 +59,41 @@ static inline size_t get_xrt_bo_size(const xrt::bo& bo) {
   return bo.size();
 }
 
+inline std::vector<std::uint8_t> init_rmsnorm_wts(
+  ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>* rms_norm, float epsilon,
+  const std::vector<float>& wts_data, const RyzenMM::Allocator& allocator
+) {
+  size_t num_el = wts_data.size();
+  uint16_t eps = ryzenai::onnx_utils::float_to_bfloat16(epsilon);
+  auto wts_vec = allocator.AllocateBuffer(num_el * sizeof(uint16_t));
+  // std::vector<uint16_t> wts_vec(num_el);
+  //  Convert floating point to bfloat16 using avx512
+  ryzenai::onnx_utils::float_to_bfloat16_2_avx512_unrolled_2(
+    wts_data.data(), (uint16_t*)wts_vec.Data(),
+    num_el
+  );  // K
+  std::vector<size_t> wts_shape = {num_el};
+  std::vector<size_t> eps_shape = {1};
+  ::Tensor wts_T = {wts_vec.Data(), wts_shape, "uint16_t"};
+  ::Tensor eps_T = {&eps, eps_shape, "uint16_t"};
+  std::vector<::Tensor> const_Tensor;
+  const_Tensor.push_back(wts_T);
+  const_Tensor.push_back(eps_T);
+
+  auto buffer = rms_norm->export_const_params(const_Tensor);
+  wts_vec = {};
+  return buffer[0];
+}
+
+/**
+ * @brief In the new RMSNorm in DD, the first 64 bytes are reserved for epsilon
+ * data so the actual const data starts after that
+ *
+ * @return uint16_t*
+ */
+inline uint16_t* getRmsNormConstData(uint16_t* base_addr) {
+  return base_addr + 64 / sizeof(uint16_t);
+}
+
+}  // namespace ryzenai::onnx_utils
 #endif

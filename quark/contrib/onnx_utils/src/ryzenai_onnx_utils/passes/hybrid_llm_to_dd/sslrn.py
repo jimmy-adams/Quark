@@ -1,5 +1,6 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -23,7 +24,8 @@ def replacement(
 
     new_nodes = []
     new_tvis = []
-
+    eps = onnx.helper.get_node_attr_value(ssln_0, "epsilon")
+    eps_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(np.array([eps]), f"eps_{pass_id}")
     input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(ssln_0.input[0], pass_id, domain, extractor)
     new_nodes.extend(input_cast_0)
     new_tvis.extend(input_cast_0_tvis)
@@ -67,7 +69,7 @@ def replacement(
 
     rms_norm = onnx.helper.make_node(
         "MLADFRMSNORM",
-        inputs=[add_output, ssln_0.input[2]],
+        inputs=[add_output, ssln_0.input[2], eps_tensor.name],
         outputs=[output_cast_1[0].input[0]],
         name=f"rms_norm_{pass_id}",
         domain=domain,
@@ -77,7 +79,7 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", "v2")
     new_nodes.append(rms_norm)
 
-    return new_nodes, [gamma_bf], new_tvis
+    return new_nodes, [gamma_bf, eps_tensor], new_tvis
 
 
 PATTERN = [

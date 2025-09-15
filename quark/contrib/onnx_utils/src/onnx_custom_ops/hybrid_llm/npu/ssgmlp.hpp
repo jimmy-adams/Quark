@@ -100,6 +100,7 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
   static int seq_len_;
   int cnt_;
   size_t num_el, num_el2, num_el3, num_el4;
+  size_t num_el_bo, num_el_bo2, num_el_bo3, num_el_bo4;
 
   static std::once_flag initFlag;
   float epsilon_;
@@ -139,7 +140,7 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
                                         1536, 1408, 1280, 1152, 1024, 768,
                                         640,  512,  384,  256,  128};
 
-  RyzenMM::BufferRef wts_, wts2_, wts3_, wts4_;
+  std::vector<uint8_t> wts_, wts2_, wts3_, wts4_;
 
   Ort::ConstValue m_weights;
   Ort::ConstValue m2_weights;

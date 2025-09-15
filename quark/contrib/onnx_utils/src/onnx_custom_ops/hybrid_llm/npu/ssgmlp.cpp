@@ -130,7 +130,6 @@ void AMDSSGMLPKernel::initializeKernels() {
     // for Gemma2, need to use eps6 to fix accuracy issue
     std::map<std::string, std::any> attr_rmsnorm_1 = {
       {"op_version", mladfVersion()},
-      {"eps_version", std::string("eps6")},
       {"skip_create_input_a", 1},
       {"skip_create_output", 1}
     };
@@ -151,14 +150,10 @@ void AMDSSGMLPKernel::initializeKernels() {
     );
     seq_len_ = 0;
 
-    std::vector<Tensor> const_Tensor;
-    rms_norm_->initialize_const_params(const_Tensor);
-
     // SSLRN2
     // for Gemma2, need to use eps6 to fix accuracy issue
     std::map<std::string, std::any> attr_rmsnorm_2 = {
       {"op_version", mladfVersion()},
-      {"eps_version", std::string("eps6")},
       {"skip_create_input_a", 1},
       {"skip_create_output", 1}
     };
@@ -168,14 +163,12 @@ void AMDSSGMLPKernel::initializeKernels() {
         "bfloat16", true, attr_rmsnorm_2
       );
 
-    std::vector<Tensor> const_Tensor2;
-    rms_norm2_->initialize_const_params(const_Tensor2);
     if (has_gelu) {
       // ssgmlp gemma ssmlp first additional simplified layer norm
 
       // for Gemma2, need to use eps6 to fix accuracy issue
       std::map<std::string, std::any> attr_rmsnorm_3 = {
-        {"op_version", mladfVersion()}, {"eps_version", std::string("eps6")}
+        {"op_version", mladfVersion()}
       };
       rms_norm3_ =
         std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
@@ -188,7 +181,7 @@ void AMDSSGMLPKernel::initializeKernels() {
       // ssgmlp gemma ssmlp second additional simplified layer norm
       // for Gemma2, need to use eps6 to fix accuracy issue
       std::map<std::string, std::any> attr_rmsnorm_4 = {
-        {"op_version", mladfVersion()}, {"eps_version", std::string("eps6")}
+        {"op_version", mladfVersion()}
       };
       rms_norm4_ =
         std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
@@ -290,9 +283,9 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
   ort_slrn_.construct(info);
 #endif
   setMladfVersion(info);
-
   // kernel objects for sslrn 1 and 2
   initializeKernels();
+
   manageDynamicDpmState();
 
   int is_constant = 0;
@@ -310,12 +303,10 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
   for (int i = 0; i < num_el; i++) {
     wts_data_.push_back(wts_data_ort[i].ToFloat());
   }
-  wts_ = allocator_.AllocateBuffer(num_el * sizeof(uint16_t));
-  // Convert floating point to bfloat16 using avx512
-  float_to_bfloat16_2_avx512_unrolled_2(
-    wts_data_.data(), wts_.Data<uint16_t>(),
-    num_el
-  );  // K
+
+  wts_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts_data_, allocator_);
+  num_el_bo = wts_.size();
+
   is_constant = 0;
   if (has_gelu) {
     m2_weights =
@@ -333,12 +324,10 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
   for (int i = 0; i < num_el2; i++) {
     wts2_data_.push_back(wts2_data_ort[i].ToFloat());
   }
-  wts2_ = allocator_.AllocateBuffer(num_el2 * sizeof(uint16_t));
-  // Convert floating point to bfloat16 using avx512
-  float_to_bfloat16_2_avx512_unrolled_2(
-    wts2_data_.data(), wts2_.Data<uint16_t>(),
-    num_el2
-  );  // K
+
+  wts2_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts2_data_, allocator_);
+  num_el_bo2 = wts2_.size();
+
   if (has_gelu) {
     // ssgmlp gemma ssmlp first additional simplified layer norm
     is_constant = 0;
@@ -352,13 +341,9 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
     for (int i = 0; i < num_el3; i++) {
       wts3_data_.push_back(wts3_data_ort[i].ToFloat());
     }
-    wts3_ = allocator_.AllocateBuffer(num_el3 * sizeof(uint16_t));
-    // Convert floating point to bfloat16 using avx512
-    float_to_bfloat16_2_avx512_unrolled_2(
-      wts3_data_.data(), wts3_.Data<uint16_t>(),
-      num_el3
-    );  // K
-
+    auto wts3_ =
+      init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts3_data_, allocator_);
+    num_el_bo3 = wts3_.size();
     // ssgmlp gemma ssmlp second additional simplified layer norm
     is_constant = 0;
     m4_weights = info.GetTensorConstantInput(13, &is_constant);
@@ -370,13 +355,9 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
     for (int i = 0; i < num_el4; i++) {
       wts4_data_.push_back(wts4_data_ort[i].ToFloat());
     }
-
-    wts4_ = allocator_.AllocateBuffer(num_el4 * sizeof(uint16_t));
-    // Convert floating point to bfloat16 using avx512
-    float_to_bfloat16_2_avx512_unrolled_2(
-      wts4_data_.data(), wts4_.Data<uint16_t>(),
-      num_el4
-    );  // K
+    auto wts4_ =
+      init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts4_data_, allocator_);
+    num_el_bo4 = wts4_.size();
   }
   // MY_LOG(2) << "initialization for SSLRN done." << std::endl;
 
@@ -1156,7 +1137,6 @@ static void gelu_cpu(
 void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
   // to dump to file
   // MY_LOG(2) << "\n\n- AMD SSLRN compute start ...\n";
-
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
@@ -1319,7 +1299,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
 
       auto rms_norm3_wt_inputs = rms_norm3_->get_inputs()[1];
       uint16_t* rms_wt3_map = rms_norm3_wt_inputs.map<uint16_t*>();
-      MemCpy((void*)rms_wt3_map, wts3_.Data(), num_el3 * sizeof(uint16_t));
+      MemCpy((void*)rms_wt3_map, wts3_.data(), num_el_bo3);
       RecordDuration(Metric::XRTBOSync, [&]() {
         rms_norm3_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
@@ -1408,7 +1388,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
     }
 
     uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
-    MemCpy((void*)rms_wt_map, wts_.Data(), num_el * sizeof(uint16_t));
+    MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
     RecordDuration(Metric::XRTBOSync, [&]() {
       rms_norm_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
     });
@@ -1425,7 +1405,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
       // std::cout << "rmsnorm1 on cpu M = " << M << ", K = " << K << "\n";
 
       std::uint16_t* in_ptr = add1_outputs_[0].map<std::uint16_t*>();
-      std::uint16_t* const_ptr = rms_wt_map;
+      std::uint16_t* const_ptr = getRmsNormConstData(rms_wt_map);
       std::uint16_t* out_ptr = rms_norm1_outputs_[0].map<std::uint16_t*>();
 
       RecordDuration(Metric::XRTBOSync, [&]() {
@@ -1859,7 +1839,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
     rms_norm4_outputs_ = {rms_norm4_->get_outputs()[0]};
     auto rms_norm4_wt_inputs = rms_norm4_->get_inputs()[1];
     uint16_t* rms_wt4_map = rms_norm4_wt_inputs.map<uint16_t*>();
-    MemCpy((void*)rms_wt4_map, wts4_.Data(), num_el4 * sizeof(uint16_t));
+    MemCpy((void*)rms_wt4_map, wts4_.data(), num_el_bo4);
     RecordDuration(Metric::XRTBOSync, [&]() {
       rms_norm4_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
     });
@@ -1912,7 +1892,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
         skip_input_bias_add_output.GetTensorMutableData<uint16_t>();
 
       uint16_t* rms_wt2_map = rms_norm2_wt_inputs.map<uint16_t*>();
-      MemCpy((void*)rms_wt2_map, wts2_.Data(), num_el2 * sizeof(uint16_t));
+      MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo);
       RecordDuration(Metric::XRTBOSync, [&]() {
         rms_norm2_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
@@ -1928,7 +1908,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
         // std::cout <<"rmsnorm2 on cpu M = " << M << ", K = " << K << "\n";
         std::uint16_t* in_ptr = add2_outputs[0].map<std::uint16_t*>();
         std::uint16_t* out_ptr = rms_norm2_outputs[0].map<std::uint16_t*>();
-        std::uint16_t* const_ptr = rms_wt2_map;
+        std::uint16_t* const_ptr = getRmsNormConstData(rms_wt2_map);
 
         RecordDuration(Metric::XRTBOSync, [&]() {
           add2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
@@ -1967,7 +1947,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
         });
       });
       uint16_t* rms_wt2_map = rms_norm2_wt_inputs.map<uint16_t*>();
-      MemCpy((void*)rms_wt2_map, wts2_.Data(), num_el2 * sizeof(uint16_t));
+      MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo);
       RecordDuration(Metric::XRTBOSync, [&]() {
         rms_norm2_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
@@ -1986,7 +1966,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
 
         std::uint16_t* in_ptr = add2_outputs[0].map<std::uint16_t*>();
         std::uint16_t* out_ptr = rms_norm2_outputs[0].map<std::uint16_t*>();
-        std::uint16_t* const_ptr = rms_wt2_map;
+        std::uint16_t* const_ptr = getRmsNormConstData(rms_wt2_map);
 
         RecordDuration(Metric::XRTBOSync, [&]() {
           add2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);

@@ -76,19 +76,12 @@ void AMDSLRNKernel::initializeKernels() {
       {"op_version", mladfVersion()}
     };
 
-    if ((epsilon_ < 1e-05) && (epsilon_ > 1e-07)) {
-      attr_rmsnorm["eps_version"] = std::string("eps6");
-    }
-
     rms_norm_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", true, attr_rmsnorm
       );
 
     seq_len_ = 0;
-
-    std::vector<Tensor> const_Tensor;
-    rms_norm_->initialize_const_params(const_Tensor);
   }
 }
 
@@ -152,16 +145,14 @@ AMDSLRNKernel::AMDSLRNKernel(
     dimensions_wts.begin(), dimensions_wts.end(), (size_t)1,
     std::multiplies<int64_t>()
   );
+
   wts_data_.reserve(num_el);
   for (int i = 0; i < num_el; i++) {
     wts_data_.push_back(wts_data_ort[i].ToFloat());
   }
-  wts_ = allocator_.AllocateBuffer(num_el * sizeof(uint16_t));
-  // Convert floating point to bfloat16 using avx512
-  float_to_bfloat16_2_avx512_unrolled_2(
-    wts_data_.data(), wts_.Data<uint16_t>(),
-    num_el
-  );  // K
+
+  wts_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts_data_, allocator_);
+  num_el_bo = wts_.size();
 
   //  packed_consts=true load weights after all BO sizes set
   // loadFirstData();
@@ -336,13 +327,8 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
     auto rms_norm_wt_inputs = rms_norm_->get_inputs()[1];
 
-    if (seq_len_ != M) {
-      tryContinueOnException([&]() { rms_norm_->set_kernel_shape(a_shape); });
-      seq_len_ = M;
-    }
-
     uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
-    MemCpy((void*)rms_wt_map, wts_.Data(), num_el * sizeof(uint16_t));
+    MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
     RecordDuration(Metric::XRTBOSync, [&]() {
       rms_norm_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
     });
@@ -351,6 +337,10 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     constexpr bool rmsnorm_cpu_en = false;
     std::uint16_t* out_ptr = rms_norm_outputs_[0].map<std::uint16_t*>();
     if constexpr (!rmsnorm_cpu_en) {
+      if (seq_len_ != M) {
+        tryContinueOnException([&]() { rms_norm_->set_kernel_shape(a_shape); });
+        seq_len_ = M;
+      }
       std::vector<xrt::bo> rms_in = {rms_norm_inputs_[0], rms_norm_wt_inputs};
 
       // Execute RMS Norm
@@ -365,7 +355,7 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
       });
     } else {
       std::uint16_t* in_ptr = rms_norm_inputs_[0].map<std::uint16_t*>();
-      std::uint16_t* const_ptr = rms_wt_map;
+      std::uint16_t* const_ptr = getRmsNormConstData(rms_wt_map);
 
       rmsnorm_cpu(in_ptr, const_ptr, out_ptr, M, K, epsilon_);
     }

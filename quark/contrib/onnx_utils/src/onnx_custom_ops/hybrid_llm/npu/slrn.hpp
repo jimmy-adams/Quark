@@ -82,8 +82,9 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   float epsilon_;
   int64_t axis_;
   int64_t stash_type_;
-  RyzenMM::BufferRef wts_;
+  std::vector<uint8_t> wts_;
   size_t num_el;
+  size_t num_el_bo;
   Ort::ConstValue m_weights;
   std::vector<float> wts_data_;
 
