@@ -8,6 +8,7 @@ from ryzenai_dynamic_dispatch import sd
 
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.matcher import add_attribute
+from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.passes.sd15.matmul_add_to_sd_gemm import get_matmul_params
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype,
@@ -20,10 +21,20 @@ from ryzenai_onnx_utils.utils import float_numpy_to_bfloat_tensor
 def _get_matmul_params(
     matmul: onnx.NodeProto,
     extractor: onnx.utils.Extractor,
+    params: ryzenai_onnx_utils.ReplaceParams,
 ) -> TupleInts4:
     input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[0], extractor)
+    if any(isinstance(x, str) for x in input_shape):
+        input_shape_candidates = get_dynamic_shape_candidate([tuple(x for x in input_shape)], params.attributes)
+        assert all(tuple(input_shape_candidates[0][0]) == tuple(candidate[0]) for candidate in input_shape_candidates)
+        input_shape = input_shape_candidates[0][0]
+
     weight_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[1], extractor)
     output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.output[0], extractor)
+    if any(isinstance(x, str) for x in output_shape):
+        output_shape_candidates = get_dynamic_shape_candidate([tuple(x for x in output_shape)], params.attributes)
+        assert all(tuple(output_shape_candidates[0][0]) == tuple(candidate[0]) for candidate in output_shape_candidates)
+        output_shape = output_shape_candidates[0][0]
     return get_matmul_params(input_shape, weight_shape, output_shape)
 
 
@@ -38,8 +49,6 @@ def is_dittbib_supported(
         return False
 
     matmul0 = subgraph[0]
-    input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.input[0], extractor)
-    output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.output[0], extractor)
     op_namespace = params.get_subgraph_op_namespace(subgraph)
     supported_shapes = {
         "sd15": {},
@@ -48,12 +57,30 @@ def is_dittbib_supported(
             ((2, 1024, 1536), (2, 1024, 1536)),
         },
     }
+    supported_shapes_dyn = {
+        "sd15": {},
+        "sd3": {
+            ((2, 160, 1536), (2, 160, 1536)),
+        },
+    }
+    input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.input[0], extractor)
+    output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.output[0], extractor)
+    if any(isinstance(x, str) for x in input_shape):
+        shape_candidates = get_dynamic_shape_candidate(
+            [tuple(x for x in input_shape), tuple(x for x in output_shape)], params.attributes
+        )
+        return all(
+            (tuple(input_shape), tuple(output_shape)) in supported_shapes_dyn[op_namespace]
+            for input_shape, output_shape in shape_candidates
+        )
+
     return (input_shape, output_shape) in supported_shapes[op_namespace]
 
 
 def weights_shuffle_dittbib(
     nodes: list[str | onnx.NodeProto],
     extractor: onnx.utils.Extractor,
+    params: ryzenai_onnx_utils.ReplaceParams,
     preemption: bool,
     sd_dit_type: str,
 ) -> np.ndarray | None:
@@ -61,7 +88,7 @@ def weights_shuffle_dittbib(
     if meant2be == "SDGemm" or meant2be == "SDGemm_bfp":
         # gemm
         matmul = nodes[1]
-        B, M, K, N = _get_matmul_params(matmul, extractor)
+        B, M, K, N = _get_matmul_params(matmul, extractor, params)
         add = nodes[2]
         nonlinear = ""
         if len(nodes) == 4:
@@ -128,12 +155,24 @@ def replacement(
     cast_dummy_wts_tvi = onnx.helper.make_tensor_value_info(cast_dummy_wts, wts_type, wts_shape)
     tvis.append(cast_dummy_wts_tvi)
     matmul0_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul0.input[0], extractor)
+    if any(isinstance(x, str) for x in matmul0_input_shape):
+        matmul0_input_shape_candidates = get_dynamic_shape_candidate(
+            [tuple(x for x in matmul0_input_shape)], params.attributes
+        )
+        assert all(
+            tuple(matmul0_input_shape_candidates[0][0]) == tuple(candidate[0])
+            for candidate in matmul0_input_shape_candidates
+        )
+        mid_dim = matmul0_input_shape_candidates[0][0][1]
+    else:
+        mid_dim = matmul0_input_shape[1]
+
     sd_dit_type = ""
     sd_dit_op_name = ""
-    if matmul0_input_shape[1] == 160:
+    if mid_dim == 160:
         sd_dit_type = "tb_bf16"
         sd_dit_op_name = "SDDITTBBF16"
-    if matmul0_input_shape[1] == 1024:
+    if mid_dim == 1024:
         sd_dit_type = "ib_bf16"
         sd_dit_op_name = "SDDITIBBF16"
 
@@ -220,12 +259,12 @@ def replacement(
     nodes = [gemm0, gemm1, ln0, gemm2, gemm3, gemm4, gemm5, gemm6, ln1, gemm7, gemm8]
     dittbib_w = np.array([], dtype=np.uint8)
     for i in range(len(nodes)):
-        weights = weights_shuffle_dittbib(nodes[i], extractor, preemption, sd_dit_type)
+        weights = weights_shuffle_dittbib(nodes[i], extractor, params, preemption, sd_dit_type)
         assert weights is not None
         dittbib_w = np.concatenate((dittbib_w, weights))
 
     dittbib_wf = dittbib_w.flatten()
-    dittbib_wname = add3.output[0] + f"_SDFusionTb160_weight_{pass_id}"
+    dittbib_wname = add3.output[0] + "_" + sd_dit_op_name + f"_weights_{pass_id}"
     dittbib_wft = onnx.helper.make_tensor(
         dittbib_wname,
         onnx.TensorProto.UINT8,
@@ -247,7 +286,7 @@ def replacement(
         ],
         outputs=dittbibbf_out,
         domain=dittbib_domain,
-        name=add3.output[0] + f"_SDFusionTb160_fusedop_{pass_id}",
+        name=add3.output[0] + "_" + sd_dit_op_name + f"_fusedop_{pass_id}",
     )
     matmul1_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul1.input[0], extractor)
     add_attribute(dittbib, "input_shape", matmul0_input_shape)
