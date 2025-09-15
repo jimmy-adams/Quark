@@ -58,7 +58,7 @@ jobs:
             IFS=',' read -r -a branches <<< "${release_branches}"
             json_string="["
             for branch in "${branches[@]}"; do
-                commit_id=$(git rev-parse origin/${branch})
+                commit_id=$(git rev-parse "origin/${branch}" | cut -c 1-7)
                 if grep -q "linux_gpu_amd, ${commit_id}" ${GITHUB_WORKSPACE}/testreports_history.md; then
                   echo "This commit '${commit_id}' has testreports."
                 else
