@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import random
 from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -14,7 +15,7 @@ from datasets import load_dataset
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
 from tqdm import tqdm
-from transformers import AutoProcessor, AutoTokenizer, PreTrainedTokenizer, default_data_collator
+from transformers import PreTrainedTokenizer, default_data_collator
 from transformers.processing_utils import ProcessorMixin
 
 
@@ -61,8 +62,6 @@ def get_wikitext2(
     traindata = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
     trainenc = tokenizer("\n\n".join(traindata["text"]), return_tensors="pt")
     trainenc = trainenc.to(device)
-
-    import random
 
     random.seed(seed)
     torch.random.manual_seed(seed)

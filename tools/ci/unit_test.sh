@@ -1,6 +1,7 @@
 #!/bin/bash
 set -e
 set -x
+CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 python_version=${1}
@@ -106,7 +107,7 @@ unit_test() {
     done
 
     export HF_HOME="./"
-    cd ${workspace_root_dir}/test
+    cd ${workspace_root_dir}
     conda activate ${conda_env_name}
     if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
         echo "Running unit test with coverage test on conda environment ${conda_env_name} for component ${test_quark_component}..."
@@ -142,30 +143,30 @@ unit_test() {
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             echo "Running Contrib tests which require at most 1 GPU..."
             pytest -s \
-                   --cov-config=setup.cfg \
-                   --cov=../quark/contrib \
-                   --cov=../quark/__init__.py \
-                   --cov-append \
+                   --cov=quark/contrib \
+                   --cov=quark/__init__.py \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   ${CONTRIB_TESTS_FOLDER}
+                   ${CONTRIB_TESTS_FOLDER} \
+                   | tee coverage_pytest.log
+            mv .coverage .coverage_contrib_single_gpu
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running Contrib tests which require at least 2 GPUs..."
                 pytest -s \
-                       --cov-config=setup.cfg \
-                       --cov=../quark/contrib \
-                       --cov=../quark/__init__.py \
+                       --cov=quark/contrib \
+                       --cov=quark/__init__.py \
                        --cov-append \
                        -m "require_dual_gpu" \
                        --durations=0 \
-                       ${CONTRIB_TESTS_FOLDER}
+                       ${CONTRIB_TESTS_FOLDER} \
+                       | tee coverage_pytest.log
+                mv .coverage .coverage_contrib_multi_gpu
             else
                 echo "Skipping Contrib tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
-
-            # mv .coverage .coverage_contrib
+            coverage combine .coverage_contrib_*
             echo "Save coverage report for Contrib tests to .coverage"
         elif [[ "${test_quark_component}" == "torch" ]]; then
             # Make sure the CI actually runs tests on GPU.
@@ -197,75 +198,72 @@ unit_test() {
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             echo "Running PyTorch tests which require at most 1 GPU..."
             pytest -s \
-                   --cov-config=setup.cfg \
-                   --cov=../quark/torch \
-                   --cov=../quark/shares \
-                   --cov=../quark/__init__.py \
-                   --cov-append \
+                   --cov=quark/torch \
+                   --cov=quark/shares \
+                   --cov=quark/__init__.py \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   test_for_torch/
+                   test/test_for_torch/ \
+                   | tee coverage_pytest.log
             mv .coverage .coverage_torch_single_gpu
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running PyTorch tests which require at least 2 GPUs..."
                 pytest -s \
-                       --cov-config=setup.cfg \
-                       --cov=../quark/torch \
-                       --cov=../quark/shares \
-                       --cov=../quark/__init__.py \
+                       --cov=quark/torch \
+                       --cov=quark/shares \
+                       --cov=quark/__init__.py \
                        --cov-append \
                        -m "require_dual_gpu" \
                        --durations=0 \
-                       test_for_torch/
+                       test/test_for_torch/ \
+                       | -a tee coverage_pytest.log
+                mv .coverage .coverage_torch_multi_gpu
             else
                 echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
-            mv .coverage .coverage_torch_multi_gpu
-            coverage combine --rcfile=setup.cfg .coverage_torch_*
+            coverage combine .coverage_torch_*
         elif [[ "${test_quark_component}" == "onnx" ]]; then
             # TODO: Enable $debug mode for ONNX part based on input ${debug}
             echo "Running ONNX tests which require at most 1 GPU..."
             pytest -s \
-                   --cov-config=setup.cfg \
-                   --cov=../quark/onnx \
-                   --cov=../quark/shares \
-                   --cov=../quark/__init__.py \
-                   --cov-append \
+                   --cov=quark/onnx \
+                   --cov=quark/shares \
+                   --cov=quark/__init__.py \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   test_for_onnx/
+                   test/test_for_onnx/ \
+                   | tee coverage_pytest.log
             mv .coverage .coverage_onnx_single_gpu
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running ONNX tests which require at least 2 GPUs..."
                 pytest -s \
-                       --cov-config=setup.cfg \
-                       --cov=../quark/onnx \
-                       --cov=../quark/shares \
-                       --cov=../quark/__init__.py \
+                       --cov=quark/onnx \
+                       --cov=quark/shares \
+                       --cov=quark/__init__.py \
                        --cov-append \
                        -m "require_dual_gpu" \
                        --durations=0 \
-                       test_for_onnx/
+                       test/test_for_onnx/ \
+                       | tee -a coverage_pytest.log
+                mv .coverage .coverage_onnx_multi_gpu
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
-            mv .coverage .coverage_onnx_multi_gpu
-            coverage combine --rcfile=setup.cfg .coverage_onnx_*
+            coverage combine .coverage_onnx_*
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests..."
-            pip install -r ../quark/experimental/cli/requirements.txt
+            pip install -r quark/experimental/cli/requirements.txt
             pytest -s \
-                   --cov-config=setup.cfg \
-                   --cov=../quark/experimental/cli \
-                   --cov=../quark/__init__.py \
-                   --cov-append \
+                   --cov=quark/experimental/cli \
+                   --cov=quark/__init__.py \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   test_for_cli/
+                   test/test_for_cli/ \
+                   | tee coverage_pytest.log
         elif [[ "${test_quark_component}" == "all" ]]; then
             # Make sure the CI actually runs tests on GPU.
             if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
@@ -296,50 +294,50 @@ unit_test() {
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             echo "Running ALL tests which require at most 1 GPU..."
             pytest -s \
-                   --ignore=${THIS_DIR}/../../test/test_for_cli \
-                   --cov-config=setup.cfg \
-                   --cov=../quark/onnx \
-                   --cov=../quark/torch \
-                   --cov=../quark/shares \
-                   --cov=../quark/__init__.py \
-                   --cov-append \
+                   --ignore=test/test_for_cli \
+                   --cov=quark/onnx \
+                   --cov=quark/torch \
+                   --cov=quark/shares \
+                   --cov=quark/__init__.py \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   ${THIS_DIR}/../../test \
-                   ${CONTRIB_TESTS_FOLDER}
+                   test/ \
+                   ${CONTRIB_TESTS_FOLDER} \
+                   | tee coverage_pytest.log
             mv .coverage .coverage_all_single_gpu
 
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running ALL tests which require at least 2 GPUs..."
                 pytest -s \
-                       --ignore=${THIS_DIR}/../../test/test_for_cli \
-                       --cov-config=setup.cfg \
-                       --cov=../quark/onnx \
-                       --cov=../quark/torch \
-                       --cov=../quark/shares \
-                       --cov=../quark/__init__.py \
+                       --ignore=test/test_for_cli \
+                       --cov=quark/onnx \
+                       --cov=quark/torch \
+                       --cov=quark/shares \
+                       --cov=quark/__init__.py \
                        --cov-append \
                        -m "require_dual_gpu" \
                        --durations=0 \
-                       ${THIS_DIR}/../../test \
-                       ${CONTRIB_TESTS_FOLDER}
+                       test/ \
+                       ${CONTRIB_TESTS_FOLDER} \
+                       | tee -a coverage_pytest.log
+                mv .coverage .coverage_all_multi_gpu
             else
                 echo "Skipping ALL tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
-            mv .coverage .coverage_all_multi_gpu
-            coverage combine --rcfile=setup.cfg .coverage_all_*
 
             # Install cli requirements and run cli tests after all the other tests to avoid any dependency clashes in the main tests
-            pip install -r ../quark/experimental/cli/requirements.txt
+            pip install -r quark/experimental/cli/requirements.txt
             pytest -s \
-                   --cov-config=setup.cfg \
-                   --cov=../quark/experimental/cli \
-                   --cov=../quark/__init__.py \
+                   --cov=quark/experimental/cli \
+                   --cov=quark/__init__.py \
                    --cov-append \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   test_for_cli/
+                   test/test_for_cli/ \
+                   | tee -a coverage_pytest.log
+            mv .coverage .coverage_all_contrib_single_gpu
+            coverage combine .coverage_all_*
         else
             echo "Invalid test_quark_component (${test_quark_component})."
             exit 1
@@ -379,7 +377,8 @@ unit_test() {
             pytest -s \
                 -m "not require_dual_gpu" \
                 --durations=0 \
-                test_for_torch/
+                test/test_for_torch/ \
+                | tee coverage_pytest.log
 
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
@@ -387,7 +386,8 @@ unit_test() {
                 pytest -s \
                     -m "require_dual_gpu" \
                     --durations=0 \
-                    test_for_torch/
+                    test/test_for_torch/ \
+                    | tee -a coverage_pytest.log
             else
                 echo "Skipping PyTorch tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
@@ -399,31 +399,35 @@ unit_test() {
             pytest -s \
                 -m "not require_dual_gpu" \
                 --durations=0 \
-                test_for_onnx/
+                test/test_for_onnx/ \
+                | tee coverage_pytest.log
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 echo "Running ONNX tests which require at least 2 GPUs..."
                 pytest -s \
                     -m "require_dual_gpu" \
                     --durations=0 \
-                    test_for_onnx/
+                    test/test_for_onnx/ \
+                    | tee -a coverage_pytest.log
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests without coverage..."
-            pip install -r ../quark/experimental/cli/requirements.txt
+            pip install -r quark/experimental/cli/requirements.txt
             pytest -s \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   test_for_cli/
+                   test/test_for_cli/ \
+                   | tee coverage_pytest.log
         elif [[ "${test_quark_component}" == "contrib" ]]; then
             echo "Running Contrib tests without coverage..."
             echo "Running Contrib tests which require at most 1 GPU..."
             pytest -s \
                 -m "not require_dual_gpu" \
                 --durations=0 \
-                ${CONTRIB_TESTS_FOLDER}
+                ${CONTRIB_TESTS_FOLDER} \
+                | tee coverage_pytest.log
 
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
@@ -431,7 +435,8 @@ unit_test() {
                 pytest -s \
                     -m "require_dual_gpu" \
                     --durations=0 \
-                    ${CONTRIB_TESTS_FOLDER}
+                    ${CONTRIB_TESTS_FOLDER} \
+                    | tee -a coverage_pytest.log
             else
                 echo "Skipping Contrib tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
@@ -464,31 +469,34 @@ unit_test() {
 
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             pytest -s \
-                --ignore=${THIS_DIR}/../../test/test_for_cli \
+                --ignore=test/test_for_cli \
                 -m "not require_dual_gpu" \
                 --durations=0 \
-                ${THIS_DIR}/../../test \
-                ${CONTRIB_TESTS_FOLDER}
+                test \
+                ${CONTRIB_TESTS_FOLDER} \
+                | tee coverage_pytest.log
 
             if [[ $(count_cuda_visible_devices) -gt 1 ]]; then
                 # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
                 echo "Running ONNX, PyTorch and Contrib tests which require at least 2 GPUs..."
                 pytest -s \
-                    --ignore=${THIS_DIR}/../../test/test_for_cli \
+                    --ignore=test/test_for_cli \
                     -m "require_dual_gpu" \
                     --durations=0 \
-                    ${THIS_DIR}/../../test \
-                    ${CONTRIB_TESTS_FOLDER}
+                    test \
+                    ${CONTRIB_TESTS_FOLDER} \
+                    | tee -a coverage_pytest.log
             else
                 echo "Skipping ONNX, PyTorch and Contrib tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
 
             # Install cli requirements and run cli tests after all the other tests to avoid any dependency clashes in the main tests
-            pip install -r ../quark/experimental/cli/requirements.txt
+            pip install -r quark/experimental/cli/requirements.txt
             pytest -s \
                    -m "not require_dual_gpu" \
                    --durations=0 \
-                   test_for_cli/
+                   test/test_for_cli/ \
+                   | tee -a coverage_pytest.log
         else
             echo "Invalid test_quark_component (${test_quark_component})."
             exit 1
@@ -500,7 +508,7 @@ generate_code_coverage() {
     echo "Generating code coverage report for branch ${branch}..."
 
     # Code coverage must be done from within test folder
-    cd ${workspace_root_dir}/test
+    cd ${workspace_root_dir}
 
     # Generate XML code coverage needed for diff-cover in next steps
     coverage xml
@@ -537,3 +545,6 @@ unit_test ${conda_env_name}
 if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
     generate_code_coverage
 fi
+
+# Return to the original folder before this script ran
+cd ${CURRENT_DIR}

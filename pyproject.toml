@@ -141,11 +141,11 @@ module = [
   "quark.onnx.*",
   "quark.onnxsim.*",
 ]
-allow_untyped_calls = true
+disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
 module = ["quark.torch.quantization.observer.*"]
-allow_untyped_calls = true
+disallow_untyped_calls = false
 disable_error_code = ["override"]
 
 [[tool.mypy.overrides]]
@@ -197,3 +197,53 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "torch.*"
 follow_imports = "skip"
+
+[tool.coverage.paths]
+source = [
+  "/scratch/**/Quark/Quark/",
+]
+
+[tool.coverage.run]
+  branch = true
+  relative_files = true
+  omit = [
+    "*/quark/onnx/tools/*",
+    "*/quark/torch/kernel/mx/triton.py",
+    "*/test/*",
+  ]
+  # concurrency = multiprocessing
+
+[tool.coverage.report]
+# Regexes for lines to exclude from consideration
+exclude_also = [
+  # Don't complain about missing debug-only code:
+  "def __repr__",
+  "if self\\.debug",
+
+  # Don't complain if tests don't hit defensive assertion code:
+  "raise AssertionError",
+  "raise ValueError",
+  "raise NotImplementedError",
+  "raise FileNotFoundError",
+  "raise RuntimeError",
+  "raise ImportError",
+  "raise ModuleNotFoundError",
+
+  # Don't complain if non-runnable code isn't run:
+  "if 0:",
+  "if __name__ == .__main__.:",
+
+  # Don't complain about abstract methods, they aren't run:
+  "@(abc\\.)?abstractmethod",
+  ]
+
+[tool.pytest.ini_options]
+addopts = [
+  "--strict-markers",
+  "--strict-config",
+  "-ra"]
+markers = [
+  "accelerate_test: Tests which requires `accelerate` library to run.",
+  "require_dual_gpu: Tests which requires two GPU devices to run",
+  "tensor_parallel: Tests for the Tensor Parallel feature",
+]

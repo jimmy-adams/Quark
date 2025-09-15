@@ -81,15 +81,14 @@ if ! git config --local --get-all safe.directory | grep -q "^${workspace_root_di
     git config --local --add safe.directory ${workspace_root_dir}
 fi
 
-cd test
-if [ -f ".coverage" ]; then
+if [ -f "test/.coverage" ]; then
     # if you want to get combined coverage rate in several envs, please do not remove this file '.coverage'
-    rm .coverage
+    rm test/.coverage
 fi
 
 # Run unit tests on the selected quark components and produce code coverage report.
 export HF_HOME="./"
-pytest -s --cov-config=${workspace_root_dir}/test/setup.cfg --cov=../quark/ ${test_cases}
+pytest -s --cov=quark/ ${cd} test/
 coverage xml
 if [ -d "diff_cov_result" ]; then
     rm -rf diff_cov_result

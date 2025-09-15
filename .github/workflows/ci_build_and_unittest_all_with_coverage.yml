@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -31,7 +32,7 @@ jobs:
         torch-version: ${{ matrix.torch-version }}
         test-quark-component: 'all'
         with-code-coverage: true
-        branch-name: "main"
+        branch-name: ${{ github.head_ref || github.ref_name }}
         required-cuda-devices: 2
         include-slow-tests: "1"
         runs-on: ROCm

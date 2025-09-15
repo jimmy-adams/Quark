@@ -24,9 +24,10 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
   checks: write
-  pull-requests: write
+  pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
   id-token: write
   pages: write
 jobs:
@@ -43,7 +44,7 @@ jobs:
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
       torch-version: ${{ matrix.torch-version }}
       test-quark-component: 'torch'
-      with-code-coverage: false
+      with-code-coverage: true
       branch-name: ${{ github.head_ref || github.ref_name }}
       required-cuda-devices: 1
       include-slow-tests: "0"

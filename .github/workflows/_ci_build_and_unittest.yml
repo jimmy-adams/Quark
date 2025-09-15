@@ -70,10 +70,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
   id-token: write
   pages: write
-  pull-requests: write
+  pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
   checks: write
 
 # TODO: Hardware type actually depends on ort vs torch combination
@@ -82,6 +83,9 @@ env:
 
 jobs:
   build-and-test:
+    permissions:
+      pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+      contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
     runs-on: [ "${{ inputs.runs-on }}", "${{ inputs.required-cuda-devices }}_gpu_count" ]
     steps:
     - name: Check out source code
@@ -89,7 +93,7 @@ jobs:
       with:
         fetch-depth: 0
     - name: Check out gh-pages
-      if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       uses: actions/checkout@v3
       with:
         ref: gh-pages
@@ -117,6 +121,7 @@ jobs:
         ${HOME}/.local/bin/gh --version || curl -sS https://webi.sh/gh | sh
         echo ${{ secrets.GITHUB_TOKEN }} | ${HOME}/.local/bin/gh auth login --hostname gitenterprise.xilinx.com --git-protocol ssh --skip-ssh-key --with-token
     - name: Setup .NET Core (required for ReportGenerator)
+      if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       env:
         DOTNET_INSTALL_DIR: /scratch/z1aieinfra/dotnet
       uses: actions/setup-dotnet@v4
@@ -124,6 +129,7 @@ jobs:
         dotnet-version: 8.x
         dotnet-quality: 'ga'
     - name: Prepare filesystem to store code coverage reports
+      if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       continue-on-error: true
       run: |
         echo "Preparing directories for code coverage reports."
@@ -203,11 +209,9 @@ jobs:
     - name: Prepare code coverage files for upload as artifact
       if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       run: |
-        echo "Copying .coverage and coverage.xml"
-        cp -fv test/coverage.xml ${{ github.workspace }}/coverage_original_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
-        cp -fv test/.coverage ${{ github.workspace }}/coverage_original_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}
-        cp -fv test/coverage.xml ${{ github.workspace }}/coverage_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
-        python ${{ github.workspace }}/.github/scripts/update_coverage_xml_paths.py ${{ github.workspace }}/coverage_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
+        echo "Backing-up .coverage and coverage.xml to ${{ github.workspace }}/coverage_*"
+        cp -fv coverage.xml coverage_original_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}.xml
+        cp -fv .coverage coverage_original_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}
     - name: Upload coverage report artifact
       if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       uses: actions/upload-artifact@v3
@@ -215,24 +219,46 @@ jobs:
         name: coverage_${{ inputs.test-quark-component }}-py${{ inputs.python-version }}-torch${{ inputs.torch-version }}-onnxruntime${{ inputs.onnxruntime-version }}
         path: |
           ${{ github.workspace }}/coverage_*
+    - name: Publish code coverage comment
+      if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' }}
+      # TODO: test ` default branch mode with workflow_call`
+      # if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || (inputs.test-quark-component == 'all' && github.event_name == 'schedule')) }}
+      uses: actions-ext/py-cov-action-python-coverage-comment-action@v3
+      with:
+        GITHUB_BASE_URL: https://gitenterprise.xilinx.com/api/v3/
+        GITHUB_TOKEN: ${{ github.token }}
+        MINIMUM_GREEN: 100
+        MINIMUM_ORANGE: 70
+        SUBPROJECT_ID: component_${{ inputs.test-quark-component }}-python_${{ inputs.python-version }}-torch_${{ inputs.torch-version }}-onnxruntime_${{ inputs.onnxruntime-version }}
+    # TODO: Delete the block below when the `coverage` job is confirmed to be working with CI job with and without coverage,
+    #       including per PR, nightly code coverage runs and reusable workflows without coverage.
+    # - name: Publish code coverage comment (version 2)
+    #   if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' }}
+    #   uses: actions-ext/MishaKav-pytest-coverage-comment@main
+    #   with:
+    #     title: Coverage Report (python_${{ inputs.python-version }}-torch_${{ inputs.torch-version }}-onnxruntime_${{ inputs.onnxruntime-version }}-component_${{ inputs.test-quark-component }}) (version 2)
+    #     unique-id-for-comment: ${{ inputs.python-version }}-${{ inputs.torch-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.test-quark-component }}
+    #     report-only-changed-files: true
+    #     pytest-xml-coverage-path: coverage.xml
     - name: Code coverage report generator
-      if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       uses: actions-ext/danielpalme-ReportGenerator-GitHub-Action@5.4.11
       with:
-        reports: ./test/coverage.xml
-        targetdir: ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage
-        reporttypes: Html;MarkdownSummaryGithub;Badges
-        historydir: /group/amdneuralopt2/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}
-        verbosity: Warning
+        reports: coverage.xml
+        targetdir: '_coveragereport/${{ inputs.branch-name }}/coverage'
+        reporttypes: Html;Cobertura;OpenCover;XML;XMLSummary;JsonSummary;MarkdownSummaryGithub;SvgChart;Badges
+        historydir: '/group/amdneuralopt2/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}'
+        verbosity: Verbose
         title: 'Quark Code Coverage Report for ${{ github.head_ref || github.ref_name }}'
+        license: ewogICJMaWNlbnNlIjogewogICAgIklkIjogIjJhOTZhYTAxLTM0YTQtNDcyZi04OTVhLTE1MDE5Zjg3ZDdlNyIsCiAgICAiTG9naW4iOiAiMmE5NmFhMDEtMzRhNC00NzJmLTg5NWEtMTUwMTlmODdkN2U3IiwKICAgICJOYW1lIjogIlRoaWFnbyBDcmVwYWxkaSIsCiAgICAiRW1haWwiOiAidGhpYWdvQHRmYy5wdyIsCiAgICAiTGljZW5zZVR5cGUiOiAiVHJpYWwiLAogICAgIklzc3VlZEF0IjogIjIwMjUtMDktMTJUMTY6MjM6MDAuNzI2MDQ5NFoiLAogICAgIkV4cGlyZXNBdCI6ICIyMDI1LTA5LTIzVDAwOjAwOjAwWiIKICB9LAogICJTaWduYXR1cmUiOiAiZ3FYaTZ6Ni9XVG9tdkdCeFVRSzdMZ3dsaFdFelV1VXVTc2ZjOHlVMWJkdW9YQ2llZmNJSmh1TkRcdTAwMkJKd08vOE1yVEF5ZUdOWDBkb0xvdFlzZlx1MDAyQnA1dHJ6UWduM1h6TkttR0sxV2FXZDRWSXNjM3p2OXNJbFM3RnVLZWZ6ZTAwVmZDMXRIelBEcnIvWnlNTFJ6YnU5clV6XHUwMDJCdkx2dWpXenU1bXo3S1pjSkZ3TXRXdEN4TGpWTmhNS3dzeXMwblhxdnJ3T3lVT0xBOWVWbWU2YmRkcjFZZG41U3RaNlRGMXBLQmVoQmhuRFo4bjd2aHhCZU1RSVYvXHUwMDJCNGRZSzN0cWNLMEkzV2dxQjFtSEZmTjJGbU9wTkNhaEF2WkZxTTA4ZUU1eHBMeWJyNVFZMFlwUXpYMHl3QlFYRHp5Zjh5c1BhT05hTll3VjdLSW1FZVp1S2pPWE41OUc1ZVE9PSIKfQ==
 
     - name: Publish coverage in build summary
-      if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       run: cat ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage/SummaryGithub.md >> ${GITHUB_STEP_SUMMARY}
       shell: bash
 
     - name: Deploy code coverage report to GitHub Pages (/coverage subfolder)
-      if: ${{ inputs.with-code-coverage && inputs.branch-name == 'main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+      if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       run: |
         cd ${{ github.workspace }}/gh-pages
         git config --local user.name "z1aieinfra"
