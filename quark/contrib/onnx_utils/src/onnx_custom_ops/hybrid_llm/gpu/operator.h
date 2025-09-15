@@ -205,10 +205,6 @@ class DmlOperator {
   static ActivationFunc StringToActivationFunc(hstring activationFuncStr);
 
   static std::vector<int64> ComputeStrides(const std::vector<int64>& shape);
-  static void RoundStrideForOddDim(std::shared_ptr<TensorDesc>& pDesc);
-  static std::shared_ptr<TensorDesc> CalculateTensorSize(
-    std::shared_ptr<TensorDesc>& pDesc
-  );
   static std::shared_ptr<TensorDesc> CreateTensorDesc(
     hstring name, hstring order, DML_TENSOR_DATA_TYPE dataType,
     const std::vector<int64>& shape, const std::vector<int64>& strides

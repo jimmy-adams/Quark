@@ -443,51 +443,6 @@ std::vector<int64> DmlOperator::ComputeStrides(
 }
 
 // =====================================================================================================================
-void DmlOperator::RoundStrideForOddDim(std::shared_ptr<TensorDesc>& pDesc) {
-  auto& zpDims = pDesc->dims;
-  auto lastDimension = zpDims.back().size;
-  if (lastDimension % 2 != 0) {
-    zpDims[zpDims.size() - 1].stride = 1;
-    zpDims[zpDims.size() - 2].stride = lastDimension + 1;
-
-    // Recalculate size with modified stride
-    CalculateTensorSize(pDesc);
-  }
-}
-
-// =====================================================================================================================
-std::shared_ptr<TensorDesc> DmlOperator::CalculateTensorSize(
-  std::shared_ptr<TensorDesc>& pDesc
-) {
-  int32 elemSize = Tensor::ElementSize(pDesc->dataType);
-
-  // We must compute the tensor size. The easiest way to calculate the tensor
-  // size while accounting for padding and broadcasting is to compute the index
-  // of the last element in the tensor plus one:
-  //     elements = dot(sizes - 1, strides) + 1
-  int64 elements = 1;
-
-  for (size_t idx = 0; idx < pDesc->dims.size(); ++idx) {
-    elements += (pDesc->dims[idx].size - 1) * pDesc->dims[idx].stride;
-  }
-
-  int unalignedTotalBytes = elements * elemSize;
-
-  // this code is needed, since two int4 takes one int8.
-  // IF WE EXPECT DATA AS: ONE INT4 in ONE INT8 size, then we need to skip this
-  // if block
-  if (pDesc->dataType == DML_TENSOR_DATA_TYPE_INT4 ||
-      pDesc->dataType == DML_TENSOR_DATA_TYPE_UINT4) {
-    unalignedTotalBytes *= 0.5;
-  }
-
-  // Note that D3D12 requires that our size is DWORD aligned.
-  pDesc->totalBytes = Pow2Align(unalignedTotalBytes, sizeof(uint32));
-
-  return pDesc;
-}
-
-// =====================================================================================================================
 // Helper function which creates a new TensorDesc based on its parameters.
 std::shared_ptr<TensorDesc> DmlOperator::CreateTensorDesc(
   hstring name,
@@ -615,7 +570,32 @@ std::shared_ptr<TensorDesc> DmlOperator::CreateTensorDesc(
     }
   }
 
-  return CalculateTensorSize(pDesc);
+  int32 elemSize = Tensor::ElementSize(dataType);
+
+  // We must compute the tensor size. The easiest way to calculate the tensor
+  // size while accounting for padding and broadcasting is to compute the index
+  // of the last element in the tensor plus one:
+  //     elements = dot(sizes - 1, strides) + 1
+  int64 elements = 1;
+
+  for (size_t idx = 0; idx < pDesc->dims.size(); ++idx) {
+    elements += (pDesc->dims[idx].size - 1) * pDesc->dims[idx].stride;
+  }
+
+  int unalignedTotalBytes = elements * elemSize;
+
+  // this code is needed, since two int4 takes one int8.
+  // IF WE EXPECT DATA AS: ONE INT4 in ONE INT8 size, then we need to skip this
+  // if block
+  if (dataType == DML_TENSOR_DATA_TYPE_INT4 ||
+      dataType == DML_TENSOR_DATA_TYPE_UINT4) {
+    unalignedTotalBytes *= 0.5;
+  }
+
+  // Note that D3D12 requires that our size is DWORD aligned.
+  pDesc->totalBytes = Pow2Align(unalignedTotalBytes, sizeof(uint32));
+
+  return pDesc;
 }
 
 // =====================================================================================================================

@@ -133,7 +133,6 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     *m_inputTensorDescVec[sg_weightGateScaleIndex], &mmGate_dmlTensorQBS
   );
   if (m_ssMlp.matMulNBitsGate.hasZeroPoint) {
-    RoundStrideForOddDim(m_inputTensorDescVec[sg_weightGateZeroPointIndex]);
     ConvertTensorDesc(
       *m_inputTensorDescVec[sg_weightGateZeroPointIndex], &mmGate_dmlTensorQBZ
     );
@@ -178,7 +177,6 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     *m_inputTensorDescVec[sg_weightUpScaleIndex], &mmUp_dmlTensorQBS
   );
   if (m_ssMlp.matMulNBitsUp.hasZeroPoint) {
-    RoundStrideForOddDim(m_inputTensorDescVec[sg_weightUpZeroPointIndex]);
     ConvertTensorDesc(
       *m_inputTensorDescVec[sg_weightUpZeroPointIndex], &mmUp_dmlTensorQBZ
     );
@@ -214,7 +212,6 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     *m_inputTensorDescVec[sg_weightDownScaleIndex], &mmDown_dmlTensorQBS
   );
   if (m_ssMlp.matMulNBitsDown.hasZeroPoint) {
-    RoundStrideForOddDim(m_inputTensorDescVec[sg_weightDownZeroPointIndex]);
     ConvertTensorDesc(
       *m_inputTensorDescVec[sg_weightDownZeroPointIndex], &mmDown_dmlTensorQBZ
     );
