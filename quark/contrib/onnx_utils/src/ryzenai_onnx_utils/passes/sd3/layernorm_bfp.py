@@ -9,7 +9,6 @@ from ryzenai_onnx_utils.matcher import (
     copy_attributes,
     get_shape,
     get_shapes,
-    is_initializer,
     set_attribute,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
@@ -62,7 +61,7 @@ def replacement(
     bfp_inputs: list[str] = []
     for input_name in layernorm_node.input:
         input_shape = get_shape(input_name, extractor)
-        if is_initializer(input_name, extractor):
+        if input_name:
             bfp_inputs.append(input_name)
             continue
         cast_bfp_wts = input_name + f"_bfp.wts{pass_id}"
@@ -102,7 +101,7 @@ def replacement(
     # Shape attributes (consistent with SDMulAdd)
     # DType attributes for BFP path
     copy_attributes(layernorm_node, sd_layernorm_node)
-    set_attribute(sd_layernorm_node, "in_dtypes", ["bfp16ebs8", "bfloat16"])
+    set_attribute(sd_layernorm_node, "in_dtypes", ["bfloat16", "bfloat16"])
     set_attribute(sd_layernorm_node, "out_dtypes", ["bfp16ebs8"])
     new_nodes.append(sd_layernorm_node)
 

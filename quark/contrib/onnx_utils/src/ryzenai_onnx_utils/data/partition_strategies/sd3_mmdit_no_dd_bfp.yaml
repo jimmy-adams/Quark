@@ -29,7 +29,7 @@ passes:
     - sd3.slice_to_sd_slice
 # layernorm
     - sd15.layernorm_to_sd_layernorm
-    # - sd3.layernorm_bfp
+    - sd3.layernorm_bfp
 # resize
     - sd15.resize_to_sd_resize
 # gemm
