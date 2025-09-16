@@ -1,5 +1,7 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import logging
+
 import numpy as np
 import onnx
 from ryzenai_dynamic_dispatch import sd
@@ -7,6 +9,8 @@ from ryzenai_dynamic_dispatch import sd
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.passes.sd15.matmul_to_sd_matmul import get_matmul_params
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -26,8 +30,9 @@ def replacement(
         weight = weight.astype(np.float32)
         weight_bf16 = sd.matmul_to_bf16(weight, BI, MI)
     except RuntimeError as e:
-        print(e)
+        _logger.error("Weights shuffle failed: %s", e)
         return subgraph, [], []
+
     weight_bf16_name = matmul.input[1]
     weight_bf16_tensor = onnx.helper.make_tensor(
         weight_bf16_name,

@@ -1,5 +1,7 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+import logging
+
 import ml_dtypes
 import numpy as np
 import onnx
@@ -14,6 +16,8 @@ from ryzenai_onnx_utils.matcher import (
 )
 from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -108,13 +112,11 @@ def replacement(
                 gemm1_bmkn_candidates_golden,
                 new_wts_golden.shape,
             )
-            print(f"{lhs} -> {new_wts.shape} is equal to {rhs} -> {new_wts_golden.shape} {is_equal}")
+            _logger.debug(f"{lhs} -> {new_wts.shape} is equal to {rhs} -> {new_wts_golden.shape} {is_equal}")
             # ([2, 160, 1536, 1536], [2, 4096, 1536, 1536], (5419008,)) -> (5419008,) is equal to ([2, 160, 1536, 1536], [2, 1024, 1536, 1536], (5394432,)) -> (5394432,) False
             # WARNING:root:set weight_bfp of the last arg, ([2, 160, 1536, 1536], [2, 4096, 1536, 1536], (5419008,)) -> (5419008,)
             if not is_equal:
-                import logging
-
-                logging.warning(f"set weight_bfp of the last arg, {lhs} -> {new_wts.shape}")
+                _logger.warning(f"set weight_bfp of the last arg, {lhs} -> {new_wts.shape}")
     else:
         try:
             new_wts = sd.gemm_concat_to_bfp16_preempt(
@@ -131,7 +133,7 @@ def replacement(
                 preemption,
             )
         except RuntimeError as e:
-            print(e)
+            _logger.error("Weights shuffle failed: %s", e)
             return subgraph, [], None
 
     wts_bytes = new_wts.tobytes()

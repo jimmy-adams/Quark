@@ -1,5 +1,7 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import logging
+
 import ml_dtypes
 import numpy as np
 import numpy.typing as npt
@@ -14,6 +16,8 @@ from ryzenai_onnx_utils.matcher import (
 )
 from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -85,11 +89,9 @@ def replacement(
             is_equal = weight_bfp.shape == weight_bfp_golden.shape and np.all(weight_bfp == weight_bfp_golden)
             lhs = (activation_shape[0], weight_bfp.shape)
             rhs = (activation_shape_candidates[0][0], weight_bfp_golden.shape)
-            print(f"{lhs} -> {weight_bfp.shape} is equal to {rhs} -> {weight_bfp_golden.shape} {is_equal}")
+            _logger.debug(f"{lhs} -> {weight_bfp.shape} is equal to {rhs} -> {weight_bfp_golden.shape} {is_equal}")
             if not is_equal:
-                import logging
-
-                logging.warning(f"set weight_bfp of the last arg, {lhs} -> {weight_bfp.shape}")
+                _logger.warning(f"set weight_bfp of the last arg, {lhs} -> {weight_bfp.shape}")
     else:
         try:
             weight_bfp = sd.gemm_to_bfp16_ctrlpkt_preempt(
@@ -105,7 +107,7 @@ def replacement(
                 preemption,  # enable preemption
             )
         except RuntimeError as e:
-            print(e)
+            _logger.error("Weights shuffle failed: %s", e)
             return subgraph, [], []
 
     wts_bytes = weight_bfp.tobytes()

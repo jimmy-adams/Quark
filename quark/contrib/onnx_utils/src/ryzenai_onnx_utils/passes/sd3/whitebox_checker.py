@@ -1,6 +1,7 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
 import json
+import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -13,6 +14,8 @@ from ryzenai_onnx_utils.matcher import get_attribute, has_attribute
 from ryzenai_onnx_utils.partitioner import get_check_shapes
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
+
+_logger = logging.getLogger(__name__)
 
 ##
 # @class WhiteboxChecker
@@ -53,11 +56,10 @@ def register_whitebox_pass(op_type: str) -> Callable[[T], T]:
     def decorator(pass_cls: T) -> T:
         if op_type in PASS_REGISTRY:
             raise ValueError(
-                f"[WhiteboxPassRegistry] Pass for '{op_type}' already registered: "
-                f"{PASS_REGISTRY[op_type].__name__} vs {pass_cls.__name__}"
+                f"Pass for '{op_type}' already registered: {PASS_REGISTRY[op_type].__name__} vs {pass_cls.__name__}"
             )
         PASS_REGISTRY[op_type] = pass_cls
-        print(f"[WhiteboxPassRegistry] Registered: '{op_type}' -> {pass_cls.__name__}")
+        _logger.debug(f"Registered: '{op_type}' -> {pass_cls.__name__}")
         return pass_cls
 
     return decorator
@@ -183,7 +185,7 @@ class WhiteboxChecker:
                 self.whitebox_checker_level == 2
             ):
                 if not passed:
-                    print(
+                    _logger.debug(
                         f"[WhiteboxChecker] Shape check failed for node '{node.name}' "
                         f"(op_type={whitebox_op_type}): input_shape={input_shape}, output_shape={output_shape}"
                     )
@@ -214,7 +216,7 @@ class WhiteboxChecker:
                 op_type = "SDMHA"
             if op_type not in PASS_REGISTRY:
                 if op_type not in missing_op_types:
-                    print(f"[WhiteboxChecker] No Pass registered for: {op_type}")
+                    _logger.warning(f"[WhiteboxChecker] No Pass registered for: {op_type}")
                     missing_op_types.add(op_type)
                 continue
 

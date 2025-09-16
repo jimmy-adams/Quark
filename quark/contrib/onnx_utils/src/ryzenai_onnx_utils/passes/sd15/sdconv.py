@@ -1,5 +1,6 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import logging
 from collections.abc import Sequence
 
 import numpy as np
@@ -11,6 +12,8 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.matcher import set_attribute
 from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def get_activation_params(activation_shape: Sequence[int]) -> tuple[int, int]:
@@ -91,11 +94,9 @@ def replacement(
             actual = (activation_shape_iter, weight_bfp.shape, ofm_shape_iter)
             expected = (candidates[0][0], weight_bfp_golden.shape, candidates[0][1])
             equal = weight_bfp.shape == weight_bfp_golden.shape and np.all(weight_bfp == weight_bfp_golden)
-            print(f"{actual} -> {weight_bfp.shape} is equal to {expected} -> {weight_bfp_golden.shape} {equal}")
+            _logger.debug(f"{actual} -> {weight_bfp.shape} is equal to {expected} -> {weight_bfp_golden.shape} {equal}")
             if not equal:
-                import logging
-
-                logging.warning(f"WARNING, set weight_bfp of the last arg, {actual} -> {weight_bfp.shape}")
+                _logger.warning(f"set weight_bfp of the last arg, {actual} -> {weight_bfp.shape}")
                 # return subgraph, [], []
 
     elif all(isinstance(x, int) for x in activation_shape) and all(isinstance(x, int) for x in ofm_shape):

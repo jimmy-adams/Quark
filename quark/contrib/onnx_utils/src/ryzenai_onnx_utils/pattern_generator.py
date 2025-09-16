@@ -1,6 +1,7 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
 import argparse
+import logging
 from collections import deque
 from collections.abc import Iterable
 from pathlib import Path
@@ -12,6 +13,8 @@ import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.partitioner
 import ryzenai_onnx_utils.passes
 import ryzenai_onnx_utils.passes.dd
+
+_logger = logging.getLogger(__name__)
 
 
 class SubgraphInfo:
@@ -230,7 +233,7 @@ class PartitionGraph:
             If the dst_node's subgraph cannot be found.
         """
         if dst_node.name not in self.subgraph_map:
-            print(f"cannot find a subgraph containis {dst_node.name}")
+            _logger.warning(f"cannot find a subgraph containing {dst_node.name}")
             return
         dst_subg = self.subgraph_map[dst_node.name]
         # src_node has no subgraph, directly merge the src_node into subgraph of dst_node

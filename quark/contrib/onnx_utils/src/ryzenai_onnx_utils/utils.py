@@ -1,6 +1,7 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
 import importlib.util
+import logging
 import string
 import sys
 from pathlib import Path
@@ -16,6 +17,8 @@ import onnxruntime as ort
 
 import ryzenai_onnx_utils
 from ryzenai_onnx_utils.typing import is_static_shape
+
+_logger = logging.getLogger(__name__)
 
 
 def get_np_dtype(onnx_type_str: str) -> npt.DTypeLike:
@@ -51,7 +54,7 @@ def create_dummy_inputs(session: ort.InferenceSession) -> dict[str, npt.NDArray[
         dtype = get_np_dtype(inp.type)
         dummy_tensor = np.random.random(fixed_shape).astype(dtype)
         dummy_inputs[name] = dummy_tensor
-        print(f"Input: {name} | Shape: {fixed_shape} | Dtype: {dtype}")
+        _logger.info(f"Input: {name} | Shape: {fixed_shape} | Dtype: {dtype}")
     return dummy_inputs
 
 
@@ -69,9 +72,9 @@ def run_onnx_model_with_dummy_inputs(
 
     # Run the model with the dummy inputs
     outputs = session.run(None, dummy_inputs)
-    print("Model outputs:")
+    _logger.info("Model outputs:")
     for idx, output in enumerate(outputs):
-        print(f"Output {idx}: shape = {output.shape}")
+        _logger.info(f"Output {idx}: shape = {output.shape}")
 
 
 def get_valid_filename(name: str) -> str:

@@ -515,9 +515,9 @@ def confirm(prompt: str) -> bool:
 
 def confirm_or_exit(prompt: str, force: bool) -> None:
     if force:
-        print(prompt, "Y")
+        _logger.warning(f"{prompt} Y")
     elif not confirm(prompt):
-        print("Exiting")
+        _logger.warning("Exiting")
         sys.exit(0)
 
 
@@ -761,8 +761,8 @@ def pattern_match(args: argparse.Namespace) -> None:
     extractor = ryzenai_onnx_utils.matcher.get_extractor(model)
     original_pattern = pb.convert_model_to_pattern(model)
     if args.strategy:
-        print("Pattern before partitioner:")
-        print(original_pattern)
+        _logger.info("Pattern before partitioner:")
+        _logger.info(original_pattern)
 
         strategy = load_strategy(args.strategy)
         passes = strategy["passes"]
@@ -784,11 +784,11 @@ def pattern_match(args: argparse.Namespace) -> None:
             new_patterns = pattern_.get_patterns()
         else:
             new_patterns = [pb.convert_model_to_pattern(model)]
-        print("Pattern after partitioner:")
-        print(new_patterns)
+        _logger.info("Pattern after partitioner:")
+        _logger.info(new_patterns)
     else:
-        print("Pattern:")
-        print(original_pattern)
+        _logger.info("Pattern:")
+        _logger.info(original_pattern)
 
 
 class RelativePathFilter(logging.Filter):
