@@ -26,7 +26,7 @@ def replacement(
     domain = params.get_domain(gemm.op_type)
 
     activation_shape = onnx.helper.get_node_attr_value(gemm, "input_shape")
-    if gemm.op_type == "SDSliceGemm":
+    if gemm.op_type == "SDSliceGemm" or gemm.op_type == "SDSliceGemm_bfp":
         slice_shape = onnx.helper.get_node_attr_value(gemm, "slice_shape")
         input_shape = onnx.helper.get_node_attr_value(gemm, "input_shape")
         activation_shape = slice_shape + input_shape
@@ -142,5 +142,6 @@ PATTERN = [
     ["SDGemm_bfp([?,?,?], ?)"],
     ["SDGemmRN([?,?,?,?], ?)"],
     ["SDSliceGemm([?,?,?], ?)"],
+    ["SDSliceGemm_bfp([?,?,?], ?)"],
 ]
 REPLACEMENT = [replacement] * len(PATTERN)

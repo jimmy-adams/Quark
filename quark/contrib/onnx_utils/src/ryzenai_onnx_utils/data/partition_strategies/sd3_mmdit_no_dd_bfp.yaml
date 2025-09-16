@@ -22,6 +22,9 @@ passes:
     - sd15.conv_to_sd_conv2d
 # slice_gemm
     - sd3.slice_matmul_add_to_sd_slice_gemm
+    - sd3.slice_gemm_bfp
+# ditfusion_tbib_bf
+    - sd3.ditfusion_tbib_bf
 # slice
     - sd3.slice_to_sd_slice
 # layernorm
