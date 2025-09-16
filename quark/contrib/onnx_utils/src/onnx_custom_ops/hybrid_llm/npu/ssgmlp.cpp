@@ -340,8 +340,7 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
     for (int i = 0; i < num_el3; i++) {
       wts3_data_.push_back(wts3_data_ort[i].ToFloat());
     }
-    auto wts3_ =
-      init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts3_data_, allocator_);
+    wts3_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts3_data_, allocator_);
     num_el_bo3 = wts3_.size();
     // ssgmlp gemma ssmlp second additional simplified layer norm
     is_constant = 0;
@@ -354,8 +353,7 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
     for (int i = 0; i < num_el4; i++) {
       wts4_data_.push_back(wts4_data_ort[i].ToFloat());
     }
-    auto wts4_ =
-      init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts4_data_, allocator_);
+    wts4_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts4_data_, allocator_);
     num_el_bo4 = wts4_.size();
   }
   // MY_LOG(2) << "initialization for SSLRN done." << std::endl;
