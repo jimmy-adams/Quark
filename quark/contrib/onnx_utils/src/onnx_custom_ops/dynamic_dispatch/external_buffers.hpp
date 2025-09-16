@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../lora.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "op_fuser/fusion_rt.hpp"
 
@@ -28,7 +29,7 @@ enum class ModelType {
   Unknown
 };
 
-class ExternalBuffers {
+class ExternalBuffers : public LoraInterface {
  public:
   ~ExternalBuffers();
   void construct(
@@ -60,6 +61,13 @@ class ExternalBuffers {
   void syncForHost(OpsFusion::FusionRuntime* rt) const;
   void syncForDevice(OpsFusion::FusionRuntime* rt) const;
 
+  void zeroesAllLoraData() const;
+  void loadLoraBin(
+    std::string tensor_name, std::string bin_path, int bin_offset, int bin_size,
+    const OpsFusion::Metadata& meta
+  );
+  void syncLora(void* rt);
+
  private:
   std::vector<std::pair<void*, size_t>> external_buffers_;
   // map of the external tensor name to the <external buffer index, offset>
@@ -74,6 +82,9 @@ class ExternalBuffers {
   std::vector<bool> skip_ext_buf_copy_;
   std::string kv_cache_base_tensor_name_;
   static constexpr size_t kKvCacheTensorIndex = 0;
+  static constexpr size_t kLoraBufIndex_ = 1;
+  int lora_ext_buf_offset_ = 0;
+  int lora_ext_buf_size_ = 0;
 
   size_t attention_mask_index_ = std::numeric_limits<size_t>::max();
 };

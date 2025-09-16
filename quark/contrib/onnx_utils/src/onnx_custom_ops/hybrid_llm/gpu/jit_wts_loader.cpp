@@ -9,7 +9,7 @@
 #include <chrono>
 #include <filesystem>
 
-#include "external_data.pb.h"
+#include "../external_data.pb.h"
 
 namespace ryzenai::onnx_utils {
 

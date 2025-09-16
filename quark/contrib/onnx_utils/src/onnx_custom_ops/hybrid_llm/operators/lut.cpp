@@ -9,7 +9,7 @@
 #include <memory>
 #include <type_traits>
 
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "onnxruntime_c_api.h"
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"

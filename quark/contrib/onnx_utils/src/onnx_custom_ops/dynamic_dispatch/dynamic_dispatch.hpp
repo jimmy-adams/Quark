@@ -10,8 +10,11 @@
 #include <memory>
 #include <type_traits>
 
+#include "custom_ops.hpp"
 #include "execution_provider.hpp"
 #include "external_buffers.hpp"
+#include "external_data.hpp"
+#include "lora.hpp"
 #include "onnx.hpp"
 #include "onnxruntime_c_api.h"
 #include "onnxruntime_cxx_api.h"
@@ -48,6 +51,7 @@ class DynamicDispatchKernelBase {
     const Ort::ConstKernelInfo& info,
     const std::unordered_map<std::string, std::string>& session_configs
   );
+  void loadLoraData(const proto::Header& header);
 
   ModelType model_type_ = ModelType::Unknown;
   std::string cache_directory_;
@@ -68,6 +72,8 @@ class DynamicDispatchKernelBase {
   std::vector<int64_t> out_shapes_padding_;
   std::vector<std::vector<size_t>> external_tensors_;
   ExternalBuffers external_buffers_;
+  OpsFusion::Metadata meta_;
+  inline static Lora lora_;
   uint32_t past_seq_len_ = 0;
   int64_t seq_len_index_ = -1;
   std::vector<OpsFusion::DynamicShapeInfo> dynamic_dim_maps_;
@@ -122,7 +128,8 @@ struct DynamicDispatch : Operator<Kernel, Name> {
       "fusion_opt_stack_size",
       "external_data_file",
       "fusion_opt_io_bind_kv_cache",
-      "hybrid_opt_enable_npu_preemption"
+      "hybrid_opt_enable_npu_preemption",
+      "hybrid_opt_enable_npu_lora"
     };
   }
 };

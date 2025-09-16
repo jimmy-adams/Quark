@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "hybrid_llm/ort/cast.hpp"
 #include "jit_node.hpp"
 #include "npu_op.hpp"

@@ -6,6 +6,7 @@
 #include <future>
 #include <sstream>
 
+#include "external_data.hpp"
 #include "onnx.hpp"
 #include "ops/ops_common/dtype_utils.h"
 
@@ -79,6 +80,12 @@ void ExternalBuffers::construct(
       if (bind_kv_cache && (kKvCacheTensorIndex == tensor_index) &&
           (0 == offset)) {
         kv_cache_base_tensor_name_ = tensor_name;
+      } else if ((tensor_info.packed_tensors.size() > 1) &&
+                 (kLoraBufIndex_ == tensor_index) &&
+                 (tensor_name.find("lora") != std::string::npos) &&
+                 (lora_ext_buf_size_ == 0)) {
+        lora_ext_buf_offset_ = meta.tensor_map.at(tensor_name).offset;
+        lora_ext_buf_size_ = tensor_info.size - lora_ext_buf_offset_;
       }
     }
     tensor_index++;
@@ -113,6 +120,32 @@ void ExternalBuffers::construct(
       external_output_indices_.try_emplace(i, name);
     }
   }
+}
+
+void ExternalBuffers::zeroesAllLoraData() const {
+  memset(
+    (int8_t*)(external_buffers_.at(kLoraBufIndex_).first) +
+      lora_ext_buf_offset_,
+    0, lora_ext_buf_size_
+  );
+}
+
+void ExternalBuffers::loadLoraBin(
+  std::string tensor_name, std::string bin_path, int bin_offset, int bin_size,
+  const OpsFusion::Metadata& meta
+) {
+  if (bin_size != meta.tensor_map.at(tensor_name).size_in_bytes) {
+    throw std::runtime_error(
+      "Invalid bin size for loading LoRA data into external buffer for "
+      "tensor: " +
+      tensor_name
+    );
+  }
+  loadBin(
+    (int8_t*)(external_buffers_.at(kLoraBufIndex_).first) +
+      meta.tensor_map.at(tensor_name).offset,
+    bin_path, bin_size, bin_offset
+  );
 }
 
 void ExternalBuffers::initialize(
@@ -289,6 +322,12 @@ void ExternalBuffers::syncForDevice(OpsFusion::FusionRuntime* rt) const {
   for (auto i = 0U; i < external_buffers_.size(); ++i) {
     rt->sync_external_tensor_for_device(i);
   }
+}
+
+void ExternalBuffers::syncLora(void* rt) {
+  static_cast<OpsFusion::FusionRuntime*>(rt)->sync_external_tensor_for_device(
+    kLoraBufIndex_
+  );
 }
 
 ExternalBuffers::~ExternalBuffers() {

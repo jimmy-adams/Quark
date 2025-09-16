@@ -46,7 +46,6 @@
 // #include <glog/logging.h>
 
 #include "common.hpp"
-#include "hybrid_llm/external_data.hpp"
 #include "jit_node_impl.hpp"
 #include "ssgmlp.hpp"
 

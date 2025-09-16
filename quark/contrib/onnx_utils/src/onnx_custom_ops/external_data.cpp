@@ -1,10 +1,62 @@
 // Copyright (c) 2025 Advanced Micro Devices, Inc.
 
-#include "external_data.hpp"
-
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 #include <fstream>
 
-namespace ryzenai::onnx_utils::proto {
+#include "external_data.hpp"
+
+namespace ryzenai::onnx_utils {
+
+ExternalTensorInfo getExternalTensorInfo(
+  const proto::Header& header, const std::string& node_name, int tensor_index
+) {
+  if (header.operators().find(node_name) == header.operators().end()) {
+    return {0, 0};
+  }
+  if (tensor_index < 0) {
+    auto size = header.operators().at(node_name).data().size();
+    tensor_index = size + tensor_index;
+  }
+
+  const auto& tensor = header.operators().at(node_name).data().at(tensor_index);
+  return {tensor.size(), tensor.offset()};
+}
+
+void loadBin(
+  void* bindata, const std::string& fname, size_t size, uint64_t offset
+) {
+#if defined(_WIN32)
+  HANDLE f_handle = CreateFile(
+    fname.c_str(), GENERIC_READ | GENERIC_WRITE,
+    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+    FILE_ATTRIBUTE_NORMAL, nullptr
+  );
+  DWORD read = 0;
+  OVERLAPPED ol{};
+  // Set the offset from the start of the file
+  ol.Offset = static_cast<std::uint32_t>(offset);
+  ol.OffsetHigh = offset >> 32;
+  auto status = ReadFile(f_handle, bindata, size, &read, &ol);
+  if (!status) {
+    auto error_code = GetLastError();
+    if (error_code != ERROR_IO_PENDING) {
+      CloseHandle(f_handle);
+      throw std::runtime_error(
+        "Readfile from " + fname + " failed: " + std::to_string(error_code)
+      );
+    }
+  }
+  CloseHandle(f_handle);
+#else
+  static_assert(!sizeof(uint8_t), "Linux build not supported")
+#endif
+}
+
+namespace proto {
 
 Header getHeader(
   const std::unordered_map<std::string, std::string>& session_configs
@@ -76,4 +128,6 @@ uint64_t getNpuMaxSize(const Header& header, std::string_view op_type) {
   return header.op_metadata().at(op_type).max_npu_buffer_size();
 }
 
-}  // namespace ryzenai::onnx_utils::proto
+}  // namespace proto
+
+}  // namespace ryzenai::onnx_utils

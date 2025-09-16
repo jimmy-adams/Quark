@@ -23,7 +23,7 @@ list(
   onnx_custom_ops_hybrid_llm_ort
 )
 
-add_library(${target} OBJECT main.cpp external_data.cpp)
+add_library(${target} OBJECT main.cpp)
 target_compile_options(
   ${target}
   PRIVATE
@@ -63,7 +63,6 @@ target_include_directories(
     $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
 )
 
-ryzenai_onnx_utils_add_protobuf_target(external_data external_data.proto)
 target_link_libraries(
   ${target}
   PRIVATE ${LINK_LIBS} onnxruntime::onnxruntime external_data ryzen_mm::ryzen_mm

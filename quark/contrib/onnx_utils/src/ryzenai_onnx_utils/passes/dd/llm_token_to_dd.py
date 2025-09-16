@@ -40,9 +40,10 @@ def generate_pattern(
     patterns[0][2] = str(matmul_1)
     # extra k matmul if qk not fused
     if not fuse_qk_mha:
-        matmul_2 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][4])
+        idx = 3 if params.get_bool_attr("lora", False) else 4
+        matmul_2 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][idx])
         matmul_2.inputs[0] = "b0"
-        patterns[0][4] = str(matmul_2)
+        patterns[0][idx] = str(matmul_2)
     return patterns
 
 

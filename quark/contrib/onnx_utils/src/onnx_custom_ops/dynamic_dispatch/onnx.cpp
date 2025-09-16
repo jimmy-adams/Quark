@@ -20,6 +20,8 @@ const char* type_to_str(ONNXTensorElementDataType type) {
       return "int32";
     case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64:
       return "int64";
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8:
+      return "int8";
     default:
       throw std::invalid_argument(
         "Invalid onnx type to convert to string: " + std::to_string(type)

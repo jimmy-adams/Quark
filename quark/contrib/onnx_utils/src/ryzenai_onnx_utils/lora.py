@@ -525,17 +525,13 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
 
 
 def lora(args: argparse.Namespace) -> None:
+    if args.mode == "prefill":
+        args.lora_type = "v2"
+    if args.mode == "token":
+        args.lora_type = "flat"
     header = external_data.Header()
-    header_file_name: str = (
-        args.output_dir + f"/{args.lora_name}.pb.bin"
-        if args.mode == "prefill"
-        else args.output_dir + f"/{args.lora_name}_token.pb.bin"
-    )
-    bin_file_name: str = (
-        args.output_dir + f"/{args.lora_name}.bin"
-        if args.mode == "prefill"
-        else args.output_dir + f"/{args.lora_name}_token.bin"
-    )
+    header_file_name: str = args.output_dir + f"/{args.lora_name}_{args.mode}.pb.bin"
+    bin_file_name: str = args.output_dir + f"/{args.lora_name}_{args.mode}.bin"
     os.makedirs(args.output_dir, exist_ok=True)
     # if the output files already exist, remove them
     if os.path.exists(header_file_name):

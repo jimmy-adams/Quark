@@ -1,5 +1,8 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+include(protobuf_utils)
+ryzenai_onnx_utils_resolve_protobuf()
+
 set(target onnx_custom_ops)
 set(ep_target onnxruntime_providers_ryzenai)
 configure_file(
@@ -46,6 +49,8 @@ add_library(
   ${target}
   SHARED
   custom_ops.cpp
+  lora.cpp
+  external_data.cpp
   execution_provider_fake.cpp
   "string.cpp"
   ${OBJ_LIBS}
@@ -57,6 +62,8 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
     ${ep_target}
     SHARED
     custom_ops.cpp
+    lora.cpp
+    external_data.cpp
     execution_provider.cpp
     execution_provider_kernels.cpp
     execution_provider_cpugate.cpp
@@ -66,14 +73,21 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
   list(APPEND target_libs ${ep_target})
 endif()
 
+ryzenai_onnx_utils_add_protobuf_target(external_data external_data.proto)
+
 foreach(target_lib ${target_libs})
   target_link_libraries(
     ${target_lib}
-    PRIVATE ${LINK_LIBS} onnxruntime::onnxruntime ryzen_mm::ryzen_mm
+    PRIVATE
+      ${LINK_LIBS}
+      onnxruntime::onnxruntime
+      ryzen_mm::ryzen_mm
+      external_data
   )
 
   target_include_directories(
     ${target_lib}
+    PRIVATE ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
     PRIVATE $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
   )
 

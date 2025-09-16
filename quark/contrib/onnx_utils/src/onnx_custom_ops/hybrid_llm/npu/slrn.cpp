@@ -52,7 +52,7 @@
 #include <vector>
 
 #include "common.hpp"
-#include "external_data.pb.h"
+#include "external_data.hpp"
 #include "jit_node_impl.hpp"
 
 namespace ryzenai::onnx_utils {

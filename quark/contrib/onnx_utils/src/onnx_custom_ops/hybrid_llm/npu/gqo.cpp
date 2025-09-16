@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "common.hpp"
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "jit_node_impl.hpp"
 #include "ops/ops_common/matmul_matrix.hpp"
 #include "ort.hpp"
@@ -468,6 +468,8 @@ void AMDGQOKernel::initializeMatMulNBits(
 ) {
   if (!gemm_) {
     auto mm_attrs = getCommonAttrs();
+    if (lora_.isEnabled()) mm_attrs["pdi_name"] = std::string("DPU_3");
+
     gemm_ = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
@@ -587,6 +589,8 @@ void AMDGQOKernel::initializeMatMulNBits(
 ) {
   if (!gemm_) {
     auto mm_attrs = getCommonAttrs();
+    if (lora_.isEnabled()) mm_attrs["pdi_name"] = std::string("DPU_3");
+
     gemm_ = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
@@ -770,9 +774,9 @@ void AMDGQOKernel::loadLoraData(const proto::Header& header) {
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
     // loaded
-    lora_buffers_.zeroesAllData();
+    lora_buffers_.zeroesAllLoraData();
   }
-  lora_buffers_.sync();
+  lora_buffers_.syncLora();
 }
 
 void AMDGQOKernel::readDataImpl(int idx) {
@@ -1746,6 +1750,11 @@ void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
   NPUTensor placeholder;
   std::vector<NPUTensor> inputs_gemm = {input_tensor, wts_tensor,  placeholder,
                                         placeholder,  placeholder, out_tensor};
+  // to keep tensor index same with fusion for get_buffer_reqs()
+  if (lora_.isEnabled()) {
+    inputs_gemm.insert(inputs_gemm.begin() + 1, placeholder);
+  }
+
   std::vector<NPUTensor> outputs_gemm;
   std::map<std::string, std::any> attrs_gemm;
   std::vector<int> grp_size = {static_cast<int>(matmulnbits_attrs_.block_size)};
@@ -1756,6 +1765,11 @@ void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
   auto size_map_gemm = get_NPU_tensor_size(arg_map_gemm, mladfVersion());
   if (mladfVersion() == "v2") {
     size_t scratch0_bo_size = size_map_gemm["scratch"];
+    // workaround for lora ERT
+    // suspect some op scratch bo size do not calculate large enough.
+    // factor 1.2 is a experience value according to test,
+    // smaller factor will run into ERT.
+    if (lora_.isEnabled()) scratch0_bo_size *= 1.2;
     auto scratch0_size = alignTo4096(scratch0_bo_size);
     update_buffer_map("scratch", gemm_scratch_size, scratch0_size);
     gemm_scratch_size += scratch0_size;
@@ -1942,8 +1956,8 @@ void AMDGQOKernel::Compute(
         auto header = proto::getHeader(lora_.header().string());
         loadLoraData(header);
       } else {
-        lora_buffers_.zeroesAllData();
-        lora_buffers_.sync();
+        lora_buffers_.zeroesLoraData(0);
+        lora_buffers_.syncLora();
       }
     }
   }

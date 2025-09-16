@@ -18,7 +18,6 @@
 // #include <glog/logging.h>
 
 #include "common.hpp"
-#include "hybrid_llm/external_data.hpp"
 #include "jit_node_impl.hpp"
 #include "ort.hpp"
 namespace ryzenai::onnx_utils {
@@ -250,6 +249,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
   // mladfmatmulbias operator handles
   auto attrs = getCommonAttrs();
+  if (lora_.isEnabled()) attrs["pdi_name"] = std::string("DPU_3");
+
   if (instances__ == 0) {
     // Create qlinear-2 handle
     gate_proj_ = std::make_shared<
@@ -665,7 +666,7 @@ void AMDSSMLPKernel::initializeLora() {
     lora_buffers_.addBo(gp_k, gp_n, gate_proj_.get(), allocator_);
     lora_buffers_.addBo(up_k, up_n, up_proj_.get(), allocator_);
     lora_buffers_.addBo(dp_k, dp_n, down_proj_.get(), allocator_);
-    lora_buffers_.sync();
+    lora_buffers_.syncLora();
   }
 }
 
@@ -680,7 +681,7 @@ void AMDSSMLPKernel::loadOneLoraData(const proto::Header& header, int idx) {
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
     // loaded
-    lora_buffers_.zeroesData(idx);
+    lora_buffers_.zeroesLoraData(idx);
   }
 }
 
@@ -689,7 +690,7 @@ void AMDSSMLPKernel::loadLoraData(const proto::Header& header) {
   loadOneLoraData(header, 1);  // up proj
   loadOneLoraData(header, 2);  // down proj
 
-  lora_buffers_.sync();
+  lora_buffers_.syncLora();
 }
 
 AMDSSMLPKernel::~AMDSSMLPKernel() {
@@ -834,6 +835,25 @@ void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
   std::vector<NPUTensor> inputs_d = {input_tensor_d, wts_tensor_d,
                                      placeholder,    placeholder,
                                      placeholder,    out_tensor_d};
+
+  // to keep tensor index same with fusion for get_buffer_reqs()
+  if (lora_.isEnabled()) {
+    std::vector<size_t> lora_shape_gp = {
+      (gp_k + gp_n) * LoraBuffer::getMaxRank()
+    };
+    std::vector<size_t> lora_shape_up = {
+      (up_k + up_n) * LoraBuffer::getMaxRank()
+    };
+    std::vector<size_t> lora_shape_dp = {
+      (dp_k + dp_n) * LoraBuffer::getMaxRank()
+    };
+    NPUTensor lora_tensor_gp = {nullptr, lora_shape_gp, "bfloat16"};
+    NPUTensor lora_tensor_up = {nullptr, lora_shape_up, "bfloat16"};
+    NPUTensor lora_tensor_dp = {nullptr, lora_shape_dp, "bfloat16"};
+    inputs_g.insert(inputs_g.begin() + 1, lora_tensor_gp);
+    inputs_u.insert(inputs_u.begin() + 1, lora_tensor_up);
+    inputs_d.insert(inputs_d.begin() + 1, lora_tensor_dp);
+  }
 
   std::vector<NPUTensor> inputs_add = {input_tensor_g, input_tensor_g};
   std::vector<NPUTensor> outputs_add = {input_tensor_g};
@@ -1025,8 +1045,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         auto header = proto::getHeader(lora_.header().string());
         loadLoraData(header);
       } else {
-        lora_buffers_.zeroesAllData();
-        lora_buffers_.sync();
+        lora_buffers_.zeroesAllLoraData();
+        lora_buffers_.syncLora();
       }
     }
   }

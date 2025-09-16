@@ -6,7 +6,7 @@
 #include <fstream>
 #include <iostream>
 
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "operator.hpp"
 #include "ort.hpp"

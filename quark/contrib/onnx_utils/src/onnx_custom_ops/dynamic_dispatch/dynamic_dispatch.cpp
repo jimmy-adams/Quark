@@ -168,9 +168,13 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   node_name_ = info_ptr.GetNodeName();
   cache_directory_ = getCacheDirectory(session_configs);
   read_attributes(info_ptr);
+  lora_.enableLora(session_configs);
 
   try {
     initialize_fusion_rt(info_ptr, session_configs);
+    if (lora_.isEnabled()) {
+      external_buffers_.zeroesAllLoraData();
+    }
   } catch (const std::exception& e) {
     std::cerr << "Failed to initialize fusion runtime for node '" << node_name_
               << "': " << e.what();
@@ -273,12 +277,12 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
   if (rt_ == nullptr) {
-    OpsFusion::Metadata meta;
     auto dd_cache = cache_directory_ + "/.cache";
     const fs::path combined_meta_json = dd_cache + "/meta.json";
     if (fs::exists(combined_meta_json)) {
 #ifdef DD_COMPUTEX
-      meta = OpsFusion::load_meta_json(combined_meta_json.string(), node_name_);
+      meta_ =
+        OpsFusion::load_meta_json(combined_meta_json.string(), node_name_);
 #else
       throw std::runtime_error(
         "Cannot use a combined metadata file without DD computex-2024 "
@@ -288,7 +292,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     } else {
       const auto op_dir = dd_cache + "/" + node_name_;
       const auto meta_json = op_dir + "_meta.json";
-      meta = OpsFusion::load_meta_json(meta_json);
+      meta_ = OpsFusion::load_meta_json(meta_json);
     }
 
     bool preemption_default =
@@ -328,7 +332,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     const auto metastate_filepath = cache_directory_ + "/" + metastate_filename;
     if (!compile_fusion_rt_.empty() ||
         !fs::exists(fs::path(metastate_filepath))) {
-      rt_->compile(meta, "", cfg);
+      rt_->compile(meta_, "", cfg);
       rt_->save_state(metastate_filename);
     }
     rt_->load_state(
@@ -336,17 +340,17 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       dd_const_key_, cfg
     );
 
-    rt_->init(meta, "", cfg);
+    rt_->init(meta_, "", cfg);
 
-    if (meta.dynamic_shape_subgraph) {
-      dynamic_dim_maps_ = meta.dynamic_shape_list;
+    if (meta_.dynamic_shape_subgraph) {
+      dynamic_dim_maps_ = meta_.dynamic_shape_list;
     }
 
     auto skip_ext_buf_copy = session_configs.at("fusion_opt_skip_ext_buf_copy");
     bool io_bind_kv_cache =
       session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
     external_buffers_.construct(
-      info, meta, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_,
+      info, meta_, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_,
       io_bind_kv_cache
     );
   }
@@ -496,6 +500,35 @@ void DynamicDispatchConvPadded::Compute(OrtKernelContext* context) {
 
 #endif  // DD_COMPUTEX
 
+void DynamicDispatchKernelBase::loadLoraData(const proto::Header& header) {
+  static const std::map<std::string, int> lora_tensor_map = {
+    {"q_proj_lora", -1},    {"k_proj_lora", -1},    {"v_proj_lora", -1},
+    {"o_proj_lora", -1},    {"gate_proj_lora", -1}, {"up_proj_lora", -1},
+    {"down_proj_lora", -1},
+  };
+
+  for (const auto& op : meta_.op_list) {
+    for (auto input_name : op.in_args) {
+      size_t prev = 0, pos = 0;
+      pos = input_name.find(".", prev);
+      pos = (pos == std::string::npos) ? input_name.length() : pos;
+      auto lora_key = input_name.substr(prev, pos - prev);
+
+      if (lora_tensor_map.count(lora_key)) {
+        ExternalTensorInfo tensor_info = getExternalTensorInfo(
+          header, input_name, lora_tensor_map.at(lora_key)
+        );
+        if (tensor_info.size > 0) {
+          external_buffers_.loadLoraBin(
+            input_name, lora_.data("token").string(), tensor_info.offset,
+            tensor_info.size, meta_
+          );
+        }
+      }
+    }
+  }
+}
+
 void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
 #if defined(FUSION_PROFILING)
   __TIC__(Compute)
@@ -590,6 +623,20 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       past_seq_len_ = seq_len;
     }
   }
+
+  if (lora_.isEnabled()) {
+    const auto& lora_name = lora_.getLoraName();
+    if (lora_name != external_buffers_.getLoraName()) {
+      external_buffers_.setLora(lora_name);
+      external_buffers_.zeroesAllLoraData();
+      if (lora_name != "base") {
+        auto header = proto::getHeader(lora_.header("token").string());
+        loadLoraData(header);
+      }
+      external_buffers_.syncLora((void*)rt_.get());
+    }
+  }
+
   auto input_indices = external_buffers_.getInputIndices();
   std::vector<::Tensor> input_Tensor;
   input_Tensor.reserve(input_indices.size());

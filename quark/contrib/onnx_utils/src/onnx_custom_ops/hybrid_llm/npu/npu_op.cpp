@@ -7,48 +7,14 @@
 #include <sstream>
 
 #include "../../custom_ops.hpp"
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "npu_utils.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "ort.hpp"
 
 namespace fs = std::filesystem;
 
-void LoraCompute(const char* lora_name) {
-  ryzenai::onnx_utils::NpuOp::lora_.setLoraAdapter(lora_name);
-}
-
 namespace ryzenai::onnx_utils {
-
-void loadBin(
-  void* bindata, const std::string& fname, size_t size, uint64_t offset
-) {
-#if defined(_WIN32)
-  HANDLE f_handle = CreateFile(
-    fname.c_str(), GENERIC_READ | GENERIC_WRITE,
-    FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-    FILE_ATTRIBUTE_NORMAL, nullptr
-  );
-  DWORD read = 0;
-  OVERLAPPED ol{};
-  // Set the offset from the start of the file
-  ol.Offset = static_cast<std::uint32_t>(offset);
-  ol.OffsetHigh = offset >> 32;
-  auto status = ReadFile(f_handle, bindata, size, &read, &ol);
-  if (!status) {
-    auto error_code = GetLastError();
-    if (error_code != ERROR_IO_PENDING) {
-      CloseHandle(f_handle);
-      throw std::runtime_error(
-        "Readfile from " + fname + " failed: " + std::to_string(error_code)
-      );
-    }
-  }
-  CloseHandle(f_handle);
-#else
-  static_assert(!sizeof(uint8_t), "Linux build not supported")
-#endif
-}
 
 NpuOp::NpuOp(const OrtKernelInfo* kernel_info, size_t shared_weights)
   : shared_weights_(shared_weights) {
@@ -156,8 +122,8 @@ size_t NpuOp::getInitPromptSize(
   const std::unordered_map<std::string, std::string>& session_configs
 ) const {
   size_t init_prompt_size = kSeqLengthDefault;
-  if (session_configs.find("hybrid_opt_init_prompt_size") !=
-      session_configs.end()) {
+  if (session_configs.count("hybrid_opt_init_prompt_size") &&
+      session_configs.at("hybrid_opt_init_prompt_size") != "") {
     int prompt_size =
       std::stoi(session_configs.at("hybrid_opt_init_prompt_size"));
 

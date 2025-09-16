@@ -4,10 +4,15 @@
 
 #include <xrt/xrt_bo.h>
 
+#include "custom_ops.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "ryzenai/ryzen_mm.h"
 
 namespace fs = std::filesystem;
+
+void LoraCompute(const char* lora_name) {
+  ryzenai::onnx_utils::Lora::setLoraAdapter(lora_name);
+}
 
 namespace ryzenai::onnx_utils {
 
@@ -34,8 +39,9 @@ void Lora::setLoraAdapter(const std::string& lora_name) {
     return;
   }
   // check if model_dir/prefix.bin and model_dir/prefix.pb.bin exist
-  fs::path data_file = model_dir_ / fs::path(lora_name + ".bin");
-  fs::path header_file = model_dir_ / fs::path(lora_name + ".pb.bin");
+  // TODO(chiz): remove hardcoding of prefill here
+  fs::path data_file = model_dir_ / fs::path(lora_name + "_prefill.bin");
+  fs::path header_file = model_dir_ / fs::path(lora_name + "_prefill.pb.bin");
 
   if (!fs::exists(data_file) || !fs::exists(header_file)) {
     std::cerr << "--Failed to set new Lora adapter: " << lora_name << ""
@@ -57,13 +63,13 @@ void Lora::setLoraAdapter(const std::string& lora_name) {
 
 const std::string& Lora::getLoraName() const { return lora_name_; }
 
-std::filesystem::path Lora::header() const {
-  auto header_path = model_dir_ / (lora_name_ + ".pb.bin");
+std::filesystem::path Lora::header(const std::string& type) const {
+  auto header_path = model_dir_ / (lora_name_ + "_" + type + ".pb.bin");
   return header_path;
 }
 
-std::filesystem::path Lora::data() const {
-  auto data_path = model_dir_ / (lora_name_ + ".bin");
+std::filesystem::path Lora::data(const std::string& type) const {
+  auto data_path = model_dir_ / (lora_name_ + "_" + type + ".bin");
   return data_path;
 }
 
@@ -107,17 +113,17 @@ void LoraBuffer::addBo(
   xrt_bos_.push_back(gemm->bind_bo(buffers_.back().Data(), bo_size));
 }
 
-void LoraBuffer::sync() {
+void LoraBuffer::syncLora(void* rt) {
   for (auto& bo : xrt_bos_) {
     bo.sync(XCL_BO_SYNC_BO_TO_DEVICE);
   }
 }
 
-void LoraBuffer::zeroesData(size_t index) const {
+void LoraBuffer::zeroesLoraData(int index) const {
   memset(buffers_.at(index).Data(), 0, bo_sizes_.at(index));
 }
 
-void LoraBuffer::zeroesAllData() const {
+void LoraBuffer::zeroesAllLoraData() const {
   auto total_bufs = buffers_.size();
   if (total_bufs != bo_sizes_.size() || total_bufs != xrt_bos_.size()) {
     throw std::runtime_error("LoraBuffer: Inconsistent buffer sizes");
@@ -129,11 +135,12 @@ void LoraBuffer::zeroesAllData() const {
 
 void* LoraBuffer::data(int index) const { return buffers_.at(index).Data(); }
 
-void LoraBuffer::setLora(const std::string& lora_name) {
+void LoraInterface::setLora(const std::string& lora_name) {
   lora_name_ = lora_name;
 }
 
-const std::string& LoraBuffer::getLoraName() const { return lora_name_; }
+const std::string& LoraInterface::getLoraName() const { return lora_name_; }
+const size_t LoraInterface::getMaxRank() { return kMaxRank_; }
 
 const xrt::bo& LoraBuffer::getBo(int index) const { return xrt_bos_.at(index); }
 

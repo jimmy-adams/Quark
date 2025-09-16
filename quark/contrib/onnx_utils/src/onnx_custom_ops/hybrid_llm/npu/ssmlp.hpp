@@ -44,7 +44,7 @@
 
 #include <filesystem>
 
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "hybrid_llm/ort/cast.hpp"
 #include "hybrid_llm/ort/skip_simplified_layer_norm.hpp"
 #include "jit_node.hpp"

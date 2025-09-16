@@ -2,7 +2,7 @@
 
 #include "opInterface.h"
 
-#include "external_data.pb.h"
+#include "../external_data.pb.h"
 // #include "../operators/opUtils.h"
 
 namespace ryzenai::onnx_utils {

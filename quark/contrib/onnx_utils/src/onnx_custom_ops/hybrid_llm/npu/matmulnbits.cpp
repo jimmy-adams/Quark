@@ -2,7 +2,6 @@
 
 #include "matmulnbits.hpp"
 
-#include "hybrid_llm/external_data.hpp"
 #include "jit_node_impl.hpp"
 #include "matmulnbits_util.hpp"
 #include "npu_utils.hpp"
@@ -41,6 +40,7 @@ std::vector<std::vector<int>> n_sizes_;
 void AMDMatMulNBitsKernel::initializeKernels() {
   if (!gemm_) {
     auto mm_attrs = getCommonAttrs();
+    if (lora_.isEnabled()) mm_attrs["pdi_name"] = std::string("DPU_3");
 
     // Create operator instance
     gemm_ = std::make_unique<
@@ -495,7 +495,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 void AMDMatMulNBitsKernel::initializeLora() {
   if (lora_.isEnabled()) {
     lora_buffers_.addBo(m_K, m_N, gemm_.get(), allocator_);
-    lora_buffers_.sync();
+    lora_buffers_.syncLora();
   }
 }
 
@@ -534,6 +534,14 @@ void AMDMatMulNBitsKernel::get_buffer_size(size_t kernel_size) {
   NPUTensor placeholder;
   std::vector<NPUTensor> inputs = {input_tensor, wts_tensor,  placeholder,
                                    placeholder,  placeholder, out_tensor};
+
+  // to keep tensor index same with fusion for get_buffer_reqs()
+  if (lora_.isEnabled()) {
+    std::vector<size_t> lora_shape = {(m_K + m_N) * LoraBuffer::getMaxRank()};
+    NPUTensor lora_tensor = {nullptr, lora_shape, "bfloat16"};
+    inputs.insert(inputs.begin() + 1, lora_tensor);
+  }
+
   std::vector<NPUTensor> outputs;
   std::map<std::string, std::any> attrs;
   std::vector<int> grp_size = {static_cast<int>(m_block_size)};
@@ -563,6 +571,11 @@ void AMDMatMulNBitsKernel::get_buffer_size(size_t kernel_size) {
   buffer_size_ += c_size;
   if (mladfVersion() == "v2") {
     size_t scratch0_bo_size = size_map["scratch"];
+    // workaround for lora ERT
+    // suspect some op scratch bo size do not calculate large enough.
+    // factor 1.2 is a experience value according to test,
+    // smaller factor will run into ERT.
+    if (lora_.isEnabled()) scratch0_bo_size *= 1.2;
     auto scratch0_size = alignTo4096(scratch0_bo_size);
     update_buffer_map("scratch", buffer_size_, scratch0_size);
     buffer_size_ += scratch0_size;
@@ -580,9 +593,9 @@ void AMDMatMulNBitsKernel::loadLoraData(const proto::Header& header) {
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
     // loaded
-    lora_buffers_.zeroesAllData();
+    lora_buffers_.zeroesLoraData(0);
   }
-  lora_buffers_.sync();
+  lora_buffers_.syncLora();
 }
 
 // Kernel Compute
@@ -663,8 +676,8 @@ void AMDMatMulNBitsKernel::Compute(
         auto header = proto::getHeader(lora_.header().string());
         loadLoraData(header);
       } else {
-        lora_buffers_.zeroesAllData();
-        lora_buffers_.sync();
+        lora_buffers_.zeroesAllLoraData();
+        lora_buffers_.syncLora();
       }
     }
   }

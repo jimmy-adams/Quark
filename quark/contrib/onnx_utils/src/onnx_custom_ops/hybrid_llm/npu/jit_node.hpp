@@ -44,21 +44,6 @@ struct BufferRef;
 }
 namespace onnx_utils {
 
-namespace proto {
-class Header;
-}
-
-struct ExternalTensorInfo {
-  uint64_t size;
-  uint64_t offset;
-  // for now, assume that all external tensors are in the same file
-  // std::string filename;
-};
-
-ExternalTensorInfo getExternalTensorInfo(
-  const proto::Header& header, const std::string& node_name, int tensor_index
-);
-
 /// @brief How far to read ahead from file to memory. Must be >=1 and >loadAhead
 constexpr int kJitReadAhead = 3;
 /// @brief How far to load ahead from memory to device. Must be 0 or 1 for NPU

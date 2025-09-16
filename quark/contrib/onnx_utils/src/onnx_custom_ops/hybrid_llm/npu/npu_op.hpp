@@ -14,6 +14,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "custom_ops.hpp"
 #include "execution_provider.hpp"
 #include "lora.hpp"
 #include "shared_weights.hpp"
@@ -56,10 +57,6 @@ void conditionalTry(F&& f, bool condition, const std::string& label) {
     }
   }
 }
-
-void loadBin(
-  void* bin_data, const std::string& fname, size_t size, uint64_t offset
-);
 
 struct OrtTensor {
   std::vector<int64_t> shape;

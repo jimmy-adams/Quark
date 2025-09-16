@@ -21,8 +21,8 @@ class Lora {
     const std::unordered_map<std::string, std::string>& session_configs
   );
   bool isEnabled() const;
-  std::filesystem::path header() const;
-  std::filesystem::path data() const;
+  std::filesystem::path header(const std::string& type = "prefill") const;
+  std::filesystem::path data(const std::string& type = "prefill") const;
 
   static void setLoraAdapter(const std::string& lora_name);
   const std::string& getLoraName() const;
@@ -33,7 +33,20 @@ class Lora {
   inline static std::filesystem::path model_dir_;
 };
 
-class LoraBuffer {
+class LoraInterface {
+ public:
+  virtual void zeroesAllLoraData() const = 0;
+  virtual void syncLora(void* rt = nullptr) = 0;
+  void setLora(const std::string& prefix);
+  const std::string& getLoraName() const;
+  static const size_t getMaxRank();
+
+ private:
+  std::string lora_name_ = "base";
+  inline static size_t kMaxRank_ = 128;
+};
+
+class LoraBuffer : public LoraInterface {
  public:
   void addBo(
     size_t k, size_t n,
@@ -41,20 +54,16 @@ class LoraBuffer {
     RyzenMM::Allocator allocator
   );
   void* data(int index) const;
-  void zeroesData(size_t index) const;
-  void zeroesAllData() const;
-  void sync();
-  void setLora(const std::string& prefix);
-
+  void zeroesLoraData(int index = 0) const;
+  void zeroesAllLoraData() const;
+  void syncLora(void* rt = nullptr);
   const xrt::bo& getBo(int index) const;
   size_t getBoSize(int index) const;
-  const std::string& getLoraName() const;
 
  private:
   std::vector<RyzenMM::BufferRef> buffers_;
   std::vector<xrt::bo> xrt_bos_;
   std::vector<size_t> bo_sizes_;
-  std::string lora_name_ = "base";
 };
 
 }  // namespace ryzenai::onnx_utils

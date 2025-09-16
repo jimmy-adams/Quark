@@ -2,13 +2,38 @@
 
 #pragma once
 
+#include <future>
+#include <iostream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
+#include <vector>
 
 #include "external_data.pb.h"
 
-namespace ryzenai::onnx_utils::proto {
+namespace ryzenai::onnx_utils {
+
+namespace proto {
+class Header;
+}
+
+struct ExternalTensorInfo {
+  uint64_t size;
+  uint64_t offset;
+  // for now, assume that all external tensors are in the same file
+  // std::string filename;
+};
+
+ExternalTensorInfo getExternalTensorInfo(
+  const proto::Header& header, const std::string& node_name, int tensor_index
+);
+
+void loadBin(
+  void* bin_data, const std::string& fname, size_t size, uint64_t offset
+);
+
+namespace proto {
 
 /**
  * @brief Get the proto header from a file
@@ -40,4 +65,6 @@ void saveHeader(const proto::Header& header, std::string_view path);
 
 uint64_t getNpuMaxSize(const proto::Header& header, std::string_view op_type);
 
-}  // namespace ryzenai::onnx_utils::proto
+}  // namespace proto
+
+}  // namespace ryzenai::onnx_utils

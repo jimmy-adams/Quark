@@ -9,7 +9,7 @@
 #include <mutex>
 #include <string>
 
-#include "hybrid_llm/external_data.hpp"
+#include "external_data.hpp"
 #include "hybrid_llm/ort/cast.hpp"
 #include "hybrid_llm/ort/gqa.hpp"
 #include "hybrid_llm/ort/rotary_embedding.hpp"
