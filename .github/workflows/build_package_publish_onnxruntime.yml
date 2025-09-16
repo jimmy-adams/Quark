@@ -84,20 +84,24 @@ jobs:
     - name: Build ONNXRuntime wheel package
       run: |
         hardware_type="${{ needs.parse_workflow_inputs.outputs.hardware_type }}"
-        if [[ ! ${hardware_type} =~ ^rocm ]]; then
-            echo "Only ONNXRuntime for ROCm platform is supported. ${hardware_type} is not supported."
+        if [[ ! ${hardware_type} =~ ^rocm && ! ${hardware_type} =~ cpu ]]; then
+            echo "Only ONNXRuntime for ROCm and CPU platforms are supported. ${hardware_type} is not supported."
             exit 1
         fi
 
-        # Extract version from hardware_type (e.g., rocm-6.2 -> 6.2)
-        rocm_version=${hardware_type#rocm-}
+        if [[ ${hardware_type} =~ ^rocm ]]; then
+          # Extract version from hardware_type (e.g., rocm-6.2 -> 6.2)
+          rocm_version=${hardware_type#rocm-}
 
-        # Define supported ROCm versions
-        supported_versions=("6.2" "6.2.2" "6.2.4" "6.3" "6.3.1" "6.3.2" "6.3.3" "6.3.4" "6.4" "6.4.1")
+          # Define supported ROCm versions
+          supported_versions=("6.2" "6.2.2" "6.2.4" "6.3" "6.3.1" "6.3.2" "6.3.3" "6.3.4" "6.4" "6.4.1")
 
-        # Check if the version is supported
-        if [[ " ${supported_versions[*]} " =~ " ${rocm_version} " ]]; then
+          # Check if the version is supported
+          if [[ " ${supported_versions[*]} " =~ " ${rocm_version} " ]]; then
             docker_image="rocm/dev-ubuntu-22.04:${rocm_version}-complete"
+          fi
+        elif [[ ${hardware_type} =~ ^cpu ]]; then
+            docker_image="ubuntu:22.04"
         else
             echo "${hardware_type} is not supported."
             exit 1
@@ -141,6 +145,7 @@ jobs:
         echo "Artifactory path to be used: ${ARTIFACTORY_DIR}"
 
         # e.g., jf rt s --count uai-pip-local/onnxruntime/rocm-6.2/onnxruntime_rocm-1.22.1-cp311-cp311-linux_x86_64.whl
+        # e.g., jf rt s --count uai-pip-local/onnxruntime/cpu/onnxruntime-1.22.1-cp311-cp311-linux_x86_64.whl
         wheel_count=$(jf rt s --count ${ARTIFACTORY_DIR}/${wheel_file})
         echo "Found ${wheel_count} at ${ARTIFACTORY_DIR}"
 

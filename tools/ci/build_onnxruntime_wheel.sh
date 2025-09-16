@@ -32,8 +32,9 @@ fi
 
 setup_ubuntu() {
     DEBIAN_FRONTEND=noninteractive
-    wget --version || ( sudo apt-get update && sudo apt-get install -y wget )
-    git --version || ( sudo apt-get update && sudo apt-get install -y git )
+    apt-get update && apt-get install -y build-essential
+    wget --version || ( apt-get install -y wget )
+    git --version || ( apt-get install -y git )
 }
 
 install_miniforge() {
@@ -45,7 +46,7 @@ install_miniforge() {
     rm ./Miniforge3-Linux-x86_64.sh
     ${CONDA_DIR}/bin/conda clean -afy
     export PATH=${CONDA_DIR}/bin:$PATH
-    sudo ln -s ${CONDA_DIR}/etc/profile.d/conda.sh /etc/profile.d/conda.sh
+    ln -s ${CONDA_DIR}/etc/profile.d/conda.sh /etc/profile.d/conda.sh
     conda init bash
     source ~/.bashrc
 }
@@ -83,16 +84,29 @@ build_onnxruntime_wheel() {
     sed -i 's/5ea4d05e62d7f954a46b3213f9b2535bdd866803/51982be81bbe52572b54180454df11a3ece9a934/g' ${workspace_root_dir}/onnxruntime/cmake/deps.txt  # TODO: Known issue on ONNX Runtime 1.22.0
     # bash ./onnxruntime/dockerfiles/scripts/install_common_deps.sh
     cd onnxruntime
-    bash ./build.sh \
-        --allow_running_as_root \
-        --config Release \
-        --build_wheel \
-        --update \
-        --build \
-        --parallel \
-        --cmake_extra_defines ONNXRUNTIME_VERSION=$(cat ./VERSION_NUMBER) \
-        --use_rocm \
-        --rocm_home=/opt/rocm  # TODO: May not be true for different Docker Images
+    if [[ ${hardware_type} =~ ^rocm* ]]; then
+        bash ./build.sh \
+            --allow_running_as_root \
+            --config Release \
+            --build_wheel \
+            --update \
+            --build \
+            --parallel \
+            --skip_tests \
+            --cmake_extra_defines ONNXRUNTIME_VERSION=$(cat ./VERSION_NUMBER) \
+            --use_rocm \
+            --rocm_home=/opt/rocm  # TODO: May not be true for different Docker Images
+    elif [[ ${hardware_type} == "cpu" ]]; then
+        bash ./build.sh \
+            --allow_running_as_root \
+            --config Release \
+            --build_wheel \
+            --update \
+            --build \
+            --parallel \
+            --skip_tests \
+            --cmake_extra_defines ONNXRUNTIME_VERSION=$(cat ./VERSION_NUMBER)
+    fi
 
     # ${workspace_root_dir} is assumed to be available outside any docker container building this wheel
     cp -v build/Linux/Release/dist/*.whl ${workspace_root_dir}/
