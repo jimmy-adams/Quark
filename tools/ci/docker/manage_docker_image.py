@@ -288,7 +288,7 @@ def cli_parser() -> argparse.Namespace:
             args.os_version, args.accelerator_version, args.image_type
         )
         assert args.onnxruntime_version in supported_onnxruntime, (
-            f"Unsupported --onnxruntime-version '{args.supported_onnxruntime}' for --os-version '{args.os_version}' --accelerator-version '{args.accelerator_version}' --image-type '{args.image_type}'. Select one of {supported_onnxruntime}."
+            f"Unsupported --onnxruntime-version '{args.onnxruntime_version}' for --os-version '{args.os_version}' --accelerator-version '{args.accelerator_version}' --image-type '{args.image_type}'. Select one of {supported_onnxruntime}."
         )
         assert args.image_version is not None, "Please specify --image-version."
         assert args.image_type != "devel" or args.quark_from_source, (

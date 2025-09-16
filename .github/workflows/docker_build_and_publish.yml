@@ -51,6 +51,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}-${{ inputs.image-name }}-${{ inputs.image-version }}-${{ inputs.accelerator-version }}-${{ inputs.image-type }}-${{ inputs.python-version }}-${{ inputs.pytorch-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.os-version }}
   cancel-in-progress: true
 
+permissions:
+  actions: read
+  contents: write
+  id-token: write
+  pages: write
+  pull-requests: write
+  checks: write
+
 jobs:
 
   build-docker-image:
