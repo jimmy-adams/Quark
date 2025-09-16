@@ -12,12 +12,13 @@ attributes:
 passes:
 # SDDITTBBF16/SDDITTIBBF16
     - sd3.ditfusion_tbib_bf
-# # pad
+# gemm_gemm_mul_add
+    - sd3.matmul_mul_add_to_sd_gemm_gemm_mul_add
+# pad
 #     - sd3.dynamic_pad_mmdit
 # silu
     - sd15.sigmoid_mul_to_sd_silu
 # conv
-    # - sd3.insert_pad
     - sd3.pad_conv_ic
     - sd15.conv_to_sd_conv2d
 # slice_gemm
@@ -57,6 +58,7 @@ passes:
 # whitebox_checker
     - sd3.whitebox_checker
 # weights shuffle
+    - sd3.sdgemm_gemm_mul_add
     - sd3.sdgemm_concat
     - sd15.sdconv
     - sd15.sdgemm
