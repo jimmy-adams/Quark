@@ -62,6 +62,7 @@ OCP_MX_QUANT_SCHEME = [
     "w_mxfp4_a_mxfp6_e3m2",
     "w_mxfp4_a_mxfp6_e2m3",
     "w_mxfp4_a_mxfp8",
+    "w_mxfp4_a_fp8_per_tensor",
     "w_mxfp4_diffs",
     "w_mxfp6_e2m3_a_mxfp6_e2m3",
     "w_mxfp6_e2m3",
@@ -535,7 +536,7 @@ def get_global_config(
         global_quant_config = QuantizationConfig(weight=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, False))
     elif quant_scheme == "w_mxfp6_e2m3":
         global_quant_config = QuantizationConfig(weight=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, False))
-    elif quant_scheme == "w_mxfp4_a_fp8_per_group":
+    elif quant_scheme == "w_mxfp4_a_fp8_per_tensor":
         global_quant_config = QuantizationConfig(
             input_tensors=FP8_PER_TENSOR_SPEC, weight=OCP_MXFP4_SPEC(scale_calculation_mode, False)
         )
