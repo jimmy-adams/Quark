@@ -2092,11 +2092,11 @@ class RotationConfig(AlgoConfig):
     :param Optional[int] rotation_size: The size of rotations to apply on activations/weights. By default, the activation last dimension (e.g. ``hidden_size``), or weight input/output channel dimension is used as rotation size. In case the parameter ``rotation_size`` is specified, smaller rotations of size ``(rotation_size, rotation_size)`` are applied per-block. Defaults to ``None``.
     :param bool random_r1: A boolean flag indicating whether ``R1`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
     :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``. If the argument ``optimized_rotation_path`` is specified, then we will load ``R1`` and ``R2`` matrices from a file instad of using Hadamard matrices.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1``, ``R2``, ``R4`` rotations may be applied if chosen. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1`` rotations must be applied if chosen. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:
 
         - ``"prev_modules"``: The previous modules the activation rotation may be fused into.
         - ``"norm_module"``: The normalization layer that is in between the modules in ``"prev_modules"`` and ``"next_modules"``. The normalization weight will typically need to be merged first into the modules of ``"next_modules"`` in order to permute the activation rotation with the normalization, and fuse the activation rotation in the modules of ``"prev_modules"``.
-        - ``"next_modules"``: The modules to apply rotation on, on the input features dimension.
+        - ``"next_modules"``: The modules to fuse inverse rotation into, on the input features dimension. This corresponds to weight rotation on the input features dimension.
 
     :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized ``R1`` (per model) and ``R2`` (per decoder) matrices. If this is specified, ``R1`` and ``R2`` rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
     :param str backbone: A string indicating the path to the model backbone.
@@ -2170,7 +2170,7 @@ class RotationConfig(AlgoConfig):
     r2: bool = False
     r3: bool = False
     r4: bool = False
-    rotation_size: bool | None = None
+    rotation_size: int | None = None
     random: bool | None = None  # TODO: deprecated, remove in 0.12
     random_r1: bool = False
     random_r2: bool = False
@@ -2209,7 +2209,7 @@ class QuaRotConfig(AlgoConfig):
     r2: bool = True
     r3: bool = True
     r4: bool = True
-    rotation_size: bool | None = None
+    rotation_size: int | None = None
     random_r1: bool = False
     random_r2: bool = False
     optimized_rotation_path: str | None = None

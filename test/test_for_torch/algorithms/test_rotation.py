@@ -8,36 +8,70 @@ import torch
 import torch.nn as nn
 from testing_algorithms_utils import assert_non_destructive_transform
 
-from quark.torch.algorithm.rotation.hadamard import matmul_hadU
-from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_out_channels_
+from quark.shares.utils.testing_utils import torch_device
+from quark.torch.algorithm.rotation.hadamard import KNOWN_HADAMARD_MATRICES, matmul_hadU
+from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
 from quark.torch.quantization.config.config import RotationConfig
 
+TEST_SHAPES = (
+    [512, 1024, 2048, 4096, 14336]
+    + list(KNOWN_HADAMARD_MATRICES.keys())
+    + [size * 2 for size in list(KNOWN_HADAMARD_MATRICES.keys())]
+)
 
-def is_power_of_two(n: int):
-    return (n != 0) and (n & (n - 1) == 0)
 
-
-# TODO: e.g. 2 * 12 or 4 * 40 is broken = not equivalent.
-# There should be a way to get the inverse of `get_rotation_matrix` for
-# these dimensions as well.
-@pytest.mark.parametrize("n", [12, 1024, 40])
-def test_hadamard(n: int):
-    inp = torch.rand(n, device="cuda")
+@pytest.mark.parametrize("n", TEST_SHAPES)
+def test_matmul_hadU_inverse(n: int):
+    inp = torch.rand(5, n)
 
     res_custom = matmul_hadU(inp.clone())
+
+    inp_bis = matmul_hadU(res_custom, inverse=True)
+
+    assert torch.allclose(inp, inp_bis, atol=1e-2, rtol=1e-2)
+
+
+@pytest.mark.parametrize("n", TEST_SHAPES)
+@pytest.mark.parametrize("shapes", [(4, 5), (3,)])
+@pytest.mark.parametrize("inverse", [False, True])
+def test_hadamard(n: int, shapes: tuple[int], inverse: bool):
+    # Verify the equivalence between `matmul_hadU` and `get_rotation_matrix` + torch.matmul.
+    inp = torch.rand(*shapes, n, device=torch_device)
+
+    res_custom = matmul_hadU(inp.clone(), inverse=inverse)
 
     rotation_matrix = get_rotation_matrix(n, random=False)
     rotation_matrix = rotation_matrix.to(inp.dtype)
     rotation_matrix = rotation_matrix.to(inp.device)
 
-    if not is_power_of_two(n):
-        rotation_matrix = rotation_matrix.T.contiguous()
+    identity = torch.eye(n).to(torch_device)
+    assert torch.allclose(rotation_matrix @ rotation_matrix.T, identity, atol=1e-5, rtol=1e-4)
+
+    if inverse:
+        rotation_matrix = rotation_matrix.T
 
     res_matmul = inp @ rotation_matrix
 
-    absdiff = (res_matmul - res_custom).abs()
-
     assert torch.allclose(res_matmul, res_custom, atol=1e-2, rtol=1e-2)
+
+
+@pytest.mark.parametrize("n", TEST_SHAPES)
+@pytest.mark.parametrize("inverse", [False, True])
+def test_rotate_in_channels(n: int, inverse: bool):
+    linear = nn.Linear(n, n, bias=False)
+    inp = torch.rand(n, n, device=torch_device)
+
+    res_custom = matmul_hadU(inp.clone(), inverse=inverse)
+
+    rotation_matrix = get_rotation_matrix(n, random=False)
+
+    if inverse:
+        rotation_matrix = rotation_matrix.T
+
+    linear.weight.data = inp.clone()
+    rotate_in_channels_(linear, rotation_matrix.to(torch.float64))
+
+    assert torch.allclose(linear.weight.data, res_custom, atol=1e-2, rtol=1e-2)
 
 
 def test_rotate_out_channels():

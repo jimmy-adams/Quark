@@ -122,7 +122,7 @@ def rotate_out_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
     If weight/bias and rotation's sizes don't match
     it reshapes weight/bias in order to multiply them."""
     module.weight.data = multiply_with_reshape(module.weight.data.T, rotation)
-    module.weight.data = module.weight.data.T
+    module.weight.data = module.weight.data.T.contiguous()
 
     if module.bias is not None:
         module.bias.data = multiply_with_reshape(module.bias.data, rotation)
@@ -140,7 +140,7 @@ def get_rotation_matrix(num_channels: int, random: bool = True) -> torch.Tensor:
         else:
             assert hadamard_K is not None
             hadamard_K = hadamard_K.to(dtype=torch.float64)
-            rotation = torch.kron(hadamard_1, hadamard_K)
+            rotation = torch.kron(hadamard_K, hadamard_1)
         return rotation.mul_(1.0 / torch.tensor(num_channels, dtype=torch.float64).sqrt())
 
 
@@ -207,30 +207,6 @@ def transform_layer_norm_to_rms_norm(
     rms.weight.data = norm.weight.data
 
 
-def hadamard_transform(x: torch.Tensor) -> torch.Tensor:
-    """Applies Hadamard transform to x (without dividing by sqrt n). Ideally should be replaced by a hardware
-    optimized kernel, since Hadamard transforms can in theory be done much faster than general matrix multiplications.
-
-    Code from: https://github.com/Dao-AILab/fast-hadamard-transform/blob/master/fast_hadamard_transform/fast_hadamard_transform_interface.py
-    """
-
-    x_shape = x.shape
-    dim = x.shape[-1]
-    x = x.reshape(-1, dim)
-    log_dim = math.ceil(math.log2(dim))
-    dim_padded = 2**log_dim
-    if dim != dim_padded:
-        x = F.pad(x, (0, dim_padded - dim))
-    out = F.linear(x, torch.tensor(hadamard(dim_padded, dtype=float), dtype=x.dtype, device=x.device))
-    return out[..., :dim].reshape(*x_shape)
-
-
-def hadamard_multiply(x: torch.Tensor) -> torch.Tensor:
-    """Applies hadamard transform to x with dividing by sqrt n"""
-    dtype = x.dtype
-    return (hadamard_transform(x.float()) / math.sqrt(x.shape[-1])).to(dtype)
-
-
 class QKRotation(nn.Module):
     """Performs R3 rotation after RoPE of both Q and K, but does not do K quantization"""
 
@@ -240,8 +216,12 @@ class QKRotation(nn.Module):
 
     def forward(self, *args: Any, **kwargs: Any) -> tuple[torch.Tensor, torch.Tensor]:
         q, k = self.func(*args, **kwargs)
-        q = hadamard_multiply(q)
-        k = hadamard_multiply(k)
+
+        q = matmul_hadU(q)
+
+        # k is transposed later on in the attention Q @ K.T, so no need to use `inverse=True` here.
+        k = matmul_hadU(k)
+
         return q, k
 
 
@@ -288,7 +268,7 @@ class InputRotationWrapper(nn.Module):
 
             self.rotation_matrix = self.rotation_matrix.to(self.module.weight.dtype)
         else:
-            hadamard_K, K = _get_hadamard_K(self.rotation_size, force=True)
+            hadamard_K, K = _get_hadamard_K(self.rotation_size)
 
             self.hadamard_K = hadamard_K.to(self.module.weight.device)
             self.K = K
