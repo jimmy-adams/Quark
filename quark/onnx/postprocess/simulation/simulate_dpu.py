@@ -9,9 +9,7 @@ from typing import Any, Callable, List
 import numpy as np
 import onnx
 
-from quark.shares.utils.log import ScreenLogger
-
-from .quant_utils import (
+from quark.onnx.quant_utils import (
     COP_DOMAIN,
     COP_IN_OP_NAME,
     HARD_SIGMOID_SCALE,
@@ -20,6 +18,8 @@ from .quant_utils import (
     get_clip_min_max,
     remove_nodes,
 )
+from quark.shares.utils.log import ScreenLogger
+
 from .simulate_dpu_softmax import SimulateDPUSoftmax
 
 logger = ScreenLogger(__name__)

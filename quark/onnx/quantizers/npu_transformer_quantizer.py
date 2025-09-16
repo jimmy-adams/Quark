@@ -23,8 +23,8 @@ from ..quant_utils import (
     modified_annotate_input,
     remove_nodes,
 )
-from ..registry import CreateNPUTransformerQDQQuantizer
 from .qdq_quantizer import QDQQuantizer
+from .registry import CreateNPUTransformerQDQQuantizer
 
 logger = ScreenLogger(__name__)
 

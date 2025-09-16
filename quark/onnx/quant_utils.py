@@ -776,61 +776,6 @@ def get_qdq_to_remove(
     return dq_nodes_to_remove, q_nodes_to_remove, input_node_mapping
 
 
-def customqdq_to_contribqdq(model_input: Union[str, Path, onnx.ModelProto], use_external_data_format: bool) -> Any:
-    """
-    Convert the custom QDQs to the contrib QDQs in the model
-    :param model_input: the model path or model proto
-    :return: None or model proto
-    """
-    from onnxruntime.quantization.quant_utils import DEQUANT_OP_NAME, QUANT_OP_NAME, ms_domain
-
-    OpMapping = {
-        COP_QUANT_OP_NAME: QUANT_OP_NAME,
-        COP_DEQUANT_OP_NAME: DEQUANT_OP_NAME,
-    }
-    OpDomain = ms_domain
-    OpQuantType = (
-        onnx.TensorProto.INT4,
-        onnx.TensorProto.UINT4,
-        onnx.TensorProto.INT8,
-        onnx.TensorProto.UINT8,
-        onnx.TensorProto.INT16,
-        onnx.TensorProto.UINT16,
-        onnx.TensorProto.INT32,
-    )
-    model = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
-    onnx_model = ONNXModel(model)
-
-    total_num = 0
-    converted_num = 0
-
-    for node in onnx_model.model.graph.node:
-        if node.op_type not in OpMapping:
-            continue
-
-        zp_init = onnx_model.get_initializer(node.input[2])
-        if zp_init is not None and zp_init.data_type in OpQuantType:
-            if zp_init.data_type == onnx.TensorProto.INT32:
-                if node.op_type == COP_QUANT_OP_NAME:
-                    continue  # QuantizeLinear does not support int32 quantization
-                elif np.count_nonzero(onnx.numpy_helper.to_array(zp_init)) != 0:
-                    continue  # DequantizeLinear does not support non-zero zero points
-
-            node.op_type = OpMapping[node.op_type]
-            node.domain = OpDomain
-            converted_num += 1
-
-        total_num += 1
-
-    if converted_num > 0:
-        logger.info(f"Converted {converted_num}/{total_num} custom QDQs to contributed QDQs")
-        if not isinstance(model_input, onnx.ModelProto):
-            onnx_model.save_model_to_file(model_input, use_external_data_format=use_external_data_format)
-            return None
-        else:
-            return onnx_model.model
-
-
 def remove_nodes(model: onnx.ModelProto, nodes_list: list[Any]) -> onnx.ModelProto:
     """
     Delete nodes according to the nodes in the list
@@ -2314,17 +2259,6 @@ def check_qdq_model(input_model: Union[str, Path, ModelProto]) -> bool:
     qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
     is_qdq_model = any(op in qdq_ops for op in nodes)
     return is_qdq_model
-
-
-def check_extra_quant_op_types(
-    input_model: Union[str, Path, ModelProto], extra_op_types_to_quantize: list[str]
-) -> None:
-    model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
-    model_op_types = {node.op_type for node in model.graph.node}
-    absent_op_types = [op_type for op_type in extra_op_types_to_quantize if op_type not in model_op_types]
-
-    if absent_op_types:
-        logger.warning(f"The model does not contain the following op types: {', '.join(absent_op_types)}")
 
 
 def print_quantized_info(

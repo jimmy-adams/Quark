@@ -151,7 +151,7 @@ def tensor_quantize(config, output_dir):
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_xint8_config(self, tmpdir: str):
-        with self.assertLogs("quark.onnx.simulate_dpu_screen", level="INFO") as cm:
+        with self.assertLogs("quark.onnx.postprocess.simulation.simulate_dpu_screen", level="INFO") as cm:
             config = QConfig(
                 QLayerConfig(activation=XInt8Spec(), weight=XInt8Spec()),
                 SimplifyModel=False,
@@ -166,7 +166,7 @@ class TestTensorQuantize(unittest.TestCase):
 
     @use_temporary_directory
     def test_quantize_a16w8_config(self, tmpdir: str):
-        with self.assertLogs("quark.onnx.simulate_dpu_screen", level="INFO") as cm:
+        with self.assertLogs("quark.onnx.postprocess.simulation.simulate_dpu_screen", level="INFO") as cm:
             config = QConfig(
                 QLayerConfig(activation=Int16Spec(), weight=Int8Spec()),
                 SimplifyModel=False,

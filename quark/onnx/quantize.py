@@ -41,6 +41,17 @@ from quark.onnx.calibration import (
     get_data_reader,
     run_calibration,
 )
+from quark.onnx.postprocess import (
+    apply_post_quant_process1,
+    apply_post_quant_process2,
+)
+from quark.onnx.quantizers import (
+    get_dynamic_op_types,
+    get_static_op_types,
+    run_dynamic_quantization,
+    run_matmul_nbits_quantization,
+    run_static_quantization,
+)
 from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -54,16 +65,13 @@ from .quant_utils import (
     add_or_update_opset_import,
     annotate_op_type,
     cache_onnx_model_and_infer_shapes,
-    check_extra_quant_op_types,
     check_ir_version,
     check_model_is_fp16,
     check_model_quantizable,
     check_onnx_model,
     check_opset_version,
     check_qdq_model,
-    convert_fp16_scale_to_fp32,
     create_tmp_dir,
-    customqdq_to_contribqdq,
     eval_metrics,
     fp32_nodes,
     get_all_nodes_to_exclude,
@@ -86,12 +94,6 @@ from .quant_utils import (
     skip_node_with_inf_tensor,
     update_tmp_dir,
 )
-from .quantizers import (
-    create_dynamic_quantizer,
-    create_matmul_nbits_quantizer,
-    create_static_quantizer,
-)
-from .registry import NPUCnnRegistry, NPUTransformerRegistry, QDQRegistry, QLinearOpsRegistry
 
 logger = ScreenLogger(__name__)
 
@@ -331,10 +333,6 @@ def quantize_static(
 
     fp32_nodes_dict = fp32_nodes(float_model)
 
-    if extra_options.get("QuantizeAllOpTypes", False):
-        all_op_types = list(fp32_nodes_dict.keys())
-        extra_op_types_to_quantize.extend(all_op_types)
-
     if subgraphs_to_exclude:
         nodes_to_exclude += match_exclude_subgraphs(float_model, subgraphs_to_exclude)
         nodes_to_exclude = list(set(nodes_to_exclude))
@@ -379,18 +377,11 @@ def quantize_static(
         )
 
     quantize_fp16 = extra_options.get("QuantizeFP16", False)
-    use_fp32_scale = extra_options.get("UseFP32Scale", quantize_fp16)
     if quantize_fp16:
         optimize_model = False
-        if is_version_below(onnxruntime, "1.18.0"):
-            logger.warning(
-                "The parameter QuantizeFP16 only takes effect in onnxruntime 1.18 and above. It will output a model same as the input model if onnxruntime version is 1.17 or lower."
-            )
         logger.info(
             "The parameter optimize_model is set to False automatically when the parameter QuantizeFP16 is set to True."
         )
-    if not quantize_fp16 and use_fp32_scale:
-        logger.warning("The parameter UseFP32Scale could be True only if the parameter QuantizeFP16 is True.")
 
     check_onnx_model(float_model)
 
@@ -420,21 +411,15 @@ def quantize_static(
     if extra_options.get("MatMulConstBOnly", enable_npu_transformer):
         nodes_to_exclude += get_matmul_nodes_without_weights(float_model)
 
-    if not op_types_to_quantize or len(op_types_to_quantize) == 0:
-        if enable_npu_transformer:
-            op_types_to_quantize = list(NPUTransformerRegistry.keys())
-        else:
-            q_linear_ops = list(QLinearOpsRegistry.keys())
-            qdq_ops = list(QDQRegistry.keys())
-            if enable_npu_cnn or quant_format is ExtendedQuantFormat.QDQ:
-                dpu_ops = list(NPUCnnRegistry.keys())
-                qdq_ops = list(set(dpu_ops + qdq_ops))
-            op_types_to_quantize = list(set(q_linear_ops + qdq_ops))
-
-    check_extra_quant_op_types(float_model, extra_op_types_to_quantize)
-
-    op_types_to_quantize += extra_op_types_to_quantize
-    op_types_to_quantize = list(set(op_types_to_quantize))
+    op_types_to_quantize = get_static_op_types(
+        float_model,
+        op_types_to_quantize,
+        extra_op_types_to_quantize,
+        enable_npu_cnn,
+        enable_npu_transformer,
+        quant_format,
+        extra_options,
+    )
 
     if extra_options.get("RemoveInputInit", True):
         try:
@@ -761,9 +746,7 @@ def quantize_static(
     )
 
     if extra_options.get("UseMatMulNBits", False):
-        quantizer = create_matmul_nbits_quantizer(float_model, cached_data_reader, extra_options)
-        quantizer.quantize_model()
-        quant_model = quantizer.model.model
+        quant_model = run_matmul_nbits_quantization(float_model, cached_data_reader, extra_options)
         float_model = topo_model.model
         cached_data_reader.reset_iter()
 
@@ -810,7 +793,7 @@ def quantize_static(
         calibrate_method = Int16Method.MinMax
 
     if not extra_options.get("UseMatMulNBits", False):
-        quantizer = create_static_quantizer(
+        quant_model = run_static_quantization(
             float_model,
             tensors_range,
             per_channel,
@@ -827,45 +810,15 @@ def quantize_static(
             quantized_tensor_type,
             extra_options,
         )
-        quantizer.quantize_model()
-
-        if extra_options.get("RemoveQDQMulAdd", False):
-            from .tools.remove_qdq_mul_add import remove_qdq_mul_add
-
-            remove_qdq_mul_add(quantizer.model.model)
-
-        if "RemoveQDQBetweenOps" in extra_options:
-            from .tools.remove_qdq_between_ops import remove_qdq_between_ops
-
-            between_ops = extra_options.get("RemoveQDQBetweenOps")
-            if not (
-                isinstance(between_ops, list)
-                and all(
-                    isinstance(item, tuple) and len(item) == 2 and all(isinstance(elem, str) for elem in item)
-                    for item in between_ops
-                )
-            ):
-                logger.warning(f"'RemoveQDQBetweenOps' should be a list of (str, str) tuples. Actual: {between_ops}")
-            remove_qdq_between_ops(quantizer.model.model, between_ops)
-
-        if extra_options.get("BF16QDQToCast", extra_options.get("EnableVaimlBF16", False)):
-            from .tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
-
-            quantizer.model.model = replace_bfloat16_qdq_cast(quantizer.model.model)
-
-        if extra_options.get("EnableVaimlBF16", False):
-            from .tools.remove_bf16_cast import remove_bf16_cast
-
-            quantizer.model.model = remove_bf16_cast(quantizer.model.model)
-
-        if quant_format is ExtendedQuantFormat.QDQ:
-            customqdq_to_contribqdq(quantizer.model.model, use_external_data_format)
-
-        quant_model = quantizer.model.model
         float_model = topo_model.model
 
-    if quantize_fp16 and use_fp32_scale:
-        quant_model = convert_fp16_scale_to_fp32(quant_model)
+    quant_model = apply_post_quant_process1(
+        quant_model,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        op_types_to_quantize,
+        extra_options,
+    )
 
     if extra_options.get("BiasCorrection", False):
         quant_model = apply_post_quant_algorithms(
@@ -893,16 +846,6 @@ def quantize_static(
         )
         cached_data_reader.reset_iter()
 
-    if extra_options.get("Int16Bias", False):
-        from .tools.convert_bias_int32_to_int16 import convert_bias_int32_to_int16
-
-        try:
-            quant_model, _ = convert_bias_int32_to_int16(quant_model)
-        except Exception as e:
-            logger.warning(
-                f"Failed to convert bias from int32 to int16 beacuse {e}skip converting bias from int32 to int16."
-            )
-
     if include_fast_ft:
         quant_model = apply_post_quant_algorithms(
             float_model,
@@ -925,35 +868,13 @@ def quantize_static(
         )
         cached_data_reader.reset_iter()
 
-    if extra_options.get("BF16WithClip", False):
-        from .tools.insert_clip_bfloat16_qdq import insert_clip_bfloat16_qdq
-
-        quant_model = insert_clip_bfloat16_qdq(quant_model)
-
-    # This optimization should after calibration
-    convert_clip_to_relu = False
-    if "ConvertClipToRelu" in extra_options:
-        convert_clip_to_relu = extra_options["ConvertClipToRelu"]
-    # This is a post processing of quantization
-    dedicate_dq_node = False
-    if "DedicateDQNode" in extra_options:
-        dedicate_dq_node = extra_options["DedicateDQNode"]
-    if convert_clip_to_relu or dedicate_dq_node:
-        quant_model = optimize(
-            quant_model,
-            op_types_to_quantize,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            convert_bn_to_conv=False,
-            convert_reduce_mean_to_global_avg_pool=False,
-            split_large_kernel_pool=False,
-            convert_split_to_slice=False,
-            fuse_instance_norm=False,
-            fuse_l2_norm=False,
-            fuse_gelu=False,
-            convert_clip_to_relu=convert_clip_to_relu,
-            dedicate_dq_node=dedicate_dq_node,
-        )
+    quant_model = apply_post_quant_process2(
+        quant_model,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        op_types_to_quantize,
+        extra_options,
+    )
 
     if print_summary and fp32_nodes_dict and not crypto_mode:
         print_fp32_nodes(fp32_nodes_dict, model_output)
@@ -1038,7 +959,6 @@ def quantize_dynamic(
                 MatMulConstBOnly = True/False:
                     Default is True for dynamic mode. If enabled, only MatMul with const B will be quantized.
     """
-    from onnxruntime.quantization.registry import IntegerOpsRegistry
 
     extra_options = extra_options or {}
     nodes_to_exclude = nodes_to_exclude or []
@@ -1065,8 +985,7 @@ def quantize_dynamic(
         float_model, cache_path, use_external_data_format, encrypt_algo, secret_key
     )
 
-    if not op_types_to_quantize or len(op_types_to_quantize) == 0:
-        op_types_to_quantize = list(IntegerOpsRegistry.keys())
+    op_types_to_quantize = get_dynamic_op_types(op_types_to_quantize)
 
     if not crypto_mode:
         print_quantize_dynamic_info(
@@ -1099,7 +1018,7 @@ def quantize_dynamic(
     if "MatMulConstBOnly" not in extra_options:
         extra_options["MatMulConstBOnly"] = True
 
-    quantizer = create_dynamic_quantizer(
+    quant_model = run_dynamic_quantization(
         float_model,
         per_channel,
         reduce_range,
@@ -1110,8 +1029,6 @@ def quantize_dynamic(
         op_types_to_quantize,
         extra_options,
     )
-    quantizer.quantize_model()
-    quant_model = quantizer.model.model
 
     if model_output is None or crypto_mode:
         quant_model = onnx.shape_inference.infer_shapes(quant_model)

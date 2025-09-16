@@ -20,6 +20,7 @@ from onnxruntime.quantization.quant_utils import (
     QuantizationMode,
     QuantType,
 )
+from onnxruntime.quantization.registry import IntegerOpsRegistry
 
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType
@@ -37,6 +38,7 @@ from .npu_cnn_quantizer import XINT8QDQQuantizer
 from .npu_transformer_quantizer import TransformerQDQQuantizer
 from .onnx_quantizer import ExtendedONNXQuantizer, ONNXQuantizer
 from .qdq_quantizer import BaseExtendedQDQQuantizer
+from .registry import NPUCnnRegistry, NPUTransformerRegistry, QDQRegistry, QLinearOpsRegistry
 
 logger = ScreenLogger(__name__)
 
@@ -48,9 +50,9 @@ def create_matmul_nbits_quantizer(
     extra_options: dict[str, Any] = {},
 ) -> Any:
     """
-    This is an interface function used for static quantization with matmul nbits.
+    This is an interface function used to create a quantizer for static quantization using matmul nbits scheme.
 
-    :param onnx.ModelProto float_model: ONNX model to calibrate.
+    :param onnx.ModelProto float_model: ONNX model to quantize.
     :param CalibrationDataReader data_reader: Data reader for model quantization.
     :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
 
@@ -117,6 +119,81 @@ def create_matmul_nbits_quantizer(
 
 
 @log_errors
+def run_matmul_nbits_quantization(
+    float_model: onnx.ModelProto,
+    data_reader: CalibrationDataReader,
+    extra_options: dict[str, Any] = {},
+) -> onnx.ModelProto:
+    """
+    This is an interface function used for the matmul nbits quantization.
+
+    :param onnx.ModelProto float_model: ONNX model to quantize.
+    :param CalibrationDataReader data_reader: Data reader for model quantization.
+    :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
+
+    :return: The quantized model.
+    """
+
+    quantizer = create_matmul_nbits_quantizer(float_model, data_reader, extra_options)
+
+    quantizer.quantize_model()
+
+    return quantizer.model.model
+
+
+@log_errors
+def get_static_op_types(
+    float_model: onnx.ModelProto,
+    op_types_to_quantize: list[str] | None = None,
+    extra_op_types_to_quantize: list[str] = [],
+    enable_npu_cnn: bool = False,
+    enable_npu_transformer: bool = False,
+    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
+    extra_options: dict[str, Any] = {},
+) -> list[str]:
+    """
+    This is an interface function used to determine the types of operators for the static quantization.
+
+    :param onnx.ModelProto float_model: ONNX model to quantize.
+    :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param List[str] extra_op_types_to_quantize: Besides the supported operators, the extra types of operators to quantize. The default is an empty list.
+    :param bool enable_npu_cnn: Flag to enable the quantization scheme for deploying CNN-based models on NPU. The default is ``False``.
+    :param bool enable_npu_transformer: Flag to enable the quantization scheme for deploying Transformer-based models on NPU. The default is ``False``.
+    :param Union[QuantFormat, ExtendedQuantType] quant_format: Format of quantization. Default is ``QuantFormat.QDQ``.
+
+    :return: The updated list of types of operators to quantize.
+    """
+
+    op_types_all = []
+    for node in float_model.graph.node:
+        if node.op_type not in op_types_all:
+            op_types_all.append(node.op_type)
+
+    if not op_types_to_quantize or len(op_types_to_quantize) == 0:
+        if enable_npu_transformer:
+            op_types_to_quantize = list(NPUTransformerRegistry.keys())
+        else:
+            q_linear_ops = list(QLinearOpsRegistry.keys())
+            qdq_ops = list(QDQRegistry.keys())
+            if enable_npu_cnn or quant_format is ExtendedQuantFormat.QDQ:
+                dpu_ops = list(NPUCnnRegistry.keys())
+                qdq_ops = list(set(dpu_ops + qdq_ops))
+            op_types_to_quantize = list(set(q_linear_ops + qdq_ops))
+
+    if extra_options.get("QuantizeAllOpTypes", False):
+        extra_op_types_to_quantize.extend(op_types_all)
+
+    op_types_absent = [op_type for op_type in extra_op_types_to_quantize if op_type not in op_types_all]
+    if op_types_absent:
+        logger.warning(f"The model does not contain the following op types: {', '.join(op_types_absent)}")
+
+    op_types_to_quantize += extra_op_types_to_quantize
+    op_types_to_quantize = list(set(op_types_to_quantize))  # To eliminate duplicates
+
+    return op_types_to_quantize
+
+
+@log_errors
 def create_static_quantizer(
     float_model: onnx.ModelProto,
     tensors_range: TensorsData,
@@ -135,21 +212,21 @@ def create_static_quantizer(
     extra_options: dict[str, Any] = {},
 ) -> Any:
     """
-    This is an interface function used for static quantization with matmul nbits.
+    This is an interface function used to create a quantizer for static quantization.
 
-    :param onnx.ModelProto float_model: ONNX model to calibrate.
+    :param onnx.ModelProto float_model: ONNX model to quantize.
     :param TensorsData tensors_range: Data range for all quantizing tensors.
-    :param bool per_channel: Quantize weights per channel.
+    :param bool per_channel: Quantize weights per-channel.
     :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
-    :param QuantType weight_type: The quantization type of weight. Default is QuantType.QInt8.
-    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
-    :param enable_npu_cnn: Enable enable_npu_cnn
-    :param enable_npu_transformer: Enable enable_npu_transformer
-    :param Union[QuantFormat, ExtendedQuantFormat] quant_format: Quantization format. Default is QuantFormat.QDQ.
+    :param QuantType weight_type: The quantization type of weight. Default is ``QuantType.QInt8``.
+    :param QuantType activation_type: The quantization type of activation. Default is ``QuantType.QInt8``.
+    :param bool enable_npu_cnn: Flag to enable the quantization scheme for deploying CNN-based models on NPU. The default is ``False``.
+    :param bool enable_npu_transformer: Flag to enable the quantization scheme for deploying Transformer-based models on NPU. The default is ``False``.
+    :param Union[QuantFormat, ExtendedQuantType] quant_format: Format of quantization. Default is ``QuantFormat.QDQ``.
     :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
     :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
-    :param Optional[Sequence[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
     :param Dict[str, Any] quantized_tensor_type: Assign quantization types to specific tensors. It's used to mixed precision quantization.
     :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
 
@@ -319,6 +396,85 @@ def create_static_quantizer(
 
 
 @log_errors
+def run_static_quantization(
+    float_model: onnx.ModelProto,
+    tensors_range: TensorsData,
+    per_channel: bool = False,
+    reduce_range: bool = False,
+    weight_type: QuantType = QuantType.QInt8,
+    activation_type: QuantType = QuantType.QInt8,
+    enable_npu_cnn: bool = False,
+    enable_npu_transformer: bool = False,
+    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
+    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    nodes_to_quantize: list[str] = [],
+    nodes_to_exclude: list[str] = [],
+    op_types_to_quantize: list[str] | None = None,
+    quantized_tensor_type: dict[str, Any] = {},
+    extra_options: dict[str, Any] = {},
+) -> onnx.ModelProto:
+    """
+    This is an interface function used for static quantization.
+
+    :param onnx.ModelProto float_model: ONNX model to quantize.
+    :param TensorsData tensors_range: Data range for all quantizing tensors.
+    :param bool per_channel: Quantize weights per-channel.
+    :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
+    :param QuantType weight_type: The quantization type of weight. Default is ``QuantType.QInt8``.
+    :param QuantType activation_type: The quantization type of activation. Default is ``QuantType.QInt8``.
+    :param bool enable_npu_cnn: Flag to enable the quantization scheme for deploying CNN-based models on NPU. The default is ``False``.
+    :param bool enable_npu_transformer: Flag to enable the quantization scheme for deploying Transformer-based models on NPU. The default is ``False``.
+    :param Union[QuantFormat, ExtendedQuantType] quant_format: Format of quantization. Default is ``QuantFormat.QDQ``.
+    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
+    :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
+    :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
+    :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Dict[str, Any] quantized_tensor_type: Assign quantization types to specific tensors. It's used to mixed precision quantization.
+    :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
+
+    :return: The quantized model.
+    """
+
+    quantizer = create_static_quantizer(
+        float_model,
+        tensors_range,
+        per_channel,
+        reduce_range,
+        weight_type,
+        activation_type,
+        enable_npu_cnn,
+        enable_npu_transformer,
+        quant_format,
+        calibrate_method,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        op_types_to_quantize,
+        quantized_tensor_type,
+        extra_options,
+    )
+
+    quantizer.quantize_model()
+
+    return quantizer.model.model
+
+
+@log_errors
+def get_dynamic_op_types(op_types_to_quantize: list[str] | None = None) -> list[str]:
+    """
+    This is an interface function used to determine the types of operators for the dynamic quantization.
+
+    :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+
+    :return: The updated list of types of operators to quantize.
+    """
+
+    if not op_types_to_quantize or len(op_types_to_quantize) == 0:
+        op_types_to_quantize = list(IntegerOpsRegistry.keys())
+
+    return op_types_to_quantize
+
+
+@log_errors
 def create_dynamic_quantizer(
     float_model: onnx.ModelProto,
     per_channel: bool = False,
@@ -331,17 +487,17 @@ def create_dynamic_quantizer(
     extra_options: dict[str, Any] = {},
 ) -> Any:
     """
-    This is an interface function used for static quantization with matmul nbits.
+    This is an interface function used to create a quantizer for dynamic quantization.
 
-    :param onnx.ModelProto float_model: ONNX model to calibrate.
-    :param bool per_channel: Quantize weights per channel.
+    :param onnx.ModelProto float_model: ONNX model to quantize.
+    :param bool per_channel: Quantize weights per-channel.
     :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
-    :param QuantType weight_type: The quantization type of weight. Default is QuantType.QInt8.
-    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QUInt8.
+    :param QuantType weight_type: The quantization type of weight. Default is ``QuantType.QInt8``.
+    :param QuantType activation_type: The quantization type of activation. Default is ``QuantType.QUInt8``.
     :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
     :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
-    :param Optional[Sequence[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
     :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
 
     :return: The quantizer instance.
@@ -367,3 +523,49 @@ def create_dynamic_quantizer(
         op_types_to_quantize,
         extra_options,
     )
+
+
+@log_errors
+def run_dynamic_quantization(
+    float_model: onnx.ModelProto,
+    per_channel: bool = False,
+    reduce_range: bool = False,
+    weight_type: QuantType = QuantType.QInt8,
+    activation_type: QuantType = QuantType.QUInt8,
+    nodes_to_quantize: list[str] = [],
+    nodes_to_exclude: list[str] = [],
+    op_types_to_quantize: list[str] | None = None,
+    extra_options: dict[str, Any] = {},
+) -> onnx.ModelProto:
+    """
+    This is an interface function used for dynamic quantization.
+
+    :param onnx.ModelProto float_model: ONNX model to quantize.
+    :param bool per_channel: Quantize weights per-channel.
+    :param bool reduce_range: Quantize weights with 7-bits. It may improve the accuracy for some models running on non-VNNI machine, especially for per-channel mode.
+    :param QuantType weight_type: The quantization type of weight. Default is ``QuantType.QInt8``.
+    :param QuantType activation_type: The quantization type of activation. Default is ``QuantType.QUInt8``.
+    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use.
+    :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
+    :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
+    :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
+    :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
+
+    :return: The quantized model.
+    """
+
+    quantizer = create_dynamic_quantizer(
+        float_model,
+        per_channel,
+        reduce_range,
+        weight_type,
+        activation_type,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        op_types_to_quantize,
+        extra_options,
+    )
+
+    quantizer.quantize_model()
+
+    return quantizer.model.model

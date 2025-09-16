@@ -12,12 +12,11 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import onnx
 from onnx import ModelProto, NodeProto, TensorProto, ValueInfoProto
 
-from quark.onnx.graph_transformations import transforms as transforms_mod
 from quark.shares.utils.log import ScreenLogger
 
-logger = ScreenLogger(__name__)
+from .transforms import NodeTree, OpTypePattern, Transform
 
-NodeTree = transforms_mod.NodeTree
+logger = ScreenLogger(__name__)
 
 
 class ModelTransformer:
@@ -49,7 +48,7 @@ class ModelTransformer:
 
         self.model: ModelProto = model
         self.transformed_model: ModelProto = copy.deepcopy(self.model)
-        self.transforms: list[transforms_mod.Transform] = transforms
+        self.transforms: list[Transform] = transforms
         self.candidate_nodes: dict[str, Any] = {}
         assert node_metadata is not None, "node_metadata is None"
         self.node_metadata: dict[str, Any] = node_metadata
@@ -204,7 +203,7 @@ class ModelTransformer:
         else:
             raise ValueError(f"Unknown node type for node: {node}")
 
-    def _get_matched_nodes(self, transform: transforms_mod.Transform) -> list[str]:
+    def _get_matched_nodes(self, transform: Transform) -> list[str]:
         return self._transform_matched_nodes_map.get(self._name(transform), [])
 
     def _match_pattern(self, target: str, pattern: str) -> bool:
@@ -213,9 +212,7 @@ class ModelTransformer:
                 return True
         return False
 
-    def _match_node(
-        self, node: Union[NodeProto, TensorProto, ValueInfoProto], pattern: transforms_mod.OpTypePattern
-    ) -> bool:
+    def _match_node(self, node: Union[NodeProto, TensorProto, ValueInfoProto], pattern: OpTypePattern) -> bool:
         """Check if any specific node or initializer matches the pattern."""
 
         if self.candidate_nodes and self._get_node_name(node) not in self.candidate_nodes:
@@ -313,7 +310,7 @@ class ModelTransformer:
         return nodes_inits
 
     def _match_node_with_inputs(
-        self, node: NodeProto, pattern: transforms_mod.OpTypePattern, is_head_node: bool, allow_multi_consumers: bool
+        self, node: NodeProto, pattern: OpTypePattern, is_head_node: bool, allow_multi_consumers: bool
     ) -> NodeTree | None:
         """Match pattern at this node, and continue to match at its inputs."""
 
@@ -346,7 +343,7 @@ class ModelTransformer:
 
     def _find_pattern(
         self,
-        pattern: transforms_mod.OpTypePattern,
+        pattern: OpTypePattern,
         matched_nodes: list[str] | None = None,
         allow_multi_consumers: bool = False,
     ) -> NodeTree | None:

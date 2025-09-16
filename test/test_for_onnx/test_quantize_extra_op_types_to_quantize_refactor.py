@@ -152,7 +152,7 @@ def tensor_quantize(config, output_dir):
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_Raise(self, tmpdir: str):
-        with self.assertLogs("quark.onnx.quant_utils_screen", level="WARNING") as cm:
+        with self.assertLogs("quark.onnx.quantizers.interface_screen", level="WARNING") as cm:
             config = QConfig(
                 QLayerConfig(activation=XInt8Spec(), weight=XInt8Spec()),
                 OpTypesToQuantize=[],

@@ -12,12 +12,8 @@ import onnx
 from numpy.typing import NDArray
 from onnx import ModelProto, TensorProto, helper, numpy_helper
 
-from quark.onnx.graph_transformations import model_transformer, transforms
-
-ModelTransformer = model_transformer.ModelTransformer
-Transform = transforms.Transform
-OpTypePattern = transforms.OpTypePattern
-NodeTree = transforms.NodeTree
+from .model_transformer import ModelTransformer
+from .transforms import NodeTree, OpTypePattern, Transform
 
 
 def generate_input_initializer(tensor_shape: list[int], tensor_dtype: type, input_name: str) -> TensorProto:
@@ -80,7 +76,7 @@ class ModelTransformerTest(unittest.TestCase):
         model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
         return model
 
-    class ReplaceWholeModel(transforms.Transform):
+    class ReplaceWholeModel(Transform):
         def __init__(self) -> None:
             super().__init__()
             self.allow_multi_consumers = True
@@ -134,7 +130,7 @@ class ModelTransformerTest(unittest.TestCase):
 
         onnx.save(transformed_model, "tmp_transformed.onnx")
 
-    class RemoveRelu(transforms.Transform):
+    class RemoveRelu(Transform):
         def __init__(self) -> None:
             super().__init__()
 

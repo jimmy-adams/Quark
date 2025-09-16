@@ -27,6 +27,7 @@ from onnxruntime.quantization.quant_utils import (
     find_by_name,
 )
 
+from quark.onnx.postprocess import adjust_quantize_info, simulate_transforms
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from ..quant_utils import (
@@ -37,10 +38,8 @@ from ..quant_utils import (
     modified_annotate_input,
     remove_nodes,
 )
-from ..refine import adjust_quantize_info
-from ..registry import CreateNPUCnnQDQQuantizer
-from ..simulate_dpu import simulate_transforms
 from .qdq_quantizer import BaseExtendedQDQQuantizer
+from .registry import CreateNPUCnnQDQQuantizer
 
 logger = ScreenLogger(__name__)
 

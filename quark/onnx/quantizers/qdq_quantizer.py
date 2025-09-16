@@ -67,7 +67,7 @@ from ..quant_utils import (
     quantize_data,
     remove_nodes,
 )
-from ..registry import CreateQDQQuantizer
+from .registry import CreateQDQQuantizer
 
 logger = ScreenLogger(__name__)
 

@@ -37,8 +37,8 @@ from ..quant_utils import (
     modified_annotate_input,
     remove_nodes,
 )
-from ..registry import CreateQDQQuantizer
 from .qdq_quantizer import BaseExtendedQDQQuantizer
+from .registry import CreateQDQQuantizer
 
 logger = ScreenLogger(__name__)
 

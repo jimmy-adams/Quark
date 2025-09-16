@@ -17,6 +17,8 @@ from onnx import ModelProto, TensorProto
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.qdq_quantizer import QDQTensorQuantizedValue
 from onnxruntime.quantization.quant_utils import (
+    DEQUANT_OP_NAME,
+    QUANT_OP_NAME,
     QuantizationMode,
     QuantizedValue,
     QuantizedValueType,
@@ -29,6 +31,7 @@ from onnxruntime.quantization.quant_utils import (
     ms_domain,
 )
 
+from quark.onnx.postprocess import align_quantize_info, simulate_transforms
 from quark.shares.utils.log import ScreenLogger
 
 from ..quant_utils import (
@@ -50,10 +53,8 @@ from ..quant_utils import (
     modified_annotate_input,
     remove_nodes,
 )
-from ..refine import align_quantize_info
-from ..registry import CreateNPUCnnQDQQuantizer
-from ..simulate_dpu import simulate_transforms
 from .qdq_quantizer import BaseExtendedQDQQuantizer
+from .registry import CreateNPUCnnQDQQuantizer
 
 logger = ScreenLogger(__name__)
 
@@ -153,6 +154,8 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
 
         if "NPULimitationCheck" not in self.extra_options or self.extra_options["NPULimitationCheck"] is True:
             self._quantize_refine()
+
+        self._convert_qdq_nodes()
 
         self.model.clean_initializers()
 
@@ -619,3 +622,45 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
             convert_instance_norm_to_dpu_version=convert_instance_norm_to_dpu_version,
             convert_clip_to_dpu_version=convert_clip_to_dpu_version,
         )
+
+    def _convert_qdq_nodes(self) -> None:
+        """
+        This function is used to convert custom QDQ nodes to MS contributed version,
+        which is more widely adopted.
+        """
+        OpMapping = {
+            COP_QUANT_OP_NAME: QUANT_OP_NAME,
+            COP_DEQUANT_OP_NAME: DEQUANT_OP_NAME,
+        }
+        OpDomain = ms_domain
+        OpQuantType = (
+            onnx.TensorProto.INT4,
+            onnx.TensorProto.UINT4,
+            onnx.TensorProto.INT8,
+            onnx.TensorProto.UINT8,
+            onnx.TensorProto.INT16,
+            onnx.TensorProto.UINT16,
+            onnx.TensorProto.INT32,
+        )
+
+        converted_num = 0
+
+        for node in self.model.model.graph.node:
+            if node.op_type not in OpMapping:
+                continue
+
+            zp_init = self.model.get_initializer(node.input[2])
+            if zp_init is not None and zp_init.data_type in OpQuantType:
+                if zp_init.data_type == onnx.TensorProto.INT32:
+                    if node.op_type == COP_QUANT_OP_NAME:
+                        continue  # QuantizeLinear does not support int32 quantization
+                    elif np.count_nonzero(onnx.numpy_helper.to_array(zp_init)) != 0:
+                        continue  # DequantizeLinear does not support non-zero zero points
+
+                node.op_type = OpMapping[node.op_type]
+                node.domain = OpDomain
+
+                converted_num += 1
+
+        if converted_num > 0:
+            logger.info(f"Converted {converted_num} custom QDQs to MS contributed QDQs")

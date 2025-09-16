@@ -31,10 +31,9 @@ from onnxruntime.quantization.operators.split import QDQSplit, QSplit
 from onnxruntime.quantization.operators.where import QDQWhere, QLinearWhere
 from onnxruntime.quantization.quant_utils import QuantizationMode
 
-from .operators.quant_ops.hardsigmoid import QDQHardSigmoid
-from .operators.quant_ops.layernorm import QDQLayerNorm
-from .operators.quant_ops.prelu import QDQPRelu
-from .quant_utils import is_version_below
+from quark.onnx.operators.quant_ops.hardsigmoid import QDQHardSigmoid
+from quark.onnx.operators.quant_ops.layernorm import QDQLayerNorm
+from quark.onnx.operators.quant_ops.prelu import QDQPRelu
 
 CommonOpsRegistry = {
     "Gather": GatherQuant,
@@ -99,11 +98,6 @@ QDQRegistry = {
 
 QDQRegistry["InstanceNormalization"] = QDQNormalization
 QDQRegistry["LayerNormalization"] = QDQLayerNorm
-
-if is_version_below(onnxruntime, "1.18.0"):
-    from .operators.quant_ops.softmax import QDQSoftmax
-
-    QDQRegistry["Softmax"] = QDQSoftmax
 
 NPUCnnRegistry = {
     "HardSigmoid": QDQHardSigmoid,

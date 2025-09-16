@@ -9,20 +9,18 @@ from typing import Any
 import numpy as np
 from onnx import helper
 
-from quark.onnx.graph_transformations import transforms
 from quark.onnx.utils import model_utils
 from quark.shares.utils.log import ScreenLogger
 
-Transform = transforms.Transform
-OpTypePattern = transforms.OpTypePattern
-NodeTree = transforms.NodeTree
+from .transforms import NodeTree, OpTypePattern, Transform
+
 onnx_domain = "ai.onnx"
 ms_domain = "com.microsoft"
 
 logger = ScreenLogger(__name__)
 
 
-class ConvQDQToQOPTransform(transforms.Transform):
+class ConvQDQToQOPTransform(Transform):
     def __init__(self) -> None:
         super().__init__()
         self.allow_multi_consumers = True
@@ -130,7 +128,7 @@ class ConvQDQToQOPTransform(transforms.Transform):
         return qlinear_conv_node
 
 
-class MatMulQDQToQOPTransform(transforms.Transform):
+class MatMulQDQToQOPTransform(Transform):
     def __init__(self) -> None:
         super().__init__()
         self.allow_multi_consumers = True
@@ -223,7 +221,7 @@ class MatMulQDQToQOPTransform(transforms.Transform):
         return qlinear_matmul_node
 
 
-class AddQDQToQOPTransform(transforms.Transform):
+class AddQDQToQOPTransform(Transform):
     def __init__(self) -> None:
         super().__init__()
         self.allow_multi_consumers = True
@@ -317,7 +315,7 @@ class AddQDQToQOPTransform(transforms.Transform):
         return qlinear_add_node
 
 
-class MulQDQToQOPTransform(transforms.Transform):
+class MulQDQToQOPTransform(Transform):
     def __init__(self) -> None:
         super().__init__()
         self.allow_multi_consumers = True
@@ -411,7 +409,7 @@ class MulQDQToQOPTransform(transforms.Transform):
         return qlinear_mul_node
 
 
-class SigmoidQDQToQOPTransform(transforms.Transform):
+class SigmoidQDQToQOPTransform(Transform):
     def __init__(self) -> None:
         super().__init__()
         self.allow_multi_consumers = False
@@ -483,7 +481,7 @@ class SigmoidQDQToQOPTransform(transforms.Transform):
         return qlinear_sigmoid_node
 
 
-class RemoveQDQTransform(transforms.Transform):
+class RemoveQDQTransform(Transform):
     def __init__(self) -> None:
         super().__init__()
         self.allow_multi_consumers = False

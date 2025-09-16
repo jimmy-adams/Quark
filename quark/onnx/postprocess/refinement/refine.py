@@ -9,9 +9,7 @@ import onnx
 import onnx.numpy_helper
 from onnx import ModelProto, NodeProto, TensorProto, helper
 
-from quark.shares.utils.log import ScreenLogger
-
-from .quant_utils import (
+from quark.onnx.quant_utils import (
     DEQUANT_OP_TYPES,
     QUANT_OP_TYPES,
     ONNXQuantizedModel,
@@ -23,6 +21,7 @@ from .quant_utils import (
     pos2scale,
     scale2pos,
 )
+from quark.shares.utils.log import ScreenLogger
 
 REFINE_OP_TYPES = QUANT_OP_TYPES + DEQUANT_OP_TYPES
 

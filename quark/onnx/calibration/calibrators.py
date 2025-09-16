@@ -1043,7 +1043,7 @@ def calibrate_model(
     Calling the calibrator to calibrate activation tensors.
 
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
-    :param CalibrationDataReader data_reader: Data reader for model calibration.
+    :param CalibrationDataReader calib_data_reader: Data reader for model calibration that needs to implement the ``__len__`` method.
     :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
     :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
     :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, Distribution, NonOverflow or MinMSE).
