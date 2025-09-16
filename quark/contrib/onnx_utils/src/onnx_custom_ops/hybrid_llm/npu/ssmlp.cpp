@@ -150,7 +150,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info, 0) {
+  : JitNode(this, session_configs), NpuOp(k_info, 3) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -162,6 +162,9 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
   auto header = initializeNpuOp(op_type_, session_configs, info);
   // info.GetInputName(9) + ".bin";
+  shared_weights_.setWeightKey(0, info, "gate_wts_hash");
+  shared_weights_.setWeightKey(1, info, "up_wts_hash");
+  shared_weights_.setWeightKey(2, info, "down_wts_hash");
 
   initializeSharedBuffers(bo_data_gate_);
   initializeSharedBuffers(bo_data_up_);
@@ -724,6 +727,7 @@ AMDSSMLPKernel::~AMDSSMLPKernel() {
 }
 
 void AMDSSMLPKernel::readDataImpl(int idx) {
+  if (shared_weights_.useSharedWeights()) return;
   updateJitBuffer(
     dynamicJitFactor(), bo_data_gate_[idx], jit_tensor_gate_.size,
     jit_max_bo_size_gate_
@@ -1449,27 +1453,52 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       up_in = {rms_norm1_outputs_[0], up_const[cnt]};
     }
 
-    if (lora_.isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
-    if (lora_.isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
-
     constexpr bool silu_cpu_en = false;
     bool wait = silu_cpu_en || execute_async;
     if (lora_.isEnabled()) {
       wait = true;
     }
-    tryContinueOnException([&]() {
+    if (shared_weights_.useSharedWeights()) {
+      std::vector<xrt::bo> inputs = {gate_in[0]};
+      if (lora_.isEnabled()) {
+        inputs.push_back(xrt::bo());  // dummy BO to fix input schema
+        inputs.push_back(lora_buffers_.getBo(0));
+      }
+      std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(0), 0};
+      std::vector<uint64_t> out_addrs;
       RecordDuration(Metric::KernelExecution, [&]() {
-        gp_->execute(gate_in, gate_outputs, wait);
+        gp_->execute(inputs, input_addrs, gate_outputs, out_addrs, wait);
       });
-    });
+    } else {
+      if (lora_.isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          gp_->execute(gate_in, gate_outputs, wait);
+        });
+      });
+    }
 
     // MY_LOG(2) << "exec gp...";
     //  Up proj
-    tryContinueOnException([&]() {
+    if (shared_weights_.useSharedWeights()) {
+      std::vector<xrt::bo> inputs = {up_in[0]};
+      if (lora_.isEnabled()) {
+        inputs.push_back(xrt::bo());  // dummy BO to fix input schema
+        inputs.push_back(lora_buffers_.getBo(1));
+      }
+      std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(1), 0};
+      std::vector<uint64_t> out_addrs;
       RecordDuration(Metric::KernelExecution, [&]() {
-        up_->execute(up_in, up_outputs, wait);
+        up_->execute(inputs, input_addrs, up_outputs, out_addrs, wait);
       });
-    });
+    } else {
+      if (lora_.isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          up_->execute(up_in, up_outputs, wait);
+        });
+      });
+    }
     // Silu
     // MY_LOG(2) << "exec up...";
     // TODO: Fixed M size for Silu for prefill phase
@@ -1522,19 +1551,34 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
     // MY_LOG(2) << "exec mul...";
     std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0], down_const[cnt]};
-    if (lora_.isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
 
     // will go next to CPU sslrn, so must wait
     wait = !supported_shapes && !continueOnException();
     if (lora_.isEnabled()) {
       wait = true;
     }
-    // Don't wait if M=supported shape; i.e. NPU sslrn2
-    tryContinueOnException([&]() {
+    // MY_LOG(2) << "exec gp...";
+    //  Up proj
+    if (shared_weights_.useSharedWeights()) {
+      std::vector<xrt::bo> inputs = {dp_inputs[0]};
+      if (lora_.isEnabled()) {
+        inputs.push_back(xrt::bo());  // dummy BO to fix input schema
+        inputs.push_back(lora_buffers_.getBo(2));
+      }
+      std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(2), 0};
+      std::vector<uint64_t> out_addrs;
       RecordDuration(Metric::KernelExecution, [&]() {
-        dp_->execute(dp_inputs, dp_outputs, wait);
+        dp_->execute(inputs, input_addrs, dp_outputs, out_addrs, wait);
       });
-    });
+    } else {
+      if (lora_.isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
+      // Don't wait if M=supported shape; i.e. NPU sslrn2
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          dp_->execute(dp_inputs, dp_outputs, wait);
+        });
+      });
+    }
 
   } else {
     // MY_LOG(2) << "gp_M==1..."; // token phase
