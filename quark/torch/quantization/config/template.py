@@ -729,6 +729,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "qwen3_moe",
         "smoothquant_config": "qwen3_moe",
         "autosmoothquant_config": "qwen3_moe",
+        "rotation_config": "qwen3_moe",
     },
     "qwen2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
