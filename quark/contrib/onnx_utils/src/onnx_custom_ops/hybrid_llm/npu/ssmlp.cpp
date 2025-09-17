@@ -564,7 +564,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     dp_ptr->initialize_const_params(dp_const_tensors, dp_attrs);
   } else  // packed_consts = true
   {
-    int is_constant = 0;
+    is_constant = 0;
     Ort::ConstValue gp_packed_consts =
       info.GetTensorConstantInput(13, &is_constant);
     if (is_constant) {
@@ -1872,7 +1872,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       });
     }
     // Define input shape
-    std::vector<int64_t> input_shape = {
+    std::vector<int64_t> sslrn_input_shape = {
       (int64_t)B, (int64_t)M, (int64_t)K
     };  // Replace with your actual input shape
 
@@ -1880,8 +1880,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
     ort_sslrn_.execute(
       output_1.Data<float>(), input_a.Data<float>(), output_2.Data<float>(),
-      input_b.Data<float>(), input_shape, wts2_data_.data(), dimensions_wts2,
-      context
+      input_b.Data<float>(), sslrn_input_shape, wts2_data_.data(),
+      dimensions_wts2, context
     );
 
     auto output_token_tensor =

@@ -270,7 +270,6 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
   auto output_tensor = ctx.GetOutput(0, input_shape);  // Output activation
   auto slrn_out_data_token = output_tensor.GetTensorMutableData<uint16_t>();
-  auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
 
   std::vector<bool> input_cast = {false, false};
   bool output_cast = false;
@@ -284,9 +283,9 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
   bool need_op0_copy = true;
 
-  auto rms_norm_ip0 = rms_norm_->get_inputs()[0];
-  uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
   if (input_cast[0]) {
+    auto rms_norm_ip0 = rms_norm_->get_inputs()[0];
+    uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
     RecordDuration(Metric::Casting, [&]() {
       ort_cast_fp16_to_bf16_.execute(
         (Ort::BFloat16_t*)rms_norm_input_0_map, input_tensor, context
@@ -309,20 +308,20 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
       (std::find(supported_lengths.begin(), supported_lengths.end(), M) !=
        supported_lengths.end())) {
     // auto output = ctx.GetOutput(0, input_shape);  // Output activation
-    std::vector<xrt::bo> rms_norm_inputs_ = rms_norm_->get_inputs();
-    std::vector<xrt::bo> rms_norm_outputs_ = rms_norm_->get_outputs();
+    std::vector<xrt::bo> rms_norm_inputs = rms_norm_->get_inputs();
+    std::vector<xrt::bo> rms_norm_outputs = rms_norm_->get_outputs();
     const auto add_operand_size_in_bytes =
       a_shape[0] * a_shape[1] * sizeof(uint16_t);
 
     if (need_op0_copy) {
-      uint16_t* rms_norm_input_0_map = rms_norm_inputs_[0].map<uint16_t*>();
+      uint16_t* rms_norm_input_0_map = rms_norm_inputs[0].map<uint16_t*>();
       MemCpy(
         (void*)rms_norm_input_0_map, (uint16_t*)in_data_ptr,
         add_operand_size_in_bytes
       );
     }
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rms_norm_inputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      rms_norm_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
     });
 
     auto rms_norm_wt_inputs = rms_norm_->get_inputs()[1];
@@ -335,26 +334,26 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
     // Execute RMS Norm
     constexpr bool rmsnorm_cpu_en = false;
-    std::uint16_t* out_ptr = rms_norm_outputs_[0].map<std::uint16_t*>();
+    std::uint16_t* out_ptr = rms_norm_outputs[0].map<std::uint16_t*>();
     if constexpr (!rmsnorm_cpu_en) {
       if (seq_len_ != M) {
         tryContinueOnException([&]() { rms_norm_->set_kernel_shape(a_shape); });
         seq_len_ = M;
       }
-      std::vector<xrt::bo> rms_in = {rms_norm_inputs_[0], rms_norm_wt_inputs};
+      std::vector<xrt::bo> rms_in = {rms_norm_inputs[0], rms_norm_wt_inputs};
 
       // Execute RMS Norm
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          rms_norm_->execute(rms_in, rms_norm_outputs_, true);
+          rms_norm_->execute(rms_in, rms_norm_outputs, true);
         });
       });
 
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm_outputs_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        rms_norm_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
       });
     } else {
-      std::uint16_t* in_ptr = rms_norm_inputs_[0].map<std::uint16_t*>();
+      std::uint16_t* in_ptr = rms_norm_inputs[0].map<std::uint16_t*>();
       std::uint16_t* const_ptr = getRmsNormConstData(rms_wt_map);
 
       rmsnorm_cpu(in_ptr, const_ptr, out_ptr, M, K, epsilon_);

@@ -98,7 +98,6 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   // aie kernels from DD
   inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
     rms_norm_{nullptr};
-  std::vector<Tensor> rms_norm_inputs_, rms_norm_outputs_;
 
   std::vector<size_t> supported_lengths{32768, 16384, 8192, 4096, 3072, 2048,
                                         1920,  1792,  1664, 1536, 1408, 1280,

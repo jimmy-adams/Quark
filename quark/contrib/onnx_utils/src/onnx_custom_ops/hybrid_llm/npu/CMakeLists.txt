@@ -24,6 +24,13 @@ target_compile_options(
     ${ONNX_UTILS_USER_COMPILE_OPTIONS}
 )
 
+if(MSVC)
+  target_compile_options(
+    ${target}
+    PRIVATE /we4456 /we4457 /we4458 /we4459 /WX
+  )
+endif()
+
 target_include_directories(
   ${target}
   PUBLIC ${DYNAMIC_DISPATCH_INCLUDE_DIRS}

@@ -711,7 +711,7 @@ AMDSSGMLPKernel::AMDSSGMLPKernel(
     dp_ptr->initialize_const_params(dp_const_tensors, dp_attrs);
   } else  // packed_consts = true
   {
-    int is_constant = 0;
+    is_constant = 0;
     Ort::ConstValue gp_packed_consts =
       info.GetTensorConstantInput(total_input_num - 3, &is_constant);
     if (is_constant) {
@@ -1169,7 +1169,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
   size_t B = dimensions_input[0];  // Batch
   size_t M = dimensions_input[1];  // Seq len
   size_t K = dimensions_input[2];  // Hidden size = Num_heads * Head_size
-  size_t num_elements = B * M * K;
+  const size_t num_elements = B * M * K;
 
   auto npu_kernel_size = getNPUKernelGranularity(M);
 
@@ -1668,15 +1668,16 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
       });
       std::uint16_t* in_ptr = gate_outputs[0].map<std::uint16_t*>();
       std::uint16_t* out_ptr = gate_outputs[0].map<std::uint16_t*>();
-      auto input = allocator_.AllocateBuffer(gp_M * gp_n * sizeof(float));
+      auto input_buf = allocator_.AllocateBuffer(gp_M * gp_n * sizeof(float));
       auto output = allocator_.AllocateBuffer(gp_M * gp_n * sizeof(float));
       RecordDuration(Metric::Casting, [&]() {
         bfloat16_to_float_avx512_unrolled(
-          in_ptr, input.Data<float>(), gp_M * gp_n
+          in_ptr, input_buf.Data<float>(), gp_M * gp_n
         );
       });
       apply_gelu(
-        (float*)input.Data<float>(), (float*)output.Data<float>(), gp_M * gp_n
+        (float*)input_buf.Data<float>(), (float*)output.Data<float>(),
+        gp_M * gp_n
       );
 
       std::uint16_t* out_ptr_mul =
@@ -1994,7 +1995,6 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
   } else {
     // MY_LOG(2) << "- AMD SSLRN 2 CPU ...\n";
     // std::cout<< "- AMD SSLRN 2 CPU ...\n";
-    size_t num_elements = B * M * K;
 
     // syncing DP OUTPUT from MLP
     // dp_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);           // dp_output
@@ -2021,7 +2021,7 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
       context, input_b.Data<float>(),
       B, M, K, input_b.Data<float>());*/
     // Define input shape
-    std::vector<int64_t> input_shape = {
+    std::vector<int64_t> sslrn_input_shape = {
       (int64_t)B, (int64_t)M, (int64_t)K
     };  // Replace with your actual input shape
 
@@ -2029,8 +2029,8 @@ void AMDSSGMLPKernel::Compute(OrtKernelContext* context) {
 
     ort_sslrn_.execute(
       output_1.Data<float>(), input_a.Data<float>(), output_2.Data<float>(),
-      input_b.Data<float>(), input_shape, wts2_data_.data(), dimensions_wts2,
-      context
+      input_b.Data<float>(), sslrn_input_shape, wts2_data_.data(),
+      dimensions_wts2, context
     );
 
     auto output_token_tensor =
