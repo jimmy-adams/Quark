@@ -531,6 +531,7 @@ def test_builtin_templates_exist():
         "mllama",
         "llama4",
         "opt",
+        "qwen3_moe",
         "qwen2_moe",
         "qwen2",
         "qwen",

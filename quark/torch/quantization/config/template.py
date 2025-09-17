@@ -366,6 +366,7 @@ class LLMTemplate:
             - mllama
             - llama4
             - opt
+            - qwen3_moe
             - qwen2_moe
             - qwen2
             - qwen
@@ -719,6 +720,15 @@ DEFAULT_TEMPLATES = {
         "smoothquant_config": "qwen2_moe",
         "autosmoothquant_config": "qwen2_moe",
         "rotation_config": "qwen2_moe",
+    },
+    "qwen3_moe": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*.gate"],
+        "awq_config": "qwen3_moe",
+        "gptq_config": "qwen3_moe",
+        "smoothquant_config": "qwen3_moe",
+        "autosmoothquant_config": "qwen3_moe",
     },
     "qwen2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],

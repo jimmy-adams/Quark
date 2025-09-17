@@ -117,6 +117,7 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    # TODO qwen3_moe: AWQConfig
     "qwen2": AWQConfig(
         scaling_layers=[
             {
