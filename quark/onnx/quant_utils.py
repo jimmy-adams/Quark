@@ -756,7 +756,7 @@ def get_qdq_to_remove(
     Return the names of nodes to be removed and a dictionary for converting input tensors
     :param model: model object
     :param annotate_tensors: the annotate tensors
-    :return: de-quantize & quantize nodes to remove and node mapping dict
+    :return: dequantize & quantize nodes to remove and node mapping dict
     """
     q_nodes_to_remove = []
     dq_nodes_to_remove = []
@@ -1017,7 +1017,7 @@ def dequantize_data(data: np.ndarray[Any, Any], scale: np.ndarray[Any, Any], zer
     :param data: the input data
     :param scale: the scale for quantization
     :param zero_point: the zero point for quantization
-    :return: the de-quantized data
+    :return: the dequantized data
     """
     data = data.astype(np.float32)
     deq_arr = (data - zero_point.astype(np.float32)) * scale
@@ -1797,7 +1797,7 @@ def find_int16_scale(x: float) -> tuple[float, float, float]:
 def remove_initializer_from_input(model: ModelProto) -> ModelProto:
     if model.ir_version < 4:
         logger.warning(
-            "Model with ir_version below 4 requires to include initilizer in graph input, change ir_version to 7"
+            "Model with ir_version below 4 requires to include initializer in graph input, change ir_version to 7"
         )
         model.ir_version = 7
 

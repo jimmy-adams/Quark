@@ -36,7 +36,7 @@ parser.add_argument("--train_batch_size", default=8, type=int, help="Batch size 
 parser.add_argument("--train_data_percent", default=0.001, type=float, help="Percentage for using full Dataset.")
 parser.add_argument("--val_batch_size", default=8, type=int, help="Batch size for validation.")
 parser.add_argument("--calib_data_size", default=20, type=int, help="Data used for calibration.")
-parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, seperated by commas")
+parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, separated by commas")
 parser.add_argument(
     "--model_export",
     help="Model export format",
@@ -230,8 +230,8 @@ def main():
 
     # export session
     if args.model_export is not None:
-        freezeded_model = quantizer.freeze(quantized_model.eval())
-        modified_mode = ModifiedModel(freezeded_model)
+        frozen_model = quantizer.freeze(quantized_model.eval())
+        modified_mode = ModifiedModel(frozen_model)
         # val_coco(modified_mode)
         if "onnx" in args.model_export:
             # for NPU deployment, please select batchsize 1
@@ -244,7 +244,7 @@ def main():
 
             example_inputs = (dummy_input,)
             save_params(
-                freezeded_model,
+                frozen_model,
                 model_type=args.model_name,
                 args=example_inputs,
                 export_dir=args.export_dir,
@@ -253,7 +253,7 @@ def main():
         if "torch_compile" in args.model_export:
             print("\nCalling PyTorch 2 torch.compile...")
             # Note: The model after torch.compile may not be able to export to other format
-            freezeded_model = torch.compile(freezeded_model)
+            frozen_model = torch.compile(frozen_model)
 
 
 if __name__ == "__main__":

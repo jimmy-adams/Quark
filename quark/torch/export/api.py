@@ -860,7 +860,7 @@ class ModelExporter:
 
     def reset_model(self, model: nn.Module) -> None:
         """
-        Restore exported model to freezed Model for inferring, restore config content.
+        Restore exported model to frozen Model for inferring, restore config content.
         """
         model.config.__dict__.pop("quantization_config")
         model = self.processor.reset_model()

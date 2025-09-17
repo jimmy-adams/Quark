@@ -37,7 +37,7 @@ Generated ops config json file ``<plg_name>\<plg_name>_<ops>.json``
 Generating ops config for higher context length
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-By default ops will be generated upto 2048 context length, to generate ops config for higher context length (for example 3072 or 4096):
+By default ops will be generated up to 2048 context length, to generate ops config for higher context length (for example 3072 or 4096):
 
 
 .. code-block:: shell
@@ -48,7 +48,7 @@ By default ops will be generated upto 2048 context length, to generate ops confi
 Generating ops config for exact prompt length
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-To generate ops config for exact promt length (sometimes required for performance benchmarking):
+To generate ops config for exact prompt length (sometimes required for performance benchmarking):
 
 .. code-block:: shell
 

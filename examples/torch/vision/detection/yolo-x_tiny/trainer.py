@@ -317,8 +317,8 @@ class Trainer:
 
     def export_2_onnx_model(self):
         # Freeze model and do post-quant optimization to meet hardware(NPU) compile requirements
-        freezeded_model = self.quantizer.freeze(self.model.base_model.eval())
-        self.model.base_model = freezeded_model
+        frozen_model = self.quantizer.freeze(self.model.base_model.eval())
+        self.model.base_model = frozen_model
         # NOTE for NPU compile, it is better using batch-size = 1 for better compliance
         example_inputs = (torch.rand(1, 3, 416, 416).to(self.device),)
         export_onnx(model=self.model, output_dir=self.file_name, input_args=example_inputs[0])

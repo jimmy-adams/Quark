@@ -36,7 +36,7 @@ Granularity refers to the level at which precision can be controlled within a mo
 
 - **Element-wise Granularity**
 
-Element-wise mixed precision allows assigning different numeric precisions to activations and weights at the individual computation level. For example: INT8 Weights for efficient storage and computation and INT16 Activation to preserve dynamic range.
+Element-wise mixed precision allows assigning different numeric precision levels to activations and weights at the individual computation level. For example: INT8 Weights for efficient storage and computation and INT16 Activation to preserve dynamic range.
 
 - **Layer-wise Granularity**
 
@@ -44,11 +44,11 @@ Different layers of a neural network can have varying levels of sensitivity to q
 
 - **Tensor-wise Granularity**
 
-Tensor-wise mixed precision enables assigning different precisions to individual tensors within a layer. For example, in an INT8 quantized model, specifying any sensitive tensor as INT16.
+Tensor-wise mixed precision enables assigning different precision levels to individual tensors within a layer. For example, in an INT8 quantized model, specifying any sensitive tensor as INT16.
 
 2. **Support for Various Data Types**
 
-AMD Quark for ONNX mixed precision is not limited to a few integer data types, it supports a wide range of precisions, including but not limited to:
+AMD Quark for ONNX mixed precision is not limited to a few integer data types, it supports a wide range of precision levels, including but not limited to:
 
 - **More Integer Data Types**
 

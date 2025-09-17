@@ -523,7 +523,7 @@ class AdjustShiftBase(OptPassBase):
 
 
 # TODO align with Quark ONNX may only apply for conv/linear
-# NOTE For e.g QuantConv, input quantizer is outof the Module, diff with eager mode
+# NOTE For e.g QuantConv, input quantizer is out of the Module, diff with eager mode
 class AdjustShiftCutQOPass(AdjustShiftBase):
     """
         Adjust the shift cut of nodes.
@@ -575,7 +575,7 @@ class AdjustShiftCutQOPass(AdjustShiftBase):
 
 
 # TODO align with Quark ONNX may only apply for conv/linear not transpose
-# NOTE as even QuantConv, input quantizer is outof the Module, diff with eager mode
+# NOTE as even QuantConv, input quantizer is out of the Module, diff with eager mode
 class AdjustShiftBiasQOPass(AdjustShiftBase):
     """
         Adjust the shift bias of node.

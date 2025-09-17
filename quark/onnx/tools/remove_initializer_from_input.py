@@ -23,7 +23,7 @@ def parse_args() -> Namespace:
 def remove_initializer_from_input(args: Namespace) -> None:
     model = onnx.load(args.input)
     if model.ir_version < 4:
-        print("Model with ir_version below 4 requires to include initilizer in graph input, change ir_version to 7")
+        print("Model with ir_version below 4 requires to include initializer in graph input, change ir_version to 7")
         model.ir_version = 7
 
     inputs = model.graph.input

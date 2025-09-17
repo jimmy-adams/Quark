@@ -58,7 +58,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         pass
 
     @abstractmethod
-    def to_freezed_module(self) -> nn.Module:
+    def to_frozen_module(self) -> nn.Module:
         pass
 
     def enable_fake_quant(self, enabled: bool = True) -> None:
@@ -334,35 +334,35 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
         )  # type: ignore
 
-    def to_freezed_module(self) -> nn.Module:
-        freezed_fake_quantize_model = FreezedScaledFakeQuantize(self.dtype, self.quant_spec)
+    def to_frozen_module(self) -> nn.Module:
+        frozen_fake_quantize_model = FrozenScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in ALL_QUANT_DTYPES:
             persistent = (not self.is_dynamic) or (self.is_scale_quant and self.qscheme == QSchemeType.per_tensor)
-            freezed_fake_quantize_model.register_buffer("scale", self.scale, persistent=persistent)
+            frozen_fake_quantize_model.register_buffer("scale", self.scale, persistent=persistent)
 
             persistent = persistent and self.dtype in INT_QUANT_DTYPES
-            freezed_fake_quantize_model.register_buffer("zero_point", self.zero_point, persistent=persistent)
+            frozen_fake_quantize_model.register_buffer("zero_point", self.zero_point, persistent=persistent)
 
-        freezed_fake_quantize_model.qscheme = self.qscheme
-        freezed_fake_quantize_model.qscheme_str_name = self.qscheme_str_name
-        freezed_fake_quantize_model.ch_axis = self.ch_axis
-        freezed_fake_quantize_model.group_size = self.group_size
-        freezed_fake_quantize_model.round_method = self.round_method
-        freezed_fake_quantize_model.quant_min = getattr(self, "quant_min", None)
-        freezed_fake_quantize_model.quant_max = getattr(self, "quant_max", None)
-        freezed_fake_quantize_model.mx_element_dtype = self.mx_element_dtype
-        freezed_fake_quantize_model.zero_point_type = self.zero_point_type
-        freezed_fake_quantize_model.is_scale_quant = self.is_scale_quant
-        freezed_fake_quantize_model.quant_spec = self.quant_spec
-        return freezed_fake_quantize_model
+        frozen_fake_quantize_model.qscheme = self.qscheme
+        frozen_fake_quantize_model.qscheme_str_name = self.qscheme_str_name
+        frozen_fake_quantize_model.ch_axis = self.ch_axis
+        frozen_fake_quantize_model.group_size = self.group_size
+        frozen_fake_quantize_model.round_method = self.round_method
+        frozen_fake_quantize_model.quant_min = getattr(self, "quant_min", None)
+        frozen_fake_quantize_model.quant_max = getattr(self, "quant_max", None)
+        frozen_fake_quantize_model.mx_element_dtype = self.mx_element_dtype
+        frozen_fake_quantize_model.zero_point_type = self.zero_point_type
+        frozen_fake_quantize_model.is_scale_quant = self.is_scale_quant
+        frozen_fake_quantize_model.quant_spec = self.quant_spec
+        return frozen_fake_quantize_model
 
 
-class FreezedScaledFakeQuantize(nn.Module):
+class FrozenScaledFakeQuantize(nn.Module):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
     def __init__(self, dtype: Dtype, quant_spec: QuantizationSpec) -> None:
-        super(FreezedScaledFakeQuantize, self).__init__()
+        super(FrozenScaledFakeQuantize, self).__init__()
         self.zero_point_type: ZeroPointType | None = quant_spec.zero_point_type
 
         persistent = (not quant_spec.is_dynamic) or (
@@ -473,7 +473,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         assert isinstance(X, torch.Tensor)
         return X
 
-    def to_freezed_module(self) -> nn.Module:
+    def to_frozen_module(self) -> nn.Module:
         return self
 
 
@@ -517,43 +517,41 @@ class SequentialQuantize(nn.Sequential):
 
     def disable_fake_quant(self) -> None:
         for module in self:
-            if isinstance(module, FreezedScaledFakeQuantize):
+            if isinstance(module, FrozenScaledFakeQuantize):
                 continue
             module.disable_fake_quant()
 
     def enable_observer(self, enabled: bool = True) -> None:
         for module in self:
-            if isinstance(module, FreezedScaledFakeQuantize):
+            if isinstance(module, FrozenScaledFakeQuantize):
                 continue
             module.enable_observer(enabled)
 
     @property
     def is_observer_enabled(self) -> bool:
-        return any(
-            (not isinstance(module, FreezedScaledFakeQuantize)) and module.is_observer_enabled for module in self
-        )
+        return any((not isinstance(module, FrozenScaledFakeQuantize)) and module.is_observer_enabled for module in self)
 
     @property
     def is_fake_quant_enabled(self) -> bool:
-        return any(isinstance(module, FreezedScaledFakeQuantize) or module.is_fake_quant_enabled for module in self)
+        return any(isinstance(module, FrozenScaledFakeQuantize) or module.is_fake_quant_enabled for module in self)
 
     # store the config of the is_observer_enabled status of each module
     def get_observer_enabled_config(self) -> list[bool | None]:
         return [
-            module.is_observer_enabled if not isinstance(module, FreezedScaledFakeQuantize) else None for module in self
+            module.is_observer_enabled if not isinstance(module, FrozenScaledFakeQuantize) else None for module in self
         ]
 
     # store the config of the is_fake_quant_enabled status of each module
     def get_fake_quant_enabled_config(self) -> list[bool | None]:
         return [
-            module.is_fake_quant_enabled if not isinstance(module, FreezedScaledFakeQuantize) else None
+            module.is_fake_quant_enabled if not isinstance(module, FrozenScaledFakeQuantize) else None
             for module in self
         ]
 
     # restore the config of the is_fake_quant_enabled status of each module
     def restore_fake_quant_enabled_config(self, config: list[bool | None]) -> None:
         for module, enabled in zip(self, config, strict=False):
-            if isinstance(module, FreezedScaledFakeQuantize):
+            if isinstance(module, FrozenScaledFakeQuantize):
                 continue
             module.enable_fake_quant(enabled)
 

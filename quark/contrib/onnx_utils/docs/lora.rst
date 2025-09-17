@@ -4,7 +4,7 @@
 LoRA
 ====
 
-LoRA refers to Low Rank Adatper.
+LoRA refers to Low Rank Adapter.
 
 Given an ONNX model, and an LoRA adapter:
 

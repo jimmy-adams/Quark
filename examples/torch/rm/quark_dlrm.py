@@ -248,8 +248,8 @@ def convert_int8_fx(
             module.enable_fake_quant()
 
     quantized_model(dsx, lsi, lso)
-    freezeded_model = quantizer.freeze(quantized_model)
-    save_params(freezeded_model, model_type=int8_model_name, export_dir=int8_model_dir, compressed=compressed)
+    frozen_model = quantizer.freeze(quantized_model)
+    save_params(frozen_model, model_type=int8_model_name, export_dir=int8_model_dir, compressed=compressed)
 
 
 def main():

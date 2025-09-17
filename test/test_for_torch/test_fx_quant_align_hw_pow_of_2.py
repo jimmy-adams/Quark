@@ -188,7 +188,7 @@ class TinyShareLinearModel(nn.Module):
 @retry_flaky_test()
 def test_use_over_once_module_optim():
     """
-    In optmized Graph, will has two QuantizedConvBatchNorm2d/or similiar module
+    In optimized Graph, will has two QuantizedConvBatchNorm2d/or similiar module
     """
     torch.cuda.empty_cache()
     float_model1 = TinyShareConvbnModel().to(torch_device).eval()

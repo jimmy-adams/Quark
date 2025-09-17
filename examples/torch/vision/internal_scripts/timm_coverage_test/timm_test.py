@@ -19,7 +19,7 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 logger = ScreenLogger(__name__)
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, seperated by commas")
+parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, separated by commas")
 parser.add_argument("--model", type=str, default="caformer_b36", help="timm model name")
 args, _ = parser.parse_known_args()
 

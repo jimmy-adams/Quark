@@ -16,7 +16,7 @@ struct ConvIntParams {
   int32 groups;  // Split c and k into this many filter groups.
   bool bias;  // The optional bias input tensor is present. Requires hasScales.
   bool hasScales;   // If the inputs, filter, and outputs should be scaled on
-                    // (de)quantize, permits bias.
+                    // quantize, dequantize and permits bias.
   bool hasXZero;    // If there's a zero point for the input tensor.
   bool hasWZero;    // If there's a zero point for the filter tensor.
   bool hasYZero;    // If there's a zero point for the input tensor.

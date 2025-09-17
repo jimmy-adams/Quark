@@ -1017,12 +1017,12 @@ def test_wfp4_afp8_import(weight_format: str):
         Import Format:            Json-safetensors
         Quantization Method:      wfp4_afp8
     """
-    MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC = OCP_MXFP8E4M3Spec(ch_axis=-1, is_dynamic=True).to_quantization_spec()
-    MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+    MX_SEPARATED_FP8_E4M3_PER_GROUP_SYM_SPEC = OCP_MXFP8E4M3Spec(ch_axis=-1, is_dynamic=True).to_quantization_spec()
+    MX_SEPARATED_FP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
     W_MXFP4_A_MXFP8 = QuantizationConfig(
-        input_tensors=MX_SEPERATED_FP8_E4M3_PER_GROUP_SYM_SPEC, weight=MX_SEPERATED_FP4_PER_GROUP_SYM_SPEC
+        input_tensors=MX_SEPARATED_FP8_E4M3_PER_GROUP_SYM_SPEC, weight=MX_SEPARATED_FP4_PER_GROUP_SYM_SPEC
     )
 
     quant_config = Config(global_quant_config=W_MXFP4_A_MXFP8, exclude=EXCLUDE_LAYERS)

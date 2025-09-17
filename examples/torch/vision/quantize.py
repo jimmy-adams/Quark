@@ -64,7 +64,7 @@ parser.add_argument("--val_freq", default=500, type=int, help="Validate model ev
 parser.add_argument("--save_dir", default="./quant_result", help="Directory to save trained models.")
 parser.add_argument("--weight_lr_decay_steps", type=int, default=2000, help="adjust learning rate: newwork params")
 parser.add_argument("--quantizer_lr_decay_steps", type=int, default=1000, help="adjust learning rate: quantizer params")
-parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, seperated by commas")
+parser.add_argument("--gpus", type=str, default="0", help="gpu ids to be used for training, separated by commas")
 parser.add_argument("--quant_ckpt", default=None, help="Dir to save model state_dict.")
 parser.add_argument(
     "--model_export",
@@ -620,18 +620,18 @@ def main():
     if args.model_export is not None:
         # checkpoint = './qat_models/{MODEL_NAME}}/model_best_{***}.pth'
         # quantized_model.load_state_dict(torch.load(checkpoint)['state_dict'])
-        freezeded_model = quantizer.freeze(quantized_model.eval())
+        frozen_model = quantizer.freeze(quantized_model.eval())
         if "onnx" in args.model_export:
             # NOTE for NPU compile, it is better using batch-size = 1 for better compliance
             example_inputs = (torch.rand(1, 3, 224, 224).to(device),)
-            export_onnx(model=freezeded_model, output_dir=args.export_dir, input_args=example_inputs[0])
+            export_onnx(model=frozen_model, output_dir=args.export_dir, input_args=example_inputs[0])
         if "torch_save" in args.model_export:
             # save session
             from quark.torch.export.api import save_params
 
             example_inputs = (next(iter(val_loader))[0].to(device),)
             save_params(
-                freezeded_model,
+                frozen_model,
                 model_type=args.model_name,
                 args=example_inputs,
                 export_dir=args.export_dir,
@@ -639,12 +639,12 @@ def main():
             )
             # example_inputs = (next(iter(val_loader))[0].to(device), )
             # model_file_path = os.path.join(args.export_dir, args.model_name + "_quantized.pth")
-            # exported_model = torch.export.export(freezeded_model, example_inputs)
+            # exported_model = torch.export.export(frozen_model, example_inputs)
             # torch.export.save(exported_model, model_file_path)
         if "torch_compile" in args.model_export:
             print("\nCalling PyTorch 2 torch.compile...")
             # Note: The model after torch.compile may not be able to export to other format
-            freezeded_model = torch.compile(freezeded_model)
+            frozen_model = torch.compile(frozen_model)
 
 
 if __name__ == "__main__":

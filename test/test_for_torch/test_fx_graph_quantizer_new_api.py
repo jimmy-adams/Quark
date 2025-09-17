@@ -160,7 +160,7 @@ def test_fx_model_quantizer(tmpdir: str):
             assert fx_contain_module_num(quantized_model, QuantLinear) == 3
             assert fx_contain_module_num(quantized_model, QuantConvTransposeBatchNorm2d) == 2
             assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [42, 0]
-            fx_quantizer.export_onnx_model(quantized_model, example_inputs, tmpdir + "w_quanted")
+            fx_quantizer.export_onnx_model(quantized_model, example_inputs, tmpdir + "w_quantized")
     logger.info(TEST_TOPIC + "split module that used over one to seperate module, Passed")
     torch.cuda.empty_cache()
 

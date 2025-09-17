@@ -245,17 +245,17 @@ class ModelQuantizer:
     @staticmethod
     def freeze(model: Union[nn.Module, torch.fx.GraphModule]) -> Union[nn.Module, torch.fx.GraphModule]:
         """
-        Freezes the quantized model by replacing ``FakeQuantize`` modules with ``FreezedFakeQuantize`` modules.`
+        Freezes the quantized model by replacing ``FakeQuantize`` modules with ``FrozenFakeQuantize`` modules.`
 
         In order to be able to compile a quantized model through ``torch.compile``, this method needs to be applied.
 
         :param torch.nn.Module model: The neural network model containing quantized layers.
 
-        :return: The modified model with ``FakeQuantize`` modules replaced by ``FreezedFakeQuantize`` modules.
+        :return: The modified model with ``FakeQuantize`` modules replaced by ``FrozenFakeQuantize`` modules.
         :rtype: torch.nn.Module
         """
         logger.info("Freeze model start.")
-        # ----replace FakeQuantize to FreezedFakeQuantize --------------
+        # ----replace FakeQuantize to FrozenFakeQuantize --------------
         named_modules = dict(model.named_modules(remove_duplicate=False))
         for name, module in named_modules.items():
             if isinstance(module, FakeQuantizeBase):
@@ -264,8 +264,8 @@ class ModelQuantizer:
                     logger.warning("Cannot freeze dynamic quantize model for now. Keep use FakeQuantize.")
                     pass
                 else:
-                    freezed_quantized_module = module.to_freezed_module()
-                    setattr_recursive(model, name, freezed_quantized_module)
+                    frozen_quantized_module = module.to_frozen_module()
+                    setattr_recursive(model, name, frozen_quantized_module)
 
         # ----if model is quantized in fx.graph mode--------------
         if isinstance(model, torch.fx.GraphModule):

@@ -35,7 +35,7 @@ Between 2 and 3 inputs.
 
 - **x** (heterogeneous) - **T1**:
 
-N-D quantized input tensor to be de-quantized.
+N-D quantized input tensor to be dequantized.
 
 - **x_scale** (heterogeneous) - **T2**:
 

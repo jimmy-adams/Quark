@@ -42,7 +42,7 @@ from quark.torch.quantization.graph.processor.pre_check_befor_quant import pre_q
 
 # Step 5 PTQ/QAT/Other algom
 # Step 6 post quant optimize
-# Step 7 optmize before export
+# Step 7 optimize before export
 from quark.torch.quantization.graph.processor.processor import (
     annotate,
     freeze_model,
@@ -128,8 +128,8 @@ class FxGraphQuantizer(ModelQuantizer):
         # TODO optimization for post quantization
         return model
 
-    # Step 7 optmize before export
-    def _optimization_befor_export(self, model: GraphModule) -> GraphModule:
+    # Step 7 optimize before export
+    def _optimization_before_export(self, model: GraphModule) -> GraphModule:
         model = self.freeze(model=model)
         model = post_quant_optimize(model=model, hw_constrain=True)  # type: ignore [arg-type]
         return model
@@ -188,5 +188,5 @@ class FxGraphQuantizer(ModelQuantizer):
 
     def export_onnx_model(self, model: GraphModule, input_args: tuple[Any, ...], export_dir: Path) -> None:
         # Step 7 post quant optimize
-        freezed_model = self._optimization_befor_export(model)
-        export_onnx(model=freezed_model, output_dir=str(export_dir), input_args=input_args)
+        frozen_model = self._optimization_before_export(model)
+        export_onnx(model=frozen_model, output_dir=str(export_dir), input_args=input_args)

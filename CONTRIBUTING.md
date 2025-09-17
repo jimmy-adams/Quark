@@ -167,7 +167,7 @@ For more information, please refer to [markdownlint](https://github.com/DavidAns
 
 **Spelling:**
 
-Code and documentation spelling is performed for eah PR. When a spelling or unknown word/acronym is detected, the CI check will fail.
+Code and documentation spelling is performed for each PR. When a spelling or unknown word/acronym is detected, the CI check will fail.
 
 ***Spelling errors***
 View the “Details” for a spell check and fix the misspelled words.
@@ -204,7 +204,7 @@ Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/us
 ### Writing tutorials using Jupyter Notebooks
 
 Tutorials are written as Jupyter Notebooks (`.ipynb` files), and placed under `docs/source/tutorials/`.
-Quark's tutorials are transpiled to `.rst` and finally to HTML pages by Sphinx with the rest of the documentation build.
+Quark's tutorials are compiled to `.rst` and finally to HTML pages by Sphinx with the rest of the documentation build.
 Tutorials are published to Quark's web documentation, and appear under the Tutorials subsection in the navigation panel.
 Notebooks are also executed by the CI. This will help show code snippets that need to be updated when Quark's API is updated.
 
@@ -402,7 +402,7 @@ Only merge commits that have been thoroughly reviewed and tested are accepted he
 
 **Feature Branches (feature/\<description\>)**:
 
-Feature branches are for the development of new features (e.g. `feature/AWRQ).
+Feature branches are for the development of new features (e.g. `feature/AWQ).
 
 **Release Branches (release/\<description\>)**:
 

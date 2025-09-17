@@ -62,7 +62,7 @@ Initialize the Exporter to export to an ONNX model for hardware deployment (opti
     # NOTE: For NPU compilation, it is recommended to use batch-size = 1 for better compliance
     example_inputs = (torch.rand(1, 3, 224, 224).to(device), )
     export_onnx(
-        model=freezeded_model,
+        model=frozen_model,
         output_dir=args.export_dir,
         input_args=example_inputs[0]
     )

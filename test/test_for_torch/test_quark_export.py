@@ -510,8 +510,8 @@ def test_int16_onnx_export(tmpdir: str):
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7
         config = ExporterConfig(json_export_config=JsonExporterConfig())
         exporter = ModelExporter(config=config, export_dir=tmpdir)
-        freezeded_model = quantizer.freeze(quantized_model.eval())
-        exporter.export_onnx_model(freezeded_model, example_inputs[0])
+        frozen_model = quantizer.freeze(quantized_model.eval())
+        exporter.export_onnx_model(frozen_model, example_inputs[0])
         ortSession = ort.InferenceSession(tmpdir + "/quark_model.onnx")
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "Conv") == 2
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "QuantizeLinear") == 7
@@ -566,8 +566,8 @@ def test_int32_onnx_export(tmpdir: str):
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7
         config = ExporterConfig(json_export_config=JsonExporterConfig())
         exporter = ModelExporter(config=config, export_dir=tmpdir)
-        freezeded_model = quantizer.freeze(quantized_model.eval())
-        exporter.export_onnx_model(freezeded_model, example_inputs[0])
+        frozen_model = quantizer.freeze(quantized_model.eval())
+        exporter.export_onnx_model(frozen_model, example_inputs[0])
         ortSession = ort.InferenceSession(tmpdir + "/quark_model.onnx")
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "Conv") == 2
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "QuantizeLinear") == 5

@@ -344,12 +344,12 @@ def test_quant_res18_and_export(tmpdir: str):
     from quark.torch.quantization.graph.processor.processor import _bound_inner_function
 
     prepared_model = _bound_inner_function(prepared_model)
-    freezeded_model = quantizer.freeze(prepared_model)
+    frozen_model = quantizer.freeze(prepared_model)
 
     # ===========================test onnx ===========================
     try:
         example_inputs = (torch.rand(15, 3, 224, 224).to(torch_device),)
-        export_onnx(model=freezeded_model, output_dir="./", input_args=example_inputs[0])
+        export_onnx(model=frozen_model, output_dir="./", input_args=example_inputs[0])
     except Exception:
         print("Graph model  onnx export faild")
     print("Graph model  onnx export successful")
@@ -362,13 +362,13 @@ def test_quant_res18_and_export(tmpdir: str):
         from quark.torch.export.api import save_params
 
         save_params(
-            freezeded_model,
+            frozen_model,
             model_type="test_model",
             args=example_inputs,
             export_dir="./",
             quant_mode=QuantizationMode.fx_graph_mode,
         )
-        # exported_model = torch.export.export(freezeded_model, example_inputs)
+        # exported_model = torch.export.export(frozen_model, example_inputs)
         # torch.export.save(exported_model, model_file_path)
 
         from quark.torch.quantization.api import load_params
@@ -377,7 +377,7 @@ def test_quant_res18_and_export(tmpdir: str):
         # loaded_exported_model = torch.export.load(model_file_path)
         # loaded_quantized_model = loaded_exported_model.module()
 
-        ref_out = freezeded_model(*example_inputs)
+        ref_out = frozen_model(*example_inputs)
         exp_out = loaded_quantized_model(*example_inputs)
         assert torch.allclose(ref_out, exp_out, atol=1e-5)
         print("Graph model  torch.export successful")

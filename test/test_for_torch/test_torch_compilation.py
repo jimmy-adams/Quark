@@ -48,7 +48,7 @@ def quantize_and_compile_model(device, QUANT_SPEC):
     output1 = quant_model(input_data)
 
     # Freeze quantized model
-    freezed_quant_model = quantizer.freeze(quant_model)
+    frozen_quant_model = quantizer.freeze(quant_model)
 
     # custom backend to present graph breaks without further compilation
     from torch._functorch.aot_autograd import aot_module_simplified
@@ -69,8 +69,8 @@ def quantize_and_compile_model(device, QUANT_SPEC):
             fw_compiler=custom_compiler,
         )
 
-    freezed_quant_model = torch.compile(backend=custom_backend)(freezed_quant_model)
-    output2 = freezed_quant_model(input_data)
+    frozen_quant_model = torch.compile(backend=custom_backend)(frozen_quant_model)
+    output2 = frozen_quant_model(input_data)
 
     # Test the result is same after compilation
     assert torch.equal(output1, output2)

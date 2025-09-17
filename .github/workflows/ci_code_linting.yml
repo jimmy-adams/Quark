@@ -69,10 +69,12 @@ jobs:
         shell: sh
         run: |
           # TODO: Deploy *public* .spellcheck.yaml and .wordlist.txt at quark.docs.amd.com or anywhere else?
-          curl --silent --show-error --fail --location https://raw.github.com/ROCm/rocm-docs-core/develop/.spellcheck.yaml -O
-          curl --silent --show-error --fail --location https://raw.github.com/ROCm/rocm-docs-core/develop/.wordlist.txt >> .wordlist.txt
+          test -f ${{ github.workspace }}/.spellcheck.yaml && echo "Using local ${{ github.workspace }}/.spellcheck.yaml file" || curl --silent --show-error --fail --location https://raw.githubusercontent.com/ROCm/rocm-docs-core/develop/.spellcheck.yaml -o ${{ github.workspace }}/.spellcheck.yaml
+          test -f ${{ github.workspace }}/.wordlist.txt && echo "Using local ${{ github.workspace }}/.wordlist.txt file" || curl --silent --show-error --fail --location https://raw.githubusercontent.com/ROCm/rocm-docs-core/develop/.wordlist.txt -o ${{ github.workspace }}/.wordlist.txt
       - name: Run spellcheck
-        uses: actions-ext/rojopolis-spellcheck-github-actions@0.30.0
+        uses: actions-ext/rojopolis-spellcheck-github-actions@0.52.0
+        with:
+          config_path: ${{ github.workspace }}/.spellcheck.yaml
       - name: On fail
         if: failure()
         run: |

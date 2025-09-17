@@ -39,7 +39,7 @@ Example
 -------
 
 Existing preprocessing scripts are stored in ``src/ryzenai_onnx_utils/model_preprocessing``.
-As an example, the :onnxUtilsTree:`preprocessing script <src/ryzenai_onnx_utils/model_preprocessing/unet.py>` for *unet* from Stable Diffusio infers Gelu, LayerNormalization and MHA ops from the original model and adds these as single operators into the graph.
+As an example, the :onnxUtilsTree:`preprocessing script <src/ryzenai_onnx_utils/model_preprocessing/unet.py>` for *unet* from Stable Diffusion infers Gelu, LayerNormalization and MHA ops from the original model and adds these as single operators into the graph.
 It also runs ORT's default optimization passes to add constant folding and other basic optimizations.
 
 Multiple graphs with If

@@ -1,5 +1,5 @@
-Quantizating a model with GPTQ
-==============================
+Quantizing a model with GPTQ
+============================
 
 This folder contains an example of quantizing a opt-125m model using the ONNX quantizer of Quark. It also shows how to use the GPTQ algorithm.
 

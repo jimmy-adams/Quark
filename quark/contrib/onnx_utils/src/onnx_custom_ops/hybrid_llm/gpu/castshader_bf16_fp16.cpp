@@ -275,7 +275,7 @@ void BF16ToFP16Shader::ConvertBF16ToFP16(
   void* inputOutputBuffer, size_t elementCount
 ) {
   // max value 65535 (uint16_t) as set by d3d12 per group dimension
-  // AMD hardware can go upto uint32_t max value, but to keep it compatible
+  // AMD hardware can go up to uint32_t max value, but to keep it compatible
   // across hardware, we will keep it uint16_t
   uint32_t numGroupsX = 1;
   uint32_t numGroupsY = 1;

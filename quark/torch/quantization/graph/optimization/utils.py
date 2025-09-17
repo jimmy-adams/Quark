@@ -19,7 +19,7 @@ from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import (
 from quark.torch.quantization.nn.modules.quantize_leakyrelu import QuantLeakyReLU
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
-from quark.torch.quantization.tensor_quantize import FreezedScaledFakeQuantize, ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FrozenScaledFakeQuantize, ScaledFakeQuantize
 
 logger = ScreenLogger(__name__)
 
@@ -78,19 +78,19 @@ def is_quantizer_node(m: GraphModule, n: Node) -> bool:
         (not isinstance(n, Node))
         or (not is_call_module_node(n))
         or (not isinstance(n.target, str))
-        or (not isinstance(getattr(m, n.target), (FreezedScaledFakeQuantize, ScaledFakeQuantize)))
+        or (not isinstance(getattr(m, n.target), (FrozenScaledFakeQuantize, ScaledFakeQuantize)))
     ):
         return False
     return True
 
 
 def is_quantizer(module: nn.Module) -> bool:
-    return isinstance(module, (FreezedScaledFakeQuantize, ScaledFakeQuantize))
+    return isinstance(module, (FrozenScaledFakeQuantize, ScaledFakeQuantize))
 
 
-def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFakeQuantize]) -> float:
+def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FrozenScaledFakeQuantize]) -> float:
     """
-    For a quantizer(ScaledFakeQuantize, FreezedScaledFakeQuantize)
+    For a quantizer(ScaledFakeQuantize, FrozenScaledFakeQuantize)
     examples:
         scale:  0.5    -> pos = 1   as: 1 / (2**1) = 0.5
         scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625
@@ -101,9 +101,9 @@ def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFa
     return pos
 
 
-def get_quantizer_powof2_scale_pos(quantizer: Union[ScaledFakeQuantize, FreezedScaledFakeQuantize]) -> int:
+def get_quantizer_powof2_scale_pos(quantizer: Union[ScaledFakeQuantize, FrozenScaledFakeQuantize]) -> int:
     """
-    For a quantizer(ScaledFakeQuantize, FreezedScaledFakeQuantize)
+    For a quantizer(ScaledFakeQuantize, FrozenScaledFakeQuantize)
     examples:
         scale:  0.5    -> pos = 1   as: 1 / (2**1) = 0.5
         scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625

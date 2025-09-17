@@ -255,7 +255,7 @@ def setup_parser_with_modelopt_args():
     parser.add_argument("--meteor", action="store_true")
     parser.add_argument(
         "--datasets",
-        help="comma seperated dataset selection for rouge or meteor evaluation",
+        help="comma separated dataset selection for rouge or meteor evaluation",
         type=str,
         metavar="datset1,dataset2",
     )

@@ -31,7 +31,7 @@ from util.api import weight_only_quantize
 
 from quark.torch import export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.quantization.tensor_quantize import FreezedScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FrozenScaledFakeQuantize
 
 
 def preprocess_logits_for_metrics(logits, labels):
@@ -251,7 +251,7 @@ def set_scaling_factor_trainable(trainer):
 
     # Transfer Scaling factors from buffer format into parameter
     for name, module in trainer.model.named_modules():
-        if isinstance(module, FreezedScaledFakeQuantize):
+        if isinstance(module, FrozenScaledFakeQuantize):
             unlocked_param = "scale"
             buffer_name = f"{name}.{unlocked_param}"
             parts = buffer_name.split(".")

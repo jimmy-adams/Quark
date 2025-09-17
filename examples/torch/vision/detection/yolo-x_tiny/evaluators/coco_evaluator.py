@@ -58,15 +58,15 @@ def per_class_AR_table(coco_eval, class_names=COCO_CLASSES, headers=["class", "A
 
 def per_class_AP_table(coco_eval, class_names=COCO_CLASSES, headers=["class", "AP"], colums=6):
     per_class_AP = {}
-    precisions = coco_eval.eval["precision"]
-    # dimension of precisions: [TxRxKxAxM]
+    precision_levels = coco_eval.eval["precision"]
+    # dimension of precision_levels: [TxRxKxAxM]
     # precision has dims (iou, recall, cls, area range, max dets)
-    assert len(class_names) == precisions.shape[2]
+    assert len(class_names) == precision_levels.shape[2]
 
     for idx, name in enumerate(class_names):
         # area range index 0: all area ranges
         # max dets index -1: typically 100 per image
-        precision = precisions[:, :, idx, 0, -1]
+        precision = precision_levels[:, :, idx, 0, -1]
         precision = precision[precision > -1]
         ap = np.mean(precision) if precision.size else float("nan")
         per_class_AP[name] = float(ap * 100)

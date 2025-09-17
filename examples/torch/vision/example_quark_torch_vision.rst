@@ -80,7 +80,7 @@ Some Key Tech Feature
 ^^^^^^^^^^^^^^^^^^^^^
 
 - **Quantization is realized by the Fakequantize**. In the forward pass, the tensor will be fake quantized in the QDQ manner, known as QDQ (Quantize-DeQuantize) model.
-- **Observer**: Typically, each Fakequantizer contains an observer, which is used to record the FP32 tensor value and use specific algorithms to compute the quantization parameter (e.g. scale, zero point). The scale and zero point, quant min, and quant max are used for quantization. In Quark Fx tool, two additoon types of observers are supported in QAT.
+- **Observer**: Typically, each Fakequantizer contains an observer, which is used to record the FP32 tensor value and use specific algorithms to compute the quantization parameter (e.g. scale, zero point). The scale and zero point, quant min, and quant max are used for quantization. In Quark Fx tool, two addition types of observers are supported in QAT.
   - **`LSQ <https://arxiv.org/abs/1902.08153>`_** adapts a float format scale that adjusts the scale during training.
   - **`TQT <https://arxiv.org/abs/1903.08066>`_** uses a pow-of-2 format scale and will adjust the scale during the training loss, which is more friendly for hardware deployment.
 
@@ -149,11 +149,11 @@ In this section, we give an overall method of using the Quark Fx quantization to
       validate(val_loader, quantized_model) # use the quantized_model to validate the accuracy
       from quark.torch import export_onnx
       # Export to ONNX model
-      freezeded_model = quantizer.freeze(quantized_model.eval())
+      frozen_model = quantizer.freeze(quantized_model.eval())
       # NOTE: using batch size 1 for better hardware deploy compile
       example_inputs = (torch.rand(1, 3, 224, 224),)
       export_onnx(
-          model=freezed_model,
+          model=frozen_model,
           output_dir=args.export_dir,
           input_args=example_inputs[0]
       )
@@ -223,7 +223,7 @@ As we quantize the entire model (containing the detection head), the training mo
 
 Detailed Experiments script
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-Below we share a list of recipies that about the vision task.
+Below we share a list of recipes that about the vision task.
 
 .. toctree::
    :maxdepth: 1

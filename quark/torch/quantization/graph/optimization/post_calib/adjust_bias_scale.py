@@ -20,7 +20,7 @@ from quark.torch.quantization.graph.torch_utils import (
     is_call_function_node,
     is_call_module_node,
 )
-from quark.torch.quantization.tensor_quantize import FreezedScaledFakeQuantize, ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FrozenScaledFakeQuantize, ScaledFakeQuantize
 
 logger = ScreenLogger(__name__)
 
@@ -65,7 +65,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
 
     def _get_activation_quantizer(
         self, m: GraphModule, conv_node: Node
-    ) -> Union[ScaledFakeQuantize, FreezedScaledFakeQuantize] | None:
+    ) -> Union[ScaledFakeQuantize, FrozenScaledFakeQuantize] | None:
         """
         get input's quantizer
         """
@@ -77,7 +77,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             may_quantizer_module = getattr(m, may_activation_quant_node.target)
             return (
                 may_quantizer_module
-                if isinstance(may_quantizer_module, (ScaledFakeQuantize, FreezedScaledFakeQuantize))
+                if isinstance(may_quantizer_module, (ScaledFakeQuantize, FrozenScaledFakeQuantize))
                 else None
             )
         else:
@@ -85,7 +85,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
 
     def _get_weight_quantizer(
         self, m: GraphModule, conv_node: Node
-    ) -> Union[ScaledFakeQuantize, FreezedScaledFakeQuantize] | None:
+    ) -> Union[ScaledFakeQuantize, FrozenScaledFakeQuantize] | None:
         """
         two ocondition
         1. if call function:
@@ -99,9 +99,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             if isinstance(may_weight_quant_node, Node) and isinstance(may_weight_quant_node.target, str):
                 may_quantizer = getattr(m, may_weight_quant_node.target)
                 return (
-                    may_quantizer
-                    if isinstance(may_quantizer, (FreezedScaledFakeQuantize, ScaledFakeQuantize))
-                    else None
+                    may_quantizer if isinstance(may_quantizer, (FrozenScaledFakeQuantize, ScaledFakeQuantize)) else None
                 )
             return None
         elif is_call_module_node(conv_node):
@@ -114,7 +112,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
 
     def _get_bias_quantizer(
         self, m: GraphModule, conv_node: Node
-    ) -> Union[ScaledFakeQuantize, FreezedScaledFakeQuantize] | None:
+    ) -> Union[ScaledFakeQuantize, FrozenScaledFakeQuantize] | None:
         """
         two ocondition
         1. if call function:
@@ -128,9 +126,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             if isinstance(may_bias_quat_node, Node) and isinstance(may_bias_quat_node.target, str):
                 may_quantizer = getattr(m, may_bias_quat_node.target)
                 return (
-                    may_quantizer
-                    if isinstance(may_quantizer, (FreezedScaledFakeQuantize, ScaledFakeQuantize))
-                    else None
+                    may_quantizer if isinstance(may_quantizer, (FrozenScaledFakeQuantize, ScaledFakeQuantize)) else None
                 )
             return None
         elif is_call_module_node(conv_node):
