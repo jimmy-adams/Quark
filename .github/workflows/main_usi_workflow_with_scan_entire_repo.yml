@@ -1,0 +1,135 @@
+name: USI scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      scan_entire_repo:
+        description: 'Scan the entire repository (true/false)'
+        required: true
+        default: 'true'
+  schedule:
+    - cron: '0 20 * * 4'  # Every Thursday at 20:00
+
+jobs:
+  usi_scan:
+    runs-on: Ubuntu-22.04
+
+    steps:
+      - name: Set repository name
+        id: set_repo_name
+        run: echo "repo_name=${GITHUB_REPOSITORY##*/}" >> $GITHUB_OUTPUT
+
+
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+        with:
+          path: ${{ steps.set_repo_name.outputs.repo_name }}
+          fetch-depth: 0
+          persist-credentials: false
+          clean: false
+          ref: ${{ github.ref }}
+
+      - name: Check Repo Variable
+        env:
+          MY_VAR: ${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}
+        run: echo "Terminal value is $MY_VAR"
+
+      - name: Set USI_SCAN_GIT_TERMINAL_PROMPT to 1 if not set
+        run: |
+          if [ -z "${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}" ]; then
+            echo "USI_SCAN_GIT_TERMINAL_PROMPT=1" >> $GITHUB_ENV
+            echo "USI_SCAN_GIT_TERMINAL_PROMPT was not set. Now set to 1."
+          else
+            echo "USI_SCAN_GIT_TERMINAL_PROMPT=${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}" >> $GITHUB_ENV
+            echo "USI_SCAN_GIT_TERMINAL_PROMPT is already set to: ${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}"
+          fi
+      - name: Checkout private repository using Git
+        env:
+          USI_SCAN_GIT_TERMINAL_PROMPT: 1
+          GH_USER: ${{ vars.USI_SCAN_ALL_SCANNERS_USER }}
+          GH_TOKEN: ${{ secrets.USI_SCAN_GHE_ACCESS_TOKEN }}
+          GH_URL: ${{ secrets.USI_SCAN_SERVER_URL }}
+        run: |
+          pwd
+          rm -rf composite-workflows
+          git clone --branch main "https://${GH_USER}:${GH_TOKEN}@${GH_URL}/lsadmin/composite-workflows.git" composite-workflows
+        shell: bash
+
+      - name: Create scan results and usi input folder
+        id: scan_folder_name
+        run: |
+             ls ${{ github.workspace }}
+             rm -rf ${{ github.workspace }}/scan_results
+             rm -rf ${{ github.workspace }}/usi_input_dir
+             mkdir -p ${{ github.workspace }}/scan_results; chmod 777 ${{ github.workspace }}/scan_results
+             mkdir -p ${{ github.workspace }}/usi_input_dir; chmod 777 ${{ github.workspace }}/usi_input_dir
+             echo "checking the creation of usi_input_dir, scan_results"
+             ls ${{ github.workspace }}
+             if [ "${{ inputs.scan_entire_repo }}" != "true" ]; then
+                 SCAN_FOLDER_NAME=${{ github.workspace }}/usi_input_dir
+             else
+                 SCAN_FOLDER_NAME=${{ github.workspace }}/${{ steps.set_repo_name.outputs.repo_name }}
+             fi
+             echo "SCAN_FOLDER_NAME=${SCAN_FOLDER_NAME}" >> $GITHUB_OUTPUT
+        shell: sh
+
+      - name: Prepare USI scan submit input directory
+        uses:  ./composite-workflows/USI/usi-scan-input/git-input
+        with:
+          commit_id: ${{ github.sha }}
+          scan_entire_repo: ${{ inputs.scan_entire_repo }}
+          scan_folder_name: ${{ steps.scan_folder_name.outputs.SCAN_FOLDER_NAME }}
+          scan_inputs_dir: ${{ github.workspace }}/usi_input_dir
+          scan_results_folder: ${{ github.workspace }}/scan_results
+          git_commit_diff_file: ${{ github.workspace }}/composite-workflows/USI/scripts/get_commit_gitDiff.py
+          repo_checkout_path: ${{ github.workspace }}/${{ steps.set_repo_name.outputs.repo_name }}
+
+
+      # - name: USI Scanner Action
+      #   uses: ./composite-workflows/USI/Scanner_Action
+      #   with:
+      #     settings: "${{ github.workspace }}/composite-workflows/USI/Scanner_Action/usi-config-multi.json"
+      #     user_name: ${{ vars.USI_SCAN_ALL_SCANNERS_USER }}
+      #     password: ${{ secrets.USI_SCAN_ALL_SCANNERS_PASSWORD }}
+      #     # input_folder: ${{ steps.scan_folder_name.outputs.SCAN_FOLDER_NAME }}
+      #     input_folder: ${{ github.workspace }}/usi_input_dir/final_1
+      #     result: ${{ github.workspace }}/scan_results
+
+
+      - name: Run USI Scanner Action in batches
+        run: |
+          input_folder="${{ github.workspace }}/usi_input_dir"
+          chmod 755 ./composite-workflows/USI/Scanner_Action/temp.sh
+          echo "File permissions for temp.sh:"
+          ls -l ./composite-workflows/USI/Scanner_Action/temp.sh
+          for batch_folder in "$input_folder"/final_*; do
+            if [ -d "$batch_folder" ]; then
+              ./composite-workflows/USI/Scanner_Action/temp.sh \
+                --settings "${{ github.workspace }}/composite-workflows/USI/Scanner_Action/usi-config-multi.json" \
+                --user_name "${{ vars.USI_SCAN_ALL_SCANNERS_USER }}" \
+                --password "${{ secrets.USI_SCAN_ALL_SCANNERS_PASSWORD }}" \
+                --input_folder "$batch_folder" \
+                --scan_folder_name "${{ steps.set_repo_name.outputs.repo_name }}" \
+                --result "${{ github.workspace }}/scan_results" \
+                --suppress_exit_code "true"
+            fi
+          done
+        shell: sh
+
+      - name: Prepare USI scan output data
+        uses: ./composite-workflows/USI/usi-scan-output/git-output
+        with:
+          commit_id: ${{ github.sha }}
+          scan_inputs_folder: ${{ steps.scan_folder_name.outputs.SCAN_FOLDER_NAME }}
+          scan_results_folder: ${{ github.workspace }}/scan_results
+          stitch_jsons_code_file: ${{ github.workspace }}/composite-workflows/USI/scripts/stitch_jsons.py
+          json_to_csv_code_file: ${{ github.workspace }}/composite-workflows/USI/scripts/convert_json_to_csv.py
+          repo_checkout_path: ${{ github.workspace }}/${{ steps.set_repo_name.outputs.repo_name }}
+          upload_artifactory_code_file: ${{github.workspace}}/composite-workflows/USI/scripts/upload_artifactory.py
+          scan_entire_repo: ${{ inputs.scan_entire_repo }}
+
+      - name: USI Scan - Final
+        run: |
+          echo "USI Scan Done, Result processing and upload done!"
+          echo "All Done! Thank you!"
+        shell: sh
