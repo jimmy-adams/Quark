@@ -30,7 +30,10 @@ from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
 from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
 from quark.experimental.cli.torch_llm.module_replacement.dbrx_expert import DbrxExperts_
-from quark.experimental.cli.torch_llm.module_replacement.replacement_utils import replace_llama4_experts_with_sequential
+from quark.experimental.cli.torch_llm.module_replacement.replacement_utils import (
+    replace_gptoss_experts_with_linear,
+    replace_llama4_experts_with_sequential,
+)
 from quark.torch.utils import setattr_recursive
 
 MODEL_NAME_KV_LAYERS_MAP = {
@@ -55,6 +58,7 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "gemma2": ["*k_proj", "*v_proj"],
     "gemma3_llm": ["*k_proj", "*v_proj"],
     "gemma3_mllm": ["*language_model.*k_proj", "*language_model.*v_proj"],
+    "gptoss": ["*k_proj", "*v_proj"],
 }
 
 MODEL_NAME_Q_LAYERS_MAP = {
@@ -143,6 +147,7 @@ MODEL_NAME_PATTERN_MAP = {
     "Gemma3ForCausalLM": "gemma3_llm",
     "Gemma3ForConditionalGeneration": "gemma3_mllm",
     "instella": "instella",
+    "gptoss": "gptoss",
 }
 
 
@@ -176,6 +181,10 @@ def prepare_for_moe_quant(model: nn.Module) -> None:
                 print(f"Module {name} has been replaced")
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
+    elif model.config.model_type == "gpt_oss":
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, GptOssExperts):
+                replace_gptoss_experts_with_linear(module)
 
 
 def get_model(
