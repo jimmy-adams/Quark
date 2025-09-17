@@ -539,6 +539,9 @@ rocm
 ROCMExecutionProvider
 ROI
 ROIs
+rotation
+Rotation
+RotationConfig
 RoundType
 rst
 RuntimeException

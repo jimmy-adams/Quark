@@ -15,6 +15,7 @@ from quark.torch.quantization.config.config import (
     Int4PerGroupSpec,
     Int8PerTensorSpec,
     QuantizationConfig,
+    RotationConfig,
     SmoothQuantConfig,
 )
 from quark.torch.quantization.config.type import Dtype
@@ -36,6 +37,7 @@ def test_llm_template_basic_initialization():
     assert template.awq_config is None
     assert template.gptq_config is None
     assert template.smoothquant_config is None
+    assert template.rotation_config is None
 
 
 def test_register_template_method():
@@ -328,6 +330,52 @@ def test_autosmoothquant_algorithm():
     assert isinstance(config.algo_config[0], AutoSmoothQuantConfig)
 
 
+def test_rotation_algorithm():
+    """Test Rotation algorithm with custom configs"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("int4_wo_128", algorithm="rotation")
+    assert isinstance(config, Config)
+    assert len(config.algo_config) > 0
+    assert isinstance(config.algo_config[0], RotationConfig)
+    assert config.algo_config[0].name == "rotation"
+
+
+def test_autosmoothquant_algorithm_fallback():
+    """Test AutoSmoothQuant algorithm fallback to default config when no custom config provided"""
+    # Create a template without autosmoothquant_config
+    template = LLMTemplate(
+        model_type="test_fallback_autosq",
+        kv_layers_name=["*k_proj", "*v_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+        # No autosmoothquant_config provided
+    )
+
+    config = template.get_config("int4_wo_128", algorithm="autosmoothquant")
+    assert isinstance(config, Config)
+    assert len(config.algo_config) > 0
+    assert isinstance(config.algo_config[0], AutoSmoothQuantConfig)
+    assert config.algo_config[0].name == "autosmoothquant"
+
+
+def test_rotation_algorithm_no_config_warning():
+    """Test Rotation algorithm warning when no rotation config provided"""
+    # Create a template without rotation_config
+    template = LLMTemplate(
+        model_type="test_no_rotation",
+        kv_layers_name=["*k_proj", "*v_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+        # No rotation_config provided
+    )
+
+    # Test that no config is added when rotation config is missing
+    config = template.get_config("int4_wo_128", algorithm="rotation")
+    assert isinstance(config, Config)
+    # Should have no algo_config since rotation doesn't fallback to default
+    assert config.algo_config is None or len(config.algo_config) == 0
+
+
 def test_unsupported_algorithm():
     """Test unsupported algorithm raises error"""
     template = LLMTemplate.get("llama")
@@ -530,6 +578,48 @@ def test_template_with_algorithm_configs():
     custom_gptq = GPTQConfig(name="gptq", block_size=256, inside_layer_modules=["test_module"])
     custom_smoothquant = SmoothQuantConfig(name="smooth", alpha=0.8, scaling_layers=[])
     custom_autosmoothquant = AutoSmoothQuantConfig(name="autosmoothquant", scaling_layers=[], compute_scale_loss="MSE")
+    custom_rotation = RotationConfig(
+        name="rotation",
+        backbone="model",
+        model_decoder_layers="test.layers",
+        v_proj="self_attn.v_proj",
+        o_proj="self_attn.o_proj",
+        self_attn="self_attn",
+        mlp="mlp",
+        r1=True,
+        r2=False,
+        scaling_layers={
+            "first_layer": [
+                {
+                    "prev_modules": ["model.embed_tokens"],
+                    "norm_module": "model.layers.layer_id.input_layernorm",
+                    "next_modules": [
+                        "model.layers.layer_id.self_attn.q_proj",
+                        "model.layers.layer_id.self_attn.k_proj",
+                        "model.layers.layer_id.self_attn.v_proj",
+                    ],
+                }
+            ],
+            "middle_layers": [
+                {
+                    "prev_modules": ["model.layers.pre_layer_id.mlp.down_proj"],
+                    "norm_module": "model.layers.layer_id.input_layernorm",
+                    "next_modules": [
+                        "model.layers.layer_id.self_attn.q_proj",
+                        "model.layers.layer_id.self_attn.k_proj",
+                        "model.layers.layer_id.self_attn.v_proj",
+                    ],
+                }
+            ],
+            "last_layer": [
+                {
+                    "prev_modules": ["model.layers.layer_id.mlp.down_proj"],
+                    "norm_module": "model.norm",
+                    "next_modules": ["lm_head"],
+                }
+            ],
+        },
+    )
 
     template = LLMTemplate(
         model_type="test_custom_algos",
@@ -540,6 +630,7 @@ def test_template_with_algorithm_configs():
         gptq_config=custom_gptq,
         smoothquant_config=custom_smoothquant,
         autosmoothquant_config=custom_autosmoothquant,
+        rotation_config=custom_rotation,
     )
 
     # Test AWQ custom config
@@ -557,6 +648,10 @@ def test_template_with_algorithm_configs():
     # Test AutoSmoothQuant custom config
     config = template.get_config("int4_wo_128", algorithm="autosmoothquant")
     assert config.algo_config[0] is custom_autosmoothquant
+
+    # Test Rotation custom config
+    config = template.get_config("int4_wo_128", algorithm="rotation")
+    assert config.algo_config[0] is custom_rotation
 
 
 def test_multiple_layers_kv_cache():

@@ -77,21 +77,6 @@ AutoSmoothQuant enhances SmoothQuant by automatically selecting the optimal :mat
                              --dataset pileval_for_awq_benchmark \
                              --quant_algo autosmoothquant
 
-
-- **QuaRot**
-
-QuaRot eliminates activation outliers using a rotation technique (Hadamard transform). AMD Quark supports QuaRot algorithm that can be used as follows:
-
-.. code-block:: bash
-
-   python3 quantize_quark.py --model_dir meta-llama/Llama-3.1-8B-Instruct \
-                             --quant_scheme w_int8_a_int8_per_tensor_sym \
-                             --quant_algo quarot
-
-.. tip::
-
-   ``--quant_algo quarot`` is a specific subcase of using the more general rotation algorithm (using :py:class:`.RotationConfig`), configured to use ``R1``, ``R2`` and ``R4`` rotations as hadamard matrices, with ``R4`` being online (not fused).
-
 - **Rotation**
 
 QuaRot employs an online Hadamard transform in its algorithm, requiring kernel support for hardware deployment. Inspired by QuaRot and QServer, AMD Quark introduces the "Rotation" method, which by default only applies the fused ``R1`` rotation, requiring no specific kernel for deployment.

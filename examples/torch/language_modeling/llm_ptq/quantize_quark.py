@@ -337,7 +337,7 @@ if __name__ == "__main__":
         default=None,
         type=lambda s: s.split(","),
         metavar="alg1,alg2",
-        help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant.",
+        help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant, rotation.",
     )
     parser.add_argument(
         "--exclude_layers",

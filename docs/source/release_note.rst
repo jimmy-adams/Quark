@@ -108,7 +108,7 @@ Release 0.10
       - Built-in templates for popular LLM architectures (Llama4, Qwen, Mistral, Phi, DeepSeek, GPT-OSS, etc.)
       - Support for multiple quantization schemes: int4/uint4 (group sizes 32, 64, 128), int8, fp8, mxfp4, mxfp6e2m3, mxfp6e3m2, bfp16, mx6
       - Advanced features: layer-wise quantization, KV cache quantization, attention quantization
-      - Algorithm support: AWQ, GPTQ, SmoothQuant, AutoSmoothQuant
+      - Algorithm support: AWQ, GPTQ, SmoothQuant, AutoSmoothQuant, Rotation
       - Custom template and scheme registration capabilities for users to define their own template and quantization schemes
 
          .. code-block:: python

@@ -4,7 +4,13 @@
 #
 from typing import Union
 
-from quark.torch.quantization.config.config import AutoSmoothQuantConfig, AWQConfig, GPTQConfig, SmoothQuantConfig
+from quark.torch.quantization.config.config import (
+    AutoSmoothQuantConfig,
+    AWQConfig,
+    GPTQConfig,
+    RotationConfig,
+    SmoothQuantConfig,
+)
 
 # AWQ configs, these are the default configs for each model, can be updated by user
 AWQ_MAP = {
@@ -786,10 +792,67 @@ AUTOSMOOTHQUANT_MAP = {
     ),
 }
 
+# Rotation configs, these are the default configs for each model
+ROTATION_MAP = {
+    "llama": RotationConfig(
+        backbone="model",
+        model_decoder_layers="model.layers",
+        v_proj="self_attn.v_proj",
+        o_proj="self_attn.o_proj",
+        self_attn="self_attn",
+        mlp="mlp",
+        r1=True,
+        r2=False,
+        r3=False,
+        r4=False,
+        scaling_layers={
+            "first_layer": [
+                {
+                    "prev_modules": ["model.embed_tokens"],
+                    "norm_module": "model.layers.layer_id.input_layernorm",
+                    "next_modules": [
+                        "model.layers.layer_id.self_attn.q_proj",
+                        "model.layers.layer_id.self_attn.k_proj",
+                        "model.layers.layer_id.self_attn.v_proj",
+                    ],
+                },
+                {
+                    "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+                    "norm_module": "model.layers.layer_id.post_attention_layernorm",
+                    "next_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"],
+                },
+            ],
+            "middle_layers": [
+                {
+                    "prev_modules": ["model.layers.pre_layer_id.mlp.down_proj"],
+                    "norm_module": "model.layers.layer_id.input_layernorm",
+                    "next_modules": [
+                        "model.layers.layer_id.self_attn.q_proj",
+                        "model.layers.layer_id.self_attn.k_proj",
+                        "model.layers.layer_id.self_attn.v_proj",
+                    ],
+                },
+                {
+                    "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+                    "norm_module": "model.layers.layer_id.post_attention_layernorm",
+                    "next_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"],
+                },
+            ],
+            "last_layer": [
+                {
+                    "prev_modules": ["model.layers.layer_id.mlp.down_proj"],
+                    "norm_module": "model.norm",
+                    "next_modules": ["lm_head"],
+                }
+            ],
+        },
+    ),
+}
+
 
 def get_algo_config(
     algo_type: str, model_type: str
-) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, AutoSmoothQuantConfig, None]:
+) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, AutoSmoothQuantConfig, RotationConfig, None]:
     algo_type = algo_type.lower()
 
     if algo_type == "awq":
@@ -811,8 +874,11 @@ def get_algo_config(
         if model_type not in AUTOSMOOTHQUANT_MAP:
             return None
         return AUTOSMOOTHQUANT_MAP[model_type]
-
+    elif algo_type == "rotation":
+        if model_type not in ROTATION_MAP:
+            return None
+        return ROTATION_MAP[model_type]
     else:
         raise ValueError(
-            f"Unsupported algorithm type: {algo_type}. Supported types: awq, gptq, smoothquant, autosmoothquant"
+            f"Unsupported algorithm type: {algo_type}. Supported types: awq, gptq, smoothquant, autosmoothquant, rotation"
         )

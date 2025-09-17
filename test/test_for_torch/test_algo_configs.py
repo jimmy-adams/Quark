@@ -5,8 +5,21 @@
 
 import pytest
 
-from quark.torch.quantization.config.algo_configs import AUTOSMOOTHQUANT_MAP, AWQ_MAP, GPTQ_MAP, SQ_MAP, get_algo_config
-from quark.torch.quantization.config.config import AutoSmoothQuantConfig, AWQConfig, GPTQConfig, SmoothQuantConfig
+from quark.torch.quantization.config.algo_configs import (
+    AUTOSMOOTHQUANT_MAP,
+    AWQ_MAP,
+    GPTQ_MAP,
+    ROTATION_MAP,
+    SQ_MAP,
+    get_algo_config,
+)
+from quark.torch.quantization.config.config import (
+    AutoSmoothQuantConfig,
+    AWQConfig,
+    GPTQConfig,
+    RotationConfig,
+    SmoothQuantConfig,
+)
 
 
 def test_awq_map_basic():
@@ -70,6 +83,26 @@ def test_autosmoothquant_map_basic():
         assert hasattr(config, "compute_scale_loss")
 
 
+def test_rotation_map_basic():
+    """Test basic ROTATION_MAP functionality"""
+    # Test some known models exist
+    assert "llama" in ROTATION_MAP
+
+    # Test configurations are RotationConfig instances
+    for model_type, config in ROTATION_MAP.items():
+        assert isinstance(config, RotationConfig)
+        assert config.name == "rotation"
+        assert hasattr(config, "model_decoder_layers")
+        assert hasattr(config, "v_proj")
+        assert hasattr(config, "o_proj")
+        assert hasattr(config, "self_attn")
+        assert hasattr(config, "mlp")
+        assert hasattr(config, "r1")
+        assert hasattr(config, "r2")
+        assert hasattr(config, "r3")
+        assert hasattr(config, "r4")
+
+
 def test_get_algo_config_existing():
     """Test getting algorithm configs for existing models"""
     # Test AWQ
@@ -96,6 +129,12 @@ def test_get_algo_config_existing():
     assert isinstance(autosq_config, AutoSmoothQuantConfig)
     assert autosq_config.name == "autosmoothquant"
 
+    # Test Rotation
+    rotation_config = get_algo_config("rotation", "llama")
+    assert rotation_config is not None
+    assert isinstance(rotation_config, RotationConfig)
+    assert rotation_config.name == "rotation"
+
 
 def test_get_algo_config_unsupported_model():
     """Test getting algorithm configs for unsupported models returns None"""
@@ -114,6 +153,10 @@ def test_get_algo_config_unsupported_model():
     # Test AutoSmoothQuant with unsupported model
     autosq_config = get_algo_config("autosmoothquant", "unsupported_model")
     assert autosq_config is None
+
+    # Test Rotation with unsupported model
+    rotation_config = get_algo_config("rotation", "unsupported_model")
+    assert rotation_config is None
 
 
 def test_get_algo_config_invalid_type():
@@ -153,13 +196,27 @@ def test_config_structure_validation():
     assert isinstance(autosq_config.compute_scale_loss, str)
     assert autosq_config.compute_scale_loss == "MAE"
 
+    # Test Rotation config structure
+    rotation_config = ROTATION_MAP["llama"]
+    assert isinstance(rotation_config.model_decoder_layers, str)
+    assert isinstance(rotation_config.v_proj, str)
+    assert isinstance(rotation_config.o_proj, str)
+    assert isinstance(rotation_config.self_attn, str)
+    assert isinstance(rotation_config.mlp, str)
+    assert isinstance(rotation_config.r1, bool)
+    assert isinstance(rotation_config.r2, bool)
+    assert isinstance(rotation_config.r3, bool)
+    assert isinstance(rotation_config.r4, bool)
+    assert hasattr(rotation_config, "scaling_layers")
+    assert isinstance(rotation_config.scaling_layers, dict)
+
 
 def test_error_message():
     """Test that error messages contain expected specific text"""
     with pytest.raises(ValueError) as exc_info:
         get_algo_config("invalid", "llama")
     assert "Unsupported algorithm type: invalid" in str(exc_info.value)
-    assert "Supported types: awq, gptq, smoothquant, autosmoothquant" in str(exc_info.value)
+    assert "Supported types: awq, gptq, smoothquant, autosmoothquant, rotation" in str(exc_info.value)
 
 
 def test_config_consistency_across_maps():
@@ -192,3 +249,26 @@ def test_config_consistency_across_maps():
         assert isinstance(config.scaling_layers, list), f"AutoSQ {model_type} scaling_layers not list"
         assert isinstance(config.model_decoder_layers, str), f"AutoSQ {model_type} model_decoder_layers not str"
         assert isinstance(config.compute_scale_loss, str), f"AutoSQ {model_type} compute_scale_loss not str"
+
+    # Test that all Rotation configs have required properties
+    for model_type, config in ROTATION_MAP.items():
+        assert hasattr(config, "model_decoder_layers"), f"Rotation {model_type} missing model_decoder_layers"
+        assert hasattr(config, "v_proj"), f"Rotation {model_type} missing v_proj"
+        assert hasattr(config, "o_proj"), f"Rotation {model_type} missing o_proj"
+        assert hasattr(config, "self_attn"), f"Rotation {model_type} missing self_attn"
+        assert hasattr(config, "mlp"), f"Rotation {model_type} missing mlp"
+        assert hasattr(config, "r1"), f"Rotation {model_type} missing r1"
+        assert hasattr(config, "r2"), f"Rotation {model_type} missing r2"
+        assert hasattr(config, "r3"), f"Rotation {model_type} missing r3"
+        assert hasattr(config, "r4"), f"Rotation {model_type} missing r4"
+        assert hasattr(config, "scaling_layers"), f"Rotation {model_type} missing scaling_layers"
+        assert isinstance(config.model_decoder_layers, str), f"Rotation {model_type} model_decoder_layers not str"
+        assert isinstance(config.v_proj, str), f"Rotation {model_type} v_proj not str"
+        assert isinstance(config.o_proj, str), f"Rotation {model_type} o_proj not str"
+        assert isinstance(config.self_attn, str), f"Rotation {model_type} self_attn not str"
+        assert isinstance(config.mlp, str), f"Rotation {model_type} mlp not str"
+        assert isinstance(config.r1, bool), f"Rotation {model_type} r1 not bool"
+        assert isinstance(config.r2, bool), f"Rotation {model_type} r2 not bool"
+        assert isinstance(config.r3, bool), f"Rotation {model_type} r3 not bool"
+        assert isinstance(config.r4, bool), f"Rotation {model_type} r4 not bool"
+        assert isinstance(config.scaling_layers, dict), f"Rotation {model_type} scaling_layers not dict"

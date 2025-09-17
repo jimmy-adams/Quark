@@ -24,6 +24,7 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP6E2M3Spec,
     OCP_MXFP6E3M2Spec,
     QuantizationConfig,
+    RotationConfig,
     SmoothQuantConfig,
     Uint4PerGroupSpec,
 )
@@ -229,6 +230,7 @@ class LLMTemplate:
     :param GPTQConfig gptq_config: Configuration for GPTQ algorithm. Default is ``None``.
     :param SmoothQuantConfig smoothquant_config: Configuration for SmoothQuant algorithm. Default is ``None``.
     :param AutoSmoothQuantConfig autosmoothquant_config: Configuration for AutoSmoothQuant algorithm. Default is ``None``.
+    :param RotationConfig rotation_config: Configuration for Rotation algorithm. Default is ``None``.
 
     Note:
         - The quantization schemes supported by the template are:
@@ -250,6 +252,7 @@ class LLMTemplate:
             - gptq
             - smoothquant
             - autosmoothquant
+            - rotation
         - The KV cache schemes supported by the template are:
             - fp8
         - The attention schemes supported by the template are:
@@ -279,7 +282,7 @@ class LLMTemplate:
     _templates: dict[str, LLMTemplate] = {}
     _SCHEME_COLLECTION = QuantizationSchemeCollection()
     _SUPPORTED_SCHEMES = _SCHEME_COLLECTION.get_supported_schemes()
-    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "smoothquant", "autosmoothquant"]
+    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "smoothquant", "autosmoothquant", "rotation"]
     _SUPPORTED_KV_CACHE_SCHEMES = ["fp8"]
     _SUPPORTED_ATTENTION_SCHEMES = ["fp8"]
 
@@ -293,6 +296,7 @@ class LLMTemplate:
         gptq_config: GPTQConfig | None = None,
         smoothquant_config: SmoothQuantConfig | None = None,
         autosmoothquant_config: AutoSmoothQuantConfig | None = None,
+        rotation_config: RotationConfig | None = None,
     ):
         self.model_type = model_type
         self.kv_layers_name = kv_layers_name
@@ -304,6 +308,7 @@ class LLMTemplate:
         self.gptq_config = gptq_config
         self.smoothquant_config = smoothquant_config
         self.autosmoothquant_config = autosmoothquant_config
+        self.rotation_config = rotation_config
 
     @classmethod
     def list_available(cls: type[LLMTemplate]) -> list[str]:
@@ -585,6 +590,14 @@ class LLMTemplate:
                     )
                     # Fallback to default AutoSmoothQuant config
                     config.algo_config.append(AutoSmoothQuantConfig())
+            elif algo.lower() == "rotation":
+                if self.rotation_config:
+                    config.algo_config.append(self.rotation_config)
+                else:
+                    logger.warning(
+                        f"No Rotation config provided for {self.model_type}, "
+                        "not to use Rotation quantization for this model."
+                    )
             else:
                 raise ValueError(f"Unsupported algorithm: {algo}")
         return config
@@ -660,6 +673,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "llama",
         "smoothquant_config": "llama",
         "autosmoothquant_config": "llama",
+        "rotation_config": "llama",
     },
     "mllama": {
         "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
@@ -669,6 +683,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "mllama",
         "smoothquant_config": "mllama",
         "autosmoothquant_config": "mllama",
+        "rotation_config": "mllama",
     },
     "llama4": {
         "kv_layers_name": ["*language_model.*.k_proj", "*language_model.*.v_proj"],
@@ -683,6 +698,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "llama4",
         "smoothquant_config": "llama4",
         "autosmoothquant_config": "llama4",
+        "rotation_config": "llama4",
     },
     "opt": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -692,6 +708,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "opt",
         "smoothquant_config": "opt",
         "autosmoothquant_config": "opt",
+        "rotation_config": "opt",
     },
     "qwen2_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -701,6 +718,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "qwen2_moe",
         "smoothquant_config": "qwen2_moe",
         "autosmoothquant_config": "qwen2_moe",
+        "rotation_config": "qwen2_moe",
     },
     "qwen2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -710,6 +728,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "qwen2",
         "smoothquant_config": "qwen2",
         "autosmoothquant_config": "qwen2",
+        "rotation_config": "qwen2",
     },
     "qwen": {
         "kv_layers_name": ["*c_attn"],
@@ -719,6 +738,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "qwen",
         "smoothquant_config": "qwen",
         "autosmoothquant_config": "qwen",
+        "rotation_config": "qwen",
     },
     "chatglm": {
         "kv_layers_name": ["*query_key_value"],
@@ -728,6 +748,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "chatglm",
         "smoothquant_config": "chatglm",
         "autosmoothquant_config": "chatglm",
+        "rotation_config": "chatglm",
     },
     "phi3": {
         "kv_layers_name": ["*qkv_proj"],
@@ -737,6 +758,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "phi3",
         "smoothquant_config": "phi3",
         "autosmoothquant_config": "phi3",
+        "rotation_config": "phi3",
     },
     "phi": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -746,6 +768,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "phi",
         "smoothquant_config": "phi",
         "autosmoothquant_config": "phi",
+        "rotation_config": "phi",
     },
     "mistral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -755,6 +778,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "mistral",
         "smoothquant_config": "mistral",
         "autosmoothquant_config": "mistral",
+        "rotation_config": "mistral",
     },
     "mixtral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -764,6 +788,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "mixtral",
         "smoothquant_config": "mixtral",
         "autosmoothquant_config": "mixtral",
+        "rotation_config": "mixtral",
     },
     "gptj": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -773,6 +798,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "gptj",
         "smoothquant_config": "gptj",
         "autosmoothquant_config": "gptj",
+        "rotation_config": "gptj",
     },
     "grok-1": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -782,6 +808,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "grok-1",
         "smoothquant_config": "grok-1",
         "autosmoothquant_config": "grok-1",
+        "rotation_config": "grok-1",
     },
     "cohere": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -791,6 +818,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "cohere",
         "smoothquant_config": "cohere",
         "autosmoothquant_config": "cohere",
+        "rotation_config": "cohere",
     },
     "dbrx": {
         "kv_layers_name": ["*Wqkv"],
@@ -800,6 +828,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "dbrx",
         "smoothquant_config": "dbrx",
         "autosmoothquant_config": "dbrx",
+        "rotation_config": "dbrx",
     },
     "deepseek_v2": {
         "kv_layers_name": ["*kv_b_proj"],
@@ -809,6 +838,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "deepseek_v2",
         "smoothquant_config": "deepseek_v2",
         "autosmoothquant_config": "deepseek_v2",
+        "rotation_config": "deepseek_v2",
     },
     "deepseek_v3": {
         "kv_layers_name": ["*kv_b_proj"],
@@ -818,6 +848,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "deepseek_v3",
         "smoothquant_config": "deepseek_v3",
         "autosmoothquant_config": "deepseek_v3",
+        "rotation_config": "deepseek_v3",
     },
     "deepseek": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -827,6 +858,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "deepseek",
         "smoothquant_config": "deepseek",
         "autosmoothquant_config": "deepseek",
+        "rotation_config": "deepseek",
     },
     "olmo": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -836,6 +868,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "olmo",
         "smoothquant_config": "olmo",
         "autosmoothquant_config": "olmo",
+        "rotation_config": "olmo",
     },
     "gemma2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -845,6 +878,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "gemma2",
         "smoothquant_config": "gemma2",
         "autosmoothquant_config": "gemma2",
+        "rotation_config": "gemma2",
     },
     "gemma3_text": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -854,6 +888,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "gemma3_text",
         "smoothquant_config": "gemma3_text",
         "autosmoothquant_config": "gemma3_text",
+        "rotation_config": "gemma3_text",
     },
     "gemma3": {
         "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
@@ -863,6 +898,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "gemma3",
         "smoothquant_config": "gemma3",
         "autosmoothquant_config": "gemma3",
+        "rotation_config": "gemma3",
     },
     "instella": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -872,6 +908,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "instella",
         "smoothquant_config": "instella",
         "autosmoothquant_config": "instella",
+        "rotation_config": "instella",
     },
     "gpt_oss": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -881,6 +918,7 @@ DEFAULT_TEMPLATES = {
         "gptq_config": "gpt_oss",
         "smoothquant_config": "gpt_oss",
         "autosmoothquant_config": "gpt_oss",
+        "rotation_config": "gpt_oss",
     },
 }
 
@@ -896,6 +934,7 @@ def _create_template_from_config(model_type: str, config: dict[str, Any]) -> LLM
         gptq_config=get_algo_config("gptq", config["gptq_config"]),  # type: ignore
         smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]),  # type: ignore
         autosmoothquant_config=get_algo_config("autosmoothquant", config["autosmoothquant_config"]),
+        rotation_config=get_algo_config("rotation", config["rotation_config"]),
     )  # type: ignore
 
 
@@ -921,7 +960,9 @@ Example for adding "new_model":
         "exclude_layers_name": ["lm_head"],
         "awq_config": "new_model",
         "gptq_config": "new_model",
-        "smoothquant_config": "new_model"
+        "smoothquant_config": "new_model",
+        "autosmoothquant_config": "new_model",
+        "rotation_config": "new_model",
     }
 """
 
