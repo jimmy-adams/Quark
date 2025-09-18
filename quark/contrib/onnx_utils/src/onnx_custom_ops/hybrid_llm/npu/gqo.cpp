@@ -2281,8 +2281,6 @@ bool AMDGQOKernel::executeMatMulNBits(
   if (output_cast) {
     npu_output_.resize(out_cnt);
     out_ptr = (uint16_t*)npu_output_.data();
-    output_cast = true;
-
   } else
     out_ptr = (uint16_t*)out;
 
@@ -2310,7 +2308,7 @@ bool AMDGQOKernel::executeMatMulNBits(
   if (output_cast) {
     RecordDuration(Metric::Casting, [&]() {
       ort_cast_bf16_to_fp16_.execute(
-        (Ort::Float16_t*)out_ptr, npu_output_.data(), output_shape1, context
+        (Ort::Float16_t*)out, npu_output_.data(), output_shape1, context
       );
     });
   }

@@ -223,6 +223,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.use_elf_flow = false;
       cfg.enable_preemption = false;
       cfg.use_lazy_scratch_bo = false;
+      cfg.en_dynamic_subgraph_lazy_loading = true;
       cfg.txn_opt = false;
       if (!model_hash.empty()) cfg.constbo_sharing_key = model_hash;
       break;

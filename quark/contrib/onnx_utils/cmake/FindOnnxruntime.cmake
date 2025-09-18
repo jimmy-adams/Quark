@@ -72,6 +72,7 @@ else()
           _noop_
           GIT_SHALLOW TRUE
           GIT_SUBMODULES ""
+          SYSTEM
         )
 
         FetchContent_MakeAvailable(onnxruntime)
@@ -94,6 +95,7 @@ else()
           URL_HASH SHA1=23f252040ff6cb9f1fd18575b32fa8fb5928daac
           SOURCE_SUBDIR
           ""
+          SYSTEM
         )
 
         if(WIN32)
@@ -110,6 +112,7 @@ else()
           GSL
           URL https://github.com/microsoft/GSL/archive/refs/tags/v4.0.0.zip
           URL_HASH SHA1=cf368104cd22a87b4dd0c80228919bb2df3e2a14
+          SYSTEM
         )
 
         FetchContent_MakeAvailable(SafeInt)

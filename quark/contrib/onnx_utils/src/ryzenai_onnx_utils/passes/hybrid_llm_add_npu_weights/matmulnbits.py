@@ -27,8 +27,6 @@ def replacement(
     bias_offset = 3
 
     lora = params.get_bool_attr("lora", False)
-    if "is_bfp16" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
     try:
         packed_weight_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
             node, 1, extractor, k, n, block_size, bias_offset, lora
@@ -73,6 +71,8 @@ def replacement(
     if "model_hash" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "wts_hash", hash_val)
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "model_hash", params.attributes["model_hash"])
+    if "is_bfp16" in params.attributes:
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "is_bfp16", params.attributes["is_bfp16"])
 
     return [matmul_node], new_initializers, None
 

@@ -11,9 +11,7 @@ import onnx
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
-
-def is_logits_node(output_name: str) -> bool:
-    return "logits" in output_name
+from .hybrid_llm_prune_logits import is_logits_node
 
 
 def pruned_tvi(name: str, extractor: onnx.utils.Extractor) -> onnx.ValueInfoProto:
@@ -44,9 +42,13 @@ def replacement(
     if not is_logits_node(matmul.output[0]):
         return [matmul], [], None
 
-    new_tvi = pruned_tvi(matmul.output[0], extractor)
-    extractor.graph.output.remove(extractor.graph.output[0])
-    extractor.graph.output.insert(0, new_tvi)
+    for index, output_tvi in enumerate(extractor.graph.output):
+        if not is_logits_node(output_tvi.name):
+            continue
+        new_tvi = pruned_tvi(output_tvi.name, extractor)
+
+        extractor.graph.output.remove(extractor.graph.output[index])
+        extractor.graph.output.insert(index, new_tvi)
 
     ryzenai_onnx_utils.matcher.add_attribute(matmul, "prune", 1)
 

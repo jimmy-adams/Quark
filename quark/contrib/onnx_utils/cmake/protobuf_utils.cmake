@@ -38,6 +38,7 @@ function(ryzenai_onnx_utils_resolve_protobuf)
       GIT_REPOSITORY https://github.com/protocolbuffers/protobuf.git
       GIT_TAG v6.31.1
       OVERRIDE_FIND_PACKAGE
+      SYSTEM
     )
     if(ONNX_UTILS_USE_STATIC_PROTOBUF)
       message(STATUS "Build Static Protobuf")

@@ -7,7 +7,7 @@ if(NOT TARGET ryzenai_corelib::corelib)
 
   if(DEFINED CORELIB_SRC AND EXISTS "${CORELIB_SRC}/CMakeLists.txt")
     message(STATUS "Using local CoreLib: " ${CORELIB_SRC})
-    FetchContent_Declare(ryzenai_corelib SOURCE_DIR "${CORELIB_SRC}")
+    FetchContent_Declare(ryzenai_corelib SOURCE_DIR "${CORELIB_SRC}" SYSTEM)
   else()
     message(STATUS "Using CoreLib from FetchContent")
     FetchContent_Declare(
@@ -16,6 +16,7 @@ if(NOT TARGET ryzenai_corelib::corelib)
         https://gitenterprise.xilinx.com/VitisAI/ryzenai-corelib.git
       GIT_TAG release/1.0-rc3
       GIT_SHALLOW TRUE
+      SYSTEM
     )
   endif()
 

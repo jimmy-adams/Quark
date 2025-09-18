@@ -7,7 +7,7 @@ if(NOT TARGET ryzen_mm::ryzen_mm)
 
   if(DEFINED RMM_SRC AND EXISTS "${RMM_SRC}/CMakeLists.txt")
     message(STATUS "Using local RMM: " ${RMM_SRC})
-    FetchContent_Declare(ryzen_mm SOURCE_DIR "${RMM_SRC}")
+    FetchContent_Declare(ryzen_mm SOURCE_DIR "${RMM_SRC}" SYSTEM)
   else()
     message(STATUS "Using RMM from FetchContent")
     FetchContent_Declare(
@@ -15,6 +15,7 @@ if(NOT TARGET ryzen_mm::ryzen_mm)
       GIT_REPOSITORY https://gitenterprise.xilinx.com/VitisAI/ryzenai-mm.git
       GIT_TAG release/0.7-beta
       GIT_SHALLOW TRUE
+      SYSTEM
     )
   endif()
 

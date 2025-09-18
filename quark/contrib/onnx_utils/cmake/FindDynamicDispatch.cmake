@@ -15,6 +15,7 @@ if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
       "https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch.git"
     # current latest tag of main
     GIT_TAG "af9ccc6fc494e015da2483707a95cd469604ce14"
+    SYSTEM
   )
   set(
     DYNAMIC_DISPATCH_SRC
@@ -23,7 +24,12 @@ if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
 else()
   cmake_path(SET DYNAMIC_DISPATCH_SRC ${DYNAMIC_DISPATCH_SRC})
   message(STATUS "Using DynamicDispatch from local: " ${DYNAMIC_DISPATCH_SRC})
-  FetchContent_Declare(DynamicDispatch SOURCE_DIR ${DYNAMIC_DISPATCH_SRC})
+  FetchContent_Declare(
+    DynamicDispatch
+    SOURCE_DIR
+    ${DYNAMIC_DISPATCH_SRC}
+    SYSTEM
+  )
 endif()
 
 include(protobuf_utils)
