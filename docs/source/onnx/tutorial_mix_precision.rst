@@ -113,7 +113,7 @@ You can also assign BFloat16 to activations while BFP16 to weights as follows:
    quant_config = QuantizationConfig(
        calibrate_method=CalibrationMethod.MinMax,
        quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBloat16,
+       activation_type=ExtendedQuantType.QBFloat16,
        weight_type=ExtendedQuantType.QBFP,
    )
 
@@ -127,8 +127,8 @@ This is one of the common configurations for deploying models on hardware device
    quant_config = QuantizationConfig(
        calibrate_method=CalibrationMethod.MinMax,
        quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBloat16,
-       weight_type=ExtendedQuantType.QBloat16,
+       activation_type=ExtendedQuantType.QBFloat16,
+       weight_type=ExtendedQuantType.QBFloat16,
        include_auto_mp=True,
        extra_options={
            "AutoMixprecision": {
@@ -147,8 +147,8 @@ a BFP node for BFP16 and custom QDQ pair for BF16 onto the same tensor. In this 
    quant_config = QuantizationConfig(
        calibrate_method=CalibrationMethod.MinMax,
        quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBloat16,
-       weight_type=ExtendedQuantType.QBloat16,
+       activation_type=ExtendedQuantType.QBFloat16,
+       weight_type=ExtendedQuantType.QBFloat16,
        include_auto_mp=True,
        extra_options={
            "AutoMixprecision": {
@@ -167,8 +167,8 @@ to the parameter "extra_options", see the Microscaling tutorial for details.
    quant_config = QuantizationConfig(
        calibrate_method=CalibrationMethod.MinMax,
        quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBloat16,
-       weight_type=ExtendedQuantType.QBloat16,
+       activation_type=ExtendedQuantType.QBFloat16,
+       weight_type=ExtendedQuantType.QBFloat16,
        include_auto_mp=True,
        extra_options={
            "AutoMixprecision": {

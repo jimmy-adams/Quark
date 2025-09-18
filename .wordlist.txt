@@ -782,7 +782,6 @@ qat
 QAT
 QBFloat
 QBFP
-QBloat
 qconfig
 QConfig
 qdq
