@@ -11,7 +11,7 @@ attributes:
     npu_jit: true
     fuse_qkv: false
     # flag to enable logits prune
-    prune_logits: false
+    prune_logits: "lmhead"
     enable_model_hash: true
     npu_only: true
 # define the passes to run. These passes are defined in passes/ and are executed
@@ -23,6 +23,7 @@ passes:
     # - initializers_to_bfloat16
     - normalize_gqa
     - normalize_matmulnbits
+    - hybrid_llm_embedding
     - hybrid_llm_ssmlp
     - hybrid_llm_gqa
     - hybrid_llm_gqo:
@@ -35,11 +36,11 @@ passes:
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
+    - hybrid_llm_prune_logits_matmulnbits
     - remove_parallel_casts
     - simplify_casts
     # - hybrid_llm_add_cast_attributes
     - hybrid_llm_add_empty_cast_attributes
-    - hybrid_llm_prune_logits
     - simplify_matmulnbits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:

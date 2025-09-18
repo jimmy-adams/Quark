@@ -29,7 +29,8 @@ def replacement(
     new_inputs = [pre_cast[0].output[0], *node.input[1:4], node.input[-1]]
     new_initializers: list[onnx.TensorProto] = []
 
-    prune_logits = params.get_bool_attr("prune_logits", False)
+    prune_last_layer = params.get_bool_attr("prune_logits", False)
+    prune_logits = prune_last_layer or params.attributes["prune_logits"] == "lmhead"
     if prune_logits and is_logits_node(node.output[0]):
         new_tvi = pruned_tvi(node.output[0], extractor)
         pruned_shape = ryzenai_onnx_utils.matcher.get_shape(new_tvi)
