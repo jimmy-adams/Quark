@@ -498,7 +498,7 @@ def _run_manual_passes(
         Path(""),
         Path(""),
     )
-    model, total_replaced_num = partition(extractor, passes, params, True)
+    model, total_replaced_num = partition(extractor, passes, params, {})
     if total_replaced_num > 0:
         ryzenai_onnx_utils.matcher.save_external_data_with_extractor(
             model, extractor, location, output_path.parent, save_as_external, size_threshold=size_threshold
