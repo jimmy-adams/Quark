@@ -97,7 +97,10 @@ def run_calibration(
     except OSError as e:
         logger.error(f"Encountered an error (commonly due to insufficient disk space for the temporary directory): {e}")
 
-        if calibrate_method == PowerOfTwoMethod.MinMSE and calib_extra_options.get("optimize_mem", True):
+        if calibrate_method in [
+            PowerOfTwoMethod.MinMSE,
+            LayerWiseMethod.LayerWisePercentile,
+        ] and calib_extra_options.get("optimize_mem", True):
             logger.warning("Will automatically set the 'CalibOptimizeMem' to False and retry.")
             calib_extra_options["optimize_mem"] = False
             calib_data_reader.reset_iter()

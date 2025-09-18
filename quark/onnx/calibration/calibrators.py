@@ -709,6 +709,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
     :param int activation_bitwidth: Bitwidth for activations. Defaults to ``8``.
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
+    :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
     """
 
     def __init__(
@@ -725,6 +726,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         lwp_metric: str = "mae",
         activation_bitwidth: int = 8,
         percentile_candidates: list[float] = [99.99, 99.999, 99.9999],
+        optimize_mem: bool = True,
     ):
         super().__init__(
             model_input,
@@ -746,6 +748,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         self.q_min = 0
         self.q_max = 2**self.activation_bitwidth - 1
         self.percentile_candidates = percentile_candidates
+        self.optimize_mem = optimize_mem
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
         # Initialize the collector
@@ -763,6 +766,9 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         data_size = len(data_reader)
         assert data_size, "The data reader should implement the '__len__' method to provide the data size."
 
+        lwp_cache_dir = os.path.dirname(self.augmented_model_path)
+        intermdiate_dict: dict[str, Any] = {}
+
         for _ in tqdm(range(data_size)):
             self.intermediate_outputs = []
 
@@ -778,10 +784,26 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 for intermediate_output in self.intermediate_outputs
             ]
 
+            if self.optimize_mem:
+                # To save memory, each time we cache the output to a file in appending style,
+                # note that the content in the list will be file paths instead of numpy arrays
+                output_names_dict = {}
+                output_names_idxs = []
+                for i in range(len(output_names)):
+                    output_names_dict[output_names[i]] = i
+                    output_names_idxs.append(i)
+
+                for output_index, output in zip(output_names_idxs, self.intermediate_outputs[0], strict=False):
+                    file_path = os.path.join(lwp_cache_dir, f"output{output_index}_data.npz")
+                    with open(file_path, "ab") as f:
+                        np.save(f, output)
+
             merged_dict: dict[str, Any] = {}
             for d in output_dicts_list:
                 for k, v in d.items():
                     merged_dict.setdefault(k, []).append(v)
+                    if not self.optimize_mem and k in self.tensors_to_calibrate:
+                        intermdiate_dict.setdefault(k, []).append(v)
 
             clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
 
@@ -805,7 +827,17 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             for idx in range(len(tensors_ranges_percentiles)):
                 temp_value = tensors_ranges_percentiles[idx][key]
                 q_min, q_max = self.q_min, self.q_max
-                temp_tensor = np.array(clean_merged_dict[key]).reshape(-1)
+                if self.optimize_mem:
+                    temp_tensor = []
+                    temp_path = os.path.join(lwp_cache_dir, f"output{output_names_dict[key]}_data.npz")
+                    # attention to .npz data read method
+                    with open(temp_path, "rb") as f:
+                        for _ in range(data_size):
+                            arr = np.load(f)
+                            temp_tensor.append(arr)
+                    temp_tensor = np.array(temp_tensor).reshape(-1)
+                else:
+                    temp_tensor = np.array(intermdiate_dict[key]).reshape(-1)
                 temp_scale = (temp_value[1] - temp_value[0]) / (q_max - q_min)
                 # Preventing spills of scale value
                 temp_scale = temp_scale + 1e-6
@@ -1005,6 +1037,7 @@ def create_calibrator_float_scale(
             if "percentile_candidates" not in extra_options
             else extra_options["percentile_candidates"]
         )
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         calibrator = LayerWisePercentileCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1017,6 +1050,7 @@ def create_calibrator_float_scale(
             lwp_metric=lwp_metric,
             activation_bitwidth=activation_bitwidth,
             percentile_candidates=percentile_candidates,
+            optimize_mem=optimize_mem,
         )
 
     if calibrator:
