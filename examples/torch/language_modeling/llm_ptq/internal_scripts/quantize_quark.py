@@ -60,7 +60,7 @@ def main(args: argparse.Namespace) -> None:
         args.model_attn_implementation,
         trust_remote_code=args.trust_remote_code,
     )
-    prepare_for_moe_quant(model)
+    prepare_for_moe_quant(model, args.quant_algo)
 
     model_type = get_model_type(model)
     tokenizer = get_tokenizer(

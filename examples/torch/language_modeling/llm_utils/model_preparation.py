@@ -169,7 +169,7 @@ def get_tokenizer(
     return tokenizer
 
 
-def prepare_for_moe_quant(model: nn.Module):
+def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None):
     if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
@@ -179,9 +179,10 @@ def prepare_for_moe_quant(model: nn.Module):
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
     elif model.config.model_type == "gpt_oss":
+        use_awq = True if quant_algo is not None and "awq" in quant_algo else False
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GptOssExperts):
-                replace_gptoss_experts_with_linear(module)
+                replace_gptoss_experts_with_linear(module, use_awq)
 
 
 def get_model(

@@ -139,13 +139,13 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
 
 
 @torch.no_grad()
-def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts") -> None:
+def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq: bool = False) -> None:
     """
     Convert fused gate+up experts in `GptOssExperts` into three separate Linear layers
     per expert: `gate_proj`, `up_proj`, and `down_proj`.
     """
-
     print("Converting GptOssExperts to use separate gate/up Linear layers...")
+    experts_module._use_awq: bool = use_awq
 
     # ----- Resolve properties and device/dtype -----
     num_experts: int = experts_module.num_experts
@@ -171,12 +171,17 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts") -> None:
     target_device_for_new = original_device if not is_meta else torch.device("meta")
     for expert_index in range(num_experts):
         expert_module = torch.nn.Module()
-        expert_module.gate_proj = torch.nn.Linear(
-            hidden_size, expert_dim, bias=True, device=target_device_for_new, dtype=original_dtype
-        )
-        expert_module.up_proj = torch.nn.Linear(
-            hidden_size, expert_dim, bias=True, device=target_device_for_new, dtype=original_dtype
-        )
+        if use_awq:
+            expert_module.gate_proj = torch.nn.Linear(
+                hidden_size, expert_dim, bias=True, device=target_device_for_new, dtype=original_dtype
+            )
+            expert_module.up_proj = torch.nn.Linear(
+                hidden_size, expert_dim, bias=True, device=target_device_for_new, dtype=original_dtype
+            )
+        else:
+            expert_module.gate_up_proj = torch.nn.Linear(
+                hidden_size, expert_dim * 2, bias=True, device=target_device_for_new, dtype=original_dtype
+            )
         expert_module.down_proj = torch.nn.Linear(
             expert_dim, hidden_size, bias=True, device=target_device_for_new, dtype=original_dtype
         )
@@ -209,7 +214,7 @@ def _gptoss_sync_weights_to_linear(self) -> bool:
     """
     if getattr(self, "_weights_synced", False):
         return True
-
+    use_awq = getattr(self, "_use_awq", False)
     # Resolve fused tensors (prefer _fused_* set by the main function)
     W_gate_up = getattr(self, "_fused_gate_up", getattr(self, "gate_up_proj", None))
     b_gate_up = getattr(self, "_fused_gate_up_bias", getattr(self, "gate_up_proj_bias", None))
@@ -232,21 +237,24 @@ def _gptoss_sync_weights_to_linear(self) -> bool:
         with torch.no_grad():
             for expert_index in range(self.num_experts):
                 expert_module = getattr(self, str(expert_index))
+                if use_awq:
+                    # Split along output channels: even → gate, odd → up
+                    W_gate_current = W_gate_up[expert_index][:, ::2]  # [hidden_size, expert_dim]
+                    W_up_current = W_gate_up[expert_index][:, 1::2]  # [hidden_size, expert_dim]
+                    b_gate_current = b_gate_up[expert_index][::2] if b_gate_up is not None else None
+                    b_up_current = b_gate_up[expert_index][1::2] if b_gate_up is not None else None
 
-                # Split along output channels: even → gate, odd → up
-                W_gate_current = W_gate_up[expert_index][:, ::2]  # [hidden_size, expert_dim]
-                W_up_current = W_gate_up[expert_index][:, 1::2]  # [hidden_size, expert_dim]
-                b_gate_current = b_gate_up[expert_index][::2] if b_gate_up is not None else None
-                b_up_current = b_gate_up[expert_index][1::2] if b_gate_up is not None else None
+                    expert_module.gate_proj.weight.data.copy_(W_gate_current.t().to(W_gate_up.device))
+                    if b_gate_current is not None:
+                        expert_module.gate_proj.bias.data.copy_(b_gate_current.to(W_gate_up.device))
 
-                expert_module.gate_proj.weight.data.copy_(W_gate_current.t().to(W_gate_up.device))
-                if b_gate_current is not None:
-                    expert_module.gate_proj.bias.data.copy_(b_gate_current.to(W_gate_up.device))
-
-                expert_module.up_proj.weight.data.copy_(W_up_current.t().to(W_gate_up.device))
-                if b_up_current is not None:
-                    expert_module.up_proj.bias.data.copy_(b_up_current.to(W_gate_up.device))
-
+                    expert_module.up_proj.weight.data.copy_(W_up_current.t().to(W_gate_up.device))
+                    if b_up_current is not None:
+                        expert_module.up_proj.bias.data.copy_(b_up_current.to(W_gate_up.device))
+                else:
+                    expert_module.gate_up_proj.weight.data.copy_(W_gate_up[expert_index].t().to(W_gate_up.device))
+                    if b_gate_up is not None:
+                        expert_module.gate_up_proj.bias.data.copy_(b_gate_up[expert_index].to(b_gate_up.device))
                 expert_module.down_proj.weight.data.copy_(W_down[expert_index].t().to(W_down.device))
                 if b_down is not None:
                     expert_module.down_proj.bias.data.copy_(b_down[expert_index].to(W_down.device))
@@ -271,7 +279,7 @@ def _gptoss_forward(
             "GptOssExperts weights are on 'meta' (not materialized). "
             "Move fused parameters to a real device first, then call forward."
         )
-
+    use_awq = getattr(self, "_use_awq", False)
     batch_size: int = hidden_states.shape[0]
     token_states: torch.Tensor = hidden_states.reshape(-1, self.hidden_size)  # [num_tokens, hidden_size]
     num_tokens: int = token_states.shape[0]
@@ -315,13 +323,16 @@ def _gptoss_forward(
     # Inference
     assert routing_weights is not None
     token_states_repeated = token_states.repeat(expert_count, 1).view(expert_count, num_tokens, self.hidden_size)
+    if use_awq:
+        gate_outputs = [getattr(self, str(i)).gate_proj(token_states_repeated[i]) for i in range(expert_count)]
+        up_outputs = [getattr(self, str(i)).up_proj(token_states_repeated[i]) for i in range(expert_count)]
 
-    gate_outputs = [getattr(self, str(i)).gate_proj(token_states_repeated[i]) for i in range(expert_count)]
-    up_outputs = [getattr(self, str(i)).up_proj(token_states_repeated[i]) for i in range(expert_count)]
-
-    gate_output = torch.stack(gate_outputs, dim=0)  # [num_experts, num_tokens, expert_dim]
-    up_output = torch.stack(up_outputs, dim=0)  # [num_experts, num_tokens, expert_dim]
-
+        gate_output = torch.stack(gate_outputs, dim=0)  # [num_experts, num_tokens, expert_dim]
+        up_output = torch.stack(up_outputs, dim=0)  # [num_experts, num_tokens, expert_dim]
+    else:
+        gate_up = [getattr(self, str(i)).gate_up_proj(token_states_repeated[i]) for i in range(expert_count)]
+        gate_up = torch.stack(gate_up, dim=0)
+        gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
     gate_output = gate_output.clamp(max=self.limit)
     up_output = up_output.clamp(min=-self.limit, max=self.limit)
     glu = gate_output * torch.sigmoid(gate_output * self.alpha)
