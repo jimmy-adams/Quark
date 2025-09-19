@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Quick Start for Ryzen AI
 ========================
 
@@ -241,13 +243,3 @@ As shown in the table below, random quantization results in a very large L2 loss
      - 9.78
      - 1.43
      - 1.15
-
-.. raw:: html
-
-   <!-- omit in toc -->
-
-License
-~~~~~~~
-
-Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Advanced Micro Devices, Inc.
+
 #include "corelib_kernel.hpp"
 
 #include <ryzenai/corelib.h>

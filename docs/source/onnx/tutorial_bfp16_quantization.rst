@@ -1,3 +1,5 @@
+.. Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+
 BFP16 (Block floating point) Quantization
 =========================================
 
@@ -84,13 +86,3 @@ Example
 -------
 
 An example of quantizing a model using the BFP16 quantization is :doc:`available here <example_quark_onnx_BFP>`.
-
-.. raw:: html
-
-   <!-- omit in toc -->
-
-License
--------
-
-Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

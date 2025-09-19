@@ -1,3 +1,5 @@
+# Copyright (c) 2025 Advanced Micro Devices, Inc.
+
 import copy
 import random
 from collections import defaultdict, deque

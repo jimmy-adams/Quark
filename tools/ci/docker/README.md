@@ -196,3 +196,8 @@ The Dockerfile is a template used by the manage_docker_image.py script. It uses 
 * BASE_IMAGE: Base OS for the image. It depends on the hardware in which the image will be executed (e.g. CPU, ROCm or CUDA).
 
 The Dockerfile installs Miniforge, creates a conda environment named quark-env, and installs the Quark repository (when applicable). The default shell is `/bin/bash`, allowing you to enter the container and activate the conda environment.
+
+<!--
+## License
+Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

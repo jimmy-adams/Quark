@@ -1,6 +1,7 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Language Model Optimization
 ============================
-
 
 .. toctree::
    :maxdepth: 1

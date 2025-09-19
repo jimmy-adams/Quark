@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Power-of-Two Scales (Xint8) Quantization
 ========================================
 
@@ -137,14 +139,3 @@ If the accuracy of xint8 quantized model can not meet your target, you can impro
    quantization_config = QConfig.get_default_config("XINT8_ADAQUANT_CONFIG")
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
-
-
-.. raw:: html
-
-   <!-- omit in toc -->
-
-License
--------
-
-Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

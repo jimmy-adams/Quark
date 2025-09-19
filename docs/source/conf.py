@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+
 #
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
 # Configuration file for the Sphinx documentation builder.
 #
 # This file does only contain a selection of the most common options. For a
@@ -33,8 +38,9 @@ def get_version_from_file(version_file, full=True):
         return match.group(0)
 
 # -- Project information -----------------------------------------------------
-
 project = 'AMD Quark'
+
+# Sphinx automatically adds the copyright to the footer of every page it generates
 copyright = '2024, Advanced Micro Devices, Inc'
 author = 'Advanced Micro Devices, Inc'
 

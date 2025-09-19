@@ -1,5 +1,10 @@
 @echo off
 
+@REM
+@REM Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+@REM SPDX-License-Identifier: MIT
+@REM
+
 set HERE=%~dp0
 set conda_dir=%1
 set workspace_root_dir=%2

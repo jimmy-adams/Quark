@@ -5,6 +5,11 @@ rem The function name is case-insensitive
 rem The function name must be defined in the script
 rem This script cannot be called directly because it requires a function name as the first argument
 
+@REM
+@REM Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+@REM SPDX-License-Identifier: MIT
+@REM
+
 @echo off
 call:%~1 %*
 goto exit

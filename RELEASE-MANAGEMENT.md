@@ -72,3 +72,8 @@ We need to release docs and sources from internal GHE to external github, and re
 
 1. If major bugs reported
     * After release, if internal users reported significant bugs, we can update codes on release branch and provide them the new wheel package. needs full regression test. do not need legal scan, do not need release docs.
+
+<!--
+## License
+Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

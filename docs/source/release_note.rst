@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Release Notes
 =============
 
@@ -372,7 +374,7 @@ Release 0.9
 
       -  Improve efficiency of power-of-2 scale quantization for less memory and faster computation.
       -  Support channel-wise power-of-2 quantization by using per-channel MSE/NON-overflow observer.
-      -  Support Conv’s Bias for int32 power-of-2 quantization, where bias’s scale = weight’s scale * activation's scale.
+      -  Support Conv's Bias for int32 power-of-2 quantization, where bias's scale = weight's scale * activation's scale.
       -  Support export of INT16/INT32 quantization model to ONNX format and the corresponding ONNXRuntime.
 
 -  **AMD Quark for ONNX**

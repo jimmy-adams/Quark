@@ -1,5 +1,10 @@
 #!/bin/bash
 
+#
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
 # Function to count the number of devices specified in CUDA_VISIBLE_DEVICES
 #
 # Usage: count_cuda_visible_devices

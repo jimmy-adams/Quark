@@ -1,3 +1,5 @@
+# Copyright (c) 2025 Advanced Micro Devices, Inc.
+
 import onnx
 
 import ryzenai_onnx_utils.matcher

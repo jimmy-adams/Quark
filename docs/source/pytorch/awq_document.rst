@@ -1,6 +1,7 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Introduction to AWQ Algorithm
 =============================
-
 
 .. _awq-overview:
 
@@ -125,7 +126,7 @@ How to Write Your Own AWQ Config
    Use ``print(model)`` to locate the decoder blocks. The decoder is typically defined as an ``nn.Sequential``. Specify the decoder-layer *module name* as the value of ``model_decoder_layers``.
 
 2. **Identify quantized layers**
-   Locate the linear layers within the attention and MLP components of each decoder block, and record each linear layer’s *module name* as the value of ``layers``.
+   Locate the linear layers within the attention and MLP components of each decoder block, and record each linear layer's *module name* as the value of ``layers``.
 
    .. note::
       The *module name* should be written relative to the current decoder block.

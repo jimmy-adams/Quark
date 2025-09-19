@@ -35,6 +35,7 @@ For more information about Quark, please refers to the HTML documentation at `do
 
 For more examples of Quark, please refer to ``examples`` folder.
 
+<!--
 ## License
-
 Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

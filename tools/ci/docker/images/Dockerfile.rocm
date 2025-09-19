@@ -1,3 +1,5 @@
+# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
+
 # Dockerfile that builds ROCm images for Quark project
 # Requires: * Build secret git_token with read-only permissions to read gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git
 
@@ -17,6 +19,9 @@ ARG IMAGE_TYPE
 SHELL ["/bin/bash", "-c"]
 ENV CONDA_ENV=quark-env \
     PATH=/opt/conda/bin:$PATH
+
+# Copy AMD's EULA to the Docker image
+COPY welcome.sh /etc/profile.d/welcome.sh
 
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh

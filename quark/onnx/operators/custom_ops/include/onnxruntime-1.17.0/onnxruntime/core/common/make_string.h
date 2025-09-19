@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 // Portions Copyright (c) Microsoft Corporation
+//
+// Modifications Copyright (C) 2025, Advanced Micro Devices, Inc. All rights
+// reserved.
+//
 
 #pragma once
 

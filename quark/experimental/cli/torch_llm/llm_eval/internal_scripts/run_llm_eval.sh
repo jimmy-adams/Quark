@@ -1,9 +1,10 @@
+#!/bin/bash
+set -e
+
 #
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-#!/bin/bash
-set -e
 
 # install pkgs from llm_eval
 pip install -r requirements.txt

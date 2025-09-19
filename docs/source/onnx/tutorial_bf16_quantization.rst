@@ -1,6 +1,4 @@
-.. raw:: html
-
-   <!-- omit in toc -->
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 
 Introduction
 ============
@@ -89,14 +87,3 @@ There is no explicit rounding in BF16 quantization, so only AdaQuant can be used
     algo_conf = [AdaQuantConfig(num_iterations=1000, learning_rate=1e-6)]
     config = QConfig(global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
                     algo_config=algo_conf)
-
-
-.. raw:: html
-
-   <!-- omit in toc -->
-
-License
--------
-
-Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

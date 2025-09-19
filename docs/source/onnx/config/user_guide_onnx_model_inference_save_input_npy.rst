@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Using ONNX Model Inference and Saving Input Data in NPY Format
 ==============================================================
 

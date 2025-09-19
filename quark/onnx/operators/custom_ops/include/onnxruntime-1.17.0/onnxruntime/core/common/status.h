@@ -10,6 +10,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 // Modifications Copyright (c) Microsoft.
+//
+// Modifications Copyright (C) 2025, Advanced Micro Devices, Inc. All rights
+// reserved.
+//
 
 #pragma once
 

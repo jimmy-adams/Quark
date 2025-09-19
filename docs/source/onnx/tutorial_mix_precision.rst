@@ -1,6 +1,4 @@
-.. raw:: html
-
-   <!-- omit in toc -->
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 
 Mixed Precision
 ===============
@@ -270,13 +268,3 @@ how to use the L2 Norm metric to achieve automatic mixed precision:
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
 For a detailed example of using Top1 metric for mixed precision, refer to the :doc:`Mixed Precision Example <example_quark_onnx_mixed_precision>`.
-
-.. raw:: html
-
-   <!-- omit in toc -->
-
-License
--------
-
-Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
-SPDX-License-Identifier: MIT

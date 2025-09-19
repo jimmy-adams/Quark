@@ -66,3 +66,8 @@ For example:
 
 * https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/getting-started/best-practices-for-pull-requests#best-practices-for-creating-pull-requests
 * https://www.pullrequest.com/blog/writing-a-great-pull-request-description/
+
+<!--
+## License
+Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

@@ -1,9 +1,10 @@
+#!/bin/bash
+# set -e
+
 #
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-#!/bin/bash
-# set -e
 
 if [ -n "$WORKSPACE_ROOT_DIR" ]; then
     cd ${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_eval

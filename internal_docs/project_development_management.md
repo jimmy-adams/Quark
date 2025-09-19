@@ -23,3 +23,8 @@
 - **Switch to `waiting for feedback`**: If a task is blocked while waiting for external or internal feedback, update its status to `waiting for feedback`. Once feedback is received, switch the issue back to `in progress`.
 
 ---
+
+<!--
+## License
+Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

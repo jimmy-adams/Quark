@@ -1,3 +1,5 @@
+.. Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+
 Supported Data and Op Types
 ===========================
 
@@ -313,10 +315,3 @@ Table: List of Quark ONNX Supported Quantized Ops
    ExtendedLSTM <custom_operators/ExtendedLSTM.rst>
    BFPQuantizeDequantize <custom_operators/BFPQuantizeDequantize.rst>
    MXQuantizeDequantize <custom_operators/MXQuantizeDequantize.rst>
-
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->

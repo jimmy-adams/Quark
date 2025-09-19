@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 .. Quark documentation master file, created by
    sphinx-quickstart on Fri Mar 15 17:12:07 2024.
    You can adapt this file completely to your liking, but it should at least

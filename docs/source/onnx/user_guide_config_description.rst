@@ -1,3 +1,5 @@
+.. Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+
 Configuring ONNX Quantization
 =============================
 
@@ -100,10 +102,3 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
    Quantization Strategies <config/quantization_strategies.rst>
    Quantization Schemes <config/quantization_schemes.rst>
    Quantization Symmetry <config/quantization_symmetry.rst>
-
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->

@@ -1,3 +1,5 @@
+.. Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
+
 Best Practices for Post-Training Quantization (PTQ)
 ===================================================
 
@@ -118,10 +120,3 @@ Try QAT
 -------
 
 Quantization-Aware Training (QAT) often delivers superior performance compared to PTQ, as demonstrated in models such as ChatGLM-3-6B. Consider using the AMD Quark QAT method.
-
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->

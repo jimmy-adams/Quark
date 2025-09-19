@@ -1,5 +1,10 @@
 #!/bin/bash
 
+#
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
 function clean_cache() {
     echo "Cleaning the pre-commit cache directory..."
     rm -rf "${PRE_COMMIT_HOME}"

@@ -1,3 +1,6 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
 name: Publish amd-quark-nightly wheel package at xcoartifactory.xilinx.com (Cron)
 
 on:

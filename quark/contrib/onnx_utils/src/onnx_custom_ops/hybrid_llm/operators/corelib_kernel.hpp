@@ -1,3 +1,5 @@
+// Copyright (c) 2025 Advanced Micro Devices, Inc.
+
 #pragma once
 #include "onnxruntime_cxx_api.h"
 

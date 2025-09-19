@@ -1,10 +1,11 @@
+#!/bin/bash
+set -e
+set -x
+
 #
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-#!/bin/bash
-set -e
-set -x
 
 run_code_coverage=${1,,:-false}
 

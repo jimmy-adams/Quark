@@ -36,3 +36,8 @@ from quark.shares.utils.testing_utils import retry_flaky_test
 def test_that_is_flaky():
     ...
 ```
+
+<!--
+## License
+Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
+-->

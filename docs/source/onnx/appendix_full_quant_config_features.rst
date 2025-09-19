@@ -1,3 +1,5 @@
+.. Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+
 Full List of Quantization Configuration Features
 ================================================
 
@@ -185,11 +187,3 @@ Table 7. Quantization Data Types can be selected
 | BFloat16                         |                           |
 | BFP16                            |                           |
 +----------------------------------+---------------------------+
-
-
-.. raw:: html
-
-   <!--
-   ## License
-   Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved. SPDX-License-Identifier: MIT
-   -->

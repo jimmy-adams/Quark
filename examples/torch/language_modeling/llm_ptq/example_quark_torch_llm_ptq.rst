@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Language Model Post Training Quantization (PTQ) Using Quark
 ===========================================================
 

@@ -1,3 +1,5 @@
+.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+
 Two Level Quantization Formats (MX4, MX6, MX9: shared Microexponents)
 =====================================================================
 
