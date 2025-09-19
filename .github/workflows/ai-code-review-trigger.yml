@@ -11,7 +11,6 @@ on:
 jobs:
   # AI PR Summary
   ai_pr_summary:
-    runs-on: self-hosted
     if: |
       github.event_name == 'pull_request'
     uses: AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
@@ -25,7 +24,6 @@ jobs:
 
   # AI Code Review
   ai_code_review:
-    runs-on: self-hosted
     if: |
       github.event_name == 'pull_request'
     uses: AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
@@ -41,7 +39,6 @@ jobs:
 
   # AI Comment Fix
   ai_comment_fix:
-    runs-on: self-hosted
     if: |
       github.event_name == 'pull_request_review_comment'
     uses: AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
