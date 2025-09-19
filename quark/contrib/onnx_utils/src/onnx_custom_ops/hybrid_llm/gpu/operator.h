@@ -193,6 +193,8 @@ class DmlOperator {
   bool IsJitEnabled() const { return m_isJitEnabled; }
   void SetDynamicOp(bool isDynamicOp) { m_isJitDynamicOp = isDynamicOp; }
 
+  void MarkRepackIfOddDim(std::shared_ptr<TensorDesc>& pDesc);
+
  protected:
   // Helper functions used by child classes.
   static hstring DataTypeToString(DML_TENSOR_DATA_TYPE dataType);

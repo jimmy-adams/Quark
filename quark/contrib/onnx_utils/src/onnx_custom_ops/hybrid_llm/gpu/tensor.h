@@ -44,6 +44,8 @@ struct TensorDesc {
   bool isOutputToNextNode = false;  // If the tensor is output to next node.
   bool isInputFromPrevNode =
     false;  // If the tensor is input from previous node.
+  bool createResource = false;
+  bool isLastDimOdd = false;  // If the tensor needs repacking
 };
 
 // =====================================================================================================================
@@ -97,6 +99,12 @@ class Tensor {
   bool GetConstFlag() const { return m_isBufferConst; }
   uint64_t ResourceOffset() const { return m_d3dRescOffset; }
 
+  bool IsResourceUpdateNeeded() { return m_updateResourceFlag; }
+
+  // Repack int4/uint4 tensor buffer to remove padding
+  void RepackInt4TensorBuffer(void* pExternalData);
+  const bool IsRepackNeeded() { return m_desc.isLastDimOdd; }
+
   // Jit
   void SetDynamicJitConstFlag(bool isJitConst) { m_isJitConst = isJitConst; }
   bool IsDynamicJitConst() const { return m_isJitConst; }
@@ -124,11 +132,15 @@ class Tensor {
   // The CPU-visible pointer to the GPU resource.
   void* m_pMappedResource = nullptr;
   bool m_isUploaded;  // Check if the constants / weight tensor is uploaded
-
   uint64_t m_d3dRescOffset = 0;  // Offset of the resource in the heap.
+  bool m_updateResourceFlag =
+    true;  // Flag to check if the resource update is required
 
   // Jit
   bool m_isJitConst = false;
+
+  // repack
+  bool m_tensorRepacked = false;
 };
 
 }  // namespace ryzenai::onnx_utils

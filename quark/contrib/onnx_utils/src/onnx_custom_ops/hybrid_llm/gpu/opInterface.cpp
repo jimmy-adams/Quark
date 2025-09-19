@@ -154,18 +154,27 @@ void DMLOps::UpdateResourceHandleAndTensorFlags(
   TensorVector inputs = m_OpLists[opName]->GetInputTensorVector();
   TensorVector outputs = m_OpLists[opName]->GetOutputTensorVector();
 
+  // keep track of correct tensorinput/output
+  uint32_t j = 0;
+
   for (size_t i = 0; i < inputs.size(); i++) {
     if (inputs[i] != nullptr) {
-      // Check if jit is enabled and the weights are loaded
-      SetResourceAndConstFlag(
-        inputs[i], onnxTensorInput[i], onnxTensorInput[i].offsetInBytes
-      );
-      // onnx buffer data
-      inputs[i]->UpdateTensorBuffer(onnxTensorInput[i].pExternalBuffer);
+      if (inputs[i]->IsResourceUpdateNeeded()) {
+        // Check if jit is enabled and the weights are loaded
+        SetResourceAndConstFlag(
+          inputs[i], onnxTensorInput[j], onnxTensorInput[j].offsetInBytes
+        );
+        // onnx buffer data
+        inputs[i]->UpdateTensorBuffer(onnxTensorInput[j].pExternalBuffer);
+        j++;
+      } else if (inputs[i]->IsRepackNeeded()) {
+        inputs[i]->RepackInt4TensorBuffer(onnxTensorInput[j].pExternalBuffer);
+        j++;
+      }
     }
   }
   for (size_t i = 0; i < outputs.size(); i++) {
-    if (outputs[i] != nullptr) {
+    if (outputs[i] != nullptr && outputs[i]->IsResourceUpdateNeeded()) {
       outputs[i]->SetResource(
         onnxTensorOutput[i].d3dResource, onnxTensorOutput[i].pCpuMappedD3DResc,
         onnxTensorOutput[i].offsetInBytes

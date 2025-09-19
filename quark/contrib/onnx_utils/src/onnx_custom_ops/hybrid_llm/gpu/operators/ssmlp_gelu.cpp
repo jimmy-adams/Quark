@@ -133,9 +133,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     *m_inputTensorDescVec[sg_weightGateScaleIndex], &mmGate_dmlTensorQBS
   );
   if (m_ssMlp.matMulNBitsGate.hasZeroPoint) {
-    ConvertTensorDesc(
-      *m_inputTensorDescVec[sg_weightGateZeroPointIndex], &mmGate_dmlTensorQBZ
-    );
+    auto& zp = m_inputTensorDescVec[sg_weightGateZeroPointIndex];
+    MarkRepackIfOddDim(zp);
+    ConvertTensorDesc(*zp, &mmGate_dmlTensorQBZ);
   }
 
   const std::vector<int64> sizeY{
@@ -177,9 +177,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     *m_inputTensorDescVec[sg_weightUpScaleIndex], &mmUp_dmlTensorQBS
   );
   if (m_ssMlp.matMulNBitsUp.hasZeroPoint) {
-    ConvertTensorDesc(
-      *m_inputTensorDescVec[sg_weightUpZeroPointIndex], &mmUp_dmlTensorQBZ
-    );
+    auto& zp = m_inputTensorDescVec[sg_weightUpZeroPointIndex];
+    MarkRepackIfOddDim(zp);
+    ConvertTensorDesc(*zp, &mmUp_dmlTensorQBZ);
   }
 
   if (m_ssMlp.matMulNBitsUp.hasC) {
@@ -212,9 +212,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     *m_inputTensorDescVec[sg_weightDownScaleIndex], &mmDown_dmlTensorQBS
   );
   if (m_ssMlp.matMulNBitsDown.hasZeroPoint) {
-    ConvertTensorDesc(
-      *m_inputTensorDescVec[sg_weightDownZeroPointIndex], &mmDown_dmlTensorQBZ
-    );
+    auto& zp = m_inputTensorDescVec[sg_weightDownZeroPointIndex];
+    MarkRepackIfOddDim(zp);
+    ConvertTensorDesc(*zp, &mmDown_dmlTensorQBZ);
   }
 
   if (m_ssMlp.matMulNBitsDown.hasC) {

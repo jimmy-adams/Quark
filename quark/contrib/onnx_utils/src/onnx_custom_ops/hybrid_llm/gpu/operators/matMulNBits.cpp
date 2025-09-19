@@ -31,7 +31,9 @@ void MatMulNBitsOperator::CreateMatmulNBitOperator(
   ConvertTensorDesc(*m_inputTensorDescVec[1], &dmlTensorB);
   ConvertTensorDesc(*m_inputTensorDescVec[2], &dmlTensorQBS);
   if (m_gemm.hasZeroPoint) {
-    ConvertTensorDesc(*m_inputTensorDescVec[3], &dmlTensorQBZ);
+    auto& zp = m_inputTensorDescVec[3];
+    MarkRepackIfOddDim(zp);
+    ConvertTensorDesc(*zp, &dmlTensorQBZ);
   }
   ConvertTensorDesc(*m_outputTensorDescVec[0], &dmlTensorY);
 

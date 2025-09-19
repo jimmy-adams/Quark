@@ -290,17 +290,72 @@ Tensor::Tensor(
     throw std::runtime_error("We must have a D3D12 device to create tensors.");
   }
 
-  if (forceCreateD3DResc) {
+  if (forceCreateD3DResc || m_desc.createResource) {
+    // Don't update the resource later when creating locally
+    m_updateResourceFlag = !m_desc.createResource;
     CreateResource(pContext);
   }
 }
 
-// void* Tensor::GetMappedTensor() {
-//   if (m_systemMem) {
-//     return m_pBuffer;
-//   }
-//   return nullptr;
-// }
+// =====================================================================================================================
+void Tensor::RepackInt4TensorBuffer(void* pExternalData) {
+  // Return if tensor is already repacked
+  if (m_tensorRepacked) {
+    return;
+  }
+
+  // check if the data type is int4/ uint4
+  if (!(m_desc.dataType == DML_TENSOR_DATA_TYPE_INT4 ||
+        m_desc.dataType == DML_TENSOR_DATA_TYPE_UINT4)) {
+    return;
+  }
+
+  // each byte contains 2 nibbles, 0/low and 1/high
+  // low nibble : bits 0-3, high nibble : bits 4-7
+  uint8_t* srcDataPtr = static_cast<uint8_t*>(pExternalData);
+  size_t totaldims = m_desc.dims.size();
+  int64 rows = m_desc.dims[totaldims - 2].size;
+  int64 cols = m_desc.dims[totaldims - 1].size;
+
+  for (size_t r = 0; r < rows; ++r) {
+    // src contains padded nibble
+    const size_t srcRowBaseNib = r * (cols + 1);
+    const size_t dstRowBaseNib = r * cols;
+
+    for (size_t c = 0; c < cols; ++c) {
+      // get the nibble from src
+      const size_t srcNib = srcRowBaseNib + c;
+      // get the byte index and low/high nibble
+      const size_t srcDataIdx = srcNib >> 1;
+      // low nibble if 0, high nibble if 1
+      const bool srcNibLow = (srcNib & 1) == 0;
+
+      const uint8_t srcByte = srcDataPtr[srcDataIdx];
+
+      // extract the nibble
+      uint8_t nibble = srcNibLow ? (srcByte & 0x0F) : (srcByte >> 4);
+
+      const size_t dstNib = dstRowBaseNib + c;
+
+      const size_t destDataIdx = dstNib >> 1;
+      const bool dstNibLow = (dstNib & 1) == 0;
+      uint8_t* dstDataPtr = static_cast<uint8_t*>(m_pMappedResource);
+      uint8_t& dstByte = dstDataPtr[destDataIdx];
+
+      // keep only the 4 bits
+      nibble &= 0x0F;
+
+      // set the nibble in dest
+      if (dstNibLow) {
+        dstByte = (uint8_t)((dstByte & 0xF0) | nibble);
+      } else {
+        dstByte = (uint8_t)((dstByte & 0x0F) | (nibble << 4));
+      }
+    }
+  }
+
+  m_tensorRepacked = true;
+}
 
 // =====================================================================================================================
 Tensor::~Tensor() {

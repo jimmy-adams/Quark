@@ -442,6 +442,15 @@ std::vector<int64> DmlOperator::ComputeStrides(
   return strides;
 }
 
+void DmlOperator::MarkRepackIfOddDim(std::shared_ptr<TensorDesc>& pDesc) {
+  auto& tensorDesc = pDesc;
+  // check if last dim is odd
+  if (tensorDesc->dims.back().size % 2 != 0) {
+    tensorDesc->createResource = true;
+    tensorDesc->isLastDimOdd = true;
+  }
+}
+
 // =====================================================================================================================
 // Helper function which creates a new TensorDesc based on its parameters.
 std::shared_ptr<TensorDesc> DmlOperator::CreateTensorDesc(
