@@ -26,7 +26,7 @@ ai_assistants:
 
 # GitHub Secret Configuration
 # Default token name is AI_REVIEW_COMMENT_FIX_APIKEY
-github_secret_token_name: AI_GH_TOKEN
+github_secret_token_name: AI_GH_TOKEN_HOST
 
 # Email Notifications (Optional)
 email_notifications:
