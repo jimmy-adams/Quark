@@ -1,10 +1,15 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils.transform.cast as cast
 import ryzenai_onnx_utils.transform.hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -27,23 +32,53 @@ def replacement(
     bias_offset = 3
 
     lora = params.get_bool_attr("lora", False)
+    # this must be set prior to packing weights for correct weight formatting
+    if "is_bfp16" in params.attributes:
+        ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
     try:
         packed_weight_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
             node, 1, extractor, k, n, block_size, bias_offset, lora
         )
         new_initializers = [packed_weight_tensor]
     except RuntimeError:
+        _logger.info(f"Reverting {node.name} to CPU MatMulNBits")
+
         # shape may be unsupported, revert back to CPU MatMulNBits
+        new_nodes = []
+        tvis = []
+
+        input_shape = ryzenai_onnx_utils.matcher.get_shape(node.input[0], extractor)
+        pre_cast, pre_tvi = cast.add_cast_bfloat16_to_dtype(
+            node.input[0], node.input[0] + f".out{pass_id}", input_shape, domain, onnx.TensorProto.FLOAT16
+        )
+        new_nodes.extend(pre_cast)
+        tvis.extend(pre_tvi)
+        # add empty group idx to align with CPU spec
+        new_inputs = [pre_cast[0].output[0], *node.input[1:4], "", node.input[-1]]
+
+        output_shape = ryzenai_onnx_utils.matcher.get_shape(node.output[0], extractor)
+        post_cast, post_tvi = cast.add_cast_dtype_to_bfloat16(
+            node.output[0] + f".out{pass_id}", node.output[0], output_shape, domain, onnx.TensorProto.FLOAT16
+        )
+        new_nodes.extend(post_cast)
+        tvis.extend(post_tvi)
+
         matmul_node = onnx.helper.make_node(
             "MatMulNBits",
-            # add empty group idx to align with CPU spec
-            inputs=[*node.input[:4], "", *node.input[4:]],
-            outputs=node.output,
+            inputs=new_inputs,
+            outputs=post_cast[0].input,
             domain="com.microsoft",
             name=node.name,
         )
-        ryzenai_onnx_utils.matcher.copy_attributes(node, matmul_node)
-        return [matmul_node], [], None
+        # these attributes are the only ones allowed for CPU MatMulNBits
+        attributes_to_copy = ["accuracy_level", "bits", "block_size", "K", "N"]
+        for key in attributes_to_copy:
+            value = ryzenai_onnx_utils.matcher.get_attribute(node, key, None)
+            if value is not None:
+                ryzenai_onnx_utils.matcher.add_attribute(matmul_node, key, value)
+        new_nodes.append(matmul_node)
+
+        return new_nodes, [], tvis
 
     npu_only = params.get_bool_attr("npu_only", False)
     if npu_only:
@@ -71,8 +106,6 @@ def replacement(
     if "model_hash" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "wts_hash", hash_val)
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "model_hash", params.attributes["model_hash"])
-    if "is_bfp16" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "is_bfp16", params.attributes["is_bfp16"])
 
     return [matmul_node], new_initializers, None
 

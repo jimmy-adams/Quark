@@ -29,6 +29,7 @@ passes:
     - remove_parallel_casts
     - hybrid_llm_simplify_casts
     - hybrid_llm_add_cast_attributes
+    - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
     - simplify_matmulnbits
 inherit_passes_after: !include [cleanup.yaml]

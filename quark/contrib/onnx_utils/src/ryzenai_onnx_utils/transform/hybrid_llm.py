@@ -1,6 +1,7 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
 import hashlib
+import logging
 from typing import Any
 
 import numpy as np
@@ -10,6 +11,8 @@ from ryzenai_dynamic_dispatch import matmulnbits
 
 import ryzenai_onnx_utils
 import ryzenai_onnx_utils.utils
+
+_logger = logging.getLogger(__name__)
 
 
 def _extract_arrays(
@@ -80,7 +83,7 @@ def preprocess_matmulnbits_weights(
             mladf_version,
         )
     except RuntimeError:
-        print(f"{node.name} failed to generate NPU prepacked weights")
+        _logger.warning(f"{node.name} failed to generate NPU prepacked weights")
         raise
 
     suffix = ".preformat"
@@ -147,7 +150,7 @@ def preprocess_matmulnbits_packed_weights(
             allow_weights_pad,
         )
     except RuntimeError:
-        print(f"{node.name} failed to generate NPU prepacked weights")
+        _logger.warning(f"{node.name} failed to generate NPU prepacked weights")
         raise
 
     packed_weight_name = node.input[start_index] + ".packed"
@@ -278,7 +281,7 @@ def preprocess_qmoe_packed_weights(
 
                 packed_weights.append(packed_weight)
             except RuntimeError:
-                print(f"{node.name} failed to generate NPU prepacked weights for expert {expert_idx}")
+                _logger.warning(f"{node.name} failed to generate NPU prepacked weights for expert {expert_idx}")
                 raise
 
         flat_packed_weight = np.concatenate(packed_weights)

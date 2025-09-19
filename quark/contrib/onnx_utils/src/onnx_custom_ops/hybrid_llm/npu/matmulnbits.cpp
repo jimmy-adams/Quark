@@ -818,6 +818,8 @@ void AMDMatMulNBitsKernel::Compute(
   if (wait_for_data) {
     auto ready = weightsReady();
     if (ready < 0) {
+      std::cerr << "Disable NPU JIT with `hybrid_opt_npu_read_ahead='-1'` in "
+                   "session options\n";
       throw std::invalid_argument("Weights not loaded in " + name());
     }
   }

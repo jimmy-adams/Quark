@@ -24,6 +24,7 @@ def replacement(
         assert dtype == onnx.TensorProto.FLOAT16
         nodes_to_modify = ryzenai_onnx_utils.matcher.find_nodes_by_input(cast.output[0], extractor.graph)
         for node_to_modify in nodes_to_modify:
+            assert node_to_modify.domain == params.get_domain(node_to_modify.op_type)
             index = list(node_to_modify.input).index(cast.output[0])
 
             ryzenai_onnx_utils.matcher.append_value_in_attribute(node_to_modify, "hybrid_llm_cast_input", index)
@@ -45,6 +46,7 @@ def replacement(
 
         for node_to_modify in nodes_to_modify:
             node_to_modify = nodes_to_modify[0]
+            assert node_to_modify.domain == params.get_domain(node_to_modify.op_type)
 
             index = list(node_to_modify.output).index(cast.input[0])
 

@@ -823,11 +823,10 @@ def main() -> None:
     if args.console_log_level == "off":
         logging.getLogger().removeHandler(console_handler)
     else:
-        if args.global_verbose > 0:
-            if args.verbose > 1:
-                console_handler.setLevel(logging.DEBUG)
-            else:
-                console_handler.setLevel(logging.INFO)
+        if args.global_verbose > 1:
+            console_handler.setLevel(logging.DEBUG)
+        elif args.global_verbose > 0:
+            console_handler.setLevel(logging.INFO)
         else:
             console_handler.setLevel(args.console_log_level.upper())
 

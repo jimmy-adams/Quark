@@ -35,7 +35,7 @@ def replacement(
     prune_last_layer = params.get_bool_attr("prune_logits", False)
     prune_logits = prune_last_layer or params.attributes["prune_logits"] == "lmhead"
 
-    if not prune_logits:
+    if not prune_logits or matmul.domain != params.get_domain(matmul.op_type):
         return [matmul], [], None
 
     # make sure lm_head is the last node

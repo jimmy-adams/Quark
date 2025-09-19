@@ -19,7 +19,6 @@ passes:
     - fastgelu_to_gelu
     - normalize_gqa
     - normalize_matmulnbits
-    - hybrid_llm_prune_logits
     # - hybrid_llm_embedding
     - hybrid_llm_ssmlp
     - hybrid_llm_gqa
@@ -30,9 +29,11 @@ passes:
     - hybrid_llm_matmulnbits
     - hybrid_llm_gqa_rotary_dim
     - hybrid_llm_add_npu_weights
+    - hybrid_llm_prune_logits_matmulnbits
     - remove_parallel_casts
     - hybrid_llm_simplify_casts
     - hybrid_llm_add_cast_attributes
+    - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
     - simplify_matmulnbits
     - hybrid_llm_prune_validate
