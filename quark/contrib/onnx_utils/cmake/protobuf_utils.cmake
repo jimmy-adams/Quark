@@ -80,7 +80,11 @@ function(ryzenai_onnx_utils_resolve_protobuf)
     if(TARGET absl::abseil_dll)
       install(IMPORTED_RUNTIME_ARTIFACTS absl::abseil_dll DESTINATION bin)
 
-      find_file(UTF8_VALIDITY_DLL NAMES libutf8_validity.dll REQUIRED)
+      find_file(
+        UTF8_VALIDITY_DLL
+        NAMES libutf8_validity.dll utf8_validity.dll
+        REQUIRED
+      )
 
       install(FILES "${UTF8_VALIDITY_DLL}" DESTINATION bin)
       message(STATUS "Installing abseil DLLs")
