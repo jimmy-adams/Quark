@@ -21,7 +21,7 @@ concurrency:
 jobs:
   coverity:
     name: Coverity for Quark
-    runs-on: [ROCm]
+    runs-on: [ROCm,xco]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
