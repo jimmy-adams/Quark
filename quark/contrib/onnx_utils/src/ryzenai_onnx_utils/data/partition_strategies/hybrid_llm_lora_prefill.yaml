@@ -8,12 +8,12 @@ attributes:
     op_namespaces: "hybrid"
     # set to "" or remove to use BF16 weights
     is_bfp16: "weights"
+    npu_jit: true
+    fuse_qkv: false
     # flag to enable logits prune
     prune_logits: false
-    # need to disable QKV fusion for lora
-    fuse_qkv: false
     lora: true
-    # delete unpacked NPU weights
+    enable_model_hash: true
     npu_only: true
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
@@ -25,10 +25,9 @@ passes:
     - normalize_matmulnbits
     - hybrid_llm_ssmlp
     - hybrid_llm_gqa
-    - hybrid_llm_qkv_matmul
     - hybrid_llm_gqo:
         attributes:
-            cast_kv_cache: False
+            cast_kv_cache: false
     - hybrid_llm_kv_cache_to_bf16
     - hybrid_llm_matmulnbits
     - hybrid_llm_gqa_rotary_dim
@@ -36,6 +35,7 @@ passes:
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
+    - remove_parallel_casts
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
     - hybrid_llm_prune_logits

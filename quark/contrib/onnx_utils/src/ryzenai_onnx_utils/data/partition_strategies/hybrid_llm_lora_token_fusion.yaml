@@ -9,6 +9,7 @@ attributes:
     is_llm: true
     lora: true
     fuse_qk_mha: false
+    enable_model_hash: true
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:
