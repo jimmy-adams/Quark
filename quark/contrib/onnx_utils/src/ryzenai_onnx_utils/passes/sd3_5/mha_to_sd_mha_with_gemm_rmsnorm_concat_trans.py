@@ -27,7 +27,7 @@ class SDGemmRNConcatPass(WhiteboxBasePass):
         shape_lists = {
             "input_shape": [list(ryzenai_onnx_utils.matcher.get_shape(node.input[x], extractor)) for x in range(8)],
             "output_shape": [
-                [list(ryzenai_onnx_utils.matcher.get_shape(node.output[0], extractor))],
+                list(ryzenai_onnx_utils.matcher.get_shape(node.output[0], extractor)),
             ],
         }
         return shape_lists
