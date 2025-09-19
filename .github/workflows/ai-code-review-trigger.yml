@@ -13,7 +13,7 @@ jobs:
   ai_pr_summary:
     if: |
       github.event_name == 'pull_request'
-    uses: gitenterprise.xilinx.com/AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
+    AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
     with:
       assistant_type: 'PRSummary'
     secrets:
@@ -26,7 +26,7 @@ jobs:
   ai_code_review:
     if: |
       github.event_name == 'pull_request'
-    uses: gitenterprise.xilinx.com/AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
+    AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
     with:
       assistant_type: 'AICodeReview'
       post_info_reply_comment: false
@@ -41,7 +41,7 @@ jobs:
   ai_comment_fix:
     if: |
       github.event_name == 'pull_request_review_comment'
-    uses: gitenterprise.xilinx.com/AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
+    AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@main
     with:
       assistant_type: 'AIReviewCommentFix'
       post_info_reply_comment: false
