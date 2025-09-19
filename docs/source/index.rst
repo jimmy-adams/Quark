@@ -101,6 +101,7 @@ Key Features
    Debugging quantization Degradation <pytorch/debug.rst>
    Language Model Optimization <pytorch/llm_quark.rst>
    Activation/Weight Smoothing (SmoothQuant) <pytorch/smoothquant.rst>
+   Auto SmoothQuant <tutorials/torch/auto_smoothquant_document_and_example>
    Activation-aware Weight Quantization (AWQ) <pytorch/awq_document.rst>
    Block Floating Point 16 <pytorch/tutorial_bfp16.rst>
    Extensions <pytorch/extensions.rst>

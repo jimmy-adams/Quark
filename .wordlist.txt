@@ -885,6 +885,7 @@ reStructuredText
 ReStructuredText
 RGB
 RMatrixDim
+RMSE
 RMSNORM
 RNN
 roadmap
