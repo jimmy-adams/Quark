@@ -3,9 +3,7 @@
 #include "dynamic_dispatch.hpp"
 
 #include "ort.hpp"
-#if defined(FUSION_PROFILING)
 #include "profiling/profiling.hpp"
-#endif  // FUSION_PROFILING
 
 namespace {
 
@@ -552,67 +550,39 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       }
 
       if (external_buffers_.bindKvCache()) {
-#if defined(FUSION_PROFILING)
         __TIC__(external_buffers_initialize)
-        external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
-        __TOC__(
-          onnx_utils, fusionruntime, external_buffers_initialize, false,
-          __FILE__
-        )
-#else
         RecordDuration(Metric::MemCpy, [&]() {
           external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
         });
-#endif  // FUSION_PROFILING
+        __TOC__(external_buffers_initialize, false, "fusionruntime")
 
         auto external_buf_bos = external_buffers_.getExternalBuffersBO();
         rt_->setup_external_bos(external_buf_bos);
 
-#if defined(FUSION_PROFILING)
         __TIC__(external_buffers_syncForDevice)
-        external_buffers_.syncForDevice(rt_.get());
-        __TOC__(
-          onnx_utils, fusionruntime, external_buffers_syncForDevice, false,
-          __FILE__
-        )
-#else
         RecordDuration(Metric::XRTBOSync, [&]() {
           external_buffers_.syncForDevice(rt_.get());
         });
-#endif  // FUSION_PROFILING
+        __TOC__(external_buffers_syncForDevice, false, "fusionruntime")
       } else if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
         // TODO(varunsh): this is assuming the new prompt will not be the same
         // size as the previous number of tokens
-#if defined(FUSION_PROFILING)
         __TIC__(external_buffers_initialize)
-        external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
-        __TOC__(
-          onnx_utils, fusionruntime, external_buffers_initialize, false,
-          __FILE__
-        )
-#else
         RecordDuration(Metric::MemCpy, [&]() {
           external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
         });
-#endif  // FUSION_PROFILING
+        __TOC__(external_buffers_initialize, false, "fusionruntime")
 
         // this should only happen once. DD pushes the tensors internally
         if (past_seq_len_ == 0) {
           auto external_bufs = external_buffers_.getExternalBuffers();
           rt_->setup_external_tensors(external_bufs);
         }
-#if defined(FUSION_PROFILING)
         __TIC__(external_buffers_syncForDevice)
-        external_buffers_.syncForDevice(rt_.get());
-        __TOC__(
-          onnx_utils, fusionruntime, external_buffers_syncForDevice, false,
-          __FILE__
-        )
-#else
         RecordDuration(Metric::XRTBOSync, [&]() {
           external_buffers_.syncForDevice(rt_.get());
         });
-#endif  // FUSION_PROFILING
+        __TOC__(external_buffers_syncForDevice, false, "fusionruntime")
       }
 
       if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
@@ -716,42 +686,26 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     output_Tensor.push_back(output_tensor);
   }
 
-#if defined(FUSION_PROFILING)
   __TIC__(execute)
-  rt_->execute(input_Tensor, output_Tensor);
-  __TOC__(onnx_utils, fusionruntime, execute, false, __FILE__)
-#else
   RecordDuration(Metric::KernelExecution, [&]() {
     rt_->execute(input_Tensor, output_Tensor);
   });
-#endif  // FUSION_PROFILING
+  __TOC__(execute, false, "fusionruntime")
 
   if (external_buffers_.hasExternalBuffers()) {
-#if defined(FUSION_PROFILING)
     __TIC__(syncForHost)
-    external_buffers_.syncForHost(rt_.get());
-    __TOC__(onnx_utils, fusionruntime, syncForHost, false, __FILE__)
-#else
     RecordDuration(Metric::XRTBOSync, [&]() {
       external_buffers_.syncForHost(rt_.get());
     });
-#endif  // FUSION_PROFILING
+    __TOC__(syncForHost, false, "fusionruntime")
     if (model_type_ == ModelType::Llm_Prefill) {
-#if defined(FUSION_PROFILING)
       __TIC__(copyKvCacheToOrtTensors)
-      external_buffers_.copyKvCacheToOrtTensors(
-        ctx, output_shapes_, seq_len_index_
-      );
-      __TOC__(
-        onnx_utils, fusionruntime, copyKvCacheToOrtTensors, false, __FILE__
-      )
-#else
       RecordDuration(Metric::Casting, [&]() {
         external_buffers_.copyKvCacheToOrtTensors(
           ctx, output_shapes_, seq_len_index_
         );
       });
-#endif  // FUSION_PROFILING
+      __TOC__(copyKvCacheToOrtTensors, false, "fusionruntime")
     } else {
       auto external_output_indices =
         external_buffers_.getExternalOutputIndices();
@@ -772,9 +726,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     conv_output_padding(output_Tensor[0], out_tensor, is_3x3_conv);
   }
 #endif  // DD_COMPUTEX
-#if defined(FUSION_PROFILING)
-  __TOC__(onnx_utils, fusionruntime, Compute, false, __FILE__)
-#endif  // FUSION_PROFILING
+  __TOC__(Compute, false, "fusionruntime")
 }
 
 }  // namespace ryzenai::onnx_utils
