@@ -55,6 +55,7 @@ def is_dittbib_supported(
         "sd3": {
             ((2, 160, 1536), (2, 160, 1536)),
             ((2, 1024, 1536), (2, 1024, 1536)),
+            ((2, 4096, 1536), (2, 4096, 1536)),
         },
     }
     supported_shapes_dyn = {
@@ -141,7 +142,7 @@ def replacement(
     if preemption:
         return subgraph, [], None
 
-    dittbib_domain = params.get_domain("SDDITTBBF16")
+    dittbib_domain = params.get_domain("SDDITIBBF16")
     new_nodes = []
     tvis = []
     initializers: list[onnx.TensorProto] = []
@@ -172,7 +173,7 @@ def replacement(
     if mid_dim == 160:
         sd_dit_type = "tb_bf16"
         sd_dit_op_name = "SDDITTBBF16"
-    if mid_dim == 1024:
+    if mid_dim == 1024 or mid_dim == 4096:
         sd_dit_type = "ib_bf16"
         sd_dit_op_name = "SDDITIBBF16"
 
