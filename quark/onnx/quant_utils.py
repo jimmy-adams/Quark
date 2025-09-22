@@ -1391,7 +1391,9 @@ def get_model_node_output_node_name_dict(model: ModelProto) -> dict[str, str]:
     for node in model.node:
         # the node.output is support multi
         for out in node.output:
-            if not model_node_output_node_name_dict.get(out):
+            if out == "":
+                continue
+            elif not model_node_output_node_name_dict.get(out):
                 model_node_output_node_name_dict[out] = node.output[0]
             else:
                 raise ValueError(

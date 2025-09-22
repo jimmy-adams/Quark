@@ -129,6 +129,11 @@ def _cross_layer_equalize(
     oc = head_w_b[0].dims[0]  # oc * ic * k * k for Conv
     head_w_data = numpy_helper.to_array(head_w_b[0])
     head_w_data_reshaped = head_w_data.reshape(oc, -1)
+
+    if head_conv.op_type == "Gemm":
+        if head_conv.attribute[1].name == "transB" and head_conv.attribute[1].i == 0:
+            head_w_data_reshaped = head_w_data_reshaped.T
+
     head_weights = head_w_data_reshaped
     head_b_data = None
     if len(head_w_b) > 1:
@@ -150,11 +155,12 @@ def _cross_layer_equalize(
         if tail_conv_group == 1:
             tail_w_trans_data = tail_w_data.transpose(1, 0, 2, 3)
             ic = tail_w_b[0].dims[1]
+        tail_weights = tail_w_trans_data.reshape(ic, -1)
     elif tail_conv.op_type == "Gemm":
-        tail_w_trans_data = tail_w_data.transpose(1, 0)
-        ic = tail_w_b[0].dims[1]
-    tail_w_data_reshaped = tail_w_trans_data.reshape(ic, -1)
-    tail_weights = tail_w_data_reshaped
+        if tail_conv.attribute[1].name == "transB" and tail_conv.attribute[1].i == 0:
+            tail_weights = tail_w_data
+        else:
+            tail_weights = tail_w_data.T
 
     # Calculate scale
     scale = _calc_scale(head_weights, tail_weights, balance_method, weight_threshold, calc_scale_use_threshold)
@@ -162,7 +168,10 @@ def _cross_layer_equalize(
     if head_conv.op_type == "Conv":
         head_w_data = head_w_data * scale.reshape(-1, 1, 1, 1)
     elif tail_conv.op_type == "Gemm":
-        head_w_data = head_w_data * scale.reshape(-1, 1)
+        if tail_conv.attribute[1].name == "transB" and tail_conv.attribute[1].i == 0:
+            head_w_data = head_w_data * scale.reshape(1, -1)
+        else:
+            head_w_data = head_w_data * scale.reshape(-1, 1)
 
     if len(head_w_b) > 1:
         if head_b_data is not None:
@@ -187,7 +196,10 @@ def _cross_layer_equalize(
         else:
             tail_w_data = tail_w_data * (1 / scale.reshape(-1, 1, 1, 1))
     elif tail_conv.op_type == "Gemm":
-        tail_w_data = tail_w_data * (1 / scale.reshape(1, -1))
+        if tail_conv.attribute[1].name == "transB" and tail_conv.attribute[1].i == 0:
+            tail_w_data = tail_w_data * (1 / scale.reshape(-1, 1))
+        else:
+            tail_w_data = tail_w_data * (1 / scale.reshape(1, -1))
     tail_w_initializer = numpy_helper.from_array(tail_w_data, tail_w_b[0].name)
     model.initializer.remove(tail_w_b[0])
     model.initializer.append(tail_w_initializer)
