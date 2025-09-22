@@ -96,10 +96,8 @@ def replacement(
 
     external_buffers = []
     if lora:
-        # lora input
-        layer_num = len([i for i in extractor.graph.output if "present" in i.name and "key" in i.name])
-        # first buffer is for sincos cache, then two chunks of buffers for current workaround of split q/k
-        buf_idx = 1 + 2 * layer_num + match_index
+        # first buffer is for sincos cache, then this buffer
+        buf_idx = 1 + match_index
         external_buffers.extend([lora_input_index, 1, buf_idx, buf_idx])
     # present v
     present_v_index = 5 + lora_addition

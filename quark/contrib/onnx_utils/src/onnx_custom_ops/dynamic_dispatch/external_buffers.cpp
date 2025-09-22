@@ -154,6 +154,8 @@ void ExternalBuffers::initialize(
   const std::vector<std::vector<int64_t>>& output_shapes
 ) {
   for (const auto& [index, name] : external_input_indices_) {
+    if (name.find("lora") != std::string::npos) continue;
+
     auto external_tensor = getInputTensor(ctx, index, input_shapes.at(index));
     const auto [tensor_index, offset] = external_buffer_addresses_.at(name);
 

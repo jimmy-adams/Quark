@@ -131,9 +131,9 @@ def replacement(
         ext_buf_index = 1
         # layer num is number of present key outputs in the model
         layer_num = len([i for i in extractor.graph.output if "present" in i.name and "key" in i.name])
-        # first buffer is for sincos cache, then two chunks of buffers for current workaround of split q/k,
+        # first buffer is for sincos cache,
         # then v_matmul lora buffers (number equal to layer num), then this buffer
-        buf_idx = 1 + 3 * layer_num + match_index
+        buf_idx = 1 + layer_num + match_index
         external_buffers.extend([lora_input_index, ext_buf_index, buf_idx, buf_idx])
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
 
