@@ -3,6 +3,6 @@
 ONNX model optimization
 =======================
 
-.. automodule:: quark.onnx.optimize
+.. automodule:: quark.onnx.optimizations.interface
    :members:
    :member-order: bysource

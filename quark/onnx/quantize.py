@@ -12,39 +12,35 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import onnx
-import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import (
     QuantFormat,
     QuantizationMode,
     QuantType,
-    load_model_with_shape_infer,
     model_has_pre_process_metadata,
-    ms_domain,
     save_and_reload_model_with_shape_infer,
 )
-from onnxsim import simplify
 
-from quark.onnx.algorithm import (
-    apply_post_quant_algorithms,
-    apply_pre_quant_algorithms,
-    replace_all_clip6_to_relu,
-)
 from quark.onnx.calibration import (
     CachedDataReader,
     Int16Method,
     LayerWiseMethod,
     PowerOfTwoMethod,
-    create_calibrator_float_scale,
     fake_calibration,
     get_data_reader,
+    load_tensors_range,
     run_calibration,
+    save_tensors_range,
 )
-from quark.onnx.postprocess import (
-    apply_post_quant_process1,
-    apply_post_quant_process2,
+from quark.onnx.postprocess import apply_post_process
+from quark.onnx.preprocess import apply_pre_process
+from quark.onnx.quantization.input_check import (
+    check_crypto_mode_arguments,
+    check_fast_fintune_arguments,
+    check_static_quant_arguments,
 )
+from quark.onnx.quantization.output_eval import eval_metrics
 from quark.onnx.quantizers import (
     get_dynamic_op_types,
     get_static_op_types,
@@ -55,124 +51,34 @@ from quark.onnx.quantizers import (
 from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 
-from .optimize import optimize
 from .quant_utils import (
-    COP_DOMAIN,
     ExtendedQuantFormat,
     ExtendedQuantType,
     VitisQuantFormat,
     VitisQuantType,
-    add_or_update_opset_import,
-    annotate_op_type,
     cache_onnx_model_and_infer_shapes,
-    check_ir_version,
     check_model_is_fp16,
     check_model_quantizable,
     check_onnx_model,
-    check_opset_version,
-    check_qdq_model,
     create_tmp_dir,
-    eval_metrics,
     fp32_nodes,
     get_all_nodes_to_exclude,
     get_eltwise_op,
     get_exclude_nodes,
     get_matmul_nodes_without_weights,
     is_version_below,
-    load_tensors_range,
     match_exclude_subgraphs,
     print_fp32_nodes,
     print_quantize_dynamic_info,
     print_quantize_info,
     print_quantized_info,
-    remove_initializer_from_input,
-    remove_qdq_op_type,
     run_onnx_model,
     save_onnx_model_with_external_data,
-    save_tensor_hist_fig,
-    save_tensors_range,
     skip_node_with_inf_tensor,
     update_tmp_dir,
 )
 
 logger = ScreenLogger(__name__)
-
-
-@log_errors
-def check_static_quant_arguments(
-    quant_format: ExtendedQuantFormat,
-    activation_type: Union[QuantType, ExtendedQuantType],
-    weight_type: Union[QuantType, ExtendedQuantType],
-    calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method],
-) -> None:
-    vitis_qwb_types = [
-        ExtendedQuantType.QInt32,
-        ExtendedQuantType.QUInt32,
-        ExtendedQuantType.QFloat16,
-        ExtendedQuantType.QBFloat16,
-    ]
-    ort_int4_types = []
-    if not is_version_below(onnxruntime, "1.19.0"):
-        ort_int4_types = [QuantType.QInt4, QuantType.QUInt4]
-    if (
-        activation_type in vitis_qwb_types or weight_type in vitis_qwb_types
-    ) and quant_format != ExtendedQuantFormat.QDQ:
-        raise ValueError("Only ExtendedQuantFormat.QDQ supports wide bits quantization types.")
-
-    elif (activation_type in ort_int4_types or weight_type in ort_int4_types) and (
-        not isinstance(calibrate_method, CalibrationMethod) or not isinstance(quant_format, QuantFormat)
-    ):
-        raise ValueError(
-            "Only MinMax, Percentile Method and QuantFormat supports int4/uint4 quantization types or onnxruntime version below 1.19.0"
-        )
-
-
-@log_errors
-def check_fast_fintune_arguments(
-    extra_options: dict[str, Any],
-    activation_type: Union[QuantType, ExtendedQuantType],
-    weight_type: Union[QuantType, ExtendedQuantType],
-) -> None:
-    if not is_version_below(onnxruntime, "1.19.0"):
-        int_types = [QuantType.QInt4, QuantType.QUInt4]
-        if activation_type in int_types or weight_type in int_types:
-            raise ValueError("Fast finetune does not support int4 or uint4.")
-
-    if weight_type in [ExtendedQuantType.QFloat16, ExtendedQuantType.QBFloat16]:
-        if "AddQDQPairToWeight" in extra_options and not extra_options["AddQDQPairToWeight"]:
-            logger.warning("Fast finetune requires not to fold QuantizeLinear for weights.")
-        extra_options["AddQDQPairToWeight"] = True
-    else:
-        if "AddQDQPairToWeight" in extra_options and extra_options["AddQDQPairToWeight"]:
-            logger.warning("Fast finetune requires folding QuantizeLinear for weights.")
-        extra_options["AddQDQPairToWeight"] = False
-
-
-@log_errors
-def check_crypto_mode_arguments(
-    extra_options: dict[str, Any], model_input: Union[str, Path, onnx.ModelProto], use_external_data_format: bool
-) -> None:
-    if not isinstance(model_input, onnx.ModelProto):
-        raise ValueError("For the crypto mode, the input model should be in onnx.ModelProto format.")
-
-    if use_external_data_format:
-        raise ValueError(
-            "Can not use external data for onnx model since we can't save exposed data to disk in crypto mode."
-        )
-
-    if extra_options.get("EncryptionAlgorithm", "") == "AES-256":
-        if not _is_package_available("cryptography")[0]:
-            raise ImportError(
-                "The 'cryptography' is required but not installed. Please install it via 'pip install cryptography'."
-            )
-
-    if extra_options.get("FastFinetune", {}).get("MemOptLevel", 1) == 2:
-        logger.warning("The 'MemOptLevel' cannot be set to 2 in crypto mode, change it back to the default value of 1.")
-        extra_options["FastFinetune"]["MemOptLevel"] = 1
-
-    if extra_options.get("CalibOptimizeMem", True):
-        logger.warning("The optimization of memory consumption for calibration will be disabled in crypto mode.")
-        extra_options["CalibOptimizeMem"] = False
 
 
 @log_errors
@@ -217,9 +123,6 @@ def quantize_static(
     if the argument 'model_output' is None or 'crypto_mode' is True.
     """
 
-    float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
-    quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
-
     if nodes_to_quantize is None:
         nodes_to_quantize = []
     if nodes_to_exclude is None:
@@ -229,16 +132,26 @@ def quantize_static(
     if extra_options is None:
         extra_options = {}
 
-    tensors_range_file = extra_options.get("TensorsRangeFile")
     update_tmp_dir(extra_options.get("TmpDir"))
+
+    float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
+    quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
 
     if not use_external_data_format:
         if float_model.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
             use_external_data_format = True
             logger.warning("The model size is bigger than 2GB, have set use_external_data_format to True.")
 
+    check_static_quant_arguments(float_model, quant_format, activation_type, weight_type, calibrate_method)
+
+    if include_fast_ft and include_auto_mp is False:
+        check_fast_fintune_arguments(activation_type, weight_type, extra_options)
+
     if crypto_mode:
-        check_crypto_mode_arguments(extra_options, model_input, use_external_data_format)
+        check_crypto_mode_arguments(model_input, use_external_data_format, extra_options)
+        if optimize_model:
+            optimize_model = False
+            logger.warning("Can not optimize the model since we can't save exposed data to disk in crypto mode.")
 
     encrypt_algo = extra_options.get("EncryptionAlgorithm") if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data
@@ -250,17 +163,38 @@ def quantize_static(
     )
 
     if not convert_fp16_to_fp32 and not extra_options.get("QuantizeFP16", False):
-        model_is_fp16 = check_model_is_fp16(float_model)
-        if model_is_fp16:
-            logger.warning(
-                "Detected that the input model is an FP16 model. It will proceed with quantization based on the FP16 model. "
-            )
+        if check_model_is_fp16(float_model):
             extra_options["QuantizeFP16"] = True
+            logger.warning(
+                "Detected that the input model is an FP16 model. "
+                "It will proceed with quantization based on the FP16 model."
+            )
+    quantize_fp16 = extra_options.get("QuantizeFP16", False)
+    if quantize_fp16 and optimize_model:
+        optimize_model = False
+        logger.warning(
+            "The parameter optimize_model is set to False automatically when the parameter QuantizeFP16 is set to True."
+        )
+
+    if isinstance(quant_format, VitisQuantFormat):
+        if quant_format == VitisQuantFormat.BFPFixNeuron:
+            weight_type = ExtendedQuantType.QBFP
+            activation_type = ExtendedQuantType.QBFP
+        elif quant_format == VitisQuantFormat.MXFixNeuron:
+            weight_type = ExtendedQuantType.QMX
+            activation_type = ExtendedQuantType.QMX
+        quant_format = ExtendedQuantFormat.QDQ
+        logger.warning("VitisQuantFormat will be deprecated in future versions, use ExtendedQuantFormat instead.")
+
+    if isinstance(weight_type, VitisQuantType):
+        weight_type = ExtendedQuantType(weight_type.value)
+        logger.warning("VitisQuantType will be deprecated in future versions, use ExtendedQuantType instead.")
+    if isinstance(activation_type, VitisQuantType):
+        activation_type = ExtendedQuantType(activation_type.value)
+        logger.warning("VitisQuantType will be deprecated in future versions, use ExtendedQuantType instead.")
 
     if enable_dpu:
-        logger.warning(
-            "The 'enable_dpu' parameter will be deprecated in future versions. Please use 'enable_npu_cnn' instead."
-        )
+        logger.warning("The 'enable_dpu' will be deprecated in future versions. Please use 'enable_npu_cnn' instead.")
         enable_npu_cnn = enable_dpu
 
     if not crypto_mode:
@@ -298,109 +232,14 @@ def quantize_static(
             extra_options,
         )
 
-    nodes_to_exclude = get_all_nodes_to_exclude(float_model, nodes_to_exclude)
-
-    if not extra_options.get("UseMatMulNBits", False):
-        if not check_ir_version(float_model):
-            logger.warning(
-                "The ir version of input model is below 4. It is recommended to upgrade ir version to 7 or higher."
-            )
-        if not check_opset_version(float_model):
-            logger.warning(
-                "The opset version of input model is below 10. It is recommended to upgrade opset version to 17 or higher."
-            )
-        if check_qdq_model(float_model):
-            logger.error(
-                "The input model is already a quantized model. Please make sure that input model is a float model."
-            )
-
-    if isinstance(quant_format, VitisQuantFormat):
-        if quant_format == VitisQuantFormat.BFPFixNeuron:
-            weight_type = ExtendedQuantType.QBFP
-            activation_type = ExtendedQuantType.QBFP
-        elif quant_format == VitisQuantFormat.MXFixNeuron:
-            weight_type = ExtendedQuantType.QMX
-            activation_type = ExtendedQuantType.QMX
-        quant_format = ExtendedQuantFormat.QDQ
-        logger.warning("VitisQuantFormat will be deprecated in future versions, use ExtendedQuantFormat instead.")
-
-    if isinstance(weight_type, VitisQuantType):
-        weight_type = ExtendedQuantType(weight_type.value)
-        logger.warning("VitisQuantType will be deprecated in future versions, use ExtendedQuantType instead.")
-    if isinstance(activation_type, VitisQuantType):
-        activation_type = ExtendedQuantType(activation_type.value)
-        logger.warning("VitisQuantType will be deprecated in future versions, use ExtendedQuantType instead.")
-
+    check_onnx_model(float_model)
     fp32_nodes_dict = fp32_nodes(float_model)
+
+    nodes_to_exclude = get_all_nodes_to_exclude(float_model, nodes_to_exclude)
 
     if subgraphs_to_exclude:
         nodes_to_exclude += match_exclude_subgraphs(float_model, subgraphs_to_exclude)
         nodes_to_exclude = list(set(nodes_to_exclude))
-
-    if "ConvertOpsetVersion" in extra_options:
-        opset_version = extra_options["ConvertOpsetVersion"]
-        from .tools.convert_opset_version import convert_opset_version
-
-        float_model = convert_opset_version(float_model, opset_version)
-
-    skip_calibration = False
-    if (
-        extra_options.get("UseMatMulNBits", False)
-        or (
-            activation_type
-            in [ExtendedQuantType.QBFloat16, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX]
-            and not extra_options.get("ActivationScaled", False)
-        )
-        or (tensors_range_file is not None and os.path.exists(tensors_range_file) and (not crypto_mode))
-    ):
-        skip_calibration = True
-
-    if convert_fp16_to_fp32:
-        logger.info("Start converting the input model to float32.")
-        from .tools import float16
-
-        fp16_model = float_model
-        try:
-            fp32_model = float16.convert_float16_to_float(fp16_model)
-            try:
-                model_simp, check = simplify(fp32_model)
-                assert check, "Simplified ONNX model could not be validated"
-                logger.info("Convert the input model to float32 sucessfully.")
-            except Exception as e2:
-                logger.warning(f"Fail to simplify the ONNX model because {e2}.")
-                model_simp = fp32_model
-        except Exception as e:
-            logger.warning(f"Fail to convert fp16 to fp32 beacuse {e}, skip fp16 to fp32 conversion.")
-            model_simp = fp16_model
-        float_model = cache_onnx_model_and_infer_shapes(
-            model_simp, cache_path, use_external_data_format, encrypt_algo, secret_key
-        )
-
-    quantize_fp16 = extra_options.get("QuantizeFP16", False)
-    if quantize_fp16:
-        optimize_model = False
-        logger.info(
-            "The parameter optimize_model is set to False automatically when the parameter QuantizeFP16 is set to True."
-        )
-
-    check_onnx_model(float_model)
-
-    data_reader = get_data_reader(float_model, calibration_data_reader, calibration_data_path, extra_options)
-    cached_data_reader = CachedDataReader(data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
-
-    if extra_options.get("SaveTensorHistFig", False):
-        with create_tmp_dir(prefix="quark_onnx.quant.") as quant_tmp_dir:
-            hist_calibrator = create_calibrator_float_scale(
-                float_model,
-                op_types_to_quantize,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                calibrate_method=CalibrationMethod.Percentile,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                extra_options={"symmetric": False},
-            )
-            save_tensor_hist_fig(hist_calibrator, cached_data_reader, extra_options)
-            cached_data_reader.reset_iter()
 
     if input_nodes or output_nodes:
         if nodes_to_exclude:
@@ -410,6 +249,9 @@ def quantize_static(
 
     if extra_options.get("MatMulConstBOnly", enable_npu_transformer):
         nodes_to_exclude += get_matmul_nodes_without_weights(float_model)
+
+    skip_node_with_inf_tensor_list = skip_node_with_inf_tensor(float_model)
+    nodes_to_exclude.extend(skip_node_with_inf_tensor_list)
 
     op_types_to_quantize = get_static_op_types(
         float_model,
@@ -421,125 +263,6 @@ def quantize_static(
         extra_options,
     )
 
-    if extra_options.get("RemoveInputInit", True):
-        try:
-            model_opt = remove_initializer_from_input(float_model)
-            float_model = cache_onnx_model_and_infer_shapes(
-                model_opt, cache_path, use_external_data_format, encrypt_algo, secret_key
-            )
-            logger.info("Removed initializers from input")
-        except Exception as e:
-            logger.debug(f"Fail to remove init from input because {e}")
-
-    if extra_options.get("SimplifyModel", True) and not extra_options.get("UseMatMulNBits", False):
-        try:
-            model_simp, check = simplify(float_model)
-            float_model = cache_onnx_model_and_infer_shapes(
-                model_simp, cache_path, use_external_data_format, encrypt_algo, secret_key
-            )
-            logger.info("Simplified model sucessfully")
-        except Exception as e:
-            logger.warning(f"Fail to Simplify ONNX model because {e}")
-
-    shared_init_optypes = extra_options.get("CopySharedInit")
-    if shared_init_optypes is not None:
-        from quark.onnx.tools import convert_shared_initializer_to_unique
-
-        try:
-            model_copied = convert_shared_initializer_to_unique.convert(float_model, shared_init_optypes)
-            float_model = cache_onnx_model_and_infer_shapes(
-                model_copied, cache_path, use_external_data_format, encrypt_algo, secret_key
-            )
-            logger.info(
-                "Duplicate the shared initializers in the model for separate quantization use across different nodes!"
-            )
-        except Exception as e:
-            logger.warning(f"Fail to duplicate the shared initializers in the ONNX model because of {e}.")
-
-    shared_bias_init_optypes = extra_options.get("CopyBiasInit", ["Conv", "ConvTranspose", "Gemm"])
-    if shared_bias_init_optypes is not None:
-        supported_quant_types = [
-            QuantType.QUInt8,
-            QuantType.QInt8,
-            QuantType.QUInt16,
-            QuantType.QInt16,
-            ExtendedQuantType.QInt8,
-            ExtendedQuantType.QUInt8,
-            ExtendedQuantType.QInt16,
-            ExtendedQuantType.QUInt16,
-        ]
-        if (
-            (weight_type in supported_quant_types)
-            and (activation_type in supported_quant_types)
-            and (calibrate_method in CalibrationMethod)
-        ):
-            from quark.onnx.tools import convert_shared_initializer_to_unique
-
-            try:
-                model_copied = convert_shared_initializer_to_unique.convert(
-                    float_model, shared_bias_init_optypes, prefix="duplicated", only_bias=True
-                )
-                float_model = cache_onnx_model_and_infer_shapes(
-                    model_copied, cache_path, use_external_data_format, encrypt_algo, secret_key
-                )
-                logger.info(
-                    "Duplicate the shared bias initializers in the model for separate quantization use across different nodes!"
-                )
-            except Exception as e:
-                logger.warning(f"Fail to duplicate the shared bias initializers in the ONNX model because of {e}.")
-
-    logger.info("Loading model...")
-    fold_batch_norm = optimize_model
-    if optimize_model and not use_external_data_format and not crypto_mode:
-        from onnxruntime.quantization.quant_utils import optimize_model as om
-
-        try:
-            optimized_path = Path(cache_dir.name).joinpath("optimized_model.onnx")
-            om(Path(cache_path), optimized_path)
-            float_model = load_model_with_shape_infer(optimized_path)
-            optimized_path.unlink()
-        except Exception as e:
-            logger.warning(
-                f"Failed to run quantization preprocessing with error of {e}. Using original model. Please check."
-            )
-            try:
-                float_model = load_model_with_shape_infer(Path(cache_path))
-            except Exception as e:
-                raise RuntimeError(
-                    f"Model loading failed as {e}"
-                    "Shape inference needs write access to the model input directory."
-                    "Please verify permissions of the model input directory."
-                )
-                return None
-    else:
-        try:
-            float_model = cache_onnx_model_and_infer_shapes(
-                float_model, cache_path, use_external_data_format, encrypt_algo, secret_key
-            )
-        except Exception as e:
-            raise RuntimeError(
-                f"Model loading failed as {e}"
-                "Shape inference needs write access to the model input directory."
-                "Please verify permissions of the model input directory."
-            )
-            return None
-
-    if convert_nchw_to_nhwc:
-        from .utils.model_utils import convert_nchw_to_nhwc as convert_func
-
-        logger.info("Start converting the input model from ncwh to nhwc model.")
-        try:
-            model_converted = convert_func(float_model)
-            float_model = cache_onnx_model_and_infer_shapes(
-                model_converted, cache_path, use_external_data_format, encrypt_algo, secret_key
-            )
-        except Exception as e:
-            logger.warning(f"Failed to convert nchw to nhwc beacuse {e}, ")
-
-    if not skip_calibration:
-        run_onnx_model(float_model, cached_data_reader)
-        cached_data_reader.reset_iter()
-
     if not check_model_quantizable(float_model, op_types_to_quantize, nodes_to_exclude):
         logger.warning("No quantizable ops in this model, quantization is skipped.")
         if model_output is None or crypto_mode:
@@ -549,166 +272,6 @@ def quantize_static(
                 float_model, model_output, save_as_external_data=use_external_data_format
             )
             return None
-
-    clip6_to_relu6 = False
-    if "ReplaceClip6Relu" in extra_options:
-        clip6_to_relu6 = extra_options["ReplaceClip6Relu"]
-
-    if clip6_to_relu6:
-        model_replaced = replace_all_clip6_to_relu(
-            float_model, op_types_to_quantize, nodes_to_quantize, nodes_to_exclude
-        )
-        topo_model = ONNXModel(model_replaced)
-        topo_model.topological_sort()
-        float_model = cache_onnx_model_and_infer_shapes(
-            topo_model.model, cache_path, use_external_data_format, encrypt_algo, secret_key
-        )
-
-    if "FixShapes" in extra_options:
-        from .tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
-
-        fix_name_shape = extra_options["FixShapes"]
-        try:
-            model_temp = fix_input_and_output_shapes(float_model, fix_name_shape)
-            tensor_name_shape_dict = infer_all_tensors_shape(model_temp, use_external_data_format)
-            model_temp = save_all_tensors_shape(model_temp, tensor_name_shape_dict)
-            float_model = cache_onnx_model_and_infer_shapes(
-                model_temp, cache_path, use_external_data_format, encrypt_algo, secret_key
-            )
-        except Exception as e:
-            logger.warning(
-                f"Fail to fix shapes of the quantized model beacuse {e}skip fixing shapes for the quantized model."
-            )
-
-    if include_cle:
-        model_transformed = apply_pre_quant_algorithms(
-            float_model,
-            op_types_to_quantize=op_types_to_quantize,
-            nodes_to_quantize=nodes_to_quantize,
-            nodes_to_exclude=nodes_to_exclude,
-            extra_options=extra_options,
-            algorithm="CLE",
-        )
-        float_model = cache_onnx_model_and_infer_shapes(
-            model_transformed, cache_path, use_external_data_format, encrypt_algo, secret_key
-        )
-
-    if include_rotation:
-        model_rotated = apply_pre_quant_algorithms(
-            float_model,
-            data_reader=cached_data_reader,
-            use_external_data_format=use_external_data_format,
-            extra_options=extra_options,
-            algorithm="QuaRot",
-        )
-        float_model = cache_onnx_model_and_infer_shapes(
-            model_rotated, cache_path, use_external_data_format, encrypt_algo, secret_key
-        )
-
-    if include_sq:
-        model_smoothed = apply_pre_quant_algorithms(
-            float_model,
-            data_reader=cached_data_reader,
-            use_external_data_format=use_external_data_format,
-            extra_options=extra_options,
-            algorithm="SmoothQuant",
-        )
-        float_model = cache_onnx_model_and_infer_shapes(
-            model_smoothed, cache_path, use_external_data_format, encrypt_algo, secret_key
-        )
-        cached_data_reader.reset_iter()
-
-    skip_node_with_inf_tensor_list = skip_node_with_inf_tensor(float_model)
-    nodes_to_exclude.extend(skip_node_with_inf_tensor_list)
-
-    int16_scale = False
-    if "Int16Scale" in extra_options:
-        int16_scale = extra_options["Int16Scale"]
-    if int16_scale:
-        if enable_npu_cnn:
-            raise ValueError(
-                "Int16Scale is an experimental featureand cannot be used simultaneously with enable_npu_cnn"
-            )
-
-    add_or_update_opset_import(float_model, ms_domain, 1)
-    # add_or_update_opset_import(float_model, VAI_DOMAIN, 1)
-    add_or_update_opset_import(float_model, COP_DOMAIN, 1)
-
-    fuse_instance_norm = True
-    fuse_l2_norm = True
-    fuse_gelu = True
-    fuse_layer_norm = True
-    convert_split_to_slice = False
-    convert_bn_to_conv = False
-    convert_reduce_mean_to_global_avg_pool = False
-    split_large_kernel_pool = False
-
-    # TODO: Refactor logics of optimization for xcompiler and vaiml in the future.
-    if (
-        enable_npu_cnn
-        or enable_npu_transformer
-        or (
-            quant_format is ExtendedQuantFormat.QDQ
-            and not extra_options.get("BF16QDQToCast", False)
-            and not extra_options.get("EnableVaimlBF16", False)
-        )
-    ):
-        logger.info("optimize the model for better hardware compatibility.")
-        convert_split_to_slice = True
-        convert_bn_to_conv = True
-        convert_reduce_mean_to_global_avg_pool = True
-        split_large_kernel_pool = True
-
-    if "FoldBatchNorm" in extra_options:
-        fold_batch_norm = extra_options["FoldBatchNorm"]
-    if "FuseInstanceNorm" in extra_options:
-        fuse_instance_norm = extra_options["FuseInstanceNorm"]
-    if "FuseL2Norm" in extra_options:
-        fuse_l2_norm = extra_options["FuseL2Norm"]
-    if "FuseGelu" in extra_options:
-        fuse_gelu = extra_options["FuseGelu"]
-    if "FuseLayerNorm" in extra_options:
-        fuse_layer_norm = extra_options["FuseLayerNorm"]
-    if "ConvertSplitToSlice" in extra_options:
-        convert_split_to_slice = extra_options["ConvertSplitToSlice"]
-    if "ConvertBNToConv" in extra_options:
-        convert_bn_to_conv = extra_options["ConvertBNToConv"]
-    if "ConvertReduceMeanToGlobalAvgPool" in extra_options:
-        convert_reduce_mean_to_global_avg_pool = extra_options["ConvertReduceMeanToGlobalAvgPool"]
-    if "SplitLargeKernelPool" in extra_options:
-        split_large_kernel_pool = extra_options["SplitLargeKernelPool"]
-
-    if (
-        fuse_instance_norm
-        or fuse_l2_norm
-        or fuse_gelu
-        or fuse_layer_norm
-        or convert_bn_to_conv
-        or convert_reduce_mean_to_global_avg_pool
-        or split_large_kernel_pool
-        or convert_split_to_slice
-        or fold_batch_norm
-    ):
-        model_optim = optimize(
-            float_model,
-            op_types_to_quantize,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            convert_bn_to_conv,
-            convert_reduce_mean_to_global_avg_pool,
-            split_large_kernel_pool,
-            convert_split_to_slice,
-            fuse_instance_norm,
-            fuse_l2_norm,
-            fuse_gelu,
-            fuse_layer_norm,
-            fold_batch_norm,
-            convert_clip_to_relu=False,
-            fold_batch_norm_after_concat=fold_batch_norm,
-        )
-        float_model = cache_onnx_model_and_infer_shapes(
-            model_optim, cache_path, use_external_data_format, encrypt_algo, secret_key
-        )
 
     quantized_tensor_type = {}
     if specific_tensor_precision:
@@ -731,24 +294,80 @@ def quantize_static(
             for tensor_name in eltwise_tensors:
                 quantized_tensor_type[tensor_name] = activation_type
             logger.info(
-                "The parameter AlignEltwiseQuantType takes effect, the weights of nodes will be quantized with the activation quant type if the operation type is in [Mul, Div, Add, Sub, Min, Max]."
+                "The parameter AlignEltwiseQuantType takes effect, "
+                "the weights of nodes will be quantized with the activation quant type "
+                "if the operation type is in [Mul, Div, Add, Sub, Min, Max]."
             )
         else:
             logger.warning(
-                "The parameter AlignEltwiseQuantType only takes effect when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False and enable_dpu is False"
+                "The parameter AlignEltwiseQuantType only takes effect "
+                "when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False "
+                "and enable_npu_transformer is False and enable_dpu is False."
             )
 
-    # TODO: Refactor logics for quantize.py in the future.
+    # TODO: to remove this patch
+    if (
+        enable_npu_cnn
+        or enable_npu_transformer
+        or (
+            quant_format is ExtendedQuantFormat.QDQ
+            and not extra_options.get("BF16QDQToCast", False)
+            and not extra_options.get("EnableVaimlBF16", False)
+        )
+    ):
+        if "ConvertSplitToSlice" not in extra_options:
+            extra_options["ConvertSplitToSlice"] = True
+        if "ConvertBNToConv" not in extra_options:
+            extra_options["ConvertBNToConv"] = True
+        if "ConvertReduceMeanToGlobalAvgPool" not in extra_options:
+            extra_options["ConvertReduceMeanToGlobalAvgPool"] = True
+        if "SplitLargeKernelPool" not in extra_options:
+            extra_options["SplitLargeKernelPool"] = True
+
+    data_reader = get_data_reader(float_model, calibration_data_reader, calibration_data_path, extra_options)
+    cached_data_reader = CachedDataReader(data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
+    run_onnx_model(float_model, cached_data_reader)
+    cached_data_reader.reset_iter()
+
+    float_model = apply_pre_process(
+        float_model,
+        Path(cache_path),
+        cached_data_reader,
+        calibrate_method=calibrate_method,
+        activation_type=activation_type,
+        weight_type=weight_type,
+        nodes_to_quantize=nodes_to_quantize,
+        nodes_to_exclude=nodes_to_exclude,
+        op_types_to_quantize=op_types_to_quantize,
+        use_external_data_format=use_external_data_format,
+        convert_fp16_to_fp32=convert_fp16_to_fp32,
+        convert_nchw_to_nhwc=convert_nchw_to_nhwc,
+        optimize_model_flag=optimize_model and not crypto_mode,
+        include_cle=include_cle,
+        include_sq=include_sq,
+        include_rotation=include_rotation,
+        extra_options=extra_options,
+    )
+    cached_data_reader.reset_iter()
+
     topo_model = ONNXModel(float_model)
     topo_model.topological_sort()
     float_model = cache_onnx_model_and_infer_shapes(
         topo_model.model, cache_path, use_external_data_format, encrypt_algo, secret_key
     )
 
-    if extra_options.get("UseMatMulNBits", False):
-        quant_model = run_matmul_nbits_quantization(float_model, cached_data_reader, extra_options)
-        float_model = topo_model.model
-        cached_data_reader.reset_iter()
+    tensors_range_file = extra_options.get("TensorsRangeFile")
+    skip_calibration = False
+    if (
+        extra_options.get("UseMatMulNBits", False)
+        or (
+            activation_type
+            in [ExtendedQuantType.QBFloat16, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX]
+            and not extra_options.get("ActivationScaled", False)
+        )
+        or (tensors_range_file is not None and os.path.exists(tensors_range_file) and (not crypto_mode))
+    ):
+        skip_calibration = True
 
     if not skip_calibration:
         tensors_range = run_calibration(
@@ -772,27 +391,16 @@ def quantize_static(
         else:
             tensors_range = fake_calibration(float_model)
 
-    if extra_options.get("RemoveQDQConvClip", True):
-        remove_qdq_op_type.append("Clip")
-    if extra_options.get("RemoveQDQConvRelu", True):
-        remove_qdq_op_type.append("Relu")
-    if extra_options.get("RemoveQDQConvLeakyRelu", True):
-        remove_qdq_op_type.append("LeakyRelu")
-    if extra_options.get("RemoveQDQConvPRelu", True):
-        remove_qdq_op_type.append("PRelu")
-    if extra_options.get("RemoveQDQConvGelu", False):
-        remove_qdq_op_type.append("Gelu")
-    if extra_options.get("RemoveQDQInstanceNorm", False):
-        annotate_op_type.append("InstanceNormalization")
+    if extra_options.get("UseMatMulNBits", False):
+        quant_model = run_matmul_nbits_quantization(float_model, cached_data_reader, extra_options)
+        cached_data_reader.reset_iter()
+    else:
+        if extra_options.get("Int16Scale", False):
+            if enable_npu_cnn:
+                logger.warning("Int16Scale cannot be used simultaneously with enable_npu_cnn=True")
+            else:
+                calibrate_method = Int16Method.MinMax
 
-    check_static_quant_arguments(quant_format, activation_type, weight_type, calibrate_method)
-    if include_fast_ft and include_auto_mp is False:
-        check_fast_fintune_arguments(extra_options, activation_type, weight_type)
-
-    if int16_scale:
-        calibrate_method = Int16Method.MinMax
-
-    if not extra_options.get("UseMatMulNBits", False):
         quant_model = run_static_quantization(
             float_model,
             tensors_range,
@@ -810,82 +418,29 @@ def quantize_static(
             quantized_tensor_type,
             extra_options,
         )
-        float_model = topo_model.model
 
-    quant_model = apply_post_quant_process1(
+    float_model = topo_model.model
+    quant_model = apply_post_process(
+        float_model,
         quant_model,
-        nodes_to_quantize,
-        nodes_to_exclude,
-        op_types_to_quantize,
-        extra_options,
+        cached_data_reader,
+        calibrate_method=calibrate_method,
+        activation_type=activation_type,
+        weight_type=weight_type,
+        nodes_to_quantize=nodes_to_quantize,
+        nodes_to_exclude=nodes_to_exclude,
+        op_types_to_quantize=op_types_to_quantize,
+        use_external_data_format=use_external_data_format,
+        include_auto_mp=include_auto_mp,
+        include_fast_ft=include_fast_ft,
+        extra_options=extra_options,
     )
-
-    if extra_options.get("BiasCorrection", False):
-        quant_model = apply_post_quant_algorithms(
-            float_model,
-            quant_model,
-            cached_data_reader,
-            calibrate_method=calibrate_method,
-            activation_type=activation_type,
-            use_external_data_format=use_external_data_format,
-            extra_options=extra_options,
-            algorithm="BiasCorrection",
-        )
-        cached_data_reader.reset_iter()
-
-    if include_auto_mp:
-        quant_model = apply_post_quant_algorithms(
-            float_model,
-            quant_model,
-            cached_data_reader,
-            activation_type=activation_type,
-            weight_type=weight_type,
-            use_external_data_format=use_external_data_format,
-            extra_options=extra_options,
-            algorithm="AutoMixprecision",
-        )
-        cached_data_reader.reset_iter()
-
-    if include_fast_ft:
-        quant_model = apply_post_quant_algorithms(
-            float_model,
-            quant_model,
-            cached_data_reader,
-            use_external_data_format=use_external_data_format,
-            extra_options=extra_options,
-            algorithm="FastFinetune",
-        )
-        cached_data_reader.reset_iter()
-
-    if extra_options.get("UseGPTQ", False):
-        quant_model = apply_post_quant_algorithms(
-            float_model,
-            quant_model,
-            cached_data_reader,
-            use_external_data_format=use_external_data_format,
-            extra_options=extra_options,
-            algorithm="GPTQ",
-        )
-        cached_data_reader.reset_iter()
-
-    quant_model = apply_post_quant_process2(
-        quant_model,
-        nodes_to_quantize,
-        nodes_to_exclude,
-        op_types_to_quantize,
-        extra_options,
-    )
+    cached_data_reader.reset_iter()
 
     if print_summary and fp32_nodes_dict and not crypto_mode:
+        shared_init_optypes = extra_options.get("CopySharedInit")
         print_fp32_nodes(fp32_nodes_dict, model_output)
         print_quantized_info(quant_model, debug_mode, shared_init_optypes)
-
-    if model_output is None or crypto_mode:
-        quant_model = onnx.shape_inference.infer_shapes(quant_model)
-        return quant_model
-
-    quant_model = save_and_reload_model_with_shape_infer(quant_model)
-    save_onnx_model_with_external_data(quant_model, model_output, save_as_external_data=use_external_data_format)
 
     if "EvalMetrics" in extra_options:
         if "EvalDataReader" in extra_options:
@@ -894,6 +449,13 @@ def quantize_static(
             eval_data_reader = cached_data_reader
 
         eval_metrics(model_input, model_output, eval_data_reader)
+
+    if model_output is None or crypto_mode:
+        quant_model = onnx.shape_inference.infer_shapes(quant_model)
+        return quant_model
+
+    quant_model = save_and_reload_model_with_shape_infer(quant_model)
+    save_onnx_model_with_external_data(quant_model, model_output, save_as_external_data=use_external_data_format)
 
     return None
 
@@ -966,6 +528,8 @@ def quantize_dynamic(
     nodes_to_quantize = nodes_to_quantize or []
     op_types_to_quantize = op_types_to_quantize or []
 
+    update_tmp_dir(extra_options.get("TmpDir"))
+
     float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
     quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
 
@@ -979,6 +543,7 @@ def quantize_dynamic(
 
     encrypt_algo = extra_options.get("EncryptionAlgorithm", None) if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data
+
     cache_dir = create_tmp_dir(prefix="quark_onnx.quant.")
     cache_path = Path(cache_dir.name).joinpath("cache_model.onnx").as_posix()
     float_model = cache_onnx_model_and_infer_shapes(

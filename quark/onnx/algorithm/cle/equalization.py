@@ -10,7 +10,7 @@ import onnx
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto, TensorProto, numpy_helper
 
-from quark.onnx.optimize import Optimize
+from quark.onnx.optimizations import Optimizer
 from quark.onnx.quant_utils import (
     get_model_node_output_node_name_dict,
     get_model_weight_name_dict,
@@ -218,7 +218,7 @@ class CLE_PAIR_TYPE(Enum):
     OTHER = 6
 
 
-class Equalization(Optimize):
+class Equalization(Optimizer):
     """A class for layers equalization
 
     Args:

@@ -135,6 +135,12 @@ MX_OP_DEFAULT_ATTRS = {
 TMP_DIR: str | None = None
 
 
+def calculate_mse(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    mse = np.mean((x - y) ** 2)
+    mse = np.array(mse)
+    return mse
+
+
 def compute_minmse(
     data: np.ndarray[Any, Any],
     qType: int,
@@ -1132,53 +1138,6 @@ def quantize_data(
         return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
     else:
         return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
-
-
-def save_tensor_hist_fig(calibrator: Any, dr: Any, extra_options: dict[str, Any]) -> None:
-    is_save_hist = False
-    if "SaveTensorHistFig" in extra_options and extra_options["SaveTensorHistFig"]:
-        is_save_hist = True
-    if not is_save_hist:
-        return
-    calibrator.collect_data(dr)
-    if not hasattr(calibrator, "collector") or not calibrator.collector or not calibrator.collector.histogram_dict:
-        logger.warning("This calib Method not support tensor histogram")
-        return
-
-    import matplotlib.pyplot as plt
-
-    with create_tmp_dir(prefix="quark_onnx.hist.") as hist_tmp_dir:
-        hist_tmp_dir = "./tensor_hist"
-        check_and_create_path(hist_tmp_dir)
-        hist_tmp_dir = os.path.abspath(hist_tmp_dir)
-        logger.info(f"The Tensor Hist: {hist_tmp_dir}")
-        percentile_dict = calibrator.collector.compute_percentile()
-        for tensor_name, tensor_value in calibrator.collector.histogram_dict.items():
-            percentile_min = percentile_dict[tensor_name][0].item()
-            percentile_max = percentile_dict[tensor_name][1].item()
-            tensor_name = tensor_name.replace("/", "_")
-            tensor_name = tensor_name.replace(".", "_")
-            tensor_name = tensor_name.replace(":", "_")
-            tensor_bins = tensor_value[1]
-            tensor_freq = tensor_value[0]
-            bar_width = tensor_bins[1] - tensor_bins[0]
-            plt.bar(tensor_bins[:-1], tensor_freq, width=bar_width)
-
-            model_hist_path = Path(hist_tmp_dir).joinpath(tensor_name).as_posix()
-            min_value = tensor_value[2]
-            max_value = tensor_value[3]
-            plt.title(tensor_name)
-            plt.axvline(x=max_value, color="r", linestyle="--", linewidth=2)
-            plt.axvline(x=percentile_max, color="r", linestyle="--", linewidth=2)
-            plt.axvline(x=min_value, color="r", linestyle="--", linewidth=2)
-            plt.axvline(x=percentile_min, color="r", linestyle="--", linewidth=2)
-            plt.xlabel(
-                f"Value Max:{max_value:.4f}; PerMax:{percentile_max:.4f} Min:{min_value:.4f}; PerMin:{percentile_min:.4f}"
-            )
-            plt.ylabel("Frequency")
-            plt.savefig(model_hist_path)
-
-            plt.close()
 
 
 def get_exclude_nodes(
@@ -2243,26 +2202,6 @@ def check_weights_in_node(model: ModelProto, node: NodeProto) -> bool:
     return weights_in_node
 
 
-def check_ir_version(input_model: Union[str, Path, ModelProto]) -> bool:
-    model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
-    ir_version = model.ir_version
-    return ir_version >= 4
-
-
-def check_opset_version(input_model: Union[str, Path, ModelProto]) -> bool:
-    model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
-    opset_version: int = model.opset_import[0].version
-    return opset_version >= 10
-
-
-def check_qdq_model(input_model: Union[str, Path, ModelProto]) -> bool:
-    model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
-    nodes = [node.op_type for node in model.graph.node]
-    qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
-    is_qdq_model = any(op in qdq_ops for op in nodes)
-    return is_qdq_model
-
-
 def print_quantized_info(
     model_quant: Union[str, Path, ModelProto], debug_mode: bool, shared_init_optypes: list[str] | None
 ) -> None:
@@ -3148,35 +3087,6 @@ def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: list[str]) -> 
     return all_nodes_to_exclude
 
 
-def save_tensors_range(tensors_range: Any, tensors_range_file: Union[None, str]) -> None:
-    if tensors_range_file is not None:
-        tensors_range_dict = {}
-        for key in tensors_range.data.keys():
-            temp_value = tensors_range.data[key].range_value
-            tensors_range_dict[key] = (temp_value[0].tolist(), temp_value[1].tolist())
-        with open(tensors_range_file, "w") as json_file:
-            json.dump(tensors_range_dict, json_file, indent=2)
-
-
-def load_tensors_range(tensors_range_file: Union[None, str]) -> Any:
-    from onnxruntime.quantization.calibrate import TensorsData
-
-    tensors_range: TensorsData | None = None
-    if tensors_range_file is not None:
-        assert os.path.exists(tensors_range_file) and "The tensors range file does not exist."
-        with open(tensors_range_file) as json_file:
-            loaded_dict = json.load(json_file)
-        tensors_range_dict = {}
-        for key in loaded_dict.keys():
-            temp_value = loaded_dict[key]
-            tensors_range_dict[key] = (
-                np.array(temp_value[0], dtype=np.float32),
-                np.array(temp_value[1], dtype=np.float32),
-            )
-        tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range_dict)
-    return tensors_range
-
-
 def get_memory_usage() -> float:
     system_platform = platform.system()
 
@@ -3203,75 +3113,6 @@ def get_memory_usage() -> float:
         logger.warning(f"{system_platform} is not supported! Only Linux and Windows platform are supported now.")
 
     return memory_usage
-
-
-def calculate_cos(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    arr1 = x.astype(np.float32).flatten()
-    arr2 = y.astype(np.float32).flatten()
-    dot_product = np.dot(arr1, arr2)
-    norm_arr1 = np.linalg.norm(arr1)
-    norm_arr2 = np.linalg.norm(arr2)
-    cos_sim = dot_product / (norm_arr1 * norm_arr2)
-    cos_sim = np.array(cos_sim)
-    assert isinstance(cos_sim, np.ndarray)
-    return cos_sim
-
-
-def calculate_l2_distance(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    l2_distance = np.linalg.norm(x.astype(np.float32) - y.astype(np.float32))
-    l2_distance = np.array(l2_distance)
-    assert isinstance(l2_distance, np.ndarray)
-    return l2_distance
-
-
-def calculate_mse(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    mse = np.mean((x - y) ** 2)
-    mse = np.array(mse)
-    return mse
-
-
-def calculate_psnr(reference_image: np.ndarray[Any, Any], noisy_image: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
-    reference_image = reference_image.astype(np.float32)
-    mse = np.mean((reference_image - noisy_image) ** 2)
-    if mse == np.array(0):
-        mse = mse + np.array(1e-10)
-    max_pixel_value: np.ndarray[Any, Any] = np.max(reference_image)  # type: ignore
-    if max_pixel_value <= np.array(0):
-        max_pixel_value = np.array(1e-10)
-    psnr = 20 * np.log10(max_pixel_value) - 10 * np.log10(mse)
-    psnr = np.array(psnr)
-    assert isinstance(psnr, np.ndarray)
-    return psnr
-
-
-def eval_metrics(
-    float_model: Union[str, Path], quant_model: Union[str, Path], eval_data_reader: CalibrationDataReader
-) -> None:
-    metric_values_l2 = []
-    metric_values_cos = []
-
-    sess_options = ort.SessionOptions()
-    sess_options.register_custom_ops_library(get_library_path())
-    float_sess = ort.InferenceSession(float_model, sess_options)
-    quant_sess = ort.InferenceSession(quant_model, sess_options)
-
-    while True:
-        inputs = eval_data_reader.get_next()
-        if not inputs:
-            break
-        float_output = float_sess.run([], inputs)[0]
-        quant_output = quant_sess.run([], inputs)[0]
-        metric_values_cos.append(calculate_cos(float_output, quant_output))
-        metric_values_l2.append(calculate_l2_distance(float_output, quant_output))
-    eval_data_reader.reset_iter()
-
-    logger.info("Quantization Metrics (float vs quantized):")
-    logger.info(f"Mean Cosine Similarity: {np.mean(metric_values_cos)}")
-    logger.info(f"Min Cosine Similarity: {np.min(metric_values_cos)}")
-    logger.info(f"Mean L2 Distance: {np.mean(metric_values_l2)}")
-    logger.info(f"Max L2 Distance: {np.max(metric_values_l2)}")
-
-    return None
 
 
 def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:

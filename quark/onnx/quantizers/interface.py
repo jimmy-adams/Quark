@@ -43,6 +43,31 @@ from .registry import NPUCnnRegistry, NPUTransformerRegistry, QDQRegistry, QLine
 logger = ScreenLogger(__name__)
 
 
+def set_parameters_and_domain(
+    float_model: onnx.ModelProto,
+    extra_options: dict[str, Any] = {},
+) -> None:
+    """Preparation before the quantization"""
+    from quark.onnx.quant_utils import COP_DOMAIN, add_or_update_opset_import, annotate_op_type, remove_qdq_op_type
+
+    # There is a process of removing QDQ within the quantizers,
+    # so we have to set the op types for the removal before-hand.
+    if extra_options.get("RemoveQDQConvClip", True):
+        remove_qdq_op_type.append("Clip")
+    if extra_options.get("RemoveQDQConvRelu", True):
+        remove_qdq_op_type.append("Relu")
+    if extra_options.get("RemoveQDQConvLeakyRelu", True):
+        remove_qdq_op_type.append("LeakyRelu")
+    if extra_options.get("RemoveQDQConvPRelu", True):
+        remove_qdq_op_type.append("PRelu")
+    if extra_options.get("RemoveQDQConvGelu", False):
+        remove_qdq_op_type.append("Gelu")
+    if extra_options.get("RemoveQDQInstanceNorm", False):
+        annotate_op_type.append("InstanceNormalization")
+
+    add_or_update_opset_import(float_model, COP_DOMAIN, 1)
+
+
 @log_errors
 def create_matmul_nbits_quantizer(
     float_model: onnx.ModelProto,
@@ -434,6 +459,9 @@ def run_static_quantization(
 
     :return: The quantized model.
     """
+
+    # TODO: need to refactor this part
+    set_parameters_and_domain(float_model, extra_options)
 
     quantizer = create_static_quantizer(
         float_model,

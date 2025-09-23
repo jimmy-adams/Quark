@@ -16,6 +16,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.quant_utils import get_memory_usage
 from quark.shares.utils.log import ScreenLogger, log_errors
 
+from .calib_utils import save_tensor_hist_fig
 from .calibrators import calibrate_model
 from .data_readers import CachedDataReader
 from .methods import LayerWiseMethod, PowerOfTwoMethod
@@ -199,12 +200,26 @@ def run_calibration(
     calib_time = end_time - start_time
     logger.info(f"The calibration has been finished. It took {calib_time:.1f}s to complete.")
 
+    if extra_options.get("SaveTensorHistFig", False):
+        calib_data_reader.reset_iter()
+        save_tensor_hist_fig(
+            model_input,
+            calib_data_reader,
+            op_types_to_calibrate,
+            activation_type,
+            calibrate_method,
+            use_external_data_format,
+            execution_providers,
+            calib_extra_options,
+        )
+
     return tensors_range
 
 
 @log_errors
 def fake_calibration(model_input: Union[str, Path, onnx.ModelProto]) -> TensorsData:
-    """A calibration function that produces fake tensor range of [0,1],
+    """
+    A calibration function that produces fake tensor range of [0,1],
     intended for scenarios that don't need actual calibration, such as
     block FP quantization, to accelerate the entire process.
 

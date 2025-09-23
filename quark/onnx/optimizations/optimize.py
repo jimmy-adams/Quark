@@ -17,12 +17,18 @@ from onnxruntime.transformers.onnx_model import OnnxModel
 
 from quark.shares.utils.log import ScreenLogger
 
-from .quant_utils import DEQUANT_OP_TYPES, QUANT_OP_TYPES, get_clip_min_max, get_opset_version
+from ..quant_utils import (
+    DEQUANT_OP_TYPES,
+    QUANT_OP_TYPES,
+    check_reduce_mean_condition,
+    get_clip_min_max,
+    get_opset_version,
+)
 
 logger = ScreenLogger(__name__)
 
 
-class Optimize:
+class Optimizer:
     """
     A class for optimizations to be applied to onnx model before quantization.
 
@@ -156,8 +162,6 @@ class Optimize:
 
     def convert_reduce_mean_to_global_avg_pool(self) -> None:
         """Convert ReduceMean to GlobalAveragePool."""
-
-        from .quant_utils import check_reduce_mean_condition
 
         nodes_to_remove = []
         onnx_model = ONNXModel(self.model)
@@ -1044,7 +1048,7 @@ class Optimize:
             self.model = onnx_model.model
 
 
-def optimize(
+def optimize_model(
     model: ModelProto,
     op_types_to_quantize: list[str],
     nodes_to_quantize: list[str] | None,
@@ -1087,13 +1091,13 @@ def optimize(
     :rtype: ModelProto
 
     Notes:
-        - The ``Optimize`` class is used to apply the optimizations based on the provided flags.
+        - The ``Optimizer`` class is used to apply the optimizations based on the provided flags.
         - The function returns the optimized model with the applied transformations.
     """
     onnx_model = OnnxModel(model)
     opset_version = get_opset_version(onnx_model.model)
 
-    optimizer = Optimize(
+    optimizer = Optimizer(
         model,
         op_types_to_quantize,
         nodes_to_quantize,

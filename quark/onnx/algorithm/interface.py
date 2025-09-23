@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
+from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.shares.utils.log import ScreenLogger, log_errors
@@ -44,6 +45,18 @@ def apply_CLE(
 
     :return: The transformed model.
     """
+
+    if extra_options.get("ReplaceClip6Relu", False):
+        from .cle.equalization import replace_all_clip6_to_relu
+
+        model_replaced = replace_all_clip6_to_relu(
+            float_model, op_types_to_quantize, nodes_to_quantize, nodes_to_exclude
+        )
+
+        topo_model = ONNXModel(model_replaced)
+        topo_model.topological_sort()
+
+        float_model = topo_model.model
 
     cle_steps = extra_options.get("CLESteps", 1)
     cle_balance_method = extra_options.get("CLEBalanceMethod", "max")

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .cle.equalization import cle_transforms, replace_all_clip6_to_relu
+from .cle.equalization import cle_transforms
 from .sq.smooth_quant import smooth_transforms
 from .quarot.quarot import rotation_transforms
 
@@ -16,7 +16,14 @@ from .interface import (apply_CLE, apply_SmoothQuant, apply_QuaRot, apply_pre_qu
         apply_BiasCorrection, apply_AutoMixedPrecision, apply_FastFinetune, apply_GPTQ, apply_post_quant_algorithms)
 
 __all__ = [
-    "replace_all_clip6_to_relu",
+    "cle_transforms",
+    "smooth_transforms",
+    "rotation_transforms",
+    "bias_correction",
+    "auto_mixprecision",
+    "fast_finetune",
+    "GptqProcessor",
+
     "apply_CLE",
     "apply_SmoothQuant",
     "apply_QuaRot",
