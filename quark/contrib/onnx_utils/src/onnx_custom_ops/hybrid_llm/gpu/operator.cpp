@@ -442,10 +442,15 @@ std::vector<int64> DmlOperator::ComputeStrides(
   return strides;
 }
 
-void DmlOperator::MarkRepackIfOddDim(std::shared_ptr<TensorDesc>& pDesc) {
+void DmlOperator::MarkRepackIfOddDim(
+  std::shared_ptr<TensorDesc>& pDesc, bool isGpuJit
+) {
   auto& tensorDesc = pDesc;
-  // check if last dim is odd
-  if (tensorDesc->dims.back().size % 2 != 0) {
+  // check if last dim is odd and gpu jit is disabled
+  // gpu jit also creates it local resources. The logic
+  // needs to be revisited for gpu jit. As of now turning
+  // off the repacking for tensors if jit is enabled.
+  if ((tensorDesc->dims.back().size % 2 != 0) && !isGpuJit) {
     tensorDesc->createResource = true;
     tensorDesc->isLastDimOdd = true;
   }

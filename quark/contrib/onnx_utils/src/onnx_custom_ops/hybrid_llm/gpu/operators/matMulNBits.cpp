@@ -32,7 +32,7 @@ void MatMulNBitsOperator::CreateMatmulNBitOperator(
   ConvertTensorDesc(*m_inputTensorDescVec[2], &dmlTensorQBS);
   if (m_gemm.hasZeroPoint) {
     auto& zp = m_inputTensorDescVec[3];
-    MarkRepackIfOddDim(zp);
+    MarkRepackIfOddDim(zp, pContext.IsGpuJitEnabled());
     ConvertTensorDesc(*zp, &dmlTensorQBZ);
   }
   ConvertTensorDesc(*m_outputTensorDescVec[0], &dmlTensorY);

@@ -193,7 +193,7 @@ class DmlOperator {
   bool IsJitEnabled() const { return m_isJitEnabled; }
   void SetDynamicOp(bool isDynamicOp) { m_isJitDynamicOp = isDynamicOp; }
 
-  void MarkRepackIfOddDim(std::shared_ptr<TensorDesc>& pDesc);
+  void MarkRepackIfOddDim(std::shared_ptr<TensorDesc>& pDesc, bool isGpuJit);
 
  protected:
   // Helper functions used by child classes.

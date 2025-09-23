@@ -98,7 +98,7 @@ SSMLPOperator::SSMLPOperator(
   ConvertTensorDesc(*m_inputTensorDescVec[4], &mmGate_dmlTensorQBS);
   if (m_ssMlp.matMulNBitsGate.hasZeroPoint) {
     auto& zp = m_inputTensorDescVec[5];
-    MarkRepackIfOddDim(zp);
+    MarkRepackIfOddDim(zp, pContext.IsGpuJitEnabled());
     ConvertTensorDesc(*zp, &mmGate_dmlTensorQBZ);
   }
 
@@ -138,7 +138,7 @@ SSMLPOperator::SSMLPOperator(
   ConvertTensorDesc(*m_inputTensorDescVec[7], &mmUp_dmlTensorQBS);
   if (m_ssMlp.matMulNBitsUp.hasZeroPoint) {
     auto& zp = m_inputTensorDescVec[8];
-    MarkRepackIfOddDim(zp);
+    MarkRepackIfOddDim(zp, pContext.IsGpuJitEnabled());
     ConvertTensorDesc(*zp, &mmUp_dmlTensorQBZ);
   }
 
@@ -169,7 +169,7 @@ SSMLPOperator::SSMLPOperator(
   ConvertTensorDesc(*m_inputTensorDescVec[10], &mmDown_dmlTensorQBS);
   if (m_ssMlp.matMulNBitsDown.hasZeroPoint) {
     auto& zp = m_inputTensorDescVec[11];
-    MarkRepackIfOddDim(zp);
+    MarkRepackIfOddDim(zp, pContext.IsGpuJitEnabled());
     ConvertTensorDesc(*zp, &mmDown_dmlTensorQBZ);
   }
 

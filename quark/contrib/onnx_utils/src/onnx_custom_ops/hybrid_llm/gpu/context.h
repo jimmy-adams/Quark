@@ -127,6 +127,10 @@ class Context : public ExecutionProviderExtensions {
   m_copyResourceSize;  // The size of the copy staging resources in bytes.
   TensorCopyState m_copyState[NumCopyState];
 
+  // Gpu Jit
+  void SetIsGpuJitEnabled(bool flag) { m_isGpuJit = flag; }
+  const bool IsGpuJitEnabled() const { return m_isGpuJit; }
+
  private:
   void CreateDxObjects();
   void CreateDxObjects(CComPtr<ID3D12Device3> d3d12Device);
@@ -178,7 +182,8 @@ class Context : public ExecutionProviderExtensions {
     m_timerBuffer;        // Contains the GPU times for CPU read-back.
   UINT64 m_gpuTimerFreq;  // The GPU timer frequency.
 
-  // D3DXRTAllocator* m_d3dxrtAllocator;  // Allocates D3DXRT buffers.
+  // GPU Jit
+  bool m_isGpuJit = false;
 };
 
 }  // namespace ryzenai::onnx_utils

@@ -113,6 +113,8 @@ DMLOps::DMLOps(
     );
   }
 
+  m_Context->SetIsGpuJitEnabled(IsJitWtsLoaderEnabled());
+
   // Print the adapter name to let the user know which GPU was selected.
   printMessage(
     "DirectML is executing on: ", winrt::to_string(m_Context->AdapterName())
