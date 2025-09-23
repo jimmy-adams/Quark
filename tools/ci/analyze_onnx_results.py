@@ -12,9 +12,7 @@ import re
 import pandas as pd
 
 # The cases of examples/onnx/internal_scripts:
-cnn_config_list = ["image_classification", "cle", "adaround", "adaquant", "mixed_precision"]
-llm_config_list = ["dynamic"]
-llm_model_list = ["opt-125m"]
+cnn_config_list = ["image_classification", "cle", "adaround", "adaquant", "mixed_precision", "layerwise_percentile"]
 
 
 def search_acc1_acc5(line):
@@ -133,71 +131,31 @@ def compare_cnn_results(log_dir, output_csv, cnn_config_list, golden_file):
     return cnn_err_count, cnn_diff_count, err_df, diff_df
 
 
-def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_file):
-    golden_df = pd.read_csv(golden_file, index_col=0)
-    current_df = pd.DataFrame(index=model_list, columns=config_list)
-    err_df = pd.DataFrame(columns=["target", "config", "golden", "current", "diff"])
-    diff_df = pd.DataFrame(columns=["target", "config", "golden", "current", "diff"])
-    err_count = 0
-    diff_count = 0
-    for model in model_list:
-        for config in config_list:
-            log_files = glob.glob(f"{log_dir}/{config}_{model}_validate*.log")
-            if len(log_files) == 1:
-                log_file = log_files[0]
-                with open(log_file) as f:
-                    lines = f.read()
-                ppl = search_ppl(lines)
-                diff, err_count, err_df, diff_count, diff_df, current_df = compare_single_acc(
-                    golden_df.at[model, config], ppl, model, config, err_count, err_df, diff_count, diff_df, current_df
-                )
-            else:
-                print(f"Did not found the validate log of {config}")
-                err_count += 1
-                err_df.at[model, config] = "ERROR"
-    current_df = current_df.to_markdown(index=True)
-    with open(output_csv, "w") as f:
-        f.write(current_df)
-    print(f"Success to compare_llm_results, result file is: {output_csv}")
-    return err_count, diff_count, err_df, diff_df
-
-
 def get_overview_result(
-    llm_model_list,
-    llm_config_list,
     cnn_config_list,
-    llm_err_count,
-    llm_diff_count,
-    llm_err_df,
-    llm_diff_df,
     cnn_err_count,
     cnn_diff_count,
     cnn_err_df,
     cnn_diff_df,
     overview_csv,
 ):
-    llm_total_case = len(llm_model_list) * len(llm_config_list)
     cnn_total_case = len(cnn_config_list) * 2
     case_num_data = {
-        "Example Path": ["examples/onnx/internal_scripts", "examples/onnx/internal_scripts"],
-        "Case Type": ["LLM Models", "CNN Models"],
-        "Total Case": [llm_total_case, cnn_total_case],
-        "Passed Case": [llm_total_case - llm_err_count, cnn_total_case - cnn_err_count],
-        "Failed Case": [llm_err_count, cnn_err_count],
+        "Example Path": ["examples/onnx/internal_scripts"],
+        "Case Type": ["CNN Models"],
+        "Total Case": [cnn_total_case],
+        "Passed Case": [cnn_total_case - cnn_err_count],
+        "Failed Case": [cnn_err_count],
     }
     case_num_df = pd.DataFrame(case_num_data)
     markdown_str = ""
     markdown_str += case_num_df.to_markdown(index=False) + "\n\n"
-    if llm_err_count != 0 or cnn_err_count != 0:
+    if cnn_err_count != 0:
         markdown_str += "The failed cases are:\n"
-        if llm_err_count != 0:
-            markdown_str += llm_err_df.to_markdown(index=False) + "\n"
         if cnn_err_count != 0:
             markdown_str += cnn_err_df.to_markdown(index=False) + "\n"
-    if llm_diff_count != 0 or cnn_diff_count != 0:
+    if cnn_diff_count != 0:
         markdown_str += "These quant cases have different results compared with golden:\n"
-        if llm_diff_count != 0:
-            markdown_str += llm_diff_df.to_markdown(index=False) + "\n"
         if cnn_diff_count != 0:
             markdown_str += cnn_diff_df.to_markdown(index=False) + "\n"
     with open(overview_csv, "w", encoding="utf-8") as file:
@@ -209,32 +167,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Analyze ONNX Regression Test Results.")
     parser.add_argument("log_dir", help="Path of regression log files.")
     parser.add_argument("output_dir", help="Path to store statistical results files.")
-    parser.add_argument("llm_golden_file", help="Golden data file in CSV format.")
     parser.add_argument("cnn_golden_file", help="Golden data file in CSV format.")
     args = parser.parse_args()
     log_dir = args.log_dir
-    llm_golden_file = args.llm_golden_file
-    llm_acc_csv = os.path.join(args.output_dir, "onnx_llm_acc.md")
     cnn_golden_file = args.cnn_golden_file
     cnn_acc_csv = os.path.join(args.output_dir, "onnx_cnn_acc.md")
     overview_csv = os.path.join(args.output_dir, "overview.md")
-    # analyze llm result
-    llm_err_count, llm_diff_count, llm_err_df, llm_diff_df = compare_llm_results(
-        log_dir, llm_acc_csv, llm_model_list, llm_config_list, llm_golden_file
-    )
     # analyze cnn result
     cnn_err_count, cnn_diff_count, cnn_err_df, cnn_diff_df = compare_cnn_results(
         log_dir, cnn_acc_csv, cnn_config_list, cnn_golden_file
     )
     # overview
     get_overview_result(
-        llm_model_list,
-        llm_config_list,
         cnn_config_list,
-        llm_err_count,
-        llm_diff_count,
-        llm_err_df,
-        llm_diff_df,
         cnn_err_count,
         cnn_diff_count,
         cnn_err_df,

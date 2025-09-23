@@ -5,7 +5,4 @@ Quantized Model with CLE, 79.664, 94.854
 Quantized Model with ADAROUND, 41.420, 64.802
 Quantized Model with ADAQUANT, 52.322, 75.756
 Quantized Model with Mixed_Precision, 74.938, 92.618
-
-# Quant_LLM_PPL_Baseline
-LLM Quantized Model, PPL
-Dynamic Quantized Model, 28.6006
+Quantized Model with Layerwise Percentile, 71.3, 90.3

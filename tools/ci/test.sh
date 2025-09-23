@@ -139,7 +139,7 @@ summarize_onnx_results() {
     cd ${workspace_root_dir}/tools/ci/
     pip install -r requirements.txt
     cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
-    python analyze_onnx_results.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/onnx_llm_MI210_accs.csv golden/onnx_cnn_MI210_accs.csv
+    python analyze_onnx_results.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/onnx_cnn_MI210_accs.csv
 }
 
 turn_results_to_htmls() {

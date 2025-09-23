@@ -31,7 +31,7 @@ fi
 MAX_EXECUTION_TIME=$((3600 * 6))
 onnx_example_scripts=("test_image_classification.sh" "test_accuracy_improvement_cle.sh"
                       "test_accuracy_improvement_adaround.sh" "test_accuracy_improvement_adaquant.sh"
-                      "test_accuracy_improvement_mixed_precision.sh" "test_dynamic_quantization.sh")
+                      "test_accuracy_improvement_mixed_precision.sh" "test_accuracy_improvement_layerwise_percentile.sh")
 
 for script in "${onnx_example_scripts[@]}"; do
     echo "Starting $script ..."
