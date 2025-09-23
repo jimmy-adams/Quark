@@ -1,5 +1,10 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass pads the input_ids to a fixed length for prefill fusion. The input is
+padded at runtime based on the values in the DD metajson.
+"""
+
 import onnx
 
 import ryzenai_onnx_utils.matcher

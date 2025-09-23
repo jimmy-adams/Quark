@@ -1,5 +1,9 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces the SimplifiedLayerNormalization operator with a custom
+operator SSLRN.
+"""
 
 import onnx
 

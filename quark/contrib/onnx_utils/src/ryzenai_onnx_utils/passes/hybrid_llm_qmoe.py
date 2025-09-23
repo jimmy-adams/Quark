@@ -1,5 +1,8 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces the CPU QMoE operator with a custom operator version.
+"""
 
 import onnx
 

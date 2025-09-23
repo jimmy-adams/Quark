@@ -1,5 +1,10 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces Gather nodes used for embeddings with a custom LUT op that
+can be memory-mapped for reduced memory usage.
+"""
+
 import onnx
 
 import ryzenai_onnx_utils.matcher

@@ -1,5 +1,13 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass is used for prefill fusion where the sequence length is padded to
+discrete values for execution. At the end, we need to depad the logits to get
+the right output for token phase. This pass is assuming logits are being pruned
+so it only passes on the last valid part of the logits. It uses a Slice to do
+the depadding based on the sequence length.
+"""
+
 from typing import Any
 
 import onnx

@@ -1,5 +1,12 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass extracts certain weights from custom operators and moves them to a
+separate binary file for JIT loading. This is used to reduce memory usage so
+ORT doesn't load all weights as the model is loaded. Depending on attributes,
+different weights may be extracted.
+"""
+
 import os
 import re
 from collections.abc import Callable, Generator, Sequence

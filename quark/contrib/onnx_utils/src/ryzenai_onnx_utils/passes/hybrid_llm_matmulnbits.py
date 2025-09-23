@@ -1,5 +1,9 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces MatMulNBits nodes with a custom op for MatMulNBits.
+"""
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -30,7 +34,8 @@ def replacement(
     new_initializers: list[onnx.TensorProto] = []
 
     prune_last_layer = params.get_bool_attr("prune_logits", False)
-    prune_logits = prune_last_layer or params.attributes["prune_logits"] == "lmhead"
+    prune_lm_head = "prune_logits" in params.attributes and params.attributes["prune_logits"] == "lmhead"
+    prune_logits = prune_last_layer or prune_lm_head
     if prune_logits and is_logits_node(node.output[0]):
         new_tvi = pruned_tvi(node.output[0], extractor)
         pruned_shape = ryzenai_onnx_utils.matcher.get_shape(new_tvi)

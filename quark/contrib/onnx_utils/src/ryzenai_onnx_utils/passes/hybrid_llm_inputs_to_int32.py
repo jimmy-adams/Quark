@@ -1,5 +1,11 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass converts attention mask and position ids inputs to int32 if they are
+not already int32. This is required for OGA pipeline execution, which has
+assumptions on what the input dtypes are.
+"""
+
 import onnx
 
 import ryzenai_onnx_utils.matcher

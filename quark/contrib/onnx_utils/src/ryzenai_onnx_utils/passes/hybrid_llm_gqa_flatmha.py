@@ -1,5 +1,11 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces the q, k, v MatMulNBits and GQA pattern with a DD FlatMHA
+operator for DD fusion. It can optionally fuse the qk matmulnbits into one as
+well or keep them separate depending on the inputs of FLATMHA.
+"""
+
 import contextlib
 from collections.abc import Sequence
 

@@ -1,5 +1,10 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces an MLP pattern with individual DD operators for DD fusion.
+In contrast, hybrid_llm_flatmlp.py replaces the MLP pattern with a single
+DD FlatMLP operator.
+"""
 
 import onnx
 

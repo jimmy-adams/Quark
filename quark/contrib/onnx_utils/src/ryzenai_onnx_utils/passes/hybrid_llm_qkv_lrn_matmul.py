@@ -1,5 +1,11 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass adds a Concat node to concatenate the outputs of q, k, v MatMulNBits
+that have a per-head normalization before a GroupQueryAttention node so it's
+passed as a single packed QKV input.
+"""
+
 import onnx
 
 import ryzenai_onnx_utils.matcher

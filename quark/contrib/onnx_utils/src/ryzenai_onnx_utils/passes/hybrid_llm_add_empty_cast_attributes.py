@@ -1,5 +1,11 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass adds casting attributes to all custom ops in the graph that don't
+already have casting attributes. Cast attributes are added by the
+`hybrid_llm_add_cast_attributes` pass and so here we add empty attributes to
+all the other custom ops.
+"""
 
 import onnx
 

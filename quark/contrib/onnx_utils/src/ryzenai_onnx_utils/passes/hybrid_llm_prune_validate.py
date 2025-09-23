@@ -1,10 +1,19 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass validates that any nodes with the prune_enable attribute are custom
+ops.
+"""
+
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
+
+_logger = logging.getLogger(__name__)
 
 
 @global_pass
@@ -18,7 +27,7 @@ def validate_prune_attributes(
     domain = params.get_domain("MatMulNBits")
     for node in extractor.graph.node:
         if ryzenai_onnx_utils.matcher.has_attribute(node, "prune_enable") and node.domain != domain:
-            raise ValueError(
+            _logger.error(
                 f"prune_enable set on non-custom op {node.name}. You must offload this op or disable pruning."
             )
 

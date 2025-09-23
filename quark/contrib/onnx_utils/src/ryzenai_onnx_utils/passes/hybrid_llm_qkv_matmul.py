@@ -1,5 +1,13 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass fuses qkv matmuls preceding a GroupQueryAttention node into a single
+MatMulNBits node with concatenated weights, scales, zero points and bias. If
+the fuse_qkv attribute is set to false, the pass will skip the concatenation and
+use a Concat node instead. The single input, whether from the concatenated MatMul
+or Concat, is then fed into the GroupQueryAttention node.
+"""
+
 import contextlib
 
 import numpy as np

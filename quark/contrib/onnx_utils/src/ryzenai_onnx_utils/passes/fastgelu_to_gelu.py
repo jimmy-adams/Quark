@@ -1,5 +1,10 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces any FastGelu, QuickGelu, and BiasGelu nodes with Gelu nodes.
+If there is a bias input, an Add node is added after the Gelu node.
+"""
+
 import math
 
 import onnx

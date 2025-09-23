@@ -1,5 +1,9 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass fuses q+k rotary embeddings into the GroupQueryAttention node.
+"""
+
 import contextlib
 
 import onnx

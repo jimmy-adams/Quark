@@ -1,5 +1,8 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces GQA + MatMulNBits subgraphs with a single GQO custom op.
+"""
 
 import onnx
 

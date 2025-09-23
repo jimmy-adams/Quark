@@ -1,5 +1,12 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass finds casts named with `hybrid_llm_0` or `hybrid_llm_1` suffixes and
+folds the casts into the preceding or succeeding node respectively if it's a
+custom op. It also adds attributes to the custom ops to indicate which inputs/
+outputs need to be casted. The original dtype of the graph, as if the cast never
+existed, is preserved.
+"""
 
 import onnx
 

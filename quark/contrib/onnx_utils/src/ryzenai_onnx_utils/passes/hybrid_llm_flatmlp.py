@@ -1,5 +1,8 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces an MLP pattern with a DD FlatMLP operator for DD fusion.
+"""
 
 import numpy as np
 import onnx

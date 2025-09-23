@@ -33,7 +33,8 @@ def replacement(
     matmul = subgraph[0]
 
     prune_last_layer = params.get_bool_attr("prune_logits", False)
-    prune_logits = prune_last_layer or params.attributes["prune_logits"] == "lmhead"
+    prune_lm_head = "prune_logits" in params.attributes and params.attributes["prune_logits"] == "lmhead"
+    prune_logits = prune_last_layer or prune_lm_head
 
     if not prune_logits or matmul.domain != params.get_domain(matmul.op_type):
         return [matmul], [], None

@@ -1,5 +1,11 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass simplifies consecutive casts that contain the `hybrid_llm` suffix such
+that the casts never existed at all. This is used to preserve the original dtype
+of the model instead of converting the type based on the casts. This is used
+for hybrid execution to preserve the float16 dtype.
+"""
 
 import onnx
 

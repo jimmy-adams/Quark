@@ -1,5 +1,8 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces SSMLP and SSGMLP subgraphs with their respective custom ops.
+"""
 
 import onnx
 

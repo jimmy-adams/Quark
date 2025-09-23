@@ -3,7 +3,7 @@
 """
 This pass normalizes GroupQueryAttention by adding in any optional inputs that the
 downstream passes/custom ops expect. In particular, it adds the optional positions_ids,
-QK^T offset and head sinks if they are missing.
+attention_bias and head sinks if they are missing.
 """
 
 import onnx

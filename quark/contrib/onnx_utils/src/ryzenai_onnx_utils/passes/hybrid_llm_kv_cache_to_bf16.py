@@ -1,5 +1,9 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+"""
+This pass converts the KV cache inputs of GQA and GQO to bfloat16.
+"""
+
 import onnx
 
 import ryzenai_onnx_utils.matcher

@@ -1,5 +1,9 @@
 # Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+"""
+This pass replaces an SkipSimplifiedLayerNorm with a DD FlatRMSAdd operator for
+DD fusion.
+"""
 
 import numpy as np
 import onnx

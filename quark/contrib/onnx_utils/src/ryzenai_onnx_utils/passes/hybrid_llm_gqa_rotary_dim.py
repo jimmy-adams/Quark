@@ -3,7 +3,8 @@
 """
 The ORT CPU version of GQA does not support an attribute called
 "rotary_embedding_dim" so remove it. It is added when rotary embedding is fused
-into GQA before it's converted to GQO.
+into GQA before it's converted to GQO. In the case where we're not replacing GQA
+with GQO, we need to remove this attribute.
 """
 
 import onnx

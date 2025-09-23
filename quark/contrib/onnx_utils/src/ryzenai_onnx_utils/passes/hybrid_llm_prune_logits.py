@@ -2,7 +2,7 @@
 
 """
 This pass aims to reduce the computation and tensor memory allocation of the
-last MatMulNBits node (lm_head) in LLMs by pruning the last output from seq_len
+last layer or the last MatMulNBits node by pruning the last output from seq_len
 -> 1.
 """
 
@@ -49,7 +49,8 @@ def replacement(
     # for the last layer, the sslrn has one output
     last_sslrn = len(subgraph[8].output) == 1
     prune_last_layer = params.get_bool_attr("prune_logits", False)
-    prune_logits = prune_last_layer or params.attributes["prune_logits"] == "lmhead"
+    prune_lm_head = "prune_logits" in params.attributes and params.attributes["prune_logits"] == "lmhead"
+    prune_logits = prune_last_layer or prune_lm_head
     if not prune_logits or not last_sslrn:
         return subgraph, [], None
 
