@@ -43,10 +43,26 @@ class ExternalBuffers : public LoraInterface {
     const std::vector<std::vector<int64_t>>& output_shapes
   );
 
+  /**
+   * @brief Copy the KV Cache from the external buffers to the ORT tensors.
+   * For prefill fusion, we have to copy the KV cache to the ORT buffers so
+   * token phase can use them. For token fusion, we need to copy in case the
+   * context cache is being used.
+   *
+   * The seq_len_arg is either the seq_len_index (for prefill) or the
+   * past_seq_len (for token). In prefill phase, the seq_len is an argument to
+   * the custom op so we need the index to read from and past_seq_len is 0. In
+   * token phase, the seq_len is always 1 and past_seq_len is needed.
+   *
+   * @param ctx ORT context
+   * @param output_shapes the output shapes of the ORT tensors
+   * @param seq_len_arg seq_len_index for prefill, past_seq_len for token
+   * @param is_prefill true if prefill phase, false if token phase
+   */
   void copyKvCacheToOrtTensors(
     const Ort::KernelContext& ctx,
-    const std::vector<std::vector<int64_t>>& output_shapes,
-    int64_t seq_len_index
+    const std::vector<std::vector<int64_t>>& output_shapes, int64_t seq_len_arg,
+    bool is_prefill
   );
   bool hasExternalBuffers() const;
 

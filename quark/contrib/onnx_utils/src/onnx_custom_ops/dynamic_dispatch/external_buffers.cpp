@@ -56,13 +56,14 @@ void ExternalBuffers::construct(
   // and we just need to query underlying bo;
   bool is_llm_prefill_model =
     model_type == ModelType::Llm_Prefill || legacy_llm_prefill;
-  bool bind_kv_cache = is_llm_prefill_model && io_bind_kv_cache;
+  bool bind_kv_cache = io_bind_kv_cache;
   skip_ext_buf_copy_.resize(external_tensors.size(), bind_kv_cache);
   fillSkipExtBufCopy(skip_ext_buf_copy, skip_ext_buf_copy_);
 
   auto tensor_index = 0;
   for (const auto& tensor_info : external_tensors) {
-    if (skip_ext_buf_copy_[tensor_index]) {
+    if (skip_ext_buf_copy_[tensor_index] &&
+        (kKvCacheTensorIndex == tensor_index)) {
       external_buffers_.emplace_back(nullptr, tensor_info.size);
     } else {
       external_buffers_.emplace_back(
@@ -164,7 +165,8 @@ void ExternalBuffers::initialize(
                   1ULL, std::multiplies<>()
                 ) *
                 Utils::get_size_of_type(external_tensor.dtype);
-    if (skip_ext_buf_copy_[tensor_index]) {
+    if (skip_ext_buf_copy_[tensor_index] &&
+        (kKvCacheTensorIndex == tensor_index)) {
       uintptr_t ptr_val;
       std::memcpy(&ptr_val, external_tensor.data, sizeof(uintptr_t));
       external_buffers_[tensor_index].first = reinterpret_cast<void*>(ptr_val);
@@ -218,7 +220,6 @@ std::vector<::Tensor> ExternalBuffers::getExternalBuffers() const {
 
 std::vector<xrt::bo> ExternalBuffers::getExternalBuffersBO() const {
   std::vector<xrt::bo> external_bufs_bo;
-
   for (const auto& [ptr, size] : external_buffers_) {
     external_bufs_bo.push_back(
       ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
@@ -236,14 +237,17 @@ bool ExternalBuffers::bindKvCache() const {
 
 void ExternalBuffers::copyKvCacheToOrtTensors(
   const Ort::KernelContext& ctx,
-  const std::vector<std::vector<int64_t>>& output_shapes, int64_t seq_len_index
+  const std::vector<std::vector<int64_t>>& output_shapes, int64_t seq_len_arg,
+  bool is_prefill
 ) {
   int thr = 2;
   std::vector<std::future<void>> futures(thr);
   int cnt = 0;
 
+  // interpret seq_len_arg based on is_prefill
   const int64_t seq_len =
-    *(ctx.GetInput(seq_len_index).GetTensorData<int64_t>());
+    is_prefill ? *(ctx.GetInput(seq_len_arg).GetTensorData<int64_t>()) : 1;
+  const int64_t past_seq_len = is_prefill ? 0 : seq_len_arg;
 
   for (const auto& [index, name] : external_output_indices_) {
     auto external_tensor = getOutputTensor(ctx, index, output_shapes[index]);
@@ -262,8 +266,7 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
         output_shapes[index].begin(), output_shapes[index].end(), 1ULL,
         std::multiplies<>()
       );
-
-      if (!bindKvCache()) {
+      if (!bindKvCache() && is_prefill) {
         std::memset(dst, 0, total_size);
       }
 
@@ -277,19 +280,26 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
 
         auto size = seq_len * output_shapes[index][3];
         auto new_offset =
-          (i * output_shapes[index][2] * output_shapes[index][3] *
-           sizeof(uint16_t));
+          ((i * output_shapes[index][2] + past_seq_len) *
+           output_shapes[index][3] * sizeof(uint16_t));
 
         // Launch async task
         // futures[slot] = std::async(std::launch::async, [src, offset,
         // new_offset, size, dst]() {
-
-        ryzenai::bfloat16_buffer_to_float16(
-          (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
-                            new_offset),
-          size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset),
-          check_avx512_and_bf16_support()
-        );
+        if (is_prefill) {
+          ryzenai::bfloat16_buffer_to_float16(
+            (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
+                              new_offset),
+            size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset),
+            check_avx512_and_bf16_support()
+          );
+        } else {
+          memcpy(
+            (static_cast<std::byte*>(dst) + new_offset),
+            (static_cast<const std::byte*>(src) + offset + new_offset),
+            size * sizeof(uint16_t)
+          );
+        }
         // });
 
         ++cnt;

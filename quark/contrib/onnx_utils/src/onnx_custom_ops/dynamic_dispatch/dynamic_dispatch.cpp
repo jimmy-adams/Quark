@@ -702,15 +702,25 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       __TIC__(copyKvCacheToOrtTensors)
       RecordDuration(Metric::Casting, [&]() {
         external_buffers_.copyKvCacheToOrtTensors(
-          ctx, output_shapes_, seq_len_index_
+          ctx, output_shapes_, seq_len_index_, true
         );
       });
       __TOC__(copyKvCacheToOrtTensors, false, "fusionruntime")
     } else {
-      auto external_output_indices =
-        external_buffers_.getExternalOutputIndices();
-      for (auto index : external_output_indices) {
-        getOutputTensor(ctx, static_cast<int>(index), output_shapes_[index]);
+      if (external_buffers_.bindKvCache()) {
+        auto external_output_indices =
+          external_buffers_.getExternalOutputIndices();
+        for (auto index : external_output_indices) {
+          getOutputTensor(ctx, static_cast<int>(index), output_shapes_[index]);
+        }
+      } else {
+        __TIC__(copyKvCacheToOrtTensors)
+        RecordDuration(Metric::Casting, [&]() {
+          external_buffers_.copyKvCacheToOrtTensors(
+            ctx, output_shapes_, past_seq_len_, false
+          );
+        });
+        __TOC__(copyKvCacheToOrtTensors, false, "fusionruntime")
       }
     }
   }
