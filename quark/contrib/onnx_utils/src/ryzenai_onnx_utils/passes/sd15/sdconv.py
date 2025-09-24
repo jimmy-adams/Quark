@@ -159,8 +159,10 @@ def replacement(
             "in_dtypes",
             ["bfloat16", "bfp16ebs8", "float", "bfloat16", "bfloat16"],
         )
+    elif op_type == "SDConv_bfp":
+        set_attribute(new_node, "in_dtypes", ["bfp16ebs8", "bfp16ebs8", "float", "bfp16ebs8"])
     return [new_node], new_initializers, []
 
 
-PATTERN = [["SDConv([?,?,?], ?)"], ["SDConvAdd([?,?,?,?], ?)"]]
+PATTERN = [["SDConv([?,?,?], ?)"], ["SDConvAdd([?,?,?,?], ?)"], ["SDConv_bfp([?,?,?], ?)"]]
 REPLACEMENT = [replacement] * len(PATTERN)

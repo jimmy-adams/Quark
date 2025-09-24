@@ -9,6 +9,7 @@ from ryzenai_onnx_utils.matcher import (
     copy_attributes,
     get_shape,
     get_shapes,
+    is_initializer,
     set_attribute,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
@@ -23,6 +24,12 @@ def is_supported_shape(op_namespace: str, input_shapes: list[tuple[int | str, ..
             ((2, 160, 1536), (1536,), (1536,)),
             # mmdit 1024
             ((2, 4096, 1536), (1536,), (1536,)),
+        },
+        "sd15": {
+            ((2, 64, 1280), (1280,), (1280,)),
+            ((2, 256, 1280), (1280,), (1280,)),
+            ((2, 1024, 640), (640,), (640,)),
+            ((2, 4096, 320), (320,), (320,)),
         },
     }
     a_shape = tuple(input_shapes[0])
@@ -61,7 +68,10 @@ def replacement(
     bfp_inputs: list[str] = []
     for input_name in layernorm_node.input:
         input_shape = get_shape(input_name, extractor)
-        if input_name:
+        if op_namespace == "sd3" and input_name:
+            bfp_inputs.append(input_name)
+            continue
+        if op_namespace == "sd15" and is_initializer(input_name, extractor):
             bfp_inputs.append(input_name)
             continue
         cast_bfp_wts = input_name + f"_bfp.wts{pass_id}"
@@ -101,8 +111,12 @@ def replacement(
     # Shape attributes (consistent with SDMulAdd)
     # DType attributes for BFP path
     copy_attributes(layernorm_node, sd_layernorm_node)
-    set_attribute(sd_layernorm_node, "in_dtypes", ["bfloat16", "bfloat16"])
-    set_attribute(sd_layernorm_node, "out_dtypes", ["bfp16ebs8"])
+    if op_namespace == "sd3":
+        set_attribute(sd_layernorm_node, "in_dtypes", ["bfloat16", "bfloat16"])
+        set_attribute(sd_layernorm_node, "out_dtypes", ["bfp16ebs8"])
+    elif op_namespace == "sd15":
+        set_attribute(sd_layernorm_node, "in_dtypes", ["bfp16ebs8", "bfloat16"])
+        set_attribute(sd_layernorm_node, "out_dtypes", ["bfp16ebs8"])
     new_nodes.append(sd_layernorm_node)
 
     # 3) Cast BFP16 -> BF16 using SDCastBfp2Bf, reuse first cast weight tensor
