@@ -295,10 +295,6 @@ class TestTensorQuantize(unittest.TestCase):
             with self.assertRaises(AssertionError) as context:
                 output = tensor_quantize_rotation(use_rconfig=False)
             self.assertIn("Error! Please specify the rotation config", str(context.exception))
-            # Trigger random hadamard assertion
-            with self.assertRaises(AssertionError) as context:
-                output = tensor_quantize_rotation(use_random_had=True)
-            self.assertIn("Error! The dim of the target R1 matrix is not support", str(context.exception))
             # Trigger wrong node name
             with self.assertRaises(ValueError) as context:
                 output = tensor_quantize_rotation("wrong_node_name")

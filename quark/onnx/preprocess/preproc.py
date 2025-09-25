@@ -24,7 +24,7 @@ from quark.onnx.tools import convert_shared_initializer_to_unique
 from quark.onnx.tools.convert_opset_version import convert_opset_version
 from quark.onnx.tools.fix_shapes import fix_input_and_output_shapes, infer_all_tensors_shape, save_all_tensors_shape
 from quark.onnx.tools.float16 import convert_float16_to_float
-from quark.onnx.utils.model_utils import convert_nchw_to_nhwc
+from quark.onnx.utils.model_utils import convert_nchw_to_nhwc as convert_func
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -81,7 +81,7 @@ def apply_pre_optimization_before_algo(
 
     if convert_nchw_to_nhwc:
         try:
-            float_model = convert_nchw_to_nhwc(float_model)
+            float_model = convert_func(float_model)
         except Exception as e:
             logger.warning(f"Failed to convert nchw to nhwc beacuse of {e}, skip the conversion.")
 

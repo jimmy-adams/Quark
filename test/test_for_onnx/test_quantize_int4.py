@@ -220,7 +220,7 @@ class TestQuantization(unittest.TestCase):
             with self.assertRaises(Exception) as context:
                 quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
             self.assertIn(
-                "Only MinMax, Percentile Method and QuantFormat supports int4/uint4 quantization types or onnxruntime version below 1.19.0",
+                "Only the ORT official CalibrationMethod and QuantFormat can be used for int4/uint4 quantization.",
                 str(context.exception),
             )
         else:

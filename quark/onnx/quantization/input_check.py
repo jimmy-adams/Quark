@@ -69,7 +69,9 @@ def check_static_quant_arguments(
     if (activation_type in ort_int4_types or weight_type in ort_int4_types) and (
         not isinstance(calibrate_method, CalibrationMethod) or not isinstance(quant_format, QuantFormat)
     ):
-        raise ValueError("Only CalibrationMethod and QuantFormat support int4/uint4 quantization types.")
+        raise ValueError(
+            "Only the ORT official CalibrationMethod and QuantFormat can be used for int4/uint4 quantization."
+        )
 
     if not check_ir_version(model_input):
         logger.warning(

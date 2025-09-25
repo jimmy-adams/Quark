@@ -326,8 +326,6 @@ def quantize_static(
 
     data_reader = get_data_reader(float_model, calibration_data_reader, calibration_data_path, extra_options)
     cached_data_reader = CachedDataReader(data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
-    run_onnx_model(float_model, cached_data_reader)
-    cached_data_reader.reset_iter()
 
     float_model = apply_pre_process(
         float_model,
@@ -355,6 +353,9 @@ def quantize_static(
     float_model = cache_onnx_model_and_infer_shapes(
         topo_model.model, cache_path, use_external_data_format, encrypt_algo, secret_key
     )
+
+    run_onnx_model(float_model, cached_data_reader)
+    cached_data_reader.reset_iter()
 
     tensors_range_file = extra_options.get("TensorsRangeFile")
     skip_calibration = False
@@ -448,7 +449,7 @@ def quantize_static(
         else:
             eval_data_reader = cached_data_reader
 
-        eval_metrics(model_input, model_output, eval_data_reader)
+        eval_metrics(model_input, quant_model, eval_data_reader, execution_providers, use_external_data_format)
 
     if model_output is None or crypto_mode:
         quant_model = onnx.shape_inference.infer_shapes(quant_model)
@@ -539,7 +540,7 @@ def quantize_dynamic(
             logger.warning("The model size is bigger than 2GB, have set use_external_data_format to True.")
 
     if crypto_mode:
-        check_crypto_mode_arguments(extra_options, model_input, use_external_data_format)
+        check_crypto_mode_arguments(model_input, use_external_data_format, extra_options)
 
     encrypt_algo = extra_options.get("EncryptionAlgorithm", None) if crypto_mode else None
     secret_key = os.urandom(48) if crypto_mode else None  # It's used to encrypt and decrypt data

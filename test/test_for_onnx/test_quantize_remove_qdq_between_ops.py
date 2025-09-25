@@ -193,7 +193,7 @@ class TestTensorQuantize(unittest.TestCase):
 
     @use_temporary_directory
     def test_quantize_MultiMulAddModel_raise_config(self, tmpdir: str):
-        with self.assertLogs("quark.onnx.postprocess.interface_screen", level="WARNING") as cm:
+        with self.assertLogs("quark.onnx.postprocess.postproc_screen", level="WARNING") as cm:
             output, quantized_model_path = tensor_quantize(input_data, ("Conv", "Relu"), tmpdir)
         self.assertTrue(
             any("'RemoveQDQBetweenOps' should be a list of (str, str) tuples" in message for message in cm.output)

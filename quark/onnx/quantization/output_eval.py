@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Any, Union
 
 import numpy as np
+import onnx
 import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
 from quark.onnx.operators.custom_ops import get_library_path
+from quark.onnx.quant_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -50,15 +52,23 @@ def calculate_psnr(reference_image: np.ndarray[Any, Any], noisy_image: np.ndarra
 
 
 def eval_metrics(
-    float_model: Union[str, Path], quant_model: Union[str, Path], eval_data_reader: CalibrationDataReader
+    float_model: Union[str, Path, onnx.ModelProto],
+    quant_model: Union[str, Path, onnx.ModelProto],
+    eval_data_reader: CalibrationDataReader,
+    execution_providers: list[str] | None = ["CPUExecutionProvider"],
+    use_external_data_format: bool = False,
 ) -> None:
     metric_values_l2 = []
     metric_values_cos = []
 
     sess_options = ort.SessionOptions()
     sess_options.register_custom_ops_library(get_library_path())
-    float_sess = ort.InferenceSession(float_model, sess_options)
-    quant_sess = ort.InferenceSession(quant_model, sess_options)
+    float_sess = create_infer_session_for_onnx_model(
+        float_model, sess_options, providers=execution_providers, use_external_data_format=use_external_data_format
+    )
+    quant_sess = create_infer_session_for_onnx_model(
+        quant_model, sess_options, providers=execution_providers, use_external_data_format=use_external_data_format
+    )
 
     while True:
         inputs = eval_data_reader.get_next()
