@@ -47,7 +47,7 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
 
 def test_dbrx_num_head_sq():
     # dataset
-    config_path = "./test_for_torch/configs/gqa_model/dbrx"
+    config_path = "./test/test_for_torch/configs/gqa_model/dbrx"
     dataloader = get_dataloader(config_path, torch_device)
 
     # model
@@ -71,7 +71,7 @@ def test_dbrx_num_head_sq():
 
 def test_opt_num_head_awq():
     # dataset
-    config_path = "./test_for_torch/configs/gqa_model/opt"
+    config_path = "./test/test_for_torch/configs/gqa_model/opt"
     dataloader = get_dataloader(config_path, torch_device)
 
     # model
@@ -98,7 +98,7 @@ def test_opt_num_head_awq():
 
 def test_vlm_num_head_asq():
     # dataset
-    config_path = "./test_for_torch/configs/gqa_model/llama4"
+    config_path = "./test/test_for_torch/configs/gqa_model/llama4"
     dataloader = get_dataloader(config_path, torch_device)
 
     # model

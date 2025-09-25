@@ -55,7 +55,7 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
 
 def test_moe_gptq():
     # dataset
-    config_path = "./test_for_torch/configs/moe_model/mixtral"
+    config_path = "./test/test_for_torch/configs/moe_model/mixtral"
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
@@ -82,7 +82,7 @@ def test_moe_gptq():
 
 def test_moe_qronos():
     # dataset
-    config_path = "./test_for_torch/configs/moe_model/mixtral"
+    config_path = "./test/test_for_torch/configs/moe_model/mixtral"
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
@@ -108,7 +108,7 @@ def test_moe_qronos():
 
 def test_moe_awq():
     # dataset
-    config_path = "./test_for_torch/configs/moe_model/mixtral"
+    config_path = "./test/test_for_torch/configs/moe_model/mixtral"
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
@@ -139,7 +139,7 @@ def test_moe_awq():
 )
 def test_moe_autosmoothquant(global_quant_config, model_config_name):
     # dataset
-    config_path = "./test_for_torch/configs/moe_model/mixtral"
+    config_path = "./test/test_for_torch/configs/moe_model/mixtral"
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
@@ -166,7 +166,7 @@ def test_moe_autosmoothquant(global_quant_config, model_config_name):
 
 def test_moe_smoothquant():
     # dataset
-    config_path = "./test_for_torch/configs/moe_model/llama4"
+    config_path = "./test/test_for_torch/configs/moe_model/llama4"
     dataloader = get_dataloader(config_path, torch_device)
 
     # model

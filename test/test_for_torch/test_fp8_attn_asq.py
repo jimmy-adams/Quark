@@ -34,7 +34,7 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
 
 def test_fp8_attn_asq():
     # dataset
-    config_path = "./test_for_torch/configs/fp8_attn_asq_model/llama"
+    config_path = "./test/test_for_torch/configs/fp8_attn_asq_model/llama"
     dataloader = get_dataloader(config_path, torch_device)
 
     # model
