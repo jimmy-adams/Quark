@@ -1,0 +1,59 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Update PR Title based on Modifies Paths
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  PYTHON_VERSION: 3.12
+
+jobs:
+  update-pr-title:
+    # runs-on:
+    #     group: enterpriseRunnerGroupAllOrgs
+    #     labels: [xco,Ubuntu]
+    runs-on: [AMDNeuralOpt,xco,Ubuntu]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Get changed files
+        id: changed-files
+        uses: actions-ext/tj-actions-changed-files@v46.0.5
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: pip install PyYAML
+
+      - name: Determine new title using Python script
+        id: new-title
+        if: steps.changed-files.outputs.any_modified == 'true'
+        run: |
+            echo "Modified files list: \n${{ steps.changed-files.outputs.modified_files }}"
+            python .github/scripts/update_pr_title_based_on_paths.py
+        env:
+          MODIFIED_FILES: ${{ steps.changed-files.outputs.modified_files }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+
+      - name: Update PR title
+        if: steps.new-title.outputs.title != github.event.pull_request.title
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+              title: "${{ steps.new-title.outputs.title }}"
+            });

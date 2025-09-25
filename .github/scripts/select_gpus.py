@@ -117,6 +117,8 @@ def get_stride(required_gpus: int, gpu_count: int | None = None) -> int:
     When gpu_count is not specified, the system is queried to fetch GPU count.
     The stride is truncated to int when gpu_count is not divisible by required_gpus.
     """
+    if required_gpus == 0:
+        return 0
     gpu_count = gpu_count or get_gpu_count()
     return int(gpu_count / required_gpus)
 
@@ -182,6 +184,9 @@ def generate_gpu_ids(required_gpus: int, stride: int | None = 1) -> list[int]:
     # Basic input validation
     if gpu_count == 0:
         logger.info("WARNING: No GPU was detected. Returning []")
+        return []
+    if required_gpus == 0:
+        logger.info("WARNING: No GPU required. Returning []")
         return []
     if gpu_count < required_gpus:
         logger.info(

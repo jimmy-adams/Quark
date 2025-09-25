@@ -1,0 +1,56 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Quark CI Test
+
+on:
+  pull_request:
+    branches:
+      - 'release/**'
+      - 'main'
+    paths:
+      - 'test/test_for_ci/**'
+      - 'tools/ci/**'
+      - '.github/scripts'
+      - 'test/requirements.txt'
+      - 'test/unit_test.sh'
+      - 'pyproject.toml'
+      - 'requirements.txt'
+      - 'setup.py'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  checks: write
+  pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  id-token: write
+  pages: write
+
+jobs:
+  test-quark-ci:
+    strategy:
+      fail-fast: true
+      matrix:
+        python-version: ["3.12"]
+        onnxruntime-version: ["1.22.1"]
+        torch-version: ["2.7.1"]
+    uses: ./.github/workflows/_ci_build_and_unittest.yml
+    with:
+      python-version: ${{ matrix.python-version }}
+      onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      torch-version: ${{ matrix.torch-version }}
+      test-quark-component: 'ci'
+      with-code-coverage: true
+      branch-name: ${{ github.head_ref || github.ref_name }}
+      required-cuda-devices: 0
+      include-slow-tests: "0"
+      runs-on: Ubuntu
+      docker-image: ubuntu:24.04
+      hardware-type: cpu
+    secrets:
+      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}

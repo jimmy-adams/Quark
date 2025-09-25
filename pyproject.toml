@@ -239,6 +239,7 @@ exclude_also = [
   ]
 
 [tool.pytest.ini_options]
+pythonpath = [".", ".github/scripts", "test"]
 addopts = [
   "--strict-markers",
   "--strict-config",

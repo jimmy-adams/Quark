@@ -99,7 +99,12 @@ unit_test() {
         exit 1
     fi
 
-    if [[ "${test_quark_component}" != "torch" && "${test_quark_component}" != "onnx" && "${test_quark_component}" != "contrib" && "${test_quark_component}" != "cli" && "${test_quark_component}" != "all"  ]]; then
+    if [[ "${test_quark_component}" != "torch" && \
+        "${test_quark_component}" != "onnx" && \
+        "${test_quark_component}" != "contrib" && \
+        "${test_quark_component}" != "cli" && \
+        "${test_quark_component}" != "ci" && \
+        "${test_quark_component}" != "all"  ]]; then
         echo "Invalid test_quark_component (${test_quark_component})."
         exit 1
     fi
@@ -291,6 +296,18 @@ unit_test() {
                     test/test_for_cli/ \
                     | tee coverage_pytest.log
             )
+        elif [[ "${test_quark_component}" == "ci" ]]; then
+            echo "Running CI tests..."
+            (
+                set -o pipefail
+                pytest -s \
+                    --cov=.github/scripts \
+                    --cov=tools/ci \
+                    -m "not require_dual_gpu" \
+                    --durations=0 \
+                    test/test_for_ci/ \
+                    | tee coverage_pytest.log
+            )
         elif [[ "${test_quark_component}" == "all" ]]; then
             # Make sure the CI actually runs tests on GPU.
             if [[ $(count_cuda_visible_devices) -eq 0 ]]; then
@@ -460,6 +477,16 @@ unit_test() {
             else
                 echo "Skipping ONNX tests which require at least 2 GPUs (not $(count_cuda_visible_devices) -gt 1)..."
             fi
+        elif [[ "${test_quark_component}" == "ci" ]]; then
+            echo "Running CI tests..."
+            (
+                set -o pipefail
+                pytest -s \
+                    -m "not require_dual_gpu" \
+                    --durations=0 \
+                    test/test_for_ci/ \
+                    | tee coverage_pytest.log
+            )
         elif [[ "${test_quark_component}" == "cli" ]]; then
             echo "Running CLI tests without coverage..."
             pip install -r quark/experimental/cli/requirements.txt

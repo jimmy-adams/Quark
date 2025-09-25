@@ -1,0 +1,35 @@
+# A list of rules for mapping file paths to PR title prefixes.
+# The script will match the *most specific* path first.
+# For example, a change in 'quark/contrib/onnx_utils/' will match 'quark/contrib/'
+# before it would match 'quark/'.
+
+# There must exist one tag per `prefix`.
+# For multiple prefixes, multiple path/prefix pairs must be specified.
+# Each prefix must be wrapped by [] and contains only alphanumeric characters, dash and hyphen.
+
+- path: "quark/contrib/onnx_utils"
+  prefix: "[contrib]"
+
+- path: "quark/contrib/onnx_utils"
+  prefix: "[onnx_utils]"
+
+- path: "docs/"
+  prefix: "[docs]"
+
+- path: "quark/onnx"
+  prefix: "[onnx]"
+
+- path: "quark/torch"
+  prefix: "[torch]"
+
+- path: "tools/ci/"
+  prefix: "[CI]"
+
+- path: ".github/workflows/"
+  prefix: "[CI]"
+
+- path: ".github/config"
+  prefix: "[CI]"
+
+- path: ".github/scripts"
+  prefix: "[CI]"
