@@ -57,10 +57,11 @@ def eval_model(
             main_device,
         )
     # eval model ppl
-    else:
+    elif args.use_ppl_eval_model:
         ppl = ppl_eval(model, testenc, main_device)
         print(f"\n[INFO] Perplexity: {ppl.item()}")
         metrics.append(["Perplexity", ppl.cpu().numpy()])
+
     # eval model mlperf_rouge
     if args.use_mlperf_rouge:
         mlperf_rouge_eval(args, model, args.model_dir, main_device, args.eval_batch_size)
@@ -81,7 +82,7 @@ def eval_model(
         )  # batch_size: N|auto|auto:1
 
     # save result into csv
-    if save_metrics_to_csv:
+    if save_metrics_to_csv and len(metrics) > 0:
         Path(output_dir).mkdir(parents=True, exist_ok=True)
         evaluation_metrics_path = Path(output_dir, "evaluation_metrics.csv").as_posix()
         with open(evaluation_metrics_path, mode="w", newline="") as file:
@@ -116,9 +117,8 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
         batch = testenc[:, (i * seqlen_for_eval) : ((i + 1) * seqlen_for_eval)].to(dev)
         if file_format == "onnx_format":
             # onnx model logits using oga
-            params.input_ids = batch.cpu().numpy()
             generator = og.Generator(model, params)
-            generator.compute_logits()
+            generator.append_tokens(batch.cpu().numpy())
             shift_logits = torch.tensor(generator.get_output("logits")[0][:-1]).to(dev)
         else:
             lm_logits = model(batch)["logits"]
@@ -156,15 +156,18 @@ def task_eval(
 
     def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | None = None) -> T:
         model_obj = arg_dict.pop("pretrained")
-        tokenizer = arg_dict.pop("tokenizer")
-        model_obj = cls(pretrained=model_obj, tokenizer=tokenizer)
+        if multimodal:
+            model_obj = cls(pretrained=model_obj)
+        else:
+            tokenizer = arg_dict.pop("tokenizer")
+            model_obj = cls(pretrained=model_obj, tokenizer=tokenizer)
         return model_obj
 
     HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
     parser = setup_parser()
     parser.set_defaults(
         model="hf-multimodal" if multimodal else "hf",
-        model_args={"pretrained": model, "tokenizer": tokenizer},
+        model_args={"pretrained": model} if multimodal else {"pretrained": model, "tokenizer": tokenizer},
         batch_size=batch_size,
         max_batch_size=max_batch_size,
         tasks=tasks,

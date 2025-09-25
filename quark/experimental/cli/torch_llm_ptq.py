@@ -171,7 +171,10 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         )
 
         # Argument for custom quantization
-        parser.add_argument("--fp8_attention_quant", action="store_true", help="Enable fp8 attention quantization")
+        # Note: this was previously `--fp8_attention_quant`
+        parser.add_argument(
+            "--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"]
+        )
         parser.add_argument(
             "--moe_experts_second_step_config",
             help="The second step quantization config for MoE experts weights.",
@@ -242,6 +245,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
 
         # Argument for evaluation
         parser.add_argument("--skip_evaluation", action="store_true")
+        parser.add_argument("--use_ppl_eval_model", action="store_true")
         parser.add_argument("--save_metrics_to_csv", action="store_true")
         parser.add_argument(
             "--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics."

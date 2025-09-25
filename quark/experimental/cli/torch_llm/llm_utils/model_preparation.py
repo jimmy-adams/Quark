@@ -7,9 +7,6 @@ import random
 from typing import Dict, Optional, Tuple, Union
 
 import numpy as np
-import psutil  # type: ignore[import-untyped]
-import torch
-import torch.nn as nn
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -17,23 +14,25 @@ from transformers import (
     Llama4ForCausalLM,
     Llama4ForConditionalGeneration,
     MllamaForConditionalGeneration,
-    PreTrainedTokenizerBase,
 )
+from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
+from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
 from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
 
 if is_transformers_version_higher_or_equal("4.55.1"):
-    from transformers import Mxfp4Config  # type: ignore[attr-defined]
+    from transformers import Mxfp4Config
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
 
-from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
-from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
-
-from quark.experimental.cli.torch_llm.module_replacement.dbrx_expert import DbrxExperts_
-from quark.experimental.cli.torch_llm.module_replacement.replacement_utils import (
+import psutil
+import torch
+import torch.nn as nn
+from module_replacement.dbrx_expert import DbrxExperts_
+from module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
     replace_llama4_experts_with_sequential,
 )
+
 from quark.torch.utils import setattr_recursive
 
 MODEL_NAME_KV_LAYERS_MAP = {
@@ -152,12 +151,10 @@ MODEL_NAME_PATTERN_MAP = {
 
 
 def get_tokenizer(
-    ckpt_path: str,
-    max_seq_len: int = 2048,
-    model_type: str | None = None,
-) -> PreTrainedTokenizerBase:
+    ckpt_path: str, max_seq_len: int = 2048, model_type: str | None = None, trust_remote_code: bool = True
+) -> AutoTokenizer:
     print(f"Initializing tokenizer from {ckpt_path}")
-    tokenizer = AutoTokenizer.from_pretrained(ckpt_path, padding_side="left", trust_remote_code=True)  # type: ignore[no-untyped-call]
+    tokenizer = AutoTokenizer.from_pretrained(ckpt_path, padding_side="left", trust_remote_code=trust_remote_code)
     if model_type and model_type in ["qwen", "qwen2"]:
         # qwen2 use token id 151643 as pad and eos tokens
         tokenizer.pad_token = tokenizer.convert_ids_to_tokens(151643)
@@ -172,7 +169,7 @@ def get_tokenizer(
     return tokenizer
 
 
-def prepare_for_moe_quant(model: nn.Module) -> None:
+def prepare_for_moe_quant(model: nn.Module):
     if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
@@ -192,7 +189,7 @@ def get_model(
     data_type: str = "auto",
     device: str = "cuda",
     multi_gpu: bool = False,
-    multi_device: bool = False,
+    multi_device=False,
     attn_implementation: str = "eager",
     trust_remote_code: bool = True,
 ) -> tuple[nn.Module, torch.dtype]:
@@ -207,7 +204,7 @@ def get_model(
     else:
         raise ValueError(f"{data_type} not support for current model")
     config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=trust_remote_code)
-    max_memory: dict[Union[int, str], Union[int, str]] | None = None
+    max_memory = None
     if multi_device:
         device = "auto"
         max_memory = get_device_max_memory()
@@ -232,7 +229,7 @@ def get_model(
             attn_implementation=attn_implementation,
         )
     elif config.model_type == "gpt_oss":
-        quantization_config = Mxfp4Config(dequantize=True)  # type: ignore[attr-defined]
+        quantization_config = Mxfp4Config(dequantize=True)
         model = AutoModelForCausalLM.from_pretrained(
             ckpt_path,
             device_map=device,
@@ -284,15 +281,11 @@ def get_model_type(model: nn.Module) -> str:
     exit(2)
 
 
-def save_model(
-    model: nn.Module,
-    tokenizer: PreTrainedTokenizerBase | None,
-    save_dir: str,
-) -> None:
+def save_model(model: nn.Module, tokenizer: AutoTokenizer, save_dir: str) -> None:
     model.save_pretrained(save_dir, safe_serialization=True)
     if tokenizer is None and getattr(model.config, "_name_or_path", None):
         try:
-            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)  # type: ignore[no-untyped-call]
+            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)
             print(f"Save the tokenizer from pretrained: {model.config._name_or_path}")
         except Exception as e:
             print(f"An error occurred when loading tokenizer: {e}")
@@ -300,7 +293,7 @@ def save_model(
         tokenizer.save_pretrained(save_dir)
 
 
-def set_seed(seed: int) -> None:
+def set_seed(seed):
     random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
@@ -310,11 +303,11 @@ def set_seed(seed: int) -> None:
 
 
 def get_device_max_memory() -> dict[Union[int, str], Union[int, str]]:
-    max_memory: dict[Union[int, str], Union[int, str]] = {}
     for i in range(torch.cuda.device_count()):
         _ = torch.tensor([0], device=i)
         cuda_avail_memory = {i: torch.cuda.mem_get_info(i)[0] for i in range(torch.cuda.device_count())}
         cpu_avail_memory = psutil.virtual_memory().available
+        max_memory = {}
         for cuda_num, cuda_memory in cuda_avail_memory.items():
             cuda_memory_gb = cuda_memory / (10**9)
             print(f"GPU{cuda_num} cuda_avail_memory: {cuda_memory_gb:.1f}GB")

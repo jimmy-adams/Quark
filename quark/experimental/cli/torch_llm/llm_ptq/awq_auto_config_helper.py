@@ -83,8 +83,9 @@ class EasyGraph:
                 ):
                     # 1.for case custom nn.module, has inner functional node and nn.module node
                     # 2.some nn.module skip,this is not safe
-                    names = str(self._connect_info[sub_node.name]["class"])
-                    if not all([name in names for name in can_skip_node_list]):
+                    if not all(
+                        [name not in str(self._connect_info[sub_node.name]["class"]) for name in can_skip_node_list]
+                    ):
                         get_next_module(sub_node.name, res)
                 else:
                     res.append((sub_node.name, self._connect_info[sub_node.name]["belong_module"]))

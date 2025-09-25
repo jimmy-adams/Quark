@@ -34,7 +34,7 @@ from torch import nn as nn
 from transformers import AutoConfig, AutoTokenizer, tokenization_utils_base
 from utilities import _adjust_config, oga_generation
 
-from quark.torch import ModelImporter
+from quark.torch import ModelImporter, import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -51,8 +51,9 @@ def prepare_model(
     device: str,
     multi_gpu: bool,
     ppl: bool,
+    trust_remote_code: bool,
 ) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
-    model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
+    model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu, trust_remote_code=trust_remote_code)
     model_type = get_model_type(model)
 
     if import_file_format == "onnx_format":
@@ -62,18 +63,23 @@ def prepare_model(
         else:
             # for rouge, meteor, lm_eval_harness, onnx models loaded via optimum ORT
             session = InferenceSession(import_model_dir, providers=["CPUExecutionProvider"])
-            config = AutoConfig.from_pretrained(model_dir, trust_remote_code=True)
+            config = AutoConfig.from_pretrained(model_dir, trust_remote_code=trust_remote_code)
             model_obj = ORTModelForCausalLM(session, config, use_cache=True, use_io_binding=False)
     else:
         if model_reload:
             print(f"\nRestore quantized model from {import_file_format} file ...")
-            importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
-
-            model = importer.import_model_info(model)
+            if import_file_format in ["safetensors", "hf_format"]:
+                model = import_model_from_safetensors(model, model_dir=import_model_dir, multi_device=False)
+            else:
+                # TODO: This will be removed/deprecated for post Quark 1.0 release
+                importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
+                model = importer.import_model_info(model)
         model_obj = model
 
     testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-    tokenizer = get_tokenizer(model_dir, max_seq_len=seq_len, model_type=model_type)
+    tokenizer = get_tokenizer(
+        model_dir, max_seq_len=seq_len, model_type=model_type, trust_remote_code=trust_remote_code
+    )
 
     if args.num_eval_data != -1:
         testenc = tokenizer("\n\n".join(testdata["text"][: args.num_eval_data]), return_tensors="pt")
@@ -123,8 +129,14 @@ def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | 
     if model_reload:
         import_file_format = arg_dict.pop("import_file_format", None)
 
-        importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
-        importer.import_model_info(model_obj.model)
+        if import_file_format in ["safetensors", "hf_format"]:
+            model_obj.model = import_model_from_safetensors(
+                model_obj.model, model_dir=import_model_dir, multi_device=False
+            )
+        else:
+            # TODO: This will be removed/deprecated for post Quark 1.0 release
+            importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
+            importer.import_model_info(model_obj.model)
 
     return model_obj
 
@@ -339,6 +351,7 @@ if __name__ == "__main__":
                 args.device,
                 args.multi_gpu,
                 args.ppl,
+                args.trust_remote_code,
             )
 
             if args.ppl or args.use_ppl_eval_for_kv_cache:
@@ -385,6 +398,7 @@ if __name__ == "__main__":
                         "import_model_dir": args.import_model_dir,
                         "device": args.device,
                         "parallelize": args.multi_gpu,
+                        "trust_remote_code": args.trust_remote_code,
                     }
                 )
                 model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)

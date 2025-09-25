@@ -7,8 +7,27 @@ import argparse
 import copy
 import os
 import sys
+from pathlib import Path
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+# NOTE(Anton) Required change from examples/ path structure.
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), ".")))
+from customized_configuration import (
+    DEPRECATED_QUANT_SCHEME,
+    FP4_PER_GROUP_SYM_SPEC,
+    FP6_E2M3_PER_GROUP_SYM_SPEC,
+    FP6_E3M2_PER_GROUP_SYM_SPEC,
+    INT8_PER_TENSOR_DYNAMIC_SPEC,
+    INT8_PER_TENSOR_SPEC,
+    INT8_PER_TOKEN_DYNAMIC_SPEC,
+    OCP_MX_QUANT_SCHEME,
+    OCP_MXFP4_SPEC,
+    OCP_MXFP6_E2M3_SPEC,
+    OCP_MXFP6_E3M2_SPEC,
+    OCP_MXFP8_E4M3_SPEC,
+    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC,
+    get_global_config,
+)
 from llm_utils.model_preparation import (
     MODEL_NAME_EXCLUDE_LAYERS_MAP,
     MODEL_NAME_KV_LAYERS_MAP,
@@ -29,25 +48,8 @@ from quark.torch.quantization import (
     load_quant_algo_config_from_file,
 )
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), ".")))
-from customized_configuration import (
-    DEPRECATED_QUANT_SCHEME,
-    FP4_PER_GROUP_SYM_SPEC,
-    FP6_E2M3_PER_GROUP_SYM_SPEC,
-    FP6_E3M2_PER_GROUP_SYM_SPEC,
-    INT8_PER_TENSOR_DYNAMIC_SPEC,
-    INT8_PER_TENSOR_SPEC,
-    INT8_PER_TOKEN_DYNAMIC_SPEC,
-    OCP_MX_QUANT_SCHEME,
-    OCP_MXFP4_SPEC,
-    OCP_MXFP6_E2M3_SPEC,
-    OCP_MXFP6_E3M2_SPEC,
-    OCP_MXFP8_E4M3_SPEC,
-    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC,
-    get_global_config,
-)
-
 logger = ScreenLogger(__name__)
+
 """
 Instructions for Setting Up Quark Quantization Configuration:
 Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
@@ -77,7 +79,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     quant_scheme = args.quant_scheme
     model_dir = args.model_dir
     kv_cache_dtype = args.kv_cache_dtype
-    fp8_attention_quant = args.fp8_attention_quant
+    attention_dtype = args.attention_dtype
     moe_experts_second_step_config = args.moe_experts_second_step_config
     exclude_layers = args.exclude_layers
     quant_algo = args.quant_algo
@@ -85,6 +87,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     group_size_per_layer = args.group_size_per_layer
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
+    min_kv_scale = args.min_kv_scale
 
     if quant_scheme in DEPRECATED_QUANT_SCHEME:
         print(
@@ -94,15 +97,17 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         quant_scheme = DEPRECATED_QUANT_SCHEME[quant_scheme]
 
     if quant_scheme in OCP_MX_QUANT_SCHEME and args.group_size != 32:
-        args.group_size = 32
         logger.warning(
             f"OCP MX quantization requires a group_size of 32. The specified group_size {args.group_size} has been automatically replaced with 32."
         )
+        args.group_size = 32
     group_size = args.group_size
 
     if quant_algo and quant_algo_config_file:
         if len(quant_algo) != len(quant_algo_config_file):
-            parser.error("Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file'.")
+            raise ValueError(
+                "Mismatch: The number of '--quant_algo' must match the number of '--quant_algo_config_file'."
+            )
 
     supported_kv_cache_type = {
         "fp8": FP8_PER_TENSOR_SPEC,
@@ -128,6 +133,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
     # Set up `layer_quant_config` and `kv_cache_quant_config`
     layer_quant_config = {}
     kv_cache_quant_config = {}
+    kv_cache_group = []
     if kv_cache_dtype is not None:
         kv_cache_spec = supported_kv_cache_type[kv_cache_dtype]
 
@@ -138,6 +144,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             )
 
         kv_layers_name = MODEL_NAME_KV_LAYERS_MAP[model_type]
+        kv_cache_group = kv_layers_name
         for layer_name in kv_layers_name:
             kv_cache_quant_config[layer_name] = QuantizationConfig(
                 input_tensors=global_quant_config.input_tensors,
@@ -156,8 +163,11 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         layer_config.weight.group_size = group_size
         layer_quant_config[layer] = layer_config
 
-    if fp8_attention_quant:
-        attn_qspec = FP8_PER_TENSOR_SPEC
+    if attention_dtype is not None:
+        if attention_dtype == "fp8":
+            attn_qspec = FP8_PER_TENSOR_SPEC
+        else:
+            raise ValueError(f"Attention dtype {attention_dtype} is not supported currently.")
 
         if model_type not in MODEL_NAME_Q_LAYERS_MAP.keys():
             raise ValueError(
@@ -229,14 +239,14 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
                 else None
             )
             algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
-            if algo_config.name == "quarot":
-                algo_config.kv_cache_quant = kv_cache_dtype is not None
             algo_configs.append(algo_config)
 
     quant_config = Config(
         global_quant_config=global_quant_config,
         layer_quant_config=layer_quant_config,
         kv_cache_quant_config=kv_cache_quant_config,
+        kv_cache_group=kv_cache_group,
+        min_kv_scale=min_kv_scale,
         softmax_quant_spec=attn_qspec,
         exclude=EXCLUDE_LAYERS,
         algo_config=algo_configs,
@@ -247,26 +257,35 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
 def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
     if quant_algo == "rotation":
-        default_algo_config_file = "models/" + model_type + "/rotation_config.json"
+        default_algo_config_file = Path("models", model_type, "rotation_config.json")
     elif quant_algo == "quarot":
-        default_algo_config_file = "models/" + model_type + "/quarot_config.json"
+        default_algo_config_file = Path("models", model_type, "quarot_config.json")
     elif quant_algo == "smoothquant":
-        default_algo_config_file = "models/" + model_type + "/smooth_config.json"
+        default_algo_config_file = Path("models", model_type, "smooth_config.json")
     elif quant_algo == "awq":
-        default_algo_config_file = "models/" + model_type + "/awq_config.json"
+        default_algo_config_file = Path("models", model_type, "awq_config.json")
     elif quant_algo == "autosmoothquant":
-        default_algo_config_file = "models/" + model_type + "/autosmoothquant_config.json"
+        default_algo_config_file = Path("models", model_type, "autosmoothquant_config.json")
     elif quant_algo == "gptq":
         if quant_scheme not in ["w_uint4_per_group_asym", "w_uint4_per_channel_asym", "w_mxfp4_a_mxfp4"]:
             logger.warning(
                 f"GPTQ is only tested with uint4_per_group, w_uint4_per_channel_asym, and w_mxfp4_a_mxfp4 quantization in Quark, be careful to apply GPTQ on {quant_scheme}."
             )
-        default_algo_config_file = "models/" + model_type + "/gptq_config.json"
+        default_algo_config_file = Path("models", model_type, "gptq_config.json")
+    elif quant_algo == "qronos":
+        default_algo_config_file = Path("model", model_type, "qronos_config.json")
+
     quant_algo_config_file_path = (
         quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
     )
+
     if os.path.exists(quant_algo_config_file_path):
         algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
+    elif quant_algo_config_file_path:
+        raise ValueError(
+            f"The quantization configuration: {quant_algo_config_file_path}, does not exist."
+            "Please ensure this is the correct path."
+        )
     else:
         if quant_algo == "awq":
             algo_config = AWQConfig()

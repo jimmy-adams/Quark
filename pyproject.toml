@@ -152,8 +152,9 @@ disable_error_code = ["override"]
 module = [
   "examples.*",
   "quark.experimental.cli.quark_onnx.*",
-  "quark.experimental.cli.torch_llm.llm_ptq.*",
   "quark.experimental.cli.torch_llm.llm_eval.*",
+  "quark.experimental.cli.torch_llm.llm_ptq.*",
+  "quark.experimental.cli.torch_llm.llm_utils.*",
   "quark.experimental.cli.torch_llm.module_replacement.*",
   "quark.torch.export.json_export.converter.*",
 ]

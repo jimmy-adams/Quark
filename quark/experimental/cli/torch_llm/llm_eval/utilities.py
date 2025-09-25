@@ -108,22 +108,21 @@ def oga_generation(args, inputs, model_dir, filename, seq_len=512, max_seq_len=1
 
             search_options = {}
             params = og.GeneratorParams(model)
-            params.input_ids = input_tokens
 
             search_options["max_length"] = max_seq_len
             params.set_search_options(**search_options)
             generator = og.Generator(model, params)
+            generator.append_tokens(input_tokens)
 
             num_output_tokens = 0
             tokens = []
             response = ""
             while not generator.is_done():
-                generator.compute_logits()
                 generator.generate_next_token()
                 new_token = generator.get_next_tokens()[0]
 
                 # early stopping w/eos
-                if args.case == "psu_prompt_eos_stop" and new_token == eos_token_id:
+                if args.case == "psu_prompt_eos_stop" and (new_token == eos_token_id).any():
                     print(f"****eos triggered, {new_token}****")
                     break
                 tokens.append(new_token)

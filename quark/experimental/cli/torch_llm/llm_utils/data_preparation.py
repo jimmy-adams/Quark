@@ -5,26 +5,18 @@
 
 from __future__ import annotations
 
-import random
-from io import BytesIO
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Union
 
-import requests  # type: ignore[import-untyped]
 import torch
 from datasets import load_dataset
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
 from tqdm import tqdm
-from transformers import PreTrainedTokenizer, default_data_collator
-from transformers.processing_utils import ProcessorMixin
+from transformers import AutoProcessor, AutoTokenizer, PreTrainedTokenizer, default_data_collator
 
 
 def get_pileval(
-    tokenizer: PreTrainedTokenizer,
-    nsamples: int,
-    seqlen: int,
-    device: str | None,
-    seed: int = 0,
+    tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: str | None, seed: int = 0
 ) -> DataLoader[torch.Tensor]:
     dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation").shuffle(seed=seed)
 
@@ -53,15 +45,13 @@ def get_pileval(
 
 
 def get_wikitext2(
-    tokenizer: PreTrainedTokenizer,
-    nsamples: int,
-    seqlen: int,
-    device: str | None,
-    seed: int = 0,
+    tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: str | None, seed: int = 0
 ) -> DataLoader[torch.Tensor]:
     traindata = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
     trainenc = tokenizer("\n\n".join(traindata["text"]), return_tensors="pt")
     trainenc = trainenc.to(device)
+
+    import random
 
     random.seed(seed)
     torch.random.manual_seed(seed)
@@ -79,7 +69,7 @@ def get_wikitext2(
 
 def get_calib_dataloader_for_benchmark(
     dataset_name: str = "pileval_for_awq_benchmark",
-    tokenizer: PreTrainedTokenizer | None = None,
+    tokenizer: AutoTokenizer = None,
     batch_size: int = 1,
     num_calib_data: int = 128,
     seqlen: int = 2048,
@@ -106,7 +96,7 @@ def get_calib_dataloader_for_benchmark(
 
 def get_calib_dataloader_to_tensor(
     dataset_name: str = "cnn_dailymail",
-    tokenizer: PreTrainedTokenizer | None = None,
+    tokenizer: AutoTokenizer = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
@@ -125,7 +115,6 @@ def get_calib_dataloader_to_tensor(
     else:
         raise NotImplementedError
 
-    assert tokenizer is not None
     batch_encoded = tokenizer(text_data, return_tensors="pt", padding=True, truncation=True, max_length=seqlen)
     if device:
         batch_encoded = batch_encoded.to(device)
@@ -138,7 +127,7 @@ def get_calib_dataloader_to_tensor(
 
 def get_calib_dataloader_to_dict(
     dataset_name: str = "cnn_dailymail",
-    tokenizer: PreTrainedTokenizer | None = None,
+    tokenizer: AutoTokenizer = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
@@ -146,11 +135,10 @@ def get_calib_dataloader_to_dict(
 ) -> DataLoader[dict[str, torch.Tensor]]:
     def make_data_block(
         examples: dict[str, list[str]],
-        tokenizer: PreTrainedTokenizer | None = None,
+        tokenizer: AutoTokenizer = None,
         prompt_col_name: str = "",
         max_length: int = 512,
     ) -> dict[str, list[list[torch.Tensor]]]:
-        assert tokenizer is not None
         res: dict[str, list[list[torch.Tensor]]] = tokenizer(
             examples[prompt_col_name], padding=True, truncation=True, max_length=max_length
         )
@@ -196,7 +184,7 @@ def get_calib_dataloader_to_dict(
 
 def get_ultrachat(
     dataset_name: str = "HuggingFaceH4/ultrachat_200k",
-    tokenizer: Any = None,
+    tokenizer: AutoTokenizer = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
@@ -207,7 +195,7 @@ def get_ultrachat(
     ds = load_dataset(dataset_name, split="train_sft")
     ds = ds.shuffle(seed=42).select(range(num_calib_data))
 
-    def preprocess(example: dict[str, Any]) -> dict[str, str]:
+    def preprocess(example):
         return {
             "text": tokenizer.apply_chat_template(
                 example["messages"],
@@ -217,7 +205,7 @@ def get_ultrachat(
 
     ds = ds.map(preprocess)
 
-    def tokenize(sample: dict[str, Any]) -> dict[str, Any]:
+    def tokenize(sample):
         return tokenizer(
             sample["text"],
             padding=False,
@@ -241,7 +229,7 @@ def get_ultrachat(
 
 
 def get_calib_dataloader(
-    dataset_name: str, processor: ProcessorMixin | None = None, **kwargs: Any
+    dataset_name: str, processor: AutoProcessor = None, **kwargs: Any
 ) -> Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]]:
     if dataset_name in ["pileval", "cnn_dailymail", "wikitext"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
@@ -256,37 +244,25 @@ def get_calib_dataloader(
 
 
 class ConcatDataset(Dataset):
-    def __init__(self, dataset: Any, max_length: int = 4096):
+    def __init__(self, dataset, max_length=4096):
         self.dataset = dataset
         self.samples = []
-        buffer: dict[str, list[Any]] = {"input_ids": [], "attention_mask": [], "labels": []}
+        buffer = {"input_ids": [], "attention_mask": [], "labels": []}
         for sample in self.dataset:
             buffer = {k: v + sample[k] for k, v in buffer.items()}
             while len(next(iter(buffer.values()))) > max_length:
                 self.samples.append({k: v[:max_length] for k, v in buffer.items()})
                 buffer = {k: v[max_length:] for k, v in buffer.items()}
 
-    def __getitem__(self, idx: int) -> dict[str, Any]:
+    def __getitem__(self, idx):
         return self.samples[idx]
 
-    def __len__(self) -> int:
+    def __len__(self):
         return len(self.samples)
 
 
-def get_trainer_dataset(
-    path: str,
-    subset: str,
-    tokenizer: PreTrainedTokenizer,
-    max_train_samples: int | None,
-    max_eval_samples: int | None,
-    seqlen: int = 1024,
-) -> dict[str, Any]:
-    """Return datasets for trainer with collator.
-
-    Returns a dict with keys: train_dataset, data_collator, eval_dataset
-    """
-
-    def tokenize_add_label(sample: dict[str, Any]) -> dict[str, Any]:
+def get_trainer_dataset(path, subset, tokenizer, max_train_samples, max_eval_samples, seqlen=1024):
+    def tokenize_add_label(sample):
         if path in ["wikitext"]:
             input_text = sample["text"]
 
@@ -328,7 +304,7 @@ def get_trainer_dataset(
     return dict(train_dataset=train_dataset, data_collator=default_data_collator, eval_dataset=eval_dataset)
 
 
-def get_dataset(path: str, subset: str, tokenizer: PreTrainedTokenizer, seqlen: int) -> TensorDataset:
+def get_dataset(path, subset, tokenizer, seqlen):
     if path in ["wikitext"]:
         text = load_dataset(path=path, name="wikitext-2-raw-v1", split=subset)
         strtext = "\n\n".join(text["text"])
@@ -349,15 +325,7 @@ def get_dataset(path: str, subset: str, tokenizer: PreTrainedTokenizer, seqlen: 
     return dataset
 
 
-def get_loader(
-    path: str,
-    subset: str,
-    tokenizer: PreTrainedTokenizer,
-    seqlen: int = 1024,
-    num_batch: int = -1,
-    batch_size: int = 1,
-    shuffle: bool = False,
-) -> DataLoader[TensorDataset]:
+def get_loader(path, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1, shuffle=False):
     dataset = get_dataset(path, subset, tokenizer, seqlen)
     data_size = len(dataset)
 
@@ -371,12 +339,12 @@ def get_loader(
 
 
 # for VLM
-def image_parser(image_file: str, sep: str = ",") -> list[str]:
+def image_parser(image_file, sep=","):
     out = image_file.split(sep)
     return out
 
 
-def load_image(image_file: str) -> Image.Image:
+def load_image(image_file):
     if image_file.startswith("http") or image_file.startswith("https"):
         response = requests.get(image_file)
         image = Image.open(BytesIO(response.content)).convert("RGB")
@@ -385,7 +353,7 @@ def load_image(image_file: str) -> Image.Image:
     return image
 
 
-def load_images(image_files: list[str]) -> list[Image.Image]:
+def load_images(image_files):
     out = []
     for image_file in image_files:
         image = load_image(image_file)
@@ -395,15 +363,15 @@ def load_images(image_files: list[str]) -> list[Image.Image]:
 
 def get_scienceqa(
     dataset_name: str = "ScienceQA_VAL",
-    processor: ProcessorMixin | None = None,
-    tokenizer: PreTrainedTokenizer | None = None,
+    processor: AutoProcessor = None,
+    tokenizer: AutoTokenizer = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
     device: str | None = None,
 ) -> DataLoader[list[dict[str, torch.Tensor]]]:
     from transformers.feature_extraction_utils import BatchFeature
-    from vlmeval.dataset import build_dataset  # type: ignore[import-not-found]
+    from vlmeval.dataset import build_dataset
 
     dataset = build_dataset(dataset_name)
     data = dataset.data
@@ -419,9 +387,8 @@ def get_scienceqa(
 
         # inputs
         messages = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}]
-        assert processor is not None
         input_text = processor.apply_chat_template(messages, add_generation_prompt=True)
-        inputs = processor(image, input_text, return_tensors="pt").to(device)  # type: ignore[operator]
+        inputs = processor(image, input_text, return_tensors="pt").to(device)
 
         traindataset.append(inputs)
 
@@ -429,7 +396,7 @@ def get_scienceqa(
     return calib_dataloader
 
 
-def message_to_promptimg(message: list[dict[str, Any]], dataset: str | None = None) -> tuple[str, str | None]:
+def message_to_promptimg(message, dataset=None):
     num_images = len([x for x in message if x["type"] == "image"])
     if num_images == 0:
         prompt = "\n".join([x["value"] for x in message if x["type"] == "text"])
@@ -438,10 +405,6 @@ def message_to_promptimg(message: list[dict[str, Any]], dataset: str | None = No
         prompt = "\n".join([x["value"] for x in message if x["type"] == "text"])
         images = [x["value"] for x in message if x["type"] == "image"]
         if dataset == "BLINK":
-            try:
-                from vlmeval.dataset import concat_images as concat_images_vlmeval  # type: ignore[import-not-found]
-            except Exception as e:
-                raise ImportError("concat_images_vlmeval is not available. Please install vlmeval.")
             image = concat_images_vlmeval(images, target_size=512)
         else:
             image = images[0]
