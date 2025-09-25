@@ -24,6 +24,7 @@ passes:
     - sd3.slice_matmul_add_to_sd_slice_gemm
     - sd3.slice_gemm_bfp
 # ditfusion_tbib_bf
+    - sd3.ditfusion_sib_bf
     - sd3.ditfusion_tbib_bf
 # slice
     - sd3.slice_to_sd_slice
@@ -50,7 +51,7 @@ passes:
     - sd15.concat_to_sd_concat
 # mul_add
     - sd3.mul_add_to_sd_mul_add
-    # - sd3.mul_add_bfp
+    - sd3.mul_add_bfp
 # mul
     - sd15.mul_to_sd_mul
 # add

@@ -31,8 +31,16 @@ def is_supported_shape(op_namespace: str, input_shapes: list[tuple[int | str, ..
     return (a_shape, b_shape, c_shape) in supported_shapes[op_namespace]
 
 
-def is_broadcast_shape(input_shape: tuple[int | str, ...], output_shape: tuple[int | str, ...]) -> bool:
-    return input_shape == output_shape
+def get_broadcast_type(
+    extractor: onnx.utils.Extractor, node: onnx.NodeProto, output_shape: tuple[int | str, ...]
+) -> bool:
+    input_shapes = get_shapes(node.input, extractor)
+    output_shape = get_shape(node.output[0], extractor)
+    broadcast_num = 0
+    for input_shape in input_shapes:
+        if input_shape != output_shape:
+            broadcast_num += 1
+    return broadcast_num
 
 
 def replacement(
@@ -60,9 +68,9 @@ def replacement(
     # 1) Cast BF16 -> BFP16 for each input using SDCastBf2Bfp (with per-input weights)
     bfp_inputs: list[str] = []
     bfp_input_dtypes: list[str] = []
-    for input_name in mul_add_node.input:
+    for index, input_name in enumerate(mul_add_node.input):
         input_shape = get_shape(input_name, extractor)
-        if not is_broadcast_shape(input_shape, output_shape):
+        if index != 0:
             bfp_inputs.append(input_name)
             bfp_input_dtypes.append("bfloat16")
             continue
@@ -90,40 +98,54 @@ def replacement(
         new_nodes.append(pre_cast_bf2bfp)
 
     # 2) BFP16 SDMulAdd
-    sd_output_name = mul_add_node.output[0] + f"_bfp.out{pass_id}"
-    sd_output_tvi = onnx.helper.make_tensor_value_info(sd_output_name, onnx.TensorProto.UINT8, output_shape)
+    broadcast_type = get_broadcast_type(extractor, mul_add_node, output_shape)
+    sd_output_name = mul_add_node.output[0] + f"_bfp.out{pass_id}" if broadcast_type == 2 else mul_add_node.output[0]
+    sd_output_dtype = onnx.TensorProto.UINT8 if broadcast_type == 2 else onnx.TensorProto.BFLOAT16
+    sd_output_tvi = onnx.helper.make_tensor_value_info(sd_output_name, sd_output_dtype, output_shape)
     tvis.append(sd_output_tvi)
-
-    sd_mul_add_node = onnx.helper.make_node(
-        "SDMulAdd_bfp",
-        inputs=bfp_inputs,
-        outputs=[sd_output_name],
-        domain=domain,
-        name=mul_add_node.name,
-    )
+    if broadcast_type == 1:
+        sd_mul_add_node = onnx.helper.make_node(
+            "SDMulAdd_bfpbfbf",
+            inputs=bfp_inputs,
+            outputs=[sd_output_name],
+            domain=domain,
+            name=mul_add_node.name,
+        )
+    else:
+        sd_mul_add_node = onnx.helper.make_node(
+            "SDMulAdd_bfp",
+            inputs=bfp_inputs,
+            outputs=[sd_output_name],
+            domain=domain,
+            name=mul_add_node.name,
+        )
     # Shape attributes (consistent with SDMulAdd)
     # DType attributes for BFP path
     copy_attributes(mul_add_node, sd_mul_add_node)
     add_attribute(sd_mul_add_node, "in_dtypes", bfp_input_dtypes)
-    add_attribute(sd_mul_add_node, "out_dtypes", ["bfp16ebs8"])
+    if broadcast_type == 2:
+        add_attribute(sd_mul_add_node, "out_dtypes", ["bfp16ebs8"])
+    else:
+        add_attribute(sd_mul_add_node, "out_dtypes", ["bfloat16"])
     new_nodes.append(sd_mul_add_node)
 
     # 3) Cast BFP16 -> BF16 using SDCastBfp2Bf, reuse first cast weight tensor
-    cast_bfp_wts = sd_output_name + f"_bfp.wts{pass_id}"
-    cast_wts_init = float_numpy_to_bfloat_tensor(np.zeros(64), cast_bfp_wts, True)
-    post_cast_bfp2bf = onnx.helper.make_node(
-        "SDCastBfp2Bf",
-        inputs=[sd_output_name, cast_bfp_wts],
-        outputs=mul_add_node.output,
-        domain=domain,
-        name=mul_add_node.name + f"_SDCastBfp2Bf_{pass_id}",
-    )
-    add_attribute(post_cast_bfp2bf, "input_shape", output_shape)
-    add_attribute(post_cast_bfp2bf, "output_shape", output_shape)
-    add_attribute(post_cast_bfp2bf, "in_dtypes", ["bfp16ebs8"])
-    add_attribute(post_cast_bfp2bf, "out_dtypes", ["bfloat16"])
-    new_nodes.append(post_cast_bfp2bf)
-    initializers.append(cast_wts_init)
+    if broadcast_type == 2:
+        cast_bfp_wts = sd_output_name + f"_bfp.wts{pass_id}"
+        cast_wts_init = float_numpy_to_bfloat_tensor(np.zeros(64), cast_bfp_wts, True)
+        post_cast_bfp2bf = onnx.helper.make_node(
+            "SDCastBfp2Bf",
+            inputs=[sd_output_name, cast_bfp_wts],
+            outputs=mul_add_node.output,
+            domain=domain,
+            name=mul_add_node.name + f"_SDCastBfp2Bf_{pass_id}",
+        )
+        add_attribute(post_cast_bfp2bf, "input_shape", output_shape)
+        add_attribute(post_cast_bfp2bf, "output_shape", output_shape)
+        add_attribute(post_cast_bfp2bf, "in_dtypes", ["bfp16ebs8"])
+        add_attribute(post_cast_bfp2bf, "out_dtypes", ["bfloat16"])
+        new_nodes.append(post_cast_bfp2bf)
+        initializers.append(cast_wts_init)
 
     return new_nodes, initializers, tvis
 
