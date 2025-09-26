@@ -21,7 +21,10 @@ ENV CONDA_ENV=quark-env \
     PATH=/opt/conda/bin:$PATH
 
 # Copy AMD's EULA to the Docker image
-COPY ./docker/images/welcome.sh /etc/profile.d/welcome.sh
+COPY ./docker/images/welcome.sh /etc/profile.d/
+COPY ./docker/images/entrypoint.sh /usr/local/bin/
+RUN chmod +x /etc/profile.d/welcome.sh && \
+    chmod +x /usr/local/bin/entrypoint.sh
 
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh
@@ -94,4 +97,5 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
         echo "Skipping quark installation"; \
     fi
 
+ENTRYPOINT ["/bin/bash", "-l", "/usr/local/bin/entrypoint.sh"]
 CMD ["/bin/bash"]
