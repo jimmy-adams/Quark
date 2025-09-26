@@ -33,12 +33,14 @@ from quark.torch.quantization import (
     OCP_MXFP8E5M2Spec,
     OCP_MXINT8Spec,
     QuantizationConfig,
+    QuantizationSpec,
     ScaleQuantSpec,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
     Uint8PerGroupSpec,
     Uint8PerTensorSpec,
 )
+from quark.torch.quantization.config.type import QSchemeType
 
 logger = ScreenLogger(__name__)
 
@@ -148,9 +150,7 @@ INT8_PER_CHANNEL_SPEC = Int8PerChannelSpec(
 ).to_quantization_spec()
 
 
-UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(
-    scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
-).to_quantization_spec()
+UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(scale_type="float", ch_axis=1, is_dynamic=False).to_quantization_spec()
 
 INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
     observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
@@ -169,11 +169,11 @@ INT8_PER_TENSOR_DYNAMIC_SPEC = Int8PerTensorSpec(
 ).to_quantization_spec()
 
 INT8_PER_GROUP_SYM_SPEC = Int8PerGroupSpec(
-    symmetric=True, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=True, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False
 ).to_quantization_spec()
 
 UINT8_PER_GROUP_ASYM_SPEC = Uint8PerGroupSpec(
-    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False
 ).to_quantization_spec()
 
 OCP_MXFP8_STATIC_SPEC = OCP_MXFP8E4M3Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
@@ -199,13 +199,9 @@ INT4_PER_CHANNEL_ASYM_SPEC = Int4PerChannelSpec(
     symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
 ).to_quantization_spec()
 
-INT4_PER_GROUP_ASYM_SPEC = Int4PerGroupSpec(
-    scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
-).to_quantization_spec()
+INT4_PER_GROUP_ASYM_SPEC = Int4PerGroupSpec(scale_type="float", ch_axis=1, is_dynamic=False).to_quantization_spec()
 
-UINT4_PER_GROUP_SYM_SPEC = Uint4PerGroupSpec(
-    scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
-).to_quantization_spec()
+UINT4_PER_GROUP_SYM_SPEC = Uint4PerGroupSpec(scale_type="float", ch_axis=1, is_dynamic=False).to_quantization_spec()
 
 UINT4_PER_CHANNEL_SYM_SPEC = Uint4PerChannelSpec(
     symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
@@ -453,16 +449,16 @@ INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(
     symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
 ).to_quantization_spec()
 INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(
-    symmetric=True, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=True, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False
 ).to_quantization_spec()
 INT3_PER_CHANNEL_ASYM_SPEC = Int3PerChannelSpec(
     symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
 ).to_quantization_spec()
 INT3_PER_GROUP_ASYM_SPEC = Int3PerGroupSpec(
-    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False
 ).to_quantization_spec()
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(
-    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False
 ).to_quantization_spec()
 
 W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
@@ -472,7 +468,6 @@ W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 W_INT3_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT3_PER_CHANNEL_ASYM_SPEC)
 W_INT3_PER_GROUP_CONFIG = QuantizationConfig(weight=INT3_PER_GROUP_ASYM_SPEC)
 W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
-
 
 QUANT_SCHEME_TO_CONFIG = {
     "no_quant": QuantizationConfig(),
@@ -514,6 +509,13 @@ QUANT_SCHEME_TO_CONFIG = {
     "w_uint8_per_tensor_mse": W_UINT8_A_UINT8_PER_TENSOR_MSE_CONFIG,
     "w_uint8_per_tensor_percentile": W_UINT8_A_UINT8_PER_TENSOR_PERCENTILE_CONFIG,
     "w_int3_per_channel_asym": W_INT3_PER_CHANNEL_CONFIG,
+    "w_uint4_a_bfloat16_per_group_asym": W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG,
+    "w_int4_per_group_asym": W_INT4_PER_GROUP_ASYM_CONFIG,
+    "w_uint4_per_group_sym": W_UINT4_PER_GROUP_SYM_CONFIG,
+    "w_int4_per_group_sym": W_INT4_PER_GROUP_SYM_CONFIG,
+    "w_uint4_per_group_asym": W_UINT4_PER_GROUP_CONFIG,
+    "w_int3_per_group_asym": W_INT3_PER_GROUP_CONFIG,
+    "w_int2_per_group_asym": W_INT2_PER_GROUP_CONFIG,
 }
 
 
@@ -529,9 +531,6 @@ def get_global_config(
         # TODO: it is weird that some per-group quantization schemes do not set
         # group_size?
         global_quant_config = QUANT_SCHEME_TO_CONFIG[quant_scheme]
-    elif quant_scheme == "w_uint4_a_bfloat16_per_group_asym":
-        global_quant_config = W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == "w_mxfp6_e3m2":
         global_quant_config = QuantizationConfig(weight=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, False))
     elif quant_scheme == "w_mxfp6_e2m3":
@@ -559,12 +558,6 @@ def get_global_config(
             input_tensors=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP4_SPEC(scale_calculation_mode, False),
         )
-    elif quant_scheme == "w_int4_per_group_asym":
-        global_quant_config = W_INT4_PER_GROUP_ASYM_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    elif quant_scheme == "w_uint4_per_group_sym":
-        global_quant_config = W_UINT4_PER_GROUP_SYM_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
     elif quant_scheme == "w_mxfp4_a_mxfp8":
         global_quant_config = QuantizationConfig(
             input_tensors=OCP_MXFP8_E4M3_SPEC(scale_calculation_mode, True),
@@ -594,19 +587,25 @@ def get_global_config(
             input_tensors=FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True),
             weight=FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False),
         )
-    elif quant_scheme == "w_int4_per_group_sym":
-        global_quant_config = W_INT4_PER_GROUP_SYM_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    elif quant_scheme == "w_uint4_per_group_asym":
-        global_quant_config = W_UINT4_PER_GROUP_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    elif quant_scheme == "w_int3_per_group_asym":
-        global_quant_config = W_INT3_PER_GROUP_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
-    elif quant_scheme == "w_int2_per_group_asym":
-        global_quant_config = W_INT2_PER_GROUP_CONFIG
-        global_quant_config.weight.set_group_size(group_size)
     else:
         raise ValueError(f"please set global quant config for {quant_scheme} at customized_configuration.py")
+
+    global_weight_spec = global_quant_config.weight
+    global_input_spec = global_quant_config.input_tensors
+    global_bias_spec = global_quant_config.bias
+    global_output_spec = global_quant_config.output_tensors
+
+    # This has no effect in case the quantization spec is e.g. a `TwoStageSpec` as e.g. `ScaleQuantSpec`.
+    if isinstance(global_weight_spec, QuantizationSpec) and global_weight_spec.qscheme == QSchemeType.per_group:
+        global_weight_spec.set_group_size(group_size)
+
+    if isinstance(global_input_spec, QuantizationSpec) and global_input_spec.qscheme == QSchemeType.per_group:
+        global_input_spec.set_group_size(group_size)
+
+    if isinstance(global_bias_spec, QuantizationSpec) and global_bias_spec.qscheme == QSchemeType.per_group:
+        global_bias_spec.set_group_size(group_size)
+
+    if isinstance(global_output_spec, QuantizationSpec) and global_output_spec.qscheme == QSchemeType.per_group:
+        global_output_spec.set_group_size(group_size)
 
     return global_quant_config
