@@ -9,8 +9,8 @@ import update_pr_title_based_on_paths
 MOCK_YAML_CONFIG = [
     {"path": "src/frontend/", "prefix": "[FE]"},
     {"path": "src/backend/", "prefix": "[BE]"},
-    {"path": "docs/", "prefix": "[DOCS]"},
-    {"path": "tests/", "prefix": "[TEST]"},
+    {"path": "docs/", "prefix": "[docs]"},
+    {"path": "tests/", "prefix": "[tests]"},
     {"path": ".github/workflows/", "prefix": "[CI]"},
 ]
 
@@ -22,6 +22,9 @@ class TestUpdateTitle(unittest.TestCase):
 
     def _update_pr_title_with_mocks(self, mock_env, mock_config):
         """Helper function to run the script's update_pr_title_based_on_paths.update_pr_title() with mocked dependencies."""
+
+        # Reset mock output at the beginning of each call to ensure isolation
+        self.mock_github_output = ""
 
         # This function will be the new implementation for open()
         def _mock_open(path, *args, **kwargs):
@@ -72,13 +75,13 @@ class TestUpdateTitle(unittest.TestCase):
         """Adds a single prefix to a title with no prefixes."""
         env = {"MODIFIED_FILES": "docs/guide.md", "PR_TITLE": "Add new guide"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[DOCS] Add new guide")
+        self.assertEqual(new_title, "[docs] Add new guide")
 
     def test_add_multiple_prefixes(self):
         """Adds multiple, sorted prefixes to a title with no prefixes."""
         env = {"MODIFIED_FILES": "src/frontend/app.js docs/api.md", "PR_TITLE": "Full stack feature"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[DOCS][FE] Full stack feature")
+        self.assertEqual(new_title, "[FE][docs] Full stack feature")
 
     def test_merge_with_unrelated_prefix(self):
         """Adds required prefixes while preserving a manual one like [WIP]."""
@@ -88,21 +91,29 @@ class TestUpdateTitle(unittest.TestCase):
 
     def test_add_missing_prefix_to_existing_block(self):
         """Adds a missing prefix to an existing block of managed prefixes."""
-        env = {"MODIFIED_FILES": "src/backend/server.py docs/api.md", "PR_TITLE": "[DOCS] Update docs and API"}
+        env = {"MODIFIED_FILES": "src/backend/server.py docs/api.md", "PR_TITLE": "[docs] Update docs and API"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[BE][DOCS] Update docs and API")
+        self.assertEqual(new_title, "[BE][docs] Update docs and API")
 
-    def test_no_change_if_prefixes_are_correct(self):
+    def test_no_change_if_prefixes_are_correct_with_upper_case_prefix(self):
         """Does not change the title if all required prefixes are already present."""
         env = {"MODIFIED_FILES": "src/frontend/app.js", "PR_TITLE": "[FE] Update component"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
         self.assertEqual(new_title, "[FE] Update component")
 
+    def test_no_change_if_prefixes_are_correct_with_lower_case_prefix(self):
+        env = {
+            "MODIFIED_FILES": "docs/source/index.rst pyproject.toml quark/experimental/cli/main.py quark/experimental/cli/requirements.txt",
+            "PR_TITLE": "[CLI][docs][feat][onnx] Add first pass for quark optimizer",
+        }
+        new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_title, "[CLI][docs][feat][onnx] Add first pass for quark optimizer")
+
     def test_no_change_if_multiple_prefixes_are_correct(self):
         """Does not change the title if multiple prefixes are present and correct."""
-        env = {"MODIFIED_FILES": "src/frontend/app.js docs/api.md", "PR_TITLE": "[DOCS][FE] Full stack feature"}
+        env = {"MODIFIED_FILES": "src/frontend/app.js docs/api.md", "PR_TITLE": "[docs][FE] Full stack feature"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[DOCS][FE] Full stack feature")
+        self.assertEqual(new_title, "[docs][FE] Full stack feature")
 
     def test_no_relevant_files_changed(self):
         """Does not change the title if no files match the config rules."""
@@ -123,13 +134,12 @@ class TestUpdateTitle(unittest.TestCase):
         env = {"MODIFIED_FILES": "docs/api.md src/frontend/app.js", "PR_TITLE": "Full stack feature"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
         # Note the alphabetical sort order of prefixes
-        self.assertEqual(new_title, "[DOCS][FE] Full stack feature")
+        self.assertEqual(new_title, "[FE][docs] Full stack feature")
 
-        self.mock_github_output = ""  # Needed to clean the output from the previous run
         env = {"MODIFIED_FILES": "src/frontend/app.js docs/api.md", "PR_TITLE": "Full stack feature"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
         # Note the alphabetical sort order of prefixes
-        self.assertEqual(new_title, "[DOCS][FE] Full stack feature")
+        self.assertEqual(new_title, "[FE][docs] Full stack feature")
 
 
 if __name__ == "__main__":

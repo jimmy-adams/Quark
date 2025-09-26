@@ -47,12 +47,12 @@ def update_pr_title():
     required_prefixes = get_required_prefixes(modified_files, config)
 
     # 2. Find and extract the set of prefixes already in the title
-    prefix_block_pattern = r"^((\[[A-Z]+\])+)\s"
+    prefix_block_pattern = r"^((\[[A-Za-z]+\])+)\s"
     match = re.match(prefix_block_pattern, pr_title)
     existing_prefixes = set()
     if match:
         existing_prefix_block = match.group(1)
-        existing_prefixes = set(re.findall(r"(\[[A-Z]+\])", existing_prefix_block))
+        existing_prefixes = set(re.findall(r"(\[[A-Za-z]+\])", existing_prefix_block))
 
     # 3. Merge the two sets to get the final list of prefixes
     # The union operation automatically handles duplicates
