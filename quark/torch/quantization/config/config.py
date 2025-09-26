@@ -1797,23 +1797,27 @@ class QuantizationSpec:
             )
 
         elif self.qscheme == QSchemeType.per_channel:
-            assert self.observer_cls in PER_CHANNEL_OBSERVERS, (
-                f"You select channel wise quant, the observer_cls you select is {self.observer_cls} not support channel wise quant."
-            )
-            assert isinstance(self.ch_axis, int), (
-                "You select channel wise quant, user must assigned int num to ch_axis."
-            )
+            if self.observer_cls not in PER_CHANNEL_OBSERVERS:
+                raise ValueError(
+                    f"You select channel wise quant, the observer_cls you select is {self.observer_cls} not support channel wise quant."
+                )
+
+            if not isinstance(self.ch_axis, int):
+                raise ValueError("You select channel wise quant, user must assigned int num to ch_axis.")
 
         elif self.qscheme == QSchemeType.per_group:
-            assert self.observer_cls in PER_GROUP_OBSERVERS, (
-                f"You select block wise quant, the observer_cls you select is {self.observer_cls} not support block wise quant."
-            )
-            assert isinstance(self.ch_axis, int), (
-                "You select block/channel wise quant, user must assigned int num to ch_axis."
-            )
-            assert isinstance(self.group_size, int), (
-                "You select block/channel wise quant, user must assigned int num to group_size."
-            )
+            if self.observer_cls not in PER_GROUP_OBSERVERS:
+                raise ValueError(
+                    f"The combination qscheme={self.qscheme} and observer_cls={self.observer_cls} is not supported. For per group quantization, please use an observer from {PER_GROUP_OBSERVERS}."
+                )
+            if not isinstance(self.ch_axis, int):
+                raise ValueError(
+                    f"Got ch_axis={self.ch_axis} in QuantizationSpec initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
+                )
+            if not isinstance(self.group_size, int):
+                raise ValueError(
+                    f"Got group_size={self.group_size} in QuantizationSpec initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
+                )
         else:  # NOTE for developer
             raise ModuleNotFoundError(
                 f"Please decide {self.observer_cls.__name__} belongs to which kind of quant (tensor/channel/group)."
