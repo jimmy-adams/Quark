@@ -85,6 +85,7 @@ def build_docker_image(
     build_args += [".."]
     build_env = os.environ.copy()
     build_env["DOCKER_BUILDKIT"] = "1"
+    build_env["BUILDKIT_PROGRESS"] = "plain"
 
     subprocess.run(["docker", "build"] + build_args, check=True, env=build_env)
 

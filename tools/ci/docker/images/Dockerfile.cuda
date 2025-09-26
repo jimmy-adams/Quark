@@ -21,7 +21,7 @@ ENV CONDA_ENV=quark-env \
     PATH=/opt/conda/bin:$PATH
 
 # Copy AMD's EULA to the Docker image
-COPY welcome.sh /etc/profile.d/welcome.sh
+COPY ./docker/images/welcome.sh /etc/profile.d/welcome.sh
 
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh
