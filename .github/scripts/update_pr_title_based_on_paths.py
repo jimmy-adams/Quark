@@ -47,12 +47,12 @@ def update_pr_title():
     required_prefixes = get_required_prefixes(modified_files, config)
 
     # 2. Find and extract the set of prefixes already in the title
-    prefix_block_pattern = r"^((\[[A-Za-z]+\])+)\s"
+    prefix_block_pattern = r"^((\[[A-Za-z\-_]+\])+)\s*"
     match = re.match(prefix_block_pattern, pr_title)
     existing_prefixes = set()
     if match:
         existing_prefix_block = match.group(1)
-        existing_prefixes = set(re.findall(r"(\[[A-Za-z]+\])", existing_prefix_block))
+        existing_prefixes = set(re.findall(r"(\[[A-Za-z\-_]+\])", existing_prefix_block))
 
     # 3. Merge the two sets to get the final list of prefixes
     # The union operation automatically handles duplicates
@@ -61,8 +61,18 @@ def update_pr_title():
     new_title = pr_title
 
     if final_prefixes:
-        # 4. Create the new, sorted prefix string
-        final_prefix_str = "".join(sorted(final_prefixes))
+        # 4. Create new tags, combine with the existing prefix strings
+        # The sort order of prefixes is done in two groups: first the required prefixes
+        # and then any existing prefixes. This enforces a consistent order for the prefixes
+        # that are required by the file changes, while still preserving any additional context
+        # provided by the user.
+        final_required_prefixes = final_prefixes.intersection(required_prefixes)
+        final_optional_prefixes = final_prefixes.difference(final_required_prefixes)
+        final_prefix_str = "".join(sorted(required_prefixes))
+        if final_optional_prefixes:
+            if final_prefix_str:
+                final_prefix_str += " "
+            final_prefix_str += "".join(sorted(final_optional_prefixes))
 
         if match:
             # If a prefix block already exists, replace it with the new merged block

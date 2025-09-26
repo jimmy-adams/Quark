@@ -7,11 +7,13 @@ import update_pr_title_based_on_paths
 # This is a sample of what the YAML config would be loaded as.
 # We use this to simulate Github Actions PR creation events
 MOCK_YAML_CONFIG = [
-    {"path": "src/frontend/", "prefix": "[FE]"},
-    {"path": "src/backend/", "prefix": "[BE]"},
-    {"path": "docs/", "prefix": "[docs]"},
-    {"path": "tests/", "prefix": "[tests]"},
     {"path": ".github/workflows/", "prefix": "[CI]"},
+    {"path": "docs/", "prefix": "[docs]"},
+    {"path": "src/backend/", "prefix": "[BE]"},
+    {"path": "src/contrib/", "prefix": "[contrib]"},
+    {"path": "src/contrib/external/", "prefix": "[external]"},
+    {"path": "src/frontend/", "prefix": "[FE]"},
+    {"path": "tests/", "prefix": "[tests]"},
 ]
 
 
@@ -87,7 +89,13 @@ class TestUpdateTitle(unittest.TestCase):
         """Adds required prefixes while preserving a manual one like [WIP]."""
         env = {"MODIFIED_FILES": "src/backend/server.py", "PR_TITLE": "[WIP] New API endpoint"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[BE][WIP] New API endpoint")
+        self.assertEqual(new_title, "[BE] [WIP] New API endpoint")
+
+    def test_merge_with_unrelated_prefix_without_separator(self):
+        """Adds required prefixes while preserving a manual one like [my-tmp] without a separator."""
+        env = {"MODIFIED_FILES": "src/backend/server.py", "PR_TITLE": "[my-tmp]New API endpoint"}
+        new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_title, "[BE] [my-tmp] New API endpoint")
 
     def test_add_missing_prefix_to_existing_block(self):
         """Adds a missing prefix to an existing block of managed prefixes."""
@@ -107,13 +115,19 @@ class TestUpdateTitle(unittest.TestCase):
             "PR_TITLE": "[CLI][docs][feat][onnx] Add first pass for quark optimizer",
         }
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[CLI][docs][feat][onnx] Add first pass for quark optimizer")
+        self.assertEqual(new_title, "[docs] [CLI][feat][onnx] Add first pass for quark optimizer")
 
     def test_no_change_if_multiple_prefixes_are_correct(self):
         """Does not change the title if multiple prefixes are present and correct."""
         env = {"MODIFIED_FILES": "src/frontend/app.js docs/api.md", "PR_TITLE": "[docs][FE] Full stack feature"}
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
         self.assertEqual(new_title, "[docs][FE] Full stack feature")
+
+    def test_multiple_matched_prefixes(self):
+        """Adds all required prefixes for a directory with multiple matching prefixes."""
+        env = {"MODIFIED_FILES": "src/contrib/external/app.js", "PR_TITLE": "[my_tag] external update"}
+        new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_title, "[contrib][external] [my_tag] external update")
 
     def test_no_relevant_files_changed(self):
         """Does not change the title if no files match the config rules."""
