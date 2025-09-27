@@ -137,6 +137,7 @@ void AttnMaskLut::fill(uint16_t* attn_mask, int seq_len) {
 // Custom Op Domain
 int64_t AMDGQOKernel::jit_max_bo_size_ = 0;
 int AMDGQOKernel::seq_len_ = 0;
+int AMDGQOKernel::rewind_pos_ = 0;
 // kernel expands cos as cos,cos,cos_diff,cos_diff, so K dim should be
 // 4*shape_cs_1, sin is the same as cos.
 static const int ROPE_WTS_EXPAND_FACTOR = 4;
@@ -374,27 +375,31 @@ void try_pad_qkv(
     epx.MemCpy(dst, src, N * S * H * sizeof(uint16_t));
   }
 }
-void AMDGQOKernel::set_params() {
+void AMDGQOKernel::set_params_bmm(size_t index) {
   std::map<std::string, std::any> attr = {
     {"skip_create_input_a", 1},
     {"skip_create_input_b", 1},
     {"skip_create_output", 1}
   };
-  std::vector<size_t> a_shape_1 = {
-    (size_t)num_heads_, maxSeqLength(), (size_t)head_size_
-  };
-  std::vector<size_t> w_shape_1 = {
-    (size_t)kv_num_heads_, (size_t)head_size_, maxSeqLength()
-  };
-  bmm1_->set_params("BMM", a_shape_1, w_shape_1, attr);
-  std::vector<size_t> a_shape_2 = {
-    (size_t)num_heads_, maxSeqLength(), maxSeqLength()
-  };
-  std::vector<size_t> w_shape_2 = {
-    (size_t)kv_num_heads_, maxSeqLength(), (size_t)head_size_
-  };
 
-  bmm2_->set_params("BMM", a_shape_2, w_shape_2, attr);
+  if (index == 0) {
+    std::vector<size_t> a_shape_1 = {
+      (size_t)num_heads_, maxSeqLength(), (size_t)head_size_
+    };
+    std::vector<size_t> w_shape_1 = {
+      (size_t)kv_num_heads_, (size_t)head_size_, maxSeqLength()
+    };
+    bmm1_->set_params("BMM", a_shape_1, w_shape_1, attr);
+  } else {
+    std::vector<size_t> a_shape_2 = {
+      (size_t)num_heads_, maxSeqLength(), maxSeqLength()
+    };
+    std::vector<size_t> w_shape_2 = {
+      (size_t)kv_num_heads_, maxSeqLength(), (size_t)head_size_
+    };
+
+    bmm2_->set_params("BMM", a_shape_2, w_shape_2, attr);
+  }
 }
 
 void AMDGQOKernel::initializeKernels() {
@@ -414,10 +419,55 @@ void AMDGQOKernel::initializeKernels() {
       );
     }
   }
+
+  bool reinit = false;
+
   if (!bmm1_) {
     auto attr = getCommonAttrs();
     attr["head_dim"] = static_cast<int>(head_size_);
 
+    bmm1_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
+      "bfloat16", "bfloat16", "bfloat16", true, true, attr
+    );
+
+    reinit = true;
+
+    constexpr size_t kBMM1Idx = 0;
+
+    set_params_bmm(kBMM1Idx);
+
+    bmm1_->debug(false);
+
+    bmm1_inputs_ = bmm1_->get_inputs();
+    bmm1_outputs_ = bmm1_->get_outputs();
+  }
+
+  if (!bmm2_) {
+    auto attr = getCommonAttrs();
+    attr["head_dim"] = static_cast<int>(head_size_);
+
+    bmm2_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
+      "bfloat16", "bfloat16", "bfloat16", true, false, attr
+    );
+
+    reinit = true;
+
+    constexpr size_t kBMM2Idx = 1;
+
+    set_params_bmm(kBMM2Idx);
+
+    bmm2_->debug(false);
+
+    bmm2_inputs_ = bmm2_->get_inputs();
+    bmm2_outputs_ = bmm2_->get_outputs();
+  }
+
+  // this stage either indicates BMM1 and/or BMM2 got reset
+  if (reinit) {
+    bmm2_inputs_[0] = bmm1_outputs_[0];
+  }
+
+  if (!softmax_) {
     auto attr_softmax = getCommonAttrs();
     attr_softmax.insert(
       {{"skip_create_input", 1},
@@ -425,24 +475,14 @@ void AMDGQOKernel::initializeKernels() {
        {"headsize", static_cast<int>(head_size_)}}
     );
 
-    bmm1_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
-      "bfloat16", "bfloat16", "bfloat16", true, true, attr
-    );
-    bmm2_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
-      "bfloat16", "bfloat16", "bfloat16", true, false, attr
-    );
     softmax_ =
       std::make_unique<ryzenai::masked_softmax<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", true, attr_softmax
       );
 
-    set_params();
-    bmm1_->debug(false);
-    bmm2_->debug(false);
-    softmax_->debug(false);
+    reinit = true;
 
-    bmm1_inputs_ = bmm1_->get_inputs();
-    bmm1_outputs_ = bmm1_->get_outputs();
+    softmax_->debug(false);
 
     // clang-format off
     /*
@@ -453,12 +493,13 @@ void AMDGQOKernel::initializeKernels() {
     bmm1_in[1] --/          mask -------/             bmm2_in[1]----/
     */
     // clang-format on
-    bmm2_inputs_ = bmm2_->get_inputs();
-    bmm2_inputs_[0] = bmm1_outputs_[0];
 
-    bmm2_outputs_ = bmm2_->get_outputs();
     softmax_mask_ = softmax_->get_inputs()[1];
+  }
+
+  if (reinit) {
     seq_len_ = 0;
+    rewind_pos_ = -1;
   }
 }
 
@@ -1548,13 +1589,20 @@ void AMDGQOKernel::aie_execute(
     continueOnException(), name(), use_aie_rope_, rewind_pos
   );
 
+  bool update_mask = (seq_len_ != S_q) || (rewind_pos_ != rewind_pos);
+
   execute_softmax(
     softmax_cpu_en, softmax_.get(), *this, bmm1_outputs_, softmax_mask_,
     bmm2_inputs_, mCasted, S_q, S_k, scale_, N, bmm2_cpu_en,
-    continueOnException(), name(), (seq_len_ != S_q)
+    continueOnException(), name(), update_mask
   );
-  if (seq_len_ != S_q)  // next time check again, to skip uselss mask bo update
+
+  // next time check again, to skip uselss mask bo update
+  if (update_mask) {
     seq_len_ = S_q;
+    rewind_pos_ = rewind_pos;
+  }
+
   execute_bmm2(
     bmm2_cpu_en, bmm2_.get(), *this, bmm2_inputs_, bmm2_outputs_, y2Casted, B,
     N, S_q, H, kv_num_heads_, S_k, continueOnException(), name()

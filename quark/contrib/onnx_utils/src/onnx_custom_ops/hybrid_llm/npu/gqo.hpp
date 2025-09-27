@@ -116,7 +116,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     const std::unordered_map<std::string, std::string>& session_configs
   );
   void set_kv_cache(void* shared_k_cache, void* shared_v_cache);
-  void set_params();
+  void set_params_bmm(size_t index);
   void rebind_bmm_params();
 
   // void initialize_matmul_nbits(const OrtKernelInfo* k_info);
@@ -279,6 +279,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   // mha aie kernel info
   GqaKernelInfo mha_aie_kernel_info_;
   static int seq_len_;
+  static int rewind_pos_;
   static int64_t jit_max_bo_size_;
   // this matches the bit width in external_data.proto
   ExternalTensorInfo jit_tensor_info_;
