@@ -13,7 +13,7 @@ import torch
 from torch import nn
 
 from quark.onnx.calibration import PowerOfTwoMethod
-from quark.onnx.quantize import quantize_static
+from quark.onnx.quantization.quantize import quantize_static
 
 from .torch_utils import convert_onnx_to_torch, parse_options_to_params, train_torch_module_api
 

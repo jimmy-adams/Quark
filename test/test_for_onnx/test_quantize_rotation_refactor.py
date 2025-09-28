@@ -13,7 +13,7 @@ import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Int8Spec, ModelQuantizer, QConfig, QLayerConfig, QuarotConfig
-from quark.onnx.quant_utils import is_version_below
+from quark.onnx.quantization.quant_utils import is_version_below
 
 input_tensor = np.array(
     [

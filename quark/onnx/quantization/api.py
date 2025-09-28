@@ -13,10 +13,6 @@ from typing import List, Optional, Union
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
-from quark.onnx.quant_utils import recursive_update
-from quark.onnx.quantization.config.config import Config, QConfig, QuantizationConfig
-from quark.onnx.quantization.config.maps import _map_q_config
-from quark.onnx.quantize import quantize_dynamic, quantize_static
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .config.algorithm import (
@@ -30,6 +26,10 @@ from .config.algorithm import (
     _algo_flag,
     _resolove_algo_conflict,
 )
+from .config.config import Config, QConfig, QuantizationConfig
+from .config.maps import _map_q_config
+from .quant_utils import recursive_update
+from .quantize import quantize_dynamic, quantize_static
 
 __all__ = ["ModelQuantizer"]
 

@@ -11,9 +11,9 @@ from quark.onnx.calibration import (Int16Method, PowerOfTwoMethod, LayerWiseMeth
                                     CachedDataReader, RandomDataReader, PathDataReader, create_calibrator_power_of_two,
                                     create_calibrator_float_scale)
 
-from .quant_utils import ExtendedQuantType, ExtendedQuantFormat, VitisQuantType, VitisQuantFormat
-from .quantize import quantize_static
-from .auto_search import AutoSearch, SearchSpace
+from quark.onnx.quantization.quant_utils import ExtendedQuantType, ExtendedQuantFormat, VitisQuantType, VitisQuantFormat
+from quark.onnx.quantization.quantize import quantize_static, quantize_dynamic
+from quark.onnx.quantization.auto_search import AutoSearch, SearchSpace
 
 from quark.onnx.quantization.api import ModelQuantizer
 from quark.onnx.quantization.config.config import QConfig, Config, QuantizationConfig
@@ -49,6 +49,7 @@ __all__ = [
     "VitisQuantType",
     "VitisQuantFormat",
     "quantize_static",
+    "quantize_dynamic",
     "AutoSearch",
     "SearchSpace",
     "ModelQuantizer",

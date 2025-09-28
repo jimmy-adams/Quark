@@ -18,7 +18,8 @@ from onnx import ModelProto, NodeProto, TensorProto
 from onnxruntime.transformers.onnx_model import OnnxModel
 from tqdm.auto import tqdm
 
-from quark.onnx.quant_utils import create_infer_session_for_onnx_model, create_tmp_dir
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
+from quark.onnx.utils.system_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)

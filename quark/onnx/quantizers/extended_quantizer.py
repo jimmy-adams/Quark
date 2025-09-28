@@ -32,9 +32,7 @@ from onnxruntime.quantization.quant_utils import (
 )
 
 from quark.onnx.postprocess import align_quantize_info, simulate_transforms
-from quark.shares.utils.log import ScreenLogger
-
-from ..quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     BFP_OP_DEFAULT_ATTRS,
     COP_BFP_OP_NAME,
     COP_DEQUANT_OP_NAME,
@@ -53,6 +51,8 @@ from ..quant_utils import (
     modified_annotate_input,
     remove_nodes,
 )
+from quark.shares.utils.log import ScreenLogger
+
 from .qdq_quantizer import BaseExtendedQDQQuantizer
 from .registry import CreateNPUCnnQDQQuantizer
 

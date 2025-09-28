@@ -5,7 +5,7 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat
 
 from quark.onnx.calibration.methods import LayerWiseMethod, PowerOfTwoMethod
-from quark.onnx.quant_utils import ExtendedQuantFormat, recursive_update
+from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, recursive_update
 from quark.shares.utils.log import ScreenLogger
 
 from .config import QConfig

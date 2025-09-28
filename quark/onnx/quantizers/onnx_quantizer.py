@@ -31,9 +31,7 @@ from onnxruntime.quantization.quant_utils import (
 )
 from onnxruntime.quantization.registry import CreateOpQuantizer
 
-from quark.shares.utils.log import ScreenLogger
-
-from ..quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     ONNX_BFP_QTYPES_LIST,
     ONNX_FP_QTYPES_LIST,
     ONNX_TYPE_TO_NP_TYPE,
@@ -46,6 +44,7 @@ from ..quant_utils import (
     get_tensor_type_from_qType,
     quantize_data,
 )
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

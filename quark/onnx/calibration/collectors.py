@@ -19,7 +19,7 @@ from onnxruntime.quantization.calibrate import CalibrationDataCollector, Histogr
 from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
-from quark.onnx.quant_utils import ExtendedQuantType, get_tensor_type_from_qType, quantize_data
+from quark.onnx.quantization.quant_utils import ExtendedQuantType, get_tensor_type_from_qType, quantize_data
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .methods import PowerOfTwoMethod

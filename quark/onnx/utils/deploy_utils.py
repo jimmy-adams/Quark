@@ -13,7 +13,7 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
 from quark.onnx.calibration import RandomDataReader
-from quark.onnx.quant_utils import create_infer_session_for_onnx_model
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)

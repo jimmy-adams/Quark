@@ -19,15 +19,15 @@ from onnxruntime.quantization.quant_utils import (
 )
 
 from quark.onnx.calibration import CachedDataReader, PowerOfTwoMethod
-from quark.onnx.quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
-    create_infer_session_for_onnx_model,
     dequantize_data,
     get_output_nodes_of_node,
     get_tensor_type_from_qType,
     inference_sub_model_with_data,
     quantize_data,
 )
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)

@@ -9,7 +9,7 @@ from typing import Any, Callable, List
 import numpy as np
 import onnx
 
-from quark.onnx.quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     COP_DOMAIN,
     COP_IN_OP_NAME,
     HARD_SIGMOID_SCALE,

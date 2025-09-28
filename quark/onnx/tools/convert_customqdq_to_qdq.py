@@ -61,7 +61,7 @@ def custom_ops_infer_shapes(model: onnx.ModelProto) -> Any:
             break
 
     if has_customop:
-        from quark.onnx.quant_utils import infer_custom_op_shape as infer_shape
+        from quark.onnx.quantization.quant_utils import infer_custom_op_shape as infer_shape
 
         print("Infer tensor's shape to generate value info for custom ops")
         return infer_shape(model)

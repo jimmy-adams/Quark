@@ -23,7 +23,7 @@ from onnxruntime.quantization.quant_utils import (
 from onnxruntime.quantization.registry import IntegerOpsRegistry
 
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
-from quark.onnx.quant_utils import ExtendedQuantFormat, ExtendedQuantType
+from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQuantType
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .bfp_quantizer import BFPQDQQuantizer
@@ -48,7 +48,12 @@ def set_parameters_and_domain(
     extra_options: dict[str, Any] = {},
 ) -> None:
     """Preparation before the quantization"""
-    from quark.onnx.quant_utils import COP_DOMAIN, add_or_update_opset_import, annotate_op_type, remove_qdq_op_type
+    from quark.onnx.quantization.quant_utils import (
+        COP_DOMAIN,
+        add_or_update_opset_import,
+        annotate_op_type,
+        remove_qdq_op_type,
+    )
 
     # There is a process of removing QDQ within the quantizers,
     # so we have to set the op types for the removal before-hand.

@@ -42,8 +42,7 @@ from onnxruntime.quantization.quant_utils import (
     quantize_nparray,
 )
 
-from quark.onnx.quant_utils import is_version_below
-from quark.shares.utils.log import ScreenLogger
+from quark.onnx.quantization.quant_utils import is_version_below
 
 if not is_version_below(onnxruntime, "1.19.0"):
     from onnxruntime.quantization.quant_utils import pack_bytes_to_4bit
@@ -51,7 +50,7 @@ if not is_version_below(onnxruntime, "1.19.0"):
 from onnxruntime.quantization.calibrate import TensorData
 from onnxruntime.quantization.onnx_quantizer import tensor_proto_to_array
 
-from ..quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     ONNX_BFP_QTYPES_LIST,
     ONNX_FP_QTYPES_LIST,
     ExtendedQuantType,
@@ -67,6 +66,8 @@ from ..quant_utils import (
     quantize_data,
     remove_nodes,
 )
+from quark.shares.utils.log import ScreenLogger
+
 from .registry import CreateQDQQuantizer
 
 logger = ScreenLogger(__name__)

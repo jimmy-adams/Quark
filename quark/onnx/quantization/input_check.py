@@ -12,7 +12,7 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
-from quark.onnx.quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     DEQUANT_OP_TYPES,
     FN_OP_TYPES,
     QUANT_OP_TYPES,

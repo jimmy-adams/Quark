@@ -25,7 +25,7 @@ from quark.onnx import (
     QuantizationConfig,
     get_library_path,
 )
-from quark.onnx.quant_utils import COP_DOMAIN, COP_MX_OP_NAME
+from quark.onnx.quantization.quant_utils import COP_DOMAIN, COP_MX_OP_NAME
 from quark.shares.utils.testing_utils import use_temporary_directory
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
 from quark.torch.quantization.config.type import Dtype

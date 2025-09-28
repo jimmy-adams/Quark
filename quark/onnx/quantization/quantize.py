@@ -48,6 +48,22 @@ from quark.onnx.quantizers import (
     run_matmul_nbits_quantization,
     run_static_quantization,
 )
+from quark.onnx.utils.model_utils import (
+    cache_onnx_model_and_infer_shapes,
+    check_onnx_model,
+    run_onnx_model,
+    save_onnx_model_with_external_data,
+)
+from quark.onnx.utils.print_utils import (
+    print_fp32_nodes,
+    print_quantize_dynamic_info,
+    print_quantize_static_info,
+    print_quantized_info,
+)
+from quark.onnx.utils.system_utils import (
+    create_tmp_dir,
+    update_tmp_dir,
+)
 from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -56,11 +72,8 @@ from .quant_utils import (
     ExtendedQuantType,
     VitisQuantFormat,
     VitisQuantType,
-    cache_onnx_model_and_infer_shapes,
     check_model_is_fp16,
     check_model_quantizable,
-    check_onnx_model,
-    create_tmp_dir,
     fp32_nodes,
     get_all_nodes_to_exclude,
     get_eltwise_op,
@@ -68,14 +81,7 @@ from .quant_utils import (
     get_matmul_nodes_without_weights,
     is_version_below,
     match_exclude_subgraphs,
-    print_fp32_nodes,
-    print_quantize_dynamic_info,
-    print_quantize_info,
-    print_quantized_info,
-    run_onnx_model,
-    save_onnx_model_with_external_data,
     skip_node_with_inf_tensor,
-    update_tmp_dir,
 )
 
 logger = ScreenLogger(__name__)
@@ -197,40 +203,40 @@ def quantize_static(
         logger.warning("The 'enable_dpu' will be deprecated in future versions. Please use 'enable_npu_cnn' instead.")
         enable_npu_cnn = enable_dpu
 
-    if not crypto_mode:
-        print_quantize_info(
-            model_input,
-            model_output,
-            calibration_data_reader,
-            calibration_data_path,
-            quant_format,
-            input_nodes,
-            output_nodes,
-            op_types_to_quantize,
-            extra_op_types_to_quantize,
-            per_channel,
-            reduce_range,
-            activation_type,
-            weight_type,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            subgraphs_to_exclude,
-            optimize_model,
-            use_external_data_format,
-            calibrate_method,
-            execution_providers,
-            enable_npu_cnn,
-            enable_npu_transformer,
-            specific_tensor_precision,
-            debug_mode,
-            convert_fp16_to_fp32,
-            convert_nchw_to_nhwc,
-            include_cle,
-            include_sq,
-            include_rotation,
-            include_fast_ft,
-            extra_options,
-        )
+    print_quantize_static_info(
+        model_input,
+        model_output,
+        calibration_data_reader,
+        calibration_data_path,
+        quant_format,
+        input_nodes,
+        output_nodes,
+        op_types_to_quantize,
+        extra_op_types_to_quantize,
+        per_channel,
+        reduce_range,
+        activation_type,
+        weight_type,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        subgraphs_to_exclude,
+        optimize_model,
+        use_external_data_format,
+        calibrate_method,
+        execution_providers,
+        enable_npu_cnn,
+        enable_npu_transformer,
+        specific_tensor_precision,
+        debug_mode,
+        crypto_mode,
+        convert_fp16_to_fp32,
+        convert_nchw_to_nhwc,
+        include_cle,
+        include_sq,
+        include_rotation,
+        include_fast_ft,
+        extra_options,
+    )
 
     check_onnx_model(float_model)
     fp32_nodes_dict = fp32_nodes(float_model)
@@ -457,7 +463,6 @@ def quantize_static(
 
     quant_model = save_and_reload_model_with_shape_infer(quant_model)
     save_onnx_model_with_external_data(quant_model, model_output, save_as_external_data=use_external_data_format)
-
     return None
 
 
@@ -553,21 +558,21 @@ def quantize_dynamic(
 
     op_types_to_quantize = get_dynamic_op_types(op_types_to_quantize)
 
-    if not crypto_mode:
-        print_quantize_dynamic_info(
-            model_input,
-            model_output,
-            op_types_to_quantize,
-            per_channel,
-            reduce_range,
-            weight_type,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            subgraphs_to_exclude,
-            use_external_data_format,
-            debug_mode,
-            extra_options,
-        )
+    print_quantize_dynamic_info(
+        model_input,
+        model_output,
+        op_types_to_quantize,
+        per_channel,
+        reduce_range,
+        weight_type,
+        nodes_to_quantize,
+        nodes_to_exclude,
+        subgraphs_to_exclude,
+        use_external_data_format,
+        debug_mode,
+        crypto_mode,
+        extra_options,
+    )
 
     if subgraphs_to_exclude:
         nodes_to_exclude += match_exclude_subgraphs(float_model, subgraphs_to_exclude)

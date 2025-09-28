@@ -9,7 +9,7 @@ from typing import Union
 from onnx import TensorProto
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx.quant_utils import ExtendedQuantType
+from quark.onnx.quantization.quant_utils import ExtendedQuantType
 from quark.shares.data_type import (
     BaseBFloat16,
     BaseBFP16,

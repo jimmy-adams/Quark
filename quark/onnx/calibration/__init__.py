@@ -4,7 +4,8 @@
 #
 
 from .methods import Int16Method, PowerOfTwoMethod, LayerWiseMethod, ExtendedCalibrationMethod
-from .calibrators import create_calibrator_power_of_two, create_calibrator_float_scale, calibrate_model
+from .calibrators import create_calibrator_power_of_two, create_calibrator_float_scale
+from .calibrate import calibrate_model
 from .data_readers import CachedDataReader, RandomDataReader, PathDataReader, get_data_reader
 from .calib_utils import save_tensor_hist_fig, save_tensors_range, load_tensors_range
 
@@ -17,7 +18,7 @@ __all__ = [
     "ExtendedCalibrationMethod",
     "create_calibrator_power_of_two",
     "create_calibrator_float_scale",
-    "create_calibrators",
+    "calibrate_model",
     "CachedDataReader",
     "RandomDataReader",
     "PathDataReader",

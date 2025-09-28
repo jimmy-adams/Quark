@@ -15,18 +15,18 @@ from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import find_by_name
 from tqdm import tqdm
 
-from quark.onnx.quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     BFP_OP_DEFAULT_ATTRS,
     COP_BFP_OP_NAME,
     COP_MX_OP_NAME,
     MX_OP_DEFAULT_ATTRS,
     ONNX_TYPE_TO_NP_TYPE,
     ExtendedQuantType,
-    ONNXQuantizedModel,
     get_tensor_type_from_qType,
     pos2scale,
     scale2pos,
 )
+from quark.onnx.utils.model_utils import ONNXQuantizedModel
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from ..finetuning.create_torch.create_model_utils import (

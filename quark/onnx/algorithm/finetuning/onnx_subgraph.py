@@ -17,16 +17,15 @@ from onnx import NodeProto, TensorProto, numpy_helper
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
 
-from quark.onnx.quant_utils import (
-    create_infer_session_for_onnx_model,
-    create_tmp_dir,
+from quark.onnx.quantization.quant_utils import (
     extract_sub_model,
     get_batch_size,
     infer_custom_op_shape,
     make_batch_size_dynamic,
     make_batch_size_fixed,
-    register_custom_ops_library,
 )
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, register_custom_ops_library
+from quark.onnx.utils.system_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)

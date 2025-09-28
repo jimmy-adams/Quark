@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 #
-# Modifications copyright(c) 2023 Advanced Micro Devices,Inc. All rights reserved.
+# Modifications copyright(c) 2025 Advanced Micro Devices,Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 # -------------------------------------------------------------------------
@@ -25,7 +25,7 @@ from onnxruntime.quantization.calibrate import MinMaxCalibrater as OrtMinMaxCali
 from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
-from quark.onnx.quant_utils import ExtendedQuantType, create_tmp_dir
+from quark.onnx.quantization.quant_utils import ExtendedQuantType
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .collectors import OverridedHistogramCollector, PowOfTwoCollector
@@ -281,8 +281,10 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
         output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
 
-        data_size = len(data_reader)
-        assert data_size, "The data reader should implement the '__len__' method to provide the data size."
+        try:
+            data_size = len(data_reader)
+        except NotImplementedError:
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
 
         for _ in tqdm(range(data_size)):
             self.intermediate_outputs = []
@@ -763,8 +765,10 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 worker_num=self.worker_num,
             )
 
-        data_size = len(data_reader)
-        assert data_size, "The data reader should implement the '__len__' method to provide the data size."
+        try:
+            data_size = len(data_reader)
+        except NotImplementedError:
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
 
         lwp_cache_dir = os.path.dirname(self.augmented_model_path)
         intermdiate_dict: dict[str, Any] = {}
@@ -1060,63 +1064,3 @@ def create_calibrator_float_scale(
         return calibrator
 
     raise ValueError(f"Unsupported calibration method {calibrate_method}")
-
-
-def calibrate_model(
-    model_input: Union[str, Path, onnx.ModelProto],
-    calib_data_reader: CalibrationDataReader,
-    op_types_to_calibrate: Sequence[str] | None = None,
-    activation_type: QuantType = QuantType.QInt8,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
-    use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
-    quantized_tensor_type: dict[Any, Any] = {},
-    calib_extra_options: dict[str, Any] = {},
-) -> TensorsData:
-    """
-    Calling the calibrator to calibrate activation tensors.
-
-    :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
-    :param CalibrationDataReader calib_data_reader: Data reader for model calibration that needs to implement the ``__len__`` method.
-    :param Optional[Sequence[str]] op_types_to_calibrate: List of operator types to calibrate. Defaults to ``None``, which indicates that all float32/float16 tensors are calibrated.
-    :param QuantType activation_type: The quantization type of activation. Default is QuantType.QInt8.
-    :param Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] calibrate_method: Calibration method to use (MinMax, Entropy, Percentile, Distribution, NonOverflow or MinMSE).
-    :param bool use_external_data_format: Whether to use external data format for large models.
-    :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
-    :param Dict[str, Any] calib_extra_options: Additional options for calibrator configuration.
-
-    :return: Data range for each quantizing tensor.
-    """
-
-    with create_tmp_dir("quark_onnx.calib.") as quant_tmp_dir:
-        if isinstance(calibrate_method, PowerOfTwoMethod):
-            calibrator = create_calibrator_power_of_two(
-                model_input,
-                op_types_to_calibrate,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                activation_type=activation_type,
-                calibrate_method=calibrate_method,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                quantized_tensor_type=quantized_tensor_type,
-                extra_options=calib_extra_options,
-            )
-        else:
-            calibrator = create_calibrator_float_scale(
-                model_input,
-                op_types_to_calibrate,
-                augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
-                calibrate_method=calibrate_method,
-                use_external_data_format=use_external_data_format,
-                execution_providers=execution_providers,
-                extra_options=calib_extra_options,
-            )
-        logger.info(
-            f"Data collection of {calibrate_method} in progress. Runtime will depend on your model and data size."
-        )
-
-        calibrator.collect_data(calib_data_reader)
-        tensors_range = calibrator.compute_data()
-        del calibrator
-
-        return tensors_range

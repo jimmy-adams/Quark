@@ -12,7 +12,7 @@ import onnx
 from onnx import ModelProto, NodeProto
 from onnxruntime.quantization.onnx_model import ONNXModel
 
-from quark.onnx.quant_utils import get_tensor_to_consumer
+from quark.onnx.quantization.quant_utils import get_tensor_to_consumer
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)

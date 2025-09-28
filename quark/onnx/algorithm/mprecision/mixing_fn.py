@@ -8,14 +8,14 @@ import numpy as np
 import onnx
 from onnx import onnx_pb as onnx_proto
 
-from quark.onnx.quant_utils import (
+from quark.onnx.quantization.quant_utils import (
     COP_DOMAIN,
     DEQUANT_OP_TYPES,
     FN_OP_TYPES,
     QUANT_OP_TYPES,
-    ONNXQuantizedModel,
     infer_custom_op_shape,
 )
+from quark.onnx.utils.model_utils import ONNXQuantizedModel
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)

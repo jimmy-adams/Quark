@@ -16,8 +16,8 @@ from onnx import onnx_pb as onnx_proto
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Config, ModelQuantizer
-from quark.onnx.quant_utils import convert_to_bf16
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
+from quark.onnx.quantization.quant_utils import convert_to_bf16
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(

@@ -23,7 +23,7 @@ import onnx
 import onnxruntime as ort
 from onnx import ModelProto, helper
 
-from quark.onnx.quant_utils import create_tmp_dir
+from quark.onnx.utils.system_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)

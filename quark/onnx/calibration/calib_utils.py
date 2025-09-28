@@ -13,7 +13,7 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, HistogramCollector, TensorsData
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx.quant_utils import check_and_create_path, create_tmp_dir
+from quark.onnx.utils.system_utils import check_and_create_path, create_tmp_dir
 from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 

@@ -14,7 +14,7 @@ from onnx import TensorProto, helper
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Int8Spec, ModelQuantizer, QConfig, QLayerConfig, UInt8Spec
-from quark.onnx.quant_utils import convert_fp16_scale_to_fp32
+from quark.onnx.quantization.quant_utils import convert_fp16_scale_to_fp32
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 fp16_input_tensor = np.array(

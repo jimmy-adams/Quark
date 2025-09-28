@@ -12,7 +12,7 @@ from onnx import TensorProto, helper
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Int8Spec, Int16Spec, ModelQuantizer, QConfig, QLayerConfig
-from quark.onnx.quant_utils import is_version_below
+from quark.onnx.quantization.quant_utils import is_version_below
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 np.random.seed(42)

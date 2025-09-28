@@ -12,6 +12,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from quark.onnx.algorithm import apply_post_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
 from quark.onnx.optimizations import optimize_model
+from quark.onnx.quantization.quant_utils import convert_fp16_scale_to_fp32
 from quark.onnx.tools.convert_bias_int32_to_int16 import convert_bias_int32_to_int16
 from quark.onnx.tools.insert_clip_bfloat16_qdq import insert_clip_bfloat16_qdq
 from quark.onnx.tools.remove_bf16_cast import remove_bf16_cast
@@ -19,8 +20,6 @@ from quark.onnx.tools.remove_qdq_between_ops import remove_qdq_between_ops
 from quark.onnx.tools.remove_qdq_mul_add import remove_qdq_mul_add
 from quark.onnx.tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
 from quark.shares.utils.log import ScreenLogger, log_errors
-
-from ..quant_utils import convert_fp16_scale_to_fp32
 
 logger = ScreenLogger(__name__)
 

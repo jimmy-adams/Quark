@@ -20,8 +20,8 @@ import onnx
 from onnx import onnx_pb as onnx_proto
 
 from quark.onnx import Config, ModelQuantizer
-from quark.onnx.quant_utils import convert_to_bf16
 from quark.onnx.quantization.config.custom_config import BF16_CONFIG
+from quark.onnx.quantization.quant_utils import convert_to_bf16
 
 
 def parse_args() -> Namespace:

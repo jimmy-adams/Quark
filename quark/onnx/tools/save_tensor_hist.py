@@ -24,7 +24,7 @@ from onnxruntime.quantization.calibrate import CalibraterBase, CalibrationDataRe
 from tqdm import tqdm
 
 from quark.onnx.calibration import CachedDataReader, RandomDataReader, create_calibrator_float_scale
-from quark.onnx.quant_utils import check_and_create_path, create_tmp_dir
+from quark.onnx.utils.system_utils import check_and_create_path, create_tmp_dir
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
