@@ -97,8 +97,7 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
    :hidden:
    :maxdepth: 1
 
-   Calibration methods <config/calibration_methods.rst>
    Calibration datasets <config/calibration_datasets.rst>
    Quantization Strategies <config/quantization_strategies.rst>
    Quantization Schemes <config/quantization_schemes.rst>
-   Quantization Symmetry <config/quantization_symmetry.rst>
+   Quantization Configuration <config/quantization_configuration.rst>

@@ -96,6 +96,7 @@ backend
 backends
 backtick
 backticks
+BaseDataType
 BaseDetectionModule
 BatchNorm
 BatchNormalization
