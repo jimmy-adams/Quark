@@ -71,6 +71,8 @@ OCP_MX_QUANT_SCHEME = [
     "w_mxfp8",
     "w_mxfp8_a_mxfp8",
     "w_mxint8",
+    "w_mxint8_a_mxint8",
+    "mx_fp8_dynamic",
 ]
 
 
@@ -115,12 +117,12 @@ SUPPORTED_QUANT_SCHEME = (
         "w_uint4_per_group_a_int8_per_tensor",
         "w_uint4_per_group_asym",
         "w_uint4_per_group_sym",
-        "w_uint4_per_group_asym",
         "w_uint4_per_token_a_int8_per_channel",
         "w_uint8_a_uint8_per_tensor_asym",
         "w_uint8_per_group_asym",
         "w_uint8_per_tensor_mse",
         "w_uint8_per_tensor_percentile",
+        "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic",
     ]
     + OCP_MX_QUANT_SCHEME
     + list(DEPRECATED_QUANT_SCHEME.keys())
@@ -379,6 +381,8 @@ W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC)
 
 W_INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC)
 
+W_MX_FP8_DYNAMIC_CONFIG = QuantizationConfig(weight=OCP_MXFP8_DYNAMIC_SPEC)
+
 W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
 
 W_UINT8_A_UINT8_PER_TENSOR_CONFIG = QuantizationConfig(
@@ -402,6 +406,14 @@ W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(
 
 W_FP8_PER_CHANNEL_STATIC_A_FP8_PER_TOKEN_DYNAMIC_CONFIG = QuantizationConfig(
     input_tensors=FP8_PER_TOKEN_DYNAMIC_SPEC, weight=FP8_PER_CHANNEL_SPEC
+)
+
+W_FP8_PER_TENSOR_SYM_A_FP8_PER_TENSOR_SYM_DYNAMIC_CONFIG = QuantizationConfig(
+    input_tensors=FP8_PER_TENSOR_SPEC_DYNAMIC, weight=FP8_PER_TENSOR_SPEC
+)
+
+W_MX_INT8_A_MX_INT8_CONFIG = QuantizationConfig(
+    weight=OCP_MXINT8_SPEC(is_dynamic=True), input_tensors=OCP_MXINT8_SPEC(is_dynamic=True)
 )
 
 
@@ -601,6 +613,9 @@ QUANT_SCHEME_TO_CONFIG = {
     "w_uint4_per_group_asym": W_UINT4_PER_GROUP_CONFIG,
     "w_int3_per_group_asym": W_INT3_PER_GROUP_CONFIG,
     "w_int2_per_group_asym": W_INT2_PER_GROUP_CONFIG,
+    "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic": W_FP8_PER_TENSOR_SYM_A_FP8_PER_TENSOR_SYM_DYNAMIC_CONFIG,
+    "mx_fp8_dynamic": W_MX_FP8_DYNAMIC_CONFIG,
+    "w_mxint8_a_mxint8": W_MX_INT8_A_MX_INT8_CONFIG,
 }
 
 
