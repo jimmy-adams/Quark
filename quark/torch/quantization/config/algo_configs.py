@@ -750,6 +750,26 @@ AUTOSMOOTHQUANT_MAP = {
         model_decoder_layers="language_model.model.layers",
         compute_scale_loss="MAE",
     ),
+    "qwen3_moe": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+        ]
+        + [
+            {
+                "prev_op": f"mlp.experts.{i}.up_proj",
+                "layers": [f"mlp.experts.{i}.down_proj"],
+                "inp": f"mlp.experts.{i}.down_proj",
+            }
+            for i in range(128)
+        ],
+        model_decoder_layers="model.layers",
+    ),
     "mixtral": AutoSmoothQuantConfig(
         scaling_layers=[
             {
