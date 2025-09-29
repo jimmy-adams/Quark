@@ -6,6 +6,7 @@
 #include "matmulnbits_util.hpp"
 #include "npu_utils.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
+#include "profiling/profiling.hpp"
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 #include "../gpu/opInterface.h"
@@ -605,6 +606,8 @@ void AMDMatMulNBitsKernel::Compute(
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
+  __TIC__(Compute)
+  __TIC__(setup)
   // Get ORT Kernel Context
   Ort::KernelContext ctx(context);
 
@@ -681,6 +684,8 @@ void AMDMatMulNBitsKernel::Compute(
       }
     }
   }
+  __TOC__(setup, false, name().c_str())
+  __TIC__(input_format)
 
   // Extracting the input and output information
   auto input_tensor = ctx.GetInput(0);  // Input activations
@@ -748,6 +753,7 @@ void AMDMatMulNBitsKernel::Compute(
     in_data_ptr = (uint16_t*)input_data;
   }
 
+  __TOC__(input_format, false, name().c_str())
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point input_format_start = Clock::now();
 #endif
@@ -763,6 +769,7 @@ void AMDMatMulNBitsKernel::Compute(
   // the check for rebinding should be
   // curr_in_size < in_size  || curr_out_size < out_size
 
+  __TIC__(execute_matmul)
   auto input_buffer_info = get_tensor_size("in");
   auto output_buffer_info = get_tensor_size("out");
   bool rebind_bo = false;
@@ -859,10 +866,12 @@ void AMDMatMulNBitsKernel::Compute(
     loadData();
   }
 
+  __TOC__(execute_matmul, false, name().c_str())
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point execute_end = Clock::now();
 #endif
 
+  __TIC__(output_format)
   // we know that matmulnbits only has one output so any value implies casting
   if (!output_cast_indices_.empty()) {
     auto casted = false;
@@ -901,6 +910,7 @@ void AMDMatMulNBitsKernel::Compute(
       });
     }
   }
+  __TOC__(output_format, false, name().c_str())
 
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point output_format_end = Clock::now();
@@ -927,6 +937,7 @@ void AMDMatMulNBitsKernel::Compute(
       inter_buffer_release();
     }
   }
+  __TOC__(Compute, false, name().c_str())
 }
 
 AMDMatMulNBitsKernel::~AMDMatMulNBitsKernel() {

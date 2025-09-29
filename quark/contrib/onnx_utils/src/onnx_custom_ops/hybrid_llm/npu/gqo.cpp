@@ -25,6 +25,7 @@
 #include "jit_node_impl.hpp"
 #include "ops/ops_common/matmul_matrix.hpp"
 #include "ort.hpp"
+#include "profiling/profiling.hpp"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 #include "ryzenai/onnx_utils/string.hpp"
 
@@ -1583,19 +1584,22 @@ void AMDGQOKernel::aie_execute(
   const bool softmax_cpu_en = false;
   const bool bmm2_cpu_en = false;
 
+  __TIC__(execute_bmm1)
   execute_bmm1(
     bmm1_cpu_en, bmm1_.get(), *this, bmm1_inputs_, bmm1_outputs_, xCasted,
     yCasted, B, N, S_q, H, kv_num_heads_, S_k, softmax_cpu_en,
     continueOnException(), name(), use_aie_rope_, rewind_pos
   );
+  __TOC__(execute_bmm1, false, name().c_str())
 
+  __TIC__(execute_softmax)
   bool update_mask = (seq_len_ != S_q) || (rewind_pos_ != rewind_pos);
-
   execute_softmax(
     softmax_cpu_en, softmax_.get(), *this, bmm1_outputs_, softmax_mask_,
     bmm2_inputs_, mCasted, S_q, S_k, scale_, N, bmm2_cpu_en,
     continueOnException(), name(), update_mask
   );
+  __TOC__(execute_softmax, false, name().c_str())
 
   // next time check again, to skip uselss mask bo update
   if (update_mask) {
@@ -1603,10 +1607,12 @@ void AMDGQOKernel::aie_execute(
     rewind_pos_ = rewind_pos;
   }
 
+  __TIC__(execute_bmm2)
   execute_bmm2(
     bmm2_cpu_en, bmm2_.get(), *this, bmm2_inputs_, bmm2_outputs_, y2Casted, B,
     N, S_q, H, kv_num_heads_, S_k, continueOnException(), name()
   );
+  __TOC__(execute_bmm2, false, name().c_str())
 }
 
 struct KVCacheData {
@@ -1987,6 +1993,8 @@ void AMDGQOKernel::Compute(
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
+  __TIC__(Compute)
+  __TIC__(setup)
   if (bmm1_inputs_.empty()) {
     initializeKernels();
   }
@@ -2066,11 +2074,13 @@ void AMDGQOKernel::Compute(
 
   get_buffer_size(npu_kernel_size);
   inter_buffer_update();
+  __TOC__(setup, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point input_format_start = Clock::now();
 #endif
 
+  __TIC__(input_format)
   Ort::MemoryInfo memory_info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
@@ -2223,6 +2233,7 @@ void AMDGQOKernel::Compute(
   auto present_v_data_type =
     present_v.GetTensorTypeAndShapeInfo().GetElementType();
   uint16_t* present_v_data = present_v.GetTensorMutableData<uint16_t>();
+  __TOC__(input_format, false, name().c_str())
 
   // Note(ltp): Using aie kernel when:
   // - prefill phase
@@ -2257,6 +2268,7 @@ void AMDGQOKernel::Compute(
 
   auto output_cast =
     executeMatMulNBits(context, qkv_shape, is_prefill, seq_len, mm_inp);
+  __TIC__(output_format2)
 
   output_ptr1 = {};
 
@@ -2267,6 +2279,7 @@ void AMDGQOKernel::Compute(
   // releasing this buffers after `kv_cache_update` because it might have a
   // reference to the buffer
   v_data_buffer = {};
+  __TOC__(output_format2, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point output_format_end = Clock::now();
@@ -2308,12 +2321,14 @@ void AMDGQOKernel::Compute(
       inter_buffer_release();
     }
   }
+  __TOC__(Compute, false, name().c_str())
 }
 
 bool AMDGQOKernel::executeMatMulNBits(
   OrtKernelContext* context, const std::vector<int64_t>& qkv_shape,
   bool is_prefill, int64_t seq_len, const uint16_t* mm_inp
 ) {
+  __TIC__(execute_matmul)
   Ort::KernelContext ctx{context};
 
   std::vector<int64_t> out_shape;
@@ -2350,10 +2365,12 @@ bool AMDGQOKernel::executeMatMulNBits(
       static_cast<int>(matmulnbits_attrs_.block_size), cnt_
     );
   }
+  __TOC__(execute_matmul, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point o_proj_end = Clock::now();
 #endif
+  __TIC__(output_format1)
   if (useExternalData()) {
     loadData();
   }
@@ -2364,6 +2381,7 @@ bool AMDGQOKernel::executeMatMulNBits(
       );
     });
   }
+  __TOC__(output_format1, false, name().c_str())
 
   return output_cast;
 }
@@ -3004,10 +3022,12 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
   uint16_t* bf16_k_rope_map_ptr = nullptr;
   if (rotary_interleaved_ ||
       mha_aie_kernel_info_.isNumHeadsSupported(kv_num_heads_)) {
+    __TIC__(execute_mharope1)
     bf16_k_rope_map_ptr = rope_aie_execute(
       k_data_ptr, kv_num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
       S_padded, true, rewind_pos
     );
+    __TOC__(execute_mharope1, false, name().c_str())
   } else {
     // need to pad and tile for not supported num_head
     // since the supported num_head is enough, just maintain this branch
@@ -3045,10 +3065,12 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
     }
   }
 
+  __TIC__(execute_mharope2)
   auto bf16_q_rope = rope_aie_execute(
     (uint16_t*)q_data_ptr, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
     S_padded, false, rewind_pos
   );
+  __TOC__(execute_mharope2, false, name().c_str())
 
   return {bf16_k_rope_padded, bf16_q_rope};
 }

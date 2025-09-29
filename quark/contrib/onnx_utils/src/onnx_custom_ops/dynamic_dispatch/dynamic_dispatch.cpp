@@ -530,9 +530,7 @@ void DynamicDispatchKernelBase::loadLoraData(const proto::Header& header) {
 }
 
 void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
-#if defined(FUSION_PROFILING)
   __TIC__(Compute)
-#endif  // FUSION_PROFILING
   Ort::KernelContext ctx(context);
   if (external_buffers_.hasExternalBuffers()) {
     if (isLlmModel(model_type_)) {

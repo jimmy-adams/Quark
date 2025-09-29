@@ -31,6 +31,10 @@ if(MSVC)
   )
 endif()
 
+if(DD_ENABLE_EAGER_PROFILING)
+  target_compile_definitions(${target} PRIVATE EAGER_PROFILING)
+endif()
+
 target_include_directories(
   ${target}
   PUBLIC ${DYNAMIC_DISPATCH_INCLUDE_DIRS}

@@ -51,11 +51,7 @@ option(
   OFF
 )
 option(DD_ENABLE_FUSION_PROFILING "Enable DD fusion mode profiling" OFF)
-
-if(DD_ENABLE_FUSION_PROFILING)
-  add_compile_definitions(FUSION_PROFILING)
-  message("FUSION_PROFILING is defined.")
-endif()
+option(DD_ENABLE_EAGER_PROFILING "Enable DD eager mode profiling" OFF)
 
 if(ONNX_UTILS_ENABLE_PROJECT_DD OR ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU)
   set(ONNX_UTILS_ENABLE_DD ON)
