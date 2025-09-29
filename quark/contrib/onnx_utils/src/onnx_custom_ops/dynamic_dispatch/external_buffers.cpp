@@ -252,7 +252,6 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
   for (const auto& [index, name] : external_output_indices_) {
     auto external_tensor = getOutputTensor(ctx, index, output_shapes[index]);
     const auto [tensor_index, offset] = external_buffer_addresses_.at(name);
-
     if (skip_ext_buf_copy_[tensor_index] && !bindKvCache()) {
       auto i =
         reinterpret_cast<std::uintptr_t>(external_buffers_[tensor_index].first);
@@ -286,7 +285,7 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
         // Launch async task
         // futures[slot] = std::async(std::launch::async, [src, offset,
         // new_offset, size, dst]() {
-        if (is_prefill) {
+        if (is_prefill && (external_tensor.dtype != "bfloat16")) {
           ryzenai::bfloat16_buffer_to_float16(
             (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
                               new_offset),
