@@ -182,7 +182,7 @@ RyzenMM::BufferRef AttnMaskProvider::get(int32_t S) {
   // if S is in aie support list, try to get LUT first.
   auto is_supported = use_lut(S);
   if (is_supported) {
-    return attn_mask_lut_.get(S);
+    return attn_mask_lut_->get(S);
   } else {
     //  otherwise construct the LUT on the fly.
     //  Todo(ltp): consider case when b != 1;
@@ -200,7 +200,7 @@ RyzenMM::BufferRef AttnMaskProvider::get(int32_t S) {
 
 bool AttnMaskProvider::use_lut(int32_t seq_len) const {
   return aie_kernel_info_->isSeqSupported(seq_len) &&
-         attn_mask_lut_.has(seq_len);
+         attn_mask_lut_->has(seq_len);
 }
 
 std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(

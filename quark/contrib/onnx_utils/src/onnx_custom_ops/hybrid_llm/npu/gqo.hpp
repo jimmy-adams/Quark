@@ -73,7 +73,12 @@ class AttnMaskLut {
 class AttnMaskProvider {
  public:
   AttnMaskProvider(const GqaKernelInfo* aie_kernel_info)
-    : aie_kernel_info_(aie_kernel_info) {}
+    : aie_kernel_info_(aie_kernel_info) {
+    if (!(attn_mask_lut_ = attn_mask_lut_weak_.lock())) {
+      attn_mask_lut_ = std::make_shared<AttnMaskLut>();
+      attn_mask_lut_weak_ = attn_mask_lut_;
+    }
+  }
 
   ~AttnMaskProvider() = default;
 
@@ -83,7 +88,8 @@ class AttnMaskProvider {
  private:
   bool use_lut(int32_t seq_len) const;
   const GqaKernelInfo* aie_kernel_info_{nullptr};
-  static inline const AttnMaskLut attn_mask_lut_;
+  static inline std::weak_ptr<const AttnMaskLut> attn_mask_lut_weak_;
+  std::shared_ptr<const AttnMaskLut> attn_mask_lut_;
 };
 
 struct GQAattrs {
