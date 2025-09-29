@@ -27,7 +27,7 @@ from .config.algorithm import (
     _resolove_algo_conflict,
 )
 from .config.config import Config, QConfig, QuantizationConfig
-from .config.maps import _map_q_config
+from .config.maps import _check_q_config, _map_q_config
 from .quant_utils import recursive_update
 from .quantize import quantize_dynamic, quantize_static
 
@@ -130,6 +130,7 @@ class ModelQuantizer:
                 "The algorithm API is algo_config in QConfig. The old API will be removed in the next release."
             )
         if isinstance(self.config, QConfig):
+            _check_q_config(self.config)
             algorithms = self.config.algo_config
 
         if isinstance(model_input, (str, Path)) and not os.path.exists(model_input):
