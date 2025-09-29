@@ -2118,6 +2118,7 @@ class RotationConfig(AlgoConfig):
     :param str o_proj: A string indicating the path to the o projection layer, starting from the decoder layer it is in.
     :param str self_attn: A string indicating the path to the self attention block, starting from the decoder layer it is in.
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
+    :param bool online_r1_rotation: Whether the activation rotation ``R1`` should be kept online instead of being fused into the preceding layer weights. In case ``online_r1_rotation=False``, a single ``R1`` rotation is shared across all layers, whereas specialized rotations can be used per linear layer in case the activation rotation is done online. Defaults to ``False``, i.e. ``R1`` is fused offline.
 
     Example for llama model:
 
@@ -2194,6 +2195,7 @@ class RotationConfig(AlgoConfig):
     o_proj: str = "self_attn.o_proj"
     self_attn: str = "self_attn"
     mlp: str = "mlp"
+    online_r1_rotation: bool = False
 
     def __post_init__(self) -> None:
         if self.random is not None:

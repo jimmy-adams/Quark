@@ -250,36 +250,106 @@ class InputRotationWrapper(nn.Module):
     but before the forward pass of the module
     """
 
-    def __init__(self, module: nn.Module, rotation_size: int | None = None):
+    def __init__(
+        self,
+        original_module: nn.Linear,
+        rotation_size: int | None = None,
+        hadamard_K: torch.Tensor | None = None,
+        K: int | None = None,
+    ):
         super().__init__()
-        self.module = module
 
-        if rotation_size is not None:
+        if not isinstance(original_module, nn.Linear):
+            raise ValueError(
+                f"InputRotationWrapper only supports module instance of torch.nn.Linear, got {original_module.__class__.__name__}"
+            )
+
+        self.original_module = original_module
+
+        if rotation_size is not None and original_module.in_features != rotation_size:
             self.rotation_size = rotation_size
-            self.custom_rotation_size = True
+            self.use_custom_rotation_size = True
         else:
-            self.custom_rotation_size = False
-            # nn.Linear in_features
-            self.rotation_size = module.weight.shape[1]
+            self.rotation_size = original_module.in_features
+            self.use_custom_rotation_size = False
 
-        if self.custom_rotation_size:
-            self.rotation_matrix = get_rotation_matrix(self.rotation_size, random=False)
-            self.rotation_matrix = self.rotation_matrix.to(self.module.weight.device)
-
-            self.rotation_matrix = self.rotation_matrix.to(self.module.weight.dtype)
+        if hadamard_K is None or K is None:
+            rotation_matrix, K = _get_hadamard_K(self.rotation_size)
         else:
-            hadamard_K, K = _get_hadamard_K(self.rotation_size)
+            rotation_matrix = hadamard_K
 
-            self.hadamard_K = hadamard_K.to(self.module.weight.device)
-            self.K = K
+        self.K = K
+
+        if self.use_custom_rotation_size and rotation_matrix.shape[0] != self.rotation_size:
+            raise ValueError(f"rotation_size={self.rotation_size} is not supported.")
+
+        rotation_matrix = rotation_matrix.to(self.original_module.weight.dtype)
+        rotation_matrix = rotation_matrix.to(self.original_module.weight.device)
+
+        input_rotation = rotation_matrix.clone()
+
+        if input_rotation.shape[0] != self.rotation_size:
+            hadamard_1, _ = _get_hadamard_K(self.rotation_size // self.K)
+
+            hadamard_1 = hadamard_1.to(input_rotation.device)
+
+            input_rotation = input_rotation.to(dtype=torch.float64)
+            input_rotation = torch.kron(input_rotation, hadamard_1)
+
+        assert input_rotation.shape[0] == self.rotation_size
+        assert (
+            input_rotation[input_rotation == 1].numel() + input_rotation[input_rotation == -1].numel()
+            == input_rotation.numel()
+        )
+
+        input_rotation[input_rotation == -1] = 0
+
+        input_rotation = input_rotation.to(torch.bool)
+        self.register_buffer("input_rotation", input_rotation)
+
+        if self.use_custom_rotation_size:
+            rotation_matrix = rotation_matrix / math.sqrt(self.rotation_size)
+
+        self.rotation_matrix = rotation_matrix
+
+    def __getattr__(self, name: str) -> Any:
+        # TODO: try to do a check on `self.original_module` attributes here
+        if name in {"weight", "bias", "in_features", "out_features"}:
+            return getattr(self.original_module, name)
+        else:
+            return super().__getattr__(name)
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        # TODO: try to do a check on `self.original_module` attributes here
+        if key in {"weight", "bias", "in_features", "out_features"}:
+            setattr(self.original_module, key, value)
+        else:
+            super().__setattr__(key, value)
+
+    def state_dict(
+        self, *args: tuple[Any], destination: dict[str, Any] | None = None, prefix: str = "", keep_vars: bool = False
+    ) -> dict[str, Any]:
+        destination_local = super().state_dict(*args, prefix=prefix, keep_vars=keep_vars)
+
+        for param_name in list(destination_local):
+            if ".original_module." in param_name:
+                new_name = param_name.replace(".original_module.", ".")
+                destination_local[new_name] = destination_local.pop(param_name)
+
+        if destination is not None:
+            destination.update(destination_local)
+        else:
+            destination = destination_local
+
+        return destination
 
     def forward(self, x: torch.Tensor) -> Any:
-        if self.custom_rotation_size:
+        if self.use_custom_rotation_size:
             x = rotate_with_size(x, rotation_size=self.rotation_size, rotation_matrix=self.rotation_matrix)
         else:
             # TODO: ideally, rotate_with_size should handle this case well.
-            x = matmul_hadU(x, hadamard_K=self.hadamard_K, K=self.K)
+            x = matmul_hadU(x, hadamard_K=self.rotation_matrix, K=self.K)
 
         # quantization will happen here, in between (since it happens before a nn.Linear layer)
-        x = self.module(x)
+        x = self.original_module(x)
         return x

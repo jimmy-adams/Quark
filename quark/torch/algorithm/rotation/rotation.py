@@ -5,14 +5,15 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+import math
+from typing import TYPE_CHECKING, Any, Sequence, Set
 
 import torch
 import torch.nn as nn
 from tqdm import tqdm
 
 from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.rotation.hadamard import matmul_hadU
+from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K, matmul_hadU
 from quark.torch.algorithm.rotation.rotation_utils import (
     InputRotationWrapper,
     add_qk_rotation_after_function_call_in_forward,
@@ -21,9 +22,9 @@ from quark.torch.algorithm.rotation.rotation_utils import (
     rotate_out_channels_,
     transform_norm_and_linear,
 )
-from quark.torch.algorithm.utils.module import get_nested_attr_from_module
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.utils.utils import clear_memory
+from quark.torch.utils import getattr_recursive
 from quark.torch.utils.accelerate_helper import untie_parameters
 
 if TYPE_CHECKING:
@@ -44,12 +45,17 @@ class RotationProcessor(BaseAlgoProcessor):
         self.random_r1 = rotation_config.random_r1
         self.random_r2 = rotation_config.random_r2
         self.optimized_rotation_path = rotation_config.optimized_rotation_path
+        self.online_r1_rotation = rotation_config.online_r1_rotation
 
         if self.rotation_config.r1:
-            self.scaling_layers = self.get_scaling_layers()
+            self.scaling_layers = RotationProcessor.get_scaling_layers(
+                self.layers, rotation_config.scaling_layers, skip_last=self.online_r1_rotation
+            )
             assert self.scaling_layers is not None
         else:
             self.scaling_layers = None  # type: ignore
+
+        self.rotation_buffer = {}  # type: ignore
 
     def apply(self) -> None:
         # R1 needs to be applied on embed_tokens as:
@@ -87,13 +93,21 @@ class RotationProcessor(BaseAlgoProcessor):
                 raise ValueError("prev_modules is wrong")
         return prev_out_channels_dims
 
-    def get_scaling_layers(self) -> list[dict[str, Sequence[str]]]:
+    @classmethod
+    def get_scaling_layers(
+        cls, layers: nn.ModuleList, scaling_modules: dict[str, list[dict[str, Any]]], skip_last: bool = False
+    ) -> list[dict[str, Sequence[str]]]:
+        """
+        Get the layers where R1 rotation is applied, and preceding normalization layer (used to fuse its weight), preceding layers into which the activation rotation may be merged.
+
+        The argument `skip_last` is used e.g. in case of online R1 rotation, where rotation is not applied on the last layer (lm_head).
+        """
         scaling_layers = []
-        for i in range(len(self.layers)):
+        for i in range(len(layers)):
             scaling_layers_cur = []
 
             if i == 0:
-                for layers_pattern in self.scaling_modules["first_layer"]:
+                for layers_pattern in scaling_modules["first_layer"]:
                     scaling_layers_cur.append(
                         {
                             "prev_modules": [
@@ -106,7 +120,7 @@ class RotationProcessor(BaseAlgoProcessor):
                         }
                     )
             else:
-                for layers_pattern in self.scaling_modules["middle_layers"]:
+                for layers_pattern in scaling_modules["middle_layers"]:
                     scaling_layers_cur.append(
                         {
                             "prev_modules": [
@@ -119,8 +133,8 @@ class RotationProcessor(BaseAlgoProcessor):
                             ],
                         }
                     )
-                if i == len(self.layers) - 1:
-                    for layers_pattern in self.scaling_modules["last_layer"]:
+                if i == len(layers) - 1 and not skip_last:
+                    for layers_pattern in scaling_modules["last_layer"]:
                         scaling_layers_cur.append(
                             {
                                 "prev_modules": [
@@ -146,50 +160,106 @@ class RotationProcessor(BaseAlgoProcessor):
         if self.optimized_rotation_path is None:
             r1_rotation = get_rotation_matrix(r1_rotation_size, random=self.random_r1)
         else:
+            # TODO: deprecate / remove?
             r1_rotation = torch.load(self.optimized_rotation_path)["R1"]
+
+        for layers_pattern in tqdm(self.scaling_layers, desc="R1 Rotation"):
+            next_modules = [getattr_recursive(self.model, layer_name) for layer_name in layers_pattern["next_modules"]]
+
+            prev_modules = [getattr_recursive(self.model, layer_name) for layer_name in layers_pattern["prev_modules"]]
+
+            if not self.online_r1_rotation:
+                self.apply_and_fuse_r1(
+                    r1_rotation=r1_rotation,
+                    layers_pattern=layers_pattern,
+                    prev_modules=prev_modules,
+                    next_modules=next_modules,
+                )
+            else:
+                self.apply_online_r1(layers_pattern, next_modules, rotation_size=r1_rotation_size)
+
+        clear_memory()
+
+    def apply_and_fuse_r1(
+        self,
+        r1_rotation: torch.Tensor,
+        layers_pattern: dict[str, Any],
+        prev_modules: list[nn.Module],
+        next_modules: list[nn.Module],
+    ) -> None:
+        norm_module = getattr_recursive(self.model, layers_pattern["norm_module"])
 
         rotated_list = []
 
-        for layers_pattern in tqdm(self.scaling_layers, desc="R1 Rotation"):
-            next_modules = [
-                get_nested_attr_from_module(self.model, layer_name) for layer_name in layers_pattern["next_modules"]
-            ]
+        prev_out_channels_dims = self.get_prev_out_channels_dims(prev_modules)
 
-            prev_modules = [
-                get_nested_attr_from_module(self.model, layer_name) for layer_name in layers_pattern["prev_modules"]
-            ]
+        transform_norm_and_linear(
+            prev_modules=prev_modules,
+            norm_module=norm_module,
+            next_modules=next_modules,
+            prev_out_channels_dims=prev_out_channels_dims,
+        )
 
-            norm_module = get_nested_attr_from_module(self.model, layers_pattern["norm_module"])
+        for index in range(len(prev_out_channels_dims)):
+            prev_module = prev_modules[index]
+            if prev_module in rotated_list:
+                continue
 
-            prev_out_channels_dims = self.get_prev_out_channels_dims(prev_modules)
+            if prev_out_channels_dims[index] == 0:
+                rotate_fn = rotate_out_channels_
+            else:
+                rotate_fn = rotate_in_channels_
 
-            transform_norm_and_linear(
-                prev_modules=prev_modules,
-                norm_module=norm_module,
-                next_modules=next_modules,
-                prev_out_channels_dims=prev_out_channels_dims,
+            rotate_fn(prev_module, rotation=r1_rotation)
+
+            rotated_list.append(prev_module)
+
+        for i, fc in enumerate(next_modules):
+            if fc not in rotated_list:
+                rotate_in_channels_(fc, rotation=r1_rotation)
+                rotated_list.append(fc)
+
+    def apply_online_r1(
+        self, layers_pattern: dict[str, Any], next_modules: list[nn.Module], rotation_size: int
+    ) -> None:
+        next_modules_parents = []
+        for full_layer_name in layers_pattern["next_modules"]:
+            # e.g. `"model.layers.10.mlp"`.
+            next_module_parent_name = ".".join(full_layer_name.split(".")[:-1])
+
+            if next_module_parent_name == "":
+                next_module_parent = self.model
+            else:
+                next_module_parent = getattr_recursive(self.model, next_module_parent_name)
+            relative_layer_name = full_layer_name.split(".")[-1]
+
+            next_modules_parents.append((next_module_parent, relative_layer_name))
+
+        for i, layer in enumerate(next_modules):
+            dtype = layer.weight.data.dtype
+            in_features = layer.weight.shape[-1]
+
+            # The buffer `rotation_buffer` avoids recomputing the same hadamard matrices multiple times.
+            if in_features not in self.rotation_buffer:
+                hadamard_K, K = _get_hadamard_K(rotation_size)
+                hadamard_K = hadamard_K.to(layer.weight.device)
+                self.rotation_buffer[in_features] = (hadamard_K, K)
+            else:
+                hadamard_K, K = self.rotation_buffer[in_features]
+
+            if rotation_size == layer.weight.data.shape[1]:
+                layer.weight.data = matmul_hadU(layer.weight.data, inverse=True, hadamard_K=hadamard_K, K=K).to(dtype)
+            else:
+                # TODO: cleanup
+                assert hadamard_K.shape[0] == rotation_size
+                rotate_in_channels_(layer, rotation=hadamard_K.to(torch.float64) / math.sqrt(rotation_size))
+
+            layer_with_input_rotation = InputRotationWrapper(
+                layer, hadamard_K=hadamard_K, K=K, rotation_size=rotation_size
             )
+            parent_layer, layer_name = next_modules_parents[i]
 
-            for index in range(len(prev_out_channels_dims)):
-                prev_module = prev_modules[index]
-                if prev_module in rotated_list:
-                    continue
-
-                if prev_out_channels_dims[index] == 0:
-                    rotate_fn = rotate_out_channels_
-                else:
-                    rotate_fn = rotate_in_channels_
-
-                rotate_fn(prev_module, rotation=r1_rotation)
-
-                rotated_list.append(prev_module)
-
-            for fc in next_modules:
-                if fc not in rotated_list:
-                    rotate_in_channels_(fc, rotation=r1_rotation)
-                    rotated_list.append(fc)
-
-        clear_memory()
+            setattr(parent_layer, layer_name, layer_with_input_rotation)
 
     def r2(self) -> None:
         if self.rotation_size is not None:
@@ -243,7 +313,35 @@ class RotationProcessor(BaseAlgoProcessor):
 
                 rotate_in_channels_(mlp.down_proj, rotation=rotation4)
             else:
+                # `inverse=True` is not required here as nn.Linear already transpose the weight.
                 mlp.down_proj.weight.data = matmul_hadU(mlp.down_proj.weight.data).to(dtype)
 
             mlp.down_proj = InputRotationWrapper(mlp.down_proj, self.rotation_size)
             clear_memory()
+
+    def get_online_rotation_layers(rotation_config: RotationConfig, model: nn.Module) -> set[str]:
+        """
+        Get the submodule names that are using online rotations.
+        """
+        layers_online_rotation = set()  # type: ignore
+
+        online_r1_rotation = rotation_config.online_r1_rotation
+
+        scaling_layers = rotation_config.scaling_layers
+
+        if rotation_config.r1 and online_r1_rotation:
+            layers = get_model_layers(model, rotation_config.model_decoder_layers)
+
+            scaling_layers = RotationProcessor.get_scaling_layers(layers, scaling_layers, skip_last=True)  # type: ignore
+
+            for scaling_dict in scaling_layers:
+                layers_online_rotation = layers_online_rotation.union(set(scaling_dict["next_modules"]))
+
+        # TODO: avoid llama specialization.
+        # R4 is always online.
+        if rotation_config.r4:
+            for name, _ in model.named_modules():
+                if "down_proj" in name:
+                    layers_online_rotation.add(name)
+
+        return layers_online_rotation

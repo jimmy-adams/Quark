@@ -16,7 +16,7 @@ from quark.shares.utils.import_utils import is_accelerate_available
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
-from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+from quark.torch.export.nn.modules.qparamslinear import QParamsLinear, QParamsLinearWithRotation
 from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.config.type import QSchemeType
@@ -291,13 +291,14 @@ def _convert_quantized_model(model: nn.Module, model_config: "PretrainedConfig")
     custom_mode = model_config.quantization_config["quant_method"]
     assert custom_mode in ["fp8", "awq", "quark"], f"Unsupported quantization method: {custom_mode}"
 
-    if custom_mode != "fp8":
-        return model
-
     is_real_quantized_mode = model_config.weight_format != "fake_quantized"
-    if is_real_quantized_mode and torch.version.hip is not None:
+    if custom_mode == "fp8" and is_real_quantized_mode and torch.version.hip is not None:
         logger.info("In-place fp8 e4m3fn to e4m3fnuz conversion start.")
         _convert_e4m3fn_to_e4m3fnuz(model)
+
+    for _, submodule in model.named_modules():
+        if isinstance(submodule, QParamsLinearWithRotation):
+            submodule.post_process_after_loading()
 
     return model
 

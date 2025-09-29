@@ -29,12 +29,14 @@ from quark.shares.utils.import_utils import (
     is_transformers_available,
 )
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
-from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+from quark.torch.export.nn.modules.qparamslinear import QParamsLinear, QParamsLinearWithRotation
 from quark.torch.export.onnx import convert_model_to_uint4_int4, export_onnx_model_optimization
 from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model, import_hf_model
 from quark.torch.export.utils import (
@@ -43,6 +45,7 @@ from quark.torch.export.utils import (
     _handle_multi_device_loading,
     _untie_parameters,
 )
+from quark.torch.quantization import RotationConfig
 from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 from quark.torch.utils import setattr_recursive
@@ -1230,17 +1233,36 @@ def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: st
         custom_mode (str): The custom mode to use to initialize the `QParamsLinear` layers. The recommended mode is simply quark-native `"quark"`, but `"awq"` and `"fp8"` are also available.
     """
     named_modules = dict(model.named_modules(remove_duplicate=False))
+
+    layers_online_rotation = set()
+    if quantization_config.algo_config is not None:
+        for algo_config in quantization_config.algo_config:
+            if isinstance(algo_config, RotationConfig):
+                if algo_config.r3:
+                    raise NotImplementedError(
+                        "Reloading a model quantization using rotation algorithm with r3=True is not supported at the moment. Please open an issue."
+                    )
+
+                layers_online_rotation = RotationProcessor.get_online_rotation_layers(algo_config, model)
+
     for op_name, float_module in tqdm(named_modules.items()):
         op_type = type(float_module)
         layer_quantization_config = get_layer_quant_config(quantization_config, op_type, op_name)
 
         if layer_quantization_config is not None and isinstance(float_module, nn.Linear):
-            qparams_linear = QParamsLinear.from_module(
+            if op_name in layers_online_rotation:
+                qparams_linear_cls = QParamsLinearWithRotation
+            else:
+                qparams_linear_cls = QParamsLinear
+
+            qparams_linear = qparams_linear_cls.from_module(
                 float_module,
-                custom_mode,
-                pack_method,
+                custom_mode=custom_mode,
+                pack_method=pack_method,
+                algo_config=quantization_config.algo_config,
                 quant_config=layer_quantization_config,
             )
+
             # for multi_device, hook can offer info.
             if hasattr(float_module, "_hf_hook"):
                 hook = float_module._hf_hook

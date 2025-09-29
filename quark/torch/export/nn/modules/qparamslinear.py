@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import math
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union, cast
 
@@ -12,9 +13,11 @@ from torch.distributed._tensor import DTensor, Replicate, distribute_tensor  # t
 from torch.nn import functional as F
 from torch.nn.parameter import Parameter
 
+from quark.torch.algorithm.rotation.hadamard import matmul_hadU
+from quark.torch.algorithm.rotation.rotation_utils import rotate_with_size
 from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
-from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import AlgoConfig, QuantizationConfig, QuantizationSpec, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
@@ -66,6 +69,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         custom_mode: str,
         pack_method: str | None = "reorder",
         quant_config: QuantizationConfig | None = None,
+        algo_config: list[AlgoConfig] | None = None,
     ):
         bias = True if linear.bias is not None else False
         super(QParamsLinear, self).__init__(linear.in_features, linear.out_features, bias)
@@ -74,6 +78,8 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         self._custom_mode: str = custom_mode
         self._init_qparamlinear(linear, reorder, quant_config)
         self._quant_dict = None
+
+        self.algo_config = algo_config
 
     # In the original __init__ function of torch.nn.Linear,
     # the reset_parameters function is called, which takes up a lot of time.
@@ -277,13 +283,20 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         custom_mode: str,
         pack_method: str | None = "reorder",
         quant_config: QuantizationConfig | None = None,
+        algo_config: list[AlgoConfig] | None = None,
     ) -> "QParamsLinear":
         """
         Build a QParamsLinear from a QuantLinear or nn.Linear.
         Initialize the shape and data type of weight and bias in importing.
         Initialize weight and bias in exporting.
         """
-        qparamslinear = cls(linear=linear, custom_mode=custom_mode, pack_method=pack_method, quant_config=quant_config)
+        qparamslinear = cls(
+            linear=linear,
+            custom_mode=custom_mode,
+            pack_method=pack_method,
+            quant_config=quant_config,
+            algo_config=algo_config,
+        )
         return qparamslinear
 
     def can_use_fp8_kernel(self) -> bool:
@@ -670,3 +683,79 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
         )  # type: ignore
+
+
+class QParamsLinearWithRotation(QParamsLinear):
+    def __init__(
+        self,
+        linear: nn.Linear,
+        custom_mode: str,
+        pack_method: str | None = "reorder",
+        quant_config: QuantizationConfig | None = None,
+        algo_config: list[AlgoConfig] | None = None,
+    ):
+        if algo_config is None:
+            raise ValueError(
+                f"The argument algo_config is required when initializing QParamsLinearWithRotation, got algo_config={algo_config}. Please open an issue."
+            )
+
+        super().__init__(
+            linear=linear,
+            custom_mode=custom_mode,
+            pack_method=pack_method,
+            quant_config=quant_config,
+            algo_config=algo_config,
+        )
+
+        rotation_size = None
+        for algo_conf in algo_config:
+            if isinstance(algo_conf, RotationConfig):
+                rotation_size = algo_conf.rotation_size
+                break
+        else:
+            raise ValueError(
+                f"Attempted to initialize a QParamsLinearWithRotation instance, but a RotationConfig was not found among algo_config={algo_config}. Please open an issue."
+            )
+
+        if rotation_size is None:
+            rotation_size = linear.in_features
+
+        if isinstance(linear, QuantLinear):
+            input_rotation = linear.input_rotation
+        elif isinstance(linear, nn.Linear):
+            input_rotation = torch.zeros((rotation_size, rotation_size), device=linear.weight.device, dtype=torch.bool)
+        else:
+            raise ValueError(f"Unsupported linear type: {type(linear)}")
+
+        self.register_buffer("input_rotation", input_rotation)
+        self.rotation_size = rotation_size
+
+    def post_process_after_loading(self) -> None:
+        # TODO: make sure this function gets called as well in AutoModelForCausalLM.from_pretrained(quantized_model_id).
+
+        float_dtype = torch.float  # TODO: move that to QParamsLinear, and specify the correct dtype!
+        self.input_rotation = self.input_rotation.to(float_dtype)  # type: ignore
+        self.input_rotation[self.input_rotation == 0] = -1
+
+        self.input_rotation = self.input_rotation / math.sqrt(self.input_rotation.shape[0])
+
+    def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
+        """
+        Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
+        """
+        inp = args[0]
+
+        # TODO: replace this by efficient orthogonal matrix GEMM, consistently with rotation.py / rotation_utils.py.
+        if self.rotation_size == self.in_features:
+            # inp = inp @ self.input_rotation
+
+            # inp_dtype = inp.dtype
+            # inp = inp.to(torch.float64) @ self.input_rotation
+            # inp = inp.to(inp_dtype)
+
+            # TODO: the two approaches above seem to be not strictly numerically equivalent compared to matmul_hadU (see test_rotation.py), leaving matmul_hadU for now, verify end-to-end metrics for the influence of the two.
+            inp = matmul_hadU(inp)
+        else:
+            inp = rotate_with_size(inp, rotation_size=self.rotation_size, rotation_matrix=self.input_rotation)
+
+        return super().forward(inp)
