@@ -169,6 +169,15 @@ Quantization Configuration
    -  **EvalDataReader**: (DataReader) This parameter is used only when EvalMetrics is set to True. It allows the user to provide a custom data reader for evaluating the quantized model's cosine similarity and L2 loss metrics against the float model.
    -  **TmpDir**: (String) Specifies the directory used to cache intermediate files. The default value is None, in which case the system temporary directory will be used for the caching. This argument can be set for either absolute or relative path.
    -  **EncryptionAlgorithm**: (String) A parameter used to specify the encryption algorithm for crypto mode, only "AES-256" algorithm is supported currently. The default value is None, which means it will not save any intermediate models/files to disk in crypto mode.
+   -  **WeightCalibrateMethod**: (String) Specifies the weight calibration method.
+      Options: 'quark.onnx.CalibrationMethod.MinMax' – Use tensor minimum and maximum values,
+      'quark.onnx.ExtendedCalibrationMethod.MinMSE' – Search for a float scale that minimizes MSE (Mean Squared Error).
+      Default: None – It behaves as 'quark.onnx.CalibrationMethod.MinMax'.
+   -  **MinMSEModeFloatScale**: (String) Only effective when 'WeightCalibrateMethod' is quark.onnx.ExtendedCalibrationMethod.MinMSE.
+      Options: "Percentile" - Select the percentile from 99.9, 99.99, 99.999, or 99.9999 that gives the minimal MSE,
+      "HistCenter" (use ≤2048-bin histogram centers to minimize weighted MSE),
+      "All" (use full data to minimize MSE).
+      Unsupported options fall back to "Percentile". The default is "Percentile". (Note: options are case-sensitive.)
 
 
 Table 7. Quantization Data Types can be selected

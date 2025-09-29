@@ -4,7 +4,7 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat
 
-from quark.onnx.calibration.methods import LayerWiseMethod, PowerOfTwoMethod
+from quark.onnx.calibration.methods import ExtendedCalibrationMethod, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, recursive_update
 from quark.shares.utils.log import ScreenLogger
 
@@ -224,8 +224,8 @@ def _map_layer_type_config(
     return tensor_data_type_dict, nodes_to_exclude
 
 
-# TODO: The _map_calibration_method function is meant to map the new calibration method to the old one and to maintain compatibility between them. In the future, both this mapping function and the old calibration method will be removed.
-def _map_calibration_method(
+# TODO: The _map_activation_calibration_method function is meant to map the new calibration method to the old one and to maintain compatibility between them. In the future, both this mapping function and the old calibration method will be removed.
+def _map_activation_calibration_method(
     calibrate_method: CalibMethod, scale_type: ScaleType
 ) -> Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod]:
     """
@@ -257,6 +257,35 @@ def _map_calibration_method(
         return CalibrationMethod.Entropy
     else:
         raise ValueError("The calibration method id invalid.")
+
+
+# TODO: The _map_weight_calibration_method function is meant to map the new calibration method to the old one and to maintain compatibility between them. In the future, both this mapping function and the old calibration method will be removed.
+def _map_weight_calibration_method(calibrate_method: CalibMethod, extra_options: dict[str, Any]) -> dict[str, Any]:
+    """
+    Map a new API calibration method and scale type to the old API format.
+
+    Args:
+        calibrate_method (CalibMethod): The calibration method from the new API.
+        extra_options (Dict[str, Any]): The kwargs of QConfig.
+
+    Returns:
+        extra_options (Dict[str, Any]): The kwargs of QConfig.
+
+    Raises:
+        ValueError: If the calibration method is invalid.
+    """
+    if calibrate_method == CalibMethod.MinMax:
+        extra_options["WeightCalibrateMethod"] = CalibrationMethod.MinMax
+    elif calibrate_method in [CalibMethod.MinMSE, CalibMethod.Percentile]:
+        extra_options["WeightCalibrateMethod"] = ExtendedCalibrationMethod.MinMSE
+    elif calibrate_method in [CalibMethod.LayerwisePercentile, CalibMethod.Distribution, CalibMethod.Entropy]:
+        extra_options["WeightCalibrateMethod"] = ExtendedCalibrationMethod.MinMSE
+        logger.warning(
+            "The weight calibration method has been automatically set to MinMSE. For details, please refer to the MinMSEModeFloatScale parameter."
+        )
+    else:
+        raise ValueError("The calibration method is invalid.")
+    return extra_options
 
 
 # TODO: The _map_q_config function is meant to map the new API to the old one and to maintain compatibility between them. In the future, both this mapping function and the old API will be removed.
@@ -301,7 +330,7 @@ def _map_q_config(q_config: QConfig, model_input: str) -> dict[str, Any]:
             logger.warning(
                 "You must use one of (CalibMethod.MinMSE, CalibMethod.MinMax) when using ScaleType.PowerOf2; otherwise, deployment cannot proceed."
             )
-    mapping["calibrate_method"] = _map_calibration_method(
+    mapping["calibrate_method"] = _map_activation_calibration_method(
         activation_tensor_instance.calibration_method, activation_tensor_instance.scale_type
     )
     mapping["activation_type"] = activation_tensor_instance.data_type
@@ -327,6 +356,22 @@ def _map_q_config(q_config: QConfig, model_input: str) -> dict[str, Any]:
                 mapping["subgraphs_to_exclude"].append(tmp)
     mapping["use_external_data_format"] = q_config.use_external_data_format
     mapping["extra_options"] = q_config.extra_options
+    if (
+        activation_tensor_instance.scale_type == ScaleType.PowerOf2
+        and activation_tensor_instance.calibration_method != weight_tensor_instance.calibration_method
+    ):
+        logger.warning(
+            "If the weight’s scale type is power-of-2, its calibration method will automatically align with the activation’s calibration method."
+        )
+    if "WeightCalibrateMethod" in q_config.extra_options and (
+        weight_tensor_instance.scale_type == ScaleType.PowerOf2 or weight_tensor_instance.scale_type == ScaleType.Int16
+    ):
+        del mapping["extra_options"]["WeightCalibrateMethod"]  # type: ignore
+        logger.warning("The WeightCalibrateMethod parameter can be used only when the scale type if float32.")
+    if "WeightCalibrateMethod" not in q_config.extra_options and weight_tensor_instance.scale_type == ScaleType.Float32:
+        mapping["extra_options"] = _map_weight_calibration_method(
+            weight_tensor_instance.calibration_method, mapping["extra_options"]
+        )
     mapping["extra_options"]["ActivationSymmetric"] = activation_tensor_instance.symmetric
     mapping["extra_options"]["WeightSymmetric"] = weight_tensor_instance.symmetric
     if "MixedPrecisionTensor" in q_config.extra_options:
