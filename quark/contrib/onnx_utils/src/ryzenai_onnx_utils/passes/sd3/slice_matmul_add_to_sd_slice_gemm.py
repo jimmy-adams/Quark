@@ -70,9 +70,6 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     domain = params.get_domain("SDGemm")
-    preemption = params.get_bool_attr("preemption", False)
-    if preemption:
-        return subgraph, [], None
     if not is_gemm_supported_pattern(extractor, subgraph[1], subgraph[2]):
         return subgraph, [], None
 

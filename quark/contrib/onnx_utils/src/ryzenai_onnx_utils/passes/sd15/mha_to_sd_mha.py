@@ -155,7 +155,7 @@ class SDMHAPass(WhiteboxBasePass):
         return shape_lists
 
 
-def get_op_version(B, M, K, N, num_heads, is_preemption):
+def get_op_version(B, M, K, N, num_heads):
     force_flatmha = [
         # sd15
         (2, 1024, 640, 1024, 8),
@@ -168,7 +168,7 @@ def get_op_version(B, M, K, N, num_heads, is_preemption):
         # sd2.1-v
         (2, 576, 1280, 576, 20),
     ]
-    if (B, M, K, N, num_heads) in force_flatmha and not is_preemption:
+    if (B, M, K, N, num_heads) in force_flatmha:
         return "v1.1"
     return "v2" if (M >= 256 and N >= 128) else "v1.1"
 
