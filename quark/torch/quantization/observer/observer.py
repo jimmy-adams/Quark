@@ -276,10 +276,6 @@ class UniformScalingObserver(ObserverBase):
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
 
-    def reset_min_max_for_dynamic(self) -> None:
-        if self.is_dynamic:
-            self.reset_min_max_vals()
-
     # NOTE this class should not be instance, so we set to abs class
     @abstractmethod
     def forward(self, x: torch.Tensor) -> Any:
@@ -296,10 +292,12 @@ class PerTensorMinMaxObserver(UniformScalingObserver):
             return x_orig
 
         x = x_orig.detach()  # avoid keeping autograd tape
-        self.reset_min_max_for_dynamic()
-        min_val_cur, max_val_cur = torch.aminmax(x)
-        min_val = torch.min(min_val_cur, self.min_val)
-        max_val = torch.max(max_val_cur, self.max_val)
+        min_val, max_val = torch.aminmax(x)
+
+        if not self.is_dynamic:
+            min_val = torch.min(min_val, self.min_val)
+            max_val = torch.max(max_val, self.max_val)
+
         self.min_val.copy_(min_val)
         self.max_val.copy_(max_val)
 
@@ -477,10 +475,12 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
         if x_orig.numel() == 0:
             return x_orig
         x = x_orig.detach()  # avoid keeping autograd tape
-        self.reset_min_max_for_dynamic()
-        min_val = self.min_val.to(x_orig_device)
-        max_val = self.max_val.to(x_orig_device)
+
         x_dim = x.size()
+
+        if self.min_val.device != x_orig_device:
+            self.min_val = self.min_val.to(x_orig_device)
+            self.max_val = self.max_val.to(x_orig_device)
 
         new_axis_list = [i for i in range(len(x_dim))]  # noqa: C416
         if self.ch_axis is not None:
@@ -494,12 +494,14 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
         # are done in place and types need to match for comparisons
         y = y.to(self.min_val.dtype)
         y = torch.flatten(y, start_dim=1)
-        if min_val.numel() == 0 or max_val.numel() == 0:
-            min_val, max_val = torch.aminmax(y, dim=1)
-        else:
-            min_val_cur, max_val_cur = torch.aminmax(y, dim=1)
-            min_val = torch.min(min_val_cur, min_val)
-            max_val = torch.max(max_val_cur, max_val)
+
+        min_val, max_val = torch.aminmax(y, dim=1)
+
+        if not self.is_dynamic:
+            if self.min_val.numel() == min_val.numel() and self.min_val.numel() == max_val.numel():
+                min_val = torch.minimum(self.min_val, min_val)
+                max_val = torch.maximum(self.max_val, max_val)
+
         self.min_val.resize_(min_val.shape)
         self.max_val.resize_(max_val.shape)
         self.min_val.copy_(min_val)
@@ -901,6 +903,8 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         self.group_size = cast(int, qspec.group_size)
         self.group_count = 1  # Set default value
 
+        # NOTE: per-group static quantization is only supported for weights (that are static per definition) in QuantizationConfig, hence no special handling required for static quantization here.
+
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         return self._forward(x_orig)
 
@@ -909,11 +913,12 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         if x_orig.numel() == 0:
             return x_orig
         x = x_orig.detach()  # avoid keeping autograd tape
-        self.reset_min_max_for_dynamic()
-        min_val = self.min_val.to(x_orig_device)
-        max_val = self.max_val.to(x_orig_device)
 
         x_dim = x.size()
+
+        if self.min_val.device != x_orig_device:
+            self.min_val = self.min_val.to(x_orig_device)
+            self.max_val = self.max_val.to(x_orig_device)
 
         # Get group_count, group_count * group_size = dim_of_axis
         x_group_channel_element_num = x_dim[self.ch_axis]
@@ -940,14 +945,8 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         else:
             raise ValueError("group_size cannot be None")
 
-        # Need to match dtype of min/max because the updates to buffers
-        # are done in place and types need to match for comparisons
-        if min_val.numel() == 0 or max_val.numel() == 0:
-            min_val, max_val = torch.aminmax(x, dim=1)
-        else:
-            min_val_cur, max_val_cur = torch.aminmax(x, dim=1)
-            min_val = torch.min(min_val_cur, min_val)
-            max_val = torch.max(max_val_cur, max_val)
+        min_val, max_val = torch.aminmax(x, dim=1)
+
         self.min_val.resize_(min_val.shape)
         self.max_val.resize_(max_val.shape)
         self.min_val.copy_(min_val)
@@ -994,7 +993,6 @@ class PerTensorHistogramObserver(UniformScalingObserver):
         self.device = x_orig.device
         x = x_orig.detach()  # avoid keeping autograd tape
         x = x.float()
-        self.reset_min_max_for_dynamic()
 
         with torch.no_grad():
             if self._skip_zeros:

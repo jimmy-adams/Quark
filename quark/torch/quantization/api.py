@@ -21,7 +21,7 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
-from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config, init_quantization_config
+from quark.torch.quantization.config.config_verification import init_quantization_config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import (
@@ -496,8 +496,6 @@ class ModelQuantizer:
         for field in fields(Config):
             if field.name in ["global_quant_config"]:
                 quantization_config = getattr(config, field.name)
-                _config = check_and_adjust_quant_config(quantization_config)
-                setattr(self.config, field.name, _config)
                 self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic, self.is_act_contain_scale_per_tensor = (
                     init_quantization_config(quantization_config)
                 )

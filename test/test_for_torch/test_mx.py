@@ -98,8 +98,14 @@ valid_configs = [
 def test_mx_valid_config_verification(dtype, is_dynamic, spec_class, group_size, weight_only):
     if dtype == "mx":
         partial_spec = partial(spec_class, is_dynamic=is_dynamic)
+
+        linear_input_spec = spec_class(ch_axis=-1, is_dynamic=True).to_quantization_spec()
+        conv_input_spec = spec_class(ch_axis=1, is_dynamic=True).to_quantization_spec()
     elif dtype == "mx6" or dtype == "mx9":
         partial_spec = partial(spec_class, block_size=group_size)
+
+        linear_input_spec = spec_class(ch_axis=-1, block_size=group_size).to_quantization_spec()
+        conv_input_spec = spec_class(ch_axis=1, block_size=group_size).to_quantization_spec()
     else:
         assert 0
 
@@ -108,11 +114,12 @@ def test_mx_valid_config_verification(dtype, is_dynamic, spec_class, group_size,
         conv_config = QuantizationConfig(weight=partial_spec(ch_axis=1).to_quantization_spec())
     else:
         linear_config = QuantizationConfig(
-            input_tensors=partial_spec(ch_axis=-1).to_quantization_spec(),
+            input_tensors=linear_input_spec,
             weight=partial_spec(ch_axis=-1).to_quantization_spec(),
         )
+
         conv_config = QuantizationConfig(
-            input_tensors=partial_spec(ch_axis=1).to_quantization_spec(),
+            input_tensors=conv_input_spec,
             weight=partial_spec(ch_axis=1).to_quantization_spec(),
         )
     config = Config(

@@ -2,12 +2,16 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import copy
+
 import pytest
 import torch
 import torch.nn as nn
+from torch._functorch.aot_autograd import aot_module_simplified
 from torch.utils.data import DataLoader
 
 from quark.shares.utils.testing_utils import torch_device
+from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
@@ -32,14 +36,13 @@ class SimpleModel(nn.Module):
         return x
 
 
-def quantize_and_compile_model(device, QUANT_SPEC):
+def quantize_and_compile_model(device, weight_spec: QuantizationSpec, activation_spec: QuantizationSpec):
     model = SimpleModel().to(device)
     input_data = torch.randn(100, 10).to(device)
     calib_dataloader = DataLoader(input_data, batch_size=10, shuffle=True)
-    QUANT_CONFIG = QuantizationConfig(weight=QUANT_SPEC, input_tensors=QUANT_SPEC)
-    quant_config = Config(global_quant_config=QUANT_CONFIG)
 
-    from quark.torch import ModelQuantizer
+    global_quant_config = QuantizationConfig(weight=weight_spec, input_tensors=activation_spec)
+    quant_config = Config(global_quant_config=global_quant_config)
 
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, calib_dataloader)
@@ -49,9 +52,6 @@ def quantize_and_compile_model(device, QUANT_SPEC):
 
     # Freeze quantized model
     frozen_quant_model = quantizer.freeze(quant_model)
-
-    # custom backend to present graph breaks without further compilation
-    from torch._functorch.aot_autograd import aot_module_simplified
 
     def custom_backend(gm, sample_inputs):
         def custom_compiler(gm, sample_inputs):
@@ -77,7 +77,7 @@ def quantize_and_compile_model(device, QUANT_SPEC):
 
 
 def test_int_per_tensor_for_torch_compile():
-    QUANT_SPEC = QuantizationSpec(
+    weight_spec = QuantizationSpec(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -86,11 +86,12 @@ def test_int_per_tensor_for_torch_compile():
         round_method=RoundType.half_even,
         is_dynamic=False,
     )
-    quantize_and_compile_model(torch_device, QUANT_SPEC)
+
+    quantize_and_compile_model(torch_device, weight_spec=weight_spec, activation_spec=weight_spec)
 
 
 def test_int_per_channel_for_torch_compile():
-    QUANT_SPEC = QuantizationSpec(
+    weight_spec = QuantizationSpec(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_channel,
         observer_cls=PerChannelMinMaxObserver,
@@ -100,11 +101,11 @@ def test_int_per_channel_for_torch_compile():
         round_method=RoundType.half_even,
         is_dynamic=False,
     )
-    quantize_and_compile_model(torch_device, QUANT_SPEC)
+    quantize_and_compile_model(torch_device, weight_spec=weight_spec, activation_spec=weight_spec)
 
 
 def test_int_per_group_for_torch_compile():
-    QUANT_SPEC = QuantizationSpec(
+    weight_spec = QuantizationSpec(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_group,
         observer_cls=PerGroupMinMaxObserver,
@@ -115,7 +116,11 @@ def test_int_per_group_for_torch_compile():
         round_method=RoundType.half_even,
         is_dynamic=False,
     )
-    quantize_and_compile_model(torch_device, QUANT_SPEC)
+
+    activation_spec = copy.deepcopy(weight_spec)
+    activation_spec.is_dynamic = True
+
+    quantize_and_compile_model(torch_device, weight_spec=weight_spec, activation_spec=activation_spec)
 
 
 @pytest.mark.parametrize(
@@ -126,7 +131,7 @@ def test_int_per_group_for_torch_compile():
     ],
 )
 def test_fp8_per_tensor_for_torch_compile(dtype):
-    QUANT_SPEC = QuantizationSpec(
+    weight_spec = QuantizationSpec(
         dtype=dtype,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -135,7 +140,7 @@ def test_fp8_per_tensor_for_torch_compile(dtype):
         round_method=RoundType.half_even,
         is_dynamic=False,
     )
-    quantize_and_compile_model(torch_device, QUANT_SPEC)
+    quantize_and_compile_model(torch_device, weight_spec=weight_spec, activation_spec=weight_spec)
 
 
 @pytest.mark.parametrize(
@@ -152,7 +157,7 @@ def test_fp8_per_tensor_for_torch_compile(dtype):
     ],
 )
 def test_mx_for_torch_compile(dtype, element_dtype):
-    QUANT_SPEC = QuantizationSpec(
+    weight_spec = QuantizationSpec(
         dtype=dtype,
         mx_element_dtype=element_dtype,
         qscheme=QSchemeType.per_group,
@@ -163,4 +168,8 @@ def test_mx_for_torch_compile(dtype, element_dtype):
         is_dynamic=False,
         scale_calculation_mode="floor",
     )
-    quantize_and_compile_model(torch_device, QUANT_SPEC)
+
+    activation_spec = copy.deepcopy(weight_spec)
+    activation_spec.is_dynamic = True
+
+    quantize_and_compile_model(torch_device, weight_spec=weight_spec, activation_spec=activation_spec)

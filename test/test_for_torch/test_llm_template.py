@@ -670,7 +670,7 @@ def test_multiple_layers_kv_cache():
                 ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float"
             ).to_quantization_spec(),
             input_tensors=Int4PerGroupSpec(
-                ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float"
+                ch_axis=-1, group_size=32, is_dynamic=True, scale_type="float"
             ).to_quantization_spec(),
         )
     )

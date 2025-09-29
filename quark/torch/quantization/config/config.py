@@ -372,13 +372,22 @@ class QuantizationConfig:
 
     target_device: DeviceType | None = None
 
+    def __post_init__(self) -> None:
+        for tensor_name, quantization_spec in [
+            ("input_tensors", self.input_tensors),
+            ("output_tensors", self.output_tensors),
+        ]:
+            if quantization_spec is not None:
+                if isinstance(quantization_spec, QuantizationSpec):
+                    quantization_spec = [quantization_spec]
+
+                for quant_spec in quantization_spec:
+                    if quant_spec.qscheme == QSchemeType.per_group and not quant_spec.is_dynamic:
+                        raise ValueError(
+                            f"The parameterization `qscheme=QSchemeType.per_group` along with `is_dynamic=False` is currently not supported in AMD Quark for `QuantizationConfig.input_tensors` and `QuantizationConfig.output_tensors`, got `QuantizationConfig.{tensor_name}.qscheme={quant_spec.qscheme}` and `QuantizationConfig.{tensor_name}.is_dynamic={quant_spec.is_dynamic}`. Consider using `QuantizationConfig.{tensor_name}.is_dynamic=True` as static per-group quantization for activations is rarely relevant."
+                        )
+
     def to_dict(self) -> dict[str, Any]:
-        # TODO need to solve circle import problem
-        # let the check_and_adjust_quant_config to be self.check_and_adjust_quant_config()
-        from quark.torch.quantization.config.config_verification import check_and_adjust_quant_config
-
-        self = check_and_adjust_quant_config(self)
-
         def convert_spec_to_dict(
             spec: Union[QuantizationSpec, list[QuantizationSpec]] | None,
         ) -> Union[dict[str, Any], list[dict[str, Any]]] | None:

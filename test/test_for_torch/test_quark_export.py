@@ -60,6 +60,18 @@ INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(
     group_size=128,
 )
 
+INT4_PER_GROUP_SYM_DYNAMIC_SPEC = QuantizationSpec(
+    dtype=Dtype.int4,
+    observer_cls=PerGroupMinMaxObserver,
+    symmetric=True,
+    scale_type=ScaleType.float,
+    round_method=RoundType.half_even,
+    qscheme=QSchemeType.per_group,
+    ch_axis=1,
+    is_dynamic=True,
+    group_size=128,
+)
+
 INT4_PER_CHANNEL_SPEC = QuantizationSpec(
     dtype=Dtype.int4,
     observer_cls=PerChannelMinMaxObserver,
@@ -332,10 +344,14 @@ def test_fp8_kv_cache_check():
 
     layer_quant_config = {
         "*v_proj": QuantizationConfig(
-            input_tensors=INT4_PER_GROUP_SYM_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
+            input_tensors=INT4_PER_GROUP_SYM_DYNAMIC_SPEC,
+            weight=FP8_PER_TENSOR_SPEC,
+            output_tensors=FP8_PER_TENSOR_SPEC,
         ),
         "*k_proj": QuantizationConfig(
-            input_tensors=INT4_PER_GROUP_SYM_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
+            input_tensors=INT4_PER_GROUP_SYM_DYNAMIC_SPEC,
+            weight=FP8_PER_TENSOR_SPEC,
+            output_tensors=FP8_PER_TENSOR_SPEC,
         ),
     }
     assert parser.fp8_kv_cache_check(layer_quant_config) is None
