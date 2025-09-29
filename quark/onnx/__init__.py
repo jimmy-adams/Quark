@@ -20,6 +20,7 @@ from quark.onnx.quantization.config.config import QConfig, Config, QuantizationC
 from quark.onnx.quantization.config.spec import CalibMethod, ScaleType, QuantGranularity, QTensorConfig, Int8Spec, UInt8Spec, XInt8Spec, Int16Spec, UInt16Spec, Int32Spec, UInt32Spec, BFloat16Spec, BFP16Spec, QLayerConfig
 from quark.onnx.quantization.config.data_type import DataType, Int4, UInt4, Int8, UInt8, Int16, UInt16, Int32, UInt32, Float16, BFloat16, BFP16
 from quark.onnx.quantization.config.algorithm import AlgoConfig, SmoothQuantConfig, CLEConfig, BiasCorrectionConfig, GPTQConfig, AutoMixprecisionConfig, AdaRoundConfig, AdaQuantConfig, QuarotConfig
+from quark.onnx.quantization.config.custom_config import XINT8_QCONFIG, XINT8_ADAROUND_QCONFIG, XINT8_ADAQUANT_QCONFIG, A8W8_QCONFIG, A8W8_ADAROUND_QCONFIG, A8W8_ADAQUANT_QCONFIG, A16W8_QCONFIG, A16W8_ADAROUND_QCONFIG, A16W8_ADAQUANT_QCONFIG, BF16_QCONFIG, BFP16_QCONFIG
 from quark.onnx.utils.deploy_utils import dump_model
 
 from quark.onnx.operators.custom_ops import (_COP_DOMAIN, _COP_VERSION, get_library_path)
@@ -91,6 +92,17 @@ __all__ = [
     "AdaRoundConfig",
     "AdaQuantConfig",
     "QuarotConfig",
+    "XINT8_QCONFIG",
+    "XINT8_ADAROUND_QCONFIG",
+    "XINT8_ADAQUANT_QCONFIG",
+    "A8W8_QCONFIG",
+    "A8W8_ADAROUND_QCONFIG",
+    "A8W8_ADAQUANT_QCONFIG",
+    "A16W8_QCONFIG",
+    "A16W8_ADAROUND_QCONFIG",
+    "A16W8_ADAQUANT_QCONFIG",
+    "BF16_QCONFIG",
+    "BFP16_QCONFIG",
     "dump_model",
     "_COP_DOMAIN",
     "_COP_VERSION",
