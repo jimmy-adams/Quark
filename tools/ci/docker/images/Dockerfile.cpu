@@ -29,7 +29,7 @@ RUN chmod +x /etc/profile.d/welcome.sh && \
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh
 COPY ../../install_onnxruntime.sh /tmp/install_onnxruntime.sh
-RUN apt-get update && apt-get install -y --no-install-recommends git build-essential wget cmake ca-certificates vim curl && \
+RUN apt-get update && apt-get install -y --no-install-recommends git build-essential wget cmake ca-certificates vim curl gh && \
     wget --quiet https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh && \
     bash /Miniforge3-Linux-x86_64.sh -b -p /opt/conda && \
     rm /Miniforge3-Linux-x86_64.sh && \
@@ -73,7 +73,7 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
                 echo "Quark cannot be installed from source when image type is 'devel'" && \
                 exit 1; \
             fi; \
-            QUARK_TAG_REGEX="^(v)([0-9]{1}\.[0-9]{1})(.*)$" && \
+            QUARK_TAG_REGEX="^(v)([0-9]+\.[0-9]+)(.*)$" && \
             if [[ $(git show-ref --verify --quiet refs/tags/${INCLUDE_QUARK_VERSION} 123>/dev/null ) || $? -eq 0  ]]; then \
                 echo "Detected Git Tag ${INCLUDE_QUARK_VERSION}" && \
                 if [[ ${INCLUDE_QUARK_VERSION} =~ ${QUARK_TAG_REGEX} ]]; then \
