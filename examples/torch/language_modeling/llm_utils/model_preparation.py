@@ -87,7 +87,6 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
     "llama4": [
         "multi_modal_projector*",
         "*feed_forward.router*",
-        "*feed_forward.router*",
         "vision_model*",
         "*lm_head",
     ],  # quant language only, excluding vision part
