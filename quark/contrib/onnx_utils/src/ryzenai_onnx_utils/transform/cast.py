@@ -2,10 +2,12 @@
 
 import math
 
+import numpy as np
 import onnx
 
-import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.typing import DtypeType, ShapeType, is_static_shape
+from ryzenai_onnx_utils.matcher import add_attribute, get_dtype, get_shape
+from ryzenai_onnx_utils.typing import DtypeType, PassOutputArgs, ShapeType, is_static_shape
+from ryzenai_onnx_utils.utils import float_numpy_to_bfloat_tensor
 
 from .transpose import add_transpose
 
@@ -154,9 +156,9 @@ def add_cast_dtype_to_bfloat16_auto(
     dtype: DtypeType | None = None,
 ) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     if shape is None:
-        shape = ryzenai_onnx_utils.matcher.get_shape(name, extractor)
+        shape = get_shape(name, extractor)
     if dtype is None:
-        dtype = ryzenai_onnx_utils.matcher.get_dtype(name, extractor)
+        dtype = get_dtype(name, extractor)
 
     assert dtype is not None
 
@@ -172,9 +174,9 @@ def add_cast_bfloat16_to_dtype_auto(
     dtype: DtypeType | None = None,
 ) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     if shape is None:
-        shape = ryzenai_onnx_utils.matcher.get_shape(name, extractor)
+        shape = get_shape(name, extractor)
     if dtype is None:
-        dtype = ryzenai_onnx_utils.matcher.get_dtype(name, extractor)
+        dtype = get_dtype(name, extractor)
     return add_cast_bfloat16_to_dtype(name + f".out{pass_id}", name, shape, domain, dtype)
 
 
@@ -209,8 +211,8 @@ def add_redundant_casts(
     direction: int, input_name: str, output_name: str, via_type: DtypeType, extractor: onnx.utils.Extractor
 ) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     name = input_name if direction == 0 else output_name
-    shape = ryzenai_onnx_utils.matcher.get_shape(name, extractor)
-    dtype = ryzenai_onnx_utils.matcher.get_dtype(name, extractor)
+    shape = get_shape(name, extractor)
+    dtype = get_dtype(name, extractor)
 
     new_nodes = []
     intermediate_net = input_name + ".inter"
@@ -349,3 +351,68 @@ def add_cast_to_float_and_add_bfp_silu(
         post_cast, post_cast_tvi = bfloat16_to_float(bfp_to_bf_output, output_name, shape, domain)
         tvis.extend(post_cast_tvi)
     return [post_cast, node, bfp_to_bf_node], tvis
+
+
+def add_sd_cast_bf16_to_bfp(
+    input_name: str,
+    output_name: str,
+    shape: ShapeType,
+    domain: str,
+) -> PassOutputArgs:
+    nodes: list[onnx.NodeProto] = []
+    inits: list[onnx.TensorProto] = []
+    tvis: list[onnx.ValueInfoProto] = []
+
+    cast_bfp_wts = f"{input_name}_bfp.wts"
+    cast_wts_init = float_numpy_to_bfloat_tensor(np.zeros(64), cast_bfp_wts, True)
+    inits.append(cast_wts_init)
+    cast_bfp_wts_tvi = onnx.helper.make_tensor_value_info(cast_bfp_wts, onnx.TensorProto.BFLOAT16, [64])
+    tvis.append(cast_bfp_wts_tvi)
+    bfp_output_tvi = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.UINT8, shape)
+    tvis.append(bfp_output_tvi)
+    node = onnx.helper.make_node(
+        "SDCastBf2Bfp",
+        inputs=[input_name, cast_bfp_wts],
+        outputs=[output_name],
+        domain=domain,
+        name=f"{input_name}_SDCastBf2Bfp_{output_name}",
+    )
+    add_attribute(node, "input_shape", shape)
+    add_attribute(node, "output_shape", shape)
+    add_attribute(node, "in_dtypes", ["bfloat16"])
+    add_attribute(node, "out_dtypes", ["bfp16ebs8"])
+    nodes.append(node)
+    return nodes, inits, tvis
+
+
+def add_sd_cast_bfp_to_bf16(
+    input_name: str,
+    output_name: str,
+    shape: ShapeType,
+    domain: str,
+) -> PassOutputArgs:
+    nodes: list[onnx.NodeProto] = []
+    inits: list[onnx.TensorProto] = []
+    tvis: list[onnx.ValueInfoProto] = []
+
+    cast_bfp_wts = f"{input_name}_bfp.wts"
+    cast_wts_init = float_numpy_to_bfloat_tensor(np.zeros(64), cast_bfp_wts, True)
+    inits.append(cast_wts_init)
+    cast_bfp_wts_tvi = onnx.helper.make_tensor_value_info(cast_bfp_wts, onnx.TensorProto.BFLOAT16, [64])
+    tvis.append(cast_bfp_wts_tvi)
+
+    bf16_output_tvi = onnx.helper.make_tensor_value_info(output_name, onnx.TensorProto.BFLOAT16, shape)
+    tvis.append(bf16_output_tvi)
+    node = onnx.helper.make_node(
+        "SDCastBfp2Bf",
+        inputs=[input_name, cast_bfp_wts],
+        outputs=[output_name],
+        domain=domain,
+        name=f"{input_name}_SDCastBfp2Bf_{output_name}",
+    )
+    add_attribute(node, "input_shape", shape)
+    add_attribute(node, "output_shape", shape)
+    add_attribute(node, "in_dtypes", ["bfp16ebs8"])
+    add_attribute(node, "out_dtypes", ["bfloat16"])
+    nodes.append(node)
+    return nodes, inits, tvis

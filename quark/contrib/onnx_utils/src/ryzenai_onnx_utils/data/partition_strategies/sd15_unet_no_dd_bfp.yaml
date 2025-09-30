@@ -44,6 +44,7 @@ passes:
     # - sd15.concat_bfp
 # mul
     - sd15.mul_to_sd_mul
+    - sd15.mul_bfp
 # whitebox_checker
     - sd3.whitebox_checker
 # weights shuffle
