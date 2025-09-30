@@ -153,6 +153,7 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        CUSTOM_CI_TINY_MODELS_CACHE: /group/amdneuralopt/tcostiga/torch/Tiny-LLM/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Python: ${{ inputs.python-version }}"
@@ -161,9 +162,10 @@ jobs:
         echo "Enable code coverage: ${{ inputs.with-code-coverage }}"
         echo "Branch: ${{ inputs.branch-name }}"
         echo "Github Workspace: ${{ github.workspace }}"
-        echo "HUGGINGFACE_HUB_CACHE: ${HUGGINGFACE_HUB_CACHE}"
-        echo "LOCAL_MODEL_CACHE: ${LOCAL_MODEL_CACHE}"
-        echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
+        echo "HUGGINGFACE_HUB_CACHE: $HUGGINGFACE_HUB_CACHE"
+        echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
+        echo "CUSTOM_CI_TINY_MODELS_CACHE: $CUSTOM_CI_TINY_MODELS_CACHE"
+        echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
         echo "Include slow tests: ${{ inputs.include-slow-tests }}"
         echo "Hardware type: ${{ inputs.hardware-type }}"
 
@@ -196,6 +198,7 @@ jobs:
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e CUSTOM_CI_TINY_MODELS_CACHE=${CUSTOM_CI_TINY_MODELS_CACHE} \
         -e QUARK_DEBUG_NAN=1 \
         ${include_slow_tests_env_var_arg} \
         rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
