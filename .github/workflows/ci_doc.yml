@@ -55,6 +55,7 @@ jobs:
     outputs:
       must_force_jupyter_notebook_build: ${{ steps.get_force_jupyter_notebook_build.outputs.must_force_jupyter_notebook_build }}
     runs-on: [Ubuntu]
+    if: github.event.pull_request.draft == false
     steps:
     - name: Select whether to force Jupyter Notebook build
       id: get_force_jupyter_notebook_build
@@ -64,6 +65,7 @@ jobs:
   lint-md-with-markdownlint:
     name: "Markdown"
     runs-on: [Ubuntu]
+    if: github.event.pull_request.draft == false
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -78,6 +80,7 @@ jobs:
   spelling-with-spellcheck:
     name: "Spelling"
     runs-on: [Ubuntu]
+    if: github.event.pull_request.draft == false
     steps:
       - name: Checkout code
         uses: actions/checkout@v3

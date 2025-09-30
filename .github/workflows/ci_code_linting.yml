@@ -23,6 +23,7 @@ env:
 jobs:
   lint-code-with-pre-commit:
     runs-on: [ROCm]
+    if: github.event.pull_request.draft == false
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
@@ -64,6 +65,7 @@ jobs:
   spelling-with-spellcheck:
     name: "Spelling"
     runs-on: [Ubuntu]
+    if: github.event.pull_request.draft == false
     steps:
       - name: Checkout code
         uses: actions/checkout@v3

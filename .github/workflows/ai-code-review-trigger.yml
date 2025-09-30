@@ -4,7 +4,7 @@ on:
   pull_request_review_comment:
     types: [created]
   pull_request:
-    types: [opened]
+    types: [opened, ready_for_review]
     branches:
       - 'main'
 
@@ -12,7 +12,7 @@ jobs:
   # AI PR Summary
   ai_pr_summary:
     if: |
-      github.event_name == 'pull_request'
+      github.event_name == 'pull_request' && github.event.pull_request.draft == false
     uses: AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@amd/ddabic/docker-container-ai-review
     with:
       assistant_type: 'PRSummary'
@@ -25,7 +25,7 @@ jobs:
   # AI Code Review
   ai_code_review:
     if: |
-      github.event_name == 'pull_request'
+      github.event_name == 'pull_request' && github.event.pull_request.draft == false
     uses: AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@amd/ddabic/docker-container-ai-review
     with:
       assistant_type: 'AICodeReview'
@@ -40,7 +40,7 @@ jobs:
   # AI Comment Fix
   ai_comment_fix:
     if: |
-      github.event_name == 'pull_request_review_comment'
+      github.event_name == 'pull_request_review_comment' && github.event.pull_request.draft == false
     uses: AMD-GH-Actions/ai-pr-platform-actions-lib/.github/workflows/call_ai_assistant.yml@amd/ddabic/docker-container-ai-review
     with:
       assistant_type: 'AIReviewCommentFix'
