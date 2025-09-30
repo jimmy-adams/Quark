@@ -581,12 +581,6 @@ AMDSSMLPKernel::AMDSSMLPKernel(
           gp_block_size, gp_ptr, gp_k, gp_n, 0, true
         );
       } else {
-        if (!useExternalData()) {
-          throw std::invalid_argument(
-            "No external_data_file specified in session config"
-          );
-        }
-
         if (!shared_weights_.isEnabled()) {
           jit_tensor_gate_ = getExternalTensorInfo(header, name(), -3);
           jit_max_bo_size_gate_ = proto::getNpuMaxSize(header, op_type_);
@@ -605,12 +599,6 @@ AMDSSMLPKernel::AMDSSMLPKernel(
           up_block_size, up_ptr, up_k, up_n, 0, true
         );
       } else {
-        if (!useExternalData()) {
-          throw std::invalid_argument(
-            "No external_data_file specified in session config"
-          );
-        }
-
         if (!shared_weights_.isEnabled()) {
           jit_tensor_up_ = getExternalTensorInfo(header, name(), -2);
           jit_max_bo_size_up_ = proto::getNpuMaxSize(header, op_type_);
@@ -629,12 +617,6 @@ AMDSSMLPKernel::AMDSSMLPKernel(
           dp_block_size, dp_ptr, dp_k, dp_n, 0, true
         );
       } else {
-        if (!useExternalData()) {
-          throw std::invalid_argument(
-            "No external_data_file specified in session config"
-          );
-        }
-
         if (!shared_weights_.isEnabled()) {
           jit_tensor_down_ = getExternalTensorInfo(header, name(), -1);
           jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);

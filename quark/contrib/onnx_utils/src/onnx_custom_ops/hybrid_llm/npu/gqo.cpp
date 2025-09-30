@@ -766,12 +766,6 @@ AMDGQOKernel::AMDGQOKernel(
         value, m_packed_consts_.GetTensorTypeAndShapeInfo().GetElementCount()
       );
     } else {  // with JIT
-      if (!useExternalData()) {
-        throw std::invalid_argument(
-          "No external_data_file specified in session config"
-        );
-      }
-
       initializeMatMulNBitsKernel();
       if (!shared_weights_.isEnabled()) {
         jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);

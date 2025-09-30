@@ -466,11 +466,6 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
           value, m_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount()
         );
       } else {
-        if (!useExternalData()) {
-          throw std::invalid_argument(
-            "No external_data_file specified in session config"
-          );
-        }
         initializeKernels();
 
         if (!shared_weights_.isEnabled()) {
