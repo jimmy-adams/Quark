@@ -44,7 +44,9 @@ set_conda() {
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     source ${THIS_DIR}/install_torch.sh
     install_torch ${torch_version} ${hardware_type} ${conda_env_name} ${workspace_root_dir}
-    pip install onnxruntime==${onnxruntime_version}
+
+    source ${THIS_DIR}/install_onnxruntime.sh
+    install_onnxruntime ${onnxruntime_version} ${hardware_type} ${python_version} ${conda_env_name} ${workspace_root_dir}
 
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt

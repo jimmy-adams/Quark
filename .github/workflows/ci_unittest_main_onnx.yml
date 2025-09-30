@@ -31,9 +31,9 @@ jobs:
       matrix:
         # For code coverage, test a single (latest stable) version of python, onnxruntime and torch versions
         # Multiple (previous) supported versions must be set at .github/workflows/ci_build_and_unittest_{onnx,torch}.yml
-        python-version: ["3.10", "3.11"]
-        onnxruntime-version: ["1.20.1", "1.21.1"]
-        torch-version: ["2.7.1"]
+        python-version: ["3.10", "3.11"]  # The **TWO** last minor releases (not patch versions - e.g. 3.11.1 and 3.11.2) BEFORE the latest release (e.g., 3.12)
+        onnxruntime-version: ["1.20.1", "1.21.1"]  # The **TWO** last minor releases (not patch versions - e.g. 1.21.0 and 1.21.1) BEFORE the latest release (e.g., 1.22.2)
+        torch-version: ["2.7.1"]  # The latest version
 
     uses: ./.github/workflows/_ci_unittest_main.yml
     with:

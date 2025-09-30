@@ -17,15 +17,15 @@ on:
       python-version:
         required: true
         type: string
-        description: "Python version (e.g., `3.11`)"
+        description: "Python version (e.g., `3.12`)"
       pytorch-version:
         required: true
         type: string
-        description: "Pytorch version (e.g., `2.6.0`)"
+        description: "Pytorch version (e.g., `2.7.1`)"
       onnxruntime-version:
         required: true
         type: string
-        description: "ONNX Runtime version (e.g., `1.22.1`)"
+        description: "ONNX Runtime version (e.g., `1.22.2`)"
       image-type:
         required: true
         type: choice

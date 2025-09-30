@@ -10,15 +10,8 @@ on:
     inputs:
       delete-older-than:
         required: false
-        type: date
+        type: string
         description: "Images older than this will be removed. Default is 21 days ago (e.g. `2025/06/16`)"
-    secrets:
-      XCOARTIFACTORY_REGISTRY:
-        required: true
-      XCOARTIFACTORY_USERNAME:
-        required: true
-      XCOARTIFACTORY_SECRET:
-        required: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}

@@ -35,7 +35,7 @@ Release 0.10
 
    -  New Features
 
-      - Support PyTorch 2.7.1 and 2.8.0.
+      - Support PyTorch 2.7.1.
       - Support for int3 quantization and exporting of models.
       - Support the AWQ algorithm with Gemma3 and Phi4.
       - Support Qronos advanced quantization algorithm.
@@ -84,7 +84,8 @@ Release 0.10
          -  Advanced-Fastft Search: Supports continuous search spaces, advanced algorithms (e.g., TPE), and parallel execution for faster, smarter searching.
          -  Joint-Parameter Search: Combines coupled parameters into a unified space to avoid ineffective configurations and improve search quality.
 
-      -  Added support for ONNX 1.19 and ONNXRuntime 1.22.1
+      -  Added support for ONNX 1.19
+      -  Added support for ONNXRuntime 1.22.2
       -  Added optimized weight-scale calculation with the MinMSE method to improve quantization accuracy.
       -  Accelerated calibration with multi-process support, covering algorithms such as MinMSE, Percentile, Entropy, Distribution, and LayerwisePercentile.
       -  Added progress bars for Percentile, Entropy, Distribution, and LayerwisePercentile algorithms.

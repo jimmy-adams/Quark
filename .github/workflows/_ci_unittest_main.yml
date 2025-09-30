@@ -13,11 +13,11 @@ on:
       onnxruntime-version:
         required: true
         type: string
-        description: "ONNX Runtime version (e.g. 1.22.1)"
+        description: "ONNX Runtime version (e.g. 1.22.2)"
       torch-version:
         required: true
         type: string
-        description: "PyTorch version (e.g. 2.6.0)"
+        description: "PyTorch version (e.g. 2.7.1)"
       test-quark-component:
         required: true
         type: string

@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.12
-  ONNXRUNTIME_VERSION: 1.22.1
-  TORCH_VERSION: 2.7.1
+  PYTHON_VERSION: 3.12  # The latest version
+  ONNXRUNTIME_VERSION: 1.22.2  # The latest version
+  TORCH_VERSION: 2.7.1  # The latest version
   HARDWARE_TYPE: rocm-6.2.4
 
 jobs:

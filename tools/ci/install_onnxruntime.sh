@@ -11,9 +11,9 @@ THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 _install_onnxruntime_from_artifactory() {
     onnxruntime_version=${1}    # e.g., 1.22.0
-    hardware_type=${2}          # e.g., rocm-6.2, rocm-6.2.4
-    onnxruntime_flavor=${3}     # e.g., onnxruntime_rocm
-    python_version=${4}         # e.g., 3.11
+    hardware_type=${2}          # e.g., cpu, rocm-6.2, rocm-6.2.4
+    onnxruntime_flavor=${3}     # e.g., onnxruntime, onnxruntime_rocm
+    python_version=${4}         # e.g., 3.12
 
     # Form Artifactory URL
     base_url="https://xcoartifactory.xilinx.com/artifactory"
@@ -30,7 +30,7 @@ _install_onnxruntime_from_artifactory() {
 }
 
 install_onnxruntime() {
-    onnxruntime_version=${1}       # e.g., 1.22.0, 1.21.1, 1.20.1
+    onnxruntime_version=${1}       # e.g., 1.22.2, 1.21.1, 1.20.1
     hardware_type=${2}             # e.g., cpu, cuda, rocm
     python_version=${3}            # e.g., 3.11
     conda_env_name=${4}            # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
@@ -59,9 +59,15 @@ install_onnxruntime() {
     fi
 
     # Install onnxruntime before quark to make sure the correct variant is selected
+    # We should prefer pypi.org binaries before installing homemade releases
     if [[ ${hardware_type} == "cpu" ]]; then
-        echo "Installing ONNXRuntime for CPU"
-        pip install --no-cache-dir onnxruntime==${onnxruntime_version}
+        if pip index versions onnxruntime | grep "Available versions\:" | grep -q "${onnxruntime_version}"; then
+            echo "Installing ONNXRuntime for CPU from (official) pypi.org"
+            pip install --no-cache-dir onnxruntime==${onnxruntime_version}
+        else
+            echo "Installing ONNXRuntime for CPU from xcoartifactory.xilinx.com"
+            _install_onnxruntime_from_artifactory ${onnxruntime_version} cpu onnxruntime ${python_version}
+        fi
     elif [[ ${hardware_type} =~ ^cuda-11.* ]]; then
         echo "Installing ONNXRuntime for CUDA 11.x"
         pip install --no-cache-dir onnxruntime-gpu --extra-index-url https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-11/pypi/simple/

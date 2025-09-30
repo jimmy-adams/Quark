@@ -42,6 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git build-essen
     conda clean -afy && \
     source /opt/conda/bin/activate ${CONDA_ENV} && \
     source /tmp/install_torch.sh && install_torch ${PYTORCH_VERSION} cpu && \
+    source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} cpu ${PYTHON_VERSION} ${CONDA_ENV} && \
     rm -rf /root/.cache/pip /opt/conda/pkgs/*
 
 # /opt is the default current working dir

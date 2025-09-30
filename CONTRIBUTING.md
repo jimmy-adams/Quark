@@ -37,7 +37,7 @@ If you are installing from source, you will need:
 * Python 3.10, 3.11 or 3.12 is required. Python 3.13 is not supported at the moment.
 * Install PyTorch >= 2.2.0
 * Install ONNX >= 1.16.0, <=1.19
-* Install ONNX Runtime >= 1.20.1, <=1.22.1
+* Install ONNX Runtime >= 1.20.1, <=1.22.2
 * Install ONNX Runtime Extensions >= 0.4.2
 
 We recommend installing Quark on a [Miniforge](https://github.com/conda-forge/miniforge) environment and the steps below will show how to do it, but you can also try [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install) or [Anaconda](https://www.anaconda.com/docs/getting-started/anaconda/install).
