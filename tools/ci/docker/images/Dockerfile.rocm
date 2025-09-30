@@ -107,5 +107,5 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
         source /tmp/install_onnxruntime.sh && install_onnxruntime ${ONNXRUNTIME_VERSION} ${ACCELERATOR_VERSION} ${PYTHON_VERSION}; \
     fi;
 
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh", "/bin/bash", "-l", "-c"]
-CMD ["/bin/bash", "-l"]
+ENTRYPOINT ["/bin/bash", "-l", "/usr/local/bin/entrypoint.sh"]
+CMD ["/bin/bash"]
