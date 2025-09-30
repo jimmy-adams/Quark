@@ -12,6 +12,7 @@ SYNOPSIS
     quark-cli [SUBCOMMAND] [ARGUMENTS ...] ...
     quark-cli onnx-ptq [ARGUMENTS ...] ...
     quark-cli torch-ptq [ARGUMENTS ...] ...
+    quark-cli optimizer [ARGUMENTS ...] ...
 
 DESCRIPTION
     quark-cli is the main command-line interface to the AMD Quark quantizer.
@@ -67,7 +68,7 @@ except ImportError:
     exit(1)
 
 # Subcommand parsers, defined in separate files.
-from quark.experimental.cli import torch_llm_ptq
+from quark.experimental.cli import optimizer, torch_llm_ptq  # TODO: Move to standalone CLI as `quark-optimizer`
 from quark.experimental.cli.quark_onnx.export_oga import ExportOGA_CLI
 from quark.experimental.cli.quark_onnx.export_onnx import ExportONNX_CLI
 from quark.experimental.cli.quark_onnx.onnx_prepare_data import ONNXPrepareData_CLI
@@ -121,6 +122,11 @@ def get_cli_parser() -> argparse.ArgumentParser:
     torch_llm_ptq_parser = subparsers.add_parser("torch-llm-ptq", help="PyTorch LLM Post-Training Quantization")
     torch_llm_ptq.TorchLLM_PTQ_CLI.register_subcommand(torch_llm_ptq_parser)
     torch_llm_ptq_parser.set_defaults(func=torch_llm_ptq.TorchLLM_PTQ_CLI)
+
+    # TODO: Move to standalone CLI as `quark-optimizer`
+    optimizer_parser = subparsers.add_parser("optimizer", help="Model optimization workflows")
+    optimizer.Optimizer_CLI.register_subcommand(optimizer_parser)
+    optimizer_parser.set_defaults(func=optimizer.Optimizer_CLI)
 
     return parser
 

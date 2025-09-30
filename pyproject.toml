@@ -39,6 +39,7 @@ lint = [
     "mypy",
     "opencv-python",
     "pre-commit",
+    "types-PyYAML",
 ]
 
 [project.scripts]
@@ -182,6 +183,7 @@ module = [
   "packaging.version",
   "packaging.*",
   "pandas.*",
+  "pydantic.*",
   "quark.contrib.*",
   "quark.version.*",
   "rich.*",

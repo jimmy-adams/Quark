@@ -19,6 +19,7 @@ Pillow
 protobuf
 psutil
 py7zr
+pydantic
 rich
 rouge_score
 timm
