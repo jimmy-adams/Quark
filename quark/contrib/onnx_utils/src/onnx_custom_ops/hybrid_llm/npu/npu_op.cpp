@@ -16,8 +16,7 @@ namespace fs = std::filesystem;
 
 namespace ryzenai::onnx_utils {
 
-NpuOp::NpuOp(const OrtKernelInfo* kernel_info, size_t shared_weights)
-  : shared_weights_(shared_weights) {
+NpuOp::NpuOp(const OrtKernelInfo* kernel_info) {
   Ort::ConstKernelInfo info{kernel_info};
   node_name_ = info.GetNodeName();
   logger_ = info.GetLogger();
@@ -115,7 +114,7 @@ proto::Header NpuOp::setExternalData(
 const fs::path& NpuOp::externalData() const { return external_data_; }
 
 bool NpuOp::useExternalData() const {
-  return !external_data_.empty() && !shared_weights_.useSharedWeights();
+  return !external_data_.empty() && !shared_weights_.isEnabled();
 }
 
 size_t NpuOp::getInitPromptSize(
@@ -366,6 +365,20 @@ std::map<std::string, std::any> NpuOp::getCommonAttrs() const {
     {"lora", lora_.isEnabled()},
     {"qos", qos()}
   };
+}
+
+void NpuOp::updateAttrsForSharedWeights(
+  std::map<std::string, std::any>& attrs
+) const {
+  if (shared_weights_.isEnabled()) {
+    attrs["skip_create_weights"] = 1;
+  }
+}
+
+void NpuOp::updateAttrsForLora(std::map<std::string, std::any>& attrs) const {
+  if (lora_.isEnabled()) {
+    attrs["pdi_name"] = std::string{"DPU_4"};
+  }
 }
 
 }  // namespace ryzenai::onnx_utils

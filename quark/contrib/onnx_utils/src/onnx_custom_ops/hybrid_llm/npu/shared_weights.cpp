@@ -13,19 +13,22 @@
 
 namespace ryzenai::onnx_utils {
 
-SharedWeights::SharedWeights(size_t count) { weights_.resize(count); }
+bool SharedWeights::isEnabled() const {
+  return !weights_.empty() && !model_key_.empty();
+}
 
-bool SharedWeights::useSharedWeights() const {
-  return !weights_.empty() &&
-         std::all_of(
-           weights_.begin(), weights_.end(),
-           [](const SharedWeightsInfo& w) { return w.addr != 0; }
-         );
+bool SharedWeights::ready() const {
+  return isEnabled() && std::all_of(
+                          weights_.begin(), weights_.end(),
+                          [](const SharedWeightsInfo& w) { return w.addr != 0; }
+                        );
 }
 
 void SharedWeights::setModelKey(std::string key) {
   model_key_ = std::move(key);
 }
+
+void SharedWeights::setWeightsCount(size_t count) { weights_.resize(count); }
 
 void SharedWeights::setWeightKey(int index, std::string key) {
   weights_.at(index).key = std::move(key);

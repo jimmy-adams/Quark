@@ -504,19 +504,24 @@ void AMDGQOKernel::initializeKernels() {
   }
 }
 
-void AMDGQOKernel::initializeMatMulNBits(
-  const std::vector<int8_t>& b, const std::vector<int8_t>& zeros,
-  const std::vector<float>& scales, const std::vector<float>& bias
-) {
+void AMDGQOKernel::initializeMatMulNBitsKernel() {
   if (!gemm_) {
     auto mm_attrs = getCommonAttrs();
-    if (lora_.isEnabled()) mm_attrs["pdi_name"] = std::string("DPU_3");
+    updateAttrsForLora(mm_attrs);
+    updateAttrsForSharedWeights(mm_attrs);
 
     gemm_ = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
     );
   }
+}
+
+void AMDGQOKernel::initializeMatMulNBits(
+  const std::vector<int8_t>& b, const std::vector<int8_t>& zeros,
+  const std::vector<float>& scales, const std::vector<float>& bias
+) {
+  initializeMatMulNBitsKernel();
 
   std::vector<size_t> b_shape_dd = {
     static_cast<size_t>(matmulnbits_attrs_.k),
@@ -545,6 +550,7 @@ void AMDGQOKernel::initializeMatMulNBits(
   attrs["max_m"] = maxSeqLength();
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
+  updateAttrsForSharedWeights(attrs);
   gemm_->initialize_const_params(constant_tensors, attrs);
 }
 
@@ -574,6 +580,7 @@ void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
   size_t zp_shape = (n * std::floor((float)((kblks + 1) * bits) / 8.0f));
   // std::vector<int8_t> zeros(k_k * k_n / k_block_size, 0);
   std::vector<int8_t> zeros(zp_shape * 2, 0);
+  std::vector<float> bias(n, 0);  // fill with zeros
 
   // Original weights are in NxK/2 packed as uint8
   // Convert to KXN uint8
@@ -615,7 +622,6 @@ void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
   }
 
   // fill this with zeros for MatMul without bias
-  std::vector<float> bias(n, 0);  // fill with zeros
   // TODO(varunsh): if bias is needed, then get it from the input
   // auto biased = false;
   // if (biased) {
@@ -629,15 +635,7 @@ void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
 void AMDGQOKernel::initializeMatMulNBits(
   const uint8_t* preformat_consts, size_t size, bool use_shared_buffer
 ) {
-  if (!gemm_) {
-    auto mm_attrs = getCommonAttrs();
-    if (lora_.isEnabled()) mm_attrs["pdi_name"] = std::string("DPU_3");
-
-    gemm_ = std::make_unique<
-      ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, mm_attrs
-    );
-  }
+  initializeMatMulNBitsKernel();
 
   std::vector<size_t> consts_shape_dd = {size};
 
@@ -661,6 +659,7 @@ void AMDGQOKernel::initializeMatMulNBits(
   attrs["use_host_buffer"] = 1;
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
+  updateAttrsForSharedWeights(attrs);
   gemm_->initialize_const_params(constant_tensors, attrs);
 }
 
@@ -668,7 +667,7 @@ AMDGQOKernel::AMDGQOKernel(
   const OrtKernelInfo* k_info, const OrtApi& api,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info, 1) {
+  : JitNode(this, session_configs), NpuOp(k_info) {
 #ifdef NPU_GQO_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -697,6 +696,7 @@ AMDGQOKernel::AMDGQOKernel(
   output_cast_indices_ = getAttributes<int64_t>(
     info, "hybrid_llm_cast_output", std::vector<int64_t>({0, 1, 2})
   );
+  shared_weights_.setWeightsCount(1);
   shared_weights_.setWeightKey(0, info, "wts_hash");
 
   setMladfVersion(info);
@@ -772,9 +772,12 @@ AMDGQOKernel::AMDGQOKernel(
         );
       }
 
-      jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
-      jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
-      loadFirstData();
+      initializeMatMulNBitsKernel();
+      if (!shared_weights_.isEnabled()) {
+        jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
+        jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
+        loadFirstData();
+      }
     }
     get_buffer_size(
       getNPUKernelGranularity(getInitPromptSize(session_configs))
@@ -822,7 +825,7 @@ void AMDGQOKernel::loadLoraData(const proto::Header& header) {
 }
 
 void AMDGQOKernel::readDataImpl(int idx) {
-  if (shared_weights_.useSharedWeights()) return;
+  if (shared_weights_.isEnabled()) return;
   updateJitBuffer(
     dynamicJitFactor(), bo_data_[idx], jit_tensor_info_.size, jit_max_bo_size_
   );
@@ -1467,7 +1470,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   // mm_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   tryContinueOnException([&]() {
     RecordDuration(Metric::KernelExecution, [&]() {
-      if (shared_weights_.useSharedWeights()) {
+      if (shared_weights_.ready()) {
         std::vector<xrt::bo> o_in = {inputs[0]};
         if (lora_.isEnabled()) {
           o_in.push_back(xrt::bo());  // dummy BO to fix input schema
@@ -1823,11 +1826,6 @@ void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
   auto size_map_gemm = get_NPU_tensor_size(arg_map_gemm, mladfVersion());
   if (mladfVersion() == "v2") {
     size_t scratch0_bo_size = size_map_gemm["scratch"];
-    // workaround for lora ERT
-    // suspect some op scratch bo size do not calculate large enough.
-    // factor 1.2 is a experience value according to test,
-    // smaller factor will run into ERT.
-    if (lora_.isEnabled()) scratch0_bo_size *= 1.2;
     auto scratch0_size = alignTo4096(scratch0_bo_size);
     update_buffer_map("scratch", gemm_scratch_size, scratch0_size);
     gemm_scratch_size += scratch0_size;

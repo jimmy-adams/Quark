@@ -156,6 +156,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
  private:
   void initializeKernels() final;
+  void initializeMatMulNBitsKernel();
   bool setUseAieRope(
     const Ort::ConstKernelInfo& info, int64_t& rotary_embedding_dim,
     const std::unordered_map<std::string, std::string>& session_configs

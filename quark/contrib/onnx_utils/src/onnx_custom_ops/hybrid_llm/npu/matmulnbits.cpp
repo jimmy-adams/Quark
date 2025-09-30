@@ -41,7 +41,8 @@ std::vector<std::vector<int>> n_sizes_;
 void AMDMatMulNBitsKernel::initializeKernels() {
   if (!gemm_) {
     auto mm_attrs = getCommonAttrs();
-    if (lora_.isEnabled()) mm_attrs["pdi_name"] = std::string("DPU_3");
+    updateAttrsForLora(mm_attrs);
+    updateAttrsForSharedWeights(mm_attrs);
 
     // Create operator instance
     gemm_ = std::make_unique<
@@ -79,6 +80,8 @@ void AMDMatMulNBitsKernel::initialize(
   attrs["group_size"] = static_cast<int>(m_block_size);
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
+  updateAttrsForSharedWeights(attrs);
+
   gemm_->initialize_const_params(constant_tensors, attrs);
 }
 
@@ -109,6 +112,7 @@ void AMDMatMulNBitsKernel::initialize(
   attrs["use_host_buffer"] = 1;
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
+  updateAttrsForSharedWeights(attrs);
   gemm_->initialize_const_params(constant_tensors, attrs);
 }
 /*
@@ -186,12 +190,12 @@ void AMDMatMulNBitsKernel::execute(
   }
   auto input_bos = gemm_->get_inputs(M);
   auto output_bos = gemm_->get_outputs(M);
-  auto const_bos = gemm_->get_const();
   uint16_t* mm_in = input_bos[0].map<uint16_t*>();
   auto output_M = output_shape[1];
   auto offset = (M - output_M) * wts_shape[1];
   // MY_LOG(2) << "copy output." << std::endl;
   if (isAsyncMode()) {
+    auto const_bos = gemm_->get_const();
     if (sync_input) {
       first_node_ = false;
       MemCpy(mm_in, input_data, M * wts_shape[0] * sizeof(uint16_t));
@@ -227,7 +231,7 @@ void AMDMatMulNBitsKernel::execute(
       input_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
     });
 
-    if (shared_weights_.useSharedWeights()) {
+    if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {input_bos[0]};
       if (lora_.isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
@@ -239,6 +243,7 @@ void AMDMatMulNBitsKernel::execute(
         gemm_->execute(inputs, input_addrs, output_bos, out_addrs, true);
       });
     } else {
+      auto const_bos = gemm_->get_const();
       std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
       if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
       RecordDuration(Metric::KernelExecution, [&]() {
@@ -261,7 +266,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info, 1) {
+  : JitNode(this, session_configs), NpuOp(k_info) {
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -299,6 +304,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     // cast input activations by default
     input_cast_indices_ = {0};
   }
+  shared_weights_.setWeightsCount(1);
   shared_weights_.setWeightKey(0, info, "wts_hash");
 
   try {
@@ -394,6 +400,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     std::vector<int8_t> b(m_K * m_N, 0);
     // fill this with zeros for Symmetric quantization
     std::vector<int8_t> zeros(m_K * m_N / m_block_size, 0);
+    std::vector<float> bias(m_N, 0);  // fill with zeros
 
     // Original weights are in NxK/2 packed as uint8
     // Convert to KXN uint8
@@ -434,11 +441,11 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     }
 
     // fill this with zeros for MatMul without bias
-    std::vector<float> bias(m_N, 0);  // fill with zeros
     if (m_biased) {
       const Ort::Float16_t* m_bias_ptr = m_bias.GetTensorData<Ort::Float16_t>();
       for (int i = 0; i < m_N; i++) bias[i] = m_bias_ptr[i].ToFloat();
     }
+
     std::string shape_list_file;  // TODO: How do we get this info?
     initialize(b, zeros, scales, bias, shape_list_file);
   } else {
@@ -466,9 +473,11 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
         }
         initializeKernels();
 
-        jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
-        jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
-        loadFirstData();
+        if (!shared_weights_.isEnabled()) {
+          jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
+          jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
+          loadFirstData();
+        }
       }
     }
   }
@@ -510,7 +519,7 @@ void AMDMatMulNBitsKernel::loadDataImpl(int idx) {
 }
 
 void AMDMatMulNBitsKernel::readDataImpl(int idx) {
-  if (shared_weights_.useSharedWeights()) return;
+  if (shared_weights_.isEnabled()) return;
   updateJitBuffer(
     dynamicJitFactor(), bo_data_[idx], jit_tensor_info_.size, jit_max_bo_size_
   );
@@ -572,11 +581,6 @@ void AMDMatMulNBitsKernel::get_buffer_size(size_t kernel_size) {
   buffer_size_ += c_size;
   if (mladfVersion() == "v2") {
     size_t scratch0_bo_size = size_map["scratch"];
-    // workaround for lora ERT
-    // suspect some op scratch bo size do not calculate large enough.
-    // factor 1.2 is a experience value according to test,
-    // smaller factor will run into ERT.
-    if (lora_.isEnabled()) scratch0_bo_size *= 1.2;
     auto scratch0_size = alignTo4096(scratch0_bo_size);
     update_buffer_map("scratch", buffer_size_, scratch0_size);
     buffer_size_ += scratch0_size;

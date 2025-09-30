@@ -66,7 +66,7 @@ struct OrtTensor {
 
 class NpuOp : public ExecutionProviderExtensions {
  public:
-  explicit NpuOp(const OrtKernelInfo* kernel_info, size_t shared_weights);
+  explicit NpuOp(const OrtKernelInfo* kernel_info);
   virtual ~NpuOp();
 
   inline static Lora lora_;
@@ -231,6 +231,11 @@ class NpuOp : public ExecutionProviderExtensions {
 
   std::map<std::string, std::any> getCommonAttrs() const;
   SharedWeights shared_weights_;
+
+  void updateAttrsForLora(std::map<std::string, std::any>& attrs) const;
+  void updateAttrsForSharedWeights(
+    std::map<std::string, std::any>& attrs
+  ) const;
 
  private:
   bool preemption_ = false;

@@ -150,7 +150,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info, 3) {
+  : JitNode(this, session_configs), NpuOp(k_info) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -162,6 +162,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
   auto header = initializeNpuOp(op_type_, session_configs, info);
   // info.GetInputName(9) + ".bin";
+  shared_weights_.setWeightsCount(3);
   shared_weights_.setWeightKey(0, info, "gate_wts_hash");
   shared_weights_.setWeightKey(1, info, "up_wts_hash");
   shared_weights_.setWeightKey(2, info, "down_wts_hash");
@@ -250,7 +251,8 @@ AMDSSMLPKernel::AMDSSMLPKernel(
 
   // mladfmatmulbias operator handles
   auto attrs = getCommonAttrs();
-  if (lora_.isEnabled()) attrs["pdi_name"] = std::string("DPU_3");
+  updateAttrsForLora(attrs);
+  updateAttrsForSharedWeights(attrs);
 
   if (instances__ == 0) {
     // Create qlinear-2 handle
@@ -500,6 +502,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     gp_attrs["max_m"] = maxSeqLength();
     gp_attrs["skip_create_input"] = 1;
     gp_attrs["skip_create_output"] = 1;
+    updateAttrsForSharedWeights(gp_attrs);
     gp_ptr->initialize_const_params(gp_const_tensors, gp_attrs);
 
     //////////////// Init Up //////////////////
@@ -531,6 +534,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     up_attrs["max_m"] = maxSeqLength();
     up_attrs["skip_create_input"] = 1;
     up_attrs["skip_create_output"] = 1;
+    updateAttrsForSharedWeights(up_attrs);
     up_ptr->initialize_const_params(up_const_tensors, up_attrs);
 
     //////////////// Init Down //////////////////
@@ -562,6 +566,7 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     dp_attrs["max_m"] = maxSeqLength();
     dp_attrs["skip_create_input"] = 1;
     dp_attrs["skip_create_output"] = 1;
+    updateAttrsForSharedWeights(dp_attrs);
     dp_ptr->initialize_const_params(dp_const_tensors, dp_attrs);
   } else  // packed_consts = true
   {
@@ -582,8 +587,10 @@ AMDSSMLPKernel::AMDSSMLPKernel(
           );
         }
 
-        jit_tensor_gate_ = getExternalTensorInfo(header, name(), -3);
-        jit_max_bo_size_gate_ = proto::getNpuMaxSize(header, op_type_);
+        if (!shared_weights_.isEnabled()) {
+          jit_tensor_gate_ = getExternalTensorInfo(header, name(), -3);
+          jit_max_bo_size_gate_ = proto::getNpuMaxSize(header, op_type_);
+        }
       }
     }
 
@@ -604,8 +611,10 @@ AMDSSMLPKernel::AMDSSMLPKernel(
           );
         }
 
-        jit_tensor_up_ = getExternalTensorInfo(header, name(), -2);
-        jit_max_bo_size_up_ = proto::getNpuMaxSize(header, op_type_);
+        if (!shared_weights_.isEnabled()) {
+          jit_tensor_up_ = getExternalTensorInfo(header, name(), -2);
+          jit_max_bo_size_up_ = proto::getNpuMaxSize(header, op_type_);
+        }
       }
     }
 
@@ -626,11 +635,13 @@ AMDSSMLPKernel::AMDSSMLPKernel(
           );
         }
 
-        jit_tensor_down_ = getExternalTensorInfo(header, name(), -1);
-        jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);
+        if (!shared_weights_.isEnabled()) {
+          jit_tensor_down_ = getExternalTensorInfo(header, name(), -1);
+          jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);
 
-        // load weights after all BO sizes set
-        loadFirstData();
+          // load weights after all BO sizes set
+          loadFirstData();
+        }
       }
     }
   }
@@ -729,7 +740,7 @@ AMDSSMLPKernel::~AMDSSMLPKernel() {
 }
 
 void AMDSSMLPKernel::readDataImpl(int idx) {
-  if (shared_weights_.useSharedWeights()) return;
+  if (shared_weights_.isEnabled()) return;
   updateJitBuffer(
     dynamicJitFactor(), bo_data_gate_[idx], jit_tensor_gate_.size,
     jit_max_bo_size_gate_
@@ -1030,6 +1041,11 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
+
+  shared_weights_.setWeightAddr(0);
+  shared_weights_.setWeightAddr(1);
+  shared_weights_.setWeightAddr(2);
+
   int cnt = cnt_;
   bool wait_for_data = false;
 
@@ -1122,7 +1138,6 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   }
 
   bool need_op0_copy = true;
-
   // Create NPU input tensor
   auto input_count = input.GetTensorTypeAndShapeInfo().GetElementCount();
   if (input_cast[0]) {
@@ -1459,12 +1474,11 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
   dp_->set_shape(dp_a_shape, dp_wts_shape, dp_block_size);
 
-  auto gate_const = gp_->get_const();
-  auto up_const = up_->get_const();
-  auto down_const = dp_->get_const();
+  std::vector<xrt::bo> gate_const;
+  std::vector<xrt::bo> up_const;
+  std::vector<xrt::bo> down_const;
   if (gp_M > 1) {
     // MY_LOG(2) << "gp_M>1...  PROMPT PHASE, cnt=" << cnt_ << std::endl;
-
     std::vector<xrt::bo> gate_in;
     std::vector<xrt::bo> up_in;
 
@@ -1478,11 +1492,11 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       RecordDuration(Metric::XRTBOSync, [&]() {
         gate_inputs.at(0).sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
-      gate_in = {gate_inputs.at(0), gate_const[cnt]};
-      up_in = {gate_inputs.at(0), up_const[cnt]};
+      gate_in = {gate_inputs.at(0)};
+      up_in = {gate_inputs.at(0)};
     } else {
-      gate_in = {rms_norm1_outputs_[0], gate_const[cnt]};
-      up_in = {rms_norm1_outputs_[0], up_const[cnt]};
+      gate_in = {rms_norm1_outputs_[0]};
+      up_in = {rms_norm1_outputs_[0]};
     }
 
     constexpr bool silu_cpu_en = false;
@@ -1491,7 +1505,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
       wait = true;
     }
     __TIC__(execute_matmul_gp)
-    if (shared_weights_.useSharedWeights()) {
+    if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {gate_in[0]};
       if (lora_.isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
@@ -1503,6 +1517,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         gp_->execute(inputs, input_addrs, gate_outputs, out_addrs, wait);
       });
     } else {
+      gate_const = gp_->get_const();
+      gate_in.push_back(gate_const[cnt]);
       if (lora_.isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -1515,7 +1531,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     __TIC__(execute_matmul_up)
-    if (shared_weights_.useSharedWeights()) {
+    if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {up_in[0]};
       if (lora_.isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
@@ -1527,6 +1543,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         up_->execute(inputs, input_addrs, up_outputs, out_addrs, wait);
       });
     } else {
+      up_const = up_->get_const();
+      up_in.push_back(up_const[cnt]);
       if (lora_.isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -1590,7 +1608,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     __TOC__(execute_ewmul, false, name().c_str())
 
     // MY_LOG(2) << "exec mul...";
-    std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0], down_const[cnt]};
+    std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0]};
 
     // will go next to CPU sslrn, so must wait
     wait = !supported_shapes && !continueOnException();
@@ -1600,7 +1618,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     __TIC__(execute_matmul_dp)
-    if (shared_weights_.useSharedWeights()) {
+    if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {dp_inputs[0]};
       if (lora_.isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
@@ -1612,6 +1630,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         dp_->execute(inputs, input_addrs, dp_outputs, out_addrs, wait);
       });
     } else {
+      down_const = dp_->get_const();
+      dp_inputs.push_back(down_const[cnt]);
       if (lora_.isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
       // Don't wait if M=supported shape; i.e. NPU sslrn2
       tryContinueOnException([&]() {
@@ -1624,6 +1644,9 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
   } else {
     // MY_LOG(2) << "gp_M==1..."; // token phase
+    gate_const = gp_->get_const();
+    up_const = up_->get_const();
+    down_const = dp_->get_const();
     std::vector<xrt::bo> gate_in;
     std::vector<xrt::bo> up_in;
 

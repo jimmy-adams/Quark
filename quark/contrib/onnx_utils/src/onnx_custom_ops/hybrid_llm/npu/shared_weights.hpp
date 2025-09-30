@@ -16,12 +16,12 @@ struct SharedWeightsInfo {
 
 class SharedWeights {
  public:
-  explicit SharedWeights(size_t count);
-
-  bool useSharedWeights() const;
+  bool isEnabled() const;
+  bool ready() const;
 
   void setModelKey(std::string key);
 
+  void setWeightsCount(size_t count);
   void setWeightKey(int index, std::string key);
   void setWeightKey(
     int index, const Ort::ConstKernelInfo& info, const char* attr_name

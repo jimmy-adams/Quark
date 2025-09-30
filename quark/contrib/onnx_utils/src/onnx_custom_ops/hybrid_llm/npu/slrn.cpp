@@ -89,7 +89,7 @@ AMDSLRNKernel::AMDSLRNKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info, 0) {
+  : JitNode(this, session_configs), NpuOp(k_info) {
 #ifdef NPU_SLRN_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
