@@ -7,6 +7,7 @@
 #include <cassert>
 #include <future>
 #include <mutex>
+#include <ops/transformer/flash_mha.hpp>
 #include <string>
 
 #include "external_data.hpp"
@@ -124,6 +125,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void set_kv_cache(void* shared_k_cache, void* shared_v_cache);
   void set_params_bmm(size_t index);
   void rebind_bmm_params();
+  void rebind_flashmha_params();
 
   // void initialize_matmul_nbits(const OrtKernelInfo* k_info);
   uint16_t* AMDGQOKernel::rope_aie_execute(
@@ -140,8 +142,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     int grp_size, int run_cnt
   );
   void aie_execute(
-    OrtTensor& query_states, OrtTensor& key_states, OrtTensor& value_states,
-    OrtTensor& attention_mask, int iRewindPos
+    const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
+    OrtTensor& value_states, OrtTensor& attention_mask, int iRewindPos,
+    int64_t total_seq_len
   );
   void Compute(OrtKernelContext* context, bool with_custom_allocator);
   AMDGQOKernel::~AMDGQOKernel();
@@ -162,6 +165,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     const std::unordered_map<std::string, std::string>& session_configs
   );
   void setUseAieGqa(
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
+  void AMDGQOKernel::setUseFlashMHA(
     const std::unordered_map<std::string, std::string>& session_configs
   );
 
@@ -209,9 +215,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   );
 
   RyzenMM::BufferRef runCpuRope(
-    const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,
-    Ort::BFloat16_t* bf16_k_rope_data, uint16_t* k_data_ptr,
-    const int32_t* seq_len_k, uint64_t rewind_pos,
+    const GQAattrs& gqa_attrs, int64_t total_seq_len,
+    Ort::BFloat16_t* q_data_ptr, Ort::BFloat16_t* bf16_k_rope_data,
+    uint16_t* k_data_ptr, const int32_t* seq_len_k, uint64_t rewind_pos,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     OrtKernelContext* context
   );
@@ -242,17 +248,20 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   );
 
   void runAieMha(
-    const GQAattrs& gqa_attrs, uint16_t* bf16_q_rope,
+    const GQAattrs& gqa_attrs, int64_t total_seq_len, uint16_t* bf16_q_rope,
     Ort::BFloat16_t* bf16_k_rope_data, Ort::BFloat16_t* v_data_ptr,
     uint16_t* bf16_k_rope_padded, int64_t S_padded
   );
 
-  int64_t kv_num_heads_;
-  int64_t num_heads_;
-  int64_t rotary_interleaved_;
+  int64_t q_seq_len_ = 0;
+  int64_t total_seq_len_ = 0;
+  int64_t kv_num_heads_ = 0;
+  int64_t num_heads_ = 0;
+  int64_t rotary_interleaved_ = 0;
   float scale_;
   int64_t head_size_ = 0;
   Ort::Logger m_logger{nullptr};
+  std::vector<size_t> flash_mha_granularity_ = {128, 256, 512, 768, 1024, 2048};
 
   void* shared_k_cache_{nullptr};
   void* shared_v_cache_{nullptr};
@@ -267,6 +276,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     bmm2_{nullptr};
   inline static std::unique_ptr<ryzenai::mha_rope<uint16_t, uint16_t, uint16_t>>
     rope_{nullptr};
+  inline static std::unique_ptr<ryzenai::dynamic_dispatch::transformer::
+                                  flash_mha<uint16_t, uint16_t, uint16_t>>
+    flash_mha_{nullptr};
   // aie kernel bos
   inline static std::vector<xrt::bo> rope_inbos_{};
   inline static std::vector<xrt::bo> rope_outbos_{};
@@ -274,6 +286,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   inline static std::vector<xrt::bo> bmm1_outputs_{};
   inline static std::vector<xrt::bo> bmm2_inputs_{};
   inline static std::vector<xrt::bo> bmm2_outputs_{};
+  inline static xrt::bo flash_in_;
+  inline static xrt::bo flash_out_;
   std::vector<xrt::bo> mm_outputs_{};
   inline static xrt::bo softmax_mask_{};
   /// RoPE
@@ -308,8 +322,10 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   std::string quant_mode_;
   Ort::ConstValue m_packed_consts_;
 
+  bool use_flash_mha_ = false;
   bool use_aie_rope_ = true;
   bool use_aie_gqo_ = true;
+  size_t npu_kernel_size_ = 0;
 
   bool rebind_bmm_;
   bool rebind_matmul_;

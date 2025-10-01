@@ -384,6 +384,9 @@ For any optional arguments, the default values are shown.
             # By default, AIE GQA is used
             "hybrid_dbg_use_aie_gqa" = ""
             # optional - controls where the token phase executes. Defaults to
+            # By default, AIE FlashMHA is used if the model supports it
+            "hybrid_dbg_use_flash_mha" = ""
+            # optional - used to explicitly control whether AIE FlashMHA is used.
             # GPU if it's present.
             "hybrid_opt_token_backend" = "gpu",
             # optional - controls the NPU max seq len which is used to size things

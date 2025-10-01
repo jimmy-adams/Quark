@@ -111,6 +111,7 @@ struct GQO : HybridOperator<GQOKernel, kGQO> {
     return {
       "hybrid_dbg_use_aie_rope",
       "hybrid_dbg_use_aie_gqa",
+      "hybrid_dbg_use_flash_mha",
       "hybrid_opt_execution_mode",
     };
   }

@@ -28,7 +28,7 @@ inline std::map<std::string, size_t> get_NPU_tensor_size(
   size_t c_bo_size = 0;
   for (auto arg : arg_map) {
     if (arg.arg_type == OpArgMap::OpArgType::INPUT) {
-      size_map["in" + std::to_string(arg.xrt_arg_idx)] = arg.size;
+      size_map["in" + std::to_string(arg.onnx_arg_idx)] = arg.size;
     }
     if (op_version == "v1") {
       if (arg.arg_type == OpArgMap::OpArgType::SCRATCH_PAD) {

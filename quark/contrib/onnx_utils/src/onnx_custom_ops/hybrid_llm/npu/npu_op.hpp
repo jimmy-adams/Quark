@@ -154,18 +154,21 @@ class NpuOp : public ExecutionProviderExtensions {
   //            i.e. there wont be an operator that will always
   //            allocate same size across any of the buckets
   //            this helps to simplify re-binding xrt::bo logic
-  size_t static getNPUKernelGranularity(std::int64_t prompt_size) {
-    if (prompt_size <= 1024) {
-      return 1024;
-    } else if (prompt_size <= 2048) {
-      return 2048;
-    } else if (prompt_size <= 3072) {
-      return 3072;
-    } else if (prompt_size <= 4096) {
-      return 4096;
-    } else {
-      return prompt_size;
+  static size_t getNPUKernelGranularity(
+    std::int64_t prompt_size,
+    const std::vector<size_t>& granularity_options = {1024, 2048, 3072, 4096}
+  ) {
+    assert(
+      std::is_sorted(granularity_options.begin(), granularity_options.end()) &&
+      "granularity_options should be sorted"
+    );
+
+    for (size_t option : granularity_options) {
+      if (prompt_size <= option) {
+        return option;
+      }
     }
+    return static_cast<size_t>(prompt_size);
   }
 
   bool static getPrefillBufferRelease(size_t npu_kernel_size) {

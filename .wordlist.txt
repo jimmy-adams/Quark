@@ -361,6 +361,7 @@ Finetuning
 FixedSeed
 FixNeuron
 FixShapes
+FlashMHA
 fn
 FoldBatchNorm
 FoldRelu
