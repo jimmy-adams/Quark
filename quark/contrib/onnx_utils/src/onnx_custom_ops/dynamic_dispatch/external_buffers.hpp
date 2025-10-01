@@ -69,8 +69,8 @@ class ExternalBuffers : public LoraInterface {
   std::vector<size_t> getInputIndices() const;
   std::vector<size_t> getOutputIndices() const;
   std::vector<size_t> getExternalOutputIndices() const;
-  std::vector<::Tensor> getExternalBuffers() const;
-  std::vector<xrt::bo> getExternalBuffersBO() const;
+  std::vector<::Tensor> getExternalBuffers(bool include_kv_cache) const;
+  std::vector<xrt::bo> getKvCacheBO() const;
   bool bindKvCache() const;
   size_t getAttentionMaskIndex() const;
 

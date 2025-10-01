@@ -210,23 +210,29 @@ std::vector<size_t> ExternalBuffers::getExternalOutputIndices() const {
   return indices;
 }
 
-std::vector<::Tensor> ExternalBuffers::getExternalBuffers() const {
+std::vector<::Tensor> ExternalBuffers::getExternalBuffers(
+  bool include_kv_cache
+) const {
   std::vector<::Tensor> external_bufs;
-  for (const auto& [ptr, size] : external_buffers_) {
+  for (auto i = 0U; i < external_buffers_.size(); i++) {
+    const auto& [ptr, size] = external_buffers_[i];
+    if ((!include_kv_cache) && (i == kKvCacheTensorIndex)) {
+      continue;
+    }
     external_bufs.push_back(::Tensor{ptr, {size}, "uint8"});
   }
   return external_bufs;
 }
 
-std::vector<xrt::bo> ExternalBuffers::getExternalBuffersBO() const {
+std::vector<xrt::bo> ExternalBuffers::getKvCacheBO() const {
   std::vector<xrt::bo> external_bufs_bo;
-  for (const auto& [ptr, size] : external_buffers_) {
-    external_bufs_bo.push_back(
-      ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
-        ryzenai::RyzenMM::UnmanagedBufferPtr(ptr)
+  external_bufs_bo.push_back(
+    ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
+      ryzenai::RyzenMM::UnmanagedBufferPtr(
+        external_buffers_[kKvCacheTensorIndex].first
       )
-    );
-  }
+    )
+  );
 
   return external_bufs_bo;
 }

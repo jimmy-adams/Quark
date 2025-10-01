@@ -548,22 +548,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         seq_len = *((uint32_t*)attention_mask.data) - 1;
       }
 
-      if (external_buffers_.bindKvCache()) {
-        __TIC__(external_buffers_initialize)
-        RecordDuration(Metric::MemCpy, [&]() {
-          external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
-        });
-        __TOC__(external_buffers_initialize, false, "fusionruntime")
-
-        auto external_buf_bos = external_buffers_.getExternalBuffersBO();
-        rt_->setup_external_bos(external_buf_bos);
-
-        __TIC__(external_buffers_syncForDevice)
-        RecordDuration(Metric::XRTBOSync, [&]() {
-          external_buffers_.syncForDevice(rt_.get());
-        });
-        __TOC__(external_buffers_syncForDevice, false, "fusionruntime")
-      } else if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
+      if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
         // TODO(varunsh): this is assuming the new prompt will not be the same
         // size as the previous number of tokens
         __TIC__(external_buffers_initialize)
@@ -574,8 +559,21 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
 
         // this should only happen once. DD pushes the tensors internally
         if (past_seq_len_ == 0) {
-          auto external_bufs = external_buffers_.getExternalBuffers();
-          rt_->setup_external_tensors(external_bufs);
+          if (external_buffers_.bindKvCache()) {
+            auto kv_cache_bo = external_buffers_.getKvCacheBO();
+            rt_->setup_external_bos(kv_cache_bo);
+            const bool include_kv_cache = false;
+            auto external_bufs =
+              external_buffers_.getExternalBuffers(include_kv_cache);
+            if (!external_bufs.empty()) {
+              rt_->setup_external_tensors(external_bufs);
+            }
+          } else {
+            const bool include_kv_cache = true;
+            auto external_bufs =
+              external_buffers_.getExternalBuffers(include_kv_cache);
+            rt_->setup_external_tensors(external_bufs);
+          }
         }
         __TIC__(external_buffers_syncForDevice)
         RecordDuration(Metric::XRTBOSync, [&]() {
