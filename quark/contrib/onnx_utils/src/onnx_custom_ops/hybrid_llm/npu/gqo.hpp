@@ -65,7 +65,7 @@ class AttnMaskLut {
 
   auto get(int32_t seq_len) const;
 
-  static void fill(uint16_t* attn_mask, int seq_len);
+  static void fill(uint16_t* attn_mask, int seq_len, int64_t local_window_size);
 
  private:
   std::unordered_map<int32_t, ryzenai::RyzenMM::BufferRef> attn_masks_lut_;
@@ -83,8 +83,10 @@ class AttnMaskProvider {
 
   ~AttnMaskProvider() = default;
 
-  RyzenMM::BufferRef get(int32_t seq_len);
-  RyzenMM::BufferRef get(int32_t seq_len, int32_t T, int32_t T_pad);
+  RyzenMM::BufferRef get(int32_t seq_len, int64_t local_window_size);
+  RyzenMM::BufferRef get(
+    int32_t seq_len, int32_t T, int32_t T_pad, int64_t local_window_size
+  );
 
  private:
   bool use_lut(int32_t seq_len) const;
@@ -144,7 +146,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void aie_execute(
     const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
     OrtTensor& value_states, OrtTensor& attention_mask, int iRewindPos,
-    int64_t total_seq_len
+    int64_t total_seq_len, int64_t local_window_size
   );
   void Compute(OrtKernelContext* context, bool with_custom_allocator);
   AMDGQOKernel::~AMDGQOKernel();
@@ -258,6 +260,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   int64_t kv_num_heads_ = 0;
   int64_t num_heads_ = 0;
   int64_t rotary_interleaved_ = 0;
+  int64_t local_window_size_ = -1;
   float scale_;
   int64_t head_size_ = 0;
   Ort::Logger m_logger{nullptr};
@@ -301,6 +304,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   GqaKernelInfo mha_aie_kernel_info_;
   static int seq_len_;
   static int rewind_pos_;
+  static int curr_local_window_size_;
   static int64_t jit_max_bo_size_;
   // this matches the bit width in external_data.proto
   ExternalTensorInfo jit_tensor_info_;

@@ -14,7 +14,7 @@ class OrtGQA : public OrtOperator {
   void construct(
     const Ort::ConstKernelInfo& info, int64_t do_rotary, float scale,
     int64_t rotary_interleaved, int64_t num_heads, int64_t kv_num_heads,
-    int64_t rotary_embedding_dim, float softcap
+    int64_t rotary_embedding_dim, float softcap, int64_t local_window_size
   );
   void execute(
     float* output_data, float* present_k_data, float* present_v_data,

@@ -106,7 +106,7 @@ AttnMaskLut::AttnMaskLut() {
     auto lut = ryzenai::RyzenMM::NPUAllocator<'ATM1'>().AllocateBuffer(
       sizeof(uint16_t) * s * s
     );
-    fill(lut.Data<uint16_t>(), s);
+    fill(lut.Data<uint16_t>(), s, -1);
     attn_masks_lut_.try_emplace(s, std::move(lut));
   }
 }
@@ -124,14 +124,33 @@ auto AttnMaskLut::get(int32_t seq_len) const {
   return attn_masks_lut_.at(seq_len);
 }
 
-void AttnMaskLut::fill(uint16_t* attn_mask, int seq_len) {
+void AttnMaskLut::fill(
+  uint16_t* attn_mask, int seq_len, int64_t local_window_size
+) {
   std::memset(attn_mask, 0, seq_len * seq_len * sizeof(uint16_t));
   const uint16_t neg_inf_ui16 =
     float_to_bfloat16(-std::numeric_limits<float>::infinity());
+
+  // by default generate causal mask where only lower triangle
+  // in matrix (including diagonal) is zero
   for (int i = 0; i < seq_len; i++) {
     uint16_t* start_ptr = attn_mask + i * seq_len + (i + 1);
     size_t count = seq_len - (i + 1);
     __stosw(start_ptr, neg_inf_ui16, count);
+  }
+
+  // for banded/sliding window attention
+  // local window size includes current token, so it will process
+  // local_window_size - 1  tokens to the left/before it
+  const bool use_local_window =
+    (local_window_size != -1) && (local_window_size < seq_len);
+
+  if (use_local_window) {
+    for (int i = local_window_size; i < seq_len; i++) {
+      uint16_t* start_ptr = attn_mask + i * seq_len;
+      size_t count = i - local_window_size + 1;
+      __stosw(start_ptr, neg_inf_ui16, count);
+    }
   }
 }
 
@@ -139,18 +158,21 @@ void AttnMaskLut::fill(uint16_t* attn_mask, int seq_len) {
 int64_t AMDGQOKernel::jit_max_bo_size_ = 0;
 int AMDGQOKernel::seq_len_ = 0;
 int AMDGQOKernel::rewind_pos_ = 0;
+int AMDGQOKernel::curr_local_window_size_ = 0;
 // kernel expands cos as cos,cos,cos_diff,cos_diff, so K dim should be
 // 4*shape_cs_1, sin is the same as cos.
 static const int ROPE_WTS_EXPAND_FACTOR = 4;
 
-RyzenMM::BufferRef AttnMaskProvider::get(int32_t S, int32_t T, int32_t T_pad) {
+RyzenMM::BufferRef AttnMaskProvider::get(
+  int32_t S, int32_t T, int32_t T_pad, int64_t local_window_size
+) {
   //      T-S
   //    |-----+----S-----|---------|
   //    |      \      *  |         |
   //    S   0    `\      | S       |
-  //    |           `\   |         |
-  //    |              `\|         |
-  // T  |----------------+         | T_pad
+  //    |\          `\   |         |
+  //    |*`\           `\|         |
+  // T  |---+-local_win--+         | T_pad
   //    |                |         |
   //    |       *        | T-S     |
   //    |------- T-------|         |
@@ -159,6 +181,12 @@ RyzenMM::BufferRef AttnMaskProvider::get(int32_t S, int32_t T, int32_t T_pad) {
   //    |                          |
   //    |--------------------------|
   //              T_pad
+
+  // S: current seq_len
+  // T: total seq_len including current prompt
+  // T_pad: pad T to some kernel size
+  // local_window_size: -1 if global attention (default), otherwise banded
+  //                     attention
 
   auto size = T_pad * T_pad;
   auto bf16_attention_mask =
@@ -169,19 +197,27 @@ RyzenMM::BufferRef AttnMaskProvider::get(int32_t S, int32_t T, int32_t T_pad) {
   const uint16_t neg_inf_ui16 = float_to_bfloat16(-3.389e38f);
   __stosw(uptr, neg_inf_ui16, size);
 
+  bool use_local_window = (local_window_size != -1) && (local_window_size < T);
+  int left_window_size = use_local_window ? (local_window_size - 1) : T;
+
   for (int i = 0; i < S; i++) {
-    uint16_t* start = uptr + i * T_pad;
-    size_t count = T - S + i + 1;
-    memset(start, 0, count * sizeof(uint16_t));
+    uint16_t* row_ptr = uptr + i * T_pad;
+    int pos_id = T - S + i;
+    int start_pos_id = std::max(0, pos_id - left_window_size);
+    uint16_t* start_ptr = row_ptr + start_pos_id;
+    size_t count = pos_id - start_pos_id + 1;
+    memset(start_ptr, 0, count * sizeof(uint16_t));
   }
 
   return bf16_attention_mask;
 }
 
-RyzenMM::BufferRef AttnMaskProvider::get(int32_t S) {
+RyzenMM::BufferRef AttnMaskProvider::get(int32_t S, int64_t local_window_size) {
   // if S is in aie support list, try to get LUT first.
   auto is_supported = use_lut(S);
-  if (is_supported) {
+  bool use_window_size = local_window_size != -1 && (local_window_size < S);
+
+  if (is_supported && !use_window_size) {
     return attn_mask_lut_->get(S);
   } else {
     //  otherwise construct the LUT on the fly.
@@ -193,7 +229,9 @@ RyzenMM::BufferRef AttnMaskProvider::get(int32_t S) {
         size * sizeof(uint16_t)
       );
 
-    AttnMaskLut::fill(bf16_attention_mask.Data<uint16_t>(), S);
+    AttnMaskLut::fill(
+      bf16_attention_mask.Data<uint16_t>(), S, local_window_size
+    );
     return bf16_attention_mask;
   }
 }
@@ -502,6 +540,7 @@ void AMDGQOKernel::initializeKernels() {
     if (reinit) {
       seq_len_ = 0;
       rewind_pos_ = -1;
+      curr_local_window_size_ = -1;
     }
   } else {
     if (!flash_mha_) {
@@ -515,6 +554,8 @@ void AMDGQOKernel::initializeKernels() {
           "bfloat16", "bfloat16", "bfloat16", true, attr
         );
       seq_len_ = 0;
+      rewind_pos_ = -1;
+      curr_local_window_size_ = -1;
     }
   }
 }
@@ -694,6 +735,9 @@ AMDGQOKernel::AMDGQOKernel(
   // Get attrs
   auto do_rotary = getAttribute<int64_t>(info, "do_rotary");
   kv_num_heads_ = getAttribute<int64_t>(info, "kv_num_heads");
+
+  local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
+
   num_heads_ = getAttribute<int64_t>(info, "num_heads");
   rotary_interleaved_ = getAttribute<int64_t>(info, "rotary_interleaved");
   scale_ = getAttribute<float>(info, "scale");
@@ -742,7 +786,7 @@ AMDGQOKernel::AMDGQOKernel(
 
   ort_gqa_.construct(
     info, do_rotary, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
-    rotary_embedding_dim, softcap
+    rotary_embedding_dim, softcap, local_window_size_
   );
 
   initializeKernels();
@@ -1250,7 +1294,7 @@ void execute_softmax_npu(
 void execute_softmax_cpu(
   ryzenai::ExecutionProviderExtensions& epx, std::vector<xrt::bo>& bmm1_outputs,
   uint16_t* mCasted, std::vector<xrt::bo>& bmm2_inputs, float scale,
-  int seq_query_len, int num_heads
+  int seq_query_len, int num_heads, int64_t local_window_size
 ) {
   // std::vector<size_t> softmax_shape{(size_t)N, (size_t)S_q, (size_t)S_q};
   //  std::cout << "executing softmax on cpu N = " << N << ", S_q = " << S_q
@@ -1282,8 +1326,12 @@ void execute_softmax_cpu(
         int index = i * dim_2_stride + j * dim_1_stride + k;
         std::uint32_t val_int = in_ptr[index] << 16;
 
+        int mask_index = j * dim_1_stride + k;
+        std::uint32_t mask_int = mask_ptr[mask_index] << 16;
+
         float val = *reinterpret_cast<float*>(&val_int);
-        val = d_k_scale * val;
+        float mask_val = *reinterpret_cast<float*>(&mask_int);
+        val = d_k_scale * val + mask_val;
 
         if (val > curr_max_val) {
           curr_max_val = val;
@@ -1334,10 +1382,20 @@ void execute_softmax_cpu(
         out_ptr[index] = (val_int >> 16) & 0xFFFF;
       }
 
+      // zero out trailing part since its causal mask
       for (int k = j + 1; k < seq_query_len; k++) {
         int index = i * dim_2_stride + j * dim_1_stride + k;
 
         out_ptr[index] = 0;
+      }
+
+      // zero out beginning of local_window_size is not -1
+      if (local_window_size != -1 && (local_window_size < j + 1)) {
+        for (int k = 0; k < j - local_window_size + 1; k++) {
+          int index = i * dim_2_stride + j * dim_1_stride + k;
+
+          out_ptr[index] = 0;
+        }
       }
     }
   }
@@ -1352,12 +1410,14 @@ void execute_softmax(
   ryzenai::ExecutionProviderExtensions& epx, std::vector<xrt::bo>& bmm1_outputs,
   xrt::bo& softmax_mask, std::vector<xrt::bo>& bmm2_inputs, uint16_t* mCasted,
   int seq_query_len, int seq_key_len, float scale, int num_heads, bool wait,
-  bool continue_on_exception, const std::string& name, bool sync_mask
+  bool continue_on_exception, const std::string& name, bool sync_mask,
+  int64_t local_window_size
 ) {
   if (use_cpu) {
     // auto* out = bmm1_outputs[0].map<uint16_t*>();
     execute_softmax_cpu(
-      epx, bmm1_outputs, mCasted, bmm2_inputs, scale, seq_query_len, num_heads
+      epx, bmm1_outputs, mCasted, bmm2_inputs, scale, seq_query_len, num_heads,
+      local_window_size
     );
   } else {
     execute_softmax_npu(
@@ -1595,7 +1655,7 @@ void AMDGQOKernel::rebind_bmm_params() {
 void AMDGQOKernel::aie_execute(
   const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
   OrtTensor& value_states, OrtTensor& attention_mask, int rewind_pos,
-  int64_t total_seq_len
+  int64_t total_seq_len, int64_t local_window_size
 ) {
   // Code taken from:
   // https://gitenterprise.xilinx.com/VitisAI/transformers/blob/main/ops/torch_cpp/src/mha_npu_torch.cpp#L41
@@ -1640,11 +1700,13 @@ void AMDGQOKernel::aie_execute(
     __TOC__(execute_bmm1, false, name().c_str())
 
     __TIC__(execute_softmax)
-    bool update_mask = (seq_len_ != S_q) || (rewind_pos_ != rewind_pos);
+    bool update_mask = (seq_len_ != S_q) || (rewind_pos_ != rewind_pos) ||
+                       (curr_local_window_size_ != local_window_size);
+    ;
     execute_softmax(
       softmax_cpu_en, softmax_.get(), *this, bmm1_outputs_, softmax_mask_,
       bmm2_inputs_, mCasted, S_q, S_k, scale_, N, bmm2_cpu_en,
-      continueOnException(), name(), update_mask
+      continueOnException(), name(), update_mask, local_window_size
     );
     __TOC__(execute_softmax, false, name().c_str())
 
@@ -1652,6 +1714,7 @@ void AMDGQOKernel::aie_execute(
     if (update_mask) {
       seq_len_ = S_q;
       rewind_pos_ = rewind_pos;
+      curr_local_window_size_ = local_window_size;
     }
 
     __TIC__(execute_bmm2)
@@ -2821,8 +2884,9 @@ void AMDGQOKernel::runAieMhaRewind(
   size_t attention_mask_size =
     gqa_attrs.batch_size * 1 * full_S_padded * full_S_padded;
   assert(atten_mask_provider_ != nullptr);
-  auto bf16_attention_mask =
-    atten_mask_provider_->get(gqa_attrs.seq_len, total_seq_len, full_S_padded);
+  auto bf16_attention_mask = atten_mask_provider_->get(
+    gqa_attrs.seq_len, total_seq_len, full_S_padded, local_window_size_
+  );
 
   // always need pad in this rewind_pos !=0 case
   std::vector<int64_t> io_padded_shape{
@@ -2877,7 +2941,7 @@ void AMDGQOKernel::runAieMhaRewind(
   };
   const_cast<AMDGQOKernel*>(this)->aie_execute(
     gqa_attrs, q_padded_tensor, k_padded_tensor, v_padded_tensor,
-    rpb_padded_tensor, rewind_pos, total_seq_len
+    rpb_padded_tensor, rewind_pos, total_seq_len, local_window_size_
   );
 }
 
@@ -2896,7 +2960,8 @@ void AMDGQOKernel::runAieMha(
   int head_size = gqa_attrs.head_size;
   size_t attention_mask_size = batch_size * 1 * S_padded * S_padded;
   assert(atten_mask_provider_ != nullptr);
-  auto bf16_attention_mask = atten_mask_provider_->get(S_padded);
+  auto bf16_attention_mask =
+    atten_mask_provider_->get(S_padded, local_window_size_);
 
   // any other seq_len in between need pad.
   if (aie_supp_seq_flag) {
@@ -2922,7 +2987,7 @@ void AMDGQOKernel::runAieMha(
     };
     const_cast<AMDGQOKernel*>(this)->aie_execute(
       gqa_attrs, qTensor, kTensor, vTensor, attention_mask, rewind_pos,
-      total_seq_len
+      total_seq_len, local_window_size_
     );
   } else {
     std::vector<int64_t> io_padded_shape{
@@ -2968,7 +3033,7 @@ void AMDGQOKernel::runAieMha(
 
       const_cast<AMDGQOKernel*>(this)->aie_execute(
         gqa_attrs, q_padded_tensor, k_padded_tensor, v_padded_tensor,
-        rpb_padded_tensor, rewind_pos, total_seq_len
+        rpb_padded_tensor, rewind_pos, total_seq_len, local_window_size_
       );
     } else {
       const auto q_padded_bf16 =
@@ -2994,7 +3059,7 @@ void AMDGQOKernel::runAieMha(
 
       const_cast<AMDGQOKernel*>(this)->aie_execute(
         gqa_attrs, q_padded_tensor, k_padded_tensor, v_padded_tensor,
-        rpb_padded_tensor, rewind_pos, total_seq_len
+        rpb_padded_tensor, rewind_pos, total_seq_len, local_window_size_
       );
     }
   }

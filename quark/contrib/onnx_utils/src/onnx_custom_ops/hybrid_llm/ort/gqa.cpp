@@ -11,7 +11,7 @@ namespace ryzenai::onnx_utils {
 void OrtGQA::construct(
   const Ort::ConstKernelInfo& info, int64_t do_rotary, float scale,
   int64_t rotary_interleaved, int64_t num_heads, int64_t kv_num_heads,
-  int64_t rotary_embedding_dim, float softcap
+  int64_t rotary_embedding_dim, float softcap, int64_t local_window_size
 ) {
   const char* gqo_type_constraint_names[1] = {"T"};
   ONNXTensorElementDataType gqo_type_constraint_values[1] = {
@@ -31,17 +31,25 @@ void OrtGQA::construct(
   auto attr_scale =
     Ort::OpAttr("scale", &scale, 1, OrtOpAttrType::ORT_OP_ATTR_FLOAT);
 
+  auto attr_local_window_size = Ort::OpAttr(
+    "local_window_size", &local_window_size, 1, OrtOpAttrType::ORT_OP_ATTR_INT
+  );
+
   auto attr_softcap =
     Ort::OpAttr("softcap", &softcap, 1, OrtOpAttrType::ORT_OP_ATTR_FLOAT);
-  Ort::OpAttr gqo_attrs[6] = {
-    std::move(attr_do_rotary), std::move(attr_kv_num_heads),
-    std::move(attr_num_heads), std::move(attr_rotary_interleave),
-    std::move(attr_scale),     std::move(attr_softcap)
+  Ort::OpAttr gqo_attrs[7] = {
+    std::move(attr_do_rotary),
+    std::move(attr_kv_num_heads),
+    std::move(attr_num_heads),
+    std::move(attr_rotary_interleave),
+    std::move(attr_scale),
+    std::move(attr_softcap),
+    std::move(attr_local_window_size)
   };
   op_ = Ort::Op::Create(
     info.Copy(), "GroupQueryAttention", "com.microsoft", 1,
-    gqo_type_constraint_names, gqo_type_constraint_values, 1, gqo_attrs, 6, 9, 3
-  );  // 6 attributes, 9 inputs, 3 output
+    gqo_type_constraint_names, gqo_type_constraint_values, 1, gqo_attrs, 7, 9, 3
+  );  // 7 attributes, 9 inputs, 3 output
 }
 
 void OrtGQA::execute(
