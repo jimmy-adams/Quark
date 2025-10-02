@@ -73,7 +73,7 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   void loadDataImpl(int idx) override {};
   void unloadDataImpl(int idx) override {};
 
-  void get_buffer_size(size_t kernel_size) override {};
+  void UpdateSharedBuffer(size_t kernel_size) override {};
 
  private:
   void initializeKernels() final;

@@ -790,10 +790,7 @@ AMDGQOKernel::AMDGQOKernel(
       }
     }
     q_seq_len_ = getNPUKernelGranularity(getInitPromptSize(session_configs));
-    get_buffer_size(
-      getNPUKernelGranularity(getInitPromptSize(session_configs))
-    );
-    inter_buffer_update();
+    UpdateSharedBuffer(q_seq_len_);
   }
 
   initializeLora();
@@ -884,7 +881,7 @@ AMDGQOKernel::~AMDGQOKernel() {
   if (instances_ == 0) {
     for (auto i = 0; i < readAhead(); ++i) {
       bo_data_[i] = {};
-      inter_buffer_release();
+      shared_buffer_.Reset();
     }
     AMDGQOKernel::cos_sin_cache_ = {};
   }
@@ -1400,36 +1397,21 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   Tensor output_tensor = {out, c_shape, "bfloat16"};
   std::vector<Tensor> output_tensors = {output_tensor};
 
-  auto in_buffer_info = get_tensor_size("gemm_in");
-  auto out_buffer_info = get_tensor_size("gemm_out");
+  if (auto rebind = shared_buffer_.Validate("gemm_in", gemm_->get_inputs(M)[0]))
+    gemm_->create_bo(rebind->ptr, rebind->len, 0, M);
 
-  auto curr_gemm_in_bo_size = get_xrt_bo_size(gemm_->get_inputs(M)[0]);
-  auto curr_gemm_out_bo_size = get_xrt_bo_size(gemm_->get_outputs(M)[0]);
+  if (auto rebind =
+        shared_buffer_.Validate("gemm_out", gemm_->get_outputs(M)[0]))
+    gemm_->create_bo(rebind->ptr, rebind->len, 1, M);
 
-  if (
-    (curr_gemm_in_bo_size != in_buffer_info.second) ||
-    (curr_gemm_out_bo_size != out_buffer_info.second) || rebind_matmul_ ||
-    rebind_[op_type_]  // add this incase we have bmm on cpu but gemm on npu
-  ) {
-    rebind_matmul_ = true;
-  }
+  if (mladfVersion() == "v2") {
+    if (auto rebind = shared_buffer_.Validate(
+          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+        )) {
+      gemm_->create_bo(rebind->ptr, rebind->len, 2, M);
 
-  if (rebind_matmul_) {
-    gemm_->create_bo(
-      (void*)((int8_t*)get_fm() + in_buffer_info.first), in_buffer_info.second,
-      0, M
-    );
-
-    gemm_->create_bo(
-      (void*)((int8_t*)get_fm() + out_buffer_info.first),
-      out_buffer_info.second, 1, M
-    );
-    if (mladfVersion() == "v2") {
-      auto scratch0_buffer_info = get_tensor_size("scratch");
-      gemm_->create_bo(
-        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-        scratch0_buffer_info.second, 2
-      );
+      gemm_last_scratch_ptr_ = rebind->ptr;
+      gemm_last_scratch_len_ = rebind->len;
     }
   }
 
@@ -1472,28 +1454,18 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 ) {
   int M = output_shape[0] * output_shape[1];
 
-  auto out_buffer_info = get_tensor_size("gemm_out");
+  if (auto rebind =
+        shared_buffer_.Validate("gemm_out", gemm_->get_outputs(M)[0]))
+    gemm_->create_bo(rebind->ptr, rebind->len, 1, M);
 
-  auto curr_gemm_out_bo_size = get_xrt_bo_size(gemm_->get_outputs(M)[0]);
+  if (mladfVersion() == "v2") {
+    if (auto rebind = shared_buffer_.Validate(
+          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+        )) {
+      gemm_->create_bo(rebind->ptr, rebind->len, 2, M);
 
-  if (
-    (curr_gemm_out_bo_size != out_buffer_info.second) || rebind_matmul_ ||
-    rebind_[op_type_]  // add this incase we have bmm on cpu but gemm on npu
-  ) {
-    rebind_matmul_ = true;
-  }
-
-  if (rebind_matmul_) {
-    gemm_->create_bo(
-      (void*)((int8_t*)get_fm() + out_buffer_info.first),
-      out_buffer_info.second, 1, M
-    );
-    if (mladfVersion() == "v2") {
-      auto scratch0_buffer_info = get_tensor_size("scratch");
-      gemm_->create_bo(
-        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-        scratch0_buffer_info.second, 2
-      );
+      gemm_last_scratch_ptr_ = rebind->ptr;
+      gemm_last_scratch_len_ = rebind->len;
     }
   }
 
@@ -1521,10 +1493,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
 
   auto o_wts = gemm_->get_const();
-  if (isAsyncMode())
-    mm_outputs_ = {bo_map_["mm_in"]};
-  else
-    mm_outputs_ = gemm_->get_outputs(M);
+  mm_outputs_ = gemm_->get_outputs(M);
   // inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   // mm_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   tryContinueOnException([&]() {
@@ -1540,20 +1509,17 @@ void AMDGQOKernel::executeMatMulNBitsAie(
         };
         std::vector<uint64_t> out_addrs;
         gemm_->execute(
-          o_in, input_addrs, mm_outputs_, out_addrs,
-          !isAsyncModeGqo() && !continueOnException()
+          o_in, input_addrs, mm_outputs_, out_addrs, !continueOnException()
         );
       } else {
         std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
         if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
-        gemm_->execute(
-          o_in, mm_outputs_, !isAsyncModeGqo() && !continueOnException()
-        );
+        gemm_->execute(o_in, mm_outputs_, !continueOnException());
       }
     });
   });
 
-  if (!isAsyncMode()) {
+  {
     RecordDuration(Metric::XRTBOSync, [&]() {
       mm_outputs_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
     });
@@ -1563,79 +1529,59 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 }
 
 void AMDGQOKernel::rebind_flashmha_params() {
-  auto buffer_bmm1_in0 = get_tensor_size("bmm1_in0");
-  auto buffer_bmm2_in1 = get_tensor_size("bmm2_in1");
-  auto buffer_bmm2_out = get_tensor_size("bmm2_out");
-  auto buffer_bmm1_in1 = get_tensor_size("bmm1_in1");
+  if (auto rebind = shared_buffer_.Validate("bmm2_out", flash_out_)) {
+    const auto buffer_bmm1_in0 = shared_buffer_.Get("bmm1_in0");
+    const auto buffer_bmm2_in1 = shared_buffer_.Get("bmm2_in1");
+    const auto buffer_bmm1_in1 = shared_buffer_.Get("bmm1_in1");
 
-  auto curr_bmm1_in0_bo_size = get_xrt_bo_size(flash_in_);
-  auto curr_bmm2_out_bo_size = get_xrt_bo_size(flash_out_);
-
-  if ((curr_bmm1_in0_bo_size != (buffer_bmm1_in0.second) +
-                                  buffer_bmm2_in1.second +
-                                  buffer_bmm1_in1.second) ||
-      (curr_bmm2_out_bo_size != buffer_bmm2_out.second) || rebind_[op_type_]) {
-    // todo: buffer_bmm1_in0.second
-    rebind_bmm_ = true;
-    rebind_matmul_ = true;
     flash_in_ = flash_mha_->bind_bo(
-      (void*)((int8_t*)get_fm() + buffer_bmm1_in0.first),
-      buffer_bmm1_in0.second + buffer_bmm1_in1.second + buffer_bmm2_in1.second
-    );
-    flash_out_ = flash_mha_->bind_bo(
-      (void*)((int8_t*)get_fm() + buffer_bmm2_out.first), buffer_bmm2_out.second
+      buffer_bmm1_in0.ptr,
+      buffer_bmm1_in0.len + buffer_bmm1_in1.len + buffer_bmm2_in1.len
     );
 
-    xrt::bo bmm1_in0 = xrt::bo(flash_in_, buffer_bmm1_in0.second, 0);
-    xrt::bo bmm1_in1 =
-      xrt::bo(flash_in_, buffer_bmm1_in1.second, buffer_bmm1_in0.second);
-    xrt::bo bmm2_in1 = xrt::bo(
-      flash_in_, buffer_bmm2_in1.second,
-      buffer_bmm1_in1.second + buffer_bmm1_in0.second
+    flash_out_ = flash_mha_->bind_bo(rebind->ptr, rebind->len);
+
+    auto bmm1_in0 = xrt::bo(flash_in_, buffer_bmm1_in0.len, 0);
+    auto bmm1_in1 =
+      xrt::bo(flash_in_, buffer_bmm1_in1.len, buffer_bmm1_in0.len);
+    auto bmm2_in1 = xrt::bo(
+      flash_in_, buffer_bmm2_in1.len, buffer_bmm1_in1.len + buffer_bmm1_in0.len
     );
+
     bmm1_inputs_ = {bmm1_in0, bmm1_in1};
     bmm2_inputs_ = {bmm1_in1, bmm2_in1};
     bmm2_outputs_ = {flash_out_};
   }
-
-  return;
 }
 
 void AMDGQOKernel::rebind_bmm_params() {
-  auto buffer_bmm1_out = get_tensor_size("bmm1_out");
-  auto buffer_bmm2_in1 = get_tensor_size("bmm2_in1");
-  auto buffer_bmm2_out = get_tensor_size("bmm2_out");
-  auto buffer_bmm1_in1 = get_tensor_size("bmm1_in1");
+  auto rebound = false;
 
-  auto curr_bmm1_out_bo_size = get_xrt_bo_size(bmm1_->get_outputs()[0]);
-  auto curr_bmm2_in1_bo_size = get_xrt_bo_size(bmm2_->get_inputs()[1]);
-  auto curr_bmm2_out_bo_size = get_xrt_bo_size(bmm2_->get_outputs()[0]);
+  if (auto rebind =
+        shared_buffer_.Validate("bmm1_in1", bmm1_->get_inputs()[1])) {
+    bmm1_->create_bo(rebind->ptr, rebind->len, 1);
+    rebound = true;
+  }
 
-  if ((curr_bmm1_out_bo_size != buffer_bmm1_out.second) ||
-      (curr_bmm2_in1_bo_size != buffer_bmm2_in1.second) ||
-      (curr_bmm2_out_bo_size != buffer_bmm2_out.second) || rebind_[op_type_]) {
-    rebind_bmm_ = true;
-    rebind_matmul_ = true;
+  if (auto rebind =
+        shared_buffer_.Validate("bmm1_out", bmm1_->get_outputs()[0])) {
+    bmm1_->create_bo(rebind->ptr, rebind->len, 2);
+    rebound = true;
+  }
 
-    bmm1_->create_bo(
-      (void*)((int8_t*)get_fm() + buffer_bmm1_out.first),
-      buffer_bmm1_out.second, 2
-    );
+  if (auto rebind =
+        shared_buffer_.Validate("bmm2_in1", bmm2_->get_inputs()[1])) {
+    bmm2_->create_bo(rebind->ptr, rebind->len, 1);
+    rebound = true;
+  }
 
-    bmm2_->create_bo(
-      (void*)((int8_t*)get_fm() + buffer_bmm2_in1.first),
-      buffer_bmm2_in1.second, 1
-    );
+  if (auto rebind =
+        shared_buffer_.Validate("bmm2_out", bmm2_->get_outputs()[0])) {
+    bmm2_->create_bo(rebind->ptr, rebind->len, 2);
+    rebound = true;
+  }
 
-    bmm2_->create_bo(
-      (void*)((int8_t*)get_fm() + buffer_bmm2_out.first),
-      buffer_bmm2_out.second, 2
-    );
-
-    bmm1_->create_bo(
-      (void*)((int8_t*)get_fm() + buffer_bmm1_in1.first),
-      buffer_bmm1_in1.second, 1
-    );
+  if (rebound) {
     bmm1_outputs_ = bmm1_->get_outputs();
 
     bmm2_inputs_ = bmm2_->get_inputs();
@@ -1644,8 +1590,6 @@ void AMDGQOKernel::rebind_bmm_params() {
     // Get data pointers
     bmm1_inputs_ = {bmm2_outputs_[0], bmm1_->get_inputs()[1]};
   }
-
-  return;
 }
 
 void AMDGQOKernel::aie_execute(
@@ -1897,7 +1841,7 @@ void AMDGQOKernel::set_kv_cache(void* k_cache, void* v_cache) {
   shared_v_cache_ = v_cache;
 }
 
-void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
+void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   std::vector<size_t> a_shape = {
     static_cast<size_t>(num_heads_), static_cast<size_t>(kernel_size),
     static_cast<size_t>(kernel_size)
@@ -1953,9 +1897,6 @@ void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
     bmm2_input_1 = size_map["in2"];
   }
 
-  auto save_size = get_non_share_size();
-  size_t gemm_scratch_size = save_size;
-
   std::vector<size_t> a_shape_gemm = {
     1, static_cast<size_t>(q_seq_len_),
     static_cast<size_t>(matmulnbits_attrs_.k)
@@ -1988,63 +1929,30 @@ void AMDGQOKernel::get_buffer_size(size_t kernel_size) {
   std::vector<OpArgMap> arg_map_gemm =
     gemm_->get_buffer_reqs(inputs_gemm, outputs_gemm, attrs_gemm);
   auto size_map_gemm = get_NPU_tensor_size(arg_map_gemm, mladfVersion());
-  if (mladfVersion() == "v2") {
-    size_t scratch0_bo_size = size_map_gemm["scratch"];
-    auto scratch0_size = alignTo4096(scratch0_bo_size);
-    update_buffer_map("scratch", gemm_scratch_size, scratch0_size);
-    gemm_scratch_size += scratch0_size;
-  }
 
-  buffer_size_ = save_size;
-  // clang-format off
-  // buffer placed like
-  // |[Low---------------------------------------------------------High]
-  // |[--------bmm1 out-----------][---bmm2 in1----][---bmm1 in1----][----bmm2 out------]
-  // |[---o_proj out------]------------------------------------------[---- o_proj in----]
-  // |[-------------------------------------------------------------][---- bmm1 in0-----]
-  // clang-format on
-  // TODO(gaoyue): pad softmax input1 in the whole buffer.
+  SharedBuffer::Requirements shared_buffer_reqs = {
+    {"gemm_in", alignTo4096(size_map_gemm["in0"])},
+    {"gemm_out", alignTo4096(size_map_gemm["out"])}
+  };
+
+  if (mladfVersion() == "v2")
+    shared_buffer_reqs.emplace_back(
+      "scratch", alignTo4096(size_map_gemm["scratch"])
+    );
+
   if (!use_flash_mha_) {
-    auto a_size = alignTo4096(bmm1_out_size);
-    update_buffer_map("bmm1_out", buffer_size_, a_size);
-    buffer_size_ += a_size;
-
-    auto b_size = alignTo4096(bmm2_input_1);
-    update_buffer_map("bmm2_in1", buffer_size_, b_size);
-
-    buffer_size_ += b_size;
-    update_buffer_map("bmm1_in1", buffer_size_, b_size);
-    buffer_size_ += b_size;
-    buffer_size_ = std::max(buffer_size_, gemm_scratch_size);
+    shared_buffer_reqs.emplace_back("bmm1_out", alignTo4096(bmm1_out_size));
+    shared_buffer_reqs.emplace_back("bmm2_in1", alignTo4096(bmm2_input_1));
+    shared_buffer_reqs.emplace_back("bmm1_in1", alignTo4096(bmm2_input_1));
+    shared_buffer_reqs.emplace_back("bmm2_out", alignTo4096(bmm2_output));
   } else {
-    buffer_size_ += gemm_scratch_size;
-    auto a_size = alignTo4096(bmm1_in0);
-    update_buffer_map("bmm1_in0", buffer_size_, a_size);
-    buffer_size_ += a_size;
-
-    auto b_size = alignTo4096(bmm2_input_1);
-    update_buffer_map("bmm1_in1", buffer_size_, b_size);
-    buffer_size_ += b_size;
-    update_buffer_map("bmm2_in1", buffer_size_, b_size);
-    buffer_size_ += b_size;
+    shared_buffer_reqs.emplace_back("bmm1_in0", alignTo4096(bmm1_in0));
+    shared_buffer_reqs.emplace_back("bmm1_in1", alignTo4096(bmm2_input_1));
+    shared_buffer_reqs.emplace_back("bmm2_in1", alignTo4096(bmm2_input_1));
+    shared_buffer_reqs.emplace_back("bmm2_out", alignTo4096(bmm2_output));
   }
 
-  auto c_size = alignTo4096(bmm2_output);
-  size_t c_bo_size = size_map_gemm["out"];
-  size_t a_bo_size = size_map_gemm["in0"];
-  auto gemm_in = alignTo4096(a_bo_size);
-  update_buffer_map("bmm2_out", buffer_size_, std::max(c_size, gemm_in));
-  update_buffer_map("gemm_in", buffer_size_, std::max(c_size, gemm_in));
-  buffer_size_ += std::max(gemm_in, c_size);
-
-  auto gemm_out = alignTo4096(c_bo_size);
-
-  if (isAsyncMode())
-    update_buffer_map("gemm_out", save_size / 2, gemm_out);
-  else {
-    update_buffer_map("gemm_out", buffer_size_, gemm_out);
-    buffer_size_ += gemm_out;
-  }
+  shared_buffer_.Update(std::move(shared_buffer_reqs));
 }
 
 void AMDGQOKernel::updateKvCache(
@@ -2170,8 +2078,6 @@ void AMDGQOKernel::Compute(
     initializeKernels();
   }
   shared_weights_.setWeightAddr(0);
-  rebind_bmm_ = false;
-  rebind_matmul_ = false;
   wait_for_data_ = false;
 
   if (useExternalData()) {
@@ -2249,8 +2155,7 @@ void AMDGQOKernel::Compute(
   q_seq_len_ = seq_len;
   total_seq_len_ = total_seq_len;
 
-  get_buffer_size(npu_kernel_size_);
-  inter_buffer_update();
+  UpdateSharedBuffer(npu_kernel_size_);
   __TOC__(setup, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
@@ -2304,14 +2209,12 @@ void AMDGQOKernel::Compute(
   Ort::ConstValue sin_cache = sine.GetConst();
   Ort::ConstValue cos_cache = cos.GetConst();
 
-  auto in_buffer_info_bmm2_in1 = get_tensor_size("bmm2_in1");
   bool aie_supp_seq_flag = mha_aie_kernel_info_.isSeqSupported(seq_len);
 
   RyzenMM::BufferRef v_data_buffer;
   Ort::BFloat16_t* v_data_ptr = nullptr;
   if (aie_supp_seq_flag) {
-    v_data_ptr =
-      (Ort::BFloat16_t*)((int8_t*)get_fm() + in_buffer_info_bmm2_in1.first);
+    v_data_ptr = (Ort::BFloat16_t*)shared_buffer_.Get("bmm2_in1").ptr;
   } else {
     v_data_buffer =
       allocator_.AllocateBuffer(gqa_attrs.v_num * sizeof(Ort::BFloat16_t));
@@ -2319,10 +2222,8 @@ void AMDGQOKernel::Compute(
   }
 
   if (is_packed_qkv) {
-    auto in_buffer_info = get_tensor_size("bmm2_out");
-    q_data_ptr = (Ort::BFloat16_t*)((int8_t*)get_fm() + in_buffer_info.first);
-    in_buffer_info = get_tensor_size("bmm1_in1");
-    k_data_ptr = (uint16_t*)((int8_t*)get_fm() + in_buffer_info.first);
+    q_data_ptr = (Ort::BFloat16_t*)shared_buffer_.Get("bmm2_out").ptr;
+    k_data_ptr = (uint16_t*)shared_buffer_.Get("bmm1_in1").ptr;
 
     SplitQKVData split_qkv_data = {
       (const uint16_t*)qkv_data,
@@ -2479,14 +2380,7 @@ void AMDGQOKernel::Compute(
     unloadData();
   }
 
-  // to avoid unnecessary re-binding
-  rebind_[op_type_] = false;
-  // rebind_gqo_ = false;
-
   if (freeAfterPrefill(name())) {
-    if (use_flash_mha_) {
-      rebind_[op_type_] = true;
-    }
     rope_inbos_.clear();
     rope_outbos_.clear();
     bmm1_inputs_.clear();
@@ -2498,7 +2392,7 @@ void AMDGQOKernel::Compute(
     bmm2_.reset();
     softmax_.reset();
     if (lastNode(name()) && getPrefillBufferRelease(npu_kernel_size_)) {
-      inter_buffer_release();
+      shared_buffer_.Reset();
     }
   }
   __TOC__(Compute, false, name().c_str())
@@ -3284,7 +3178,6 @@ std::future<void> AMDGQOKernel::runAieGqa(
   OrtKernelContext* context
 ) {
   // BF16
-  auto in_buffer_info = get_tensor_size("bmm1_in1");
   if (!use_flash_mha_) {
     rebind_bmm_params();
   } else {
@@ -3320,8 +3213,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
   }
 
   if (aie_supp_seq_flag)
-    bf16_k_rope_data =
-      (Ort::BFloat16_t*)((int8_t*)get_fm() + in_buffer_info.first);
+    bf16_k_rope_data = (Ort::BFloat16_t*)shared_buffer_.Get("bmm1_in1").ptr;
   else {
     bf16_k_rope_buffer =
       allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(uint16_t));

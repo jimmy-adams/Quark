@@ -17,6 +17,7 @@
 #include "custom_ops.hpp"
 #include "execution_provider.hpp"
 #include "lora.hpp"
+#include "shared_buffer.hpp"
 #include "shared_weights.hpp"
 
 struct OrtKernelInfo;
@@ -118,11 +119,6 @@ class NpuOp : public ExecutionProviderExtensions {
   );
   std::size_t maxSeqLength() const;
 
-  void setExecutionMode(
-    const std::unordered_map<std::string, std::string>& session_configs
-  );
-  bool isAsyncMode() const;
-  bool isAsyncModeGqo() const;
   template <typename F>
   void tryContinueOnException(F&& f) {
     conditionalTry(std::move(f), continue_on_exception_, node_name_);
@@ -133,16 +129,7 @@ class NpuOp : public ExecutionProviderExtensions {
   ) const;
 
   virtual void initializeKernels() = 0;
-  virtual void get_buffer_size(size_t kernel_size) = 0;
-  void* get_fm() const { return shared_dd_buffer_.Data(); }
-  void allocate(size_t size) {
-    shared_dd_buffer_ = {};
-    shared_dd_buffer_ = RyzenMM::NPUAllocator<'NPUO'>().AllocateBuffer(size);
-  }
-
-  void inter_buffer_update();
-
-  void inter_buffer_release();
+  virtual void UpdateSharedBuffer(size_t kernel_size) = 0;
 
   // For now choose buckets of [1024, 2048, 3072]
   // Most NPU operators have tiling support, however
@@ -177,26 +164,9 @@ class NpuOp : public ExecutionProviderExtensions {
     return npu_kernel_size > 1024;
   }
 
-  void update_buffer_map(const std::string& key, size_t offset, size_t size) {
-    inter_data_offset_[key] = std::make_pair(offset, size);
-  }
-  std::pair<size_t, size_t> get_tensor_size(const std::string& key) {
-    return inter_data_offset_[key];
-  }
-  size_t buffer_size_ = 0;
-
-  // these are a global state that informs NPU operator
-  // whether xrt::bo needs to be re-binded due to re-alloc
-  // that invalidated original buffer
-  // needed to be per operator since if for e.g. GQO re-allocs
-  // then the next SSMLP/Matmulnbits might not execute for a while
-  // and will need to re-bind
-  inline static std::unordered_map<const char*, bool> rebind_{};
-
   static inline int runCommandSilently(
     const std::string& cmd, Ort::Logger& ort_logger
   );
-  inline static std::unordered_map<std::string, xrt::bo> bo_map_{};
 
   void initializeDynamicDpm(
     const std::unordered_map<std::string, std::string>& session_configs
@@ -212,10 +182,6 @@ class NpuOp : public ExecutionProviderExtensions {
   bool hybrid_opt_enable_dynamic_dpm_ = false;
   inline static bool g_performance_mode_set = false;
   Ort::Logger logger_{nullptr};
-  void set_non_share_size(size_t size) {
-    non_share_size_ = async_in_ort_ops_ ? size : 0;
-  }
-  size_t get_non_share_size() { return non_share_size_; }
 
   void setPreemption(
     const std::unordered_map<std::string, std::string>& session_configs
@@ -234,6 +200,7 @@ class NpuOp : public ExecutionProviderExtensions {
 
   std::map<std::string, std::any> getCommonAttrs() const;
   SharedWeights shared_weights_;
+  SharedBuffer::Client shared_buffer_;
 
   void updateAttrsForLora(std::map<std::string, std::any>& attrs) const;
   void updateAttrsForSharedWeights(
@@ -251,16 +218,9 @@ class NpuOp : public ExecutionProviderExtensions {
   std::filesystem::path external_data_;
   bool continue_on_exception_ = false;
   size_t max_seq_length_ = 3072;
-  bool async_in_ort_ops_ = false;
-  std::string max_perf_ = "";
-  bool async_gemm_ssmlp_ = false;
   float dynamic_jit_ = 1.0;
-  inline static size_t shared_dd_buffer_size_;
-  inline static RyzenMM::BufferRef shared_dd_buffer_;
-  std::unordered_map<std::string, std::pair<size_t, size_t>> inter_data_offset_;
   bool already_init_dynamic_dpm_ = false;
   std::string mladf_version_;
-  inline static size_t non_share_size_;
 };
 
 /**

@@ -152,7 +152,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void readDataImpl(int idx) override;
   void loadDataImpl(int idx) override;
   void unloadDataImpl(int idx) override {};
-  void get_buffer_size(size_t kernel_size) override final;
+  void UpdateSharedBuffer(size_t kernel_size) override final;
 
   void initializeLora();
   void loadLoraData(const proto::Header& header);
@@ -309,6 +309,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   inline static std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
     gemm_{nullptr};
+  inline static void* gemm_last_scratch_ptr_{nullptr};
+  inline static size_t gemm_last_scratch_len_{0};
 
   inline static int instances_ = 0;
   int requantize_in_scale_;
@@ -327,8 +329,6 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   bool use_aie_gqo_ = true;
   size_t npu_kernel_size_ = 0;
 
-  bool rebind_bmm_;
-  bool rebind_matmul_;
   bool wait_for_data_;
   int cnt_;
   std::vector<float> cos_cache_fp32_;

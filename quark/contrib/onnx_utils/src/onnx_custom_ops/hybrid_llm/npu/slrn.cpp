@@ -169,7 +169,7 @@ AMDSLRNKernel::AMDSLRNKernel(
 }
 
 AMDSLRNKernel::~AMDSLRNKernel() {
-  inter_buffer_release();
+  shared_buffer_.Reset();
 
 #ifdef NPU_SLRN_PROFILE_EN
   std::ostringstream os;

@@ -108,8 +108,6 @@ void AMDSSMLPKernel::initializeKernels() {
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", true, attr_rmsnorm_2
       );
-
-    inter_buffer_update();
   }
 }
 
@@ -642,8 +640,9 @@ AMDSSMLPKernel::AMDSSMLPKernel(
     );
   }
 
-  get_buffer_size(getNPUKernelGranularity(getInitPromptSize(session_configs)));
-  inter_buffer_update();
+  UpdateSharedBuffer(
+    getNPUKernelGranularity(getInitPromptSize(session_configs))
+  );
   initializeLora();
 
   cnt_ = instances__++;
@@ -688,7 +687,7 @@ void AMDSSMLPKernel::loadLoraData(const proto::Header& header) {
 }
 
 AMDSSMLPKernel::~AMDSSMLPKernel() {
-  inter_buffer_release();
+  shared_buffer_.Reset();
 
 #ifdef NPU_SS_MLP_PROFILE_EN
   std::ostringstream os;
@@ -781,7 +780,7 @@ void AMDSSMLPKernel::loadDataImpl(int idx) {
     use_shared_buffer
   );
 }
-void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
+void AMDSSMLPKernel::UpdateSharedBuffer(size_t kernel_size) {
   // clang-format off
   // memory layout
   // |[--down output--][--down in/elwmul out--][--up output--][--gate output--][--add in0--][--add in1--]
@@ -875,7 +874,6 @@ void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
   size_t d_bo_in_size = size_map["in0"];
   size_t d_bo_size = size_map["out"];
   size_t scratch0_bo_size = 0;
-  buffer_size_ = 0;
 
   if (mladfVersion() == "v2") {
     scratch0_bo_size = size_map["scratch"];
@@ -893,39 +891,26 @@ void AMDSSMLPKernel::get_buffer_size(size_t kernel_size) {
       scratch0_bo_size = size_map["scratch"];
   }
 
-  // add
-  std::vector<OpArgMap> arg_map_add =
-    add_->get_buffer_reqs(inputs_add, outputs_add);
-  size_map = get_NPU_tensor_size(arg_map_add, mladfVersion());
-  auto add_bo_size = size_map["in0"];
-  auto add_size = alignTo4096(add_bo_size);
-  update_buffer_map("add", buffer_size_, add_size);
-  buffer_size_ += add_size;
-  update_buffer_map("add1", buffer_size_, add_size);
-  buffer_size_ += add_size;
-  // mul
-  std::vector<OpArgMap> arg_map_mul =
-    elwmul->get_buffer_reqs(inputs_mul, outputs_mul);
-  size_map = get_NPU_tensor_size(arg_map_mul, mladfVersion());
-  auto mul_out_bo_size = size_map["out"];
-  // MLP block - match order they are executed
-  auto gp_size = alignTo4096(g_bo_size);
-  update_buffer_map("gp", buffer_size_, gp_size);
-  buffer_size_ += gp_size;
-  auto up_size = alignTo4096(u_bo_size);
-  update_buffer_map("up", buffer_size_, up_size);
-  buffer_size_ += up_size;
-  auto dp_in_size = alignTo4096(std::max(d_bo_in_size, mul_out_bo_size));
-  update_buffer_map("elwmul_out", buffer_size_, dp_in_size);
-  buffer_size_ += dp_in_size;
-  auto dp_size = alignTo4096(d_bo_size);
-  update_buffer_map("dp", buffer_size_, dp_size);
-  buffer_size_ += dp_size;
-  if (mladfVersion() == "v2") {
-    auto scratch0_size = alignTo4096(scratch0_bo_size);
-    update_buffer_map("scratch", buffer_size_, scratch0_size);
-    buffer_size_ += scratch0_size;
-  }
+  auto size_map_add = get_NPU_tensor_size(
+    add_->get_buffer_reqs(inputs_add, outputs_add), mladfVersion()
+  );
+  auto size_map_mul = get_NPU_tensor_size(
+    elwmul->get_buffer_reqs(inputs_mul, outputs_mul), mladfVersion()
+  );
+
+  SharedBuffer::Requirements shared_buffer_reqs{
+    {"add", alignTo4096(size_map_add["in0"])},
+    {"add1", alignTo4096(size_map_add["in0"])},
+    {"gp", alignTo4096(g_bo_size)},
+    {"up", alignTo4096(u_bo_size)},
+    {"elwmul_out", alignTo4096(std::max(d_bo_in_size, size_map_mul["out"]))},
+    {"dp", alignTo4096(d_bo_size)},
+  };
+
+  if (mladfVersion() == "v2")
+    shared_buffer_reqs.emplace_back("scratch", alignTo4096(scratch0_bo_size));
+
+  shared_buffer_.Update(std::move(shared_buffer_reqs));
 }
 
 static void rmsnorm_cpu(
@@ -1078,8 +1063,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
   auto npu_kernel_size = getNPUKernelGranularity(M);
 
-  get_buffer_size(npu_kernel_size);
-  inter_buffer_update();
+  UpdateSharedBuffer(npu_kernel_size);
 
   auto in_data = input.GetTensorData<uint16_t>();
   auto skip_data = skip.GetTensorData<uint16_t>();
@@ -1093,31 +1077,11 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     for (int i = 0; i < input_cast_indices_.size(); i++) input_cast[i] = true;
   }
 
-  auto add_op0_info = get_tensor_size("add");
+  if (auto rebind = shared_buffer_.Validate("add", add_->get_inputs()[0]))
+    add_->create_bo(rebind->ptr, rebind->len, 0);
 
-  auto curr_add_input_bo_size = get_xrt_bo_size(add_->get_inputs()[0]);
-
-  bool rebind_add = false;
-  bool rebind_mlp = false;
-
-  // NOTE: this assumes buffer layout is
-  //[add_op0|add_op1|gate|up|down]
-  if ((curr_add_input_bo_size != add_op0_info.second) || rebind_[op_type_]) {
-    rebind_add = true;
-    rebind_mlp = true;
-  }
-
-  if (rebind_add) {
-    auto buffer_add = get_tensor_size("add");
-
-    add_->create_bo(
-      (void*)((int8_t*)get_fm() + buffer_add.first), buffer_add.second, 0
-    );
-    auto buffer_add_1 = get_tensor_size("add1");
-    add_->create_bo(
-      (void*)((int8_t*)get_fm() + buffer_add_1.first), buffer_add_1.second, 1
-    );
-  }
+  if (auto rebind = shared_buffer_.Validate("add1", add_->get_inputs()[1]))
+    add_->create_bo(rebind->ptr, rebind->len, 1);
 
   bool need_op0_copy = true;
   // Create NPU input tensor
@@ -1181,10 +1145,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
 
   if (supported_shapes) {
     std::vector<xrt::bo> add_inputs;
-    if (isAsyncMode())
-      add_inputs = {add_->get_inputs()[0], bo_map_["mm_in"]};
-    else
-      add_inputs = add_->get_inputs();
+    add_inputs = add_->get_inputs();
     // do add in-place
     add1_outputs_ = {add_inputs[0]};
 
@@ -1205,7 +1166,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     }
     const auto add_operand_size_in_bytes =
       a_shape[0] * a_shape[1] * sizeof(uint16_t);
-    if (!isAsyncMode()) {
+    {
       // Input BO
       if (need_op0_copy) {
         uint16_t* add_input_0_map = add_inputs[0].map<uint16_t*>();
@@ -1390,62 +1351,30 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
   // NOT: this assumes buffer layout is
   //[add_op0|add_op1|gate|up|down]
 
-  auto gp_buffer_info = get_tensor_size("gp");
-  auto up_buffer_info = get_tensor_size("up");
-  auto dp_buffer_info = get_tensor_size("dp");
-  auto elwmul_buffer_info = get_tensor_size("elwmul_out");
+  if (auto rebind = shared_buffer_.Validate("gp", gp_->get_outputs(gp_M)[0]))
+    gp_->create_bo(rebind->ptr, rebind->len, 1, gp_M);
 
-  auto curr_gate_output_bo_size = get_xrt_bo_size(gp_->get_outputs(gp_M)[0]);
-  auto curr_up_output_bo_size = get_xrt_bo_size(up_->get_outputs(gp_M)[0]);
-  auto curr_down_output_bo_size = get_xrt_bo_size(dp_->get_outputs(gp_M)[0]);
-  auto curr_elwmul_output_bo_size = get_xrt_bo_size(ewmul->get_outputs()[0]);
+  if (auto rebind = shared_buffer_.Validate("up", up_->get_outputs(gp_M)[0]))
+    up_->create_bo(rebind->ptr, rebind->len, 1, gp_M);
 
-  if (
-    (curr_gate_output_bo_size != gp_buffer_info.second) ||
-    (curr_up_output_bo_size != up_buffer_info.second) ||
-    (curr_down_output_bo_size != dp_buffer_info.second) ||
-    (curr_elwmul_output_bo_size != elwmul_buffer_info.second) ||
-    rebind_mlp ||      // this is in case add block rebinded
-    rebind_[op_type_]  // this is if add block doesnt run on npu
-  ) {
-    rebind_mlp = true;
-  }
+  if (auto rebind = shared_buffer_.Validate("dp", dp_->get_outputs(gp_M)[0]))
+    dp_->create_bo(rebind->ptr, rebind->len, 1, gp_M);
 
-  if (rebind_mlp) {
-    gp_->create_bo(
-      (void*)((int8_t*)get_fm() + gp_buffer_info.first), gp_buffer_info.second,
-      1, gp_M
-    );
+  if (auto rebind =
+        shared_buffer_.Validate("elwmul_out", ewmul->get_outputs()[0]))
+    ewmul->create_bo(rebind->ptr, rebind->len, 2);
 
-    up_->create_bo(
-      (void*)((int8_t*)get_fm() + up_buffer_info.first), up_buffer_info.second,
-      1, gp_M
-    );
+  if (mladfVersion() == "v2")
+    if (auto rebind = shared_buffer_.Validate(
+          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+        )) {
+      gp_->create_bo(rebind->ptr, rebind->len, 2, gp_M);
+      up_->create_bo(rebind->ptr, rebind->len, 2, gp_M);
+      dp_->create_bo(rebind->ptr, rebind->len, 2, gp_M);
 
-    dp_->create_bo(
-      (void*)((int8_t*)get_fm() + dp_buffer_info.first), dp_buffer_info.second,
-      1, gp_M
-    );
-    if (mladfVersion() == "v2") {
-      auto scratch0_buffer_info = get_tensor_size("scratch");
-      gp_->create_bo(
-        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-        scratch0_buffer_info.second, 2, gp_M
-      );
-      up_->create_bo(
-        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-        scratch0_buffer_info.second, 2, gp_M
-      );
-      dp_->create_bo(
-        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-        scratch0_buffer_info.second, 2, gp_M
-      );
+      gemm_last_scratch_ptr_ = rebind->ptr;
+      gemm_last_scratch_len_ = rebind->len;
     }
-    ewmul->create_bo(
-      (void*)((int8_t*)get_fm() + elwmul_buffer_info.first),
-      elwmul_buffer_info.second, 2
-    );
-  }
 
   std::vector<xrt::bo> gate_inputs = {add_->get_inputs()[1]};
   auto gate_outputs = gp_->get_outputs(gp_M);
@@ -1741,10 +1670,8 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     std::vector<xrt::bo> add2_outputs = {add_->get_inputs()[0]};
     auto rms_norm2_wt_inputs = rms_norm2_->get_inputs()[1];
     std::vector<xrt::bo> rms_norm2_outputs;
-    if (isAsyncMode())
-      rms_norm2_outputs = {bo_map_["mm_in"]};
-    else
-      rms_norm2_outputs = {add_->get_inputs()[1]};
+
+    rms_norm2_outputs = {add_->get_inputs()[1]};
 
     auto output = ctx.GetOutput(0, dimensions_input);  // Output activation
     auto ssmlp_out_data = output.GetTensorMutableData<uint16_t>();
@@ -1814,7 +1741,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
           );
         });
       } else {
-        if (!isAsyncMode()) {
+        {
           RecordDuration(Metric::XRTBOSync, [&]() {
             add2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
           });
@@ -1881,7 +1808,7 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
         );
       });
     } else {
-      if (!isAsyncMode()) {
+      {
         RecordDuration(Metric::XRTBOSync, [&]() {
           rms_norm2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
         });
@@ -1984,14 +1911,12 @@ void AMDSSMLPKernel::Compute(OrtKernelContext* context) {
     unloadData();
   }
 
-  rebind_[op_type_] = false;
-
   if (freeAfterPrefill(name())) {
     rms_norm_.reset();
     add_.reset();
     rms_norm2_.reset();
     if (lastNode(name()) && getPrefillBufferRelease(npu_kernel_size)) {
-      inter_buffer_release();
+      shared_buffer_.Reset();
     }
   }
 #ifdef NPU_SS_MLP_PROFILE_EN

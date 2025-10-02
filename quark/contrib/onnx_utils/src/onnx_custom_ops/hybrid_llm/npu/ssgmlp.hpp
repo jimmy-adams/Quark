@@ -127,6 +127,9 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
   static std::shared_ptr<void> up_proj_;
   static std::shared_ptr<void> down_proj_;
 
+  inline static void* gemm_last_scratch_ptr_{nullptr};
+  inline static size_t gemm_last_scratch_len_{0};
+
   static int run_instances__;
   inline static int64_t jit_max_bo_size_up_ = 0;
   inline static int64_t jit_max_bo_size_gate_ = 0;
@@ -173,7 +176,7 @@ class AMDSSGMLPKernel : public JitNode<AMDSSGMLPKernel>, public NpuOp {
   std::vector<int64_t> input_cast_indices_;
   std::vector<int64_t> output_cast_indices_;
   std::vector<Ort::BFloat16_t> npu_skip_buffer_;
-  void get_buffer_size(size_t kernel_size) override final;
+  void UpdateSharedBuffer(size_t kernel_size) override final;
 
   inline static const char* op_type_ = "SSGMLP";
 

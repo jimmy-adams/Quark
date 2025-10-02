@@ -32,7 +32,8 @@ int64_t AMDMatMulNBitsKernel::jit_max_bo_size_ = 0;
 int AMDMatMulNBitsKernel::run_instances__ = 0;
 int AMDMatMulNBitsKernel::seq_len_ = 0;
 int AMDMatMulNBitsKernel::past_n_ = 0;
-bool AMDMatMulNBitsKernel::first_node_ = true;
+int AMDMatMulNBitsKernel::past_k_ = 0;
+int AMDMatMulNBitsKernel::past_grp_size_ = 0;
 
 std::vector<int> grp_sizes_;
 std::vector<std::vector<int>> n_sizes_;
@@ -51,6 +52,8 @@ void AMDMatMulNBitsKernel::initializeKernels() {
     );
     seq_len_ = 0;
     past_n_ = 0;
+    past_k_ = 0;
+    past_grp_size_ = 0;
   }
 }
 
@@ -183,10 +186,13 @@ void AMDMatMulNBitsKernel::execute(
   std::vector<size_t> wts_shape_dd = {
     static_cast<size_t>(wts_shape[0]), static_cast<size_t>(wts_shape[1])
   };
-  if ((seq_len_ != M) || (past_n_ != wts_shape[1])) {
+  if ((seq_len_ != M) || (past_n_ != wts_shape[1]) ||
+      (past_k_ != wts_shape[0]) || (past_grp_size_ != grp_size)) {
     gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
     seq_len_ = M;
     past_n_ = wts_shape[1];
+    past_k_ = wts_shape[0];
+    past_grp_size_ = grp_size;
   }
   auto input_bos = gemm_->get_inputs(M);
   auto output_bos = gemm_->get_outputs(M);
@@ -194,29 +200,7 @@ void AMDMatMulNBitsKernel::execute(
   auto output_M = output_shape[1];
   auto offset = (M - output_M) * wts_shape[1];
   // MY_LOG(2) << "copy output." << std::endl;
-  if (isAsyncMode()) {
-    auto const_bos = gemm_->get_const();
-    if (sync_input) {
-      first_node_ = false;
-      MemCpy(mm_in, input_data, M * wts_shape[0] * sizeof(uint16_t));
-      RecordDuration(Metric::XRTBOSync, [&]() {
-        input_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
-      });
-    }
-    std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
-    if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
-    RecordDuration(Metric::KernelExecution, [&]() {
-      gemm_->execute(inputs, output_bos);
-    });
-    RecordDuration(Metric::XRTBOSync, [&]() {
-      output_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
-    });
-    uint16_t* mm_out = output_bos[0].map<uint16_t*>();
-    // MY_LOG(2) << "copy output." << std::endl;
-    MemCpy(
-      output_data, mm_out + offset, output_M * wts_shape[1] * sizeof(uint16_t)
-    );
-  } else {
+  {
     /* NPUTensor output_tensor = {output_data, c_shape, "bfloat16"};
     std::vector<NPUTensor> output_tensors = {output_tensor};
 
@@ -483,13 +467,12 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     info.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()[1];
   prune_logits_ = seq_len == 1 && lastNode(name());
   if (prune_logits_) {
-    get_buffer_size(kKernelMinM);
+    UpdateSharedBuffer(kKernelMinM);
   } else {
-    get_buffer_size(
+    UpdateSharedBuffer(
       getNPUKernelGranularity(getInitPromptSize(session_configs))
     );
   }
-  inter_buffer_update();
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
   const Duration config_duration = config_end - config_start;
@@ -526,7 +509,7 @@ void AMDMatMulNBitsKernel::readDataImpl(int idx) {
   );
 }
 
-void AMDMatMulNBitsKernel::get_buffer_size(size_t kernel_size) {
+void AMDMatMulNBitsKernel::UpdateSharedBuffer(size_t kernel_size) {
   std::vector<size_t> a_shape = {1, kernel_size, static_cast<size_t>(m_K)};
   std::vector<size_t> b_shape = {
     static_cast<size_t>(m_K), static_cast<size_t>(m_N)
@@ -558,28 +541,21 @@ void AMDMatMulNBitsKernel::get_buffer_size(size_t kernel_size) {
   size_t c_bo_size = size_map["out"];
   size_t a_bo_size = size_map["in0"];
 
-  buffer_size_ = 0;
   auto a_size = alignTo4096(a_bo_size);
-  auto input_offset = buffer_size_;
-  size_t non_share_size = 0;
-  if (isAsyncMode()) {
-    non_share_size = a_size + a_size;
-    set_non_share_size(non_share_size);
-    input_offset = a_size;
-  }
-  update_buffer_map("in", input_offset, a_size);
-  buffer_size_ = input_offset + a_size;
-
-  // buffer_size_ += a_size;
   auto c_size = alignTo4096(c_bo_size);
-  update_buffer_map("out", buffer_size_, c_size);
-  buffer_size_ += c_size;
+
+  SharedBuffer::Requirements shared_buffer_reqs{
+    {"in", a_size}, {"out", c_size}
+  };
+
   if (mladfVersion() == "v2") {
     size_t scratch0_bo_size = size_map["scratch"];
     auto scratch0_size = alignTo4096(scratch0_bo_size);
-    update_buffer_map("scratch", buffer_size_, scratch0_size);
-    buffer_size_ += scratch0_size;
+
+    shared_buffer_reqs.emplace_back("scratch", scratch0_size);
   }
+
+  shared_buffer_.Update(std::move(shared_buffer_reqs));
 }
 
 void AMDMatMulNBitsKernel::loadLoraData(const proto::Header& header) {
@@ -700,11 +676,10 @@ void AMDMatMulNBitsKernel::Compute(
 
   if (!prune_logits_en) {
     // when disable, the buffer size will be the same as it in initialization
-    get_buffer_size(npu_kernel_size);
+    UpdateSharedBuffer(npu_kernel_size);
   } else {
-    get_buffer_size(kernel_min_M);
+    UpdateSharedBuffer(kernel_min_M);
   }
-  inter_buffer_update();
 
   // FIXME : Allocator still under test.
   Ort::MemoryInfo memory_info =
@@ -761,48 +736,24 @@ void AMDMatMulNBitsKernel::Compute(
   const Clock::time_point input_format_end = Clock::now();
 #endif
 
-  // we currently do not shrink buffer -
-  // should still be captured by rebind_[op_type_]
-  // buffer layout will be
-  //[0, in_size), [in_size, in_size + out_size)
-  // the check for rebinding should be
-  // curr_in_size < in_size  || curr_out_size < out_size
-
   __TIC__(execute_matmul)
-  auto input_buffer_info = get_tensor_size("in");
-  auto output_buffer_info = get_tensor_size("out");
-  bool rebind_bo = false;
-
-  auto curr_input_bo_size = get_xrt_bo_size(gemm_->get_inputs(prompt_size)[0]);
-  auto curr_output_bo_size =
-    get_xrt_bo_size(gemm_->get_outputs(prompt_size)[0]);
-
-  if ((curr_input_bo_size != input_buffer_info.second) ||
-      (curr_output_bo_size != output_buffer_info.second) || rebind_[op_type_]) {
-    rebind_bo = true;
+  if (auto res =
+        shared_buffer_.Validate("in", gemm_->get_inputs(prompt_size)[0])) {
+    gemm_->create_bo(res->ptr, res->len, 0, prompt_size);
   }
 
-  if (rebind_bo) {
-    gemm_->create_bo(
-      (void*)((int8_t*)get_fm() + input_buffer_info.first),
-      input_buffer_info.second, 0, prompt_size
-    );
-    gemm_->create_bo(
-      (void*)((int8_t*)get_fm() + output_buffer_info.first),
-      output_buffer_info.second, 1, prompt_size
-    );
+  if (auto res =
+        shared_buffer_.Validate("out", gemm_->get_outputs(prompt_size)[0]))
+    gemm_->create_bo(res->ptr, res->len, 1, prompt_size);
 
-    if (isAsyncMode()) {
-      bo_map_.insert_or_assign(
-        "mm_in", gemm_->get_inputs(input_shape[1] * input_shape[2])[0]
-      );
-    }
-    if (mladfVersion() == "v2") {
-      auto scratch0_buffer_info = get_tensor_size("scratch");
-      gemm_->create_bo(
-        (void*)((int8_t*)get_fm() + scratch0_buffer_info.first),
-        scratch0_buffer_info.second, 2, prompt_size
-      );
+  if (mladfVersion() == "v2") {
+    if (auto res = shared_buffer_.Validate(
+          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+        )) {
+      gemm_->create_bo(res->ptr, res->len, 2, prompt_size);
+
+      gemm_last_scratch_ptr_ = res->ptr;
+      gemm_last_scratch_len_ = res->len;
     }
   }
 
@@ -830,13 +781,6 @@ void AMDMatMulNBitsKernel::Compute(
     }
   }
   bool sync_input = true;
-  if (isAsyncMode()) {
-    if (!first_node_) sync_input = false;
-    if (first_node_) {
-      first_node_ = false;
-    }
-    if (lastNode(name())) first_node_ = true;
-  }
 
   if (prune_logits_en) {
     uint16_t* exec_in_data =
@@ -925,15 +869,13 @@ void AMDMatMulNBitsKernel::Compute(
   measurements_.at(EventID::MATMUL_EXECUTE_ID) += execute_duration;
 #endif
 
-  rebind_[op_type_] = false;
-
   if (useExternalData()) {
     unloadData();
   }
 
   if (freeAfterPrefill(name())) {
     if (lastNode(name()) && getPrefillBufferRelease(npu_kernel_size)) {
-      inter_buffer_release();
+      shared_buffer_.Reset();
     }
   }
   __TOC__(Compute, false, name().c_str())
@@ -960,7 +902,7 @@ AMDMatMulNBitsKernel::~AMDMatMulNBitsKernel() {
   if (instances__ == 0) {
     for (auto i = 0; i < readAhead(); ++i) {
       bo_data_[i] = {};
-      inter_buffer_release();
+      shared_buffer_.Reset();
     }
   }
 }

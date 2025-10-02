@@ -29,12 +29,9 @@ proto::Header NpuOp::initializeNpuOp(
   const std::unordered_map<std::string, std::string>& session_configs,
   Ort::ConstKernelInfo& info
 ) {
-  rebind_.try_emplace(op_type, false);
+  shared_buffer_ = SharedBuffer::Client(op_type, name());
 
   initializeDynamicDpm(session_configs);
-  if (op_type != "SSGMLP") {
-    setExecutionMode(session_configs);
-  }
   setMaxSeqLength(session_configs);
   setDynamicJitFactor(session_configs);
   setContinueOnException(session_configs);
@@ -132,24 +129,6 @@ size_t NpuOp::getInitPromptSize(
   }
 
   return init_prompt_size;
-}
-
-void NpuOp::inter_buffer_update() {
-  if (shared_dd_buffer_size_ < buffer_size_) {
-    shared_dd_buffer_size_ = buffer_size_;
-    allocate(buffer_size_);
-
-    for (auto& [_, value] : rebind_) {
-      value = true;
-    }
-  }
-}
-
-void NpuOp::inter_buffer_release() {
-  if (shared_dd_buffer_) {
-    shared_dd_buffer_ = {};
-    shared_dd_buffer_size_ = 0;
-  }
 }
 
 void updateJitBuffer(
@@ -296,19 +275,6 @@ void NpuOp::setMaxSeqLength(
   }
 }
 std::size_t NpuOp::maxSeqLength() const { return max_seq_length_; };
-
-void NpuOp::setExecutionMode(
-  const std::unordered_map<std::string, std::string>& session_configs
-) {
-  auto value = session_configs.at("hybrid_opt_execution_mode");
-  async_in_ort_ops_ =
-    value.empty() ? false : (value.find("async") != std::string::npos);
-  max_perf_ = value;
-  async_gemm_ssmlp_ =
-    value.empty() ? false : (value.find("async_gqo") != std::string::npos);
-}
-bool NpuOp::isAsyncMode() const { return async_in_ort_ops_; }
-bool NpuOp::isAsyncModeGqo() const { return async_gemm_ssmlp_; }
 
 void NpuOp::setMladfVersion(const Ort::ConstKernelInfo& info) {
   std::string is_bfp16;

@@ -22,6 +22,7 @@
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
 #include "profile.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
+#include "shared_buffer.hpp"
 
 namespace fs = std::filesystem;
 
@@ -74,7 +75,7 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   void loadDataImpl(int idx) override;
   void readDataImpl(int idx) override;
   void unloadDataImpl(int idx) override {};
-  void get_buffer_size(size_t kernel_size) final;
+  void UpdateSharedBuffer(size_t kernel_size) final;
 
   void loadLoraData(const proto::Header& header);
 
@@ -84,6 +85,9 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   inline static std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
     gemm_{nullptr};
+
+  inline static void* gemm_last_scratch_ptr_{nullptr};
+  inline static size_t gemm_last_scratch_len_{0};
   static int instances__;
   static int run_instances__;
   static int64_t jit_max_bo_size_;
@@ -109,7 +113,8 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   std::vector<int64_t> output_cast_indices_;
   static int seq_len_;
   static int past_n_;
-  static bool first_node_;
+  static int past_k_;
+  static int past_grp_size_;
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   // Async Cast initialization.
   std::shared_ptr<DML_Ops::DMLOps> dml_instance_;
