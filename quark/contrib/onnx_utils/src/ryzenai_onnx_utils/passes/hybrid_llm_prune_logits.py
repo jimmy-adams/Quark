@@ -47,7 +47,9 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     # for the last layer, the sslrn has one output
-    last_sslrn = len(subgraph[8].output) == 1
+    # the index of the sslrn depends on whether the graph is SSMLP or SSGMLP
+    last_sslrn_index = 8 if len(subgraph) == 10 else 9
+    last_sslrn = len(subgraph[last_sslrn_index].output) == 1
     prune_last_layer = params.get_bool_attr("prune_logits", False)
     prune_lm_head = "prune_logits" in params.attributes and params.attributes["prune_logits"] == "lmhead"
     prune_logits = prune_last_layer or prune_lm_head
