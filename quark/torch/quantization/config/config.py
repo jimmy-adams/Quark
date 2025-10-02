@@ -349,6 +349,16 @@ class Config(ConfigBase):
                             f"No KV cache quantization configuration provided, but `{algo_config_cls_name}.r3` is set to `True`. This setting is only useful in case KV cache quantization is used. Consider using `r3=False`."
                         )
 
+    def get_rotation_config(self) -> RotationConfig | None:
+        rotation_config = None
+        if self.algo_config is not None:
+            for algo_config in self.algo_config:
+                if isinstance(algo_config, RotationConfig):
+                    rotation_config = algo_config
+                    break
+
+        return rotation_config
+
 
 @dataclass(eq=True)
 class QuantizationConfig:
@@ -2104,14 +2114,13 @@ class RotationConfig(AlgoConfig):
     :param bool r4: Whether to apply ``R4`` rotation. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
     :param Optional[int] rotation_size: The size of rotations to apply on activations/weights. By default, the activation last dimension (e.g. ``hidden_size``), or weight input/output channel dimension is used as rotation size. In case the parameter ``rotation_size`` is specified, smaller rotations of size ``(rotation_size, rotation_size)`` are applied per-block. Defaults to ``None``.
     :param bool random_r1: A boolean flag indicating whether ``R1`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
-    :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``. If the argument ``optimized_rotation_path`` is specified, then we will load ``R1`` and ``R2`` matrices from a file instad of using Hadamard matrices.
+    :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``.
     :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1`` rotations must be applied if chosen. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:
 
         - ``"prev_modules"``: The previous modules the activation rotation may be fused into.
         - ``"norm_module"``: The normalization layer that is in between the modules in ``"prev_modules"`` and ``"next_modules"``. The normalization weight will typically need to be merged first into the modules of ``"next_modules"`` in order to permute the activation rotation with the normalization, and fuse the activation rotation in the modules of ``"prev_modules"``.
         - ``"next_modules"``: The modules to fuse inverse rotation into, on the input features dimension. This corresponds to weight rotation on the input features dimension.
 
-    :param Optional[str] optimized_rotation_path: The path to the file 'R.bin' that has saved optimized ``R1`` (per model) and ``R2`` (per decoder) matrices. If this is specified, ``R1`` and ``R2`` rotations will be loaded from this file. Otherwise they will be Hadamard matrices.
     :param str backbone: A string indicating the path to the model backbone.
     :param str model_decoder_layers: A string indicating the path to the list of decoder layers.
     :param str v_proj: A string indicating the path to the v projection layer, starting from the decoder layer it is in.
@@ -2119,6 +2128,7 @@ class RotationConfig(AlgoConfig):
     :param str self_attn: A string indicating the path to the self attention block, starting from the decoder layer it is in.
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
     :param bool online_r1_rotation: Whether the activation rotation ``R1`` should be kept online instead of being fused into the preceding layer weights. In case ``online_r1_rotation=False``, a single ``R1`` rotation is shared across all layers, whereas specialized rotations can be used per linear layer in case the activation rotation is done online. Defaults to ``False``, i.e. ``R1`` is fused offline.
+    :param bool trainable: Whether to insert trainable rotations.
 
     Example for llama model:
 
@@ -2188,7 +2198,6 @@ class RotationConfig(AlgoConfig):
     random: bool | None = None  # TODO: deprecated, remove in 0.12
     random_r1: bool = False
     random_r2: bool = False
-    optimized_rotation_path: str | None = None
     backbone: str = "model"
     model_decoder_layers: str = "model.layers"
     v_proj: str = "self_attn.v_proj"
@@ -2196,6 +2205,7 @@ class RotationConfig(AlgoConfig):
     self_attn: str = "self_attn"
     mlp: str = "mlp"
     online_r1_rotation: bool = False
+    trainable: bool = False
 
     def __post_init__(self) -> None:
         if self.random is not None:
@@ -2208,10 +2218,13 @@ class RotationConfig(AlgoConfig):
                 f"random_r1=True or random_r2=True along with a custom rotation_size={self.rotation_size} is not supported at the moment in RotationConfig. Please open an issue."
             )
 
-        if self.optimized_rotation_path is not None and self.rotation_size is not None:
-            raise NotImplementedError(
-                f"Using a preset optimized_rotation_path={self.optimized_rotation_path} along with a custom rotation_size={self.rotation_size} is not supported. Please open an issue."
-            )
+        if self.trainable:
+            if self.rotation_size:
+                raise NotImplementedError("trainable=True along custom `rotation_size` is not implemented.")
+            if self.r3:
+                raise NotImplementedError("trainable=True along custom `r3=True` is not implemented.")
+            if self.r4:
+                raise NotImplementedError("trainable=True along custom `r4=True` is not implemented.")
 
 
 @dataclass

@@ -45,8 +45,16 @@ class QuantLinear(nn.Linear, QuantMixin):
         self.init_quantizer(quant_config, device, **kwargs)
 
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
+        return self.forward_with_weight(*args, **kwargs, weight=self.weight)
+
+    def forward_with_weight(self, *args: Any, weight: torch.Tensor, **kwargs: Any) -> torch.Tensor:
+        """
+        Allows to call `QuantLinear` forward with an arbitrary weight.
+
+        For example, it can be the original ``self.weight`` that has been transformed by a learnable orthogonal matrix, while we do not want to override ``self.weight``.
+        """
         quant_input = self.get_quant_input(args[0])
-        quant_weight = self.get_quant_weight(self.weight)
+        quant_weight = self.get_quant_weight(weight)
         quant_bias = self.get_quant_bias(self.bias)
         output = F.linear(quant_input, quant_weight, bias=quant_bias)
         quant_output: torch.Tensor = self.get_quant_output(output)

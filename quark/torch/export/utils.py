@@ -14,11 +14,13 @@ from tqdm import tqdm
 
 from quark.shares.utils.import_utils import is_accelerate_available
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.rotation.rotation_utils import InputRotationWrapperHadamard, InputRotationWrapperOrthogonal
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear, QParamsLinearWithRotation
 from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import Config, RotationConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.quantization.nn.modules import QuantLinear
@@ -236,6 +238,7 @@ def _build_quantized_model(
 
                 quant_module = QuantLinear.from_float(float_module, layer_quantization_config, device=device)
                 quant_module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
+
                 setattr_recursive(model, name, quant_module)
 
         # Enable observers and fake quantization for dynamic quantization
@@ -249,6 +252,9 @@ def _build_quantized_model(
                     module.enable_fake_quant()
             elif isinstance(module, NonScaledFakeQuantize):
                 module.enable_fake_quant()
+
+        if quantization_config.get_rotation_config() is not None:
+            RotationProcessor.prepare_model_for_reloading_fake(model, quantization_config)
 
     logger.info("Converting quantized ops end")
     return model
@@ -296,9 +302,29 @@ def _convert_quantized_model(model: nn.Module, model_config: "PretrainedConfig")
         logger.info("In-place fp8 e4m3fn to e4m3fnuz conversion start.")
         _convert_e4m3fn_to_e4m3fnuz(model)
 
-    for _, submodule in model.named_modules():
+    for name, submodule in model.named_modules():
+        # `weight_format="real_quantized"` case.
         if isinstance(submodule, QParamsLinearWithRotation):
             submodule.post_process_after_loading()
+
+        # `weight_format="fake_quantized"` case.
+        if isinstance(submodule, QuantLinear) and hasattr(submodule, "input_rotation"):
+            if submodule.input_rotation.dtype == torch.float32:
+                layer_with_input_rotation = InputRotationWrapperOrthogonal(
+                    submodule,
+                    rotation_matrix=submodule.input_rotation,
+                )
+            elif submodule.input_rotation.dtype == torch.bool:
+                rotation_size = submodule.input_rotation.shape[0]
+
+                layer_with_input_rotation = InputRotationWrapperHadamard(
+                    submodule,
+                    rotation_size=rotation_size,
+                )
+            else:
+                raise ValueError("Wrong input_rotation dtype.")
+
+            setattr_recursive(model, name, layer_with_input_rotation)
 
     return model
 

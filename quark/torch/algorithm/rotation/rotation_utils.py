@@ -21,7 +21,6 @@ from typing import Any, Callable, Iterable
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 from scipy.linalg import hadamard
 
 from quark.shares.utils.log import ScreenLogger
@@ -55,9 +54,6 @@ class RMSNorm(nn.Module):
 
 
 def multiply_with_reshape(A: torch.Tensor, B: torch.Tensor) -> torch.Tensor:
-    if A.ndim > 2:
-        raise ValueError(f"multiply_with_reshape only support A.ndim = 1 or 2, got {A.ndim}.")
-
     if A.shape[-1] % B.shape[0] != 0:
         raise ValueError(
             f"Expected A.shape[-1] % B.shape[0] == 0 in multiply_with_reshape, but got: incompatible A.shape[-1]={A.shape[-1]}, B.shape[0]={B.shape[0]}."
@@ -106,9 +102,18 @@ def rotate_with_size(x: torch.Tensor, rotation_size: int, rotation_matrix: torch
             f"The function rotate_with_size got the input rotation_size={rotation_size} and rotation_matrix of shape {rotation_matrix.shape}, which are incompatible."
         )
 
-    x = x.reshape(*x.shape[:-1], -1, rotation_size) @ rotation_matrix
+    needs_reshape = False
+    if x.shape[-1] != rotation_size:
+        needs_reshape = True
+        x = x.reshape(*x.shape[:-1], -1, rotation_size)
 
-    return x.reshape(*x.shape[:-2], -1).to(x.dtype)
+    # TODO: fix type mismatch?
+    x = x @ rotation_matrix.to(x.dtype)
+
+    if needs_reshape:
+        x = x.reshape(*x.shape[:-2], -1)
+
+    return x
 
 
 def rotate_in_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
@@ -250,68 +255,6 @@ class InputRotationWrapper(nn.Module):
     but before the forward pass of the module
     """
 
-    def __init__(
-        self,
-        original_module: nn.Linear,
-        rotation_size: int | None = None,
-        hadamard_K: torch.Tensor | None = None,
-        K: int | None = None,
-    ):
-        super().__init__()
-
-        if not isinstance(original_module, nn.Linear):
-            raise ValueError(
-                f"InputRotationWrapper only supports module instance of torch.nn.Linear, got {original_module.__class__.__name__}"
-            )
-
-        self.original_module = original_module
-
-        if rotation_size is not None and original_module.in_features != rotation_size:
-            self.rotation_size = rotation_size
-            self.use_custom_rotation_size = True
-        else:
-            self.rotation_size = original_module.in_features
-            self.use_custom_rotation_size = False
-
-        if hadamard_K is None or K is None:
-            rotation_matrix, K = _get_hadamard_K(self.rotation_size)
-        else:
-            rotation_matrix = hadamard_K
-
-        self.K = K
-
-        if self.use_custom_rotation_size and rotation_matrix.shape[0] != self.rotation_size:
-            raise ValueError(f"rotation_size={self.rotation_size} is not supported.")
-
-        rotation_matrix = rotation_matrix.to(self.original_module.weight.dtype)
-        rotation_matrix = rotation_matrix.to(self.original_module.weight.device)
-
-        input_rotation = rotation_matrix.clone()
-
-        if input_rotation.shape[0] != self.rotation_size:
-            hadamard_1, _ = _get_hadamard_K(self.rotation_size // self.K)
-
-            hadamard_1 = hadamard_1.to(input_rotation.device)
-
-            input_rotation = input_rotation.to(dtype=torch.float64)
-            input_rotation = torch.kron(input_rotation, hadamard_1)
-
-        assert input_rotation.shape[0] == self.rotation_size
-        assert (
-            input_rotation[input_rotation == 1].numel() + input_rotation[input_rotation == -1].numel()
-            == input_rotation.numel()
-        )
-
-        input_rotation[input_rotation == -1] = 0
-
-        input_rotation = input_rotation.to(torch.bool)
-        self.register_buffer("input_rotation", input_rotation)
-
-        if self.use_custom_rotation_size:
-            rotation_matrix = rotation_matrix / math.sqrt(self.rotation_size)
-
-        self.rotation_matrix = rotation_matrix
-
     def __getattr__(self, name: str) -> Any:
         # TODO: try to do a check on `self.original_module` attributes here
         if name in {"weight", "bias", "in_features", "out_features"}:
@@ -344,12 +287,157 @@ class InputRotationWrapper(nn.Module):
         return destination
 
     def forward(self, x: torch.Tensor) -> Any:
-        if self.use_custom_rotation_size:
-            x = rotate_with_size(x, rotation_size=self.rotation_size, rotation_matrix=self.rotation_matrix)
-        else:
-            # TODO: ideally, rotate_with_size should handle this case well.
-            x = matmul_hadU(x, hadamard_K=self.rotation_matrix, K=self.K)
+        x = self.transform(x)
 
         # quantization will happen here, in between (since it happens before a nn.Linear layer)
         x = self.original_module(x)
+        return x
+
+
+class InputRotationWrapperHadamard(InputRotationWrapper):
+    def __init__(
+        self,
+        original_module: nn.Linear,
+        rotation_size: int | None = None,
+        hadamard_K: torch.Tensor | None = None,
+        K: int | None = None,
+    ):
+        super().__init__()
+
+        if not isinstance(original_module, nn.Linear):
+            raise ValueError(
+                f"InputRotationWrapper only supports module instance of torch.nn.Linear, got {original_module.__class__.__name__}"
+            )
+
+        self.original_module = original_module
+
+        in_features = original_module.in_features
+
+        if rotation_size is not None and in_features != rotation_size:
+            if in_features % rotation_size == 0:
+                self.rotation_size = rotation_size
+                self.use_matmul_hadU = False
+            else:
+                raise ValueError(f"rotation_size={rotation_size} is not compatible with in_features={in_features}.")
+        else:
+            self.rotation_size = in_features
+            self.use_matmul_hadU = True
+
+        if hadamard_K is None or K is None:
+            rotation_matrix, K = _get_hadamard_K(self.rotation_size)
+        else:
+            rotation_matrix = hadamard_K
+
+        self.K = K
+
+        rotation_matrix = rotation_matrix.to(self.original_module.weight.dtype)
+        rotation_matrix = rotation_matrix.to(self.original_module.weight.device)
+
+        input_rotation = rotation_matrix.clone()
+
+        if input_rotation.shape[0] != self.rotation_size:
+            assert self.K is not None
+            hadamard_1, _ = _get_hadamard_K(self.rotation_size // self.K)
+
+            hadamard_1 = hadamard_1.to(input_rotation.device)
+
+            input_rotation = input_rotation.to(dtype=torch.float64)
+            input_rotation = torch.kron(input_rotation, hadamard_1)
+
+        assert input_rotation.shape[0] == self.rotation_size
+
+        assert (
+            input_rotation[input_rotation == 1].numel() + input_rotation[input_rotation == -1].numel()
+            == input_rotation.numel()
+        )
+
+        input_rotation[input_rotation == -1] = 0
+
+        input_rotation = input_rotation.to(torch.bool)
+
+        self.register_buffer("input_rotation", input_rotation)
+
+        self.transform = HadamardTransform(
+            use_matmul_hadU=self.use_matmul_hadU, rotation_size=self.rotation_size, hadamard_K=rotation_matrix, K=K
+        )
+
+
+class InputRotationWrapperOrthogonal(InputRotationWrapper):
+    def __init__(
+        self,
+        original_module: nn.Linear,
+        rotation_matrix: torch.Tensor,
+    ):
+        super().__init__()
+
+        if not isinstance(original_module, nn.Linear):
+            raise ValueError(
+                f"InputRotationWrapper only supports module instance of torch.nn.Linear, got {original_module.__class__.__name__}"
+            )
+
+        self.original_module = original_module
+
+        assert rotation_matrix is not None
+
+        rotation_matrix = rotation_matrix.to(self.original_module.weight.dtype)
+        rotation_matrix = rotation_matrix.to(self.original_module.weight.device)
+
+        self.transform = OrthogonalTransform(rotation_matrix)
+
+        input_rotation = rotation_matrix.clone()
+        self.register_buffer("input_rotation", input_rotation)
+
+
+class OrthogonalTransform(nn.Module):
+    def __init__(
+        self,
+        rotation_matrix: torch.Tensor,
+    ):
+        super().__init__()
+
+        assert rotation_matrix is not None
+
+        self.rotation_matrix = rotation_matrix
+        self.rotation_size = rotation_matrix.shape[0]
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = rotate_with_size(x, rotation_size=self.rotation_size, rotation_matrix=self.rotation_matrix)
+        return x
+
+
+class HadamardTransform(nn.Module):
+    def __init__(
+        self,
+        rotation_size: int,
+        use_matmul_hadU: bool,
+        hadamard_K: torch.Tensor | None = None,
+        K: int | None = None,
+    ):
+        super().__init__()
+
+        self.use_matmul_hadU = use_matmul_hadU
+        self.rotation_size = rotation_size
+
+        if not use_matmul_hadU:
+            if hadamard_K is None:
+                rotation_matrix, _ = _get_hadamard_K(self.rotation_size)
+            else:
+                rotation_matrix = hadamard_K
+
+            rotation_matrix = rotation_matrix / math.sqrt(self.rotation_size)
+        else:
+            assert K is not None
+            assert hadamard_K is not None
+            rotation_matrix = hadamard_K
+
+        self.K = K
+        self.rotation_matrix = rotation_matrix
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.use_matmul_hadU:
+            # TODO: ideally, rotate_with_size should handle this case well.
+            x = matmul_hadU(x, hadamard_K=self.rotation_matrix, K=self.K)
+        else:
+            x = rotate_with_size(x, rotation_size=self.rotation_size, rotation_matrix=self.rotation_matrix)
+
         return x

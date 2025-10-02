@@ -1235,15 +1235,14 @@ def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: st
     named_modules = dict(model.named_modules(remove_duplicate=False))
 
     layers_online_rotation = set()
-    if quantization_config.algo_config is not None:
-        for algo_config in quantization_config.algo_config:
-            if isinstance(algo_config, RotationConfig):
-                if algo_config.r3:
-                    raise NotImplementedError(
-                        "Reloading a model quantization using rotation algorithm with r3=True is not supported at the moment. Please open an issue."
-                    )
+    rotation_config = quantization_config.get_rotation_config()
+    if rotation_config is not None:
+        layers_online_rotation = RotationProcessor.get_online_rotation_layers(rotation_config, model)
 
-                layers_online_rotation = RotationProcessor.get_online_rotation_layers(algo_config, model)
+        if rotation_config.r3:
+            raise NotImplementedError(
+                "Reloading a model quantization using rotation algorithm with r3=True is not supported at the moment. Please open an issue."
+            )
 
     for op_name, float_module in tqdm(named_modules.items()):
         op_type = type(float_module)

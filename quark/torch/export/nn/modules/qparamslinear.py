@@ -13,8 +13,8 @@ from torch.distributed._tensor import DTensor, Replicate, distribute_tensor  # t
 from torch.nn import functional as F
 from torch.nn.parameter import Parameter
 
-from quark.torch.algorithm.rotation.hadamard import matmul_hadU
-from quark.torch.algorithm.rotation.rotation_utils import rotate_with_size
+from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K
+from quark.torch.algorithm.rotation.rotation_utils import HadamardTransform, OrthogonalTransform
 from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
 from quark.torch.quantization.config.config import AlgoConfig, QuantizationConfig, QuantizationSpec, RotationConfig
@@ -707,15 +707,18 @@ class QParamsLinearWithRotation(QParamsLinear):
             algo_config=algo_config,
         )
 
-        rotation_size = None
+        rotation_config = None
         for algo_conf in algo_config:
             if isinstance(algo_conf, RotationConfig):
-                rotation_size = algo_conf.rotation_size
+                rotation_config = algo_conf
                 break
         else:
             raise ValueError(
                 f"Attempted to initialize a QParamsLinearWithRotation instance, but a RotationConfig was not found among algo_config={algo_config}. Please open an issue."
             )
+
+        rotation_size = rotation_config.rotation_size
+        trainable = rotation_config.trainable
 
         if rotation_size is None:
             rotation_size = linear.in_features
@@ -723,39 +726,62 @@ class QParamsLinearWithRotation(QParamsLinear):
         if isinstance(linear, QuantLinear):
             input_rotation = linear.input_rotation
         elif isinstance(linear, nn.Linear):
-            input_rotation = torch.zeros((rotation_size, rotation_size), device=linear.weight.device, dtype=torch.bool)
+            if trainable:
+                rotation_dtype = torch.float32  # TODO: is float32 correct?
+            else:
+                # In case hadamard transform is used (non-trained case), it is serialized as torch.bool wherer `0` represents `-1`.
+                rotation_dtype = torch.bool
         else:
             raise ValueError(f"Unsupported linear type: {type(linear)}")
 
+        input_rotation = torch.zeros((rotation_size, rotation_size), device=linear.weight.device, dtype=rotation_dtype)
         self.register_buffer("input_rotation", input_rotation)
+
         self.rotation_size = rotation_size
+        self.trainable = trainable
 
     def post_process_after_loading(self) -> None:
         # TODO: make sure this function gets called as well in AutoModelForCausalLM.from_pretrained(quantized_model_id).
 
-        float_dtype = torch.float  # TODO: move that to QParamsLinear, and specify the correct dtype!
-        self.input_rotation = self.input_rotation.to(float_dtype)  # type: ignore
-        self.input_rotation[self.input_rotation == 0] = -1
+        if self.trainable:
+            self.transform = OrthogonalTransform(rotation_matrix=self.input_rotation)  # type: ignore[has-type]
+        else:
+            if self.rotation_size == self.in_features:
+                # inp = inp @ self.input_rotation
 
-        self.input_rotation = self.input_rotation / math.sqrt(self.input_rotation.shape[0])
+                # inp_dtype = inp.dtype
+                # inp = inp.to(torch.float64) @ self.input_rotation
+                # inp = inp.to(inp_dtype)
+
+                # TODO: the two approaches above seem to be not strictly numerically equivalent compared to matmul_hadU (see `test_serialization_and_reload` in test_rotation.py), leaving matmul_hadU for now, verify end-to-end metrics for the influence of the two.
+                use_matmul_hadU = True
+                hadamard_K, K = _get_hadamard_K(self.rotation_size)
+                hadamard_K = hadamard_K.to(self.input_rotation.device)  # type: ignore[has-type]
+                self.input_rotation = None
+            else:
+                use_matmul_hadU = False
+                K = None
+
+                # In case hadamard transform is used (non-trained case), it is serialized as torch.bool wherer `0` represents `-1`.
+                float_dtype = torch.float  # TODO: move that to QParamsLinear, and specify the correct dtype!
+                self.input_rotation = self.input_rotation.to(float_dtype)  # type: ignore
+                self.input_rotation[self.input_rotation == 0] = -1
+
+                hadamard_K = self.input_rotation
+
+            self.transform = HadamardTransform(
+                rotation_size=self.rotation_size, use_matmul_hadU=use_matmul_hadU, hadamard_K=hadamard_K, K=K
+            )
+
+        delattr(self, "input_rotation")
 
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
         """
         Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
         """
+        assert len(args) == 1
         inp = args[0]
 
-        # TODO: replace this by efficient orthogonal matrix GEMM, consistently with rotation.py / rotation_utils.py.
-        if self.rotation_size == self.in_features:
-            # inp = inp @ self.input_rotation
-
-            # inp_dtype = inp.dtype
-            # inp = inp.to(torch.float64) @ self.input_rotation
-            # inp = inp.to(inp_dtype)
-
-            # TODO: the two approaches above seem to be not strictly numerically equivalent compared to matmul_hadU (see test_rotation.py), leaving matmul_hadU for now, verify end-to-end metrics for the influence of the two.
-            inp = matmul_hadU(inp)
-        else:
-            inp = rotate_with_size(inp, rotation_size=self.rotation_size, rotation_matrix=self.input_rotation)
+        inp = self.transform(inp)
 
         return super().forward(inp)
