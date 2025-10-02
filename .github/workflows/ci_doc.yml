@@ -23,6 +23,7 @@ on:
       - 'docs/**'
       - '**.rst'
       - '**.ipynb'
+    types: [opened, ready_for_review, reopened, synchronize]
 
   workflow_dispatch:
     inputs:
