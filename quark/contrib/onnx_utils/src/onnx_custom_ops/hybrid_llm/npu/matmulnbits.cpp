@@ -172,7 +172,8 @@ void AMDMatMulNBitsKernel::execute(const float* input_data, float* out,
 void AMDMatMulNBitsKernel::execute(
   const uint16_t* input_data, std::vector<int64_t> input_shape,
   uint16_t* output_data, std::vector<int64_t> output_shape,
-  std::vector<int> wts_shape, int grp_size, int run_cnt, bool sync_input
+  std::vector<int> wts_shape, int grp_size, int run_cnt, bool sync_input,
+  int dst_row_index
 ) const {
   // Ryzen-AI implementation
   int M = input_shape[0] * input_shape[1];
@@ -210,7 +211,10 @@ void AMDMatMulNBitsKernel::execute(
     std::vector<NPUTensor> input_tensors = {input_tensor};
 
     gemm_->execute_internal(input_tensors, output_tensors, run_cnt); */
-    MemCpy(mm_in, input_data, M * wts_shape[0] * sizeof(uint16_t));
+    MemCpy(
+      mm_in + dst_row_index * wts_shape[0], input_data,
+      output_M * wts_shape[0] * sizeof(uint16_t)
+    );
     RecordDuration(Metric::XRTBOSync, [&]() {
       input_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
     });
@@ -670,9 +674,10 @@ void AMDMatMulNBitsKernel::Compute(
   auto prompt_size = input_shape[1];
 
   const auto npu_kernel_size = getNPUKernelGranularity(prompt_size);
+
   auto kernel_min_M = static_cast<int64_t>(kKernelMinM);
   auto prune_logits_en =
-    prune_logits_ && prompt_size >= kernel_min_M && input_shape[0] == 1;
+    (prune_logits_ && input_shape[0] == 1) || (1 == prompt_size);
 
   if (!prune_logits_en) {
     // when disable, the buffer size will be the same as it in initialization
@@ -783,8 +788,10 @@ void AMDMatMulNBitsKernel::Compute(
   bool sync_input = true;
 
   if (prune_logits_en) {
-    uint16_t* exec_in_data =
-      in_data_ptr + (input_shape[1] - kernel_min_M) * input_shape[2];
+    // we only want to copy over last row in ORT buffer to NPU HW buffer
+    int src_row_idx = input_shape[1] - 1;
+    int dst_row_idx = kernel_min_M - 1;
+    uint16_t* exec_in_data = in_data_ptr + src_row_idx * input_shape[2];
     /* uint16_t* exec_out_data =
       out_data_ptr + (input_shape[1] - 1) * out_shape[2];
     std::vector<int64_t> exec_out_shape{out_shape[0], 1, out_shape[2]}; */
@@ -794,12 +801,12 @@ void AMDMatMulNBitsKernel::Compute(
     };
     execute(
       exec_in_data, exec_in_shape, out_data_ptr, out_shape, n_sizes_[cnt],
-      grp_sizes_[cnt], cnt_wts, sync_input
+      grp_sizes_[cnt], cnt_wts, sync_input, dst_row_idx
     );
   } else {
     execute(
       in_data_ptr, input_shape, out_data_ptr, out_shape, n_sizes_[cnt],
-      grp_sizes_[cnt], cnt_wts, sync_input
+      grp_sizes_[cnt], cnt_wts, sync_input, 0
     );
   }
   in_data_ptr = nullptr;

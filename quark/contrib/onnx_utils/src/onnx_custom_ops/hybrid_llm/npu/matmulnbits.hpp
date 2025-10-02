@@ -65,7 +65,8 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   void execute(
     const uint16_t* input_data, std::vector<int64_t> input_shape,
     uint16_t* output_data, std::vector<int64_t> output_shape,
-    std::vector<int> wts_shape, int grp_size, int run_cnt, bool input_sync
+    std::vector<int> wts_shape, int grp_size, int run_cnt, bool input_sync,
+    int dst_row_index
   ) const;
   // Currently float32 flow is unsupported
   // need to handle input/output buffer allocation
