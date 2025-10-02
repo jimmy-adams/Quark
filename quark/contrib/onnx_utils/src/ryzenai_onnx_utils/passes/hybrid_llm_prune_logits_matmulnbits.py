@@ -43,17 +43,24 @@ def replacement(
     if not is_logits_node(matmul.output[0]):
         return [matmul], [], None
 
+    new_tvis = []
     for index, output_tvi in enumerate(extractor.graph.output):
         if not is_logits_node(output_tvi.name):
             continue
-        new_tvi = pruned_tvi(output_tvi.name, extractor)
+        output_tvi = pruned_tvi(output_tvi.name, extractor)
 
         extractor.graph.output.remove(extractor.graph.output[index])
-        extractor.graph.output.insert(index, new_tvi)
+        extractor.graph.output.insert(index, output_tvi)
+
+        if matmul.output[0] != output_tvi.name:
+            new_tvi = pruned_tvi(matmul.output[0], extractor)
+            new_tvis.append(new_tvi)
+
+        break
 
     ryzenai_onnx_utils.matcher.add_attribute(matmul, "prune", 1)
 
-    return [matmul], [], None
+    return [matmul], [], new_tvis
 
 
 PATTERN = [

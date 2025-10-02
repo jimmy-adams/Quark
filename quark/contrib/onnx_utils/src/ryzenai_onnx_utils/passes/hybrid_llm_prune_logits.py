@@ -64,15 +64,23 @@ def replacement(
 
     for node in subgraph_to_prune:
         ryzenai_onnx_utils.matcher.add_attribute(node, "prune_enable", 1)
+
+    new_tvis = []
     for index, output_tvi in enumerate(extractor.graph.output):
         if not is_logits_node(output_tvi.name):
             continue
-        new_tvi = pruned_tvi(output_tvi.name, extractor)
+        output_tvi = pruned_tvi(output_tvi.name, extractor)
 
         extractor.graph.output.remove(extractor.graph.output[index])
-        extractor.graph.output.insert(index, new_tvi)
+        extractor.graph.output.insert(index, output_tvi)
 
-    return subgraph, [], None
+        if subgraph[-1].output[0] != output_tvi.name:
+            new_tvi = pruned_tvi(subgraph[-1].output[0], extractor)
+            new_tvis.append(new_tvi)
+
+        break
+
+    return subgraph, [], new_tvis
 
 
 PATTERN = [

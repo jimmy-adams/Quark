@@ -42,6 +42,8 @@ def node_gen(graph: onnx.GraphProto) -> Generator[onnx.NodeProto, None, None]:
     for node in graph.node:
         if node.domain != "com.ryzenai":
             continue
+        if node.op_type in ["Cast", "CastAvx"]:
+            continue
         yield node
 
 
@@ -87,8 +89,6 @@ def save_weights(
     last_layer_index = -1
     inputs_to_clear = set()
     for node in nodes:
-        if node.op_type in ["Cast", "CastAvx"]:
-            continue
         layer_id = get_layer_id(node)
         layer_index = layers.index(layer_id) if layer_id is not None else last_layer_index + 1
         # for some models, especially test models, we can have (unfused) node
