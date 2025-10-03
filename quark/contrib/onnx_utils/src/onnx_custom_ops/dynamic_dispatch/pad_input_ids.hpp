@@ -41,7 +41,7 @@ class PadInputIdsKernel {
 template <const char* Name, typename Kernel>
 struct PadInputIds : Operator<Kernel, Name> {
   explicit PadInputIds(const Ort::ConstSessionOptions& session_options)
-    : Operator(session_options, GetSessionConfigKeys()) {}
+    : Operator<Kernel, Name>(session_options, GetSessionConfigKeys()) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {"count", "dd_node", "dd_cache", "external_data_file"};

@@ -3,6 +3,8 @@
 #ifndef GUARD_ONNX_CUSTOM_OPS_HYBRID_LLM_LUT
 #define GUARD_ONNX_CUSTOM_OPS_HYBRID_LLM_LUT
 
+#include <ryzenai/ryzen_mm.h>
+
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -32,9 +34,11 @@ class LutKernel : public HybridKernel {
   std::string external_data_path_;
 
   // file IO
+#ifdef _WIN32
   HANDLE hFile_ = INVALID_HANDLE_VALUE;
   HANDLE hMapping_ = INVALID_HANDLE_VALUE;
   LPVOID pBuf_;
+#endif
 
   // in memory case
   RyzenMM::BufferRef embedding_;
@@ -46,7 +50,9 @@ class LutKernel : public HybridKernel {
 template <const char* kName>
 struct LutBase : public HybridOperator<LutKernel, kName> {
   explicit LutBase(const Ort::ConstSessionOptions& session_options)
-    : HybridOperator(session_options, GetSessionConfigKeys()) {}
+    : HybridOperator<LutKernel, kName>(
+        session_options, GetSessionConfigKeys()
+      ) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {"hybrid_opt_embedding_mmap"};

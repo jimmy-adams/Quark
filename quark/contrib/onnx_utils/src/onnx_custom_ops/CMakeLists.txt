@@ -89,6 +89,7 @@ foreach(target_lib ${target_libs})
     ${target_lib}
     PRIVATE ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
     PRIVATE $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
   )
 
   target_compile_options(

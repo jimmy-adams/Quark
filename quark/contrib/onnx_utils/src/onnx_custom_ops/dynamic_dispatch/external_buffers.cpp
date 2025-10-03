@@ -66,9 +66,12 @@ void ExternalBuffers::construct(
         (kKvCacheTensorIndex == tensor_index)) {
       external_buffers_.emplace_back(nullptr, tensor_info.size);
     } else {
-      external_buffers_.emplace_back(
-        _aligned_malloc(tensor_info.size, 4096), tensor_info.size
-      );
+#ifdef _WIN32
+      auto* buffer = _aligned_malloc(tensor_info.size, 4096);
+#else
+      auto* buffer = aligned_alloc(tensor_info.size, 4096);
+#endif
+      external_buffers_.emplace_back(buffer, tensor_info.size);
       // memset(external_buffers_.back().first, 0, tensor_info.size);
     }
     for (const auto& tensor_name : tensor_info.packed_tensors) {
@@ -352,7 +355,11 @@ ExternalBuffers::~ExternalBuffers() {
 
   for (auto skip_copy : skip_ext_buf_copy_) {
     if (!skip_copy) {
+#ifdef _WIN32
       _aligned_free(external_buffers_.at(tensor_index).first);
+#else
+      free(external_buffers_.at(tensor_index).first);
+#endif
     }
 
     tensor_index++;

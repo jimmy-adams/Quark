@@ -2,8 +2,22 @@
 
 #pragma once
 #include <chrono>
+#include <cstring>
+#include <iterator>
+#include <utility>
 
 #define RYZENAI_EP_PERFORMANCE_COUNTERS_DEBUG 0
+
+#if defined(_MSC_VER)
+#define RYZENAI_EP_FORCE_INLINE __forceinline
+#define RYZENAI_EP_EXPORT_API __declspec(dllexport)
+#elif defined(__GNUC__) || defined(__clang__)
+#define RYZENAI_EP_FORCE_INLINE inline __attribute__((always_inline))
+#define RYZENAI_EP_EXPORT_API __attribute__((visibility("default")))
+#else
+#define RYZENAI_EP_FORCE_INLINE inline
+#define RYZENAI_EP_EXPORT_API
+#endif
 
 namespace ryzenai {
 
@@ -65,7 +79,9 @@ IExecutionProvider* GetCurrentExecutionProvider();
 
 struct ExecutionProviderExtensions {
   template <typename Func>
-  __forceinline void RecordDuration(Metric metric, Func&& func) const {
+  RYZENAI_EP_FORCE_INLINE void RecordDuration(
+    Metric metric, Func&& func
+  ) const {
     if (!profiling_) return func();
 
 #if RYZENAI_EP_PERFORMANCE_COUNTERS_DEBUG
@@ -97,7 +113,9 @@ struct ExecutionProviderExtensions {
     ep_->RecordDuration(metric, IExecutionProvider::Clock::now() - start);
   }
 
-  __forceinline void MemCpy(void* dst, const void* src, size_t size) const {
+  RYZENAI_EP_FORCE_INLINE void MemCpy(
+    void* dst, const void* src, size_t size
+  ) const {
     RecordDuration(Metric::MemCpy, [=]() { std::memcpy(dst, src, size); });
   }
 

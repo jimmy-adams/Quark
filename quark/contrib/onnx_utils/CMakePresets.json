@@ -37,6 +37,14 @@
       }
     },
     {
+      "name": "hybrid-llm-linux",
+      "inherits": "hybrid-llm",
+      "cacheVariables": {
+        "ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU": "OFF",
+        "ONNX_UTILS_BUILD_EXAMPLES": "OFF"
+      }
+    },
+    {
       "name": "hybrid-llm-static",
       "inherits": "hybrid-llm",
       "cacheVariables": {

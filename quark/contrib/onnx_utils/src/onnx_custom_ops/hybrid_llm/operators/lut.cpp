@@ -43,6 +43,7 @@ LutKernel::LutKernel(
   }
 
   if (use_external_data_) {
+#ifdef _WIN32
     hFile_ = CreateFile(
       external_data_path_.c_str(),  // File name
       GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
@@ -116,15 +117,22 @@ LutKernel::LutKernel(
       ReadFile(hFile_, (void*)embedding_.Data(), tensor_size, &read, &ol);
       CloseHandle(hFile_);
     }
+#else
+    abort();
+#endif
   }
 
   printLog("Constructed ", nodeName(), " of type LutKernel Custom op\n ");
 }
 LutKernel::~LutKernel() {
   if (mapped_lut_) {
+#ifdef _WIN32
     UnmapViewOfFile(pBuf_);
     CloseHandle(hMapping_);
     CloseHandle(hFile_);
+#else
+    abort();
+#endif
   }
 }
 

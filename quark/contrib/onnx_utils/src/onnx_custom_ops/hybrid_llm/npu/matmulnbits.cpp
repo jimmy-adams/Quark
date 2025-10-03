@@ -3,7 +3,6 @@
 #include "matmulnbits.hpp"
 
 #include "jit_node_impl.hpp"
-#include "matmulnbits_util.hpp"
 #include "npu_utils.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
 #include "profiling/profiling.hpp"
@@ -889,8 +888,18 @@ void AMDMatMulNBitsKernel::Compute(
 }
 
 AMDMatMulNBitsKernel::~AMDMatMulNBitsKernel() {
-  if (nullptr != input_data_mladf_) _aligned_free(input_data_mladf_);
-  if (nullptr != output_data_) _aligned_free(output_data_);
+  if (nullptr != input_data_mladf_)
+#ifdef _WIN32
+    _aligned_free(input_data_mladf_);
+#else
+    free(input_data_mladf_);
+#endif
+  if (nullptr != output_data_)
+#ifdef _WIN32
+    _aligned_free(output_data_);
+#else
+    free(output_data_);
+#endif
 
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   std::ostringstream os;

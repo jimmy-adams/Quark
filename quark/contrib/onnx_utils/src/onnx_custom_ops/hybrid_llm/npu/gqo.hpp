@@ -130,15 +130,15 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void rebind_flashmha_params();
 
   // void initialize_matmul_nbits(const OrtKernelInfo* k_info);
-  uint16_t* AMDGQOKernel::rope_aie_execute(
+  uint16_t* rope_aie_execute(
     const uint16_t* input, const int N, const int S, const int H,
     const int pad_S, bool b_isK, int iRewindPos
   );
-  void AMDGQOKernel::executeMatMulNBitsAie(
+  void executeMatMulNBitsAie(
     const uint16_t* input_data, uint16_t* out, std::vector<int64_t> input_shape,
     std::pair<size_t, size_t> wts_shape, int grp_size, int run_cnt
   );
-  void AMDGQOKernel::executeMatMulNBitsAie(
+  void executeMatMulNBitsAie(
     std::vector<xrt::bo>& inputs, uint16_t* out,
     std::vector<int64_t> output_shape, std::pair<size_t, size_t> wts_shape,
     int grp_size, int run_cnt
@@ -149,7 +149,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     int64_t total_seq_len, int64_t local_window_size
   );
   void Compute(OrtKernelContext* context, bool with_custom_allocator);
-  AMDGQOKernel::~AMDGQOKernel();
+  ~AMDGQOKernel();
 
   void readDataImpl(int idx) override;
   void loadDataImpl(int idx) override;
@@ -169,7 +169,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void setUseAieGqa(
     const std::unordered_map<std::string, std::string>& session_configs
   );
-  void AMDGQOKernel::setUseFlashMHA(
+  void setUseFlashMHA(
     const std::unordered_map<std::string, std::string>& session_configs
   );
 
@@ -205,7 +205,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     int64_t past_sequence_length, uint64_t seq_len_k, uint64_t total_seq_len,
     bool past_present_share_buffer, OrtKernelContext* context
   );
-  std::future<void> AMDGQOKernel::runAieGqa(
+  std::future<void> runAieGqa(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
     Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
     Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data, uint16_t* past_v_data,
@@ -223,7 +223,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     OrtKernelContext* context
   );
-  std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
+  std::pair<uint16_t*, uint16_t*> runAieRope(
     const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,
     uint16_t* k_data_ptr, int64_t S_padded, int64_t rewind_pos,
     Ort::BFloat16_t* bf16_k_rope_data
@@ -238,7 +238,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> copyRewindKvCache(
     RyzenMM::BufferRef& kv_concat_buf_bf16, uint16_t* past_k_data,
-    uint16_t* past_v_data, GQAattrs& gqa_attrs, int64_t total_seq_len,
+    uint16_t* past_v_data, const GQAattrs& gqa_attrs, int64_t total_seq_len,
     int64_t past_sequence_length, int64_t rewind_pos, OrtKernelContext* context
   );
 

@@ -52,7 +52,7 @@ void loadBin(
   }
   CloseHandle(f_handle);
 #else
-  static_assert(!sizeof(uint8_t), "Linux build not supported")
+  abort();
 #endif
 }
 

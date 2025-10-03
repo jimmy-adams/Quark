@@ -65,10 +65,8 @@ function(ryzenai_onnx_utils_resolve_protobuf)
     # if protobuf is being built with the library, we don't have the
     # protobuf_generate command yet
     find_package(Protobuf CONFIG REQUIRED)
-    get_target_property(Protobuf_SOURCE_DIR protobuf::libprotobuf SOURCE_DIR)
-    # message(STATUS "Protobuf_SOURCE_DIR: ${Protobuf_SOURCE_DIR}")
-    if(EXISTS ${Protobuf_SOURCE_DIR}/cmake/protobuf-generate.cmake)
-      include(${Protobuf_SOURCE_DIR}/cmake/protobuf-generate.cmake)
+    if(EXISTS ${protobuf_SOURCE_DIR}/cmake/protobuf-generate.cmake)
+      include(${protobuf_SOURCE_DIR}/cmake/protobuf-generate.cmake)
     endif()
 
     set(Protobuf_VERSION "6.31.1")

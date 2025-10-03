@@ -342,11 +342,16 @@ int entryPoint(const std::vector<std::string>& args) {
     session_options.AddConfigEntry("external_data_file", args[3].c_str());
   }
 
+#ifdef _WIN32
   const auto library_filename = ryzenai::onnx_utils::toWideString(dll_path);
+  const auto model_path = ryzenai::onnx_utils::toWideString(onnx_model);
+#else
+  const auto library_filename = dll_path;
+  const auto model_path = onnx_model;
+#endif
   session_options.RegisterCustomOpsLibrary(library_filename.c_str());
 
   // Create the session
-  const auto model_path = ryzenai::onnx_utils::toWideString(onnx_model);
   Ort::Session session(env, model_path.c_str(), session_options);
 
   std::cout << "Model loaded successfully.\n\n";

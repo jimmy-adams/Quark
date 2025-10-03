@@ -115,7 +115,7 @@ class DynamicDispatchKernel : public DynamicDispatchKernelBase,
 template <const char* Name, typename Kernel>
 struct DynamicDispatch : Operator<Kernel, Name> {
   explicit DynamicDispatch(const Ort::ConstSessionOptions& session_options)
-    : Operator(session_options, GetSessionConfigKeys()) {}
+    : Operator<Kernel, Name>(session_options, GetSessionConfigKeys()) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {

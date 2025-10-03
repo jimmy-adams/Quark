@@ -2,7 +2,9 @@
 
 #include "execution_provider_cpugate.hpp"
 
+#include <condition_variable>
 #include <deque>
+#include <thread>
 
 #include "execution_provider.hpp"
 #include "onnxruntime/core/providers/shared_library/provider_api.h"
@@ -207,7 +209,7 @@ void RemoteOp::Invoke(
   manager->InvokeOrtOp(ort_op, std::move(input), std::move(output));
 }
 
-std::shared_ptr<Interface> CPUGate::CreateInstance() {
+std::shared_ptr<Interface> CreateInstance() {
   return std::make_shared<Manager>();
 }
 
@@ -269,7 +271,7 @@ struct CustomOperator
 }  // namespace ryzenai::CPUGate
 
 extern "C" {
-__declspec(dllexport) OrtStatus* ORT_API_CALL RyzenAI_RegisterCPUGateCustomOps(
+RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL RyzenAI_RegisterCPUGateCustomOps(
   OrtSessionOptions* options, const OrtApiBase* api_base
 ) {
   static Ort::CustomOpDomain domain{"com.ryzenai.cpu"};

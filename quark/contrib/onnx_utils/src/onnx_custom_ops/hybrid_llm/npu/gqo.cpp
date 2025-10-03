@@ -3,11 +3,6 @@
 
 #include "gqo.hpp"
 
-#include <immintrin.h>
-#include <intrin.h>
-#include <mmintrin.h>
-#include <xmmintrin.h>
-
 #include <Eigen/Dense>
 #include <cmath>
 #include <filesystem>
@@ -136,7 +131,11 @@ void AttnMaskLut::fill(
   for (int i = 0; i < seq_len; i++) {
     uint16_t* start_ptr = attn_mask + i * seq_len + (i + 1);
     size_t count = seq_len - (i + 1);
+#if defined(_MSC_VER)
     __stosw(start_ptr, neg_inf_ui16, count);
+#else
+    std::fill_n(start_ptr, count, neg_inf_ui16);
+#endif
   }
 
   // for banded/sliding window attention
@@ -195,7 +194,11 @@ RyzenMM::BufferRef AttnMaskProvider::get(
     );
   uint16_t* uptr = bf16_attention_mask.Data<uint16_t>();
   const uint16_t neg_inf_ui16 = float_to_bfloat16(-3.389e38f);
+#if defined(_MSC_VER)
   __stosw(uptr, neg_inf_ui16, size);
+#else
+  std::fill_n(uptr, size, neg_inf_ui16);
+#endif
 
   bool use_local_window = (local_window_size != -1) && (local_window_size < T);
   int left_window_size = use_local_window ? (local_window_size - 1) : T;
@@ -901,7 +904,7 @@ AMDGQOKernel::~AMDGQOKernel() {
 #ifdef _WIN32
     _aligned_free(trig_max_len_);
 #else
-    free(trig_max_len);
+    free(trig_max_len_);
   gemm_.reset();
   ryzenai::dynamic_dispatch::xrt_context::destroy_ctx_map();
 
@@ -2693,8 +2696,8 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     cos_cache, sin_cache, context
   );
   if (!use_aie_rope_) {
-    std::swap(std::vector<float>{}, sin_cache_fp32_);
-    std::swap(std::vector<float>{}, cos_cache_fp32_);
+    sin_cache_fp32_ = {};
+    cos_cache_fp32_ = {};
   }
 
   /// convert float32 output to bfloat16
@@ -2743,7 +2746,7 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
 
 std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> AMDGQOKernel::copyRewindKvCache(
   RyzenMM::BufferRef& kv_concat_buf_bf16, uint16_t* past_k_data,
-  uint16_t* past_v_data, GQAattrs& gqa_attrs, int64_t total_seq_len,
+  uint16_t* past_v_data, const GQAattrs& gqa_attrs, int64_t total_seq_len,
   int64_t past_sequence_length, int64_t rewind_pos, OrtKernelContext* context
 ) {
   int full_S_padded =
@@ -3167,8 +3170,8 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
       gqa_attrs.k_num
     );
   });
-  std::swap(std::vector<float>{}, sin_cache_fp32_);
-  std::swap(std::vector<float>{}, cos_cache_fp32_);
+  sin_cache_fp32_ = {};
+  cos_cache_fp32_ = {};
 
   return fp32_q_rope_buffer;
 }

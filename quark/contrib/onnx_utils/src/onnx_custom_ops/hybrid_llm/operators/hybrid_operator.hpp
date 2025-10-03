@@ -17,10 +17,12 @@ class HybridOperator : public Operator<Kernel, Name> {
     const Ort::ConstSessionOptions& session_options,
     std::unordered_set<std::string> session_config_keys
   )
-    : Operator(session_options) {
+    : Operator<Kernel, Name>(session_options) {
     auto combined_keys = session_configs_;
     combined_keys.merge(session_config_keys);
-    setSessionConfigKeys(session_options, combined_keys);
+    Operator<Kernel, Name>::setSessionConfigKeys(
+      session_options, combined_keys
+    );
   }
 
  private:

@@ -4,6 +4,9 @@
 
 #include <ryzenai/ryzen_mm.h>
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <mutex>
 #include <unordered_map>
 
@@ -16,21 +19,21 @@ struct Core {
     std::lock_guard<std::mutex> lock(mtx_);
 
     if (groups_[group_name].Update(node_name, std::move(reqs))) {
-      if (!buffer_migth_need_update_ && tracing_)
+      if (!buffer_might_need_update_ && tracing_)
         fprintf(
           stderr, "SharedBuffer[%s, %s]: buffer invalidated\n",
           group_name.c_str(), node_name.c_str()
         );
 
-      buffer_migth_need_update_ = true;
+      buffer_might_need_update_ = true;
     }
   }
 
   const auto GetBuffer(
     const std::string& group_name, const std::string& node_name
   ) {
-    if (buffer_migth_need_update_ || !buffer_) {
-      buffer_migth_need_update_ = false;
+    if (buffer_might_need_update_ || !buffer_) {
+      buffer_might_need_update_ = false;
 
       auto required_buffer_size = size_t(0);
 
@@ -197,27 +200,24 @@ struct Core {
 
   RyzenMM::NPUAllocator<'SHBU'> allocator_;
   RyzenMM::BufferRef buffer_;
-  bool buffer_migth_need_update_{true};
+  bool buffer_might_need_update_{true};
 
  private:
   // TODO: use following methods from EP
   static std::string _GetEnvString(const char* key) {
-    char* data = nullptr;
-    if (0 == _dupenv_s(&data, NULL, key) && data) {
-      std::string result{data};
-      free(data);
-      return result;
-    }
-
-    return "";
+    const auto* val = std::getenv(key);
+    return val == nullptr ? "" : std::string{val};
   }
 
   static bool _IsFeatureEnabledViaEnvironment(const char* key) {
-    const auto value = _GetEnvString(key);
+    auto value = _GetEnvString(key);
+    // this will not work for encodings with multi-byte characters
+    std::transform(
+      value.begin(), value.end(), value.begin(),
+      [](unsigned char c) { return std::tolower(c); }
+    );
 
-    if (value.empty() || 0 == _stricmp(value.c_str(), "no") ||
-        0 == _stricmp(value.c_str(), "false") ||
-        0 == _stricmp(value.c_str(), "0")) {
+    if (value.empty() || value == "no" || value == "false" || value == "0") {
       return false;
     }
 

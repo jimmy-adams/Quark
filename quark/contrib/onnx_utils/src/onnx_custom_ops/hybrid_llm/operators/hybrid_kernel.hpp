@@ -7,10 +7,14 @@
 #include <string>
 #include <unordered_map>
 
+#include "ryzenai/onnx_utils/custom_ops_options.hpp"
+
+#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 #include "../gpu/gpu_utils.h"
+#endif
+
 #include "onnxruntime_cxx_api.h"
 #include "ort.hpp"
-#include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
 namespace ryzenai::onnx_utils {
 

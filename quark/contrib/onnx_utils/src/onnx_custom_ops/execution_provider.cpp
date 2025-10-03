@@ -1,13 +1,15 @@
 ﻿// Copyright (c) 2025 Advanced Micro Devices, Inc.
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include "execution_provider.hpp"
+#include <windows.h>
+#endif
 
 #include <ryzenai/ryzen_mm.h>
-#include <windows.h>
 
 #include "core/session/onnxruntime_cxx_api.h"
+#include "execution_provider.hpp"
 #include "execution_provider_cpugate.hpp"
 #include "execution_provider_kernels.hpp"
 #include "onnxruntime/core/providers/shared_library/provider_api.h"
@@ -46,7 +48,8 @@ struct Allocator : IAllocator, T {
   using IAllocator::IAllocator;
 
   void* Alloc(size_t size) override {
-    return (0 == size) ? nullptr : AllocateBuffer(size).CreateUnmanagedBuffer();
+    return (0 == size) ? nullptr
+                       : T::AllocateBuffer(size).CreateUnmanagedBuffer();
   }
 
   void Free(void* p) override {
@@ -258,22 +261,19 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
   }
 
   static std::string _GetEnvString(const char* key) {
-    char* data = nullptr;
-    if (0 == _dupenv_s(&data, NULL, key) && data) {
-      std::string result{data};
-      free(data);
-      return result;
-    }
-
-    return "";
+    const auto* val = std::getenv(key);
+    return val == nullptr ? "" : std::string{val};
   }
 
   static bool _IsFeatureEnabledViaEnvironment(const char* key) {
-    const auto value = _GetEnvString(key);
+    auto value = _GetEnvString(key);
+    // this will not work for encodings with multi-byte characters
+    std::transform(
+      value.begin(), value.end(), value.begin(),
+      [](unsigned char c) { return std::tolower(c); }
+    );
 
-    if (value.empty() || 0 == _stricmp(value.c_str(), "no") ||
-        0 == _stricmp(value.c_str(), "false") ||
-        0 == _stricmp(value.c_str(), "0")) {
+    if (value.empty() || value == "no" || value == "false" || value == "0") {
       return false;
     }
 
@@ -436,7 +436,7 @@ extern const char* ExecutionProvider;
 }  // namespace ryzenai::onnx_utils
 
 extern "C" {
-__declspec(dllexport) const onnxruntime::Provider* ORT_API_CALL
+RYZENAI_EP_EXPORT_API const onnxruntime::Provider* ORT_API_CALL
 GetProvider(void) {
   // this method is called only in EP mode,
   // so it's the right place to switch EP name
@@ -444,7 +444,7 @@ GetProvider(void) {
   return &ryzenai::provider_;
 }
 
-__declspec(dllexport) OrtStatus* ORT_API_CALL CreateEpFactories(
+RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL CreateEpFactories(
   _In_ const char* registered_name, _In_ const OrtApiBase* ort_api_base,
   _In_ const OrtLogger* ort_logger, _Inout_ OrtEpFactory** factories,
   _In_ size_t max_factories, _Out_ size_t* num_factories
@@ -455,12 +455,12 @@ __declspec(dllexport) OrtStatus* ORT_API_CALL CreateEpFactories(
   return nullptr;
 }
 
-__declspec(dllexport) OrtStatus* ORT_API_CALL
+RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL
 ReleaseEpFactory(OrtEpFactory**, size_t) {
   return nullptr;
 }
 
-__declspec(dllexport) void RyzenAI_SetSessionOptions(
+RYZENAI_EP_EXPORT_API void RyzenAI_SetSessionOptions(
   OrtSessionOptions* options
 ) {
   ryzenai::api_->DisableMemPattern(options);
@@ -478,9 +478,9 @@ __declspec(dllexport) void RyzenAI_SetSessionOptions(
   ryzenai::api_->AddSessionConfigEntry(options, "custom_allocator", "RMM");
 }
 
-__declspec(dllexport) void RyzenAI_Shutdown() { ryzenai::provider_.Shutdown(); }
+RYZENAI_EP_EXPORT_API void RyzenAI_Shutdown() { ryzenai::provider_.Shutdown(); }
 
-__declspec(dllexport) bool
+RYZENAI_EP_EXPORT_API bool
 RyzenAI_QueryCurrentExecutionProviderPerformanceCounters(
   const char* const** names, uint32_t* count, uint64_t* values
 ) {

@@ -290,45 +290,36 @@ AMDSSMLPKernel::AMDSSMLPKernel(
   if (!packed_consts) {
     is_constant = 0;
 
-    Ort::ConstValue& gp_weights_tensor =
-      info.GetTensorConstantInput(3, &is_constant);
+    auto gp_weights_tensor = info.GetTensorConstantInput(3, &is_constant);
     ;
     const int8_t* gp_wts = (gp_weights_tensor.GetTensorData<int8_t>());
 
     is_constant = 0;
-    Ort::ConstValue& gp_scales_tensor =
-      info.GetTensorConstantInput(4, &is_constant);
+    auto gp_scales_tensor = info.GetTensorConstantInput(4, &is_constant);
     const auto* gp_scl = gp_scales_tensor.GetTensorData<Ort::Float16_t>();
 
     int is_gpz_constant = 0;
-    Ort::ConstValue& gp_zeros =
-      info.GetTensorConstantInput(5, &is_gpz_constant);
+    auto gp_zeros = info.GetTensorConstantInput(5, &is_gpz_constant);
     const int8_t* gp_zps = gp_zeros.GetTensorData<int8_t>();
 
     is_constant = 0;
-    Ort::ConstValue& up_weights_tensor =
-      info.GetTensorConstantInput(6, &is_constant);
+    auto up_weights_tensor = info.GetTensorConstantInput(6, &is_constant);
     const int8_t* up_wts = (up_weights_tensor.GetTensorData<int8_t>());
     is_constant = 0;
-    Ort::ConstValue& up_scales_tensor =
-      info.GetTensorConstantInput(7, &is_constant);
+    auto up_scales_tensor = info.GetTensorConstantInput(7, &is_constant);
     const auto* up_scl = up_scales_tensor.GetTensorData<Ort::Float16_t>();
     int is_upz_constant = 0;
-    Ort::ConstValue& up_zeros =
-      info.GetTensorConstantInput(8, &is_upz_constant);
+    auto up_zeros = info.GetTensorConstantInput(8, &is_upz_constant);
     const int8_t* up_zps = up_zeros.GetTensorData<int8_t>();
 
     is_constant = 0;
-    Ort::ConstValue& dp_weights_tensor =
-      info.GetTensorConstantInput(9, &is_constant);
+    auto dp_weights_tensor = info.GetTensorConstantInput(9, &is_constant);
     const int8_t* dp_wts = (dp_weights_tensor.GetTensorData<int8_t>());
     is_constant = 0;
-    Ort::ConstValue& dp_scales_tensor =
-      info.GetTensorConstantInput(10, &is_constant);
+    auto dp_scales_tensor = info.GetTensorConstantInput(10, &is_constant);
     const auto* dp_scl = dp_scales_tensor.GetTensorData<Ort::Float16_t>();
     int is_dpz_constant = 0;
-    Ort::ConstValue& dp_zeros =
-      info.GetTensorConstantInput(11, &is_dpz_constant);
+    auto dp_zeros = info.GetTensorConstantInput(11, &is_dpz_constant);
     const int8_t* dp_zps = dp_zeros.GetTensorData<int8_t>();
     // MY_LOG(2) << "Got attributes for MLP" << std::endl;
 

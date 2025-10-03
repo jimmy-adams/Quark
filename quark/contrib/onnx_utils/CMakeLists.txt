@@ -57,12 +57,34 @@ if(ONNX_UTILS_ENABLE_PROJECT_DD OR ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU)
   set(ONNX_UTILS_ENABLE_DD ON)
 endif()
 
-set(
-  ONNX_UTILS_DEFAULT_COMPILE_OPTIONS
-  "/guard:cf"
-  CACHE STRING
-  "Flags to add to all compilation targets by default"
-)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14)
+    message(
+      FATAL_ERROR
+      "GCC 14 or newer is required. Found: ${CMAKE_CXX_COMPILER_VERSION}. Try adding: -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14"
+    )
+  endif()
+endif()
+
+if(WIN32)
+  set(
+    ONNX_UTILS_DEFAULT_COMPILE_OPTIONS
+    "/guard:cf"
+    CACHE STRING
+    "Flags to add to all compilation targets by default"
+  )
+else()
+  set(
+    ONNX_UTILS_DEFAULT_COMPILE_OPTIONS
+    -fPIC
+    -march=native
+    -mavx512f
+    -mavx512fp16
+    -flax-vector-conversions
+    CACHE STRING
+    "Flags to add to all compilation targets by default"
+  )
+endif()
 
 set(
   ONNX_UTILS_USER_COMPILE_OPTIONS
@@ -121,8 +143,10 @@ if(NOT DEFINED SKBUILD)
   # DD doesn't install its DLL if it's not the top-level project
   if(ONNX_UTILS_ENABLE_DD AND BUILD_SHARED_LIBS)
     install(IMPORTED_RUNTIME_ARTIFACTS ${DYNAMIC_DISPATCH_LIBS} DESTINATION bin)
-    find_file(ZLIB_DLL NAMES zlib.dll REQUIRED)
-    install(FILES "${ZLIB_DLL}" DESTINATION bin)
+    if(WIN32)
+      find_file(ZLIB_DLL NAMES zlib.dll REQUIRED)
+      install(FILES "${ZLIB_DLL}" DESTINATION bin)
+    endif()
   endif()
 
   export(

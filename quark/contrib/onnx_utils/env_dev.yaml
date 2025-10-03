@@ -8,8 +8,7 @@ dependencies:
   - cmake>=3.28
   - ninja
   - pre-commit
-  - python=3.10
-  - libprotobuf-static=6.31.1
+  - python=3.12
   # for DynamicDispatch
   - boost
   - nanobind
@@ -24,7 +23,6 @@ dependencies:
   - numpy<2.0
   - pip
   - pip:
-    # 4.46.3 doesn't work with chatglm tokenizer
-    - transformers==4.34.0
+    - transformers
     - sentencepiece
-    - torch==2.3.0
+    - torch

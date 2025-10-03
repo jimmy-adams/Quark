@@ -2,10 +2,11 @@
 
 #include "common.hpp"
 
+#ifdef _WIN32
 #include <immintrin.h>
-#include <intrin.h>
-#include <mmintrin.h>
-#include <xmmintrin.h>
+#else
+#include <x86intrin.h>
+#endif
 
 #include <cassert>
 

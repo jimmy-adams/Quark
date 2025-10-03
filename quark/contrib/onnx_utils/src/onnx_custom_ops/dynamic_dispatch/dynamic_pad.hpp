@@ -42,7 +42,7 @@ class DynamicPadKernel {
 template <const char* Name, typename Kernel>
 struct DynamicPadOp : Operator<Kernel, Name> {
   explicit DynamicPadOp(const Ort::ConstSessionOptions& session_options)
-    : Operator(session_options, GetSessionConfigKeys()) {}
+    : Operator<Kernel, Name>(session_options, GetSessionConfigKeys()) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {"dd_cache", "external_data_file"};

@@ -58,7 +58,9 @@ class MatMulNBitsKernel : public HybridKernel {
 template <const char* kName>
 struct MatMulNBitsBase : public HybridOperator<MatMulNBitsKernel, kName> {
   explicit MatMulNBitsBase(const Ort::ConstSessionOptions& session_options)
-    : HybridOperator(session_options, GetSessionConfigKeys()) {}
+    : HybridOperator<MatMulNBitsKernel, kName>(
+        session_options, GetSessionConfigKeys()
+      ) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {"hybrid_opt_execution_mode"};
