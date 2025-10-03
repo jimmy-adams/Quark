@@ -137,19 +137,52 @@ const bool& DMLOps::isGPURescMappedForCPU() const {
 const Context* DMLOps::getContext() const { return m_Context.get(); }
 
 //=====================================================================================================
-void DMLOps::SetResourceAndConstFlag(
+void DMLOps::SetTensorResource(
   std::shared_ptr<Tensor>& tensor, const OnnxTensorInfo& onnxTensorInfo,
   uint64_t offset
 ) {
-  tensor->SetDynamicJitConstFlag(onnxTensorInfo.isDynamicTensor);
+  SetTensorConstFlags(tensor, onnxTensorInfo);
   tensor->SetResource(
     onnxTensorInfo.d3dResource, onnxTensorInfo.pCpuMappedD3DResc, offset
   );
+}
+
+//=====================================================================================================
+void DMLOps::SetTensorConstFlags(
+  std::shared_ptr<Tensor>& tensor, const OnnxTensorInfo& onnxTensorInfo
+) {
+  tensor->SetJitConstFlag(onnxTensorInfo.isConstForJit);
   tensor->SetConstFlag(onnxTensorInfo.isExternalBufferConstant);
 }
 
 //=====================================================================================================
-void DMLOps::UpdateResourceHandleAndTensorFlags(
+void DMLOps::SetConstants(
+  std::shared_ptr<DmlOperator>& pOperator,
+  const std::vector<OnnxTensorInfo>& onnxTensorInput,
+  const std::vector<OnnxTensorInfo>& onnxTensorOutput
+) {
+  TensorVector inputs = pOperator->GetInputTensorVector();
+  TensorVector outputs = pOperator->GetOutputTensorVector();
+
+  for (size_t i = 0; i < inputs.size(); i++) {
+    if (onnxTensorInput[i].isExternalBufferConstant) {
+      SetTensorConstFlags(inputs[i], onnxTensorInput[i]);
+
+      if (inputs[i]->IsRepackNeeded()) {
+        auto buffer = onnxTensorInput[i].pCpuMappedD3DResc;
+        if (inputs[i]->IsJitConst()) {
+          buffer = pOperator->GetMappedJitResource();
+        }
+        inputs[i]->RepackInt4TensorBuffer(
+          (char*)buffer + onnxTensorInput[i].offsetInBytes
+        );
+      }
+    }
+  }
+}
+
+//=====================================================================================================
+void DMLOps::UpdateResourceHandle(
   const std::string& opName, const std::vector<OnnxTensorInfo>& onnxTensorInput,
   const std::vector<OnnxTensorInfo>& onnxTensorOutput
 ) {
@@ -162,25 +195,25 @@ void DMLOps::UpdateResourceHandleAndTensorFlags(
   for (size_t i = 0; i < inputs.size(); i++) {
     if (inputs[i] != nullptr) {
       if (inputs[i]->IsResourceUpdateNeeded()) {
-        // Check if jit is enabled and the weights are loaded
-        SetResourceAndConstFlag(
-          inputs[i], onnxTensorInput[j], onnxTensorInput[j].offsetInBytes
+        const auto& ti = onnxTensorInput[j];
+        inputs[i]->SetResource(
+          ti.d3dResource, ti.pCpuMappedD3DResc, ti.offsetInBytes
         );
         // onnx buffer data
-        inputs[i]->UpdateTensorBuffer(onnxTensorInput[j].pExternalBuffer);
-        j++;
-      } else if (inputs[i]->IsRepackNeeded()) {
-        inputs[i]->RepackInt4TensorBuffer(onnxTensorInput[j].pExternalBuffer);
-        j++;
+        inputs[i]->UpdateTensorBuffer(ti.pExternalBuffer);
       }
+      j++;
     }
   }
+
+  j = 0;
   for (size_t i = 0; i < outputs.size(); i++) {
     if (outputs[i] != nullptr && outputs[i]->IsResourceUpdateNeeded()) {
+      const auto& to = onnxTensorOutput[j];
       outputs[i]->SetResource(
-        onnxTensorOutput[i].d3dResource, onnxTensorOutput[i].pCpuMappedD3DResc,
-        onnxTensorOutput[i].offsetInBytes
+        to.d3dResource, to.pCpuMappedD3DResc, to.offsetInBytes
       );
+      j++;
     }
   }
 }
@@ -196,9 +229,7 @@ void DMLOps::UpdateBindings(
   bool releaseJitWts = false;
   std::shared_ptr<DmlOperator> pOperator = m_OpLists[opName];
   if (updateTensors) {
-    UpdateResourceHandleAndTensorFlags(
-      opName, onnxTensorInput, onnxTensorOutput
-    );
+    UpdateResourceHandle(opName, onnxTensorInput, onnxTensorOutput);
   }
 
   if (IsJitWtsLoaderEnabled()) {
@@ -207,7 +238,7 @@ void DMLOps::UpdateBindings(
 
     if (heapInfo.isDynamicHeap) {
       m_JitWtsLoader->IsWeightsReady(heapId);
-      m_OpLists[opName]->UpdateResourceForJit(
+      pOperator->UpdateResourceForJit(
         heapInfo.GetD3DResource(), heapInfo.buffer.Data()
       );
       rebindIO = true;
@@ -220,7 +251,7 @@ void DMLOps::UpdateBindings(
   }
 
   if (releaseJitWts) {
-    m_OpLists[opName]->ReleaseResourceForJit();
+    pOperator->ReleaseResourceForJit();
   }
 }
 
@@ -288,9 +319,7 @@ void DMLOps::ReinitializeAndBindIO(
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
   // Todo: Any init code should go hear.
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
+  UpdateResourceHandle(opName, pTensorDescInput, pTensorDescOutput);
 
   m_OpLists[opName]->RebindInputAndOutput();
 }
@@ -333,11 +362,7 @@ void DMLOps::CreateMatMulOperator(
   // Create a operator from each parameter struct.
   m_OpLists[opName] = std::make_shared<GemmOperator>(*m_Context, 0, params);
 
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 //=====================================================================================================
@@ -372,20 +397,7 @@ void DMLOps::InitializeMatMulNBits(
   m_OpLists[opName]->FirstRunDone();
   UpdateJitParamsForOp(opName);
 
-  // Todo: Any init code should go here.
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-
-  // if (!IsJitWtsLoaderEnabled()) {
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  // when custom allocator is used, then we dont need to upload constants.
-  //  this function will return without doing anything then
-  m_Context->UploadConstData(
-    m_OpLists[opName]->GetInputTensorVector(), m_IsCustomAllocatorUsed
-  );
-  // }
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 //=====================================================================================================
@@ -431,13 +443,7 @@ void DMLOps::InitializeSlrn(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  m_Context->UploadConstData(m_OpLists[opName]->GetInputTensorVector());
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 //=====================================================================================================
@@ -542,13 +548,15 @@ void DMLOps::Initialize(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
-  // Todo: Any init code should go hear.
+  // Todo: Any init code should go here.
   m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
+  SetConstants(m_OpLists[opName], pTensorDescInput, pTensorDescOutput);
+  UpdateResourceHandle(opName, pTensorDescInput, pTensorDescOutput);
 
   m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
+
+  // when custom allocator is used, then we dont need to upload constants.
+  //  this function will return without doing anything then
   m_Context->UploadConstData(m_OpLists[opName]->GetInputTensorVector());
 }
 
@@ -558,14 +566,7 @@ void DMLOps::InitializeRotaryEmbedding(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
-  // Todo: Any init code should go here.
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  m_Context->UploadConstData(m_OpLists[opName]->GetInputTensorVector());
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 // =====================================================================================================
@@ -580,16 +581,7 @@ void DMLOps::InitializeSSMLP(
   m_OpLists[opName]->FirstRunDone();
   UpdateJitParamsForOp(opName);
 
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-  // if (!IsJitWtsLoaderEnabled()) {
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  m_Context->UploadConstData(
-    m_OpLists[opName]->GetInputTensorVector(), m_IsCustomAllocatorUsed
-  );
-  // }
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 // =====================================================================================================
@@ -628,7 +620,6 @@ void DMLOps::CreateSSMLPOp(
   params.sslrnTop.hasScale = true;
   params.sslrnTop.hasBias = false;
   params.sslrnTop.hasNonMVNBias = false;
-  // params.sslrnTop.dataType =  pTensorDescInput[0].dataType;
 
   params.sslrnBottom.inputShape =
     params.sslrnTop.inputShape;  // shapes for both the SSLRN should be same
@@ -891,13 +882,7 @@ void DMLOps::InitializeSkipSimplifiedLayerNorm(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  m_Context->UploadConstData(m_OpLists[opName]->GetInputTensorVector());
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 //=====================================================================================================
@@ -1042,13 +1027,7 @@ void DMLOps::InitializeReduce(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  m_Context->UploadConstData(m_OpLists[opName]->GetInputTensorVector());
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 //=====================================================================================================
@@ -1111,13 +1090,7 @@ void DMLOps::InitializeSub(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
-  m_OpLists[opName]->InitializeTensors(m_Context.get());
-  UpdateResourceHandleAndTensorFlags(
-    opName, pTensorDescInput, pTensorDescOutput
-  );
-
-  m_OpLists[opName]->InitializeAndBindOperator(m_Context.get());
-  m_Context->UploadConstData(m_OpLists[opName]->GetInputTensorVector());
+  Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
 // =====================================================================================================================
@@ -1205,7 +1178,6 @@ void DMLOps::GQOOpDynamicInitialization(
     return;
   }
 
-  // std::cout << "GPU compute" << std::endl;
 #ifdef ONNX_UTILS_ENABLE_CUSTOM_OP_GPU_PROFILING
   const Clock::time_point start = Clock::now();
 #endif
@@ -1467,104 +1439,60 @@ void DMLOps::InitializeGQO(
   // For inputs 0, 4, 5, no need to set external buffer
   // copying of data for above resources happens in compute
   // Query
-  /*inputs[0]->SetResource(pTensorDescInput[0].d3dResource,
-                         pTensorDescInput[0].pCpuMappedD3DResc,
-                         pTensorDescInput[0].offsetInBytes);
-  inputs[0]->SetConstFlag(pTensorDescInput[0].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[0], pTensorDescInput[0], pTensorDescInput[0].offsetInBytes
   );
 
   // Position Id
-  /*inputs[1]->SetResource(pTensorDescInput[3].d3dResource,
-                         pTensorDescInput[3].pCpuMappedD3DResc,
-                         pTensorDescInput[3].offsetInBytes);
-  inputs[1]->SetConstFlag(pTensorDescInput[3].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[1], pTensorDescInput[3], pTensorDescInput[3].offsetInBytes
   );
   inputs[1]->UpdateTensorBuffer(pTensorDescInput[3].pExternalBuffer);
 
   // cos cache
-  /*inputs[2]->SetResource(pTensorDescInput[5].d3dResource,
-                         pTensorDescInput[5].pCpuMappedD3DResc);
-  inputs[2]->SetConstFlag(pTensorDescInput[5].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[2], pTensorDescInput[5], pTensorDescInput[5].offsetInBytes
   );
   inputs[2]->UpdateTensorBuffer(pTensorDescInput[5].pExternalBuffer);
 
   // sin cache
-  /*inputs[3]->SetResource(pTensorDescInput[6].d3dResource,
-                         pTensorDescInput[6].pCpuMappedD3DResc);
-  inputs[3]->SetConstFlag(pTensorDescInput[6].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[3], pTensorDescInput[6], pTensorDescInput[6].offsetInBytes
   );
   inputs[3]->UpdateTensorBuffer(pTensorDescInput[6].pExternalBuffer);
 
   // Key
-  /*inputs[4]->SetResource(pTensorDescInput[0].d3dResource,
-                         pTensorDescInput[0].pCpuMappedD3DResc,
-                         pOperator->GetQKVOffsetsVector()[0]);
-  inputs[4]->SetConstFlag(pTensorDescInput[0].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[4], pTensorDescInput[0],
     pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
   );
 
   // Value
-  /*inputs[5]->SetResource(pTensorDescInput[0].d3dResource,
-                         pTensorDescInput[0].pCpuMappedD3DResc,
-                         pOperator->GetQKVOffsetsVector()[1]);
-  inputs[5]->SetConstFlag(pTensorDescInput[0].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[5], pTensorDescInput[0],
     pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
   );
 
   // past sequence length
-  /*inputs[6]->SetResource(pTensorDescInput[3].d3dResource,
-                         pTensorDescInput[3].pCpuMappedD3DResc);
-  inputs[6]->SetConstFlag(pTensorDescInput[3].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[6], pTensorDescInput[3], pTensorDescInput[3].offsetInBytes
   );
   inputs[6]->UpdateTensorBuffer(pTensorDescInput[3].pExternalBuffer);
 
   // weights
-  /*inputs[7]->SetResource(pTensorDescInput[7].d3dResource,
-                         pTensorDescInput[7].pCpuMappedD3DResc);
-  inputs[7]->SetConstFlag(pTensorDescInput[7].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[7], pTensorDescInput[7], pTensorDescInput[7].offsetInBytes
   );
   inputs[7]->UpdateTensorBuffer(pTensorDescInput[7].pExternalBuffer);
 
   // scale
-  /*inputs[8]->SetResource(pTensorDescInput[8].d3dResource,
-                         pTensorDescInput[8].pCpuMappedD3DResc);
-  inputs[8]->SetConstFlag(pTensorDescInput[8].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[8], pTensorDescInput[8], pTensorDescInput[8].offsetInBytes
   );
   inputs[8]->UpdateTensorBuffer(pTensorDescInput[8].pExternalBuffer);
 
   // zero point
-  /*inputs[9]->SetResource(pTensorDescInput[9].d3dResource,
-                         pTensorDescInput[9].pCpuMappedD3DResc);
-  inputs[9]->SetConstFlag(pTensorDescInput[9].isExternalBufferConstant);*/
-
-  SetResourceAndConstFlag(
+  SetTensorResource(
     inputs[9], pTensorDescInput[9], pTensorDescInput[9].offsetInBytes
   );
   inputs[9]->UpdateTensorBuffer(pTensorDescInput[9].pExternalBuffer);
@@ -1579,10 +1507,8 @@ void DMLOps::InitializeGQO(
     }
   }
 
-  // if (!IsJitWtsLoaderEnabled()) {
   pOperator->InitializeAndBindOperator(m_Context.get());
   m_Context->UploadConstData(inputs, m_IsCustomAllocatorUsed);
-  // }
 }
 
 #endif  // GQO_GRAPH

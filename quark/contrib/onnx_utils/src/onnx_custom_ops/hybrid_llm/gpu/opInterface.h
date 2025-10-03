@@ -212,15 +212,25 @@ class DMLOps {
     std::vector<OnnxTensorInfo>&, bool rebindIO
   );
 
-  void UpdateResourceHandleAndTensorFlags(
+  void UpdateResourceHandle(
     const std::string& opName,
     const std::vector<OnnxTensorInfo>& onnxTensorInput,
     const std::vector<OnnxTensorInfo>& onnxTensorOutput
   );
 
-  void SetResourceAndConstFlag(
+  void SetConstants(
+    std::shared_ptr<DmlOperator>& pOperator,
+    const std::vector<OnnxTensorInfo>& onnxTensorInput,
+    const std::vector<OnnxTensorInfo>& onnxTensorOutput
+  );
+
+  void SetTensorResource(
     std::shared_ptr<Tensor>& tensor, const OnnxTensorInfo& onnxTensorInfo,
     uint64_t offset
+  );
+
+  void SetTensorConstFlags(
+    std::shared_ptr<Tensor>& tensor, const OnnxTensorInfo& onnxTensorInfo
   );
 
   /*void GetMappedInputOutputTensors(std::string nodeName,

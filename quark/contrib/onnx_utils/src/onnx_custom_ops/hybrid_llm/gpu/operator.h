@@ -188,6 +188,8 @@ class DmlOperator {
     }
   }
 
+  void* GetMappedJitResource() { return m_cpuMappedJitResource; }
+
   void SetHeapIdForJit(uint32_t heapId) { m_heapId = heapId; }
   void SetJitEnabled(bool enabled) { m_isJitEnabled = enabled; }
   bool IsJitEnabled() const { return m_isJitEnabled; }

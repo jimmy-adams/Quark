@@ -106,8 +106,8 @@ class Tensor {
   const bool IsRepackNeeded() { return m_desc.isLastDimOdd; }
 
   // Jit
-  void SetDynamicJitConstFlag(bool isJitConst) { m_isJitConst = isJitConst; }
-  bool IsDynamicJitConst() const { return m_isJitConst; }
+  void SetJitConstFlag(bool isJitConst) { m_isJitConst = isJitConst; }
+  bool IsJitConst() const { return m_isJitConst; }
   void ReleaseResource() {
     if (m_resource) {
       m_resource.Release();

@@ -354,7 +354,13 @@ void Tensor::RepackInt4TensorBuffer(void* pExternalData) {
     }
   }
 
+  // Since the resource is now local, it
+  // shouldn't be updated with the resource
+  // created for jit. Hence, it is marked as
+  // non jit resource and offset is set to 0
   m_tensorRepacked = true;
+  m_isJitConst = false;
+  m_d3dRescOffset = 0;
 }
 
 // =====================================================================================================================

@@ -442,15 +442,13 @@ std::vector<int64> DmlOperator::ComputeStrides(
   return strides;
 }
 
+// =====================================================================================================================
 void DmlOperator::MarkRepackIfOddDim(
   std::shared_ptr<TensorDesc>& pDesc, bool isGpuJit
 ) {
   auto& tensorDesc = pDesc;
-  // check if last dim is odd and gpu jit is disabled
-  // gpu jit also creates it local resources. The logic
-  // needs to be revisited for gpu jit. As of now turning
-  // off the repacking for tensors if jit is enabled.
-  if ((tensorDesc->dims.back().size % 2 != 0) && !isGpuJit) {
+  // check if last dim is odd
+  if ((tensorDesc->dims.back().size % 2 != 0)) {
     tensorDesc->createResource = true;
     tensorDesc->isLastDimOdd = true;
   }
@@ -800,7 +798,7 @@ void DmlOperator::BuildBufferBindDesc(
 ) {
   if (pTensor != nullptr) {
     pBinding->Buffer =
-      pTensor->IsDynamicJitConst() ? m_jitResource : pTensor->Resource();
+      pTensor->IsJitConst() ? m_jitResource : pTensor->Resource();
     pBinding->Offset = pTensor->ResourceOffset();
     pBinding->SizeInBytes = pTensor->Desc().totalBytes;
     pDesc->Type = DML_BINDING_TYPE_BUFFER;
@@ -881,6 +879,7 @@ void DmlOperator::InitializeTensors(
   }
 }
 
+// =====================================================================================================================
 void DmlOperator::CompileGraph(
   const Context& pContext,
   const std::vector<CComPtr<IDMLOperator>>& dmlOperators,
