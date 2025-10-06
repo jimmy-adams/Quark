@@ -245,7 +245,9 @@ pythonpath = [".", ".github/scripts", "test"]
 addopts = [
   "--strict-markers",
   "--strict-config",
-  "-ra"]
+  "-ra",
+  "-vvvvv",
+  "-s"]
 markers = [
   "accelerate_test: Tests which requires `accelerate` library to run.",
   "require_dual_gpu: Tests which requires two GPU devices to run",
