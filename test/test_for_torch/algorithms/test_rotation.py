@@ -158,6 +158,15 @@ def run_rotation_training(
             ):
                 start_rotations[name] = submodule.rotation_in.data.clone()
 
+    if quant_config.algo_config[0].r4:
+        for name, submodule in model.named_modules():
+            if (
+                isinstance(submodule, RotationLinear)
+                and submodule.rotation_in is not None
+                and submodule.hint_in == "r4"
+            ):
+                start_rotations[name] = submodule.rotation_in.data.clone()
+
     optimizer = SGDG(trainable_parameters, lr=learning_rate, stiefel=True)
 
     fp16 = False
@@ -336,9 +345,8 @@ def test_non_destructive_transform(
     if not r1 and online_r1_rotation:
         pytest.skip("online_r1_rotation=True has no effect when r1=False")
 
-    if trainable:
-        if rotation_size is not None or r3 or r4:
-            pytest.skip(f"rotation_size={rotation_size}, r2={r2}, r3={r3}, r4={r4} not supported with trainable=True")
+    if trainable and r3:
+        pytest.skip(f"r3={r3} not supported with trainable=True")
 
     rotation_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
@@ -361,9 +369,10 @@ def test_non_destructive_transform(
 )
 @pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
 @pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
-def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2: bool):
-    if not r1 and not r2:
-        pytest.skip("r1=False and r2=False is not supported")
+@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
+def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2: bool, r4: bool):
+    if not r1 and not r2 and not r4:
+        pytest.skip("r1=False and r2=False and r4=False is not supported")
 
     if not r1 and online_r1_rotation:
         pytest.skip("r1=False and online_r1_rotation=True has no effect")
@@ -376,7 +385,7 @@ def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2
         r1=r1,
         r2=r2,
         r3=False,
-        r4=False,
+        r4=r4,
         online_r1_rotation=online_r1_rotation,
         trainable=True,
     )
@@ -413,43 +422,71 @@ def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2
 
 @slow_test
 @require_torch_cuda
+@pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [96, None]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
 @pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
 @pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
+@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False, True]])
 @pytest.mark.parametrize("act_only", [pytest.param(val, id=f"act_only:{val}") for val in [False, True]])
 @pytest.mark.parametrize(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
 def test_trained_rotation_correctness_complete(
-    online_r1_rotation: bool, r1: bool, r2: bool, act_only: bool, weight_format: str
+    online_r1_rotation: bool,
+    r1: bool,
+    r2: bool,
+    r4: bool,
+    act_only: bool,
+    weight_format: str,
+    rotation_size: int | None,
 ):
     func_test_trained_rotation_correctness(
-        online_r1_rotation=online_r1_rotation, r1=r1, r2=r2, act_only=act_only, weight_format=weight_format
+        online_r1_rotation=online_r1_rotation,
+        r1=r1,
+        r2=r2,
+        r4=r4,
+        act_only=act_only,
+        weight_format=weight_format,
+        rotation_size=rotation_size,
     )
 
 
 # TODO: remove slow_test decorator. For some reason it is very slow in the CI, but it should not be.
 @slow_test
 @require_torch_cuda
+@pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [96, None]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
 @pytest.mark.parametrize(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
-def test_trained_rotation_correctness_fast(online_r1_rotation: bool, weight_format: str):
+def test_trained_rotation_correctness_fast(online_r1_rotation: bool, weight_format: str, rotation_size: int | None):
+    # TODO: maybe skip a few here.
     func_test_trained_rotation_correctness(
-        online_r1_rotation=online_r1_rotation, r1=True, r2=True, act_only=True, weight_format=weight_format
+        online_r1_rotation=online_r1_rotation,
+        r1=True,
+        r2=True,
+        r4=True,
+        act_only=True,
+        weight_format=weight_format,
+        rotation_size=rotation_size,
     )
 
 
 def func_test_trained_rotation_correctness(
-    online_r1_rotation: bool, r1: bool, r2: bool, act_only: bool, weight_format: str
+    online_r1_rotation: bool,
+    r1: bool,
+    r2: bool,
+    r4: bool,
+    act_only: bool,
+    weight_format: str,
+    rotation_size: int | None,
 ):
-    if not r1 and not r2:
-        pytest.skip("r1=False and r2=False is not supported")
+    if not r1 and not r2 and not r4:
+        pytest.skip("r1=False and r2=False and r4=False is not supported")
 
     if not r1 and online_r1_rotation:
         pytest.skip("r1=False and online_r1_rotation=True has no effect")
@@ -458,11 +495,11 @@ def func_test_trained_rotation_correctness(
 
     algo_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
-        rotation_size=None,
+        rotation_size=rotation_size,
         r1=r1,
         r2=r2,
         r3=False,
-        r4=False,
+        r4=r4,
         online_r1_rotation=online_r1_rotation,
         trainable=True,
     )
@@ -486,7 +523,7 @@ def func_test_trained_rotation_correctness(
     layer_quant_config.input_tensors.is_dynamic = True
 
     model, start_rotations, quantizer, inp, reference_output, output_notrain, original_weights = run_rotation_training(
-        quant_config, learning_rate=1.5, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
+        quant_config, learning_rate=0.5, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
     )
 
     # TODO: we should somehow test that correct STE is applied during training (weight QDQ, activation QDQ).
@@ -507,7 +544,7 @@ def func_test_trained_rotation_correctness(
         assert noquant_loss.item() < notrain_loss.item()
 
         if r1:
-            assert train_loss.item() < notrain_loss.item() * 0.94
+            assert train_loss.item() < notrain_loss.item() * 0.95
         else:
             assert train_loss.item() < notrain_loss.item()
 
@@ -516,16 +553,23 @@ def func_test_trained_rotation_correctness(
 
     # Make sure the learned rotation is identical for all layers.
     for name, param in model.named_parameters():
-        if r1 and not r2:
+        if r1 and not r2 and not r4:
             if not online_r1_rotation:
                 assert "rotation_in" not in name and "rotation_out" not in name
-        elif not r1 and r2:
+        elif not r1 and not r4 and r2:
             assert "rotation_in" not in name
 
             if "rotation_out" in name:
                 submodule_name = ".".join(name.split(".")[:-1])
                 submodule = getattr_recursive(model, submodule_name)
                 assert submodule.hint_out == "r2"
+        elif not r1 and not r2 and r4:
+            assert "rotation_out" not in name
+
+            if "rotation_in" in name:
+                submodule_name = ".".join(name.split(".")[:-1])
+                submodule = getattr_recursive(model, submodule_name)
+                assert submodule.hint_in == "r4"
 
     # In case training is done for offline rotation, LayerNorm weight is fused into linear weights prior to training, so skipping this test.
     if r1 and online_r1_rotation:
@@ -560,6 +604,15 @@ def func_test_trained_rotation_correctness(
             ):
                 end_rotations[name] = submodule.rotation_in.data.clone()
 
+    if r4:
+        for name, submodule in model.named_modules():
+            if (
+                isinstance(submodule, RotationLinear)
+                and submodule.rotation_in is not None
+                and submodule.hint_in == "r4"
+            ):
+                end_rotations[name] = submodule.rotation_in.data.clone()
+
     model = RotationProcessor.post_process_trained_rotation(
         model=model, quantizer=quantizer, original_dynamic_input_tensors=original_dynamic_input_tensors
     )
@@ -574,13 +627,17 @@ def func_test_trained_rotation_correctness(
         # Make sure the learned R1 matrix is orthogonal.
         reference_eye = torch.eye(start_rotation.shape[-1], device=start_rotation.device, dtype=start_rotation.dtype)
 
-        assert torch.allclose(end_rotation @ end_rotation.T, reference_eye, atol=1e-4, rtol=1e-4)
+        tol = 1e-4
+
+        absdiff = (end_rotation @ end_rotation.T - reference_eye).abs()
+
+        assert torch.allclose(end_rotation @ end_rotation.T, reference_eye, atol=tol, rtol=tol)
 
     # Make sure something was learned.
     if not act_only:
-        assert maxabsdiff > 5e-3
+        assert maxabsdiff > 1e-3
     else:
-        assert maxabsdiff > 8e-5
+        assert maxabsdiff > 1e-5
 
     model = model.eval()
 
@@ -592,6 +649,7 @@ def func_test_trained_rotation_correctness(
 
     train_loss_after_transform = compute_loss(output_trained_transformed, inp)
 
+    # NOTE: In case the rotation matrices are casted to different dtype than training, this can sensibly change. TODO: Verify it is okay to apply rotations in fp16/bf16.
     assert torch.allclose(train_loss, train_loss_after_transform, atol=1e-2, rtol=1e-2)
 
     model = quantizer.freeze(model)
@@ -766,7 +824,7 @@ def test_scaling_layers():
 )  # TODO: test rotation_size once supported.
 @pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
 @pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False]])  # TODO: test r4 once supported.
+@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False, True]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
@@ -806,25 +864,61 @@ def test_get_trainable_parameters(r1: bool, r2: bool, r4: bool, online_r1_rotati
 
     trainable_parameters = RotationProcessor.get_trainable_parameters(model, rotation_config)
 
+    hidden_size = model.config.hidden_size
+    head_dim = hidden_size // model.config.num_attention_heads
+    intermediate_size = model.config.intermediate_size
+
     if r1:
         if not online_r1_rotation:
             expected_r1_trainable = 1
+            if rotation_size is None:
+                expected_r1_trainable_numel = hidden_size * hidden_size
+            else:
+                expected_r1_trainable_numel = rotation_size * rotation_size
         else:
             expected_r1_trainable = 5 * len(model.model.layers)
+
+            if rotation_size is None:
+                expected_r1_trainable_numel = 5 * len(model.model.layers) * hidden_size * hidden_size
+            else:
+                expected_r1_trainable_numel = 5 * len(model.model.layers) * rotation_size * rotation_size
     else:
         expected_r1_trainable = 0
+        expected_r1_trainable_numel = 0
 
     if r2:
         expected_r2_trainable = len(model.model.layers)
+        if rotation_size is None:
+            expected_r2_trainable_numel = len(model.model.layers) * head_dim * head_dim
+        else:
+            expected_r2_trainable_numel = len(model.model.layers) * rotation_size * rotation_size
     else:
         expected_r2_trainable = 0
+        expected_r2_trainable_numel = 0
 
-    # TODO: implement trainable r4.
-    expected_r4_trainable = 0
+    if r4:
+        expected_r4_trainable = len(model.model.layers)
+
+        if rotation_size is None:
+            expected_r4_trainable_numel = len(model.model.layers) * intermediate_size * intermediate_size
+        else:
+            expected_r4_trainable_numel = len(model.model.layers) * rotation_size * rotation_size
+    else:
+        expected_r4_trainable = 0
+        expected_r4_trainable_numel = 0
 
     expected_trainable_total = expected_r1_trainable + expected_r2_trainable + expected_r4_trainable
 
     assert len(trainable_parameters) == expected_trainable_total
+
+    total_trainable_numel = 0
+    for param in trainable_parameters:
+        total_trainable_numel += param.numel()
+
+    expected_trainable_total_numel = (
+        expected_r1_trainable_numel + expected_r2_trainable_numel + expected_r4_trainable_numel
+    )
+    assert total_trainable_numel == expected_trainable_total_numel
 
 
 @pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])

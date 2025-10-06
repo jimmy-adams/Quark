@@ -727,7 +727,7 @@ class QParamsLinearWithRotation(QParamsLinear):
             input_rotation = linear.input_rotation
         elif isinstance(linear, nn.Linear):
             if trainable:
-                rotation_dtype = torch.float32  # TODO: is float32 correct?
+                rotation_dtype = torch.float64  # TODO: use lower precision.
             else:
                 # In case hadamard transform is used (non-trained case), it is serialized as torch.bool wherer `0` represents `-1`.
                 rotation_dtype = torch.bool

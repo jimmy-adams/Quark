@@ -19,7 +19,6 @@ from quark.torch.algorithm.rotation.rotation_utils import (
     InputRotationWrapperOrthogonal,
     add_qk_rotation_after_function_call_in_forward,
     get_rotation_matrix,
-    multiply_with_reshape,
     rotate_in_channels_,
     rotate_out_channels_,
     rotate_with_size,
@@ -56,8 +55,7 @@ class OutputRotationWrapper(nn.Module):
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
         x = self.original_module(*args, **kwargs)
 
-        # TODO: fix type casting?
-        x = x @ self.rotation_out.to(x.dtype)
+        x = rotate_with_size(x, rotation_matrix=self.rotation_out)
 
         return x
 
@@ -104,14 +102,14 @@ class RotationLinear(nn.Module):
         weight = self.linear.weight
 
         if self.rotation_in is not None:
-            weight = multiply_with_reshape(weight, self.rotation_in)
+            weight = rotate_with_size(weight, rotation_matrix=self.rotation_in)
 
             if self.rotate_activation:
-                x = multiply_with_reshape(x, self.rotation_in)
+                x = rotate_with_size(x, rotation_matrix=self.rotation_in)
 
         if self.rotation_out is not None:
             # Assume the inverse rotation is applied on activations elsewhere.
-            weight = multiply_with_reshape(weight.T, self.rotation_out)
+            weight = rotate_with_size(weight.T, rotation_matrix=self.rotation_out)
             weight = weight.T.contiguous()
 
         dtype = x.dtype
@@ -179,7 +177,6 @@ class RotationProcessor(BaseAlgoProcessor):
 
         # R4 is online, can not be fully fused into other layers.
         if self.rotation_config.r4:
-            assert not self.trainable
             self.r4()
 
         if self.trainable:
@@ -567,22 +564,46 @@ class RotationProcessor(BaseAlgoProcessor):
     def r4(self) -> None:
         if self.rotation_size is not None:
             custom_rotation_size = True
+            r4_rotation_size = self.rotation_size
         else:
             custom_rotation_size = False
+            r4_rotation_size = self.model.config.intermediate_size
 
         for layer in tqdm(self.layers, desc="R4 Rotation"):
             mlp = get_model_layers(layer, self.rotation_config.mlp)
-            dtype = mlp.down_proj.weight.dtype
 
-            if custom_rotation_size:
-                rotation4 = get_rotation_matrix(self.rotation_size, random=False)  # type: ignore[arg-type]
+            if not self.trainable:
+                dtype = mlp.down_proj.weight.dtype
 
-                rotate_in_channels_(mlp.down_proj, rotation=rotation4)
+                if custom_rotation_size:
+                    rotation4 = get_rotation_matrix(self.rotation_size, random=False)  # type: ignore[arg-type]
+
+                    rotate_in_channels_(mlp.down_proj, rotation=rotation4)
+                else:
+                    # `inverse=True` is not required here as nn.Linear already transpose the weight.
+                    mlp.down_proj.weight.data = matmul_hadU(mlp.down_proj.weight.data).to(dtype)
+
+                mlp.down_proj = InputRotationWrapperHadamard(mlp.down_proj, self.rotation_size)
             else:
-                # `inverse=True` is not required here as nn.Linear already transpose the weight.
-                mlp.down_proj.weight.data = matmul_hadU(mlp.down_proj.weight.data).to(dtype)
+                rotation4 = get_rotation_matrix(r4_rotation_size, random=False)
 
-            mlp.down_proj = InputRotationWrapperHadamard(mlp.down_proj, self.rotation_size)
+                rotation4 = torch.nn.Parameter(rotation4)
+
+                if isinstance(mlp.down_proj, RotationLinear):
+                    assert mlp.down_proj.rotation_in is None
+                    mlp.down_proj.rotation_in = rotation4
+                    mlp.down_proj.hint_in = "r4"
+                    mlp.down_proj.rotate_activation = True
+                else:
+                    rotation_linear_down_proj = RotationLinear(
+                        mlp.down_proj, rotation_in=rotation4, hint_in="r4", rotate_activation=True
+                    )
+
+                    # TODO: avoid llama specialization.
+                    down_proj_name = f"{self.rotation_config.mlp}.down_proj"
+
+                    setattr_recursive(layer, down_proj_name, rotation_linear_down_proj)
+
             clear_memory()
 
     @staticmethod
@@ -651,7 +672,6 @@ class RotationProcessor(BaseAlgoProcessor):
 
                 original_module.weight.data = rotate_with_size(
                     original_module.weight.data,
-                    rotation_size=submodule.rotation_out.shape[0],
                     rotation_matrix=submodule.rotation_out.data,
                 )
 
@@ -722,6 +742,11 @@ class RotationProcessor(BaseAlgoProcessor):
                 if "rotation_out" in name:
                     trainable_parameters.append(param)
 
+        if rotation_config.r4:
+            for name, param in model.named_parameters():
+                if "down_proj.rotation_in" in name:
+                    trainable_parameters.append(param)
+
         return trainable_parameters
 
     @staticmethod
@@ -754,7 +779,7 @@ class RotationProcessor(BaseAlgoProcessor):
                     rotation_size = module.in_features
 
                 if trainable:
-                    rotation_dtype = torch.float
+                    rotation_dtype = torch.float64
                 else:
                     rotation_dtype = torch.bool
 

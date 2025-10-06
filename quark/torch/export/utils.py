@@ -309,7 +309,7 @@ def _convert_quantized_model(model: nn.Module, model_config: "PretrainedConfig")
 
         # `weight_format="fake_quantized"` case.
         if isinstance(submodule, QuantLinear) and hasattr(submodule, "input_rotation"):
-            if submodule.input_rotation.dtype == torch.float32:
+            if submodule.input_rotation.dtype == torch.float64:
                 layer_with_input_rotation = InputRotationWrapperOrthogonal(
                     submodule,
                     rotation_matrix=submodule.input_rotation,

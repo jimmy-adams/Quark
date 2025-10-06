@@ -2212,19 +2212,16 @@ class RotationConfig(AlgoConfig):
             logger.warning(
                 f"RotationConfig argument `random` is deprecated and will be removed in v0.12, please use `random_r1` and `random_r2` instead. Got `random={self.random}`. Setting `random_r1={self.random}` and `random_r2={self.random}`."
             )
+            self.random_r1 = self.random
+            self.random_r2 = self.random
 
         if (self.random_r1 or self.random_r2) and self.rotation_size is not None:
             raise NotImplementedError(
                 f"random_r1=True or random_r2=True along with a custom rotation_size={self.rotation_size} is not supported at the moment in RotationConfig. Please open an issue."
             )
 
-        if self.trainable:
-            if self.rotation_size:
-                raise NotImplementedError("trainable=True along custom `rotation_size` is not implemented.")
-            if self.r3:
-                raise NotImplementedError("trainable=True along custom `r3=True` is not implemented.")
-            if self.r4:
-                raise NotImplementedError("trainable=True along custom `r4=True` is not implemented.")
+        if self.trainable and self.r3:
+            raise NotImplementedError("trainable=True along `r3=True` is not implemented.")
 
 
 @dataclass

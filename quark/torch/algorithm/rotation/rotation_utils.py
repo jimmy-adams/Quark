@@ -53,32 +53,9 @@ class RMSNorm(nn.Module):
         return self.weight * hidden_states.to(input_dtype)
 
 
-def multiply_with_reshape(A: torch.Tensor, B: torch.Tensor) -> torch.Tensor:
-    if A.shape[-1] % B.shape[0] != 0:
-        raise ValueError(
-            f"Expected A.shape[-1] % B.shape[0] == 0 in multiply_with_reshape, but got: incompatible A.shape[-1]={A.shape[-1]}, B.shape[0]={B.shape[0]}."
-        )
-
-    needs_reshape = False
-    if A.shape[-1] != B.shape[0]:
-        needs_reshape = True
-
-    dtype = A.dtype
-    device = A.device
-
-    # The `needs_reshape` case comes down to applying the smaller B as a block diagonal matrix.
-    if needs_reshape:
-        A = A.reshape(*A.shape[:-1], -1, B.shape[0])
-
-    A = A.to(torch.float64) @ B.to(device=device)
-
-    if needs_reshape:
-        A = A.reshape(*A.shape[:-2], -1)
-
-    return A.to(device=device, dtype=dtype)
-
-
-def rotate_with_size(x: torch.Tensor, rotation_size: int, rotation_matrix: torch.Tensor | None = None) -> torch.Tensor:
+def rotate_with_size(
+    x: torch.Tensor, rotation_size: int | None = None, rotation_matrix: torch.Tensor | None = None
+) -> torch.Tensor:
     """
     Rotates the input tensor `x` on its last dimension, per group of `rotation_size`.
 
@@ -94,22 +71,34 @@ def rotate_with_size(x: torch.Tensor, rotation_size: int, rotation_matrix: torch
     of shape (num_groups * k, num_groups * k).
     """
     if rotation_matrix is None:
+        assert rotation_size is not None
+
         rotation_matrix = torch.tensor(
             hadamard(rotation_size, dtype=float), dtype=x.dtype, device=x.device
         ) / math.sqrt(rotation_size)
-    elif rotation_matrix is not None and rotation_matrix.shape[0] != rotation_size:
-        raise ValueError(
-            f"The function rotate_with_size got the input rotation_size={rotation_size} and rotation_matrix of shape {rotation_matrix.shape}, which are incompatible."
-        )
+    else:
+        assert rotation_size is None
+        rotation_size = rotation_matrix.shape[0]
+
+        if x.shape[-1] % rotation_size != 0:
+            raise ValueError(
+                f"The function rotate_with_size got the input x with x.shape[0]={x.shape[-1]} and rotation_matrix of shape {rotation_size}, which are incompatible."
+            )
+
+    dtype = x.dtype
 
     needs_reshape = False
     if x.shape[-1] != rotation_size:
         needs_reshape = True
         x = x.reshape(*x.shape[:-1], -1, rotation_size)
 
-    # TODO: fix type mismatch?
-    x = x @ rotation_matrix.to(x.dtype)
+    if rotation_matrix.device != x.device:
+        logger.info(f"Device mismatch! rotation_matrix device: {rotation_matrix.device}, x device: {x.device}")
+        rotation_matrix = rotation_matrix.to(x.device)
 
+    # TODO: fix type mismatch?
+    x = x.to(torch.float64) @ rotation_matrix.to(dtype=torch.float64)
+    x = x.to(dtype)
     if needs_reshape:
         x = x.reshape(*x.shape[:-2], -1)
 
@@ -119,18 +108,18 @@ def rotate_with_size(x: torch.Tensor, rotation_size: int, rotation_matrix: torch
 def rotate_in_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
     """Rotate the input channels of a linear layer.
     If weight and rotation's sizes don't match, it reshapes weight in order to multiply them."""
-    module.weight.data = multiply_with_reshape(module.weight.data, rotation)
+    module.weight.data = rotate_with_size(module.weight.data, rotation_matrix=rotation)
 
 
 def rotate_out_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
     """Rotate the output channels of a linear layer.
     If weight/bias and rotation's sizes don't match
     it reshapes weight/bias in order to multiply them."""
-    module.weight.data = multiply_with_reshape(module.weight.data.T, rotation)
+    module.weight.data = rotate_with_size(module.weight.data.T, rotation_matrix=rotation)
     module.weight.data = module.weight.data.T.contiguous()
 
     if module.bias is not None:
-        module.bias.data = multiply_with_reshape(module.bias.data, rotation)
+        module.bias.data = rotate_with_size(module.bias.data, rotation_matrix=rotation)
 
 
 def get_rotation_matrix(num_channels: int, random: bool = True) -> torch.Tensor:
@@ -378,8 +367,8 @@ class InputRotationWrapperOrthogonal(InputRotationWrapper):
         self.original_module = original_module
 
         assert rotation_matrix is not None
+        assert rotation_matrix.dtype == torch.float64
 
-        rotation_matrix = rotation_matrix.to(self.original_module.weight.dtype)
         rotation_matrix = rotation_matrix.to(self.original_module.weight.device)
 
         self.transform = OrthogonalTransform(rotation_matrix)
@@ -398,10 +387,9 @@ class OrthogonalTransform(nn.Module):
         assert rotation_matrix is not None
 
         self.rotation_matrix = rotation_matrix
-        self.rotation_size = rotation_matrix.shape[0]
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = rotate_with_size(x, rotation_size=self.rotation_size, rotation_matrix=self.rotation_matrix)
+        x = rotate_with_size(x, rotation_matrix=self.rotation_matrix)
         return x
 
 
@@ -438,6 +426,6 @@ class HadamardTransform(nn.Module):
             # TODO: ideally, rotate_with_size should handle this case well.
             x = matmul_hadU(x, hadamard_K=self.rotation_matrix, K=self.K)
         else:
-            x = rotate_with_size(x, rotation_size=self.rotation_size, rotation_matrix=self.rotation_matrix)
+            x = rotate_with_size(x, rotation_matrix=self.rotation_matrix)
 
         return x
