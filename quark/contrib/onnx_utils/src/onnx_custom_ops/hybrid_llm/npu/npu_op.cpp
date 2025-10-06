@@ -38,6 +38,7 @@ proto::Header NpuOp::initializeNpuOp(
   setPreemption(session_configs);
   setQos(session_configs);
   setPdiName(session_configs);
+  setMladfVersion(info);
 
   auto header = setExternalData(session_configs);
   setFreeAfterPrefill(session_configs, header, op_type);
