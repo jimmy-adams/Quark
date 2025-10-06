@@ -388,11 +388,11 @@ def run(training_args, data_args, export_args):
             task_eval(
                 model,
                 tokenizer,
-                training_args.per_device_eval_batch_size,
-                training_args.max_eval_batch_size,
-                training_args.eval_task,
-                num_fewshot,
-                apply_chat_template,
+                batch_size=training_args.per_device_eval_batch_size,
+                max_batch_size=training_args.max_eval_batch_size,
+                tasks=training_args.eval_task,
+                num_fewshot=num_fewshot,
+                apply_chat_template=apply_chat_template,
                 output_path=training_args.eval_result_output_path,
             )
 

@@ -436,16 +436,16 @@ if __name__ == "__main__":
     parser.add_argument(
         "--eval_batch_size",
         type=str,
-        default=8,
+        default=1,
         metavar="auto|auto:N|N",
-        help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default 1.",
+        help="Batch size used for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is a positive integer. Default is `1`.",
     )
     parser.add_argument(
         "--max_eval_batch_size",
         type=int,
-        default=None,
-        metavar="N",
-        help="Maximal batch size to try with --batch_size auto.",
+        default=64,
+        metavar="P",
+        help="Maximal batch size to try with `--batch_size auto`.",
     )
     parser.add_argument(
         "--num_eval_data",

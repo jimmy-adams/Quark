@@ -9,9 +9,10 @@ import datetime
 import json
 import math
 import os
+import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Union
 
 import evaluate
 import nltk
@@ -20,6 +21,9 @@ import pandas as pd
 import torch
 import torch.nn as nn
 from datasets import Dataset, load_dataset
+from lm_eval.__main__ import cli_evaluate, setup_parser
+from lm_eval.api.model import T
+from lm_eval.models.huggingface import HFLM
 from tqdm import tqdm
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
@@ -69,17 +73,17 @@ def eval_model(
     # eval tasks
     if args.tasks is not None:
         os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
         task_eval(
             model,
             tokenizer,
-            args.eval_batch_size,
-            args.max_eval_batch_size,
-            args.tasks,
-            args.num_fewshot,
-            args.apply_chat_template,
-            device=main_device,
+            batch_size=args.eval_batch_size,
+            max_batch_size=args.max_eval_batch_size,
+            tasks=args.tasks,
+            num_fewshot=args.num_fewshot,
+            apply_chat_template=args.apply_chat_template,
             multimodal=multimodal,
-        )  # batch_size: N|auto|auto:1
+        )
 
     # save result into csv
     if save_metrics_to_csv and len(metrics) > 0:
@@ -138,32 +142,45 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
 def task_eval(
     model: nn.Module,
     tokenizer: AutoTokenizer,
-    batch_size: int = 1,
-    max_batch_size: int | None = None,
+    max_batch_size: int,
+    batch_size: int | str = 1,
     tasks: list[str] | None = None,
     num_fewshot: int | None = None,
     apply_chat_template: bool = False,
-    device: str | None = "cuda",
     multimodal: bool = False,
     output_path: str | None = None,
 ) -> None:
-    import sys
-    from typing import Optional, Type
-
-    from lm_eval.__main__ import cli_evaluate, setup_parser
-    from lm_eval.api.model import T
-    from lm_eval.models.huggingface import HFLM
+    if not isinstance(max_batch_size, int):
+        raise ValueError(f"Expected `max_batch_size` to be a positive integer, got {max_batch_size}.")
 
     def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | None = None) -> T:
-        model_obj = arg_dict.pop("pretrained")
+        arg_dict_keys = set(arg_dict.keys())
+        dropped_keys = arg_dict_keys - {"pretrained", "tokenizer"}
+
+        # `additional_config` comes from https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.9.1/lm_eval/evaluator.py#L230-L237,
+        # and contains `batch_size` and `max_batch_size` information.
+        # As the `pretrained` argument contains the model already initialized,
+        # we drop the `device` argument here.
+        additional_config.pop("device")
+        dropped_keys.add("device")
+
+        if len(dropped_keys) > 0:
+            print(
+                f"The following parameters are not passed by AMD Quark to lm-evaluation-harness when instantiating {cls}: {dropped_keys}"
+            )
+
+        pretrained = arg_dict.pop("pretrained")
+
         if multimodal:
-            model_obj = cls(pretrained=model_obj)
+            model_obj = cls(pretrained=pretrained, **additional_config)
         else:
             tokenizer = arg_dict.pop("tokenizer")
-            model_obj = cls(pretrained=model_obj, tokenizer=tokenizer)
+            model_obj = cls(pretrained=pretrained, tokenizer=tokenizer, **additional_config)
         return model_obj
 
+    # TODO: check whether we really need to override `create_from_arg_obj`.
     HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
+
     parser = setup_parser()
     parser.set_defaults(
         model="hf-multimodal" if multimodal else "hf",
