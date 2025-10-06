@@ -46,6 +46,15 @@ jobs:
           MODIFIED_FILES: ${{ steps.changed-files.outputs.modified_files }}
           PR_TITLE: ${{ github.event.pull_request.title }}
 
+      - name: Escape PR title
+        id: espaced-pr-title
+        if: steps.new-title.outputs.title != github.event.pull_request.title
+        run: |
+          original_pr_title='${{ steps.new-title.outputs.title }}'
+          escaped_pr_title=${original_pr_title//\"/\\\"}
+          echo "ESCAPED_PR_TITLE=${escaped_pr_title}"
+          echo "ESCAPED_PR_TITLE=${escaped_pr_title}" >> $GITHUB_OUTPUT
+
       - name: Update PR title
         if: steps.new-title.outputs.title != github.event.pull_request.title
         uses: actions/github-script@v7
@@ -55,5 +64,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: context.issue.number,
-              title: "${{ steps.new-title.outputs.title }}"
+              title: "${{ steps.espaced-pr-title.outputs.ESCAPED_PR_TITLE }}"
             });
