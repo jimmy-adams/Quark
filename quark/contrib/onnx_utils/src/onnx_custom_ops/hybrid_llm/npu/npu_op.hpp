@@ -59,6 +59,10 @@ void conditionalTry(F&& f, bool condition, const std::string& label) {
   }
 }
 
+// By using this constant we're forcing DD op to always use same set of bos and
+// avoid switching between prefill/token sets.
+constexpr const auto kGemmBOsSelector = -1;
+
 struct OrtTensor {
   std::vector<int64_t> shape;
   size_t size;
