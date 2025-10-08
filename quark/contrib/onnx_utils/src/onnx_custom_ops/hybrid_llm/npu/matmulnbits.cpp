@@ -212,10 +212,15 @@ void AMDMatMulNBitsKernel::execute(
     gemm_->execute_internal(input_tensors, output_tensors, run_cnt); */
     MemCpy(
       mm_in + dst_row_index * wts_shape[0], input_data,
-      output_M * wts_shape[0] * sizeof(uint16_t)
+      output_M * wts_shape[0] * sizeof(std::uint16_t)
     );
+
+    const size_t in_bo_size = output_M * wts_shape[0] * sizeof(std::uint16_t);
+    const size_t in_bo_offset =
+      dst_row_index * wts_shape[0] * sizeof(std::uint16_t);
+
     RecordDuration(Metric::XRTBOSync, [&]() {
-      input_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+      input_bos[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, in_bo_size, in_bo_offset);
     });
 
     if (shared_weights_.ready()) {
@@ -237,13 +242,21 @@ void AMDMatMulNBitsKernel::execute(
         gemm_->execute(inputs, output_bos);
       });
     }
+
+    const size_t out_bo_size = output_M * wts_shape[1] * sizeof(std::uint16_t);
+    const size_t out_bo_offset = offset * sizeof(std::uint16_t);
+
     RecordDuration(Metric::XRTBOSync, [&]() {
-      output_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+      output_bos[0].sync(
+        XCL_BO_SYNC_BO_FROM_DEVICE, out_bo_size, out_bo_offset
+      );
     });
+
     uint16_t* mm_out = output_bos[0].map<uint16_t*>();
     // MY_LOG(2) << "copy output." << std::endl;
     MemCpy(
-      output_data, mm_out + offset, output_M * wts_shape[1] * sizeof(uint16_t)
+      output_data, mm_out + offset,
+      output_M * wts_shape[1] * sizeof(std::uint16_t)
     );
   }
 }

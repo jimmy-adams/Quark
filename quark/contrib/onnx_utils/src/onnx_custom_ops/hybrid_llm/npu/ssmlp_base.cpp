@@ -1138,8 +1138,11 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       );
       input_ptr = add_input_0_map;
       need_op0_copy = false;
+
+      const size_t add0_bo_size = input_count * sizeof(std::uint16_t);
+      const size_t add0_bo_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE, add0_bo_size, add0_bo_offset);
       });
     });
   } else
@@ -1194,15 +1197,25 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         rms_norm_operand_size_in_bytes
       );
 
+      const auto rmsnorm3_in_size = rms_norm_operand_size_in_bytes;
+      const auto rmsnorm_3_in_offset = 0;
+
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm3_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        rms_norm3_inputs[0].sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, rmsnorm3_in_size, rmsnorm_3_in_offset
+        );
       });
 
       auto rms_norm3_wt_inputs = rms_norm3_->get_inputs()[1];
       uint16_t* rms_wt3_map = rms_norm3_wt_inputs.map<uint16_t*>();
       MemCpy((void*)rms_wt3_map, wts3_.data(), num_el_bo3);
+
+      const auto rmsnorm3_wts_size = num_el_bo3;
+      const auto rmsnorm3_wts_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm3_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        rms_norm3_wt_inputs.sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, rmsnorm3_wts_size, rmsnorm3_wts_offset
+        );
       });
       std::vector<xrt::bo> rms_in3 = {rms_norm3_inputs[0], rms_norm3_wt_inputs};
 
@@ -1212,7 +1225,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm3_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        rms_norm3_outputs[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, rmsnorm3_in_size, rmsnorm_3_in_offset
+        );
       });
       skip_ptr = rms_norm3_outputs[0].map<uint16_t*>();
 
@@ -1278,16 +1293,29 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           (void*)add_input_0_map, (uint16_t*)input_ptr,
           add_operand_size_in_bytes
         );
+
+        const auto add0_in_size = add_operand_size_in_bytes;
+        const auto add0_in_offset = 0;
+
+        RecordDuration(Metric::XRTBOSync, [&]() {
+          add_inputs[0].sync(
+            XCL_BO_SYNC_BO_TO_DEVICE, add0_in_size, add0_in_offset
+          );
+        });
       }
-      RecordDuration(Metric::XRTBOSync, [&]() {
-        add_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
-      });
+
       uint16_t* add_input_1_map = add_inputs[1].map<uint16_t*>();
       MemCpy(
         (void*)add_input_1_map, (uint16_t*)skip_ptr, add_operand_size_in_bytes
       );
+
+      const auto add1_in_size = add_operand_size_in_bytes;
+      const auto add1_in_offset = 0;
+
       RecordDuration(Metric::XRTBOSync, [&]() {
-        add_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        add_inputs[1].sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, add1_in_size, add1_in_offset
+        );
       });
     }
 
@@ -1315,8 +1343,14 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
     MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
+
+    const auto rmsnorm_wts_size = num_el_bo;
+    const auto rmsnorm_wts_offset = 0;
+
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rms_norm_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      rms_norm_wt_inputs.sync(
+        XCL_BO_SYNC_BO_TO_DEVICE, rmsnorm_wts_size, rmsnorm_wts_offset
+      );
     });
 
     if constexpr (!rmsnorm_cpu_en) {
@@ -1522,8 +1556,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         (void*)in_map, (void*)sslrn_out_data_token1.Data(),
         gp_M * input_shape[2] * sizeof(uint16_t)
       );
+
+      const auto gate_in_size = gp_M * input_shape[2] * sizeof(std::uint16_t);
+      const auto gate_in_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        gate_inputs.at(0).sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        gate_inputs.at(0).sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, gate_in_size, gate_in_offset
+        );
       });
       gate_in = {gate_inputs.at(0)};
       up_in = {gate_inputs.at(0)};
@@ -1701,8 +1740,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         (void*)in_map, (void*)sslrn_out_data_token1.Data(),
         gp_k * sizeof(uint16_t)
       );
+
+      const auto gate_in_size = gp_k * sizeof(std::uint16_t);
+      const auto gate_in_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        gate_inputs.at(0).sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        gate_inputs.at(0).sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, gate_in_size, gate_in_offset
+        );
       });
       gate_in = {gate_inputs.at(0), gate_const[cnt]};
       up_in = {gate_inputs.at(0), up_const[cnt]};
@@ -1811,10 +1855,19 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       auto rms_norm4_wt_inputs = rms_norm4_->get_inputs()[1];
       uint16_t* rms_wt4_map = rms_norm4_wt_inputs.map<uint16_t*>();
       MemCpy((void*)rms_wt4_map, wts4_.data(), num_el_bo4);
+
+      const auto rmsnorm4_wts_size = num_el_bo4;
+      const auto rmsnorm4_wts_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm4_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        rms_norm4_wt_inputs.sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, rmsnorm4_wts_size, rmsnorm4_wts_offset
+        );
       });
       std::vector<xrt::bo> rms_in4 = {dp_outputs[0], rms_norm4_wt_inputs};
+
+      const auto rmsnorm4_out_size =
+        dp_c_shape[0] * dp_c_shape[1] * sizeof(std::uint16_t);
+      const auto rmsnorm4_out_offset = 0;
 
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -1823,7 +1876,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm4_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        rms_norm4_outputs[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, rmsnorm4_out_size, rmsnorm4_out_offset
+        );
       });
       sln2_output_bo = rms_norm4_outputs[0].map<uint16_t*>();  // dp_output
     }
@@ -1864,10 +1919,19 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       auto skip_out_data =
         skip_input_bias_add_output.GetTensorMutableData<uint16_t>();
 
+      const auto skip_out_count =
+        skip_input_bias_add_output.GetTensorTypeAndShapeInfo()
+          .GetElementCount();
+
       uint16_t* rms_wt2_map = rms_norm2_wt_inputs.map<uint16_t*>();
       MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo2);
+
+      const auto rmsnorm2_wts_size = num_el_bo2;
+      const auto rmsnorm2_wts_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm2_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        rms_norm2_wt_inputs.sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, rmsnorm2_wts_size, rmsnorm2_wts_offset
+        );
       });
       std::vector<xrt::bo> rms_in = {add2_outputs[0], rms_norm2_wt_inputs};
 
@@ -1896,8 +1960,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       }
 
+      const auto add2_out_size = skip_out_count * sizeof(std::uint16_t);
+      const auto add2_out_offset = 0;
+
       RecordDuration(Metric::XRTBOSync, [&]() {
-        add2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        add2_outputs[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, add2_out_size, add2_out_offset
+        );
       });
 
       uint16_t* output_data_1 = add2_outputs[0].map<uint16_t*>();
@@ -1925,8 +1994,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       __TOC__(execute_add, false, name().c_str())
       uint16_t* rms_wt2_map = rms_norm2_wt_inputs.map<uint16_t*>();
       MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo2);
+
+      const auto rmsnorm2_wts_size = num_el_bo2;
+      const auto rmsnorm2_wts_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm2_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        rms_norm2_wt_inputs.sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, rmsnorm2_wts_size, rmsnorm2_wts_offset
+        );
       });
 
       // Execute RMS Norm
@@ -1960,9 +2034,14 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     // copy and sync rms_norm_outputs
 
+    const auto rmsnorm2_out_size = B * M * K * sizeof(std::uint16_t);
+    const auto rmsnorm2_out_offset = 0;
+
     __TIC__(output_format)
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rms_norm2_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+      rms_norm2_outputs[0].sync(
+        XCL_BO_SYNC_BO_FROM_DEVICE, rmsnorm2_out_size, rmsnorm2_out_offset
+      );
     });
     uint16_t* output_data_ = rms_norm2_outputs[0].map<uint16_t*>();
     if (!output_cast_indices_.empty()) {
@@ -1981,8 +2060,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     uint16_t* dp_output_bo;
     if (!is_ssgmlp_) {
       // syncing DP OUTPUT from MLP
+
+      const auto dp_output_size = num_elements * sizeof(std::uint16_t);
+      const auto dp_output_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        dp_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);  // dp_output
+        dp_outputs[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, dp_output_size, dp_output_offset
+        );  // dp_output
       });
       dp_output_bo = dp_outputs[0].map<uint16_t*>();  // dp_output
     }

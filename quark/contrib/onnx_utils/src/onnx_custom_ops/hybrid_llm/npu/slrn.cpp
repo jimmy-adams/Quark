@@ -294,8 +294,12 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
     in_data_ptr = rms_norm_input_0_map;
     need_op0_copy = false;
+
+    const size_t in_bo_size = input_elem_cnt * sizeof(std::uint16_t);
+    const size_t in_bo_offset = 0;
+
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rms_norm_ip0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      rms_norm_ip0.sync(XCL_BO_SYNC_BO_TO_DEVICE, in_bo_size, in_bo_offset);
     });
 
   } else {
@@ -319,22 +323,31 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
         (void*)rms_norm_input_0_map, (uint16_t*)in_data_ptr,
         add_operand_size_in_bytes
       );
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        rms_norm_inputs[0].sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, add_operand_size_in_bytes, 0
+        );
+      });
     }
-    RecordDuration(Metric::XRTBOSync, [&]() {
-      rms_norm_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
-    });
 
     auto rms_norm_wt_inputs = rms_norm_->get_inputs()[1];
 
     uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
     MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
+
+    const size_t wts_bo_size = num_el_bo;
+    const size_t wts_bo_offset = 0;
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rms_norm_wt_inputs.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      rms_norm_wt_inputs.sync(
+        XCL_BO_SYNC_BO_TO_DEVICE, wts_bo_size, wts_bo_offset
+      );
     });
 
     // Execute RMS Norm
     constexpr bool rmsnorm_cpu_en = false;
     std::uint16_t* out_ptr = rms_norm_outputs[0].map<std::uint16_t*>();
+    auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
+
     if constexpr (!rmsnorm_cpu_en) {
       if (seq_len_ != M) {
         tryContinueOnException([&]() { rms_norm_->set_kernel_shape(a_shape); });
@@ -349,8 +362,13 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
         });
       });
 
+      const size_t out_bo_size = slrn_cnt * sizeof(uint16_t);
+      const size_t out_bo_offset = 0;
+
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rms_norm_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        rms_norm_outputs[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, out_bo_size, out_bo_offset
+        );
       });
     } else {
       std::uint16_t* in_ptr = rms_norm_inputs[0].map<std::uint16_t*>();
@@ -358,8 +376,6 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
 
       rmsnorm_cpu(in_ptr, const_ptr, out_ptr, M, K, epsilon_);
     }
-
-    auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
 
     if (!output_cast_indices_.empty()) {
       RecordDuration(Metric::Casting, [&]() {

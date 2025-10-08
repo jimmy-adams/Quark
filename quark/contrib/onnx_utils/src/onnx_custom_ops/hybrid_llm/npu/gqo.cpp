@@ -945,8 +945,11 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
   // uint16_t* rope_out = rope_outbos_[0].map<uint16_t*>();
   uint16_t* a_bo_map = rope_inbos_[0].map<uint16_t*>();
   MemCpy((void*)a_bo_map, (void*)input, N * S * H * sizeof(uint16_t));
+
+  const size_t in_bo_size = N * S * H * sizeof(uint16_t);
+  const size_t in_bo_offset = 0;
   RecordDuration(Metric::XRTBOSync, [&]() {
-    rope_inbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    rope_inbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, in_bo_size, in_bo_offset);
   });
 
   uint16_t* b_bo_map = rope_inbos_[1].map<uint16_t*>();
@@ -968,6 +971,15 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
               trig_max_len_offset),
       b_bo_map_offset * sizeof(uint16_t)
     );
+
+    const size_t rope_cache_bo_size = 2 * b_bo_map_offset * sizeof(uint16_t);
+    const size_t rope_cache_bo_offset = 0;
+
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      rope_inbos_[1].sync(
+        XCL_BO_SYNC_BO_TO_DEVICE, rope_cache_bo_size, rope_cache_bo_offset
+      );
+    });
   } else {
     auto b_bo_size = S * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
     auto b_bo_map_offset = pad_S * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
@@ -982,10 +994,16 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
               trig_max_len_offset),
       b_bo_size * sizeof(uint16_t)
     );
+
+    const size_t rope_cache_bo_size = 2 * b_bo_map_offset * sizeof(uint16_t);
+    const size_t rope_cache_bo_offset = 0;
+
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      rope_inbos_[1].sync(
+        XCL_BO_SYNC_BO_TO_DEVICE, rope_cache_bo_size, rope_cache_bo_offset
+      );
+    });
   }
-  RecordDuration(Metric::XRTBOSync, [&]() {
-    rope_inbos_[1].sync(XCL_BO_SYNC_BO_TO_DEVICE);
-  });
 
   if (b_isK) {
     rope_outbos_[0] = bmm1_inputs_[1];
@@ -995,7 +1013,9 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
       });
     });
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rope_outbos_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+      rope_outbos_[0].sync(
+        XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, in_bo_offset
+      );
     });
   } else {  // this is Q
     rope_outbos_[0] = bmm1_inputs_[0];
@@ -1009,7 +1029,9 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
     );
     if (rewind_pos) {
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rope_outbos_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        rope_outbos_[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, in_bo_offset
+        );
       });
     }
   }
@@ -1080,10 +1102,14 @@ void execute_bmm1_npu(
     uint16_t* b_bo_map = bmm1_inputs[1].map<uint16_t*>();
     epx.MemCpy((void*)b_bo_map, (void*)yCasted, y_elements * sizeof(uint16_t));
 
+    const size_t bmm1_in0_size = x_elements * sizeof(uint16_t);
+    const size_t bmm1_in1_size = y_elements * sizeof(uint16_t);
+    const size_t bmm1_offset = 0;
+
     // Sync data
     epx.RecordDuration(Metric::XRTBOSync, [&]() {
-      bmm1_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
-      bmm1_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      bmm1_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, bmm1_in0_size, bmm1_offset);
+      bmm1_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE, bmm1_in1_size, bmm1_offset);
     });
     // bmm1_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   }
@@ -1178,8 +1204,12 @@ void execute_bmm2_npu(
   );
 
   // Sync
+  const size_t bmm2_in1_size = y_elements * sizeof(std::uint16_t);
+  const size_t bmm2_in1_offset = 0;
   epx.RecordDuration(Metric::XRTBOSync, [&]() {
-    bmm2_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    bmm2_inputs[1].sync(
+      XCL_BO_SYNC_BO_TO_DEVICE, bmm2_in1_size, bmm2_in1_offset
+    );
   });
 
   // Execute SMV MatMul
@@ -1273,11 +1303,15 @@ void execute_softmax_npu(
       (void*)mask_bo_map, (void*)mCasted,
       seq_query_len * seq_key_len * sizeof(uint16_t)
     );
+    // Sync
+    const size_t mask_size =
+      seq_query_len * seq_key_len * sizeof(std::uint16_t);
+    const size_t mask_offset = 0;
+    epx.RecordDuration(Metric::XRTBOSync, [&]() {
+      softmax_mask.sync(XCL_BO_SYNC_BO_TO_DEVICE, mask_size, mask_offset);
+    });
   }
-  // Sync
-  epx.RecordDuration(Metric::XRTBOSync, [&]() {
-    softmax_mask.sync(XCL_BO_SYNC_BO_TO_DEVICE);
-  });
+
   // bmm2_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
 
   std::vector<xrt::bo> inputs = {bmm1_outputs[0], softmax_mask};
@@ -1590,8 +1624,12 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   });
 
   {
+    const size_t mm_out_bo_size = M * wts_shape.second * sizeof(std::uint16_t);
+    const size_t mm_out_offset = 0;
     RecordDuration(Metric::XRTBOSync, [&]() {
-      mm_outputs_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+      mm_outputs_[0].sync(
+        XCL_BO_SYNC_BO_FROM_DEVICE, mm_out_bo_size, mm_out_offset
+      );
     });
     uint16_t* mm_out = mm_outputs_[0].map<uint16_t*>();
     MemCpy(out, mm_out, M * wts_shape.second * sizeof(uint16_t));
