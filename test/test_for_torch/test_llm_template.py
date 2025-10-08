@@ -14,6 +14,7 @@ from quark.torch.quantization.config.config import (
     GPTQConfig,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
+    QronosConfig,
     QuantizationConfig,
     RotationConfig,
     SmoothQuantConfig,
@@ -311,6 +312,20 @@ def test_gptq_algorithm():
     assert config.algo_config[0].name == "gptq"
 
 
+def test_qronos_algorithm():
+    """Test Qronos algorithm with custom configs"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("int4_wo_128", algorithm="qronos")
+    assert isinstance(config, Config)
+    assert len(config.algo_config) > 0
+    assert isinstance(config.algo_config[0], QronosConfig)
+
+    qronos_config = config.algo_config[0]
+    assert qronos_config.name == "qronos"
+    assert hasattr(qronos_config, "inside_layer_modules")
+    assert hasattr(qronos_config, "model_decoder_layers")
+
+
 def test_smoothquant_algorithm():
     """Test SmoothQuant algorithm with custom configs"""
     template = LLMTemplate.get("llama")
@@ -338,6 +353,22 @@ def test_rotation_algorithm():
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], RotationConfig)
     assert config.algo_config[0].name == "rotation"
+
+
+def test_algorithm_config_missing_raises_error():
+    """Test that missing algorithm configs raise appropriate errors"""
+    # Create a template without any algorithm configs
+    template = LLMTemplate(
+        model_type="test_missing_configs",
+        kv_layers_name=["*k_proj", "*v_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+        # No algorithm configs provided
+    )
+
+    # Test that missing Qronos config raises error
+    with pytest.raises(ValueError, match="No Qronos config provided for test_missing_configs"):
+        template.get_config("int4_wo_128", algorithm="qronos")
 
 
 def test_autosmoothquant_algorithm_fallback():

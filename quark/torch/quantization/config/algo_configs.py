@@ -8,6 +8,7 @@ from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
     AWQConfig,
     GPTQConfig,
+    QronosConfig,
     RotationConfig,
     SmoothQuantConfig,
 )
@@ -714,6 +715,157 @@ SQ_MAP = {
     ),
 }
 
+
+# Qronos configs, these are the default configs for each model, can be updated by user
+QRONOS_MAP = {
+    "llama": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+        block_size=128,
+    ),
+    "qwen": QronosConfig(
+        inside_layer_modules=["attn.c_attn", "mlp.w2", "mlp.w1", "mlp.c_proj"], model_decoder_layers="transformer.h"
+    ),
+    "opt": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.out_proj",
+            "fc1",
+            "fc2",
+        ],
+        model_decoder_layers="model.decoder.layers",
+    ),
+    "phi": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.dense",
+            "mlp.fc1",
+            "mlp.fc2",
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "mistral": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "deepseek": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.q_a_proj",
+            "self_attn.q_b_proj",
+            "self_attn.kv_a_proj_with_mqa",
+            "self_attn.kv_b_proj",
+            "self_attn.o_proj",
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+            "mlp.experts.*.up_proj",
+            "mlp.experts.*.gate_proj",
+            "mlp.experts.*.down_proj",
+            "mlp.shared_experts.gate_proj",
+            "mlp.shared_experts.up_proj",
+            "mlp.shared_experts.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+        desc_act=True,
+    ),
+    "qwen2": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "phi3": QronosConfig(
+        inside_layer_modules=["self_attn.qkv_proj", "self_attn.o_proj", "mlp.gate_up_proj", "mlp.down_proj"],
+        model_decoder_layers="model.layers",
+    ),
+    "mixtral": QronosConfig(
+        inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
+        model_decoder_layers="model.layers",
+    ),
+    "gptj": QronosConfig(
+        inside_layer_modules=["attn.q_proj", "attn.k_proj", "attn.v_proj", "mlp.fc_in", "attn.out_proj", "mlp.fc_out"],
+        model_decoder_layers="transformer.h",
+    ),
+    "chatglm": QronosConfig(
+        inside_layer_modules=[
+            "self_attention.query_key_value",
+            "self_attention.dense",
+            "mlp.dense_h_to_4h",
+            "mlp.dense_4h_to_h",
+        ],
+        model_decoder_layers="transformer.encoder.layers",
+    ),
+    "llama4": QronosConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "up_proj",
+            "gate_proj",
+            "down_proj",
+        ],
+        model_decoder_layers="language_model.model.layers",
+        block_size=128,
+    ),
+    "deepseek_v2": QronosConfig(
+        inside_layer_modules=[
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+            "mlp.experts.*.up_proj",
+            "mlp.experts.*.gate_proj",
+            "mlp.experts.*.down_proj",
+            "mlp.shared_experts.gate_proj",
+            "mlp.shared_experts.up_proj",
+            "mlp.shared_experts.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+        desc_act=True,
+    ),
+    "deepseek_v3": QronosConfig(
+        inside_layer_modules=[
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+            "mlp.experts.*.up_proj",
+            "mlp.experts.*.gate_proj",
+            "mlp.experts.*.down_proj",
+            "mlp.shared_experts.gate_proj",
+            "mlp.shared_experts.up_proj",
+            "mlp.shared_experts.down_proj",
+        ],
+        model_decoder_layers="model.layers",
+        desc_act=True,
+    ),
+}
+
 # AutoSmoothQuant configs, these are the default configs for each model
 AUTOSMOOTHQUANT_MAP = {
     "llama": AutoSmoothQuantConfig(
@@ -873,7 +1025,7 @@ ROTATION_MAP = {
 
 def get_algo_config(
     algo_type: str, model_type: str
-) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, AutoSmoothQuantConfig, RotationConfig, None]:
+) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, AutoSmoothQuantConfig, QronosConfig, RotationConfig, None]:
     algo_type = algo_type.lower()
 
     if algo_type == "awq":
@@ -885,6 +1037,11 @@ def get_algo_config(
         if model_type not in GPTQ_MAP:
             return None
         return GPTQ_MAP[model_type]
+
+    elif algo_type == "qronos":
+        if model_type not in QRONOS_MAP:
+            return None
+        return QRONOS_MAP[model_type]
 
     elif algo_type == "smoothquant":
         if model_type not in SQ_MAP:
