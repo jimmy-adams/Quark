@@ -335,8 +335,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   bool wait_for_data_;
   int cnt_;
-  std::vector<float> cos_cache_fp32_;
-  std::vector<float> sin_cache_fp32_;
+  inline static std::vector<float> cos_cache_fp32_, sin_cache_fp32_;
+  inline static Ort::Value cos_cache_fp32_tensor_, sin_cache_fp32_tensor_;
 
   // attention provider
   std::unique_ptr<AttnMaskProvider> atten_mask_provider_;

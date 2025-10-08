@@ -2284,22 +2284,25 @@ void AMDGQOKernel::Compute(
   uint16_t* k_data_ptr = nullptr;
   bool is_prefill = seq_len != 1;
 
-  size_t cos_cache_elm = std::accumulate(
-    cos_shape_.begin(), cos_shape_.end(), 1ULL, std::multiplies<>()
-  );
-  if (!(use_aie_rope_ && is_prefill && use_aie_gqo_)) {
+  if (!(use_aie_rope_ && is_prefill && use_aie_gqo_) &&
+      cos_cache_fp32_.empty()) {
+    size_t cos_cache_elm = std::accumulate(
+      cos_shape_.begin(), cos_shape_.end(), 1ULL, std::multiplies<>()
+    );
+
     sin_cache_fp32_.resize(cos_cache_elm);
     cos_cache_fp32_.resize(cos_cache_elm);
-  }
-  Ort::Value sine = Ort::Value::CreateTensor<float>(
-    memory_info, sin_cache_fp32_.data(), cos_cache_elm, cos_shape_.data(),
-    cos_shape_.size()
-  );
-  Ort::Value cos = Ort::Value::CreateTensor<float>(
-    memory_info, cos_cache_fp32_.data(), cos_cache_elm, cos_shape_.data(),
-    cos_shape_.size()
-  );
-  if (!(use_aie_rope_ && is_prefill && use_aie_gqo_)) {
+
+    sin_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+      memory_info, sin_cache_fp32_.data(), sin_cache_fp32_.size(),
+      cos_shape_.data(), cos_shape_.size()
+    );
+
+    cos_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+      memory_info, cos_cache_fp32_.data(), cos_cache_fp32_.size(),
+      cos_shape_.data(), cos_shape_.size()
+    );
+
     RecordDuration(Metric::Casting, [&]() {
       ort_cast_fp16_to_fp32_.execute(
         sin_cache_fp32_.data(),
@@ -2317,8 +2320,9 @@ void AMDGQOKernel::Compute(
       );
     });
   }
-  Ort::ConstValue sin_cache = sine.GetConst();
-  Ort::ConstValue cos_cache = cos.GetConst();
+
+  Ort::ConstValue sin_cache = sin_cache_fp32_tensor_.GetConst();
+  Ort::ConstValue cos_cache = cos_cache_fp32_tensor_.GetConst();
 
   bool aie_supp_seq_flag = mha_aie_kernel_info_.isSeqSupported(seq_len);
 
