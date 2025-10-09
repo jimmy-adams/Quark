@@ -148,7 +148,11 @@ void AttnMaskLut::fill(
     for (int i = local_window_size; i < seq_len; i++) {
       uint16_t* start_ptr = attn_mask + i * seq_len;
       size_t count = i - local_window_size + 1;
+#if defined(_MSC_VER)
       __stosw(start_ptr, neg_inf_ui16, count);
+#else
+      std::fill_n(start_ptr, count, neg_inf_ui16);
+#endif
     }
   }
 }

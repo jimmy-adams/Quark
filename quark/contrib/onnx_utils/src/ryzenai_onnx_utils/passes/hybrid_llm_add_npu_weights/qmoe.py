@@ -16,11 +16,11 @@ def replacement(
     node = subgraph[0]
     domain = params.get_domain(node.op_type)
 
-    assert len(node.input) == 11, f"QMoE {node.name} has {len(node.input)} inputs, expected 11"
-    assert len(node.output) == 1, f"QMoE {node.name} has {len(node.output)} outputs, expected 1"
-
     if node.domain != domain:
         return subgraph, [], None
+
+    assert len(node.input) == 11, f"QMoE {node.name} has {len(node.input)} inputs, expected 11"
+    assert len(node.output) == 1, f"QMoE {node.name} has {len(node.output)} outputs, expected 1"
 
     # num_experts = onnx.helper.get_node_attr_value(node, "k")
     bits = onnx.helper.get_node_attr_value(node, "expert_weight_bits")

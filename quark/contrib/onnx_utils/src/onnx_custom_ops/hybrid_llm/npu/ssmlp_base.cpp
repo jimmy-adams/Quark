@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "jit_node_impl.hpp"
 #include "profiling/profiling.hpp"
 #include "ssgmlp.hpp"
 #include "ssmlp.hpp"
@@ -30,7 +31,9 @@ SSMLPBase<T>::SSMLPBase(
   const std::unordered_map<std::string, std::string>& session_configs,
   bool is_ssgmlp
 )
-  : JitNode(op_inter, session_configs), NpuOp(k_info), is_ssgmlp_(is_ssgmlp) {
+  : JitNode<T>(op_inter, session_configs),
+    NpuOp(k_info),
+    is_ssgmlp_(is_ssgmlp) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -48,9 +51,9 @@ SSMLPBase<T>::SSMLPBase(
   shared_weights_.setWeightKey(1, info, "up_wts_hash");
   shared_weights_.setWeightKey(2, info, "down_wts_hash");
 
-  initializeSharedBuffers(bo_data_gate_);
-  initializeSharedBuffers(bo_data_up_);
-  initializeSharedBuffers(bo_data_down_);
+  this->initializeSharedBuffers(bo_data_gate_);
+  this->initializeSharedBuffers(bo_data_up_);
+  this->initializeSharedBuffers(bo_data_down_);
 
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_fp16_to_bf16_.construct(info);
@@ -399,7 +402,7 @@ SSMLPBase<T>::SSMLPBase(
           jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);
 
           // load weights after all BO sizes set
-          loadFirstData();
+          this->loadFirstData();
         }
       }
     }
@@ -456,7 +459,7 @@ SSMLPBase<T>::~SSMLPBase() {
 
   instances__--;
   if (instances__ == 0) {
-    for (int i = 0; i < readAhead(); i++) {
+    for (int i = 0; i < this->readAhead(); i++) {
       bo_data_down_[i] = {};
       bo_data_gate_[i] = {};
       bo_data_up_[i] = {};
@@ -910,7 +913,7 @@ void SSMLPBase<T>::readDataImpl(int idx) {
 template <typename T>
 void SSMLPBase<T>::loadDataImpl(int idx) {
   // if we're reading everything, we don't need to use a shared buffer
-  const bool use_shared_buffer = isJitEnabled();
+  const bool use_shared_buffer = this->isJitEnabled();
 
   auto gate_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
@@ -1059,7 +1062,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   if (useExternalData()) {
     auto t1 = std::chrono::high_resolution_clock::now();
 
-    readData();
+    this->readData();
     wait_for_data = true;
   }
 
@@ -1449,13 +1452,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
                down_proj_.get();
 
   if (wait_for_data) {
-    auto ready = weightsReady();
+    auto ready = this->weightsReady();
     if (ready < 0) {
       std::cerr << "Disable NPU JIT with `hybrid_opt_npu_read_ahead='-1'` in "
                    "session options\n";
       throw std::invalid_argument("Weights not loaded in " + name());
     }
-    if (isJitEnabled()) {
+    if (this->isJitEnabled()) {
       cnt = 0;
     }
   }
@@ -1835,7 +1838,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   }
 
   if (useExternalData()) {
-    loadData();
+    this->loadData();
   }
 
 #ifdef NPU_SS_MLP_PROFILE_EN
@@ -2152,7 +2155,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   if (input_cast[1]) std::vector<Ort::BFloat16_t>().swap(npu_skip_buffer_);
 
   if (useExternalData()) {
-    unloadData();
+    this->unloadData();
   }
 
   if (freeAfterPrefill(name())) {

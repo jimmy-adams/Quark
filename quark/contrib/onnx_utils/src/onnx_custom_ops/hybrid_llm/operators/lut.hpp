@@ -13,6 +13,12 @@
 #include "hybrid_operator.hpp"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace ryzenai::onnx_utils {
 
 class LutKernel : public HybridKernel {
