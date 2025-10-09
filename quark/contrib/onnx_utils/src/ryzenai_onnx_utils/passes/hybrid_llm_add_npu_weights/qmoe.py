@@ -19,6 +19,9 @@ def replacement(
     assert len(node.input) == 11, f"QMoE {node.name} has {len(node.input)} inputs, expected 11"
     assert len(node.output) == 1, f"QMoE {node.name} has {len(node.output)} outputs, expected 1"
 
+    if node.domain != domain:
+        return subgraph, [], None
+
     # num_experts = onnx.helper.get_node_attr_value(node, "k")
     bits = onnx.helper.get_node_attr_value(node, "expert_weight_bits")
 
@@ -92,8 +95,12 @@ def replacement(
     new_initializers.extend(packed_weight_tensors)
     new_inputs.extend([packed_weight_tensor.name for packed_weight_tensor in packed_weight_tensors])
 
+    npu_only = params.get_bool_attr("npu_only", False)
+
+    op_type = "QMoEBf" if npu_only else node.op_type
+
     qmoe_node = onnx.helper.make_node(
-        "QMoE",
+        op_type,
         inputs=new_inputs,
         outputs=node.output,
         domain=domain,

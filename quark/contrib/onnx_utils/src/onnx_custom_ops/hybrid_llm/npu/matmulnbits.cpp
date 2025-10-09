@@ -22,7 +22,8 @@ using NPUTensor = ::Tensor;
 
 namespace ryzenai::onnx_utils {
 
-const size_t kKernelMinM = 128;
+constexpr size_t kKernelBufferMinM = 128;
+constexpr size_t kKernelComputeMinM = 1;
 
 template class JitNode<AMDMatMulNBitsKernel>;
 
@@ -483,7 +484,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     info.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()[1];
   prune_logits_ = seq_len == 1 && lastNode(name());
   if (prune_logits_) {
-    UpdateSharedBuffer(kKernelMinM);
+    UpdateSharedBuffer(kKernelBufferMinM);
   } else {
     UpdateSharedBuffer(
       getNPUKernelGranularity(getInitPromptSize(session_configs))
@@ -687,7 +688,7 @@ void AMDMatMulNBitsKernel::Compute(
 
   const auto npu_kernel_size = getNPUKernelGranularity(prompt_size);
 
-  auto kernel_min_M = static_cast<int64_t>(kKernelMinM);
+  auto kernel_buffer_min_M = static_cast<int64_t>(kKernelBufferMinM);
   auto prune_logits_en =
     (prune_logits_ && input_shape[0] == 1) || (1 == prompt_size);
 
@@ -695,7 +696,7 @@ void AMDMatMulNBitsKernel::Compute(
     // when disable, the buffer size will be the same as it in initialization
     UpdateSharedBuffer(npu_kernel_size);
   } else {
-    UpdateSharedBuffer(kernel_min_M);
+    UpdateSharedBuffer(kernel_buffer_min_M);
   }
 
   // FIXME : Allocator still under test.
@@ -804,14 +805,15 @@ void AMDMatMulNBitsKernel::Compute(
   if (prune_logits_en) {
     // we only want to copy over last row in ORT buffer to NPU HW buffer
     int src_row_idx = input_shape[1] - 1;
-    int dst_row_idx = kernel_min_M - 1;
     uint16_t* exec_in_data = in_data_ptr + src_row_idx * input_shape[2];
+    auto kernel_compute_min_M = static_cast<int64_t>(kKernelComputeMinM);
+    int dst_row_idx = kernel_compute_min_M - 1;
     /* uint16_t* exec_out_data =
       out_data_ptr + (input_shape[1] - 1) * out_shape[2];
     std::vector<int64_t> exec_out_shape{out_shape[0], 1, out_shape[2]}; */
 
     std::vector<int64_t> exec_in_shape{
-      input_shape[0], kernel_min_M, input_shape[2]
+      input_shape[0], kernel_compute_min_M, input_shape[2]
     };
     execute(
       exec_in_data, exec_in_shape, out_data_ptr, out_shape, n_sizes_[cnt],

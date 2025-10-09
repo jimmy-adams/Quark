@@ -47,9 +47,11 @@ def replacement(
         new_nodes = []
         tvis = []
 
+        dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[2], extractor)
+
         input_shape = ryzenai_onnx_utils.matcher.get_shape(node.input[0], extractor)
         pre_cast, pre_tvi = cast.add_cast_bfloat16_to_dtype(
-            node.input[0], node.input[0] + f".out{pass_id}", input_shape, domain, onnx.TensorProto.FLOAT16
+            node.input[0], node.input[0] + f".out{pass_id}", input_shape, domain, dtype
         )
         new_nodes.extend(pre_cast)
         tvis.extend(pre_tvi)
@@ -58,7 +60,7 @@ def replacement(
 
         output_shape = ryzenai_onnx_utils.matcher.get_shape(node.output[0], extractor)
         post_cast, post_tvi = cast.add_cast_dtype_to_bfloat16(
-            node.output[0] + f".out{pass_id}", node.output[0], output_shape, domain, onnx.TensorProto.FLOAT16
+            node.output[0] + f".out{pass_id}", node.output[0], output_shape, domain, dtype
         )
         new_nodes.extend(post_cast)
         tvis.extend(post_tvi)
