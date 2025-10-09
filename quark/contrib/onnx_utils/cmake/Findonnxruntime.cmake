@@ -67,7 +67,7 @@ else()
           onnxruntime
           GIT_REPOSITORY
             https://gitenterprise.xilinx.com/VitisAI/onnxruntime.git
-          GIT_TAG 0be4de08e624ebe8055cd4ff4c6da6805da183a9
+          GIT_TAG dee54d2d6bce35a01c34c7b562bb886c04d23a04
           SOURCE_SUBDIR
           _noop_
           GIT_SHALLOW TRUE

@@ -337,8 +337,8 @@ void NotifyAboutUnnecessaryMemCpy() {
   static std::once_flag once;
   std::call_once(once, [] {
     std::cerr << ONNX_UTILS_RYZENAI_EP_NAME
-      ": To avoid unnecessary memory copying, please switch to a newer ORT "
-      "version that treats the EP as CPU-based."
+      ": To avoid unnecessary memory copying, please switch to at least ORT "
+      "1.23.1."
               << std::endl;
   });
 }
