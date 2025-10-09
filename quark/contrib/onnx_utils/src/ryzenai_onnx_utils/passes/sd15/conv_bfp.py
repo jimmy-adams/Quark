@@ -7,6 +7,7 @@ import ryzenai_onnx_utils
 from ryzenai_onnx_utils.matcher import (
     add_attribute,
     copy_attributes,
+    get_attribute,
     get_shape,
     get_shapes,
     is_initializer,
@@ -18,6 +19,59 @@ from ryzenai_onnx_utils.utils import float_numpy_to_bfloat_tensor
 
 def is_channel_supported(channel: int) -> bool:
     return channel >= 8
+
+
+def is_supported_shape(
+    op_namespace: str, input_shapes: list[tuple[int | str, ...]], output_shape: tuple[int | str, ...]
+) -> bool:
+    supported_shapes = {
+        "sd15": {
+            # IC, IH, IW, OC, OH, OW, kh, kw
+            (1280, 16, 16, 1280, 16, 16, 1, 1),
+            (1280, 16, 16, 1280, 16, 16, 3, 3),
+            (1280, 16, 16, 1280, 8, 8, 3, 3),
+            (1280, 32, 32, 1280, 32, 32, 3, 3),
+            (1280, 8, 8, 1280, 8, 8, 1, 1),
+            (1280, 8, 8, 1280, 8, 8, 3, 3),
+            (1920, 16, 16, 1280, 16, 16, 1, 1),
+            (1920, 16, 16, 1280, 16, 16, 3, 3),
+            (2560, 16, 16, 1280, 16, 16, 1, 1),
+            (2560, 16, 16, 1280, 16, 16, 3, 3),
+            (2560, 8, 8, 1280, 8, 8, 1, 1),
+            (2560, 8, 8, 1280, 8, 8, 3, 3),
+            (640, 16, 16, 1280, 16, 16, 1, 1),
+            (640, 16, 16, 1280, 16, 16, 3, 3),
+            (320, 64, 64, 320, 32, 32, 3, 3),
+            (320, 64, 64, 320, 64, 64, 1, 1),
+            (320, 64, 64, 320, 64, 64, 3, 3),
+            # (4, 64, 64, 320, 64, 64, 3, 3),
+            (640, 64, 64, 320, 64, 64, 1, 1),
+            (640, 64, 64, 320, 64, 64, 3, 3),
+            (960, 64, 64, 320, 64, 64, 1, 1),
+            # (320, 64, 64, 4, 64, 64, 3, 3),
+            (1280, 32, 32, 640, 32, 32, 1, 1),
+            (1280, 32, 32, 640, 32, 32, 3, 3),
+            (1920, 32, 32, 640, 32, 32, 1, 1),
+            (1920, 32, 32, 640, 32, 32, 3, 3),
+            (320, 32, 32, 640, 32, 32, 1, 1),
+            (320, 32, 32, 640, 32, 32, 3, 3),
+            (640, 32, 32, 640, 16, 16, 3, 3),
+            (640, 32, 32, 640, 32, 32, 1, 1),
+            (640, 32, 32, 640, 32, 32, 3, 3),
+            (640, 64, 64, 640, 64, 64, 3, 3),
+            (960, 32, 32, 640, 32, 32, 1, 1),
+            (960, 32, 32, 640, 32, 32, 3, 3),
+        }
+    }
+    ic = input_shapes[0][-1]
+    ih = input_shapes[0][1]
+    iw = input_shapes[0][2]
+    oc = output_shape[-1]
+    oh = output_shape[1]
+    ow = output_shape[2]
+    kh = input_shapes[1][1]
+    kw = input_shapes[1][2]
+    return (ic, ih, iw, oc, oh, ow, kh, kw) in supported_shapes[op_namespace]
 
 
 def replacement(
@@ -33,9 +87,9 @@ def replacement(
 
     input_shapes = get_shapes(conv_node.input, extractor)
     output_shape = get_shape(conv_node.output[0], extractor)
-    if not is_channel_supported(output_shape[-1]):
-        return subgraph, [], None
-    if not is_channel_supported(input_shapes[0][-1]):
+    original_output_shape = get_attribute(conv_node, "output_shape")
+
+    if not is_supported_shape(params.get_subgraph_op_namespace(subgraph), input_shapes, original_output_shape):
         return subgraph, [], None
 
     output_shape = get_shape(conv_node.output[0], extractor)

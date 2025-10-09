@@ -16,7 +16,7 @@ passes:
     # - sd15.conv_add_to_sd_convadd
 # conv
     - sd15.conv_to_sd_conv2d
-    # - sd15.conv_bfp
+    - sd15.conv_bfp
 # gemm
     - sd15.matmul_add_to_sd_gemm
 # resize
@@ -27,7 +27,7 @@ passes:
     - sd15.groupnorm_to_sd_groupnorm
 # gemm_trans + flat mha v1.1
     - sd15.mha_to_sd_mha_with_gemm_trans
-    # - sd15.gemm_bfp
+    - sd15.gemm_bfp
 # mha
     - sd15.mha_to_sd_mha
 # layernorm
@@ -41,7 +41,7 @@ passes:
     - sd15.add_to_sd_add
 # concat
     - sd15.concat_to_sd_concat
-    # - sd15.concat_bfp
+    - sd15.concat_bfp
 # mul
     - sd15.mul_to_sd_mul
     - sd15.mul_bfp
@@ -54,6 +54,6 @@ passes:
 # set preemption and fastpm attr for sd nodes
     - sd15.set_preemption_fastpm_attr_for_sd_nodes
 # below are the passes to simplify the graph
+    - remove_parallel_casts
     - simplify_casts
     - remove_reshapes
-    - remove_parallel_casts
