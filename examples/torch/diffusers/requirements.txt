@@ -3,6 +3,6 @@ diffusers==0.31.0
 huggingface-hub==0.25.2
 open-clip-torch==2.7.0
 opencv-python
-optimum
+optimum[onnxruntime]
 scipy
 sentencepiece
