@@ -51,7 +51,8 @@ jobs:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         docker run \
         --rm \
@@ -68,6 +69,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
@@ -111,7 +113,8 @@ jobs:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         docker run \
         --rm \
@@ -128,6 +131,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
         -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \

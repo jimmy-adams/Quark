@@ -154,7 +154,8 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         CUSTOM_CI_TINY_MODELS_CACHE: /group/amdneuralopt/tcostiga/torch/Tiny-LLM/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         echo "Python: ${{ inputs.python-version }}"
         echo "ONNX Runtime: ${{ inputs.onnxruntime-version }}"
@@ -163,6 +164,7 @@ jobs:
         echo "Branch: ${{ inputs.branch-name }}"
         echo "Github Workspace: ${{ github.workspace }}"
         echo "HUGGINGFACE_HUB_CACHE: $HUGGINGFACE_HUB_CACHE"
+        echo "LOCAL_DATA_CACHE: $LOCAL_DATA_CACHE"
         echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
         echo "CUSTOM_CI_TINY_MODELS_CACHE: $CUSTOM_CI_TINY_MODELS_CACHE"
         echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
@@ -197,6 +199,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e CUSTOM_CI_TINY_MODELS_CACHE=${CUSTOM_CI_TINY_MODELS_CACHE} \
         -e QUARK_DEBUG_NAN=1 \

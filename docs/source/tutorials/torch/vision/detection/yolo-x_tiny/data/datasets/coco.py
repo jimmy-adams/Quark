@@ -68,7 +68,7 @@ class COCODataset(CacheDataset):
         self.json_file = json_file
 
         self.coco = COCO(os.path.join(self.data_dir, "annotations", self.json_file))
-        remove_useless_info(self.coco)
+        # remove_useless_info(self.coco)  # TODO: meng: This example works ONLY if I remove this part. why do we need this code? maybe different coco versions
         self.ids = self.coco.getImgIds()
         self.num_imgs = len(self.ids)
         self.class_ids = sorted(self.coco.getCatIds())

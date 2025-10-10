@@ -109,7 +109,7 @@ jobs:
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.7.1"]  # The latest version
-    runs-on: [Ubuntu,ROCm]
+    runs-on: [Ubuntu,ROCm,xco]
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
     steps:
@@ -153,7 +153,8 @@ jobs:
           # Note(Anton): Using /amdneuralopt2/ rather than /amdneuralopt/ envvars below b/c OOM. Feel free to change when space allows.
           HF_DATASETS_CACHE: /group/amdneuralopt2/huggingface/datasets
           HUGGINGFACE_HUB_CACHE: /group/amdneuralopt2/hub
-          LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+          LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE: /group/amdneuralopt/
         run: |
           python_version=${{ matrix.python-version }}
           onnxruntime_version=${{ matrix.onnxruntime-version }}
@@ -178,10 +179,13 @@ jobs:
           -e HF_DATASETS_CACHE=${HF_DATASETS_CACHE} \
           -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e QUARK_DOC_FAIL_ON_WARNING=1 \
+          -e QUARK_DOC_MODIFIED_TUTORIALS="${{ steps.changed-jupyter-notebooks-files.outputs.all_changed_files }}" \
           -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
           rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
             bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ env.HARDWARE_TYPE }}"
+        timeout-minutes: 1440
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |

@@ -2,7 +2,9 @@
    :maxdepth: 2
    :caption: Tutorials
 
-   tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb
-   tutorials/torch/diffusion_tutorial/diffusion_tutorial.ipynb
-   tutorials/torch/depth_wise_pruning/llm_depth_pruning.ipynb
-   tutorials/torch/llm_tutorial/llm_tutorial.ipynb
+   tutorials/torch/quickstart_tutorial/quickstart_tutorial
+   tutorials/torch/diffusion_tutorial/diffusion_tutorial
+   tutorials/torch/depth_wise_pruning/llm_depth_pruning
+   tutorials/torch/llm_ptq/llm_tutorial/llm_tutorial
+   tutorials/torch/llm_ptq/quantization_ptpc_fp8/qwen3_example
+   tutorials/torch/vision/detection/yolo-x_tiny/tutorial_yolo_x_tiny_quant

@@ -30,7 +30,8 @@ jobs:
       uses: actions/checkout@v3
     - name: Pre-commit check
       env:
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         set -e
         python_version=${{ env.PYTHON_VERSION }}

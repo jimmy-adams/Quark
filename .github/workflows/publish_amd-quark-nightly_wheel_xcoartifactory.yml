@@ -30,7 +30,8 @@ env:
   HARDWARE_TYPE: rocm-6.2.4
   DOCKER_IMAGE: rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview
   HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-  LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+  LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+  LOCAL_MODEL_CACHE: /group/amdneuralopt/
   ARTIFACTORY_DIR: uai-pip-local/amd-quark-nightly
   ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
 
@@ -166,6 +167,7 @@ jobs:
           -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e QUARK_TEST_WITH_SLOW="0" \
           -v ${GITHUB_WORKSPACE}/${wheel_file}:/${wheel_name} \
           ${{ env.DOCKER_IMAGE }} \

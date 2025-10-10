@@ -230,6 +230,5 @@ Below we share a list of recipes that about the vision task.
 .. toctree::
    :maxdepth: 1
 
-   example_quark_fx_image_classification.rst
-   sample_yolo_nas_quant.rst
-   sample_yolo_x_tiny_quant.rst
+   example_quark_fx_image_classification
+   sample_yolo_nas_quant
