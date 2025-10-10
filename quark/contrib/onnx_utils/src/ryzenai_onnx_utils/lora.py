@@ -349,14 +349,14 @@ def get_operator_name_prefix(args: argparse.Namespace, base_header: external_dat
     mm_names = []
     ssmlp_names = []
     gqo_names = []
-    for op_name in base_header.operators:
-        if "MatMulNBits" in op_name:
+    for op_name, op_info in base_header.operators.items():
+        if "MatMulNBits" in op_info.op_type:
             if "lm_head" in op_name:
                 continue
             mm_names.append(op_name)
-        elif "ssmlp" in op_name:
+        elif "SSMLP" in op_info.op_type:
             ssmlp_names.append(op_name)
-        elif "gqo" in op_name:
+        elif "GQO" in op_info.op_type:
             gqo_names.append(op_name)
 
     # find the common prefix for each group
