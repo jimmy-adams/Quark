@@ -90,7 +90,10 @@ def remove_couples_of_cast(model: ModelProto, input_tensor_to_node_dict: dict[st
     for first_node, third_node_output, fourth_node in edges_to_reconnect:
         for i in range(len(fourth_node.input)):
             if fourth_node.input[i] == third_node_output:
-                fourth_node.input[i] = first_node.output[0]
+                for j in range(len(first_node.output)):
+                    if first_node.output[j] in fourth_node.input[i]:
+                        fourth_node.input[i] = first_node.output[j]
+                        break
 
     return model
 
