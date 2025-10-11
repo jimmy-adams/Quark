@@ -21,6 +21,7 @@ passes:
     - sd15.matmul_add_to_sd_gemm
 # resize
     - sd15.resize_to_sd_resize
+    - sd15.sd_resize_to_sd_resize_bfp
 # matmul
     - sd15.matmul_to_sd_matmul
 # groupnorm
@@ -39,6 +40,7 @@ passes:
     - sd15.gelu_to_sd_gelu
 # add
     - sd15.add_to_sd_add
+    - sd15.sd_add_to_sd_add_bfp
 # concat
     - sd15.concat_to_sd_concat
     - sd15.concat_bfp
