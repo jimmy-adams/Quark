@@ -153,7 +153,7 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
-        CUSTOM_CI_TINY_MODELS_CACHE: /group/amdneuralopt/tcostiga/torch/Tiny-LLM/
+        CUSTOM_CI_TINY_MODELS_CACHE: /group/amdneuralopt/ci_quark_tiny_models_cache/torch/Tiny-LLM/
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
