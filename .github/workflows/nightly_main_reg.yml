@@ -7,7 +7,7 @@ on:
   workflow_run:
     workflows: ["Publish amd-quark-nightly wheel package at xcoartifactory.xilinx.com (Cron)"]
     types: [completed]
-    branches: [main]
+    branches: [main, siywang/refactor_nightly_reg]
   workflow_dispatch:
     inputs:
       test_from_source:
