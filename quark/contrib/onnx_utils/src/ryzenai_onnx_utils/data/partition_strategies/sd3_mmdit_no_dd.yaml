@@ -38,6 +38,8 @@ passes:
     - sd3_5.mha_to_sd_mha_with_gemm_rmsnorm_trans
 # gemm_concat + flash mha
     - sd3.mha_to_sd_mha_with_gemm_concat_trans
+# gemm_trans + flash mha
+    - sd15.mha_to_sd_mha_with_gemm_trans
 # mha
     - sd15.mha_to_sd_mha
 # rmsnorm

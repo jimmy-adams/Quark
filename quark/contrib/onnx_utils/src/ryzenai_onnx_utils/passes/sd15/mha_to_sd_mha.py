@@ -155,7 +155,7 @@ class SDMHAPass(WhiteboxBasePass):
         return shape_lists
 
 
-def get_op_version(B, M, K, N, num_heads):
+def get_op_version(B, M, K, N, num_heads, attributes):
     force_flatmha = [
         # sd15
         (2, 1024, 640, 1024, 8),
@@ -168,9 +168,14 @@ def get_op_version(B, M, K, N, num_heads):
         # sd2.1-v
         (2, 576, 1280, 576, 20),
     ]
-    if (B, M, K, N, num_heads) in force_flatmha:
-        return "v1.1"
-    return "v2" if (M >= 256 and N >= 128) else "v1.1"
+    if "dynamic_shape_list" not in attributes:
+        if (B, M, K, N, num_heads) in force_flatmha:
+            return "v1.1"
+        return "v2" if (M >= 256 and N >= 128) else "v1.1"
+    else:
+        candidates = get_dynamic_shape_candidate([(M, N)], attributes)
+        is_flash_mha = all(M >= 256 and N >= 128 for candidate in candidates for M, N in [candidate[0]])
+        return "v2" if is_flash_mha else "v1.1"
 
 
 def get_sd_node_type(op_version):
