@@ -11,7 +11,7 @@ attributes:
     npu_jit: true
     fuse_qkv: false
     # flag to enable logits prune
-    prune_logits: "lm_head"
+    prune_logits: "lmhead"
     lora: true
     enable_model_hash: true
     npu_only: true
@@ -41,7 +41,6 @@ passes:
     - remove_parallel_casts
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
-    - hybrid_llm_prune_logits
     - simplify_matmulnbits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
