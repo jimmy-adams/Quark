@@ -42,11 +42,11 @@ def replacement(
     weights_data_1 = get_initializer_as_numpy(weights_name_1, extractor)
     bias_data_1 = get_initializer_as_numpy(bias_name_1, extractor)
 
-    gemm_bmkn = tuple(get_attribute(gemm_gemm_mul_add_node, "input_shape_a")) + get_shape(bias_name_0, extractor)
+    gemm_bmkn = tuple(get_attribute(gemm_gemm_mul_add_node, "input_shape_0")) + get_shape(bias_name_0, extractor)
     input_shape_1 = get_shape(input_name_1, extractor)
     preemption = params.get_bool_attr("preemption", False)
 
-    if any(isinstance(x, str) for x in gemm_bmkn):
+    if any(isinstance(x, str) for x in gemm_bmkn) or any(isinstance(x, str) for x in input_shape_1):
         gemm_bmkn_candidates = get_dynamic_shape_candidate([gemm_bmkn], params.attributes)
         input_shape1_candidates = get_dynamic_shape_candidate([input_shape_1], params.attributes)
         assert (
@@ -74,6 +74,9 @@ def replacement(
             gemm_bmkn_candidates_current = (
                 gemm_bmkn_candidates[idx][0] if len(gemm_bmkn_candidates) != 1 else gemm_bmkn_candidates[0][0]
             )
+            input_shape1_candidates_current = (
+                input_shape1_candidates[idx][0] if len(input_shape1_candidates) != 1 else input_shape1_candidates[0][0]
+            )
 
             new_wts = sd.gemm_gemm_mul_add_to_bfp16_preempt(
                 gemm_gemm_mul_add_node.op_type,
@@ -82,6 +85,7 @@ def replacement(
                 weights_data_1.astype(np.float32),
                 bias_data_1.astype(np.float32),
                 np.array(gemm_bmkn_candidates_current, dtype=np.int32),
+                np.array(input_shape1_candidates_current, dtype=np.int32),
                 True,  # ctrl_packet
                 preemption,
             )

@@ -4,6 +4,7 @@
 from functools import reduce
 from itertools import product
 from operator import mul
+from typing import Any
 
 import onnx
 
@@ -11,12 +12,17 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.matcher import (
     add_attribute,
     find_initializers_by_nodes,
+    get_attribute,
     get_dtype,
     get_shape,
     get_shapes,
     has_multiple_successors,
 )
 from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
+from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
+    WhiteboxBasePass,
+    register_whitebox_pass,
+)
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype,
     add_cast_dtype_to_bfloat16,
@@ -25,7 +31,7 @@ from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from ..sd15.matmul_to_sd_matmul import get_matmul_params
 
-"""
+
 @register_whitebox_pass("SDGemmGemmMulAdd")
 class SDGemmGemmMulAddPass(WhiteboxBasePass):
     whitebox_flow_op_type: str = "GemmGemmMulAdd"
@@ -51,17 +57,16 @@ class SDGemmGemmMulAddPass(WhiteboxBasePass):
     def get_input_output_shapes(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> dict[str, Any]:
         shape_lists = {
             "input_shape": [
-                get_attribute(node, "input_shape_a"),
-                get_attribute(node, "input_shape_b"),
-                get_attribute(node, "weight_shape_a"),
-                get_attribute(node, "weight_shape_b"),
+                get_attribute(node, "input_shape_0"),
+                get_attribute(node, "input_shape_1"),
+                get_attribute(node, "weight_shape_0"),
+                get_attribute(node, "weight_shape_1"),
             ],
             "output_shape": [
                 get_attribute(node, "output_shape"),
             ],
         }
         return shape_lists
-"""
 
 
 def is_supported_pattern(extractor: onnx.utils.Extractor, subgraph: list[onnx.NodeProto]) -> bool:
@@ -95,8 +100,7 @@ def replacement(
 
     # Disable preemption and dynamic shape support for the GGMA operator. These features will be re-enabled once they are fully supported.
     preemption = params.get_bool_attr("preemption", False)
-    dynamic_shape = params.get_bool_attr("dynamic_shape_graph", False)
-    if preemption or dynamic_shape:
+    if preemption:
         return subgraph, [], None
 
     domain = params.get_domain("SDGemmGemmMulAdd")
@@ -153,17 +157,14 @@ def replacement(
     matmul_node_0_input_shape, matmul_node_0_weights_shape = get_shapes(matmul_node_0.input, extractor)
     matmul_node_0_output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node_0.output[0], extractor)
     matmul_node_1_input_shape, matmul_node_1_weights_shape = get_shapes(matmul_node_1.input, extractor)
-    matmul_node_1_output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node_1.output[0], extractor)
     BI, MI, KI, NI = get_matmul_params(
         matmul_node_0_input_shape, matmul_node_0_weights_shape, matmul_node_0_output_shape
     )
 
-    add_attribute(gemm_gemm_mul_add_node, "input_shape_a", [BI, MI, KI])
-    add_attribute(gemm_gemm_mul_add_node, "input_shape_b", get_shape(mul_node.input[0], extractor))
-    add_attribute(gemm_gemm_mul_add_node, "weight_shape_a", matmul_node_0_weights_shape)
-    add_attribute(gemm_gemm_mul_add_node, "weight_shape_b", matmul_node_1_weights_shape)
-    add_attribute(gemm_gemm_mul_add_node, "gemm0_output_shape", matmul_node_0_output_shape)
-    add_attribute(gemm_gemm_mul_add_node, "gemm1_output_shape", matmul_node_1_output_shape)
+    add_attribute(gemm_gemm_mul_add_node, "input_shape_0", [BI, MI, KI])
+    add_attribute(gemm_gemm_mul_add_node, "input_shape_1", get_shape(mul_node.input[0], extractor))
+    add_attribute(gemm_gemm_mul_add_node, "weight_shape_0", matmul_node_0_weights_shape)
+    add_attribute(gemm_gemm_mul_add_node, "weight_shape_1", matmul_node_1_weights_shape)
     add_attribute(gemm_gemm_mul_add_node, "output_shape", output_shape)
     add_attribute(gemm_gemm_mul_add_node, "in_dtypes", ["bfloat16", "bfp16ebs8", "bfloat16"])
     add_attribute(gemm_gemm_mul_add_node, "out_dtypes", ["bfloat16"])
