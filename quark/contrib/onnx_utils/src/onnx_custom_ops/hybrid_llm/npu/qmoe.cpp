@@ -238,13 +238,26 @@ AMDQMoEKernel::AMDQMoEKernel(
       const std::uint8_t* packed_weights_ptr =
         static_cast<const std::uint8_t*>(pBufs_.back()) + delta;
 
-      // TODO: binding bo to mmap pointer crashes
+      // TODO: binding bo to mmap pointer crashes -> need new driver/xrt
       //       if this becomes default flow need to release this memory
       //       and instead of mmap use fread
+      alloc_buffers_ = true;
       auto* buffer = _aligned_malloc(tensor_size, 4096);
       memcpy(buffer, packed_weights_ptr, tensor_size);
 
       packed_fc_ptrs_.push_back((const std::uint8_t*)buffer);
+    }
+    if (mapped_fc_) {
+      // TODO: for now close here otherwise memory footprint doubles
+      // with mmap buffer and locally allocated one
+      for (auto pBuf : pBufs_) {
+        UnmapViewOfFile(pBuf);
+      }
+
+      CloseHandle(hMapping_);
+      CloseHandle(hFile_);
+
+      mapped_fc_ = false;
     }
   } else {
     // read from ORT inputs
@@ -960,6 +973,14 @@ AMDQMoEKernel::~AMDQMoEKernel() {
     CloseHandle(hFile_);
 
     mapped_fc_ = false;
+  }
+
+  if (alloc_buffers_) {
+    for (const std::uint8_t* buf_ptr : packed_fc_ptrs_) {
+      _aligned_free(const_cast<std::uint8_t*>(buf_ptr));
+    }
+
+    alloc_buffers_ = false;
   }
 
 #ifdef NPU_QMOE_PROFILE_EN

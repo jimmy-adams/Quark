@@ -98,6 +98,8 @@ struct AMDQMoEKernel : public NpuOp {
   std::vector<LPVOID> pBufs_;
 
   bool mapped_fc_ = false;
+  bool alloc_buffers_ =
+    false;  // TODO: should not be needed if we go mmap route
   bool hybrid_opt_qmoe_bind_all_ = false;
 
   inline static const char* op_type_ = "QMoEBf";

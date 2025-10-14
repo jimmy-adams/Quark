@@ -43,7 +43,8 @@ class HybridOperator : public Operator<Kernel, Name> {
     "hybrid_opt_enable_npu_qos",
     "hybrid_opt_disable_npu_ops",
     "hybrid_opt_npu_pdi_name",
-    "hybrid_opt_enable_npu_lora"
+    "hybrid_opt_enable_npu_lora",
+    "hybrid_opt_init_prompt_size"
   };
 };
 
