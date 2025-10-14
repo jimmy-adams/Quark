@@ -79,10 +79,6 @@ def is_torch_greater_or_equal_2_5() -> bool:
     return version.parse(_torch_version) >= version.parse("2.5")
 
 
-TORCH_HIGHER_OR_EQUAL_2_7 = version.parse(_torch_version) >= version.parse("2.7")
-TORCH_HIGHER_OR_EQUAL_2_5 = version.parse(_torch_version) >= version.parse("2.5")
-
-
 def is_torch_greater_or_equal_2_7() -> bool:
     return version.parse(_torch_version) >= version.parse("2.7")
 

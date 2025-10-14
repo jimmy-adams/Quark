@@ -4,20 +4,37 @@
 #
 
 import gc
+import os
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import torch
-import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from quark.shares.utils.import_utils import is_transformers_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.config.type import Dtype
 
+QUARK_DEBUG = os.environ.get("QUARK_DEBUG", "0") == "1"
+DEBUG_NAN = os.environ.get("QUARK_DEBUG_NAN", None) or QUARK_DEBUG
+
 if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature
 
 logger = ScreenLogger(__name__)
+
+
+def assert_no_nan(tensor: torch.Tensor, message: str) -> None:
+    """
+    Asserts that the tensor does not contain any NaN value. If it does, it will raise a `AssertionError` with the given message.
+
+    Only does the assertion if the environment variable `QUARK_DEBUG_NAN` is set to `1`. This is useful to avoid the overhead of checking for NaNs in production code.
+
+    Args:
+        tensor (torch.Tensor): The tensor to check for NaNs.
+        message (str): The message to display in the `AssertionError` if the tensor contains NaNs.
+    """
+    if DEBUG_NAN:
+        torch._assert_async(~torch.isnan(tensor).any(), message)
 
 
 def clear_memory(weight: torch.Tensor | None = None) -> None:
@@ -161,6 +178,7 @@ def reshape_to_blocks(x: torch.Tensor, block_size: int, axis: int) -> torch.Tens
     x = x.reshape(-1, x.size(-1))
 
     x, _ = pad_to_blocks(x, block_size)
+
     return x.reshape(x.size(0), x.size(1) // block_size, block_size)
 
 

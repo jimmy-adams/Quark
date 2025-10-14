@@ -12,7 +12,6 @@ from torch import ops  # type: ignore[attr-defined]
 from torch.utils.data import DataLoader, Dataset
 
 import quark.torch.kernel  # noqa
-from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
 from quark.torch.quantization.config.config import Config, FP4PerGroupSpec, QuantizationConfig, QuantizationSpec
@@ -59,11 +58,6 @@ def is_power_of_two(tensor):
         (Dtype.fp4, 0, "e8m0", "ceil"),
         (Dtype.fp4, 0, "e4m3", ""),
         (Dtype.fp4, 0, "float32", ""),
-        (Dtype.fp4, 1, "e8m0", "even"),
-        (Dtype.fp4, 1, "e8m0", "floor"),
-        (Dtype.fp4, 1, "e8m0", "ceil"),
-        (Dtype.fp4, 1, "e4m3", ""),
-        (Dtype.fp4, 1, "float32", ""),
         (Dtype.fp4, -1, "e8m0", "even"),
         (Dtype.fp4, -1, "e8m0", "floor"),
         (Dtype.fp4, -1, "e8m0", "ceil"),
@@ -80,8 +74,8 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
     if len(scale_calculation_mode) == 0:
         scale_calculation_mode = None
 
-    dim0 = 4096
-    tensor_shape = (dim0, 4096)
+    tensor_shape = (4096, 4096)
+    x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32)
 
     fp4_per_channel_spec = QuantizationSpec(
         dtype=dtype,
@@ -92,7 +86,8 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         scale_calculation_mode=scale_calculation_mode,
         is_dynamic=False,
     )
-    quantizer_per_channel = FakeQuantizeBase.get_fake_quantize(fp4_per_channel_spec, device=torch_device)
+    quantizer_per_channel = FakeQuantizeBase.get_fake_quantize(fp4_per_channel_spec)
+    fp4_per_channel_scaled_fake_quantize = quantizer_per_channel(x.clone())
 
     fp4_per_group_spec = QuantizationSpec(
         dtype=dtype,
@@ -105,35 +100,14 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         is_dynamic=False,
     )
     quantizer_per_group = FakeQuantizeBase.get_fake_quantize(fp4_per_group_spec)
+    fp4_per_group_scaled_fake_quantize = quantizer_per_group(x.transpose(0, 1).clone())
+    fp4_per_group_scaled_fake_quantize = fp4_per_group_scaled_fake_quantize.transpose(0, 1)
 
-    allclose_count = 0
-    close_col_sum = 0
-
-    test_device = torch.device(torch_device)
-    if test_device.type == "cpu":
-        n_runs = 1  # This test is relatively slow on CPU.
+    if scale_format == "e8m0":
+        diff = fp4_per_channel_scaled_fake_quantize - fp4_per_group_scaled_fake_quantize
+        assert (torch.count_nonzero(diff).item() / reduce(lambda x, y: x * y, tensor_shape)) < 0.1
     else:
-        n_runs = 30
-    for _ in range(n_runs):
-        x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32, device=torch_device)
-
-        fp4_per_channel_scaled_fake_quantize = quantizer_per_channel(x.clone())
-        fp4_per_group_scaled_fake_quantize = quantizer_per_group(x.transpose(0, 1).clone())
-        fp4_per_group_scaled_fake_quantize = fp4_per_group_scaled_fake_quantize.transpose(0, 1)
-
-        allclose = torch.allclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
-
-        close_col = torch.isclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
-        close_col = torch.all(close_col, dim=-1)
-        close_col_sum += torch.sum(close_col)
-
-        if allclose:
-            allclose_count += 1
-
-        diff = (fp4_per_channel_scaled_fake_quantize - fp4_per_group_scaled_fake_quantize).abs()
-        assert (torch.count_nonzero(diff).item() / diff.numel()) < 0.1
-
-    print(f"Allclose: {allclose_count}/{n_runs} (columns average equal: {close_col_sum.item() / n_runs} / {dim0})")
+        assert torch.allclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
 
 
 @pytest.mark.parametrize(

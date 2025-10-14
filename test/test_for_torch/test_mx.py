@@ -2291,3 +2291,9 @@ def test_realquantizer_pipline():
     )
     x = torch.randn(256, 256, device="cuda", dtype=torch.bfloat16)
     input_quantizer.to_real_quantize_params(x)
+
+
+if __name__ == "__main__":
+    test_realquantizer_pipline()
+    # test_per_block_simple_scale()
+    # test_mx_valid_config_verification("mx", False, "fp8_e4m3", 4, True)

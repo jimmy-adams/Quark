@@ -14,9 +14,9 @@ import torch.nn as nn
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.awq.modules.act import ScaledActivation
 from quark.torch.algorithm.utils.utils import is_attention_module
+from quark.torch.quantization.utils import assert_no_nan
 from quark.torch.utils import getattr_recursive, setattr_recursive
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
-from quark.torch.utils.debug import assert_no_nan
 
 logger = ScreenLogger(__name__)
 

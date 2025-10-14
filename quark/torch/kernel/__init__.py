@@ -23,21 +23,22 @@
 
 # type: ignore
 
+import os
 import torch
 import warnings
-from typing import Any, Optional
+from torch.library import Library, impl
+from types import ModuleType
+from typing import Any, List, Optional
 from torch import ops  # type: ignore[attr-defined]
-from quark.torch.kernel.hw_emulation.extensions import kernel_ext
+from .hw_emulation import hw_emulation_interface
+from .hw_emulation.extensions import kernel_ext
 from torch.autograd import Function
 from typing import Any, Union
 from torch.onnx._internal import jit_utils
 from torch.onnx import errors, symbolic_helper
 import torch._C._onnx as _C_onnx
 from torch.distributed._tensor.placement_types import DTensorSpec
-from torch.distributed._tensor import Replicate, Shard
-
-from quark.torch.utils.constants import QUARK_DISABLE_COMPILE, QUARK_TORCH_COMPILE_MODE
-from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int_per_channel_affine
+from torch.distributed._tensor import distribute_tensor, DTensor, Replicate, Shard
 
 try:
     from torch.distributed._tensor.experimental import register_sharding
@@ -155,6 +156,7 @@ class ScaledFakeQuantizeFunction(Function):
                 zero_point: Optional[torch.Tensor], axis: Optional[int], group_size: Optional[int],
                 quant_min: Union[int, float], quant_max: Union[int, float], round_mode: Optional[int],
                 qscheme: Optional[str], mx_element_dtype: Optional[str]) -> torch.Tensor:
+
         # Default value setting
         zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
         axis = axis if axis is not None else 1  # Set same default value as ONNX QuantLinear
@@ -255,12 +257,7 @@ class ScaledFakeQuantizeFunction(Function):
             raise ValueError(f"Unsupported mode: {quant_dtype}")
 
 
-scaled_fake_quantize_eager = ScaledFakeQuantizeFunction.apply
-
-if QUARK_DISABLE_COMPILE:
-    scaled_fake_quantize = scaled_fake_quantize_eager
-else:
-    scaled_fake_quantize = torch.compile(scaled_fake_quantize_eager, mode=QUARK_TORCH_COMPILE_MODE, fullgraph=True)
+scaled_fake_quantize = ScaledFakeQuantizeFunction.apply
 
 
 class NonScaledFakeQuantizeFunction(Function):
@@ -460,8 +457,8 @@ class LSQQuantize(Function):
 
         if ch_axis is not None:
             # Per channel
-            result = fake_quantize_int_per_channel_affine(x, scale, zero_point, ch_axis, quant_min, quant_max,
-                                                          rounding_key)
+            result = hw_emulation_interface.fake_quantize_int_per_channel_affine(x, scale, zero_point, ch_axis,
+                                                                                 quant_min, quant_max, rounding_key)
         else:
             result = kernel_ext.fake_quantize_per_tensor_affine(x, scale, zero_point, quant_min, quant_max,
                                                                 rounding_key)

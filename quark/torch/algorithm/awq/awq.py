@@ -14,7 +14,7 @@ import math
 import os
 from collections import defaultdict
 from contextlib import contextmanager
-from typing import Any, Callable, Generator, cast
+from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, cast
 
 import torch
 import torch.nn as nn
@@ -33,10 +33,10 @@ from quark.torch.algorithm.utils.prepare import (
     reset_model_kv_cache,
 )
 from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model, is_attention_module
+from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
+from quark.torch.quantization.utils import assert_no_nan
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
-from quark.torch.utils.constants import QUARK_ALGO_DEBUG
-from quark.torch.utils.debug import assert_no_nan
 from quark.torch.utils.exceptions import LossError
 from quark.torch.utils.torch_utils import get_op_name
 

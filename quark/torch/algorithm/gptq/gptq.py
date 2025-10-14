@@ -29,9 +29,9 @@ from quark.torch.algorithm.utils.module import get_device, get_named_quant_linea
 from quark.torch.algorithm.utils.prepare import init_blockwise_algo, init_device_map, reset_model_kv_cache
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.type import QSchemeType
+from quark.torch.quantization.debug import QUARK_GRAPH_DEBUG
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch.utils.constants import QUARK_DISABLE_CUDA_GRAPH
 
 logger = ScreenLogger(__name__)
 
@@ -240,7 +240,7 @@ def fasterquant_inner(
                         break
                 else:
                     raise ValueError(
-                        f"Unsupported columns number in GPTQ using CUDA Graph: {columns}. Only multiples of 64 are supported. Consider using the environment variable `QUARK_DISABLE_CUDA_GRAPH=1` to avoid using CUDA graphs in GPTQ algorithm - this may result in 3-4x slower quantization."
+                        f"Unsupported columns number in GPTQ using CUDA Graph: {columns}. Only multiples of 64 are supported. Consider using the environment variable `QUARK_GRAPH_DEBUG=1` to avoid using CUDA graphs in GPTQ algorithm - this may result in 3-4x slower quantization."
                     )
 
         if inputs["columns_per_graph"] % inputs["blocksize"] != 0:  # type: ignore
@@ -558,7 +558,7 @@ class GPTQ:
 
         logger.info(f"duration: {(time.time() - tick)}")
 
-        if QUARK_DISABLE_CUDA_GRAPH:
+        if QUARK_GRAPH_DEBUG:
             logger.info(f"avg loss: {torch.sum(Losses).item() / self.nsamples}")  # type: ignore[arg-type]
 
         group_size_for_order = group_size if per_group else self.columns
@@ -614,13 +614,13 @@ class GptqProcessor(BaseAlgoProcessor):
         self.graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]] = {}
 
         use_cuda = next(iter(model.parameters())).device.type == "cuda"
-        self.use_cuda_graphs = not QUARK_DISABLE_CUDA_GRAPH and self.static_groups and use_cuda
+        self.use_cuda_graphs = not QUARK_GRAPH_DEBUG and self.static_groups and use_cuda
 
         if self.use_cuda_graphs:
             logger.info("Using CUDA Graph for GPTQ column by column quantization.")
-        elif QUARK_DISABLE_CUDA_GRAPH:
+        elif QUARK_GRAPH_DEBUG:
             logger.info(
-                f"CUDA Graph are not used for GPTQ column by column quantization as the environment variable QUARK_DISABLE_CUDA_GRAPH is {QUARK_DISABLE_CUDA_GRAPH}."
+                f"CUDA Graph are not used for GPTQ column by column quantization as the environment variable QUARK_GRAPH_DEBUG is {QUARK_GRAPH_DEBUG}."
             )
         elif not self.static_groups:
             logger.info(

@@ -311,6 +311,8 @@ You can set the `QUARK_DOC_FAIL_ON_WARNING=1` environment variable to fail the d
 
 The documentation builds both documentation pages under the ``./docs`` folder, but also the API pages based on Quark's source code. The latter can take several minutes to build. In case you don't need to preview the API documentation, users can run ``QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh``, which will greatly reduce the build time.
 
+This [page](https://docs.espressif.com/projects/esp-docs/en/latest/troubleshooting/troubleshooting.html) has a good summary of the main issues and fixes for Sphinx builds. This is a good start if you don't understand why the documentation build is failing.
+
 ## API documentation
 
 The API documentation source is at https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/tree/main/docs/source/autoapi and is automatically generated using the docstrings in source files, through sphinx-autoapi & autodoc.
