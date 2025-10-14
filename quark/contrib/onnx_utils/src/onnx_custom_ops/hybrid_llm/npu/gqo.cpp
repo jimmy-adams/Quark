@@ -1499,7 +1499,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   std::vector<Tensor> output_tensors = {output_tensor};
 
   if (auto rebind = shared_buffer_.Validate(
-        "gemm_in", gemm_->get_inputs(kGemmBOsSelector)[0]
+        "bmm2_out", gemm_->get_inputs(kGemmBOsSelector)[0]
       )) {
     gemm_->create_bo(rebind->ptr, rebind->len, 0, kGemmBOsSelector);
   }
@@ -2013,7 +2013,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   }
 
   std::vector<size_t> a_shape_gemm = {
-    1, static_cast<size_t>(q_seq_len_),
+    1, static_cast<size_t>(kernel_size),
     static_cast<size_t>(matmulnbits_attrs_.k)
   };
   std::vector<size_t> b_shape_gemm = {
@@ -2021,7 +2021,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     static_cast<size_t>(matmulnbits_attrs_.n)
   };
   std::vector<size_t> c_shape_gemm = {
-    1, static_cast<size_t>(q_seq_len_),
+    1, static_cast<size_t>(kernel_size),
     static_cast<size_t>(matmulnbits_attrs_.n)
   };
 
@@ -2044,28 +2044,32 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   std::vector<OpArgMap> arg_map_gemm =
     gemm_->get_buffer_reqs(inputs_gemm, outputs_gemm, attrs_gemm);
   auto size_map_gemm = get_NPU_tensor_size(arg_map_gemm, mladfVersion());
-
-  SharedBuffer::Requirements shared_buffer_reqs = {
-    {"gemm_in", alignTo4096(size_map_gemm["in0"])},
-    {"gemm_out", alignTo4096(size_map_gemm["out"])}
-  };
-
-  if (mladfVersion() == "v2")
-    shared_buffer_reqs.emplace_back(
-      "scratch", alignTo4096(size_map_gemm["scratch"])
-    );
+  // the order of shared buffers matters
+  SharedBuffer::Requirements shared_buffer_reqs;
 
   if (!use_flash_mha_) {
     shared_buffer_reqs.emplace_back("bmm1_out", alignTo4096(bmm1_out_size));
     shared_buffer_reqs.emplace_back("bmm2_in1", alignTo4096(bmm2_input_1));
     shared_buffer_reqs.emplace_back("bmm1_in1", alignTo4096(bmm2_input_1));
-    shared_buffer_reqs.emplace_back("bmm2_out", alignTo4096(bmm2_output));
   } else {
     shared_buffer_reqs.emplace_back("bmm1_in0", alignTo4096(bmm1_in0));
     shared_buffer_reqs.emplace_back("bmm1_in1", alignTo4096(bmm2_input_1));
     shared_buffer_reqs.emplace_back("bmm2_in1", alignTo4096(bmm2_input_1));
-    shared_buffer_reqs.emplace_back("bmm2_out", alignTo4096(bmm2_output));
   }
+  const auto bmm2_size = std::max(bmm2_output, size_map_gemm["in0"]);
+  shared_buffer_reqs.emplace_back("bmm2_out", alignTo4096(bmm2_size));
+  // TODO this scratch buffer can be reused with bmm1 bos
+  if (mladfVersion() == "v2") {
+    // TODO(gaoyue): scratch shares same space with bmm but current design make
+    // it not able to share inside one group_name and the *2 factor is needed
+    shared_buffer_reqs.emplace_back(
+      "scratch", alignTo4096(size_map_gemm["scratch"] * 2)
+    );
+  }
+
+  shared_buffer_reqs.emplace_back(
+    "gemm_out", alignTo4096(size_map_gemm["out"])
+  );
 
   shared_buffer_.Update(std::move(shared_buffer_reqs));
 }

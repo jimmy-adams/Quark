@@ -13,7 +13,7 @@
 
 namespace ryzenai::onnx_utils {
 
-constexpr auto kSeqLengthDefault = 3072;
+constexpr auto kSeqLengthDefault = 128;
 
 inline std::size_t alignTo4096(std::size_t size) {
   constexpr std::size_t alignment = 4096;
