@@ -142,7 +142,7 @@ def replacement(
     # Shape attributes (consistent with SDMulAdd)
     # DType attributes for BFP path
     copy_attributes(conv_node, sd_conv_node)
-    set_attribute(sd_conv_node, "in_dtypes", ["bfp16ebs8", "float", "float", "bfp16ebs8"])
+    set_attribute(sd_conv_node, "in_dtypes", ["bfp16ebs8", "bfp16ebs8", "float"])
     set_attribute(sd_conv_node, "out_dtypes", ["bfp16ebs8"])
     new_nodes.append(sd_conv_node)
 

@@ -9,6 +9,7 @@ from ryzenai_onnx_utils.matcher import (
     copy_attributes,
     get_shape,
     get_shapes,
+    set_attribute,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
 from ryzenai_onnx_utils.utils import float_numpy_to_bfloat_tensor
@@ -122,11 +123,11 @@ def replacement(
     # Shape attributes (consistent with SDMulAdd)
     # DType attributes for BFP path
     copy_attributes(mul_add_node, sd_mul_add_node)
-    add_attribute(sd_mul_add_node, "in_dtypes", bfp_input_dtypes)
+    set_attribute(sd_mul_add_node, "in_dtypes", bfp_input_dtypes)
     if broadcast_type == 2:
-        add_attribute(sd_mul_add_node, "out_dtypes", ["bfp16ebs8"])
+        set_attribute(sd_mul_add_node, "out_dtypes", ["bfp16ebs8"])
     else:
-        add_attribute(sd_mul_add_node, "out_dtypes", ["bfloat16"])
+        set_attribute(sd_mul_add_node, "out_dtypes", ["bfloat16"])
     new_nodes.append(sd_mul_add_node)
 
     # 3) Cast BFP16 -> BF16 using SDCastBfp2Bf, reuse first cast weight tensor

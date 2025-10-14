@@ -138,7 +138,7 @@ def replacement(
     )
     copy_attributes(layernorm, sd_layernorm_node)
     add_attribute(sd_layernorm_node, "input_shape", input_shape)
-    add_attribute(sd_layernorm_node, "in_dtypes", ["bfloat16", "bfloat16", "bfloat16"])
+    add_attribute(sd_layernorm_node, "in_dtypes", ["bfloat16", "bfloat16"])
     add_attribute(sd_layernorm_node, "out_dtypes", ["bfloat16"])
     add_attribute(sd_layernorm_node, "output_shape", output_shape)
     add_attribute(sd_layernorm_node, "gamma_shape", gamma_shape)

@@ -7,10 +7,16 @@ import ml_dtypes
 import numpy as np
 import onnx
 
-import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils
 from ryzenai_onnx_utils.matcher import (
     add_attribute,
     get_attribute,
+    get_dtype,
+    get_initializer_as_numpy,
+    get_shape,
+    get_shapes,
+    has_multiple_successors,
+    is_initializer,
 )
 from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
     WhiteboxBasePass,
@@ -180,9 +186,9 @@ class SDAddPass(WhiteboxBasePass):
 
 def is_add_supported_pattern(extractor: onnx.utils.Extractor, subgraph: list[onnx.NodeProto]):
     add_node = subgraph[0]
-    if len(subgraph) == 2 and ryzenai_onnx_utils.matcher.has_multiple_successors(add_node.output[0], extractor.graph):
+    if len(subgraph) == 2 and has_multiple_successors(add_node.output[0], extractor.graph):
         return False
-    a_shape, b_shape = ryzenai_onnx_utils.matcher.get_shapes(subgraph[0].input, extractor)
+    a_shape, b_shape = get_shapes(subgraph[0].input, extractor)
     if np.all(np.array(a_shape) == 1) or np.all(np.array(b_shape) == 1):
         return False
     return len(add_node.input) == 2 and len(add_node.output) == 1
@@ -200,10 +206,10 @@ def replacement(
     if not is_add_supported_pattern(extractor, subgraph):
         return subgraph, [], None
 
-    (output_shape,) = ryzenai_onnx_utils.matcher.get_shapes(subgraph[-1].output, extractor)
-    a_shape = ryzenai_onnx_utils.matcher.get_shape(add_node.input[0], extractor)
-    b_shape = ryzenai_onnx_utils.matcher.get_shape(add_node.input[1], extractor)
-    c_shape = ryzenai_onnx_utils.matcher.get_shape(add_node.output[0], extractor)
+    (output_shape,) = get_shapes(subgraph[-1].output, extractor)
+    a_shape = get_shape(add_node.input[0], extractor)
+    b_shape = get_shape(add_node.input[1], extractor)
+    c_shape = get_shape(add_node.output[0], extractor)
 
     tvis = []
     new_nodes = []
@@ -211,23 +217,23 @@ def replacement(
     initializers: list[onnx.TensorProto] = []
 
     for i, inp in enumerate(add_node.input):
-        if not ryzenai_onnx_utils.matcher.is_initializer(inp, extractor):
+        if not is_initializer(inp, extractor):
             unique_index = f"_{pass_id}"
             pre_cast_output = inp + f".out{unique_index}"
-            input_shape = ryzenai_onnx_utils.matcher.get_shapes(add_node.input, extractor)[i]
+            input_shape = get_shapes(add_node.input, extractor)[i]
             pre_cast, pre_cast_tvi = add_cast_dtype_to_bfloat16(
                 inp,
                 pre_cast_output,
                 input_shape,
                 domain,
-                ryzenai_onnx_utils.matcher.get_dtype(inp, extractor),
+                get_dtype(inp, extractor),
             )
             tvis.extend(pre_cast_tvi)
             new_nodes.extend(pre_cast)
             new_inputs.append(pre_cast_output)
         else:
             wts_name = inp + "_bf16"
-            wts_data = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(inp, extractor)
+            wts_data = get_initializer_as_numpy(inp, extractor)
             wts_tvi = onnx.helper.make_tensor_value_info(wts_name, onnx.TensorProto.UINT16, wts_data.shape)
             wts_data_bf16 = wts_data.astype(ml_dtypes.bfloat16)
             wts_tensor = onnx.helper.make_tensor(
@@ -242,7 +248,7 @@ def replacement(
             initializers.append(wts_tensor)
 
     add_node_output = subgraph[-1].output[0] + f".out{unique_index}"
-    if ryzenai_onnx_utils.matcher.is_initializer(add_node.input[0], extractor):
+    if is_initializer(add_node.input[0], extractor):
         new_inputs = [new_inputs[1], new_inputs[0]]
         (a_shape, b_shape) = (b_shape, a_shape)
     elwadd_node = onnx.helper.make_node(
@@ -256,20 +262,17 @@ def replacement(
     add_attribute(elwadd_node, "a_shape", a_shape)
     add_attribute(elwadd_node, "b_shape", b_shape)
     add_attribute(elwadd_node, "c_shape", c_shape)
-    is_bias_add = bool(
-        ryzenai_onnx_utils.matcher.is_initializer(add_node.input[1], extractor)
-        or ryzenai_onnx_utils.matcher.is_initializer(add_node.input[0], extractor)
-    )
-    ryzenai_onnx_utils.matcher.add_attribute(elwadd_node, "is_bias_add", is_bias_add)
-    ryzenai_onnx_utils.matcher.add_attribute(elwadd_node, "in_dtypes", ["bfloat16", "bfloat16"])
-    ryzenai_onnx_utils.matcher.add_attribute(elwadd_node, "out_dtypes", ["bfloat16"])
+    add_attribute(elwadd_node, "in_dtypes", ["bfloat16", "bfloat16"])
+    add_attribute(elwadd_node, "out_dtypes", ["bfloat16"])
+    is_bias_add = bool(is_initializer(add_node.input[1], extractor) or is_initializer(add_node.input[0], extractor))
+    add_attribute(elwadd_node, "is_bias_add", is_bias_add)
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         add_node_output,
         subgraph[-1].output[0],
         output_shape,
         domain,
-        ryzenai_onnx_utils.matcher.get_dtype(add_node.output[0], extractor),
+        get_dtype(add_node.output[0], extractor),
     )
     tvis.extend(post_cast_tvi)
     new_nodes.extend(post_cast)

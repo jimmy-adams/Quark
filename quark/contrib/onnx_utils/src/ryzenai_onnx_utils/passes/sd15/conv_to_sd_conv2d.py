@@ -353,7 +353,7 @@ def replacement(
     add_attribute(conv_node, "input_shape", input_shape)
     add_attribute(conv_node, "output_shape", output_shape)
     add_attribute(conv_node, "weight_shape", weight_shape)
-    add_attribute(conv_node, "in_dtypes", ["bfloat16", "float", "float", "bfloat16"])
+    add_attribute(conv_node, "in_dtypes", ["bfloat16", "bfp16ebs8", "float"])
     # Weight dtype may change to bfp16 in a following pass that does the type conversion;
     # Here we set the dtype according to current status.
     add_attribute(conv_node, "out_dtypes", ["bfloat16"])

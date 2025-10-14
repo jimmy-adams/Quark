@@ -176,6 +176,9 @@ def replacement(
         strict=True,
     ):
         add_attribute(sd_mul_add_node, attr_name, shape)
+
+    add_attribute(sd_mul_add_node, "in_dtypes", ["bfloat16", "bfloat16", "bfloat16"])
+    add_attribute(sd_mul_add_node, "out_dtypes", ["bfloat16"])
     new_nodes.append(sd_mul_add_node)
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(

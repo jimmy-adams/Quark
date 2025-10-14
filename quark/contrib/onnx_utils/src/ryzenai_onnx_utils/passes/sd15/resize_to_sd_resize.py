@@ -6,8 +6,15 @@ from typing import Any
 import numpy as np
 import onnx
 
-import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.matcher import get_attribute
+import ryzenai_onnx_utils
+from ryzenai_onnx_utils.matcher import (
+    add_attribute,
+    get_attribute,
+    get_dtype,
+    get_initializer_as_numpy,
+    get_shape,
+    is_initializer,
+)
 from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
     WhiteboxBasePass,
     register_whitebox_pass,
@@ -83,9 +90,9 @@ class SDResizePass(WhiteboxBasePass):
 
 
 def is_resize_supported_pattern(extractor, resize: int):
-    if not ryzenai_onnx_utils.matcher.is_initializer(resize.input[2], extractor):
+    if not is_initializer(resize.input[2], extractor):
         return False
-    scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(resize.input[2], extractor)
+    scales = get_initializer_as_numpy(resize.input[2], extractor)
     if not all(float(x).is_integer() for x in scales):
         return False
     if not np.all(scales.astype(np.int64) == np.array([1, 2, 2, 1], dtype=np.int64)):
@@ -105,8 +112,8 @@ def replacement(
     domain = params.get_domain("SDResize")
     resize_node = subgraph[0]
 
-    input_shape = ryzenai_onnx_utils.matcher.get_shape(resize_node.input[0], extractor)
-    output_shape = ryzenai_onnx_utils.matcher.get_shape(resize_node.output[0], extractor)
+    input_shape = get_shape(resize_node.input[0], extractor)
+    output_shape = get_shape(resize_node.output[0], extractor)
     resize_output_shape = output_shape
 
     if not is_resize_supported_pattern(extractor, resize_node):
@@ -121,7 +128,7 @@ def replacement(
         pre_cast_output_0,
         input_shape,
         domain,
-        ryzenai_onnx_utils.matcher.get_dtype(resize_node.input[0], extractor),
+        get_dtype(resize_node.input[0], extractor),
     )
     tvis.extend(pre_cast_tvi_0)
 
@@ -144,14 +151,16 @@ def replacement(
         domain=domain,
         name=resize_node.name,
     )
-    ryzenai_onnx_utils.matcher.add_attribute(sd_resize_node, "a_shape", input_shape)
-    ryzenai_onnx_utils.matcher.add_attribute(sd_resize_node, "c_shape", output_shape)
+    add_attribute(sd_resize_node, "a_shape", input_shape)
+    add_attribute(sd_resize_node, "c_shape", output_shape)
+    add_attribute(sd_resize_node, "in_dtypes", ["bfloat16"])
+    add_attribute(sd_resize_node, "out_dtypes", ["bfloat16"])
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         resize_node_output,
         resize_node.output[0],
         resize_output_shape,
         domain,
-        ryzenai_onnx_utils.matcher.get_dtype(resize_node.output[0], extractor),
+        get_dtype(resize_node.output[0], extractor),
     )
     tvis.extend(post_cast_tvi)
 
