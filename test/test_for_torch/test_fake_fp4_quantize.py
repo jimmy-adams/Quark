@@ -17,7 +17,7 @@ from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize
 from quark.torch.quantization.config.config import Config, FP4PerGroupSpec, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver, PerChannelMinMaxObserver
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_dtype_params, reshape_to_blocks
 
 
@@ -86,7 +86,7 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         scale_calculation_mode=scale_calculation_mode,
         is_dynamic=False,
     )
-    quantizer_per_channel = ScaledFakeQuantize(fp4_per_channel_spec)
+    quantizer_per_channel = FakeQuantizeBase.get_fake_quantize(fp4_per_channel_spec)
     fp4_per_channel_scaled_fake_quantize = quantizer_per_channel(x.clone())
 
     fp4_per_group_spec = QuantizationSpec(
@@ -99,7 +99,7 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         scale_calculation_mode=scale_calculation_mode,
         is_dynamic=False,
     )
-    quantizer_per_group = ScaledFakeQuantize(fp4_per_group_spec)
+    quantizer_per_group = FakeQuantizeBase.get_fake_quantize(fp4_per_group_spec)
     fp4_per_group_scaled_fake_quantize = quantizer_per_group(x.transpose(0, 1).clone())
     fp4_per_group_scaled_fake_quantize = fp4_per_group_scaled_fake_quantize.transpose(0, 1)
 
@@ -234,7 +234,7 @@ def test_mxfp4_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calcul
         scale_calculation_mode=scale_calculation_mode,
         is_dynamic=False,
     ).to_quantization_spec()
-    quantizer = ScaledFakeQuantize(spec)
+    quantizer = FakeQuantizeBase.get_fake_quantize(spec)
     scaled_fake_quantize = quantizer(x.clone())
 
     non_scaled_fake_quantize = fake_quantize_mx(
@@ -257,5 +257,5 @@ def test_fp4_per_group_scale(scale_format):
     spec = FP4PerGroupSpec(
         ch_axis=axis, group_size=block_size, scale_format=scale_format, is_dynamic=False
     ).to_quantization_spec()
-    quantizer = ScaledFakeQuantize(spec)
+    quantizer = FakeQuantizeBase.get_fake_quantize(spec)
     quantizer(x.clone())

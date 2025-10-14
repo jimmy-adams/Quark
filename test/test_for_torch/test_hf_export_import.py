@@ -1262,7 +1262,6 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
     "weight_format",
     [pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]],
 )
-@retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU with max abs diff ~0.1.
 def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
     """
     Test Features:

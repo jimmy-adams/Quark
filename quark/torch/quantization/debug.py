@@ -22,7 +22,7 @@ from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, StaticScaledFakeQuantize
 
 if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature
@@ -37,10 +37,6 @@ DEBUG_INPUT_PICKLE = os.environ.get("QUARK_DEBUG_INPUT_PICKLE", None)
 
 QUARK_DEBUG = os.environ.get("QUARK_DEBUG", "0") == "1"
 QUARK_GRAPH_DEBUG = os.environ.get("QUARK_GRAPH_DEBUG", "0") == "1"
-
-# Selects the Q/DQ/QDQ implementation to use with mxfp4.
-# Available: "hip", "triton". Default is "hip".
-QUARK_MXFP4_IMPL = os.environ.get("QUARK_MXFP4_IMPL", "hip")
 
 QUARK_ALGO_DEBUG = os.environ.get("QUARK_ALGO_DEBUG", "0") == "1"
 
@@ -475,7 +471,7 @@ def collect_quantization_statistics(
 
 class QuantizerStatsHelper:
     def __init__(self, quantizer: ScaledFakeQuantize, quantizer_type: str, module_name: str, summary: dict[str, Any]):
-        assert isinstance(quantizer, ScaledFakeQuantize)
+        assert isinstance(quantizer, StaticScaledFakeQuantize)
         self.quantizer = quantizer
         summary[quantizer_type] = {}
         self.summary = summary[quantizer_type]

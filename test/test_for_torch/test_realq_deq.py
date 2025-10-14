@@ -15,6 +15,7 @@ from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
     PerGroupMinMaxObserver,
     PerTensorMinMaxObserver,
+    PlaceholderObserver,
 )
 from quark.torch.quantization.utils import calculate_qmin_qmax
 
@@ -472,7 +473,7 @@ def test_fp16_per_channel_quantize_axis_range(dtype, max_norm):
     DEFAULT_FP16_PER_CHANNEL_SYM_SPEC = QuantizationSpec(
         dtype=dtype,
         qscheme=QSchemeType.per_channel,
-        observer_cls=PerChannelMinMaxObserver,
+        observer_cls=PlaceholderObserver,
         symmetric=True,
         scale_type=ScaleType.float,
         round_method=RoundType.half_even,

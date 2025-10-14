@@ -457,6 +457,7 @@ def test_smoke_eager_save_load(tmpdir: str):
                     quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu, freeze=freeze
                 )
                 saved_out = quant_model(input_args)
+
                 save_params(quant_model, model_type="opt", export_dir=tmpdir)
 
                 model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")

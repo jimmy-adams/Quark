@@ -6,7 +6,7 @@
 import torch
 
 from quark.torch.kernel.mx.hip import dq_mxfp4_hip, qdq_mxfp4_hip
-from quark.torch.quantization import debug
+from quark.torch.utils.constants import QUARK_MXFP4_IMPL
 from quark.shares.utils.import_utils import is_triton_available
 
 if is_triton_available():  # pragma: no cover
@@ -22,11 +22,11 @@ else:
 
 __all__ = ["dq_mxfp4", "qdq_mxfp4"]
 
-if debug.QUARK_MXFP4_IMPL == "hip":
+if QUARK_MXFP4_IMPL == "hip":
     dq_mxfp4 = dq_mxfp4_hip
     qdq_mxfp4 = qdq_mxfp4_hip
-elif debug.QUARK_MXFP4_IMPL == "triton":  # pragma: no cover
+elif QUARK_MXFP4_IMPL == "triton":  # pragma: no cover
     dq_mxfp4 = dq_mxfp4_triton
     qdq_mxfp4 = qdq_mxfp4_triton
 else:
-    raise ValueError(f"Unsupported QUARK_MXFP4_IMPL='{debug.QUARK_MXFP4_IMPL}'.")
+    raise ValueError(f"Unsupported QUARK_MXFP4_IMPL='{QUARK_MXFP4_IMPL}'.")

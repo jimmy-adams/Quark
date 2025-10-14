@@ -19,7 +19,11 @@ from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import (
 from quark.torch.quantization.nn.modules.quantize_leakyrelu import QuantLeakyReLU
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPool2d, QuantAvgPool2d
-from quark.torch.quantization.tensor_quantize import FrozenScaledFakeQuantize, ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import (
+    FrozenScaledFakeQuantize,
+    ScaledFakeQuantize,
+    StaticScaledFakeQuantize,
+)
 
 logger = ScreenLogger(__name__)
 
@@ -109,6 +113,7 @@ def get_quantizer_powof2_scale_pos(quantizer: Union[ScaledFakeQuantize, FrozenSc
         scale:  0.0625 -> pos = 4   as: 1 / (2 ** 4) = 0.0625
     pos = log_2(1 / scale)
     """
+    assert isinstance(quantizer, StaticScaledFakeQuantize) or isinstance(quantizer, FrozenScaledFakeQuantize)
     scale = quantizer.scale.detach().clone()
     pos = get_quantizer_scale_pos(quantizer)
     if pos % 1 != 0:

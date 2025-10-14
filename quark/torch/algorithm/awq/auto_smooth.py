@@ -12,7 +12,7 @@ import functools
 import inspect
 import typing
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -32,7 +32,6 @@ from quark.torch.algorithm.utils.prepare import (
 )
 from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model
 from quark.torch.kernel import mx
-from quark.torch.quantization import OCP_MXFP4Spec
 from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.quantization.utils import assert_no_nan
@@ -45,23 +44,6 @@ logger = ScreenLogger(__name__)
 
 CPU = torch.device("cpu")
 CUDA = torch.device("cuda")
-
-
-def is_mxfp4_spec(qspec: QuantizationSpec) -> bool:
-    """
-    Check if the given quantization spec is an OCP_MXFP4Spec.
-    """
-    # TODO: Only used to dispatch to more efficient mxfp4 qdq kernel.
-    # The efficiency of observer + fake quant should be improved.
-    if qspec.scale_calculation_mode is None:
-        return False
-    mxfp4_spec = OCP_MXFP4Spec(
-        ch_axis=-1, is_dynamic=True, scale_calculation_mode=qspec.scale_calculation_mode
-    ).to_quantization_spec()
-    dynamic_mxfp4_spec = OCP_MXFP4Spec(
-        ch_axis=-1, is_dynamic=False, scale_calculation_mode=qspec.scale_calculation_mode
-    ).to_quantization_spec()
-    return qspec in (mxfp4_spec, dynamic_mxfp4_spec)
 
 
 class AutoSmoothQuantProcessor(BaseAlgoProcessor):
@@ -286,11 +268,12 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             return w
 
         qspec: QuantizationSpec = quantizer.quant_spec
-        if is_mxfp4_spec(qspec) and not get_scale_zp:
-            # TODO: Make observer + fake as efficient as this.
+        if qspec.is_ocp_mxfp4() and not get_scale_zp:
+            # TODO: `observer` + `scaled_fake_quantize` should be made roughly
+            # as fast as this, however there is currently no interface to fuse
+            # the two at the moment as `mx.qdq_mxfp4` is doing.
             assert qspec.scale_calculation_mode is not None
             w_q = mx.qdq_mxfp4(w, qspec.scale_calculation_mode)
-
         else:
             for module in linear_layer.modules():
                 if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
