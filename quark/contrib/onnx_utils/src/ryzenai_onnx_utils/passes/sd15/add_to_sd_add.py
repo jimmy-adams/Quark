@@ -261,6 +261,8 @@ def replacement(
         or ryzenai_onnx_utils.matcher.is_initializer(add_node.input[0], extractor)
     )
     ryzenai_onnx_utils.matcher.add_attribute(elwadd_node, "is_bias_add", is_bias_add)
+    ryzenai_onnx_utils.matcher.add_attribute(elwadd_node, "in_dtypes", ["bfloat16", "bfloat16"])
+    ryzenai_onnx_utils.matcher.add_attribute(elwadd_node, "out_dtypes", ["bfloat16"])
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         add_node_output,
