@@ -36,6 +36,7 @@ passes:
     - sd3.layernorm_bfp
 # silu
     - sd15.sigmoid_mul_to_sd_silu
+    - sd15.silu_bfp
 # gelu
     - sd15.gelu_to_sd_gelu
 # add
