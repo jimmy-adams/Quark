@@ -7,4 +7,5 @@
    tutorials/torch/depth_wise_pruning/llm_depth_pruning
    tutorials/torch/llm_ptq/llm_tutorial/llm_tutorial
    tutorials/torch/llm_ptq/quantization_ptpc_fp8/qwen3_example
+   tutorials/onnx/accuracy_improvement/adaquant/onnx_adaquant_tutorial
    tutorials/torch/vision/detection/yolo-x_tiny/tutorial_yolo_x_tiny_quant

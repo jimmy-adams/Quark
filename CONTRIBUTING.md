@@ -208,8 +208,27 @@ Quark's tutorials are compiled to `.rst` and finally to HTML pages by Sphinx wit
 Tutorials are published to Quark's web documentation, and appear under the Tutorials subsection in the navigation panel.
 Notebooks are also executed by the CI. This will help show code snippets that need to be updated when Quark's API is updated.
 
-* If your notebooks require `pip` packages, such as `matplotlib`, add them to the `docs/source/tutorials/requirements.txt` file.
-* Be sure to *clear the output* of any local Notebook cell executions before uploading the Notebook - the CI will run run all the cells and populate the output.
+* Each tutorial should be hosted on folder of its own
+* If your notebooks require `pip` packages, such as `matplotlib`, create a `requirements.txt` file inside the tutorial folder with all dependencies needed.
+* Be sure to *clear the output* of any local Notebook cell executions before uploading the Notebook - there is a pre-commit hook for this in place
+* In case you need to publish `code` cell that should not be executed, tag it with `skip-execution` as shown. Note this is dangerous because CI will not be able to validate that block is correct.
+
+    ```json
+    {
+    "cell_type": "code",
+    "execution_count": null,
+    "id": "6",
+    "metadata": {
+        "tags": [
+        "skip-execution"
+        ]
+    },
+    "outputs": [],
+    "source": [
+        "!mkdir -p val_data && tar -xzf val_images.tar.gz -C val_data"
+    ]
+    },
+    ```
 
 #### Style Guide
 
