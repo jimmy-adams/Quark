@@ -250,7 +250,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
         model_graph = quantizer.quantize_model(model_graph, calib_dataloader)
 
         # Run GPTQ without using CUDA Graph.
-        with PatchEverywhere("QUARK_GRAPH_DEBUG", True, module_name_prefix="quark"):
+        with PatchEverywhere("QUARK_DISABLE_CUDA_GRAPH", True, module_name_prefix="quark"):
             model_no_graph = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
             model_no_graph = model_no_graph.eval()
 
@@ -341,7 +341,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
         torch.cuda.empty_cache()
 
         # Run GPTQ without using CUDA Graph.
-        with PatchEverywhere("QUARK_GRAPH_DEBUG", True, module_name_prefix="quark"):
+        with PatchEverywhere("QUARK_DISABLE_CUDA_GRAPH", True, module_name_prefix="quark"):
             model_no_graph = AutoModelForCausalLM.from_pretrained(model_id, device_map=device_map)
             if device_map is None:
                 model_no_graph = model_no_graph.to(torch_device)
