@@ -60,6 +60,14 @@ install_torch() {
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
+    elif [[ ${hardware_type,,} =~ ^rocm-6\.4(\.[0-9]+)? ]]; then
+        echo "Installing PyTorch for ROCm"
+        if [[ ${torch_version} == "2.8.0" ]]; then
+            pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
+        else
+            echo "Invalid pytorch version ${torch_version}"
+            exit 1
+        fi
     elif [[ ${hardware_type,,} =~ ^cuda-11\.8(\.[0-9]+)? ]]; then
         echo "Installing PyTorch for CUDA"
         if [[ ${torch_version} == "2.5.1" ]]; then
@@ -96,6 +104,8 @@ install_torch() {
         echo "Installing PyTorch for CUDA"
         if [[ ${torch_version} == "2.7.1" ]]; then
             pip install torch==2.7.1 torchvision==0.22.1
+        elif [[ ${torch_version} == "2.8.0" ]]; then
+            pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
@@ -104,6 +114,8 @@ install_torch() {
         echo "Installing PyTorch for CUDA"
         if [[ ${torch_version} == "2.7.1" ]]; then
             pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
+        elif [[ ${torch_version} == "2.8.0" ]]; then
+            pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
@@ -116,6 +128,8 @@ install_torch() {
             pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
         elif [[ ${torch_version} == "2.7.1" ]]; then
             pip install torch~=2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+        elif [[ ${torch_version} == "2.8.0" ]]; then
+            pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1

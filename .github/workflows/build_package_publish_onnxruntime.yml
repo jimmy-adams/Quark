@@ -59,7 +59,7 @@ jobs:
     - name: Select Hardware type
       id: get_hardware_type
       run: |
-        echo "hardware_type=${{ inputs.hardware-type || 'rocm-6.3.2' }}" >> ${GITHUB_OUTPUT}
+        echo "hardware_type=${{ inputs.hardware-type || 'rocm-6.4' }}" >> ${GITHUB_OUTPUT}
         echo "Setting hardware_type=$(grep 'hardware_type' ${GITHUB_OUTPUT})"
     - name: Select whether to overwrite ONNXRuntime's wheel package
       id: get_overwrite_wheel

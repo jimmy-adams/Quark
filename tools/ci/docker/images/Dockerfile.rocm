@@ -3,7 +3,7 @@
 # Dockerfile that builds ROCm images for Quark project
 # Requires: * Build secret git_token with read-only permissions to read gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git
 
-ARG BASE_IMAGE=rocm/dev-ubuntu-24.04:6.2.4
+ARG BASE_IMAGE=rocm/dev-ubuntu-24.04:6.4
 FROM ${BASE_IMAGE}
 ARG PYTHON_VERSION
 ARG PYTORCH_VERSION

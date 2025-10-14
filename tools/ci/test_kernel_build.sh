@@ -38,7 +38,7 @@ if [[ -z "${extension_subdir}" ]]; then
 fi
 
 # Common functions needed by the script
-source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} rocm-6.2
+source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} rocm-6.4
 
 check_kernel_binaries() {
     kernel_ext_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/kernel_ext"
@@ -51,7 +51,7 @@ check_kernel_binaries() {
 
 # Set-up env for quark
 # set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
-set_conda ${python_version} conda_env_name=${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} rocm-6.2
+set_conda ${python_version} conda_env_name=${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} rocm-6.4
 install_quark_from_current_src "false" ${workspace_root_dir}
 verify_quark_basic_import
 clean_quark_torch_extensions_cache

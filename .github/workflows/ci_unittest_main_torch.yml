@@ -33,7 +33,7 @@ jobs:
         # already tested at .github/workflows/ci_build_and_unittest_all_with_coverage.yml
         python-version: ["3.10", "3.11"]  # The **TWO** last minor releases (not patch versions - e.g. 3.11.1 and 3.11.2) BEFORE the latest release (e.g., 3.12)
         onnxruntime-version: ["1.22.2"]  # The latest version
-        torch-version: ["2.6.0"]  # The **LAST** minor releases (not patch versions - e.g. 2.6.0 and 2.6.1) BEFORE the latest release (e.g., 2.7.1)
+        torch-version: ["2.8.0"]  # The **LAST** minor releases (not patch versions - e.g. 2.6.0 and 2.6.1) BEFORE the latest release (e.g., 2.7.1)
 
     uses: './.github/workflows/_ci_unittest_main.yml'
     with:

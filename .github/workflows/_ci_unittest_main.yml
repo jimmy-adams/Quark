@@ -42,7 +42,7 @@ on:
 
 # TODO: Hardware type actually depends on ort vs torch combination
 env:
-  HARDWARE_TYPE: rocm-6.2.4
+  HARDWARE_TYPE: rocm-6.4
 
 jobs:
   run-test:
@@ -94,7 +94,7 @@ jobs:
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         ${include_slow_tests_env_var_arg} \
-        rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
                               ${{ inputs.python-version }} \
                               ${GITHUB_WORKSPACE} \
                               ${{ inputs.onnxruntime-version }} \

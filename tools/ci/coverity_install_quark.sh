@@ -27,8 +27,8 @@ if [[ -z "${github_run_number}" ]]; then
     exit 1
 fi
 
-onnxruntime_version="1.19.2"
-torch_version="2.6.0"
+onnxruntime_version="1.22.2"
+torch_version="2.8.0"
 
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} cpu
 

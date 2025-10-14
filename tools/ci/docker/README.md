@@ -131,7 +131,7 @@ To build a Quark runtime image based on ROCm 6.2.4, PyTorch 2.6.0,  Python 3.11 
 ```shell
 python manage_docker_image.py \
   --quark-from-source \
-  --accelerator-version rocm-6.2.4 \
+  --accelerator-version rocm-6.4 \
   --image-type runtime \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
