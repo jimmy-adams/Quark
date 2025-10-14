@@ -613,9 +613,9 @@ def lora(args: argparse.Namespace) -> None:
         for mm_name in mm_names:
             if args.verbose:
                 print(f"\nProcessing MatMulNBits layer: {mm_name}")
-            l_num = mm_name.split("_")[-1]
-            mm_type = mm_name.split("_")[1]
-            lora_name = mm_type + "_proj_lora." + l_num
+            l_num = mm_name.split(".")[1]
+            mm_type = mm_name.split(".")[-1]
+            lora_name = mm_type + "_lora." + l_num
             if lora_name in lora_raw_data:
                 if args.verbose:
                     print(f"-- Found LoRA data for {lora_name} in MatMulNBits layer {mm_name}...")
@@ -627,7 +627,7 @@ def lora(args: argparse.Namespace) -> None:
                 written_tensors.append(mm_name)
             else:
                 if args.verbose:
-                    print(f"-- No LoRA data found for {mm_name}, skipping.")
+                    print(f"-- No LoRA data found for {mm_name}, skipping, lora name: {lora_name}.")
         for gqo_name in gqo_names:
             if args.verbose:
                 print(f"\nProcessing GQO layer: {gqo_name}")
