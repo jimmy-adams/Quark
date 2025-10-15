@@ -26,7 +26,8 @@ from .config.algorithm import (
     _algo_flag,
     _resolove_algo_conflict,
 )
-from .config.config import Config, QConfig, QuantizationConfig
+from .config.config import Config, QConfig
+from .config.legacy import QuantizationConfig
 from .config.maps import _check_q_config, _map_q_config
 from .quant_utils import recursive_update
 from .quantize import quantize_dynamic, quantize_static

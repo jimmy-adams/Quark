@@ -29,12 +29,12 @@ from quark.shares.data_type import (
 class DataType(BaseDataType):
     """
     Base class for representing a quantization data type.
-    Attributes:
-        onnx_proto_dtype (TensorProto): Corresponding ONNX TensorProto data type.
-        map_onnx_format (Union[ExtendedQuantType, QuantType]): Mapping to ONNX Runtime quantization type.
     """
 
+    # Corresponding ONNX TensorProto data type.
     onnx_proto_dtype: TensorProto
+
+    # Mapping to ONNX Runtime quantization type.
     map_onnx_format: Union[ExtendedQuantType, QuantType]
 
 

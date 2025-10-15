@@ -1,8 +1,8 @@
 .. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 
-ONNX model calibration
-======================
+Algorithm Classes
+=================
 
-.. automodule:: quark.onnx.calibration.interface
+.. automodule:: quark.onnx.quantization.config.algorithm
    :members:
    :member-order: bysource

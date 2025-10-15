@@ -50,12 +50,11 @@ class QTensorConfig:
     """
     Configuration for a quantized tensor.
 
-    Args:
-        symmetric (bool): Whether to use symmetric quantization.
-        scale_type (ScaleType): Type of scaling to apply.
-        calibration_method (CalibMethod): Method for calibration.
-        quant_granularity (QuantGranularity): Level of quantization granularity.
-        data_type (BaseDataType): Data type of quantization.
+    :param bool symmetric: Whether to use symmetric quantization.
+    :param ScaleType scale_type: Type of scaling to apply.
+    :param CalibMethod calibration_method: Method for calibration.
+    :param QuantGranularity quant_granularity: Level of quantization granularity.
+    :param BaseDataType data_type: Data type of quantization.
     """
 
     def __init__(
@@ -245,9 +244,8 @@ class QLayerConfig:
     """
     Layer-level quantization configuration.
 
-    Args:
-        activation (QTensorConfig): Quantization spec for activations.
-        weight (QTensorConfig): Quantization spec for weights.
+    :param QTensorConfig activation: Quantization spec for activations.
+    :param QTensorConfig weight: Quantization spec for weights.
     """
 
     def __init__(self, activation: QTensorConfig, weight: QTensorConfig):

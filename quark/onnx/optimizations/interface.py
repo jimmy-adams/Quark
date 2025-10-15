@@ -43,14 +43,14 @@ def optimize_model(
     dedicate_dq_node: bool = False,
 ) -> onnx.ModelProto:
     """
-    Optimize an ONNX model to meet specific constraints and requirements for deployment on an CPU/NPU.
+    Optimize an ONNX model to improve accuracy, meet specific constraints and requirements for deployment on an CPU/NPU.
 
     This function applies various optimization techniques to the provided ONNX model based on the specified parameters.
     The optimizations include fusing operations, converting specific layers, and folding batch normalization layers, among others.
 
     :param onnx.ModelProto model: The ONNX model to be optimized.
     :param List[str] op_types_to_quantize: List of operation types to be quantized.
-    :param Optional[List[str]] nodes_to_quantize: List of node names to explicitly quantize. If `None`, quantization is applied based on the operation types.
+    :param Optional[List[str]] nodes_to_quantize: List of node names to explicitly quantize. If ``None``, quantization is applied based on the operation types.
     :param Optional[List[str]] nodes_to_exclude: List of node names to exclude from quantization.
     :param bool convert_bn_to_conv: Flag indicating whether to convert BatchNorm layers to Conv layers.
     :param bool convert_reduce_mean_to_global_avg_pool: Flag indicating whether to convert ReduceMean layers to GlobalAveragePool layers.
@@ -65,12 +65,8 @@ def optimize_model(
     :param bool fold_batch_norm_after_concat: Flag indicating whether to fold BatchNorm layers after concatenation operations.
 
     :return: The optimized ONNX model.
-    :rtype: ModelProto
-
-    Notes:
-        - The ``Optimizer`` class is used to apply the optimizations based on the provided flags.
-        - The function returns the optimized model with the applied transformations.
     """
+
     onnx_model = OnnxModel(model)
     opset_version = get_opset_version(onnx_model.model)
 
@@ -133,13 +129,14 @@ def optimize_model(
 def optimize_model_using_onnxrt(inp_model: Union[Path, onnx.ModelProto], opt_model_path: Path) -> onnx.ModelProto:
     """
     Generate model that applies graph optimization (constant folding, etc.).
+
     This is a derivative version of optimize_model in onnxruntime.quantization.quant_utils,
     it supports accepting a ModelProto that is <2GB.
 
     :param Union[Path, onnx.ModelProto] inp_model: the original onnx model to optimize.
     :param Path opt_model_path: path to the optimized onnx model.
 
-    :return: The optimized onnx model.
+    :return: The optimized ONNX model.
     """
 
     model = inp_model.SerializeToString() if isinstance(inp_model, onnx.ModelProto) else inp_model
@@ -158,11 +155,13 @@ def optimize_model_using_onnxrt(inp_model: Union[Path, onnx.ModelProto], opt_mod
 @log_errors
 def optimize_model_using_onnxsim(inp_model: onnx.ModelProto) -> onnx.ModelProto:
     """
-    Simplify model using the third-party onnxsim.
+    Simplify the model using the third-party library ``onnxsim``.
+
+    This will be deprecated in future versions.
 
     :param onnx.ModelProto inp_model: the original onnx model to optimize.
 
-    :return: The optimized onnx model.
+    :return: The optimized ONNX model.
     """
 
     if not _is_package_available("onnxsim")[0]:
