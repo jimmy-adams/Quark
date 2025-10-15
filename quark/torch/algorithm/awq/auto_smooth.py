@@ -32,9 +32,9 @@ from quark.torch.algorithm.utils.prepare import (
 )
 from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_from_model
 from quark.torch.kernel import mx
-from quark.torch.quantization.debug import QUARK_ALGO_DEBUG
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
-from quark.torch.quantization.utils import assert_no_nan
+from quark.torch.utils.constants import QUARK_ALGO_DEBUG
+from quark.torch.utils.debug import assert_no_nan
 from quark.torch.utils.torch_utils import get_op_name
 
 if typing.TYPE_CHECKING:

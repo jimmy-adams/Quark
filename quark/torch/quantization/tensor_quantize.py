@@ -20,10 +20,34 @@ from quark.torch.quantization.constants import (
     ALL_QUANT_DTYPES,
     USING_NON_SCALED_QUANT,
 )
-from quark.torch.quantization.utils import assert_no_nan
-from quark.torch.quantization.utils import DEBUG_NAN
-from functools import partial
+from quark.torch.utils.debug import assert_no_nan
+from packaging.version import Version
+from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
 from quark.torch.kernel import mx
+
+# See: https://github.com/pytorch/pytorch/pull/141542
+# TODO: Remove once we drop torch<=2.5 support.
+if Version(torch.__version__) >= Version("2.6"):
+    from torch._dynamo.exc import FailOnRecompileLimitHit
+
+    PYTORCH_DYNAMO_RECOMPILE_EXCEPTION = FailOnRecompileLimitHit
+elif Version(torch.__version__) >= Version("2.5"):
+    from torch._dynamo.exc import FailOnCacheLimitHit
+
+    PYTORCH_DYNAMO_RECOMPILE_EXCEPTION = FailOnCacheLimitHit
+else:
+
+    class DummyException(Exception):
+        pass
+
+    PYTORCH_DYNAMO_RECOMPILE_EXCEPTION = DummyException
+
+if Version(torch.__version__) >= Version("2.7"):
+    cache_limit_config_name = "recompile_limit"
+elif Version(torch.__version__) >= Version("2.5"):
+    cache_limit_config_name = "cache_size_limit"
+else:
+    cache_limit_config_name = None  # type: ignore
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -192,21 +216,51 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             )
         else:
             mx_element_dtype_value = "None" if self.mx_element_dtype is None else self.mx_element_dtype.value
-            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                self.dtype.value,
-                X,
-                scale,
-                zero_point.to(torch.float)
-                if self.zero_point_type == ZeroPointType.float32
-                else zero_point.to(torch.int),
-                self.ch_axis,
-                self.group_size,
-                self.quant_min,
-                self.quant_max,
-                self.round_method,
-                self.qscheme_str_name,
-                mx_element_dtype_value,
-            )
+
+            if (
+                not TORCH_HIGHER_OR_EQUAL_2_5
+                or torch.jit.is_tracing()
+                or torch.compiler.is_compiling(  # type: ignore[attr-defined]
+                )
+                or not X.is_contiguous()
+            ):
+                # torch.onnx.export uses jit.trace by default to get a ScriptModule model, which currently does not supported tracing a dynamo-optimized model.
+                # Reference: https://github.com/pytorch/pytorch/blob/v2.7.1/torch/_dynamo/eval_frame.py#L634.
+                # In case we compile at a level above, we will obey the high level `torch.compile` parameters and thus does not use the compiled `scaled_fake_quantize` here.
+                # In case the input `X` is not contiguous, `torch.compile` has some overhead from `copy_misaligned_inputs` that may make the compiled function
+                # slower than eager in some cases. We disable torch.compile by default in this case until further investigation is done.
+                fake_quantize = quark.torch.kernel.scaled_fake_quantize_eager  # type: ignore[attr-defined]
+            else:
+                fake_quantize = quark.torch.kernel.scaled_fake_quantize  # type: ignore[attr-defined]
+
+                # Bypass a PyTorch bug: https://github.com/pytorch/pytorch/issues/165051
+                # This is fine to do as ScaledFakeQuantize backward is a straight-through estimator.
+                if isinstance(X, torch.nn.Parameter):
+                    X = X.data
+
+            if self.zero_point_type == ZeroPointType.float32:
+                zero_point_dtype = torch.float32
+            else:
+                zero_point_dtype = torch.int32
+
+            try:
+                X = fake_quantize(
+                    self.dtype.value,
+                    X,
+                    scale,
+                    zero_point.to(zero_point_dtype),
+                    self.ch_axis,
+                    self.group_size,
+                    self.quant_min,
+                    self.quant_max,
+                    self.round_method,
+                    self.qscheme_str_name,
+                    mx_element_dtype_value,
+                )
+            except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
+                raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(
+                    f"The call to `scaled_fake_quantize` that is by default compiled with `torch.compile(..., fullgraph=True)` failed with the exception `{PYTORCH_DYNAMO_RECOMPILE_EXCEPTION.__name__}`. This should normally not happen, please report the issue with a reproduction. To bypass this issue, please use the environment variable `QUARK_DISABLE_COMPILE=1` to disable torch.compile usage in `scaled_fake_quantize`. In case you are using several different quantization schemes, consider increasing `torch._dynamo.config.{cache_limit_config_name}` (current torch._dynamo.config.{cache_limit_config_name}={getattr(torch._dynamo.config, cache_limit_config_name)}). Error: {e}"
+                )
 
         return X
 
@@ -247,15 +301,13 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
             self.register_buffer("zero_point", torch.tensor(0, dtype=torch.int, device=device), persistent=persistent)
 
     def calculate_qparams(self, X: torch.Tensor) -> None:
-        if DEBUG_NAN:
-            assert_no_nan(X, message="tensor contains NaN!")
+        assert_no_nan(X, message="tensor contains NaN!")
         qparams = self.observer._calculate_qparams()
         if qparams is not None:
             _scale, _zero_point = qparams
 
-            if DEBUG_NAN:
-                assert_no_nan(_scale, message="scale contains NaN!")
-                assert_no_nan(_zero_point, message="zero_point contains NaN!")
+            assert_no_nan(_scale, message="scale contains NaN!")
+            assert_no_nan(_zero_point, message="zero_point contains NaN!")
 
             self.update_buffer("scale", _scale, X.device)
             self.update_buffer("zero_point", _zero_point, X.device)
@@ -480,34 +532,40 @@ class FrozenScaledFakeQuantize(nn.Module):
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         mx_element_dtype_value = "None" if self.mx_element_dtype is None else self.mx_element_dtype.value
 
-        if self.zero_point_type == ZeroPointType.float32:
-            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                self.dtype.value,
-                X,
-                self.scale,
-                self.zero_point.to(torch.float),
-                self.ch_axis,
-                self.group_size,
-                self.quant_min,
-                self.quant_max,
-                self.round_method,
-                self.qscheme_str_name,
-                mx_element_dtype_value,
+        if (
+            torch.jit.is_tracing()
+            or torch.compiler.is_compiling(  # type: ignore[attr-defined]
             )
+            or not X.is_contiguous()
+        ):
+            # torch.onnx.export uses jit.trace by default to get a ScriptModule model, which currently does not supported tracing a dynamo-optimized model.
+            # Reference: https://github.com/pytorch/pytorch/blob/v2.7.1/torch/_dynamo/eval_frame.py#L634.
+            # In case we compile at a level above, we will obey the high level `torch.compile` parameters and thus does not use the compiled `scaled_fake_quantize` here.
+            # In case the input `X` is not contiguous, `torch.compile` has some overhead from `copy_misaligned_inputs` that may make the compiled function
+            # slower than eager in some cases. We disable torch.compile by default in this case until further investigation is done.
+            fake_quantize = quark.torch.kernel.scaled_fake_quantize_eager  # type: ignore[attr-defined]
         else:
-            X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                self.dtype.value,
-                X,
-                self.scale,
-                self.zero_point.to(torch.int),
-                self.ch_axis,
-                self.group_size,
-                self.quant_min,
-                self.quant_max,
-                self.round_method,
-                self.qscheme_str_name,
-                mx_element_dtype_value,
-            )
+            fake_quantize = quark.torch.kernel.scaled_fake_quantize  # type: ignore[attr-defined]
+
+        if self.zero_point_type == ZeroPointType.float32:
+            zero_point_dtype = torch.float32
+        else:
+            zero_point_dtype = torch.int32
+
+        X = fake_quantize(
+            self.dtype.value,
+            X,
+            self.scale,
+            self.zero_point.to(zero_point_dtype),
+            self.ch_axis,
+            self.group_size,
+            self.quant_min,
+            self.quant_max,
+            self.round_method,
+            self.qscheme_str_name,
+            mx_element_dtype_value,
+        )
+
         assert isinstance(X, torch.Tensor)
 
         return X
@@ -735,7 +793,23 @@ class SequentialQuantize(nn.Sequential):
 
     def _apply_scale_quantization(self, source_module: Any, scale_module: Any) -> torch.Tensor:
         """Apply scale quantization between modules."""
-        result = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
+
+        if (
+            torch.jit.is_tracing()
+            or torch.compiler.is_compiling(  # type: ignore[attr-defined]
+            )
+            or not source_module.scale.is_contiguous()
+        ):
+            # torch.onnx.export uses jit.trace by default to get a ScriptModule model, which currently does not supported tracing a dynamo-optimized model.
+            # Reference: https://github.com/pytorch/pytorch/blob/v2.7.1/torch/_dynamo/eval_frame.py#L634.
+            # In case we compile at a level above, we will obey the high level `torch.compile` parameters and thus does not use the compiled `scaled_fake_quantize` here.
+            # In case the input `X` is not contiguous, `torch.compile` has some overhead from `copy_misaligned_inputs` that may make the compiled function
+            # slower than eager in some cases. We disable torch.compile by default in this case until further investigation is done.
+            fake_quantize = quark.torch.kernel.scaled_fake_quantize_eager  # type: ignore[attr-defined]
+        else:
+            fake_quantize = quark.torch.kernel.scaled_fake_quantize  # type: ignore[attr-defined]
+
+        result = fake_quantize(
             scale_module.dtype.value,
             source_module.scale,
             scale_module.scale,

@@ -3,16 +3,29 @@
 # SPDX-License-Identifier: MIT
 #
 import copy
+import multiprocessing as mp
+import os
+import tempfile
 
 import pytest
 import torch
 import torch.nn as nn
+from torch._dynamo.utils import get_metrics_context
 from torch._functorch.aot_autograd import aot_module_simplified
 from torch.utils.data import DataLoader
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import (
+    Config,
+    FP8E4M3PerTensorSpec,
+    Int4PerTensorSpec,
+    Int8PerChannelSpec,
+    OCP_MXFP4Spec,
+    QuantizationConfig,
+    QuantizationSpec,
+)
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerBlockMXObserver,
@@ -173,3 +186,69 @@ def test_mx_for_torch_compile(dtype, element_dtype):
     activation_spec.is_dynamic = True
 
     quantize_and_compile_model(torch_device, weight_spec=weight_spec, activation_spec=activation_spec)
+
+
+def test_recompilations():
+    torch.compiler.reset()
+    torch._dynamo.reset()
+
+    torch._logging.set_logs(recompiles=True)
+
+    weight_specs = [
+        FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec(),
+        Int4PerTensorSpec(
+            observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
+        ).to_quantization_spec(),
+        Int8PerChannelSpec(
+            symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
+        ).to_quantization_spec(),
+        OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False, scale_calculation_mode="even").to_quantization_spec(),
+    ]
+
+    act_specs = [
+        FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True).to_quantization_spec(),
+        Int8PerChannelSpec(
+            symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=True
+        ).to_quantization_spec(),
+        Int4PerTensorSpec(
+            observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=True
+        ).to_quantization_spec(),
+        OCP_MXFP4Spec(ch_axis=-1, is_dynamic=True, scale_calculation_mode="even").to_quantization_spec(),
+    ]
+
+    model_id = "trl-internal-testing/tiny-random-LlamaForCausalLM"
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+
+    for weight_spec in weight_specs:
+        for activation_spec in act_specs:
+            print(f"\n\n\n\n----- weight_spec: {weight_spec}, activation_spec: {activation_spec}")
+            model = AutoModelForCausalLM.from_pretrained(model_id)
+            model = model.to(torch_device)
+
+            global_quant_config = QuantizationConfig(weight=weight_spec, input_tensors=activation_spec)
+            quant_config = Config(global_quant_config=global_quant_config, exclude=["lm_head"])
+
+            quantizer = ModelQuantizer(quant_config)
+            model = quantizer.quantize_model(model)
+
+            model = model.eval()
+
+            prompt = "this is me here"
+            with torch.no_grad():
+                for seqlen in [50, 1, 2, 3, 4, 8, 12, 5, 100]:
+                    for bs in [1, 2, 3, 4, 16, 5, 32]:
+                        inp = tokenizer([prompt * seqlen] * bs, return_tensors="pt").to(torch_device)
+
+                        assert inp["input_ids"].shape[0] == bs
+
+                        with torch.no_grad():
+                            res = model(**inp)
+
+    metrics = get_metrics_context()._metrics
+
+    print("dynamo metrics", metrics)
+
+    recompilation_count = metrics["cache_size"]
+
+    assert recompilation_count <= 15
