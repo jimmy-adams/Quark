@@ -142,7 +142,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
 def task_eval(
     model: nn.Module,
     tokenizer: AutoTokenizer,
-    max_batch_size: int,
+    max_batch_size: int | None,
     batch_size: int | str = 1,
     tasks: list[str] | None = None,
     num_fewshot: int | None = None,
@@ -150,9 +150,6 @@ def task_eval(
     multimodal: bool = False,
     output_path: str | None = None,
 ) -> None:
-    if not isinstance(max_batch_size, int):
-        raise ValueError(f"Expected `max_batch_size` to be a positive integer, got {max_batch_size}.")
-
     def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | None = None) -> T:
         arg_dict_keys = set(arg_dict.keys())
         dropped_keys = arg_dict_keys - {"pretrained", "tokenizer"}
@@ -163,6 +160,9 @@ def task_eval(
         # we drop the `device` argument here.
         additional_config.pop("device")
         dropped_keys.add("device")
+
+        assert additional_config["max_batch_size"] == max_batch_size
+        assert additional_config["batch_size"] == batch_size
 
         if len(dropped_keys) > 0:
             print(
