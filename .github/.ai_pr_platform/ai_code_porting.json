@@ -1,0 +1,16 @@
+{
+  "main": {
+    "target_branches": [
+      "release/0.1.0",
+      "release/0.10",
+      "release/0.2.0",
+      "release/0.5.0",
+      "release/0.5.1",
+      "release/0.6.0",
+      "release/0.7",
+      "release/0.8",
+      "release/0.9"
+    ],
+    "target_selection": true
+  },
+}
