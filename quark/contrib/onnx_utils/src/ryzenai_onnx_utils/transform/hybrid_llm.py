@@ -204,8 +204,10 @@ def _extract_qmoe_arrays(
 
     # spec does not have zero-point for QMoE currently
     # insert our own one
+    # assuming uint8 zero points and 4 bit packing.
+    # Use default value of 2**(bits-1) = 8, packed value 0x88
     zp_k_packed = (k // block_size) // (8 // bits)
-    zero_point = np.zeros((num_experts, n, zp_k_packed))
+    zero_point = np.full((num_experts, n, zp_k_packed), 0x88, dtype=np.uint8)
 
     # TODO: update
     asymmetric_quant = True
@@ -235,13 +237,34 @@ def preprocess_qmoe_packed_weights(
     packed_expert_sizes: list[int] = []
     meta_info: list[tuple[int, int, int, int]] = []
 
-    start_index = 2
+    # 0: input
+    # 1: router probs
+    # 2: FC1 weights
+    EXPERT_WEIGHT_START_INDEX = 2
+
+    # weights, scale, bias
+    # for now spec does not have zero point
+    NUM_CONST_PER_EXPERT = 3
+
+    # have FC1 and FC2 by default, optionally might have FC3
+    MAX_NUM_EXPERTS = 3
+
+    BO_ALIGNMENT_BYTES = 4096
+
+    def pad_to_multiple(arr, n, fill_value=0):
+        current_size = arr.size
+        remainder = current_size % n
+        if remainder == 0:
+            return arr
+        padding_size = n - remainder
+        # pad at end of array
+        return np.pad(arr, (0, padding_size), mode="constant", constant_values=fill_value)
 
     # process FC1, FC2 and optionally FC3
-    for i in range(3):
+    for i in range(MAX_NUM_EXPERTS):
         try:
             (weight, scales, zero_point, bias, k, n, num_experts, block_size, asymmetric_quant, mladf_version) = (
-                _extract_qmoe_arrays(node, start_index + 3 * i, bits, extractor)
+                _extract_qmoe_arrays(node, EXPERT_WEIGHT_START_INDEX + NUM_CONST_PER_EXPERT * i, bits, extractor)
             )
         except KeyError:
             num_experts = 0
@@ -279,6 +302,8 @@ def preprocess_qmoe_packed_weights(
                     allow_weights_pad,
                 )
 
+                packed_weight = pad_to_multiple(packed_weight, BO_ALIGNMENT_BYTES)
+
                 packed_weights.append(packed_weight)
             except RuntimeError:
                 _logger.warning(f"{node.name} failed to generate NPU prepacked weights for expert {expert_idx}")
@@ -286,11 +311,13 @@ def preprocess_qmoe_packed_weights(
 
         flat_packed_weight = np.concatenate(packed_weights)
         packed_expert_size = int(np.prod(packed_weights[0].shape))
-        assert packed_expert_size % 4 == 0, f"Expect 4-byte alignment for packed expert size = {packed_expert_size}"
+        assert packed_expert_size % BO_ALIGNMENT_BYTES == 0, (
+            f"Expect {BO_ALIGNMENT_BYTES}-byte alignment for packed expert size = {packed_expert_size}"
+        )
 
         # NOTE: this controls our granularity for pulling out weights based on initializer name
         packed_suffix = ".packed.qexperts"
-        packed_weight_name = node.input[start_index + 3 * i] + packed_suffix
+        packed_weight_name = node.input[EXPERT_WEIGHT_START_INDEX + NUM_CONST_PER_EXPERT * i] + packed_suffix
 
         packed_weight_tensor = onnx.helper.make_tensor(
             packed_weight_name,

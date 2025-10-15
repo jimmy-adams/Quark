@@ -376,10 +376,14 @@ class ModelQuantizer:
                             if isinstance(module._weight_quantizer, ScaledFakeQuantize)
                             else module._weight_quantizer
                         )
-                        if all(
+
+                        is_static_not_quantized = all(
+                            hasattr(quantizer, "scale") for quantizer in weight_quantizers
+                        ) and all(
                             quantizer.scale.numel() == 1 and quantizer.scale.item() == 1
                             for quantizer in weight_quantizers
-                        ):
+                        )
+                        if is_static_not_quantized:
                             # This condition prevents layers that have already been quantized from being quantized again.
                             if module.weight.device == torch.device("meta"):
                                 weight = module._hf_hook.weights_map["weight"].data
@@ -395,10 +399,14 @@ class ModelQuantizer:
                             if isinstance(module._bias_quantizer, ScaledFakeQuantize)
                             else module._bias_quantizer
                         )
-                        if all(
+
+                        is_static_not_quantized = all(
+                            hasattr(quantizer, "scale") for quantizer in bias_quantizers
+                        ) and all(
                             quantizer.scale.numel() == 1 and quantizer.scale.item() == 1
                             for quantizer in bias_quantizers
-                        ):
+                        )
+                        if is_static_not_quantized:
                             if module.bias.device == torch.device("meta"):
                                 bias = module._hf_hook.weights_map["bias"].data
                                 _ = module.get_quant_bias(bias.to(module._hf_hook.execution_device))
@@ -544,14 +552,18 @@ def from_float_and_dict(
     quant_params: dict[str, torch.Tensor | None] = {}
     if quant_info.get("input_quant") is not None:
         input_tensors = QuantizationSpec.from_dict(quant_info["input_quant"])
-        quant_params["input_scale"] = param_dict[layer_name + ".input_scale"]  # pragma: no cover
-        quant_params["input_zero_point"] = param_dict[layer_name + ".input_zero_point"]  # pragma: no cover
+
+        if input_tensors is not None and not input_tensors.is_dynamic:
+            quant_params["input_scale"] = param_dict[layer_name + ".input_scale"]  # pragma: no cover
+            quant_params["input_zero_point"] = param_dict[layer_name + ".input_zero_point"]  # pragma: no cover
 
     output_tensors = None
     if quant_info.get("output_quant") is not None:
         output_tensors = QuantizationSpec.from_dict(quant_info["output_quant"])
-        quant_params["output_scale"] = param_dict[layer_name + ".output_scale"]
-        quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]
+
+        if output_tensors is not None and not output_tensors.is_dynamic:
+            quant_params["output_scale"] = param_dict[layer_name + ".output_scale"]
+            quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]
 
     weight_qspec: QuantizationSpec | None = None
     weight_key = quant_info.get("weight")
@@ -562,7 +574,6 @@ def from_float_and_dict(
         weight_qspec = QuantizationSpec.from_dict(quant_info["weight_quant"])
         weight_scale = param_dict[layer_name + ".weight_scale"]
         weight_zero_point = param_dict[layer_name + ".weight_zero_point"]
-
         if compressed:
             assert isinstance(weight_qspec, QuantizationSpec), "weight_qspec must be QuantizationSpec instance"
             assert isinstance(weight_qspec.qscheme, QSchemeType), "weight_qspec.qscheme must be QSchemeType instance"

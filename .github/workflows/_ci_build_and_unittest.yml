@@ -86,6 +86,7 @@ env:
 
 jobs:
   build-and-test:
+    timeout-minutes: 720  # Set to 12 hours (720 minutes)
     permissions:
       pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
       contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action

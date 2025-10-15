@@ -1,8 +1,8 @@
 .. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 
-ONNX quantizer
-==============
+Quantization Strategies
+=======================
 
-.. automodule:: quark.onnx.quantizers.onnx_quantizer
+.. automodule:: quark.onnx.quantization.config.spec
    :members:
    :member-order: bysource

@@ -21,7 +21,7 @@ struct Core {
     if (groups_[group_name].Update(node_name, std::move(reqs))) {
       if (!buffer_might_need_update_ && tracing_)
         fprintf(
-          stderr, "SharedBuffer[%s, %s]: buffer might be updated\n",
+          stderr, "SharedBuffer[%s, %s]: buffer invalidated\n",
           group_name.c_str(), node_name.c_str()
         );
 

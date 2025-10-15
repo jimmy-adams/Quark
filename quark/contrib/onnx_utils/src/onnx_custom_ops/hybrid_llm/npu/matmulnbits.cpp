@@ -195,8 +195,8 @@ void AMDMatMulNBitsKernel::execute(
     past_k_ = wts_shape[0];
     past_grp_size_ = grp_size;
   }
-  auto input_bos = gemm_->get_inputs(kGemmBOsSelector);
-  auto output_bos = gemm_->get_outputs(kGemmBOsSelector);
+  auto input_bos = gemm_->get_inputs(M);
+  auto output_bos = gemm_->get_outputs(M);
   uint16_t* mm_in = input_bos[0].map<uint16_t*>();
   auto output_M = output_shape[1];
   auto offset = (M - output_M) * wts_shape[1];
@@ -756,21 +756,19 @@ void AMDMatMulNBitsKernel::Compute(
 
   __TIC__(execute_matmul)
   if (auto res =
-        shared_buffer_.Validate("in", gemm_->get_inputs(kGemmBOsSelector)[0])) {
-    gemm_->create_bo(res->ptr, res->len, 0, kGemmBOsSelector);
+        shared_buffer_.Validate("in", gemm_->get_inputs(prompt_size)[0])) {
+    gemm_->create_bo(res->ptr, res->len, 0, prompt_size);
   }
 
-  if (auto res = shared_buffer_.Validate(
-        "out", gemm_->get_outputs(kGemmBOsSelector)[0]
-      )) {
-    gemm_->create_bo(res->ptr, res->len, 1, kGemmBOsSelector);
-  }
+  if (auto res =
+        shared_buffer_.Validate("out", gemm_->get_outputs(prompt_size)[0]))
+    gemm_->create_bo(res->ptr, res->len, 1, prompt_size);
 
   if (mladfVersion() == "v2") {
     if (auto res = shared_buffer_.Validate(
           "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
         )) {
-      gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
+      gemm_->create_bo(res->ptr, res->len, 2, prompt_size);
 
       gemm_last_scratch_ptr_ = res->ptr;
       gemm_last_scratch_len_ = res->len;

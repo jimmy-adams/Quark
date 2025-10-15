@@ -1331,7 +1331,7 @@ class FP6E3M2PerGroupSpec(DataTypeSpec):
 )
 class Float16Spec(DataTypeSpec):
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.float16)
+        return QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
 
 
 @dataclass(eq=True)
@@ -1342,7 +1342,7 @@ class Float16Spec(DataTypeSpec):
 )
 class Bfloat16Spec(DataTypeSpec):
     def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.bfloat16)
+        return QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
 
 
 class OCP_MXSpec(DataTypeSpec):
@@ -1687,6 +1687,12 @@ class QuantizationSpec:
                 throw an exception and tell the user what the conflict is.
         """
         # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
+
+        if self.dtype in ONLY_DTYPE_CHANGE and self.observer_cls != PlaceholderObserver:
+            raise ValueError(
+                f"{self.dtype} only supports observer_cls=PlaceholderObserver (as only type casting is used), got observer_cls={self.observer_cls}."
+            )
+
         if self.dtype not in ALL_DATA_TYPES:
             raise ValueError(f"The value dtype={self.dtype} is not among the supported dtypes {ALL_DATA_TYPES}.")
 
@@ -1787,7 +1793,7 @@ class QuantizationSpec:
         # CASE 2: # NOTE only quantization_spec.dtype is needed
         # in quantization actually call: fake_quantize_with_dtype_convert
         if self.dtype in ONLY_DTYPE_CHANGE:
-            required_fields = ["dtype"]
+            required_fields = ["dtype", "observer_cls"]
             for each_field in fields(self):
                 if each_field.name not in required_fields:
                     value = getattr(self, each_field.name)
@@ -1940,6 +1946,18 @@ class QuantizationSpec:
             observer_cls=observer_cls,  # type: ignore[arg-type]
             is_scale_quant=is_scale_quant,
         )
+
+    def is_ocp_mxfp4(self) -> bool:
+        quant_spec_is_mxfp4 = True
+        for key, value in OCP_MXSpec.OCP_MX_SPEC_KWARGS.items():
+            if getattr(self, key) != value:
+                quant_spec_is_mxfp4 = False
+                break
+
+        if self.dtype != Dtype.fp4:
+            quant_spec_is_mxfp4 = False
+
+        return quant_spec_is_mxfp4
 
 
 @dataclass
@@ -2113,6 +2131,7 @@ class RotationConfig(AlgoConfig):
     :param bool r3: Whether to apply ``R3`` rotation. It is only useful when using KV cache quantization. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
     :param bool r4: Whether to apply ``R4`` rotation. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
     :param Optional[int] rotation_size: The size of rotations to apply on activations/weights. By default, the activation last dimension (e.g. ``hidden_size``), or weight input/output channel dimension is used as rotation size. In case the parameter ``rotation_size`` is specified, smaller rotations of size ``(rotation_size, rotation_size)`` are applied per-block. Defaults to ``None``.
+    :param Optional[bool] random: Deprecated. Use ``random_r1`` and ``random_r2`` instead. Defaults to ``None``.
     :param bool random_r1: A boolean flag indicating whether ``R1`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
     :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``.
     :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1`` rotations must be applied if chosen. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:

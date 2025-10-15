@@ -54,7 +54,7 @@ def run_calibration(
     extra_options: dict[str, Any] = {},
 ) -> TensorsData:
     """
-    This is an interface function used for calibration.
+    This is an interface function used for the calibration.
 
     :param Union[str, Path, onnx.ModelProto] model_input: ONNX model to calibrate.
     :param CalibrationDataReader data_reader: Data reader for model calibration.
@@ -65,7 +65,7 @@ def run_calibration(
     :param Union[List[str], None] execution_providers: List of execution providers for ONNX Runtime.
     :param Dict[str, Any] extra_options: Extra options for quantization, which contains additional options for calibrator configuration.
 
-    :return: Data range for each quantizing tensor.
+    :return: Data range for each quantizing activation tensor.
     """
 
     # Mapping calibration extra options from the generic dict

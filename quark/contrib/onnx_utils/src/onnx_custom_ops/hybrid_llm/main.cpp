@@ -8,6 +8,7 @@
 #include "operators/lut.hpp"
 #include "operators/matmul.hpp"
 #include "operators/matmulnbits.hpp"
+#include "operators/qmoe.hpp"
 #include "operators/reducesum.hpp"
 #include "operators/rope.hpp"
 #include "operators/slrn.hpp"
@@ -29,6 +30,7 @@ std::vector<const OrtCustomOp*> create_hybrid_llm_ops(
   hybrid_llm_ops.emplace_back(GetCustomOp<MatMul>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<MatMulNBits>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<MatMulNBitsBf>(options));
+  hybrid_llm_ops.emplace_back(GetCustomOp<QmoeBf>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<RotaryEmbedding>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SimplifiedLayerNorm>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SkipSimplifiedLayerNorm>(options));

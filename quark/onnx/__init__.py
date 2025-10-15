@@ -16,7 +16,8 @@ from quark.onnx.quantization.quantize import quantize_static, quantize_dynamic
 from quark.onnx.quantization.auto_search import AutoSearch, SearchSpace
 
 from quark.onnx.quantization.api import ModelQuantizer
-from quark.onnx.quantization.config.config import QConfig, Config, QuantizationConfig
+from quark.onnx.quantization.config.legacy import QuantizationConfig
+from quark.onnx.quantization.config.config import QConfig, Config
 from quark.onnx.quantization.config.spec import CalibMethod, ScaleType, QuantGranularity, QTensorConfig, Int8Spec, UInt8Spec, XInt8Spec, Int16Spec, UInt16Spec, Int32Spec, UInt32Spec, BFloat16Spec, BFP16Spec, QLayerConfig
 from quark.onnx.quantization.config.data_type import DataType, Int4, UInt4, Int8, UInt8, Int16, UInt16, Int32, UInt32, Float16, BFloat16, BFP16
 from quark.onnx.quantization.config.algorithm import AlgoConfig, SmoothQuantConfig, CLEConfig, BiasCorrectionConfig, GPTQConfig, AutoMixprecisionConfig, AdaRoundConfig, AdaQuantConfig, QuarotConfig

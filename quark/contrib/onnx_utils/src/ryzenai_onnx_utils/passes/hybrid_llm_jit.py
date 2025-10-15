@@ -59,8 +59,12 @@ def is_embedding(initializer_name: str, op_type: str) -> bool:
     return op_type == "LUT" and initializer_name.endswith("embed_tokens.weight")
 
 
+def is_qmoe_op(op_type: str) -> bool:
+    return op_type.startswith("QMoE")
+
+
 def is_qmoe_weight(initializer_name: str, op_type: str) -> bool:
-    return op_type == "QMoE" and initializer_name.endswith(".packed.qexperts")
+    return is_qmoe_op(op_type) and initializer_name.endswith(".packed.qexperts")
 
 
 def is_npu_offloaded(initializer_name: str, enable_jit: bool) -> bool:
@@ -158,8 +162,8 @@ def save_qmoe(
     VIRTUAL_ADDR_ALIGNMENT = 1 << 16
 
     for node in nodes:
-        # only consider LUT operators
-        if node.op_type != "QMoE":
+        # only consider QMoE operators
+        if not is_qmoe_op(node.op_type):
             continue
 
         input_index = 0

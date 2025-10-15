@@ -10,6 +10,7 @@ set(
   "lut.cpp"
   "matmul.cpp"
   "matmulnbits.cpp"
+  "qmoe.cpp"
   "reducesum.cpp"
   "rope.cpp"
   "ssgmlp.cpp"

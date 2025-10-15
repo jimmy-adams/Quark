@@ -287,21 +287,3 @@ def test_mx_quant_lack_group_size():
         logger.info(f"Finish test no ch_axis, with error: {type(e).__name__}")
     else:
         raise ValueError("This unittest must throw a error")
-
-
-def test_dtype_change_quant():
-    try:
-        BFLOAT16_SPEC = QuantizationSpec(dtype=Dtype.bfloat16, ch_axis=-1)
-    except Exception as e:
-        raise ValueError("This unittest must throw a error")
-
-    else:
-        logger.info("Finish test but with warring: redundant ch_axis")
-
-
-if __name__ == "__main__":
-    # test_int_per_channel_mis_match_observer()
-    # test_normal_int_per_group_config()
-    # test_int_per_group_lack_ch_axis()
-    # test_int_per_group_lack_group_size()
-    test_dtype_change_quant()

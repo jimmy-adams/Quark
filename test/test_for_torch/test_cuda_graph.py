@@ -27,7 +27,7 @@ from quark.torch.quantization import (
     Uint4PerGroupSpec,
 )
 from quark.torch.quantization.api import ModelQuantizer
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
 
 
 @skip_if_no_gpu
@@ -119,7 +119,7 @@ def test_gptq_fasterquant_inner_correctness():
         group_size=group_size, scale_type="float", ch_axis=1, is_dynamic=False
     ).to_quantization_spec()
 
-    quantizer = ScaledFakeQuantize(quant_spec=qspec_per_group, device=torch_device)
+    quantizer = FakeQuantizeBase.get_fake_quantize(quant_spec=qspec_per_group, device=torch_device)
 
     scale = []
     zero = []
@@ -134,7 +134,7 @@ def test_gptq_fasterquant_inner_correctness():
     scales = torch.cat([s.view(-1, 1) for s in scale], dim=1)
     zero_points = torch.cat([z.view(-1, 1) for z in zero], dim=1)
 
-    quantizer = ScaledFakeQuantize(quant_spec=qspec, device=torch_device)
+    quantizer = FakeQuantizeBase.get_fake_quantize(quant_spec=qspec, device=torch_device)
 
     inputs = {
         "Hinv": Hinv,
@@ -250,7 +250,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
         model_graph = quantizer.quantize_model(model_graph, calib_dataloader)
 
         # Run GPTQ without using CUDA Graph.
-        with PatchEverywhere("QUARK_GRAPH_DEBUG", True, module_name_prefix="quark"):
+        with PatchEverywhere("QUARK_DISABLE_CUDA_GRAPH", True, module_name_prefix="quark"):
             model_no_graph = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
             model_no_graph = model_no_graph.eval()
 
@@ -341,7 +341,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
         torch.cuda.empty_cache()
 
         # Run GPTQ without using CUDA Graph.
-        with PatchEverywhere("QUARK_GRAPH_DEBUG", True, module_name_prefix="quark"):
+        with PatchEverywhere("QUARK_DISABLE_CUDA_GRAPH", True, module_name_prefix="quark"):
             model_no_graph = AutoModelForCausalLM.from_pretrained(model_id, device_map=device_map)
             if device_map is None:
                 model_no_graph = model_no_graph.to(torch_device)

@@ -1,8 +1,8 @@
 .. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 
-QDQ quantizer
-=============
+Data Types
+==========
 
-.. automodule:: quark.onnx.quantizers.qdq_quantizer
+.. automodule:: quark.onnx.quantization.config.data_type
    :members:
    :member-order: bysource

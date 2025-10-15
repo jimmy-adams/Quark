@@ -39,8 +39,8 @@ def apply_CLE(
 
     :param onnx.ModelProto float_model: ONNX model for the transform.
     :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
-    :param List[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None and empty only the nodes in this list.
-    :param List[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None and empty.
+    :param List[str] nodes_to_quantize: List of nodes names to quantize. When this list is not ``None`` and empty only the nodes in this list.
+    :param List[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not ``None`` and empty.
     :param Dict[str, Any] extra_options: Options for the algorithm.
 
     :return: The transformed model.
@@ -162,8 +162,8 @@ def apply_pre_quant_algorithms(
     :param onnx.ModelProto float_model: ONNX model for the transform.
     :param CalibrationDataReader data_reader: Data reader for some algorithms.
     :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
-    :param List[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None and empty only the nodes in this list.
-    :param List[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None and empty.
+    :param List[str] nodes_to_quantize: List of nodes names to quantize. When this list is not ``None`` and empty only the nodes in this list.
+    :param List[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not ``None`` and empty.
     :param bool use_external_data_format: Option used for large size (>2GB) model.
     :param Dict[str, Any] extra_options: Extra options for quantization, which contains additional options for the algorithms.
     :param str algorithm: The algorithm to apply, the valid options are 'CLE', 'SmoothQuant' and 'QuaRot'.
@@ -202,7 +202,11 @@ def apply_BiasCorrection(
     extra_options: dict[str, Any] = {},
 ) -> onnx.ModelProto:
     """
-    This function applies bias correction to improve accuracy.
+    This algorithm is referenced from the bias correction proposed in the following paper:
+    "Markus Nagel et al., Data-Free Quantization Through Weight Equalization and Bias Correction,
+    arXiv:1906.04721, 2019."
+
+    Based on the original algorithm, we have made improvements to deliver better accuracy and applicability.
 
     :param onnx.ModelProto float_model: The float model for reference.
     :param onnx.ModelProto quant_model: The quantized model to be optimized.
@@ -269,12 +273,16 @@ def apply_FastFinetune(
 ) -> onnx.ModelProto:
     """
     This function applies two widely used PTQ algorithms, AdaRound and AdaQuant.
+
     The AdaRound is referenced from the following paper:
     "Markus Nagel et al., Up or Down? Adaptive Rounding for Post-Training Quantization,
     arXiv:2004.10568, 2020."
+
     The AdaQuant is referenced from the following paper:
     "Itay Hubara et al., Improving Post Training Neural Quantization: Layer-wise Calibration and Integer Programming,
     arXiv:2006.10518, 2020."
+
+    Based on the original algorithms, we have made improvements to deliver better accuracy and applicability.
 
     :param onnx.ModelProto float_model: The float model for reference.
     :param onnx.ModelProto quant_model: The quantized model to be optimized.

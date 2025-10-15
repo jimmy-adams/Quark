@@ -75,12 +75,11 @@ from .quant_utils import (
     check_model_is_fp16,
     check_model_quantizable,
     fp32_nodes,
-    get_all_nodes_to_exclude,
+    get_all_target_nodes,
     get_eltwise_op,
     get_exclude_nodes,
     get_matmul_nodes_without_weights,
     is_version_below,
-    match_exclude_subgraphs,
     skip_node_with_inf_tensor,
 )
 
@@ -241,11 +240,7 @@ def quantize_static(
     check_onnx_model(float_model)
     fp32_nodes_dict = fp32_nodes(float_model)
 
-    nodes_to_exclude = get_all_nodes_to_exclude(float_model, nodes_to_exclude)
-
-    if subgraphs_to_exclude:
-        nodes_to_exclude += match_exclude_subgraphs(float_model, subgraphs_to_exclude)
-        nodes_to_exclude = list(set(nodes_to_exclude))
+    nodes_to_exclude = get_all_target_nodes(float_model, nodes_to_exclude + subgraphs_to_exclude)
 
     if input_nodes or output_nodes:
         if nodes_to_exclude:
@@ -574,9 +569,7 @@ def quantize_dynamic(
         extra_options,
     )
 
-    if subgraphs_to_exclude:
-        nodes_to_exclude += match_exclude_subgraphs(float_model, subgraphs_to_exclude)
-        nodes_to_exclude = list(set(nodes_to_exclude))
+    nodes_to_exclude = get_all_target_nodes(float_model, nodes_to_exclude + subgraphs_to_exclude)
 
     pre_processed: bool = model_has_pre_process_metadata(float_model)
     if not pre_processed:

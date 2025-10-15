@@ -5,7 +5,12 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat
 
 from quark.onnx.calibration.methods import ExtendedCalibrationMethod, LayerWiseMethod, PowerOfTwoMethod
-from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, recursive_update
+from quark.onnx.quantization.quant_utils import (
+    ExtendedQuantFormat,
+    get_all_target_nodes,
+    get_node_input_output,
+    recursive_update,
+)
 from quark.shares.utils.log import ScreenLogger
 
 from .config import QConfig
@@ -145,7 +150,7 @@ def _check_q_config(q_config: QConfig) -> None:
 
 # TODO: The _map_specific_layer_config function is meant to map the new API specific_layer_config to the old one MixedPrecisionTensor and to maintain compatibility between them. In the future, both this mapping function and the old API will be removed.
 def _map_specific_layer_config(
-    specific_layer_config: dict[DataType, list[str]], model_input: str
+    specific_layer_config: dict[DataType, list[str | tuple[list[str]]]], model_input: str
 ) -> dict[DataType, list[str]]:
     """
     Map new API `specific_layer_config` to the old `MixedPrecisionTensor` format.
@@ -165,15 +170,13 @@ def _map_specific_layer_config(
         return {}
     model = onnx.load(model_input)
     tensor_data_type_dict: dict[DataType, list[str]] = dict()
-    for data_type in specific_layer_config:
-        layer_list = specific_layer_config[data_type]
-        for layer in layer_list:
-            for node in model.graph.node:
-                if node.name == layer:
-                    tmp_list = list(node.input) + list(node.output)
-                    if data_type.map_onnx_format not in tensor_data_type_dict:
-                        tensor_data_type_dict[data_type.map_onnx_format] = []
-                    tensor_data_type_dict[data_type.map_onnx_format] += tmp_list
+    for data_type, layer_list in specific_layer_config.items():
+        if data_type.map_onnx_format not in tensor_data_type_dict:
+            tensor_data_type_dict[data_type.map_onnx_format] = []
+
+        target_nodes = get_all_target_nodes(model, layer_list)
+        input_output_names = get_node_input_output(model, target_nodes)
+        tensor_data_type_dict[data_type.map_onnx_format] += input_output_names
 
     return tensor_data_type_dict
 

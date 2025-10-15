@@ -13,8 +13,9 @@ from quark.onnx.calibration import PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQuantType
 
 from .algorithm import AdaQuantConfig, AdaRoundConfig
-from .config import QConfig, QuantizationConfig
+from .config import QConfig
 from .data_type import DataType
+from .legacy import QuantizationConfig
 from .spec import BFloat16Spec, BFP16Spec, Int8Spec, Int16Spec, QLayerConfig, XInt8Spec
 
 DEFAULT_ADAROUND_PARAMS = {
@@ -198,6 +199,7 @@ VINT8_CONFIG = QuantizationConfig(
         "RemoveQDQConvPRelu": False,
         "RemoveQDQConvRelu": False,
         "RemoveQDQConvLeakyRelu": False,
+        "Int32Bias": False,
     },
 )
 

@@ -9,7 +9,7 @@ from quark.shares.utils.testing_utils import torch_device
 from quark.torch.quantization.config.config import QuantizationSpec, TQTSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType, TQTThresholdInitMeth
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 
 DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT = QuantizationSpec(
     dtype=Dtype.int8,
@@ -39,8 +39,8 @@ torch.manual_seed(seed=seed)
 
 def test_tqt_FakeQuantize():
     data = torch.randn((1, 3, 16, 16)).to(torch_device)
-    tqt_quantizer_weight = ScaledFakeQuantize(DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT)
-    tqt_quantizer_input = ScaledFakeQuantize(DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT)
+    tqt_quantizer_weight = FakeQuantizeBase.get_fake_quantize(DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT)
+    tqt_quantizer_input = FakeQuantizeBase.get_fake_quantize(DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT)
 
     output1 = tqt_quantizer_weight(data)
     output2 = tqt_quantizer_weight(data)
