@@ -23,7 +23,7 @@ from quark.torch.quantization.constants import (
 from quark.torch.utils.debug import assert_no_nan
 from packaging.version import Version
 from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
-from quark.torch.kernel import mx
+from quark.torch.kernel import mxfp4_dynamic_fake_quantize  # type: ignore
 
 # See: https://github.com/pytorch/pytorch/pull/141542
 # TODO: Remove once we drop torch<=2.5 support.
@@ -445,16 +445,14 @@ class DynamicScaledFakeQuantize(ScaledFakeQuantize):
         self.is_dynamic = True
 
         if quant_spec.is_ocp_mxfp4():
-
-            def fake_quantize_func(x: torch.Tensor) -> torch.Tensor:
-                if x.dtype == torch.float16 or x.dtype == torch.bfloat16:
-                    return mx.qdq_mxfp4(x, scale_calculation_mode=quant_spec.scale_calculation_mode)
-                else:
-                    return self.fake_quantize(x)  # type: ignore
-
-            self.fake_quantize_func = fake_quantize_func
+            self.fake_quantize_func = mxfp4_dynamic_fake_quantize
+            self.fake_quantize_func_kwargs = {
+                "fake_quantizer": self,
+                "scale_calculation_mode": quant_spec.scale_calculation_mode,
+            }
         else:
             self.fake_quantize_func = self.fake_quantize  # type: ignore[assignment]
+            self.fake_quantize_func_kwargs = {}
 
         # Even though we use a fast fused observer + QDQ kernel in some cases,
         # we always define the correspondig `self.observer` in order to be able to call
@@ -484,7 +482,7 @@ class DynamicScaledFakeQuantize(ScaledFakeQuantize):
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         if self.is_fake_quant_enabled:
-            X = self.fake_quantize_func(X)  # type: ignore
+            X = self.fake_quantize_func(X, **self.fake_quantize_func_kwargs)  # type: ignore
 
         return X
 

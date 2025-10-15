@@ -38,6 +38,7 @@ from torch.distributed._tensor import Replicate, Shard
 
 from quark.torch.utils.constants import QUARK_DISABLE_COMPILE, QUARK_TORCH_COMPILE_MODE
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int_per_channel_affine
+from quark.torch.kernel import mx
 
 try:
     from torch.distributed._tensor.experimental import register_sharding
@@ -112,6 +113,21 @@ class DequantE5M2Function(Function):
 
 quant_fp8_e5m2 = QuantE5M2Function.apply
 dequant_fp8_e5m2 = DequantE5M2Function.apply
+
+
+class MXFP4DynamicFakeQuantizeFunction(Function):
+    def forward(ctx: Any, x: torch.Tensor, fake_quantizer, scale_calculation_mode) -> torch.Tensor:
+        if x.dtype == torch.float16 or x.dtype == torch.bfloat16:
+            return mx.qdq_mxfp4(x, scale_calculation_mode=scale_calculation_mode)
+        else:
+            return fake_quantizer.fake_quantize(x)  # type: ignore
+
+    @staticmethod
+    def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
+        return grad_outputs, None, None
+
+def mxfp4_dynamic_fake_quantize(x: torch.Tensor, fake_quantizer, scale_calculation_mode):
+    return MXFP4DynamicFakeQuantizeFunction.apply(x, fake_quantizer, scale_calculation_mode)
 
 
 class ScaledFakeQuantizeFunction(Function):
