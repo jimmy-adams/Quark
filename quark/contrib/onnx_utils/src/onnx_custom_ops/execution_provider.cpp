@@ -360,6 +360,55 @@ struct Provider : onnxruntime::Provider {
   }
 };
 
+struct Ep : OrtEp, ExecutionProvider {
+  Ep(const OrtSessionOptions& session_options)
+    : ExecutionProvider({}, session_options) {
+    static_cast<OrtEp&>(*this) = {ORT_API_VERSION};
+    OrtEp::CreateAllocator = &Ep::CreateAllocator;
+  }
+
+  struct Allocator : OrtAllocator {
+    Allocator(onnxruntime::AllocatorPtr allocator)
+      : allocator_(std::move(allocator)) {
+      static_cast<OrtAllocator&>(*this) = {ORT_API_VERSION};
+      OrtAllocator::Alloc = &Allocator::Alloc;
+      OrtAllocator::Free = &Allocator::Free;
+      OrtAllocator::Info = &Allocator::Info;
+      OrtAllocator::Reserve = &Allocator::Reserve;
+    }
+
+    static void* Alloc(struct OrtAllocator* this_ptr, size_t size) {
+      return static_cast<Ep::Allocator*>(this_ptr)->allocator_->Alloc(size);
+    }
+
+    static void Free(struct OrtAllocator* this_ptr, void* ptr) {
+      static_cast<Ep::Allocator*>(this_ptr)->allocator_->Free(ptr);
+    };
+
+    static const struct OrtMemoryInfo* Info(
+      const struct OrtAllocator* this_ptr
+    ) {
+      return &static_cast<const Ep::Allocator*>(this_ptr)->allocator_->Info();
+    }
+
+    static void* Reserve(struct OrtAllocator* this_ptr, size_t size) {
+      return static_cast<Ep::Allocator*>(this_ptr)->allocator_->Reserve(size);
+    }
+
+   private:
+    onnxruntime::AllocatorPtr allocator_;
+  };
+
+  static OrtStatus* CreateAllocator(
+    OrtEp* this_ptr, const OrtMemoryInfo*, OrtAllocator** allocator
+  ) noexcept {
+    *allocator = new Allocator(
+      static_cast<Ep*>(this_ptr)->CreatePreferredAllocators().front()
+    );
+    return nullptr;
+  }
+};
+
 static Provider provider_;
 static OrtEpFactory factory_{
   /* .ort_version_supported = */ ORT_API_VERSION,
@@ -409,8 +458,19 @@ static OrtEpFactory factory_{
     *num_ep_devices = out_count;
     return nullptr;
   },
-  /* .CreateEp = */ nullptr,
-  /* .ReleaseEp = */ nullptr,
+  /* .CreateEp = */
+  [](
+    OrtEpFactory*, const OrtHardwareDevice* const*,
+    const OrtKeyValuePairs* const*, size_t,
+    const OrtSessionOptions* session_options, const OrtLogger*, OrtEp** ep
+  ) noexcept -> OrtStatus* {
+    *ep = new Ep(*session_options);
+    return nullptr;
+  },
+  /* .ReleaseEp = */
+  [](OrtEpFactory* this_ptr, struct OrtEp* ep) noexcept {
+    delete static_cast<Ep*>(ep);
+  },
   /* .GetVendorId = */
   [](const OrtEpFactory*) noexcept -> uint32_t {
     return 0x1002;  // AMD
@@ -419,7 +479,10 @@ static OrtEpFactory factory_{
   [](const OrtEpFactory*) noexcept -> const char* { return "1.6.0"; },
   /* .ValidateCompiledModelCompatibilityInfo = */ nullptr,
   /* .CreateAllocator = */ nullptr,
-  /* .ReleaseAllocator = */ nullptr,
+  /* .ReleaseAllocator = */
+  [](OrtEpFactory*, OrtAllocator* allocator) noexcept {
+    delete static_cast<Ep::Allocator*>(allocator);
+  },
   /* .CreateDataTransfer = */
   [](
     OrtEpFactory*, OrtDataTransferImpl** data_transfer
