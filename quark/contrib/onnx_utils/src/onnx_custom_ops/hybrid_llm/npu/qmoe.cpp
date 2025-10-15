@@ -24,20 +24,32 @@ using NPUTensor = ::Tensor;
 namespace ryzenai::onnx_utils {
 
 static void initialize_experts(
-  const int64_t num_experts, std::vector<xrt::bo>& const_bo,
+  const int64_t num_experts, const std::unordered_set<size_t>& expert_ids,
+  std::unordered_map<size_t, xrt::bo>& const_bo_map,
   const std::uint8_t* packed_expert_ptr, const int64_t packed_expert_sz,
   std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm
 ) {
-  const_bo.clear();
-  const_bo.reserve(num_experts);
-
   for (auto expert_idx = 0; expert_idx < num_experts; expert_idx++) {
-    const_bo.push_back(
-      gemm->bind_bo((void*)packed_expert_ptr, packed_expert_sz)
-    );
+    bool need_expert = expert_ids.end() != expert_ids.find(expert_idx);
+    bool is_loaded = const_bo_map.end() != const_bo_map.find(expert_idx);
+
+    if (need_expert && !is_loaded) {
+      const_bo_map[expert_idx] =
+        gemm->bind_bo((void*)packed_expert_ptr, packed_expert_sz);
+    }
+
+    if (!need_expert) {
+      const_bo_map.erase(expert_idx);
+    }
+
     packed_expert_ptr += packed_expert_sz;
   }
+}
+
+void AMDQMoEKernel::clearExperts() {
+  gate_up_experts_.clear();
+  down_experts_.clear();
 }
 
 void AMDQMoEKernel::initializeKernels() {
@@ -164,19 +176,16 @@ AMDQMoEKernel::AMDQMoEKernel(
 
   // for now we will bind all by default
   // since it has been observed OS can delay releasing
-  hybrid_opt_qmoe_bind_all_ = true;
+  hybrid_opt_qmoe_dynamic_experts_ = false;
 
   // this flag is for dynamically binding bo
   // if the packed weights are not in external file
-  const auto& hybrid_opt_qmoe_bind_all_str =
-    session_configs.at("hybrid_opt_qmoe_bind_all");
+  const auto& hybrid_opt_qmoe_dynamic_experts_str =
+    session_configs.at("hybrid_opt_qmoe_dynamic_experts");
 
-  if (!hybrid_opt_qmoe_bind_all_str.empty()) {
-    hybrid_opt_qmoe_bind_all_ = hybrid_opt_qmoe_bind_all_str != "0";
-  }
-
-  if (!hybrid_opt_qmoe_bind_all_) {
-    throw std::runtime_error("Dynamic binding of experts is unsupported!");
+  if (!hybrid_opt_qmoe_dynamic_experts_str.empty()) {
+    hybrid_opt_qmoe_dynamic_experts_ =
+      hybrid_opt_qmoe_dynamic_experts_str != "0";
   }
 
   if (use_external_data_) {
@@ -193,7 +202,7 @@ AMDQMoEKernel::AMDQMoEKernel(
     // always go through mmap
     hMapping_ = CreateFileMapping(
       hFile_, nullptr,
-      PAGE_READONLY,  // Read access
+      PAGE_READWRITE,  // Read/write access
       0, 0,
       nullptr
     );  // No name
@@ -224,7 +233,7 @@ AMDQMoEKernel::AMDQMoEKernel(
       DWORD size = tensor_size + (delta);
 
       pBufs_.push_back(
-        MapViewOfFile(hMapping_, FILE_MAP_READ, offset_hi, offset_lo, size)
+        MapViewOfFile(hMapping_, FILE_MAP_WRITE, offset_hi, offset_lo, size)
       );
 
       if (pBufs_.back() == nullptr) {
@@ -238,26 +247,7 @@ AMDQMoEKernel::AMDQMoEKernel(
       const std::uint8_t* packed_weights_ptr =
         static_cast<const std::uint8_t*>(pBufs_.back()) + delta;
 
-      // TODO: binding bo to mmap pointer crashes -> need new driver/xrt
-      //       if this becomes default flow need to release this memory
-      //       and instead of mmap use fread
-      alloc_buffers_ = true;
-      auto* buffer = _aligned_malloc(tensor_size, 4096);
-      memcpy(buffer, packed_weights_ptr, tensor_size);
-
-      packed_fc_ptrs_.push_back((const std::uint8_t*)buffer);
-    }
-    if (mapped_fc_) {
-      // TODO: for now close here otherwise memory footprint doubles
-      // with mmap buffer and locally allocated one
-      for (auto pBuf : pBufs_) {
-        UnmapViewOfFile(pBuf);
-      }
-
-      CloseHandle(hMapping_);
-      CloseHandle(hFile_);
-
-      mapped_fc_ = false;
+      packed_fc_ptrs_.push_back(packed_weights_ptr);
     }
   } else {
     // read from ORT inputs
@@ -273,13 +263,22 @@ AMDQMoEKernel::AMDQMoEKernel(
 
   initializeKernels();
 
-  // bind all the experts weights to xrt::BO
+  default_expert_ids_.clear();
+  if (!hybrid_opt_qmoe_dynamic_experts_) {
+    // default is bind all the experts weights to xrt::BO
+    for (size_t expert_idx = 0; expert_idx < num_experts_; expert_idx++) {
+      default_expert_ids_.insert(expert_idx);
+    }
+  }
+
+  clearExperts();
+
   initialize_experts(
-    num_experts_, gate_up_experts_, packed_fc_ptrs_.at(0),
+    num_experts_, default_expert_ids_, gate_up_experts_, packed_fc_ptrs_.at(0),
     expert_attributes_[kFC1Idx].packed_expert_sz_fc, gate_up_gemm_
   );
   initialize_experts(
-    num_experts_, down_experts_, packed_fc_ptrs_.at(1),
+    num_experts_, default_expert_ids_, down_experts_, packed_fc_ptrs_.at(1),
     expert_attributes_[kFC2Idx].packed_expert_sz_fc, down_gemm_
   );
 
@@ -659,7 +658,8 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
 }
 
 static void execute_batched_matmul(
-  xrt::bo& input_bo, xrt::bo& output_bo, std::vector<xrt::bo>& const_bos,
+  xrt::bo& input_bo, xrt::bo& output_bo,
+  std::unordered_map<size_t, xrt::bo>& const_bo_map,
   const std::map<size_t, size_t>& expert_to_seq_ids,
   const std::map<size_t, size_t>& expert_to_offset,
   std::unique_ptr<
@@ -690,7 +690,7 @@ static void execute_batched_matmul(
 
     std::vector<xrt::bo> input_bos = {};
     std::vector<uint64_t> input_addrs = {
-      input_bo.address() + input_bo_offset, const_bos.at(expert_id).address()
+      input_bo.address() + input_bo_offset, const_bo_map.at(expert_id).address()
     };
     std::vector<xrt::bo> output_bos = {};
     std::vector<uint64_t> output_addrs = {
@@ -764,11 +764,13 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 
   // keep ordered to run experts in sequence
   std::map<size_t, size_t> expert_to_offset;
+  std::unordered_set<size_t> sched_expert_ids;
   size_t curr_offset = 0;
 
   for (const auto& [expert_id, num_tokens] : expert_to_seq_ids) {
     expert_to_offset[expert_id] = curr_offset;
     curr_offset += num_tokens;
+    sched_expert_ids.insert(expert_id);
   }
 
   std::map<size_t, size_t> expert_to_offset_temp = expert_to_offset;
@@ -864,6 +866,18 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   std::uint16_t* output_gate_up_ptr = gate_output_bo.map<std::uint16_t*>();
 
   gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+
+  const auto& load_expert_ids =
+    hybrid_opt_qmoe_dynamic_experts_ ? sched_expert_ids : default_expert_ids_;
+
+  initialize_experts(
+    num_experts_, load_expert_ids, gate_up_experts_, packed_fc_ptrs_.at(0),
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc, gate_up_gemm_
+  );
+  initialize_experts(
+    num_experts_, load_expert_ids, down_experts_, packed_fc_ptrs_.at(1),
+    expert_attributes_[kFC2Idx].packed_expert_sz_fc, down_gemm_
+  );
 
   execute_batched_matmul(
     gate_input_bo, gate_output_bo, gate_up_experts_, expert_to_seq_ids,
@@ -973,14 +987,6 @@ AMDQMoEKernel::~AMDQMoEKernel() {
     CloseHandle(hFile_);
 
     mapped_fc_ = false;
-  }
-
-  if (alloc_buffers_) {
-    for (const std::uint8_t* buf_ptr : packed_fc_ptrs_) {
-      _aligned_free(const_cast<std::uint8_t*>(buf_ptr));
-    }
-
-    alloc_buffers_ = false;
   }
 
 #ifdef NPU_QMOE_PROFILE_EN

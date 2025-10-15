@@ -11,6 +11,8 @@
 #include <iterator>
 #include <memory>
 #include <sstream>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -47,6 +49,7 @@ struct AMDQMoEKernel : public NpuOp {
  private:
   void initializeKernels() final;
   void UpdateSharedBuffer(size_t kernel_size) final;
+  void clearExperts();
 
   // standard attributes
 
@@ -98,9 +101,8 @@ struct AMDQMoEKernel : public NpuOp {
   std::vector<LPVOID> pBufs_;
 
   bool mapped_fc_ = false;
-  bool alloc_buffers_ =
-    false;  // TODO: should not be needed if we go mmap route
-  bool hybrid_opt_qmoe_bind_all_ = false;
+
+  bool hybrid_opt_qmoe_dynamic_experts_ = false;
 
   inline static const char* op_type_ = "QMoEBf";
 
@@ -118,8 +120,9 @@ struct AMDQMoEKernel : public NpuOp {
     128, 256, 512, 1024, 2048, 3072, 4096
   };
 
-  std::vector<xrt::bo> gate_up_experts_;
-  std::vector<xrt::bo> down_experts_;
+  std::unordered_set<size_t> default_expert_ids_;
+  std::unordered_map<size_t, xrt::bo> gate_up_experts_;
+  std::unordered_map<size_t, xrt::bo> down_experts_;
 
   size_t seq_len_ = 0;
   size_t num_active_experts_ = 4;
