@@ -1968,7 +1968,7 @@ def convert_to_bf16(model: ModelProto, qType: Any, original_data_type: int = 1) 
     return model
 
 
-def match_exclude_subgraphs(input_model: Union[str, Path, ModelProto], subgraphs: list[tuple[list[str]]]) -> list[str]:
+def match_subgraphs(input_model: Union[str, Path, ModelProto], subgraphs: list[tuple[list[str]]]) -> list[str]:
     def _dfs(
         node: NodeProto,
         exclude_nodes_list: list[str],
@@ -2063,38 +2063,55 @@ def check_model_is_fp16(input_model: Union[str, Path, ModelProto]) -> bool:
         return False
 
 
-def get_all_nodes_to_exclude(model: ModelProto, nodes_to_exclude: list[str]) -> list[str]:
-    all_nodes = []
-    for node in model.graph.node:
-        all_nodes.append(node.name)
+def get_all_target_nodes(model: ModelProto, target_node_list: list[str | tuple[list[str]]]) -> list[str]:
+    if len(target_node_list) < 1:
+        return []
 
-    all_nodes_to_exclude = []
-    for node_name in nodes_to_exclude:
-        if node_name in all_nodes:
-            all_nodes_to_exclude.append(node_name)
+    single_nodes = []
+    patterns = []
+    subgraphs = []
+    for node_or_graph in target_node_list:
+        if isinstance(node_or_graph, str):
+            if "^" in node_or_graph:
+                patterns.append(node_or_graph)
+            else:
+                single_nodes.append(node_or_graph)
+        elif isinstance(node_or_graph, tuple):
+            subgraphs.append(node_or_graph)
         else:
-            pattern = node_name
+            raise TypeError(
+                f"Only str and tuple are supported. This {node_or_graph} item with type {type(node_or_graph)} is not supported."
+            )
+
+    single_nodes.extend(match_subgraphs(model, subgraphs))
+
+    specific_nodes = []
+    pattern_match_nodes = []
+    for node in model.graph.node:
+        node_name = node.name
+        if node_name in single_nodes:
+            specific_nodes.append(node_name)
+            single_nodes.remove(node_name)
+            continue
+        for pattern in patterns:
             if ".*" not in pattern:
                 logger.warning(
                     f"Your regular expression pattern {pattern} is valid. Only support the regular expression pattern with .*"
                 )
+                patterns.remove(pattern)
                 continue
-            try:
-                matched_nodes = [node for node in all_nodes if re.search(pattern, node)]
-                if matched_nodes:
-                    all_nodes_to_exclude.extend(matched_nodes)
-                    logger.info(
-                        f"Have matched {matched_nodes} with the regular expression pattern {pattern} to exclude."
-                    )
-                else:
-                    logger.warning(
-                        f"Failed to match any nodes with the regular expression pattern {pattern} to exclude."
-                    )
-            except Exception as e:
-                raise ValueError(
-                    f"Your regular expression pattern {pattern} is wrong, please check and input the correct re pattern with .*"
-                )
-    return all_nodes_to_exclude
+            else:
+                if re.search(pattern, node_name):
+                    pattern_match_nodes.append(node_name)
+                    logger.info(f"Have matched node {node_name} with the regular expression pattern {pattern}.")
+
+    if len(patterns) > 0 and len(pattern_match_nodes) == 0:
+        raise ValueError(
+            f"Your regular expression pattern {pattern} is wrong, please check and input the correct re pattern with .*"
+        )
+
+    all_nodes = set(specific_nodes + pattern_match_nodes)
+    return list(all_nodes)
 
 
 def recursive_update(base: dict[str, Any], new: dict[str, Any]) -> None:
@@ -2103,3 +2120,13 @@ def recursive_update(base: dict[str, Any], new: dict[str, Any]) -> None:
             recursive_update(base[k], v)
         else:
             base[k] = v
+
+
+def get_node_input_output(input_model: Union[str, Path, ModelProto], node_name_list: list[str]) -> list[str]:
+    model = input_model if isinstance(input_model, ModelProto) else onnx.load(input_model)
+
+    target_items: set[str] = set()
+    for node in model.graph.node:
+        if node.name in node_name_list:
+            target_items.update(list(node.input) + list(node.output))
+    return list(target_items)
