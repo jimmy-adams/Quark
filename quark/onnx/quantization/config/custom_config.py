@@ -198,6 +198,7 @@ VINT8_CONFIG = QuantizationConfig(
         "RemoveQDQConvPRelu": False,
         "RemoveQDQConvRelu": False,
         "RemoveQDQConvLeakyRelu": False,
+        "Int32Bias": False,
     },
 )
 
