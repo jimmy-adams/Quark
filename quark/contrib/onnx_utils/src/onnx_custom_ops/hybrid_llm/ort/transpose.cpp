@@ -21,7 +21,7 @@ void OrtTranspose::construct(
     "perm", perm_.data(), perm_.size(), OrtOpAttrType::ORT_OP_ATTR_INTS
   );
   Ort::OpAttr transpose_attrs[1] = {std::move(perm_attr)};
-  op_ = Ort::Op::Create(
+  createOp(
     info, "Transpose", "ai.onnx", 21, transpose_type_constraint_names,
     transpose_type_constraint_values, 1, transpose_attrs, 1, 1,
     1

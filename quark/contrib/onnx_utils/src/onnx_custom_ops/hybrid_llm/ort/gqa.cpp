@@ -46,7 +46,7 @@ void OrtGQA::construct(
     std::move(attr_softcap),
     std::move(attr_local_window_size)
   };
-  op_ = Ort::Op::Create(
+  createOp(
     info.Copy(), "GroupQueryAttention", "com.microsoft", 1,
     gqo_type_constraint_names, gqo_type_constraint_values, 1, gqo_attrs, 7, 9, 3
   );  // 7 attributes, 9 inputs, 3 output

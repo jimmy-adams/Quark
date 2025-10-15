@@ -31,7 +31,7 @@ void OrtSimplifiedLayerNorm::construct(const Ort::ConstKernelInfo& info) {
     std::move(attr_axis), std::move(attr_epsilon), std::move(attr_stash_type)
   };
 
-  op_ = Ort::Op::Create(
+  createOp(
     info, "SimplifiedLayerNormalization", "ai.onnx", 1,
     add_type_constraint_names, add_type_constraint_values, 1, k_attrs, 3, 2,
     1

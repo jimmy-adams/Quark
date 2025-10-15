@@ -20,7 +20,7 @@ void OrtSkipSimplifiedLayerNorm::construct(const Ort::ConstKernelInfo& info) {
     "epsilon", &epsilon, 1, OrtOpAttrType::ORT_OP_ATTR_FLOAT
   );
   Ort::OpAttr k_attrs[1] = {std::move(attr_epsilon)};
-  op_ = Ort::Op::Create(
+  createOp(
     info, "SkipSimplifiedLayerNormalization", "com.microsoft", 1,
     add_type_constraint_names, add_type_constraint_values, 1, k_attrs, 1, 3,
     4

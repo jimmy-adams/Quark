@@ -16,7 +16,7 @@ void OrtCast<kFrom, kTo>::construct(const Ort::ConstKernelInfo& info) {
   attrs1.reserve(1);
   auto to = Ort::TypeToTensorType<kTo>().type;
   attrs1.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
-  op_ = Ort::Op::Create(
+  createOp(
     info, "Cast", "", 21, type_constraint_names.data(),
     type_constraint_values.data(), type_constraint_count, attrs1.data(),
     attrs1.size(), 1, 1

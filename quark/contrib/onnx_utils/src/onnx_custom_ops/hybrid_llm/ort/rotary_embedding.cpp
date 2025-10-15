@@ -39,7 +39,7 @@ void OrtRotaryEmbedding::construct(
     std::move(attr_scale_rope), std::move(attr_interleaved_q),
     std::move(attr_num_heads_q), std::move(attr_rotary_embedding_dim_q)
   };
-  op_ = Ort::Op::Create(
+  createOp(
     info.Copy(), "RotaryEmbedding", "com.microsoft", 1,
     rope_type_constraint_names, rope_type_constraint_values, 2, rope_attrs_q, 4,
     4,
