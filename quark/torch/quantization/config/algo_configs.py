@@ -345,6 +345,18 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    "granitemoehybrid": AWQConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 # GPTQ configs, these are the default configs for each model, can be updated by user
@@ -496,6 +508,10 @@ GPTQ_MAP = {
         ],
         model_decoder_layers="model.layers",
         desc_act=True,
+    ),
+    "granitemoehybrid": GPTQConfig(
+        inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
+        model_decoder_layers="model.layers",
     ),
 }
 
@@ -713,6 +729,20 @@ SQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    "granitemoehybrid": SmoothQuantConfig(
+        alpha=0.8,
+        scale_clamp_min=1e-3,
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 
@@ -864,6 +894,10 @@ QRONOS_MAP = {
         model_decoder_layers="model.layers",
         desc_act=True,
     ),
+    "granitemoehybrid": QronosConfig(
+        inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 # AutoSmoothQuant configs, these are the default configs for each model
@@ -959,6 +993,19 @@ AUTOSMOOTHQUANT_MAP = {
             },
             {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
             {"prev_op": "up_proj", "layers": ["down_proj"], "inp": "down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+        compute_scale_loss="MAE",
+    ),
+    "granitemoehybrid": AutoSmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
         ],
         model_decoder_layers="model.layers",
         compute_scale_loss="MAE",

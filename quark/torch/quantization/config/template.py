@@ -969,6 +969,17 @@ DEFAULT_TEMPLATES = {
         "autosmoothquant_config": "gpt_oss",
         "rotation_config": "gpt_oss",
     },
+    "granitemoehybrid": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*router*"],
+        "awq_config": "granitemoehybrid",
+        "gptq_config": "granitemoehybrid",
+        "qronos_config": "granitemoehybrid",
+        "smoothquant_config": "granitemoehybrid",
+        "autosmoothquant_config": "granitemoehybrid",
+        "rotation_config": "granitemoehybrid",
+    },
 }
 
 

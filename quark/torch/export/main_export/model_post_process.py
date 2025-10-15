@@ -252,6 +252,7 @@ class ModelPostProcessor:
             .max(dim=0)
             .values
         )
+
         parent_module_name = ".".join(module_names[0].split(".")[:-1])
         # The custom_mode used along kv_cache_group must be "quark" or "fp8".
         if self.custom_mode == "fp8":

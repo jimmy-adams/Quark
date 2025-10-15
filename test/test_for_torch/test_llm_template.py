@@ -572,6 +572,7 @@ def test_builtin_templates_exist():
         "mistral",
         "mixtral",
         "gptj",
+        "granitemoehybrid",
         "grok-1",
         "cohere",
         "dbrx",

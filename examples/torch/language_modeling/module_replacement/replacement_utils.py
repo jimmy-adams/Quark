@@ -356,3 +356,224 @@ def _gptoss_cleanup_fused(self, only_if_synced: bool = True) -> None:
     for name in ["gate_up_proj", "gate_up_proj_bias", "down_proj", "down_proj_bias"]:
         if hasattr(self, name):
             delattr(self, name)
+
+
+@torch.no_grad()
+def replace_granite_moe_experts_with_linear(moe_module):
+    """
+    Replace IBM Granite model's GraniteMoeHybridMoE modules
+    with separate linear layers to support quantization.
+
+    Args:
+        moe_module: MoE module containing input_linear and output_linear
+        config: Model configuration object
+    """
+    assert hasattr(moe_module.input_linear, "num_experts")
+    assert hasattr(moe_module, "input_linear") and hasattr(moe_module.input_linear, "weight")
+    assert hasattr(moe_module, "output_linear") and hasattr(moe_module.output_linear, "weight")
+
+    # Get model configuration parameters
+    num_experts = moe_module.input_linear.num_experts
+
+    # Infer actual dimensions from weight shapes
+    input_weight_shape = moe_module.input_linear.weight.shape  # [64, 1024, 1536]
+    input_size = input_weight_shape[2]  # 1536 (input dimension)
+    intermediate_size = input_weight_shape[1]  # 1024 (output dimension)
+
+    output_weight_shape = moe_module.output_linear.weight.shape  # [64, 1536, 512]
+    output_size = output_weight_shape[1]  # 1536 (input dimension)
+    intermediate_size_out = output_weight_shape[2] * 2  # 1024 (512*2, GLU halves the dimension)
+
+    # Get original module's device and data type
+    device = moe_module.input_linear.weight.device
+    dtype = moe_module.input_linear.weight.dtype
+
+    is_meta = device == torch.device("meta")
+
+    # Save original weights for later use
+    if not is_meta:
+        moe_module._original_input_weights = moe_module.input_linear.weight.data.clone()
+        moe_module._original_output_weights = moe_module.output_linear.weight.data.clone()
+    else:
+        moe_module._original_input_weights = moe_module.input_linear.weight
+        moe_module._original_output_weights = moe_module.output_linear.weight
+
+    # Create separate linear layers for each expert
+    target_device = device if not is_meta else torch.device("meta")
+
+    experts = torch.nn.ModuleList()
+
+    # Create independent input_linear and output_linear layers for each expert
+    for expert_idx in range(num_experts):
+        # Create expert module
+        expert_module = torch.nn.Module()
+
+        # Match W1/W3 to gate/up format used in vllm mixtral
+        # Create input_linear layer (map input to expert intermediate dimension)
+        expert_module.gate_proj = torch.nn.Linear(
+            input_size,  # Input dimension (1536)
+            intermediate_size // 2,  # Output dimension (1024)/2
+            device=target_device,
+            dtype=dtype,
+            bias=False,
+        )
+
+        expert_module.up_proj = torch.nn.Linear(
+            input_size,  # Input dimension (1536)
+            intermediate_size // 2,  # Output dimension (1024)/2
+            device=target_device,
+            dtype=dtype,
+            bias=False,
+        )
+        # Create output_linear layer (map expert output back to hidden dimension)
+        expert_module.output_linear = torch.nn.Linear(
+            intermediate_size_out // 2,  # Input dimension (512) - Half dimension after GLU operation
+            output_size,  # Output dimension (1536)
+            device=target_device,
+            dtype=dtype,
+            bias=False,
+        )
+
+        # Add expert module to MoE module
+        experts.append(expert_module)
+    moe_module.experts = experts
+
+    # Copy weights directly if not on meta device
+    if not is_meta:
+        # Copy weights for each expert
+        for expert_idx in range(num_experts):
+            expert_module = getattr(moe_module.experts, f"{expert_idx}")
+
+            try:
+                # Copy input_linear weights
+                if hasattr(moe_module, "_original_input_weights"):
+                    if len(moe_module._original_input_weights.shape) == 3:
+                        # Shape [num_experts, output_dim, input_dim], no transpose needed
+                        expert_input_weight = moe_module._original_input_weights[expert_idx]  # [1024, 1536]
+                    else:
+                        expert_input_weight = moe_module._original_input_weights[expert_idx]
+
+                    weight = expert_input_weight.chunk(2, dim=0)
+                    expert_module.gate_proj.weight.data.copy_(weight[0])
+                    expert_module.up_proj.weight.data.copy_(weight[1])
+
+                # Copy output_linear weights
+                if hasattr(moe_module, "_original_output_weights"):
+                    if len(moe_module._original_output_weights.shape) == 3:
+                        # Shape [num_experts, output_dim, input_dim], no transpose needed
+                        expert_output_weight = moe_module._original_output_weights[expert_idx]  # [1536, 512]
+                    else:
+                        expert_output_weight = moe_module._original_output_weights[expert_idx]
+
+                    expert_module.output_linear.weight.data.copy_(expert_output_weight)
+            except Exception as e:
+                print(f"Error copying weights for expert {expert_idx}: {e}")
+                if hasattr(moe_module, "_original_input_weights"):
+                    print(f"  input_weights.shape: {moe_module._original_input_weights.shape}")
+                if hasattr(moe_module, "_original_output_weights"):
+                    print(f"  output_weights.shape: {moe_module._original_output_weights.shape}")
+                print(f"  expert_module.input_linear.weight.shape: {expert_module.input_linear.weight.shape}")
+                print(f"  expert_module.output_linear.weight.shape: {expert_module.output_linear.weight.shape}")
+                raise
+
+    # Add custom forward propagation method
+    moe_module.forward = MethodType(_granite_moe_forward, moe_module)
+
+    # Delete original fused parameters to save memory (on non-meta devices)
+    if not is_meta:
+        delattr(moe_module, "input_linear")
+        delattr(moe_module, "output_linear")
+
+    print(f"Successfully replaced {num_experts} experts with separate linear layers")
+
+
+@torch.no_grad()
+def _granite_moe_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Custom forward propagation function using separated expert linear layers for computation
+
+    Args:
+        hidden_states: Input hidden states [batch_size, sequence_length, hidden_size]
+
+    Returns:
+        Output tensor [batch_size, sequence_length, hidden_size]
+        Router logits [batch_size, sequence_length, num_experts]
+    """
+    batch_size, sequence_length, input_dim = hidden_states.shape
+    num_experts = len(self.experts)
+
+    # Ensure all tensors are on the same device
+    device = hidden_states.device
+    dtype = hidden_states.dtype
+
+    # Use original router to generate logits and routing information
+    if hasattr(self, "router"):
+        # Reshape input to 2D tensor to fit router [batch_size * sequence_length, input_dim]
+        router_input = hidden_states.view(-1, input_dim)
+
+        # Call router to get routing information
+        index_sorted_experts, batch_index, batch_gates, expert_size, router_logits_flat = self.router(router_input)
+
+        # Reshape logits back to 3D [batch_size, sequence_length, num_experts]
+        router_logits = router_logits_flat.view(batch_size, sequence_length, num_experts)
+
+    # Reshape input to fit expert processing
+    hidden_states_flat = hidden_states.view(-1, input_dim)  # [batch_size * sequence_length, input_dim]
+
+    # Initialize output tensor, ensuring it's on the correct device
+    final_hidden_states = torch.zeros_like(hidden_states_flat)
+
+    # Process experts according to the original method
+    if hasattr(self, "router"):
+        # Get expert inputs
+        expert_inputs = hidden_states_flat[batch_index]
+
+        # Compute output for each expert
+        expert_outputs = []
+        gate_weights = []
+
+        start_idx = 0
+        for expert_idx in range(num_experts):
+            expert_size_i = expert_size[expert_idx]
+            if expert_size_i == 0:
+                continue
+
+            # Get input for this expert
+            expert_input = expert_inputs[start_idx : start_idx + expert_size_i]
+
+            # Get corresponding expert module
+            expert_module = getattr(self.experts, f"{expert_idx}")
+
+            # Apply input_linear transformation
+            # intermediate = expert_module.input_linear(expert_input)
+            chunked_hidden_states = []
+            chunked_hidden_states.append(expert_module.gate_proj(expert_input))
+            chunked_hidden_states.append(expert_module.up_proj(expert_input))
+
+            # GLU activation: Split output into two parts and apply activation function
+            # chunked_hidden_states = intermediate.chunk(2, dim=-1)
+            activated_output = torch.nn.functional.silu(chunked_hidden_states[0]) * chunked_hidden_states[1]
+
+            # Apply output_linear transformation
+            expert_output = expert_module.output_linear(activated_output)
+
+            expert_outputs.append(expert_output)
+            gate_weights.append(batch_gates[start_idx : start_idx + expert_size_i])
+
+            start_idx += expert_size_i
+
+        # If there are expert outputs, aggregate them
+        if expert_outputs:
+            expert_outputs = torch.cat(expert_outputs, dim=0)
+            gate_weights = torch.cat(gate_weights, dim=0)
+
+            # Apply gating weights
+            weighted_outputs = expert_outputs * gate_weights.unsqueeze(1)
+
+            # Use index_add to aggregate results, ensuring all tensors are on the same device
+            final_hidden_states = final_hidden_states.index_add(0, batch_index.to(device), weighted_outputs.to(device))
+
+    # Restore original shape
+    output_hidden_states = final_hidden_states.view(batch_size, sequence_length, input_dim)
+
+    return output_hidden_states, router_logits

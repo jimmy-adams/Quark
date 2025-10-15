@@ -23,6 +23,7 @@ from quark.shares.utils.import_utils import is_transformers_version_higher_or_eq
 if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+    from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
 
 import psutil
 import torch
@@ -30,6 +31,7 @@ import torch.nn as nn
 from module_replacement.dbrx_expert import DbrxExperts_
 from module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
+    replace_granite_moe_experts_with_linear,
     replace_llama4_experts_with_sequential,
 )
 
@@ -58,6 +60,7 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "gemma3_llm": ["*k_proj", "*v_proj"],
     "gemma3_mllm": ["*language_model.*k_proj", "*language_model.*v_proj"],
     "gptoss": ["*k_proj", "*v_proj"],
+    "granitemoehybrid": ["*k_proj", "*v_proj"],
 }
 
 MODEL_NAME_Q_LAYERS_MAP = {
@@ -80,6 +83,7 @@ MODEL_NAME_Q_LAYERS_MAP = {
     "deepseekv2v3": ["*q_a_proj", "*q_b_proj"],
     "gemma3_llm": "*q_proj",
     "gemma3_mllm": "*language_model.*q_proj",
+    "granitemoehybrid": "*q_proj",
 }
 
 MODEL_NAME_EXCLUDE_LAYERS_MAP = {
@@ -113,6 +117,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
     "gemma3_mllm": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
     "instella": ["lm_head"],
     "gptoss": ["*lm_head"],
+    "granitemoehybrid": ["*lm_head"],
 }
 
 MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
@@ -146,6 +151,7 @@ MODEL_NAME_PATTERN_MAP = {
     "Gemma3ForConditionalGeneration": "gemma3_mllm",
     "instella": "instella",
     "gptoss": "gptoss",
+    "GraniteMoEHybrid": "granitemoehybrid",
 }
 
 
@@ -182,6 +188,10 @@ def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None)
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GptOssExperts):
                 replace_gptoss_experts_with_linear(module, use_awq)
+    elif model.config.model_type == "granitemoehybrid":
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, GraniteMoeHybridMoE):
+                replace_granite_moe_experts_with_linear(module)
 
 
 def get_model(
