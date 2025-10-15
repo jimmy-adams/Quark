@@ -60,8 +60,6 @@ elif Version(torch.__version__) >= Version("2.5"):
                 f"Detected user-specified torch._dynamo.config.recompile_limit={torch._dynamo.config.cache_size_limit}. This may be too small for AMD Quark needs that expects >=36, and may trigger `torch._dynamo.exc.FailOnRecompileLimitHit` error."
             )
 
-logger = ScreenLogger(__name__)
-
 __all__ = [
     "quant_fp8_e4m3",
     "dequant_fp8_e4m3",
