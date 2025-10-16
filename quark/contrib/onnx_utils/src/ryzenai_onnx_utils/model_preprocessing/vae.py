@@ -1,5 +1,6 @@
 # Copyright (c) 2024 Advanced Micro Devices, Inc.
 
+import os
 from pathlib import Path
 
 import onnx
@@ -124,6 +125,11 @@ def optimize(
 
     model = onnx.load_model(output_model_path)
     symbolic_model = ryzenai_onnx_utils.preprocess.infer_symbolic_shapes(model)
+
+    if save_as_external:
+        location_path = output_model_path.parent / f"{stem}.{external_data_extension}"
+        if os.path.exists(location_path):
+            Path(location_path).unlink(True)
 
     onnx.save_model(
         symbolic_model,

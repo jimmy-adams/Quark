@@ -387,7 +387,7 @@ def fix_input_output_shapes(
             onnx.OperatorSetIdProto(domain="ai.onnx", version=14),
             onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
         ]
-        model = onnx.helper.make_model(graph, opset_imports=opsets)
+        model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
         onnx.save_model(
             model,
             local_output_path,
@@ -674,7 +674,7 @@ def infer_shapes(
         onnx.OperatorSetIdProto(domain="ai.onnx", version=14),
         onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
     ]
-    model = onnx.helper.make_model(graph, opset_imports=opsets)
+    model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
     onnx.save_model(
         model,
         output_path,
