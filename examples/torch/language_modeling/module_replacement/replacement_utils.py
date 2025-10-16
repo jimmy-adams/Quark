@@ -426,7 +426,7 @@ def replace_granite_moe_experts_with_linear(moe_module):
             bias=False,
         )
         # Create output_linear layer (map expert output back to hidden dimension)
-        expert_module.output_linear = torch.nn.Linear(
+        expert_module.down_proj = torch.nn.Linear(
             intermediate_size_out // 2,  # Input dimension (512) - Half dimension after GLU operation
             output_size,  # Output dimension (1536)
             device=target_device,
@@ -444,37 +444,27 @@ def replace_granite_moe_experts_with_linear(moe_module):
         for expert_idx in range(num_experts):
             expert_module = getattr(moe_module.experts, f"{expert_idx}")
 
-            try:
-                # Copy input_linear weights
-                if hasattr(moe_module, "_original_input_weights"):
-                    if len(moe_module._original_input_weights.shape) == 3:
-                        # Shape [num_experts, output_dim, input_dim], no transpose needed
-                        expert_input_weight = moe_module._original_input_weights[expert_idx]  # [1024, 1536]
-                    else:
-                        expert_input_weight = moe_module._original_input_weights[expert_idx]
+            # Copy input_linear weights
+            if hasattr(moe_module, "_original_input_weights"):
+                if len(moe_module._original_input_weights.shape) == 3:
+                    # Shape [num_experts, output_dim, input_dim], no transpose needed
+                    expert_input_weight = moe_module._original_input_weights[expert_idx]  # [1024, 1536]
+                else:
+                    expert_input_weight = moe_module._original_input_weights[expert_idx]
 
-                    weight = expert_input_weight.chunk(2, dim=0)
-                    expert_module.gate_proj.weight.data.copy_(weight[0])
-                    expert_module.up_proj.weight.data.copy_(weight[1])
+                weight = expert_input_weight.chunk(2, dim=0)
+                expert_module.gate_proj.weight.data.copy_(weight[0])
+                expert_module.up_proj.weight.data.copy_(weight[1])
 
-                # Copy output_linear weights
-                if hasattr(moe_module, "_original_output_weights"):
-                    if len(moe_module._original_output_weights.shape) == 3:
-                        # Shape [num_experts, output_dim, input_dim], no transpose needed
-                        expert_output_weight = moe_module._original_output_weights[expert_idx]  # [1536, 512]
-                    else:
-                        expert_output_weight = moe_module._original_output_weights[expert_idx]
+            # Copy output_linear weights
+            if hasattr(moe_module, "_original_output_weights"):
+                if len(moe_module._original_output_weights.shape) == 3:
+                    # Shape [num_experts, output_dim, input_dim], no transpose needed
+                    expert_output_weight = moe_module._original_output_weights[expert_idx]  # [1536, 512]
+                else:
+                    expert_output_weight = moe_module._original_output_weights[expert_idx]
 
-                    expert_module.output_linear.weight.data.copy_(expert_output_weight)
-            except Exception as e:
-                print(f"Error copying weights for expert {expert_idx}: {e}")
-                if hasattr(moe_module, "_original_input_weights"):
-                    print(f"  input_weights.shape: {moe_module._original_input_weights.shape}")
-                if hasattr(moe_module, "_original_output_weights"):
-                    print(f"  output_weights.shape: {moe_module._original_output_weights.shape}")
-                print(f"  expert_module.input_linear.weight.shape: {expert_module.input_linear.weight.shape}")
-                print(f"  expert_module.output_linear.weight.shape: {expert_module.output_linear.weight.shape}")
-                raise
+                expert_module.down_proj.weight.data.copy_(expert_output_weight)
 
     # Add custom forward propagation method
     moe_module.forward = MethodType(_granite_moe_forward, moe_module)
@@ -555,7 +545,7 @@ def _granite_moe_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tenso
             activated_output = torch.nn.functional.silu(chunked_hidden_states[0]) * chunked_hidden_states[1]
 
             # Apply output_linear transformation
-            expert_output = expert_module.output_linear(activated_output)
+            expert_output = expert_module.down_proj(activated_output)
 
             expert_outputs.append(expert_output)
             gate_weights.append(batch_gates[start_idx : start_idx + expert_size_i])
