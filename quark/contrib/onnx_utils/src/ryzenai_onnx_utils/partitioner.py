@@ -612,10 +612,11 @@ def partition_main(args: argparse.Namespace) -> None:
         _logger.warning(
             "Using deprecated --verbose/-v flag. Use --console-log-level [level] or use --verbose/-v before 'partition' instead."
         )
+        logger = logging.getLogger("ryzenai_onnx_utils")
         if args.verbose > 1:
-            logging.getLogger().handlers[0].setLevel(logging.DEBUG)
+            logger.handlers[0].setLevel(logging.DEBUG)
         else:
-            logging.getLogger().handlers[0].setLevel(logging.INFO)
+            logger.handlers[0].setLevel(logging.INFO)
     runtime_attributes = parse_runtime_attributes(args.attributes)
 
     input_path = input_path.absolute()
@@ -819,9 +820,10 @@ def main() -> None:
     sys.setrecursionlimit(args.recursion_limit)
 
     # assuming console handler will be the first handler
-    console_handler = logging.getLogger().handlers[0]
+    logger = logging.getLogger("ryzenai_onnx_utils")
+    console_handler = logger.handlers[0]
     if args.console_log_level == "off":
-        logging.getLogger().removeHandler(console_handler)
+        logger.removeHandler(console_handler)
     else:
         if args.global_verbose > 1:
             console_handler.setLevel(logging.DEBUG)
@@ -831,9 +833,9 @@ def main() -> None:
             console_handler.setLevel(args.console_log_level.upper())
 
     # assuming file handler will be the last handler
-    file_handler = logging.getLogger().handlers[-1]
+    file_handler = logger.handlers[-1]
     if args.file_log_level == "off":
-        logging.getLogger().removeHandler(file_handler)
+        logger.removeHandler(file_handler)
     else:
         file_handler.setLevel(args.file_log_level.upper())
         file_handler.addFilter(RelativePathFilter())

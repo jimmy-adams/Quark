@@ -46,11 +46,19 @@ def configure_logging() -> None:
                 "filename": "onnx_utils.log",
                 "maxBytes": 1048576,  # 1 MB
                 "backupCount": 5,
+                "delay": True,
+            },
+        },
+        "loggers": {
+            "ryzenai_onnx_utils": {
+                "level": "DEBUG",
+                "handlers": ["console", "file"],
+                "propagate": False,
             },
         },
         "root": {
             # set to DEBUG to capture all logs; individual handlers can filter as needed
-            "level": "DEBUG",
+            "level": "WARNING",
             # console should be first
             "handlers": ["console", "file"],
         },
