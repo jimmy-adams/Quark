@@ -62,10 +62,17 @@ def quantize_and_compile_model(device, weight_spec: QTensorConfig, activation_sp
     quant_model = quantizer.quantize_model(model, calib_dataloader)
 
     input_data = torch.randn(10, 10).to(device)
-    output1 = quant_model(input_data)
 
-    # Freeze quantized model
-    frozen_quant_model = quantizer.freeze(quant_model)
+    with torch.no_grad():
+        output1 = quant_model(input_data)
+
+        # Freeze quantized model
+        frozen_quant_model = quantizer.freeze(quant_model)
+
+        output2 = frozen_quant_model(input_data)
+
+    # Test the result is same after freeze
+    assert torch.equal(output1, output2)
 
     def custom_backend(gm, sample_inputs):
         def custom_compiler(gm, sample_inputs):
@@ -84,7 +91,9 @@ def quantize_and_compile_model(device, weight_spec: QTensorConfig, activation_sp
         )
 
     frozen_quant_model = torch.compile(backend=custom_backend)(frozen_quant_model)
-    output2 = frozen_quant_model(input_data)
+
+    with torch.no_grad():
+        output2 = frozen_quant_model(input_data)
 
     # Test the result is same after compilation
     assert torch.equal(output1, output2)

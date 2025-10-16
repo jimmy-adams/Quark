@@ -243,13 +243,16 @@ class ModelQuantizer:
         self.config = add_algorithm_config_by_model(model, dataloader, self.config)
 
     @staticmethod
-    def freeze(model: Union[nn.Module, torch.fx.GraphModule]) -> Union[nn.Module, torch.fx.GraphModule]:
+    def freeze(
+        model: Union[nn.Module, torch.fx.GraphModule], quantize: bool | None = None
+    ) -> Union[nn.Module, torch.fx.GraphModule]:
         """
-        Freezes the quantized model by replacing ``FakeQuantize`` modules with ``FrozenFakeQuantize`` modules.`
+        Freezes the quantized model by replacing ``FakeQuantize`` modules with ``FrozenFakeQuantize`` modules.
 
         In order to be able to compile a quantized model through ``torch.compile``, this method needs to be applied.
 
         :param torch.nn.Module model: The neural network model containing quantized layers.
+        :param Optional[bool] quantize: Whether to effectively quantize weights, moving away from soft weights that are quantized on the fly to e.g. `QuantLinear.weight` actually holding the fake quantized weights. This can be disabled e.g. if we would like simply to move to use ``FrozenFakeQuantize`` from a model using ``QuantLinear`` that is already holding the fake quantized weights in high-precision. Defaults to ``True`` for PyTorch eager models, and ``False`` for FX graph models.
 
         :return: The modified model with ``FakeQuantize`` modules replaced by ``FrozenFakeQuantize`` modules.
         :rtype: torch.nn.Module
@@ -257,21 +260,82 @@ class ModelQuantizer:
         logger.info("Freeze model start.")
         # ----replace FakeQuantize to FrozenFakeQuantize --------------
         named_modules = dict(model.named_modules(remove_duplicate=False))
+
+        # NOTE: For GraphModules, we disable soft weight quantization as
+        # ONNX export expects us to run `QuantMixin.get_quant_weight`, `QuantMixin.get_quant_bias` in order to do pattern matching and add `QuantizeLinear` nodes in the ONNX graph for the weights.
+        # This may actually also be required for non-graph models that pass
+        # through ONNX export, it should be clarified with Haoliang.
+        if isinstance(model, torch.fx.GraphModule):
+            if quantize:
+                raise ValueError(
+                    f"ModelQuantizer.freeze does not quantize the weights when using a model that is a torch.fx.GraphModule, but got quantize={quantize}. Please check your code or open an issue."
+                )
+            quantize = False
+        elif quantize is None:
+            quantize = True
+
+        # Lists the FakeQuantizeBase names which are left untouched,
+        # as using dynamic quantization.
+        skipped_names = []
+
+        # Lists the FakeQuantizeBase names which are modified calling
+        # `FakeQuantizeBase.to_frozen_module`.
+        frozen_names = []
+
+        quantizer_names = set()
         for name, module in named_modules.items():
-            if isinstance(module, FakeQuantizeBase):
-                if module.is_dynamic:
-                    # TODO: Add freeze for dynamic model
-                    logger.warning("Cannot freeze dynamic quantize model for now. Keep use FakeQuantize.")
-                    pass
-                else:
-                    frozen_quantized_module = module.to_frozen_module()
-                    setattr_recursive(model, name, frozen_quantized_module)
+            if isinstance(module, QuantMixin):
+                for subname, submodule in module.named_modules():
+                    if isinstance(submodule, FakeQuantizeBase):
+                        full_name = name + "." + subname
+                        quantizer_names.add(full_name)
+
+                        if submodule.is_dynamic:
+                            # TODO: Add freeze for dynamic model
+                            skipped_names.append(full_name)
+                        else:
+                            frozen_names.append(full_name)
+
+                            if quantize:
+                                if "weight_quantizer" in subname:
+                                    module.weight.data = module.get_quant_weight(module.weight)
+                                elif "bias_quantizer" in subname and module.bias is not None:
+                                    # TODO: better understand why in some cases (e.g. in test/test_for_torch/test_fx_quant_align_hw_pow_of_2.py's `test_torch_fold_bn_after_concat_strategy`) we do have a `bias_quantizer` module attached, but the bias is None.
+                                    module.bias.data = module.get_quant_bias(module.bias)
+
+                            frozen_quantized_module = submodule.to_frozen_module(frozen_params=quantize)
+
+                            setattr_recursive(model, full_name, frozen_quantized_module)
 
         # ----if model is quantized in fx.graph mode--------------
         if isinstance(model, torch.fx.GraphModule):
+            # The graph may have `ScaledFakeQuantize` that are not leafs of
+            # of `QuantMixin`, specifically the case for activation quantization.
+            # See e.g. the test `test_pixel_shuffle_annotation`.
+            for name, module in named_modules.items():
+                if isinstance(module, FakeQuantizeBase) and name not in quantizer_names:
+                    quantizer_names.add(name)
+
+                    if module.is_dynamic:
+                        skipped_names.append(name)
+                    else:
+                        frozen_quantized_module = module.to_frozen_module(frozen_params=False)
+                        setattr_recursive(model, name, frozen_quantized_module)
+                        frozen_names.append(name)
+
             model = model.freeze_model()
             assert isinstance(model, torch.fx.GraphModule)
             model = post_quant_optimize(model=model, hw_constrain=True)  # TODO pass argument
+
+        if len(skipped_names) > 0:
+            skipped_names = "\n- ".join(skipped_names)  # type: ignore
+            logger.warning(
+                f"Can not freeze dynamic quantizers for now. The following quantizers were skipped: \n- {skipped_names}"
+            )
+
+        if len(frozen_names) > 0:
+            frozen_names = "\n- ".join(frozen_names)  # type: ignore
+            logger.debug(f"Converted to frozen quantizers: \n- {frozen_names}")
 
         logger.info("Freeze model end.")
         return model
@@ -621,6 +685,7 @@ def from_float_and_dict(
 
 # TODO: add support for SequentialQuantize later
 # TODO: better `reorder` doc
+# TODO: Consider deprecating this - is anybody really using it?
 @log_errors
 def load_params(
     model: nn.Module | None = None,
@@ -710,7 +775,9 @@ def load_params(
                 if bias_key is not None:
                     float_module.bias.data = params_dict[bias_key].to(device)
 
-        model = ModelQuantizer.freeze(model)
+        # Convert to relevant quantizers to `FrozenScaledFakeQuantize`. This essentially removes the observers from weight quantizers. We disable running quantization, as loaded weights are already quantized.
+        model = ModelQuantizer.freeze(model, quantize=False)
+
         logger.info("In-place OPs replacement end.")
     elif quant_mode is QuantizationMode.fx_graph_mode:
         if pth_path == "":

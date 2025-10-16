@@ -84,7 +84,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         pass
 
     @abstractmethod
-    def to_frozen_module(self) -> nn.Module:
+    def to_frozen_module(self, frozen_params: bool) -> nn.Module:
         pass
 
     def enable_fake_quant(self, enabled: bool = True) -> None:
@@ -170,6 +170,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         super().__init__(quant_spec, device)
 
         # Set properties with Quant Config
+        self.frozen_params = False
+
         self.dtype = quant_spec.dtype
         self.mx_element_dtype = quant_spec.mx_element_dtype
         self.qscheme = quant_spec.qscheme
@@ -406,7 +408,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
             state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
         )  # type: ignore
 
-    def to_frozen_module(self) -> nn.Module:
+    def to_frozen_module(self, frozen_params: bool) -> nn.Module:
         frozen_fake_quantize_model = FrozenScaledFakeQuantize(self.dtype, self.quant_spec)
         if self.dtype in ALL_QUANT_DTYPES:
             frozen_fake_quantize_model.register_buffer("scale", self.scale, persistent=self.persistent)
@@ -425,6 +427,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
         frozen_fake_quantize_model.zero_point_type = self.zero_point_type
         frozen_fake_quantize_model.is_scale_quant = self.is_scale_quant
         frozen_fake_quantize_model.quant_spec = self.quant_spec
+        frozen_fake_quantize_model.frozen_params = frozen_params
         return frozen_fake_quantize_model
 
 
@@ -490,7 +493,8 @@ class DynamicScaledFakeQuantize(ScaledFakeQuantize):
             f"quant_min={self.quant_min}, quant_max={self.quant_max}, dtype={self.dtype}, qscheme={self.qscheme}, mx_element_dtype={self.mx_element_dtype}, ch_axis={self.ch_axis}, "
         )
 
-    def to_frozen_module(self) -> nn.Module:
+    # The type hint is correct here but mypy complains.
+    def to_frozen_module(self) -> nn.Module:  # type: ignore
         return self
 
 
@@ -500,6 +504,7 @@ class FrozenScaledFakeQuantize(nn.Module):
 
     def __init__(self, dtype: Dtype, quant_spec: QTensorConfig) -> None:
         super(FrozenScaledFakeQuantize, self).__init__()
+
         self.zero_point_type: ZeroPointType | None = quant_spec.zero_point_type
 
         persistent = (not quant_spec.is_dynamic) or (
@@ -524,6 +529,7 @@ class FrozenScaledFakeQuantize(nn.Module):
         self.round_method: int | None = None
         self.mx_element_dtype: Dtype | None = None
         self.is_scale_quant: bool = False
+        self.frozen_params: bool | None = None
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         mx_element_dtype_value = "None" if self.mx_element_dtype is None else self.mx_element_dtype.value
@@ -598,6 +604,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         self.group_size = quant_spec.group_size
         self.scale_calculation_mode = quant_spec.scale_calculation_mode
         self.observer = self.create_observer(quant_spec, device)
+        self.frozen_params = False
 
     @staticmethod
     def create_observer(quant_spec: QTensorConfig, device: torch.device | None = None) -> ObserverBase:
@@ -616,7 +623,8 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         assert isinstance(X, torch.Tensor)
         return X
 
-    def to_frozen_module(self) -> nn.Module:
+    def to_frozen_module(self, frozen_params: bool) -> nn.Module:
+        self.frozen_params = frozen_params
         return self
 
 
@@ -641,6 +649,11 @@ class SequentialQuantize(nn.Sequential):
             "All quantizers must be a FakeQuantizeBase."
         )
         super().__init__(*quantizers)
+
+        assert all(quantizer.frozen_params == quantizers[0].frozen_params for quantizer in quantizers), (  # type: ignore
+            "The frozen_params configuration of all quantizers should be the same"
+        )
+        self.frozen_params = quantizers[0].frozen_params  # type: ignore
 
         # the is_dynamic configuration of all quantizers should be the same
         assert all(quantizer.is_dynamic == quantizers[0].is_dynamic for quantizer in quantizers), (

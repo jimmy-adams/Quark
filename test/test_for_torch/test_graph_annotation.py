@@ -640,12 +640,19 @@ def test_pixel_shuffle_annotation(tmpdir: str):
         if each_quant_config == emp_quant_config:
             torch.allclose(out1, out_2)
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [5, 0]
+
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(*example_inputs)
+
         out_onnx_path = tmpdir + "/pixel_shuffle_annotate.onnx"
         torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
         assert onnx_contains_op_num(out_onnx_path, "DepthToSpace") == 1
-        assert onnx_contains_op_num(out_onnx_path, "QuantizeLinear") in [5, 0]
+
+        if each_quant_config == emp_quant_config:
+            assert onnx_contains_op_num(out_onnx_path, "QuantizeLinear") == 0
+        else:
+            assert onnx_contains_op_num(out_onnx_path, "QuantizeLinear") == 5
+
     torch.cuda.empty_cache()
 
 

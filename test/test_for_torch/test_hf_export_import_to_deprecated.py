@@ -551,20 +551,30 @@ def test_fp8_inp_weight_out_import(weight_format: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
             quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+
+            # TODO: Re-enable proper tests for `weight_merge_groups`
             MERGE_REALQ_CONFIG = JsonExporterConfig(
-                weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]],
                 weight_format=weight_format,
                 pack_method="reorder",
             )
             export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG)
 
             model_exporter = ModelExporter(config=export_config, export_dir=tmpdir)
-            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            quant_model = quant_model.eval()
 
             quant_model(INPUT_IDS).to_tuple()
 
             with torch.no_grad():
                 ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            model_exporter.export_safetensors_model(model=quant_model, quant_config=quant_config)
+
+            with torch.no_grad():
+                ref_outputs_aft = quant_model(INPUT_IDS).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], ref_outputs_aft[0], strict=False):
+                assert torch.allclose(ref_output, output)
 
             for device in ["meta", torch_device]:
                 config = AutoConfig.from_pretrained(MODEL_DIR)

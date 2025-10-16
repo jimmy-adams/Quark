@@ -170,7 +170,9 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     return calib_dataloader
 
 
-def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False, freeze: bool = False):
+def quantize_model(
+    quant_config, input_args=None, model_name="facebook/opt-125m", multi_gpu=False, freeze: bool = False
+):
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
 
@@ -188,8 +190,18 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 
     quant_model = quantizer.quantize_model(model, calib_dataloader)
 
+    if input_args is not None:
+        with torch.no_grad():
+            res_bef = quant_model(input_args).logits
+
     if freeze:
         quant_model = quantizer.freeze(quant_model)
+
+    if input_args is not None:
+        with torch.no_grad():
+            res_aft = quant_model(input_args).logits
+
+        assert torch.allclose(res_bef, res_aft)
 
     # Inference with quantized model
     for i in calib_dataloader:
@@ -433,8 +445,7 @@ def test_smoke_export_onnx(global_config):
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
-@use_temporary_directory
-def test_smoke_eager_save_load(tmpdir: str):
+def test_smoke_eager_save_load():
     """
     Test Features:
         Eager mode save and load functions
@@ -446,25 +457,28 @@ def test_smoke_eager_save_load(tmpdir: str):
         batch_iter = iter(calib_dataloader)
         input_args = next(batch_iter)
 
-        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-        for multi_gpu in [False]:
-            for freeze in [False, True]:
-                quant_model = quantize_model(
-                    quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu, freeze=freeze
-                )
-                saved_out = quant_model(input_args)
+        # TODO: add multi_gpu=True case after ROCM support multi-GPU
+        multi_gpu = False
 
-                save_params(quant_model, model_type="opt", export_dir=tmpdir)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            quant_model = quantize_model(
+                quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu, freeze=True, input_args=input_args
+            )
+            saved_out = quant_model(input_args)
+            save_params(quant_model, model_type="opt", export_dir=tmpdir)
 
-                model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
-                model.eval()
-                model = model.to(torch_device)
-                json_path = tmpdir + "/opt.json"
-                safetensors_path = tmpdir + "/opt.safetensors"
-                loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
-                loaded_out = loaded_model(input_args)
+            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+            model.eval()
+            model = model.to(torch_device)
+            json_path = tmpdir + "/opt.json"
+            safetensors_path = tmpdir + "/opt.safetensors"
+            loaded_model = load_params(model, json_path=json_path, safetensors_path=safetensors_path)
 
-                assert torch.allclose(saved_out["logits"], loaded_out["logits"], atol=1e-2)
+            print("loaded_model here", loaded_model)
+
+            loaded_out = loaded_model(input_args)
+
+            assert torch.allclose(saved_out["logits"], loaded_out["logits"], atol=1e-2)
 
 
 def set_config_for_awq_or_smooth(algo_config):

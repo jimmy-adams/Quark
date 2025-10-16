@@ -13,7 +13,7 @@ import tempfile
 from abc import ABC, abstractmethod
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Union
 
 import torch
 import torch.nn as nn
@@ -30,7 +30,6 @@ from quark.shares.utils.import_utils import (
 )
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
-from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
@@ -45,9 +44,8 @@ from quark.torch.export.utils import (
     _handle_multi_device_loading,
     _untie_parameters,
 )
-from quark.torch.quantization import RotationConfig
 from quark.torch.quantization.config.type import QuantizationMode
-from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
+from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import setattr_recursive
 
 if is_gguf_available_and_version_0_6_0():
@@ -1103,8 +1101,17 @@ def save_params(
                     quant_mode=QuantizationMode.fx_graph_mode)
     """
     logger.info("Start saving parameters of quantized model ...")
+
+    for name, submodule in model.named_modules():
+        if isinstance(submodule, ScaledFakeQuantize) or isinstance(submodule, NonScaledFakeQuantize):
+            if not submodule.frozen_params and not submodule.is_dynamic:
+                raise ValueError(
+                    f"`model = ModelQuantizer.freeze(model)` needs to be called prior to running `save_params`, but found soft parameters in the model (in {name}). Please double check your code or open an issue."
+                )
+
     export_dir = Path(export_dir)
     export_dir.mkdir(parents=True, exist_ok=True)
+
     if quant_mode is QuantizationMode.eager_mode:
         if not is_safetensors_available():
             raise ImportError(

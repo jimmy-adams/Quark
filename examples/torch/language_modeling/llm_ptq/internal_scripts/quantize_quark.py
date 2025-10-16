@@ -138,9 +138,7 @@ def main(args: argparse.Namespace) -> None:
         model = quantizer.quantize_model(model, calib_dataloader)
         args.exclude_layers = quantizer.config.exclude
 
-    # 5. (Optional) Model freeze
-    if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
-        # If user want to export the quantized model, please freeze the quantized model first
+        # After quantization, models are frozen - moving from soft weights that are quantized on the fly to e.g. `QuantLinear.weight` actually holding the fake quantized weights.
         model = quantizer.freeze(model)
 
     # 6. (Optional) Model exporting

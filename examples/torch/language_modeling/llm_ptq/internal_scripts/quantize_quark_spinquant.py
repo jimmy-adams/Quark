@@ -458,10 +458,10 @@ def main(args: argparse.Namespace) -> None:
 
     model = RotationProcessor.post_process_trained_rotation(model, quantizer, original_dynamic_input_tensors)
 
+    model = quantizer.freeze(model)
+
     # (Optional) Model exporting
     if args.model_export is not None:
-        model = quantizer.freeze(model)
-
         print("\n[INFO]: Exporting hugging face format safetensors...")
         with torch.no_grad():
             export_safetensors(

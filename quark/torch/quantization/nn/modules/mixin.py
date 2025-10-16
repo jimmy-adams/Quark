@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Union
 import torch
 
 from quark.torch.quantization.config.config import QLayerConfig, QTensorConfig
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, FrozenScaledFakeQuantize, SequentialQuantize
 
 
 class QuantMixin(torch.nn.Module):
@@ -86,7 +86,7 @@ class QuantMixin(torch.nn.Module):
             return x
 
     def get_quant_weight(self, x: torch.Tensor) -> torch.Tensor:
-        if self._weight_quantizer is not None:
+        if self._weight_quantizer is not None and not self._weight_quantizer.frozen_params:
             x = self._weight_quantizer(x)
             assert isinstance(x, torch.Tensor)
             return x
@@ -94,7 +94,7 @@ class QuantMixin(torch.nn.Module):
             return x
 
     def get_quant_bias(self, x: Any) -> Any:
-        if self._bias_quantizer and x is not None:
+        if self._bias_quantizer is not None and x is not None and not self._bias_quantizer.frozen_params:
             x = self._bias_quantizer(x)
             assert isinstance(x, torch.Tensor)
             return x
