@@ -5,12 +5,12 @@
 import torch
 
 from quark.shares.utils.testing_utils import require_torch_cuda, torch_device
-from quark.torch.quantization.config.config import QuantizationSpec
+from quark.torch.quantization.config.config import QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 
-DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT = QuantizationSpec(
+DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT = QTensorConfig(
     dtype=Dtype.int8,
     qscheme=QSchemeType.per_channel,
     ch_axis=1,
@@ -21,7 +21,7 @@ DEFAULT_QAT_INT8_PER_CHANNEL_SPEC_LSQ_WEIGHT = QuantizationSpec(
     is_dynamic=False,
 )
 
-DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT = QuantizationSpec(
+DEFAULT_QAT_INT8_PER_TENSOR_SPEC_LSQ_INPUT = QTensorConfig(
     dtype=Dtype.int8,
     qscheme=QSchemeType.per_tensor,
     observer_cls=LSQObserver,

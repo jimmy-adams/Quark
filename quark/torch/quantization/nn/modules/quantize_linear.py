@@ -12,7 +12,7 @@ from torch.nn import functional as F
 
 from quark.shares.utils.import_utils import is_accelerate_available
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.config.config import QLayerConfig
 from quark.torch.quantization.config.type import QSchemeType
 
 from .mixin import QuantMixin
@@ -35,7 +35,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         out_features: int,
         device: torch.device,
         bias: bool,
-        quant_config: QuantizationConfig,
+        quant_config: QLayerConfig,
         **kwargs: Any,
     ) -> None:
         super(QuantLinear, self).__init__(in_features, out_features, bias)
@@ -73,7 +73,7 @@ class QuantLinear(nn.Linear, QuantMixin):
     def from_float(
         cls,
         float_module: nn.Module,
-        layer_quant_config: QuantizationConfig,
+        layer_quant_config: QLayerConfig,
         reload: bool = False,
         weight_tensor: torch.Tensor | None = None,
         bias_tensor: torch.Tensor | None = None,

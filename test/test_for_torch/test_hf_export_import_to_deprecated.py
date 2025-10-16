@@ -43,7 +43,7 @@ from quark.torch.quantization import (
     OCP_MXFP8E4M3Spec,
     ScaleQuantSpec,
 )
-from quark.torch.quantization.config.config import AWQConfig, Config, GPTQConfig, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import AWQConfig, Config, GPTQConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
@@ -68,7 +68,7 @@ GPTQ_CONFIG = GPTQConfig(
     ],
 )
 
-UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
+UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(
     dtype=Dtype.uint4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=False,
@@ -118,7 +118,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
 @require_torch_multi_gpu
 @pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
 def test_load_multi_device(weight_format: str):
-    INT8_PER_TENSER_SPEC = QuantizationSpec(
+    INT8_PER_TENSER_SPEC = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -128,7 +128,7 @@ def test_load_multi_device(weight_format: str):
         is_dynamic=False,
     )
 
-    INT8_PER_TENSOR_CONFIG = QuantizationConfig(
+    INT8_PER_TENSOR_CONFIG = QLayerConfig(
         weight=INT8_PER_TENSER_SPEC,
         input_tensors=INT8_PER_TENSER_SPEC,
         output_tensors=INT8_PER_TENSER_SPEC,
@@ -211,7 +211,7 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
         QSchemeType.per_channel: 0,
         QSchemeType.per_group: 1,
     }
-    quant_spec = QuantizationSpec(
+    quant_spec = QTensorConfig(
         dtype=Dtype.int2,
         qscheme=qscheme,
         observer_cls=qscheme_to_observer[qscheme],
@@ -223,7 +223,7 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
@@ -301,7 +301,7 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         QSchemeType.per_channel: 0,
         QSchemeType.per_group: 1,
     }
-    quant_spec = QuantizationSpec(
+    quant_spec = QTensorConfig(
         dtype=Dtype.int4,
         qscheme=qscheme,
         observer_cls=qscheme_to_observer[qscheme],
@@ -313,7 +313,7 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
@@ -391,7 +391,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         QSchemeType.per_channel: 0,
         QSchemeType.per_group: 1,
     }
-    quant_spec = QuantizationSpec(
+    quant_spec = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=qscheme,
         observer_cls=qscheme_to_observer[qscheme],
@@ -403,7 +403,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
@@ -477,7 +477,7 @@ def test_awq_import(weight_format: str):
     )
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+    W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = Config(
         global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQ_CONFIG], exclude=EXCLUDE_LAYERS
     )
@@ -538,13 +538,13 @@ def test_fp8_inp_weight_out_import(weight_format: str):
         Import Format:            Json-safetensors
         Quantization Method:      FP8
     """
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
 
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(
+    W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QLayerConfig(
         input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
     )
     quant_config = Config(global_quant_config=W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
@@ -610,20 +610,20 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
         Quantization Method:      FP8 KV_Cache_FP8
     """
 
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
 
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
     kv_cache_quant_config = {}
     if len(kv_cache_group) > 0:
         layer_quant_config = {
-            "*v_proj": QuantizationConfig(
+            "*v_proj": QLayerConfig(
                 input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
             ),
-            "*k_proj": QuantizationConfig(
+            "*k_proj": QLayerConfig(
                 input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
             ),
         }
@@ -702,7 +702,7 @@ def test_gptq_import(weight_format: str):
         Import Format:            Json-safetensors
         Quantization Method:      GPTQ
     """
-    W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+    W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[GPTQ_CONFIG])
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
@@ -774,17 +774,17 @@ def test_dbrx_import(tmpdir: str):
         Import Format:            Json-safetensors
         Quantization Method:      FP8
     """
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
 
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(
         input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
     )
     layer_quant_config = {
-        "*Wqkv": QuantizationConfig(
+        "*Wqkv": QLayerConfig(
             input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
         ),
     }
@@ -850,7 +850,7 @@ def test_dbrx_import(tmpdir: str):
 @use_temporary_directory
 def test_custom_mode_export(tmpdir: str):
     # AWQ model.
-    W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+    W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     AWQ_CONFIG = AWQConfig(
         scaling_layers=[
             {
@@ -882,11 +882,11 @@ def test_custom_mode_export(tmpdir: str):
     delete_directory_content(tmpdir)
 
     # FP8 model.
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
 
-    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
     quant_config = Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
     quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
     export_config = ExporterConfig(json_export_config=JsonExporterConfig(weight_format="real_quantized"))
@@ -960,13 +960,13 @@ def test_wmxfp4_afp8_export(weight_format: str):
         Import Format:            Json-safetensors
         Quantization Method:      wmxfp4_afp8
     """
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
     MXFP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_MXFP4_A_FP8_PER_GROUP_SYM_CONFIG = QuantizationConfig(
+    W_MXFP4_A_FP8_PER_GROUP_SYM_CONFIG = QLayerConfig(
         weight=MXFP4_PER_GROUP_SYM_SPEC, input_tensors=FP8_PER_TENSOR_SPEC
     )
     quant_config = Config(global_quant_config=W_MXFP4_A_FP8_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
@@ -1006,7 +1006,7 @@ def test_wfp4_afp8_import(weight_format: str):
     MX_SEPARATED_FP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
-    W_MXFP4_A_MXFP8 = QuantizationConfig(
+    W_MXFP4_A_MXFP8 = QLayerConfig(
         input_tensors=MX_SEPARATED_FP8_E4M3_PER_GROUP_SYM_SPEC, weight=MX_SEPARATED_FP4_PER_GROUP_SYM_SPEC
     )
 
@@ -1072,7 +1072,7 @@ def test_wfp6_e2m3_afp6_e2m3_import(weight_format: str):
         ).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
-    global_quant_config = QuantizationConfig(
+    global_quant_config = QLayerConfig(
         input_tensors=FP6_E2M3_PER_GROUP_SYM_SPEC(32, "e8m0", "even", True),
         weight=FP6_E2M3_PER_GROUP_SYM_SPEC(32, "e8m0", "even", False),
     )
@@ -1139,7 +1139,7 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
         ).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
-    global_quant_config = QuantizationConfig(
+    global_quant_config = QLayerConfig(
         input_tensors=FP6_E3M2_PER_GROUP_SYM_SPEC(32, "e8m0", "even", True),
         weight=FP6_E3M2_PER_GROUP_SYM_SPEC(32, "e8m0", "even", False),
     )
@@ -1206,7 +1206,7 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
     ).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
-    W_FP4_A_FP4_SCALE_FP8_CONFIG = QuantizationConfig(
+    W_FP4_A_FP4_SCALE_FP8_CONFIG = QLayerConfig(
         input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC, weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC
     )
 
@@ -1268,7 +1268,7 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str):
     FP8_INT4_PER_CHANNEL_SPEC = [FP8_PER_TENSOR_SPEC, INT4_PER_CHANNEL_SPEC]
 
     EXCLUDE_LAYERS = ["lm_head"]
-    W_FP8_A_INT4_PER_CHANNEL = QuantizationConfig(weight=FP8_INT4_PER_CHANNEL_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+    W_FP8_A_INT4_PER_CHANNEL = QLayerConfig(weight=FP8_INT4_PER_CHANNEL_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
 
     quant_config = Config(global_quant_config=W_FP8_A_INT4_PER_CHANNEL, exclude=EXCLUDE_LAYERS)
     with tempfile.TemporaryDirectory() as tmpdir:

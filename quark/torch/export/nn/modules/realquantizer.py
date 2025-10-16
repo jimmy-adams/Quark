@@ -8,7 +8,7 @@ from typing import Optional, Tuple, Union, List
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn
-from quark.torch.quantization.config.config import QuantizationSpec
+from quark.torch.quantization.config.config import QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import calculate_qmin_qmax
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
@@ -27,7 +27,7 @@ logger = ScreenLogger(__name__)
 
 
 class RealQuantizerBase(ABC, nn.Module):
-    def __init__(self, qspec: QuantizationSpec) -> None:
+    def __init__(self, qspec: QTensorConfig) -> None:
         super().__init__()
         self.qspec = qspec
         self.is_dynamic = qspec.is_dynamic
@@ -68,7 +68,7 @@ class RealQuantizerBase(ABC, nn.Module):
 class StaticRealQuantizer(RealQuantizerBase, ABC):
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         quantizer: FakeQuantizeBase | None,
         reorder: bool,
         real_quantized: bool,
@@ -146,7 +146,7 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
 
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         quantizer: FakeQuantizeBase | None,
         reorder: bool,
         real_quantized: bool,
@@ -293,7 +293,7 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
 
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         quantizer: FakeQuantizeBase | None,
         reorder: bool,
         real_quantized: bool,
@@ -334,7 +334,7 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
 class DynamicScaledQuantizer(RealQuantizerBase):
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         quantizer: FakeQuantizeBase | None = None,
         device: torch.device | None = torch.device("cuda"),
         float_dtype: torch.dtype | None = None,
@@ -393,7 +393,7 @@ class DynamicScaledQuantizer(RealQuantizerBase):
         self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
 
     @staticmethod
-    def create_observer(quant_spec: QuantizationSpec, device: torch.device | None = None) -> ObserverBase:
+    def create_observer(quant_spec: QTensorConfig, device: torch.device | None = None) -> ObserverBase:
         if quant_spec.observer_cls is not None:
             return quant_spec.observer_cls(quant_spec, device)
         else:
@@ -636,7 +636,7 @@ class SequentialRealQuantizer(nn.Sequential):
 
 
 def get_real_quantizer(
-    qspec: Union[QuantizationSpec, list[QuantizationSpec]],
+    qspec: Union[QTensorConfig, list[QTensorConfig]],
     quantizer: Union[FakeQuantizeBase, SequentialQuantize] | None,
     reorder: bool | None = None,
     real_quantized: bool | None = None,

@@ -27,7 +27,7 @@ from quark.shares.utils.testing_utils import (
 from quark.torch import ModelExporter, ModelQuantizer
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-from quark.torch.quantization.config.config import AWQConfig, Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import AWQConfig, Config, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
@@ -36,7 +36,7 @@ from quark.torch.quantization.observer.observer import (
 )
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 
-INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(
+INT8_PER_GROUP_SYM_SPEC = QTensorConfig(
     dtype=Dtype.int8,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=True,
@@ -48,7 +48,7 @@ INT8_PER_GROUP_SYM_SPEC = QuantizationSpec(
     group_size=128,
 )
 
-INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(
+INT4_PER_GROUP_SYM_SPEC = QTensorConfig(
     dtype=Dtype.int4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=True,
@@ -60,7 +60,7 @@ INT4_PER_GROUP_SYM_SPEC = QuantizationSpec(
     group_size=128,
 )
 
-INT4_PER_GROUP_SYM_DYNAMIC_SPEC = QuantizationSpec(
+INT4_PER_GROUP_SYM_DYNAMIC_SPEC = QTensorConfig(
     dtype=Dtype.int4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=True,
@@ -72,7 +72,7 @@ INT4_PER_GROUP_SYM_DYNAMIC_SPEC = QuantizationSpec(
     group_size=128,
 )
 
-INT4_PER_CHANNEL_SPEC = QuantizationSpec(
+INT4_PER_CHANNEL_SPEC = QTensorConfig(
     dtype=Dtype.int4,
     observer_cls=PerChannelMinMaxObserver,
     symmetric=True,
@@ -83,7 +83,7 @@ INT4_PER_CHANNEL_SPEC = QuantizationSpec(
     is_dynamic=False,
 )
 
-INT32_PER_TENSOR_SPEC = QuantizationSpec(
+INT32_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.int32,
     observer_cls=PerTensorMinMaxObserver,
     symmetric=True,
@@ -93,7 +93,7 @@ INT32_PER_TENSOR_SPEC = QuantizationSpec(
     is_dynamic=False,
 )
 
-INT16_PER_TENSOR_SPEC = QuantizationSpec(
+INT16_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.int16,
     observer_cls=PerTensorMinMaxObserver,
     symmetric=True,
@@ -103,7 +103,7 @@ INT16_PER_TENSOR_SPEC = QuantizationSpec(
     is_dynamic=False,
 )
 
-UINT16_PER_TENSOR_SPEC = QuantizationSpec(
+UINT16_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.uint16,
     observer_cls=PerTensorMinMaxObserver,
     symmetric=True,
@@ -113,7 +113,7 @@ UINT16_PER_TENSOR_SPEC = QuantizationSpec(
     is_dynamic=False,
 )
 
-INT8_PER_TENSOR_SPEC = QuantizationSpec(
+INT8_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.int8,
     observer_cls=PerTensorMinMaxObserver,
     symmetric=True,
@@ -123,7 +123,7 @@ INT8_PER_TENSOR_SPEC = QuantizationSpec(
     is_dynamic=False,
 )
 
-UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
+UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(
     dtype=Dtype.uint4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=False,
@@ -135,19 +135,19 @@ UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
     group_size=4,
 )
 
-W_INT8_PER_GROUP_CONFIG = QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC)
+W_INT8_PER_GROUP_CONFIG = QLayerConfig(weight=INT8_PER_GROUP_SYM_SPEC)
 
-W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
+W_INT4_PER_GROUP_SYM_CONFIG = QLayerConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 
-W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+W_INT4_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT4_PER_CHANNEL_SPEC)
 
-W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 
-FP8_PER_TENSOR_SPEC = QuantizationSpec(
+FP8_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
 )
 
-W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 
 AWQ_CONFIG = AWQConfig(
     scaling_layers=[
@@ -303,10 +303,10 @@ DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = Config(
 
 def test_fp8_kv_cache_check():
     layer_quant_config = {
-        "*v_proj": QuantizationConfig(
+        "*v_proj": QLayerConfig(
             input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
         ),
-        "*k_proj": QuantizationConfig(
+        "*k_proj": QLayerConfig(
             input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
         ),
     }
@@ -323,7 +323,7 @@ def test_fp8_kv_cache_check():
 
     parser._kv_cache_group = ["*k_proj", "*v_proj"]
     layer_quant_config = {
-        "*v_proj": QuantizationConfig(
+        "*v_proj": QLayerConfig(
             input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
         ),
         "*k_proj": None,
@@ -332,38 +332,30 @@ def test_fp8_kv_cache_check():
     assert parser._fp8_kv_cache_scheme is None
 
     layer_quant_config = {
-        "*v_proj": QuantizationConfig(
-            input_tensors=FP8_PER_TENSOR_SPEC, weight=None, output_tensors=FP8_PER_TENSOR_SPEC
+        "*v_proj": QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=None, output_tensors=FP8_PER_TENSOR_SPEC),
+        "*k_proj": QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=None, output_tensors=FP8_PER_TENSOR_SPEC),
+    }
+    assert parser.fp8_kv_cache_check(layer_quant_config) is None
+    assert parser._fp8_kv_cache_scheme is None
+
+    layer_quant_config = {
+        "*v_proj": QLayerConfig(
+            input_tensors=INT4_PER_GROUP_SYM_DYNAMIC_SPEC,
+            weight=FP8_PER_TENSOR_SPEC,
+            output_tensors=FP8_PER_TENSOR_SPEC,
         ),
-        "*k_proj": QuantizationConfig(
-            input_tensors=FP8_PER_TENSOR_SPEC, weight=None, output_tensors=FP8_PER_TENSOR_SPEC
+        "*k_proj": QLayerConfig(
+            input_tensors=INT4_PER_GROUP_SYM_DYNAMIC_SPEC,
+            weight=FP8_PER_TENSOR_SPEC,
+            output_tensors=FP8_PER_TENSOR_SPEC,
         ),
     }
     assert parser.fp8_kv_cache_check(layer_quant_config) is None
     assert parser._fp8_kv_cache_scheme is None
 
     layer_quant_config = {
-        "*v_proj": QuantizationConfig(
-            input_tensors=INT4_PER_GROUP_SYM_DYNAMIC_SPEC,
-            weight=FP8_PER_TENSOR_SPEC,
-            output_tensors=FP8_PER_TENSOR_SPEC,
-        ),
-        "*k_proj": QuantizationConfig(
-            input_tensors=INT4_PER_GROUP_SYM_DYNAMIC_SPEC,
-            weight=FP8_PER_TENSOR_SPEC,
-            output_tensors=FP8_PER_TENSOR_SPEC,
-        ),
-    }
-    assert parser.fp8_kv_cache_check(layer_quant_config) is None
-    assert parser._fp8_kv_cache_scheme is None
-
-    layer_quant_config = {
-        "*v_proj": QuantizationConfig(
-            input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=None
-        ),
-        "*k_proj": QuantizationConfig(
-            input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=None
-        ),
+        "*v_proj": QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=None),
+        "*k_proj": QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=None),
     }
     assert parser.fp8_kv_cache_check(layer_quant_config) is None
     assert parser._fp8_kv_cache_scheme is None
@@ -396,7 +388,7 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
 
     quant_spec = copy.deepcopy(INT4_PER_CHANNEL_SPEC)
     quant_spec.scale_type = scale_type
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model)
@@ -443,7 +435,7 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
 def test_int8_per_group(tmpdir: str):
     quant_spec = copy.deepcopy(INT8_PER_GROUP_SYM_SPEC)
     quant_spec.group_size = 8
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quantize_model(quant_config, export_path=tmpdir, model_name="fxmarty/tiny-llama-fast-tokenizer")
 
@@ -474,7 +466,7 @@ class Tiny_Conv_model(nn.Module):
 @retry_flaky_test()
 @use_temporary_directory
 def test_int16_onnx_export(tmpdir: str):
-    int16_config = QuantizationConfig(
+    int16_config = QLayerConfig(
         input_tensors=INT16_PER_TENSOR_SPEC,
         output_tensors=INT16_PER_TENSOR_SPEC,
         weight=INT8_PER_TENSOR_SPEC,
@@ -538,7 +530,7 @@ def test_int16_onnx_export(tmpdir: str):
 @retry_flaky_test()
 @use_temporary_directory
 def test_int32_onnx_export(tmpdir: str):
-    int32_config = QuantizationConfig(
+    int32_config = QLayerConfig(
         input_tensors=INT8_PER_TENSOR_SPEC,
         output_tensors=INT8_PER_TENSOR_SPEC,
         weight=INT8_PER_TENSOR_SPEC,

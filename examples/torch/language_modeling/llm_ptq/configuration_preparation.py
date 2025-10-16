@@ -42,7 +42,7 @@ from quark.torch.quantization import (
     FP8E4M3PerTensorSpec,
     Int4PerChannelSpec,
     ProgressiveSpec,
-    QuantizationConfig,
+    QLayerConfig,
     load_quant_algo_config_from_file,
 )
 
@@ -50,8 +50,8 @@ logger = ScreenLogger(__name__)
 
 """
 Instructions for Setting Up Quark Quantization Configuration:
-Step 1: Configure `QuantizationSpec` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
-Step 2: Establish `QuantizationConfig` for nn.Module. Define the QuantizationSpec of input_tensors, output_tensors, weight, and bias.
+Step 1: Configure `QTensorConfig` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
+Step 2: Establish `QLayerConfig` for nn.Module. Define the QTensorConfig of input_tensors, output_tensors, weight, and bias.
 Step 3: Set up the overall `Config` for the model. This includes:
         - global_quant_config (required)
         - layer_type_quant_config
@@ -144,7 +144,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
         kv_layers_name = MODEL_NAME_KV_LAYERS_MAP[model_type]
         kv_cache_group = kv_layers_name
         for layer_name in kv_layers_name:
-            kv_cache_quant_config[layer_name] = QuantizationConfig(
+            kv_cache_quant_config[layer_name] = QLayerConfig(
                 input_tensors=global_quant_config.input_tensors,
                 weight=global_quant_config.weight,
                 output_tensors=kv_cache_spec,
@@ -174,7 +174,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             )
 
         q_layers_name = MODEL_NAME_Q_LAYERS_MAP[model_type]
-        layer_quant_config[q_layers_name] = QuantizationConfig(
+        layer_quant_config[q_layers_name] = QLayerConfig(
             input_tensors=global_quant_config.input_tensors,
             weight=global_quant_config.weight,
             output_tensors=attn_qspec,
@@ -201,7 +201,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
 
         experts_layers_name = MOE_MODEL_NAME_EXPERTS_LAYERS_MAP[model_type]
         for layer_name in experts_layers_name:
-            layer_quant_config[layer_name] = QuantizationConfig(
+            layer_quant_config[layer_name] = QLayerConfig(
                 input_tensors=global_quant_config.input_tensors,
                 weight=weight_quant_spec.to_quantization_spec(),
                 output_tensors=global_quant_config.output_tensors,

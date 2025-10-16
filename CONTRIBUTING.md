@@ -281,7 +281,7 @@ Collapsible sections can be added with:
 
 It is possible to link to elements documented in the API reference (https://pages.gitenterprise.xilinx.com/AMDNeuralOpt/Quark/docs/pytorch/pytorch_apis.html):
 
-* For classes, e.g. using ``` :py:class:`.QuantizationSpec` ``` or ``` :py:class:`.quark.torch.quantization.config.config.Config` ``` (as `Config` exists in multiple namespaces, `quark.onnx.quantization.config.config.Config`, `quark.torch.pruning.config.Config`, `quark.torch.quantization.config.config.Config`, etc).
+* For classes, e.g. using ``` :py:class:`.QTensorConfig` ``` or ``` :py:class:`.quark.torch.quantization.config.config.Config` ``` (as `Config` exists in multiple namespaces, `quark.onnx.quantization.config.config.Config`, `quark.torch.pruning.config.Config`, `quark.torch.quantization.config.config.Config`, etc).
 * For functions, e.g. using ``` :py:func:`quark.torch.export.api.save_params` ```.
 * For class methods, e.g. using ``` :py:meth:`.export_safetensors` ```.
 
@@ -390,7 +390,7 @@ Example:
 from dataclasses import dataclass
 from quark.shares.utils.doc import add_start_docstring
 
-DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QuantizationSpec` using {0}.
+DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QTensorConfig` using {0}.
 
 Example:
 

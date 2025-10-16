@@ -5,7 +5,7 @@ from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForCausalLM
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization import AWQConfig, Config, QuantizationConfig, Uint4PerGroupSpec
+from quark.torch.quantization import AWQConfig, Config, QLayerConfig, Uint4PerGroupSpec
 
 
 class RandomIntDataset(Dataset):
@@ -47,7 +47,7 @@ def get_quark_model(model, batch_size=59):
         scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
     ).to_quantization_spec()
 
-    global_quant_config = QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
+    global_quant_config = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
 
     algo_config = AWQConfig(
         name="awq",

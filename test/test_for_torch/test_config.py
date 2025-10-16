@@ -6,13 +6,13 @@
 import pytest
 import torch.nn as nn
 
-from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
 
 def test_reload_config():
-    quantization_spec = QuantizationSpec(
+    quantization_spec = QTensorConfig(
         dtype=Dtype.int8,
         observer_cls=PerTensorMinMaxObserver,
         is_dynamic=False,
@@ -23,7 +23,7 @@ def test_reload_config():
         round_method=RoundType.round,
         scale_type=ScaleType.float,
     )
-    quantization_config = QuantizationConfig(weight=quantization_spec)
+    quantization_config = QLayerConfig(weight=quantization_spec)
     config = Config(global_quant_config=quantization_config, layer_type_quant_config={nn.Linear: quantization_config})
 
     config_dict = config.to_dict()
@@ -32,7 +32,7 @@ def test_reload_config():
 
     assert config == config_reloaded
 
-    quantization_spec = QuantizationSpec(
+    quantization_spec = QTensorConfig(
         dtype=Dtype.int8,
         observer_cls=PerTensorMinMaxObserver,
         is_dynamic=False,
@@ -43,7 +43,7 @@ def test_reload_config():
         round_method=RoundType.round,
         scale_type=ScaleType.float,
     )
-    quantization_config = QuantizationConfig(weight=quantization_spec)
+    quantization_config = QLayerConfig(weight=quantization_spec)
     config = Config(
         global_quant_config=quantization_config, layer_type_quant_config={nn.LayerNorm: quantization_config}
     )

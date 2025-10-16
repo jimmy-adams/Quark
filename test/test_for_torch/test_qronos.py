@@ -11,8 +11,8 @@ from quark.torch.quantization import Uint4PerChannelSpec
 from quark.torch.quantization.config.config import (
     Config,
     OCP_MXFP4Spec,
+    QLayerConfig,
     QronosConfig,
-    QuantizationConfig,
     Uint4PerGroupSpec,
 )
 from quark.torch.utils import getattr_recursive, setattr_recursive
@@ -75,7 +75,7 @@ def test_qronos_basic_correctness(dtype: str, qscheme: str, model_id: str):
         else:
             pytest.skip("ocp mxfp4 not compatible with per_channel, per_tensor")
 
-    global_quant_config = QuantizationConfig(weight=qspec)
+    global_quant_config = QLayerConfig(weight=qspec)
 
     qronos_config = QronosConfig(
         model_decoder_layers=model_decoder_layers, inside_layer_modules=inside_layer_modules, block_size=32
@@ -131,7 +131,7 @@ def test_qronos_correctness(dtype: str, qscheme: str):
         else:
             pytest.skip("ocp mxfp4 not compatible with per_channel, per_tensor")
 
-    global_quant_config = QuantizationConfig(weight=qspec)
+    global_quant_config = QLayerConfig(weight=qspec)
 
     qronos_config = QronosConfig(
         model_decoder_layers="model.layers",

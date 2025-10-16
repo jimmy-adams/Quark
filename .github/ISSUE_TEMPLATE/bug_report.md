@@ -18,12 +18,12 @@ If relevant, add a minimal example so that we can reproduce the error by running
 ```python
 # All necessary imports at the beginning
 from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-from quark.torch.quantization.config.config import QuantizationSpec
+from quark.torch.quantization.config.config import QTensorConfig
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantize
 
 # A succinct reproducing example trimmed down to the essential parts:
-DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(dtype=Dtype.int8,
+DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QTensorConfig(dtype=Dtype.int8,
                                                     qscheme=QSchemeType.per_channel,
                                                     observer_cls=PerChannelMinMaxObserver,
                                                     symmetric=False,

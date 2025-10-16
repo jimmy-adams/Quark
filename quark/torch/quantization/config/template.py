@@ -23,8 +23,8 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP4Spec,
     OCP_MXFP6E2M3Spec,
     OCP_MXFP6E3M2Spec,
+    QLayerConfig,
     QronosConfig,
-    QuantizationConfig,
     RotationConfig,
     SmoothQuantConfig,
     Uint4PerGroupSpec,
@@ -36,11 +36,11 @@ logger = ScreenLogger(__name__)
 class QuantizationScheme:
     """Abstract base class for quantization schemes."""
 
-    def __init__(self, config: QuantizationConfig):
+    def __init__(self, config: QLayerConfig):
         self._config = config
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         return self._config
 
 
@@ -51,11 +51,11 @@ class Int4WeightOnlyScheme(QuantizationScheme):
         self.group_size = group_size
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         weight_spec = Int4PerGroupSpec(
             ch_axis=-1, is_dynamic=False, scale_type="float", group_size=self.group_size
         ).to_quantization_spec()
-        return QuantizationConfig(weight=weight_spec)
+        return QLayerConfig(weight=weight_spec)
 
 
 class Uint4WeightOnlyScheme(QuantizationScheme):
@@ -65,11 +65,11 @@ class Uint4WeightOnlyScheme(QuantizationScheme):
         self.group_size = group_size
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         weight_spec = Uint4PerGroupSpec(
             ch_axis=-1, is_dynamic=False, scale_type="float", group_size=self.group_size
         ).to_quantization_spec()
-        return QuantizationConfig(weight=weight_spec)
+        return QLayerConfig(weight=weight_spec)
 
 
 class Int8Scheme(QuantizationScheme):
@@ -79,11 +79,11 @@ class Int8Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = Int8PerTensorSpec(
             observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
         ).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec)
+        return QLayerConfig(weight=spec, input_tensors=spec)
 
 
 class FP8Scheme(QuantizationScheme):
@@ -93,11 +93,11 @@ class FP8Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = FP8E4M3PerTensorSpec(
             observer_method="min_max", scale_type="float", is_dynamic=False
         ).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec)
+        return QLayerConfig(weight=spec, input_tensors=spec)
 
 
 class MXFP4Scheme(QuantizationScheme):
@@ -107,10 +107,10 @@ class MXFP4Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
         spec_dynamic = OCP_MXFP4Spec(is_dynamic=True).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec_dynamic)
+        return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
 class MXFP6E3M2Scheme(QuantizationScheme):
@@ -120,10 +120,10 @@ class MXFP6E3M2Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = OCP_MXFP6E3M2Spec(is_dynamic=False).to_quantization_spec()
         spec_dynamic = OCP_MXFP6E3M2Spec(is_dynamic=True).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec_dynamic)
+        return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
 class MXFP6E2M3Scheme(QuantizationScheme):
@@ -133,10 +133,10 @@ class MXFP6E2M3Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = OCP_MXFP6E2M3Spec(is_dynamic=False).to_quantization_spec()
         spec_dynamic = OCP_MXFP6E2M3Spec(is_dynamic=True).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec_dynamic)
+        return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
 class MX6Scheme(QuantizationScheme):
@@ -146,9 +146,9 @@ class MX6Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = MX6Spec(ch_axis=-1, block_size=32).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec)
+        return QLayerConfig(weight=spec, input_tensors=spec)
 
 
 class BFP16Scheme(QuantizationScheme):
@@ -158,9 +158,9 @@ class BFP16Scheme(QuantizationScheme):
         pass
 
     @property
-    def config(self) -> QuantizationConfig:
+    def config(self) -> QLayerConfig:
         spec = BFP16Spec(ch_axis=-1).to_quantization_spec()
-        return QuantizationConfig(weight=spec, input_tensors=spec)
+        return QLayerConfig(weight=spec, input_tensors=spec)
 
 
 class QuantizationSchemeCollection:
@@ -415,12 +415,12 @@ class LLMTemplate:
 
     # Register a new quantization scheme for the template
     @classmethod
-    def register_scheme(cls, scheme_name: str, config: QuantizationConfig) -> None:
+    def register_scheme(cls, scheme_name: str, config: QLayerConfig) -> None:
         """
         Register a new quantization scheme for LLMTemplate class.
 
         :param str scheme_name: Name of the scheme.
-        :param QuantizationConfig config: Configuration for the scheme.
+        :param QLayerConfig config: Configuration for the scheme.
 
         Example:
 
@@ -428,11 +428,11 @@ class LLMTemplate:
 
             # Register a new quantization scheme ``int8_wo (int8 weight-only)`` to the template
             from quark.torch import LLMTemplate
-            from quark.torch.quantization.config.config import Int8PerTensorSpec, QuantizationConfig
+            from quark.torch.quantization.config.config import Int8PerTensorSpec, QLayerConfig
 
             quant_spec = Int8PerTensorSpec(observer_method="min_max", symmetric=True, scale_type="float",
                                            round_method="half_even", is_dynamic=False).to_quantization_spec()
-            global_config = QuantizationConfig(weight=quant_spec)
+            global_config = QLayerConfig(weight=quant_spec)
 
             LLMTemplate.register_scheme("int8_wo", config=global_config)
         """
@@ -541,7 +541,7 @@ class LLMTemplate:
 
         return config
 
-    def _create_global_config(self, scheme: str) -> QuantizationConfig:
+    def _create_global_config(self, scheme: str) -> QLayerConfig:
         return LLMTemplate._SCHEME_COLLECTION.get_scheme(scheme).config
 
     def _set_algorithm(self, config: Config, algorithm: Union[str, list[str]]) -> Config:
@@ -624,14 +624,14 @@ class LLMTemplate:
             spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
             for layer_name in self.kv_layers_name:
-                layer_config = QuantizationConfig(
+                layer_config = QLayerConfig(
                     weight=config.global_quant_config.weight,
                     input_tensors=config.global_quant_config.input_tensors,
                     output_tensors=spec,
                 )
                 config.layer_quant_config[layer_name] = layer_config
                 # Create a separate config for KV cache
-                kv_cache_config = QuantizationConfig(
+                kv_cache_config = QLayerConfig(
                     weight=config.global_quant_config.weight,
                     input_tensors=config.global_quant_config.input_tensors,
                     output_tensors=spec,
@@ -650,7 +650,7 @@ class LLMTemplate:
                 if isinstance(self.q_layer_name, str):
                     self.q_layer_name = [self.q_layer_name]
                 for q_layer_name in self.q_layer_name:
-                    config.layer_quant_config[q_layer_name] = QuantizationConfig(
+                    config.layer_quant_config[q_layer_name] = QLayerConfig(
                         weight=config.global_quant_config.weight,
                         input_tensors=config.global_quant_config.input_tensors,
                         output_tensors=spec,

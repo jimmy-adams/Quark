@@ -124,10 +124,10 @@ In this section, we give an overall method of using the Quark Fx quantization to
       # Prepare the Quantization config to convey the quant demand
       # More details can be found in the example codes
       from quark.torch import ModelQuantizer, ...
-      INT8_PER_TENSOR = QuantizationSpec(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor,
+      INT8_PER_TENSOR = QTensorConfig(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor,
           observer_cls=PerTensorMinMaxObserver, symmetric=True,scale_type=ScaleType.float,
           round_method=RoundType.half_even, is_dynamic=False)
-      quant_config = QuantizationConfig( weight=INT8_PER_TENSOR,input_tensors=INT8_PER_TENSOR,
+      quant_config = QLayerConfig( weight=INT8_PER_TENSOR,input_tensors=INT8_PER_TENSOR,
            output_tensors=INT8_PER_TENSOR, bias=INT8_PER_TENSOR)
       quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 

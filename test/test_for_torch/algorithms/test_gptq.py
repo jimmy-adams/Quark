@@ -12,7 +12,7 @@ from quark.torch.quantization.config.config import (
     Config,
     GPTQConfig,
     OCP_MXFP4Spec,
-    QuantizationConfig,
+    QLayerConfig,
     Uint4PerGroupSpec,
 )
 from quark.torch.utils import getattr_recursive, setattr_recursive
@@ -66,7 +66,7 @@ def test_gptq_correctness(act_order: bool, dtype: str, qscheme: str, model_id: s
         else:
             pytest.skip("ocp mxfp4 not compatible with per_channel, per_tensor")
 
-    global_quant_config = QuantizationConfig(weight=qspec)
+    global_quant_config = QLayerConfig(weight=qspec)
 
     gptq_config = GPTQConfig(
         model_decoder_layers=model_decoder_layers,

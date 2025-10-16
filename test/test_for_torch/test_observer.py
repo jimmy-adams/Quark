@@ -6,7 +6,7 @@
 import pytest
 import torch
 
-from quark.torch.quantization import Int8PerTensorSpec, OCP_MXFP8E4M3Spec, QuantizationSpec, Uint4PerTensorSpec
+from quark.torch.quantization import Int8PerTensorSpec, OCP_MXFP8E4M3Spec, QTensorConfig, Uint4PerTensorSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerBlockBFPObserver,
@@ -54,7 +54,7 @@ def test_calculate_int_quant_params():
     ],
 )
 def test_calculate_fp8_quant_parameters(dtype, max_norm, observer_cls):
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=dtype, qscheme=QSchemeType.per_tensor, observer_cls=observer_cls, is_dynamic=False
     )
     observer = observer_cls(FP8_PER_TENSOR_SPEC)
@@ -66,7 +66,7 @@ def test_calculate_fp8_quant_parameters(dtype, max_norm, observer_cls):
 
 
 def test_PerTensorMinMaxObserver():
-    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(
+    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -84,7 +84,7 @@ def test_PerTensorMinMaxObserver():
 
 
 def test_PerChannelMinMaxObserver():
-    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(
+    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_channel,
         observer_cls=PerChannelMinMaxObserver,
@@ -103,7 +103,7 @@ def test_PerChannelMinMaxObserver():
 
 
 def test_PerTensorHistogramObserver():
-    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QuantizationSpec(
+    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorHistogramObserver,
@@ -121,7 +121,7 @@ def test_PerTensorHistogramObserver():
 
 
 def test_PerTensorPercentileObserver():
-    DEFAULT_INT8_PER_TENSOR_ASYM_SPEC = QuantizationSpec(
+    DEFAULT_INT8_PER_TENSOR_ASYM_SPEC = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorPercentileObserver,
@@ -151,7 +151,7 @@ def test_reset_state(observer_cls):
     if observer_cls is PerBlockMXObserver:
         spec = OCP_MXFP8E4M3Spec().to_quantization_spec()
     elif observer_cls is PerBlockBFPObserver:
-        spec = QuantizationSpec(
+        spec = QTensorConfig(
             dtype=Dtype.bfp16,
             observer_cls=PerBlockBFPObserver,
             qscheme=QSchemeType.per_group,
@@ -161,7 +161,7 @@ def test_reset_state(observer_cls):
             round_method=RoundType.half_even,
         )
     elif observer_cls is PerChannelMinMaxObserver:
-        spec = QuantizationSpec(
+        spec = QTensorConfig(
             dtype=Dtype.fp4,
             observer_cls=PerChannelMinMaxObserver,
             qscheme=QSchemeType.per_channel,
@@ -204,7 +204,7 @@ def test_PerTensorPowOf2MinMaxObserver():
     zp_list = [torch.tensor(0), torch.tensor(128), torch.tensor(-64), torch.tensor(63)]
     for each_symmetric in symmetric:
         for each_dtype in dtype:
-            DEFAULT_POF2_INT8_PER_TENSOR_SPEC = QuantizationSpec(
+            DEFAULT_POF2_INT8_PER_TENSOR_SPEC = QTensorConfig(
                 dtype=each_dtype,
                 qscheme=QSchemeType.per_tensor,
                 observer_cls=PerTensorPowOf2MinMaxObserver,
@@ -235,7 +235,7 @@ def test_PerTensorPowOf2MinMSEObserver():
     zp_list = [torch.tensor(0), torch.tensor(128), torch.tensor(-42), torch.tensor(85)]
     for each_symmetric in symmetric:
         for each_dtype in dtype:
-            POF2_INT8_PER_TENSOR_MSE_SPEC = QuantizationSpec(
+            POF2_INT8_PER_TENSOR_MSE_SPEC = QTensorConfig(
                 dtype=each_dtype,
                 qscheme=QSchemeType.per_tensor,
                 observer_cls=PerTensorPowOf2MinMSEObserver,
@@ -277,7 +277,7 @@ def test_PerChannelPowOf2MinMaxObserver():
     ]
     for each_symmetric in symmetric:
         for each_dtype in dtype:
-            POF2_INT8_PER_CHANNEL_MSE_SPEC = QuantizationSpec(
+            POF2_INT8_PER_CHANNEL_MSE_SPEC = QTensorConfig(
                 dtype=each_dtype,
                 qscheme=QSchemeType.per_channel,
                 observer_cls=PerChannelPowOf2MinMaxObserver,
@@ -322,7 +322,7 @@ def test_PerChannelPowOf2MinMSEObserver():
     # ch_anix = 0
     for each_symmetric in symmetric:
         for each_dtype in dtype:
-            POF2_INT8_PER_CHANNEL_MSE_SPEC = QuantizationSpec(
+            POF2_INT8_PER_CHANNEL_MSE_SPEC = QTensorConfig(
                 dtype=each_dtype,
                 qscheme=QSchemeType.per_channel,
                 observer_cls=PerChannelPowOf2MinMSEObserver,
@@ -362,7 +362,7 @@ def test_PerChannelPowOf2MinMSEObserver():
     count = 0
     for each_symmetric in symmetric:
         for each_dtype in dtype:
-            POF2_INT8_PER_CHANNEL_MSE_SPEC = QuantizationSpec(
+            POF2_INT8_PER_CHANNEL_MSE_SPEC = QTensorConfig(
                 dtype=each_dtype,
                 qscheme=QSchemeType.per_channel,
                 observer_cls=PerChannelPowOf2MinMSEObserver,

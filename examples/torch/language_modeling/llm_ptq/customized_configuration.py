@@ -32,7 +32,7 @@ from quark.torch.quantization import (
     OCP_MXFP8E4M3Spec,
     OCP_MXFP8E5M2Spec,
     OCP_MXINT8Spec,
-    QuantizationConfig,
+    QLayerConfig,
     ScaleQuantSpec,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
@@ -370,41 +370,39 @@ BFP16_PER_GROUP_SYM_SPEC = BFP16Spec(ch_axis=-1).to_quantization_spec()
 
 
 # Float16 config
-FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
+FLOAT16_CONFIG = QLayerConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
 
-W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(
+W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
 )
 
 # Int per tensor config
-W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC)
+W_INT4_PER_TENSOR_CONFIG = QLayerConfig(weight=INT4_PER_TENSOR_SPEC)
 
-W_INT8_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC)
+W_INT8_PER_TENSOR_CONFIG = QLayerConfig(weight=INT8_PER_TENSOR_SPEC)
 
-W_MX_FP8_DYNAMIC_CONFIG = QuantizationConfig(weight=OCP_MXFP8_DYNAMIC_SPEC)
+W_MX_FP8_DYNAMIC_CONFIG = QLayerConfig(weight=OCP_MXFP8_DYNAMIC_SPEC)
 
-W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
+W_INT8_A_INT8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
 
-W_UINT8_A_UINT8_PER_TENSOR_CONFIG = QuantizationConfig(
-    input_tensors=UINT8_PER_TENSOR_ASPEC, weight=UINT8_PER_TENSOR_ASPEC
-)
+W_UINT8_A_UINT8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=UINT8_PER_TENSOR_ASPEC, weight=UINT8_PER_TENSOR_ASPEC)
 
-W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(
+W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC, weight=INT8_PER_TENSOR_DYNAMIC_SPEC
 )
 
 # Int per Channel Config
-W_INT8_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT8_PER_CHANNEL_SPEC)
+W_INT8_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT8_PER_CHANNEL_SPEC)
 
-W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(
+W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_CHANNEL_SPEC
 )
 
-W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(
+W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC, weight=INT8_PER_CHANNEL_SPEC
 )
 
-W_FP8_PER_CHANNEL_STATIC_A_FP8_PER_TOKEN_DYNAMIC_CONFIG = QuantizationConfig(
+W_FP8_PER_CHANNEL_STATIC_A_FP8_PER_TOKEN_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=FP8_PER_TOKEN_DYNAMIC_SPEC, weight=FP8_PER_CHANNEL_SPEC
 )
 
@@ -419,85 +417,81 @@ W_MX_INT8_A_MX_INT8_CONFIG = QuantizationConfig(
 
 # Int per Group Config
 def W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG(group_size: int):
-    return QuantizationConfig(input_tensors=BFLOAT16_SPEC, weight=UINT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
+    return QLayerConfig(input_tensors=BFLOAT16_SPEC, weight=UINT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
 
 
 def W_INT8_PER_GROUP_CONFIG(group_size: int):
-    return QuantizationConfig(weight=INT8_PER_GROUP_SYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=INT8_PER_GROUP_SYM_SPEC(group_size=group_size))
 
 
 def W_UINT8_PER_GROUP_CONFIG(group_size: int):
-    return QuantizationConfig(weight=UINT8_PER_GROUP_ASYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=UINT8_PER_GROUP_ASYM_SPEC(group_size=group_size))
 
 
-W_MXFP8_CONFIG = QuantizationConfig(weight=OCP_MXFP8_STATIC_SPEC)
-W_MXFP8_A_MXFP8_CONFIG = QuantizationConfig(weight=OCP_MXFP8_STATIC_SPEC, input_tensors=OCP_MXFP8_DYNAMIC_SPEC)
+W_MXFP8_CONFIG = QLayerConfig(weight=OCP_MXFP8_STATIC_SPEC)
+W_MXFP8_A_MXFP8_CONFIG = QLayerConfig(weight=OCP_MXFP8_STATIC_SPEC, input_tensors=OCP_MXFP8_DYNAMIC_SPEC)
 
-W_INT8_A_INT8_PER_TOKEN_DYNAMIC_CONFIG = QuantizationConfig(
+W_INT8_A_INT8_PER_TOKEN_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TOKEN_DYNAMIC_SPEC, weight=INT8_PER_CHANNEL_SPEC
 )
 
-W_BFP16_CONFIG = QuantizationConfig(weight=W_BFP16_SPEC)
-W_BFP16_A_BFP16_CONFIG = QuantizationConfig(input_tensors=A_BFP16_SPEC, weight=W_BFP16_SPEC)
+W_BFP16_CONFIG = QLayerConfig(weight=W_BFP16_SPEC)
+W_BFP16_A_BFP16_CONFIG = QLayerConfig(input_tensors=A_BFP16_SPEC, weight=W_BFP16_SPEC)
 
-W_MX6_CONFIG = QuantizationConfig(weight=W_MX6_SPEC)
-W_MX6_A_MX6_CONFIG = QuantizationConfig(input_tensors=A_MX6_SPEC, weight=W_MX6_SPEC)
+W_MX6_CONFIG = QLayerConfig(weight=W_MX6_SPEC)
+W_MX6_A_MX6_CONFIG = QLayerConfig(input_tensors=A_MX6_SPEC, weight=W_MX6_SPEC)
 
 # quant_scheme for testing, not applied on the specific backend
-W_UINT4_A_UINT4_PER_CHANNEL = QuantizationConfig(
+W_UINT4_A_UINT4_PER_CHANNEL = QLayerConfig(
     input_tensors=UINT4_PER_CHANNEL_ASYM_SPEC, weight=UINT4_PER_CHANNEL_ASYM_SPEC
 )
-W_UINT4_PER_TOKEN_A_INT8_PER_CHANNEL = QuantizationConfig(
+W_UINT4_PER_TOKEN_A_INT8_PER_CHANNEL = QLayerConfig(
     input_tensors=INT8_PER_TOKEN_DYNAMIC_SPEC, weight=UINT4_PER_CHANNEL_ASYM_SPEC
 )
-W_UINT4_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(
+W_UINT4_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_SPEC, weight=UINT4_PER_CHANNEL_SYM_SPEC
 )
 
 
 def W_UINT4_PER_GROUP_A_INT8_PER_TENSOR_CONFIG(group_size: int):
-    return QuantizationConfig(
-        input_tensors=INT8_PER_TENSOR_SPEC, weight=UINT4_PER_GROUP_SYM_SPEC(group_size=group_size)
-    )
+    return QLayerConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=UINT4_PER_GROUP_SYM_SPEC(group_size=group_size))
 
 
-W_FP8_A_FP8_O_FP8_PER_CHANNEL_SYM_CONFIG = QuantizationConfig(
+W_FP8_A_FP8_O_FP8_PER_CHANNEL_SYM_CONFIG = QLayerConfig(
     input_tensors=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_CHANNEL_SPEC
 )
-W_INT8_A_INT8_PER_TENSOR_PERCENTILE_CONFIG = QuantizationConfig(
+W_INT8_A_INT8_PER_TENSOR_PERCENTILE_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_PERCENTILE_SPEC
 )
-W_INT8_A_INT8_PER_TENSOR_MSE_CONFIG = QuantizationConfig(
-    input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_MSE_SPEC
-)
-W_UINT8_A_UINT8_PER_TENSOR_PERCENTILE_CONFIG = QuantizationConfig(
+W_INT8_A_INT8_PER_TENSOR_MSE_CONFIG = QLayerConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_MSE_SPEC)
+W_UINT8_A_UINT8_PER_TENSOR_PERCENTILE_CONFIG = QLayerConfig(
     input_tensors=UINT8_PER_TENSOR_SPEC, weight=UINT8_PER_TENSOR_PERCENTILE_SPEC
 )
-W_UINT8_A_UINT8_PER_TENSOR_MSE_CONFIG = QuantizationConfig(
+W_UINT8_A_UINT8_PER_TENSOR_MSE_CONFIG = QLayerConfig(
     input_tensors=UINT8_PER_TENSOR_SPEC, weight=UINT8_PER_TENSOR_MSE_SPEC
 )
-W_UINT4_PER_CHANNEL_SYM_CONFIG = QuantizationConfig(weight=UINT4_PER_CHANNEL_SYM_SPEC)
-W_UINT4_PER_CHANNEL_ASYM_CONFIG = QuantizationConfig(weight=UINT4_PER_CHANNEL_ASYM_SPEC)
+W_UINT4_PER_CHANNEL_SYM_CONFIG = QLayerConfig(weight=UINT4_PER_CHANNEL_SYM_SPEC)
+W_UINT4_PER_CHANNEL_ASYM_CONFIG = QLayerConfig(weight=UINT4_PER_CHANNEL_ASYM_SPEC)
 
-W_INT4_PER_CHANNEL_ASYM_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_ASYM_SPEC)
+W_INT4_PER_CHANNEL_ASYM_CONFIG = QLayerConfig(weight=INT4_PER_CHANNEL_ASYM_SPEC)
 
 
 def W_UINT4_PER_GROUP_SYM_CONFIG(group_size: int):
-    return QuantizationConfig(weight=UINT4_PER_GROUP_SYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=UINT4_PER_GROUP_SYM_SPEC(group_size=group_size))
 
 
 def W_INT4_PER_GROUP_ASYM_CONFIG(group_size: int):
-    return QuantizationConfig(weight=INT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=INT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
 
 
-W_BFP16_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=BFP16_PER_GROUP_SYM_SPEC)
+W_BFP16_PER_GROUP_SYM_CONFIG = QLayerConfig(weight=BFP16_PER_GROUP_SYM_SPEC)
 
-W_MXFP4_DIFFS_SYM_CONFIG = QuantizationConfig(weight=OCP_MX_SEPARATED_FP4_PER_GROUP_DIFFS_SPEC)
-W_MXINT8_CONFIG = QuantizationConfig(weight=OCP_MXINT8_SPEC(is_dynamic=False))
+W_MXFP4_DIFFS_SYM_CONFIG = QLayerConfig(weight=OCP_MX_SEPARATED_FP4_PER_GROUP_DIFFS_SPEC)
+W_MXINT8_CONFIG = QLayerConfig(weight=OCP_MXINT8_SPEC(is_dynamic=False))
 
 # Two stage config
-W_FP4_SCALE_FP8_CONFIG = QuantizationConfig(weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC)
-W_FP4_A_FP4_SCALE_FP8_CONFIG = QuantizationConfig(
+W_FP4_SCALE_FP8_CONFIG = QLayerConfig(weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC)
+W_FP4_A_FP4_SCALE_FP8_CONFIG = QLayerConfig(
     input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC, weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC
 )
 
@@ -545,29 +539,29 @@ def INT2_PER_GROUP_ASYM_SPEC(group_size: int):
     ).to_quantization_spec()
 
 
-W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
-W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
-W_INT3_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT3_PER_CHANNEL_ASYM_SPEC)
+W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+W_INT4_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT4_PER_CHANNEL_SPEC)
+W_INT3_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT3_PER_CHANNEL_ASYM_SPEC)
 
 
 def W_INT4_PER_GROUP_SYM_CONFIG(group_size: int):
-    return QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=INT4_PER_GROUP_SYM_SPEC(group_size=group_size))
 
 
 def W_UINT4_PER_GROUP_CONFIG(group_size: int):
-    return QuantizationConfig(weight=UINT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
 
 
 def W_INT3_PER_GROUP_CONFIG(group_size: int):
-    return QuantizationConfig(weight=INT3_PER_GROUP_ASYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=INT3_PER_GROUP_ASYM_SPEC(group_size=group_size))
 
 
 def W_INT2_PER_GROUP_CONFIG(group_size: int):
-    return QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC(group_size=group_size))
+    return QLayerConfig(weight=INT2_PER_GROUP_ASYM_SPEC(group_size=group_size))
 
 
 QUANT_SCHEME_TO_CONFIG = {
-    "no_quant": QuantizationConfig(),
+    "no_quant": QLayerConfig(),
     "w_bfp16": W_BFP16_CONFIG,
     "w_bfp16_a_bfp16": W_BFP16_A_BFP16_CONFIG,
     "w_bfp16_per_group_sym": W_BFP16_PER_GROUP_SYM_CONFIG,
@@ -630,7 +624,7 @@ def get_quantization_config(quant_scheme: str, group_size: int | None):
 
 def get_global_config(
     quant_scheme: str, group_size: int, scale_format: str = "e4m3", scale_calculation_mode: str = "even"
-) -> QuantizationConfig:
+) -> QLayerConfig:
     if quant_scheme not in SUPPORTED_QUANT_SCHEME:
         raise ValueError(
             f"The quant_scheme {quant_scheme} is not supported, only {SUPPORTED_QUANT_SCHEME} are supported."
@@ -639,58 +633,58 @@ def get_global_config(
     if quant_scheme in QUANT_SCHEME_TO_CONFIG:
         global_quant_config = get_quantization_config(quant_scheme, group_size)
     elif quant_scheme == "w_mxfp6_e3m2":
-        global_quant_config = QuantizationConfig(weight=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, False))
+        global_quant_config = QLayerConfig(weight=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, False))
     elif quant_scheme == "w_mxfp6_e2m3":
-        global_quant_config = QuantizationConfig(weight=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, False))
+        global_quant_config = QLayerConfig(weight=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, False))
     elif quant_scheme == "w_mxfp4_a_fp8_per_tensor":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=FP8_PER_TENSOR_SPEC, weight=OCP_MXFP4_SPEC(scale_calculation_mode, False)
         )
     elif quant_scheme == "w_mxfp4_a_mxfp4":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=FP4_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, True),
             weight=FP4_PER_GROUP_SYM_SPEC(group_size, "e8m0", scale_calculation_mode, False),
         )
     elif quant_scheme == "w_fp4_a_fp4_dynamic_per_group_sym_gs16_scale_e8m0":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=FP4_PER_GROUP_SYM_DYNAMIC_GS16_SPEC, weight=FP4_PER_GROUP_SYM_STATIC_GS16_SPEC
         )
     elif quant_scheme == "w_mxfp4_a_mxfp6_e2m3":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP4_SPEC(scale_calculation_mode, False),
         )
     elif quant_scheme == "w_mxfp4_a_mxfp6_e3m2":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP4_SPEC(scale_calculation_mode, False),
         )
     elif quant_scheme == "w_mxfp4_a_mxfp8":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=OCP_MXFP8_E4M3_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP4_SPEC(scale_calculation_mode, False),
         )
     elif quant_scheme == "w_mxfp4":
-        global_quant_config = QuantizationConfig(weight=OCP_MXFP4_SPEC(scale_calculation_mode, False))
+        global_quant_config = QLayerConfig(weight=OCP_MXFP4_SPEC(scale_calculation_mode, False))
     elif quant_scheme == "w_fp4_per_group":
-        global_quant_config = QuantizationConfig(weight=FP4_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False))
+        global_quant_config = QLayerConfig(weight=FP4_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False))
     elif quant_scheme == "w_mxfp6_e2m3_a_mxfp6_e2m3":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP6_E2M3_SPEC(scale_calculation_mode, False),
         )
     elif quant_scheme == "w_mxfp6_e3m2_a_mxfp6_e3m2":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, True),
             weight=OCP_MXFP6_E3M2_SPEC(scale_calculation_mode, False),
         )
     elif quant_scheme == "w_fp6_e2m3_per_group_a_fp6_e2m3_per_group":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True),
             weight=FP6_E2M3_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False),
         )
     elif quant_scheme == "w_fp6_e3m2_per_group_a_fp6_e3m2_per_group":
-        global_quant_config = QuantizationConfig(
+        global_quant_config = QLayerConfig(
             input_tensors=FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, True),
             weight=FP6_E3M2_PER_GROUP_SYM_SPEC(group_size, scale_format, None, False),
         )

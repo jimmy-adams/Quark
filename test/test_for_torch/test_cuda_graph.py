@@ -22,7 +22,7 @@ from quark.torch.quantization import (
     FP4PerGroupSpec,
     GPTQConfig,
     OCP_MXFP4Spec,
-    QuantizationConfig,
+    QLayerConfig,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
 )
@@ -214,7 +214,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
         else:
             pytest.skip("ocp mxfp4 not compatible with per_channel, per_tensor")
 
-    global_quant_config = QuantizationConfig(weight=qspec)
+    global_quant_config = QLayerConfig(weight=qspec)
 
     gptq_config = GPTQConfig(
         model_decoder_layers="model.decoder.layers",
@@ -285,7 +285,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
         symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
     ).to_quantization_spec()
 
-    global_quant_config = QuantizationConfig(weight=qspec)
+    global_quant_config = QLayerConfig(weight=qspec)
 
     if model_id == "facebook/opt-6.7b":
         gptq_config = GPTQConfig(

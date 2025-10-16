@@ -10,7 +10,7 @@ from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from torch.fx import GraphModule, Node
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import QuantizationConfig
+from quark.torch.quantization.config.config import QLayerConfig
 from quark.torch.quantization.graph.optimization.utils import (
     _copy_node_meta_info,
     is_all_nodes_save_parameters,
@@ -151,7 +151,7 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> GraphModule:
                 bn_eps,
                 bn_momentum,
                 False,
-                QuantizationConfig(),
+                QLayerConfig(),
             ).to(device=device)
             conv_module.weight.data = conv_weight.data.clone()
             if conv_bias is not None:

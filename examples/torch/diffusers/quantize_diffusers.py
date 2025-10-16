@@ -41,7 +41,7 @@ from quark.torch.quantization import (
     Int8PerChannelSpec,
     Int8PerTensorSpec,
 )
-from quark.torch.quantization.config.config import Config, QuantizationConfig
+from quark.torch.quantization.config.config import Config, QLayerConfig
 
 FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
@@ -585,17 +585,17 @@ def main(g_args: argparse.Namespace):
             quant_scheme = module_quant_config["quant_scheme"]
             layer_type_quant_config = {}
             if quant_scheme == "w_fp8_a_fp8":
-                config = QuantizationConfig(weight=FP8_PER_TENSOR_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
+                config = QLayerConfig(weight=FP8_PER_TENSOR_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
             elif quant_scheme == "w_int4_per_channel_sym":
-                config = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+                config = QLayerConfig(weight=INT4_PER_CHANNEL_SPEC)
             elif quant_scheme == "w_int8_per_tensor_sym":
-                config = QuantizationConfig(weight=INT8_PER_TENSOR_SPEC)
+                config = QLayerConfig(weight=INT8_PER_TENSOR_SPEC)
             elif quant_scheme == "w_int8_a_int8":
-                ConvConfig = QuantizationConfig(weight=INT8_PER_CHANNEL_SPEC, input_tensors=INT8_PER_TENSOR_SPEC)
-                config = QuantizationConfig(weight=INT8_PER_CHANNEL_SPEC, input_tensors=INT8_PER_TENSOR_SPEC)
+                ConvConfig = QLayerConfig(weight=INT8_PER_CHANNEL_SPEC, input_tensors=INT8_PER_TENSOR_SPEC)
+                config = QLayerConfig(weight=INT8_PER_CHANNEL_SPEC, input_tensors=INT8_PER_TENSOR_SPEC)
                 layer_type_quant_config = {torch.nn.Conv2d: ConvConfig}
             elif quant_scheme == "bf16":
-                config = QuantizationConfig(weight=BFLOAT16_SPEC, input_tensors=BFLOAT16_SPEC)
+                config = QLayerConfig(weight=BFLOAT16_SPEC, input_tensors=BFLOAT16_SPEC)
             else:
                 config = None
             quant_config = Config(global_quant_config=config, layer_type_quant_config=layer_type_quant_config)

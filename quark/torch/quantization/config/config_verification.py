@@ -7,25 +7,23 @@ import copy
 from dataclasses import fields
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 
 logger = ScreenLogger(__name__)
 
 
 # TODO: can be optimized
-def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[bool, bool, bool, bool]:
+def init_quantization_config(quantization_config: QLayerConfig) -> tuple[bool, bool, bool, bool]:
     is_dynamic = True  # TODO: remove it
     is_weight_only = True
 
-    for field in fields(QuantizationConfig):
+    for field in fields(QLayerConfig):
         quantization_spec = getattr(quantization_config, field.name)
-        if isinstance(quantization_spec, (QuantizationSpec, list)):
-            specs_to_check = (
-                [quantization_spec] if isinstance(quantization_spec, QuantizationSpec) else quantization_spec
-            )
+        if isinstance(quantization_spec, (QTensorConfig, list)):
+            specs_to_check = [quantization_spec] if isinstance(quantization_spec, QTensorConfig) else quantization_spec
             for spec in specs_to_check:
-                if not isinstance(spec, QuantizationSpec):
+                if not isinstance(spec, QTensorConfig):
                     continue
                 if (
                     spec.dtype
@@ -62,29 +60,29 @@ def init_quantization_config(quantization_config: QuantizationConfig) -> tuple[b
         if quantization_config.input_tensors is not None:
             specs_to_check = (
                 [quantization_config.input_tensors]
-                if isinstance(quantization_config.input_tensors, QuantizationSpec)
+                if isinstance(quantization_config.input_tensors, QTensorConfig)
                 else quantization_config.input_tensors
             )
-            is_input_dynamic = all(spec.is_dynamic for spec in specs_to_check if isinstance(spec, QuantizationSpec))
-            if not isinstance(quantization_config.input_tensors, QuantizationSpec):
+            is_input_dynamic = all(spec.is_dynamic for spec in specs_to_check if isinstance(spec, QTensorConfig))
+            if not isinstance(quantization_config.input_tensors, QTensorConfig):
                 is_input_contain_scale_per_tensor = any(
                     spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
                     for spec in specs_to_check
-                    if isinstance(spec, QuantizationSpec)
+                    if isinstance(spec, QTensorConfig)
                 )
 
         if quantization_config.output_tensors is not None:
             specs_to_check = (
                 [quantization_config.output_tensors]
-                if isinstance(quantization_config.output_tensors, QuantizationSpec)
+                if isinstance(quantization_config.output_tensors, QTensorConfig)
                 else quantization_config.output_tensors
             )
-            is_output_dynamic = all(spec.is_dynamic for spec in specs_to_check if isinstance(spec, QuantizationSpec))
-            if not isinstance(quantization_config.output_tensors, QuantizationSpec):
+            is_output_dynamic = all(spec.is_dynamic for spec in specs_to_check if isinstance(spec, QTensorConfig))
+            if not isinstance(quantization_config.output_tensors, QTensorConfig):
                 is_output_contain_scale_per_tensor = any(
                     spec.is_scale_quant and spec.qscheme == QSchemeType.per_tensor
                     for spec in specs_to_check
-                    if isinstance(spec, QuantizationSpec)
+                    if isinstance(spec, QTensorConfig)
                 )
 
         is_act_dynamic = is_input_dynamic and is_output_dynamic

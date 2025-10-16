@@ -14,13 +14,13 @@ from quark.torch.quantization.config.config import (
     AWQConfig,
     Config,
     Float16Spec,
-    QuantizationConfig,
+    QLayerConfig,
     RotationConfig,
     SmoothQuantConfig,
 )
 
 FLOAT16_SPEC = Float16Spec().to_quantization_spec()
-DEFAULT_CONFIG = QuantizationConfig(weight=FLOAT16_SPEC)
+DEFAULT_CONFIG = QLayerConfig(weight=FLOAT16_SPEC)
 
 
 @patch("os.makedirs")

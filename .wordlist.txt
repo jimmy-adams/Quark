@@ -819,8 +819,10 @@ quantizable
 quantizaiton
 quantization's
 QuantizationConfig
+QLayerConfig
 QuantizationMode
 QuantizationSpec
+QTensorConfig
 QuantizeAllOpTypes
 QuantizeBias
 quantized

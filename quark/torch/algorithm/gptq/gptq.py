@@ -390,12 +390,12 @@ class GPTQ:
         self.out1: torch.Tensor | None = None
         self.original_qspec = self.layer._weight_quantizer.observer.qspec
         kwargs: Any = {}
-        from quark.torch.quantization.config.config import QuantizationSpec
+        from quark.torch.quantization.config.config import QTensorConfig
         from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 
         # for per group minmaxobserver: group_size > 1 and group_size == -1
         if self.original_qspec.qscheme == QSchemeType.per_group:
-            self.adjusted_qspec = QuantizationSpec(
+            self.adjusted_qspec = QTensorConfig(
                 dtype=self.original_qspec.dtype,
                 qscheme=QSchemeType.per_channel,
                 observer_cls=PerChannelMinMaxObserver,

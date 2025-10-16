@@ -38,7 +38,7 @@ from quark.torch.utils.debug import assert_no_nan
 from quark.torch.utils.torch_utils import get_op_name
 
 if typing.TYPE_CHECKING:
-    from quark.torch.quantization.config.config import QuantizationSpec
+    from quark.torch.quantization.config.config import QTensorConfig
 
 logger = ScreenLogger(__name__)
 
@@ -267,7 +267,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
         if quantizer is None:
             return w
 
-        qspec: QuantizationSpec = quantizer.quant_spec
+        qspec: QTensorConfig = quantizer.quant_spec
         if qspec.is_ocp_mxfp4() and not get_scale_zp:
             # TODO: `observer` + `scaled_fake_quantize` should be made roughly
             # as fast as this, however there is currently no interface to fuse

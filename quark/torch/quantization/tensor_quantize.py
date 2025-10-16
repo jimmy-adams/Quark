@@ -10,7 +10,7 @@ import math
 import torch
 import torch.nn as nn
 from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
-from quark.torch.quantization.config.config import QuantizationSpec
+from quark.torch.quantization.config.config import QTensorConfig
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ZeroPointType, ScaleType
@@ -67,7 +67,7 @@ class FakeQuantizeBase(ABC, nn.Module):
     observer_enabled: bool
     is_dynamic: bool | None = None
 
-    def __init__(self, quant_spec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, quant_spec: QTensorConfig, device: torch.device | None = None) -> None:
         """Set fake_quant_enabled and observer_enabled."""
         super().__init__()
 
@@ -134,7 +134,7 @@ class FakeQuantizeBase(ABC, nn.Module):
     # TODO: remove kwargs.
     @staticmethod
     def get_fake_quantize(
-        quant_spec: Union[QuantizationSpec, list[QuantizationSpec]],
+        quant_spec: Union[QTensorConfig, list[QTensorConfig]],
         device: torch.device | None = None,
         sequential: bool = False,
         **kwargs: Any,
@@ -164,7 +164,7 @@ class FakeQuantizeBase(ABC, nn.Module):
 class ScaledFakeQuantize(FakeQuantizeBase):
     def __init__(
         self,
-        quant_spec: QuantizationSpec,
+        quant_spec: QTensorConfig,
         device: torch.device | None = None,
     ) -> None:
         super().__init__(quant_spec, device)
@@ -189,7 +189,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
         self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
 
     @staticmethod
-    def create_observer(quant_spec: QuantizationSpec, device: torch.device | None = None) -> ObserverBase:
+    def create_observer(quant_spec: QTensorConfig, device: torch.device | None = None) -> ObserverBase:
         if quant_spec.observer_cls is not None:
             return quant_spec.observer_cls(quant_spec, device)
         else:
@@ -269,9 +269,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
-    def __init__(
-        self, quant_spec: QuantizationSpec, device: torch.device | None = None, sequential: bool = False
-    ) -> None:
+    def __init__(self, quant_spec: QTensorConfig, device: torch.device | None = None, sequential: bool = False) -> None:
         super().__init__(quant_spec, device)
 
         if quant_spec.is_dynamic and not sequential:
@@ -433,7 +431,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
 class DynamicScaledFakeQuantize(ScaledFakeQuantize):
     def __init__(
         self,
-        quant_spec: QuantizationSpec,
+        quant_spec: QTensorConfig,
         device: torch.device | None = None,
     ) -> None:
         super().__init__(quant_spec, device)
@@ -500,7 +498,7 @@ class FrozenScaledFakeQuantize(nn.Module):
     scale: torch.Tensor
     zero_point: torch.Tensor
 
-    def __init__(self, dtype: Dtype, quant_spec: QuantizationSpec) -> None:
+    def __init__(self, dtype: Dtype, quant_spec: QTensorConfig) -> None:
         super(FrozenScaledFakeQuantize, self).__init__()
         self.zero_point_type: ZeroPointType | None = quant_spec.zero_point_type
 
@@ -591,7 +589,7 @@ class FrozenScaledFakeQuantize(nn.Module):
 
 
 class NonScaledFakeQuantize(FakeQuantizeBase):
-    def __init__(self, quant_spec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, quant_spec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(quant_spec, device)
 
         self.dtype = quant_spec.dtype
@@ -602,7 +600,7 @@ class NonScaledFakeQuantize(FakeQuantizeBase):
         self.observer = self.create_observer(quant_spec, device)
 
     @staticmethod
-    def create_observer(quant_spec: QuantizationSpec, device: torch.device | None = None) -> ObserverBase:
+    def create_observer(quant_spec: QTensorConfig, device: torch.device | None = None) -> ObserverBase:
         return PlaceholderObserver(quant_spec)
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
@@ -629,14 +627,14 @@ class SequentialQuantize(nn.Sequential):
     a list of quantization specifications and containerize them similar to :class:`torch.nn.Sequential`.
 
     Args:
-        quant_specs (List[QuantizationSpec]): List of quantization specifications.
+        quant_specs (List[QTensorConfig]): List of quantization specifications.
         device (Optional[torch.device]): Device to run the quantization on.
 
     """
 
     is_dynamic: bool | None = None
 
-    def __init__(self, quant_specs: list[QuantizationSpec], device: torch.device | None = None) -> None:
+    def __init__(self, quant_specs: list[QTensorConfig], device: torch.device | None = None) -> None:
         """Initialize SequentialQuantize module."""
         quantizers = [FakeQuantizeBase.get_fake_quantize(spec, device, sequential=True) for spec in quant_specs]
         assert not any(not isinstance(q, FakeQuantizeBase) for q in quantizers), (

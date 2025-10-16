@@ -20,7 +20,7 @@ from quark.shares.utils.import_utils import is_safetensors_available, is_transfo
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.config_verification import init_quantization_config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
@@ -152,7 +152,7 @@ class ModelQuantizer:
             model.eval()
             tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 
-            quant_spec = QuantizationSpec(
+            quant_spec = QTensorConfig(
                 dtype=Dtype.uint4,
                 observer_cls=PerGroupMinMaxObserver,
                 symmetric=False,
@@ -163,7 +163,7 @@ class ModelQuantizer:
                 is_dynamic=False,
                 group_size=128
             )
-            quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+            quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
             text = "Hello, how are you?"
             tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -551,7 +551,7 @@ def from_float_and_dict(
     input_tensors = None
     quant_params: dict[str, torch.Tensor | None] = {}
     if quant_info.get("input_quant") is not None:
-        input_tensors = QuantizationSpec.from_dict(quant_info["input_quant"])
+        input_tensors = QTensorConfig.from_dict(quant_info["input_quant"])
 
         if input_tensors is not None and not input_tensors.is_dynamic:
             quant_params["input_scale"] = param_dict[layer_name + ".input_scale"]  # pragma: no cover
@@ -559,23 +559,23 @@ def from_float_and_dict(
 
     output_tensors = None
     if quant_info.get("output_quant") is not None:
-        output_tensors = QuantizationSpec.from_dict(quant_info["output_quant"])
+        output_tensors = QTensorConfig.from_dict(quant_info["output_quant"])
 
         if output_tensors is not None and not output_tensors.is_dynamic:
             quant_params["output_scale"] = param_dict[layer_name + ".output_scale"]
             quant_params["output_zero_point"] = param_dict[layer_name + ".output_zero_point"]
 
-    weight_qspec: QuantizationSpec | None = None
+    weight_qspec: QTensorConfig | None = None
     weight_key = quant_info.get("weight")
     if weight_key is None:
         raise KeyError("Missing 'weight' in quant_info")
     weight_tensor = param_dict[weight_key]
     if quant_info.get("weight_quant") is not None:
-        weight_qspec = QuantizationSpec.from_dict(quant_info["weight_quant"])
+        weight_qspec = QTensorConfig.from_dict(quant_info["weight_quant"])
         weight_scale = param_dict[layer_name + ".weight_scale"]
         weight_zero_point = param_dict[layer_name + ".weight_zero_point"]
         if compressed:
-            assert isinstance(weight_qspec, QuantizationSpec), "weight_qspec must be QuantizationSpec instance"
+            assert isinstance(weight_qspec, QTensorConfig), "weight_qspec must be QTensorConfig instance"
             assert isinstance(weight_qspec.qscheme, QSchemeType), "weight_qspec.qscheme must be QSchemeType instance"
             assert isinstance(weight_qspec.dtype, Dtype), "weight_qspec.dtype must be Dtype instance"
             pack_method = create_pack_method(qscheme=weight_qspec.qscheme.value, dtype=weight_qspec.dtype.value)
@@ -598,7 +598,7 @@ def from_float_and_dict(
         quant_params["weight_scale"] = weight_scale
         quant_params["weight_zero_point"] = weight_zero_point
 
-    module_config = QuantizationConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight_qspec)
+    module_config = QLayerConfig(input_tensors=input_tensors, output_tensors=output_tensors, weight=weight_qspec)
 
     bias_tensor = None
     bias_key = quant_info.get("bias")

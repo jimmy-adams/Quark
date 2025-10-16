@@ -23,8 +23,8 @@ from quark.torch.quantization.config.config import (
     Int4PerTensorSpec,
     Int8PerChannelSpec,
     OCP_MXFP4Spec,
-    QuantizationConfig,
-    QuantizationSpec,
+    QLayerConfig,
+    QTensorConfig,
 )
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
@@ -49,12 +49,12 @@ class SimpleModel(nn.Module):
         return x
 
 
-def quantize_and_compile_model(device, weight_spec: QuantizationSpec, activation_spec: QuantizationSpec):
+def quantize_and_compile_model(device, weight_spec: QTensorConfig, activation_spec: QTensorConfig):
     model = SimpleModel().to(device)
     input_data = torch.randn(100, 10).to(device)
     calib_dataloader = DataLoader(input_data, batch_size=10, shuffle=True)
 
-    global_quant_config = QuantizationConfig(weight=weight_spec, input_tensors=activation_spec)
+    global_quant_config = QLayerConfig(weight=weight_spec, input_tensors=activation_spec)
     quant_config = Config(global_quant_config=global_quant_config)
 
     quantizer = ModelQuantizer(quant_config)
@@ -90,7 +90,7 @@ def quantize_and_compile_model(device, weight_spec: QuantizationSpec, activation
 
 
 def test_int_per_tensor_for_torch_compile():
-    weight_spec = QuantizationSpec(
+    weight_spec = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -104,7 +104,7 @@ def test_int_per_tensor_for_torch_compile():
 
 
 def test_int_per_channel_for_torch_compile():
-    weight_spec = QuantizationSpec(
+    weight_spec = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_channel,
         observer_cls=PerChannelMinMaxObserver,
@@ -118,7 +118,7 @@ def test_int_per_channel_for_torch_compile():
 
 
 def test_int_per_group_for_torch_compile():
-    weight_spec = QuantizationSpec(
+    weight_spec = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_group,
         observer_cls=PerGroupMinMaxObserver,
@@ -144,7 +144,7 @@ def test_int_per_group_for_torch_compile():
     ],
 )
 def test_fp8_per_tensor_for_torch_compile(dtype):
-    weight_spec = QuantizationSpec(
+    weight_spec = QTensorConfig(
         dtype=dtype,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -170,7 +170,7 @@ def test_fp8_per_tensor_for_torch_compile(dtype):
     ],
 )
 def test_mx_for_torch_compile(dtype, element_dtype):
-    weight_spec = QuantizationSpec(
+    weight_spec = QTensorConfig(
         dtype=dtype,
         mx_element_dtype=element_dtype,
         qscheme=QSchemeType.per_group,
@@ -226,7 +226,7 @@ def test_recompilations():
             model = AutoModelForCausalLM.from_pretrained(model_id)
             model = model.to(torch_device)
 
-            global_quant_config = QuantizationConfig(weight=weight_spec, input_tensors=activation_spec)
+            global_quant_config = QLayerConfig(weight=weight_spec, input_tensors=activation_spec)
             quant_config = Config(global_quant_config=global_quant_config, exclude=["lm_head"])
 
             quantizer = ModelQuantizer(quant_config)

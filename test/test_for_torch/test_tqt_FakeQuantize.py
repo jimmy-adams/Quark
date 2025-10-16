@@ -6,12 +6,12 @@
 import torch
 
 from quark.shares.utils.testing_utils import torch_device
-from quark.torch.quantization.config.config import QuantizationSpec, TQTSpec
+from quark.torch.quantization.config.config import QTensorConfig, TQTSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType, TQTThresholdInitMeth
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 
-DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT = QuantizationSpec(
+DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT = QTensorConfig(
     dtype=Dtype.int8,
     qscheme=QSchemeType.per_tensor,
     observer_cls=TQTObserver,
@@ -22,7 +22,7 @@ DEFAULT_QAT_INT8_PER_TENSOR_SPEC_TQT_WEIGHT = QuantizationSpec(
     qat_spec=TQTSpec(threshold_init_meth=TQTThresholdInitMeth._3SD),
 )
 
-DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT = QuantizationSpec(
+DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT = QTensorConfig(
     dtype=Dtype.int4,
     qscheme=QSchemeType.per_tensor,
     observer_cls=TQTObserver,

@@ -19,7 +19,7 @@ from quark.shares.utils.testing_utils import (
 )
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.quantization.config.config import Config, GPTQConfig, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, GPTQConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
@@ -43,7 +43,7 @@ GPTQ_CONFIG = GPTQConfig(
     ],
 )
 
-UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
+UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(
     dtype=Dtype.uint4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=False,
@@ -162,7 +162,7 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         QSchemeType.per_channel: 0,
         QSchemeType.per_group: 1,
     }
-    quant_spec = QuantizationSpec(
+    quant_spec = QTensorConfig(
         dtype=Dtype.int4,
         qscheme=qscheme,
         observer_cls=qscheme_to_observer[qscheme],
@@ -174,7 +174,7 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
@@ -233,7 +233,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         QSchemeType.per_channel: 0,
         QSchemeType.per_group: 1,
     }
-    quant_spec = QuantizationSpec(
+    quant_spec = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=qscheme,
         observer_cls=qscheme_to_observer[qscheme],
@@ -245,7 +245,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
@@ -297,20 +297,20 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
         Quantization Method:      FP8 KV_Cache_FP8
     """
 
-    FP8_PER_TENSOR_SPEC = QuantizationSpec(
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
 
     EXCLUDE_LAYERS = ["lm_head"]
 
-    W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
     kv_cache_quant_config = {}
     if len(kv_cache_group) > 0:
         layer_quant_config = {
-            "*v_proj": QuantizationConfig(
+            "*v_proj": QLayerConfig(
                 input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
             ),
-            "*k_proj": QuantizationConfig(
+            "*k_proj": QLayerConfig(
                 input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
             ),
         }
@@ -380,7 +380,7 @@ def test_OOM():
         QSchemeType.per_group: 1,
     }
     qscheme = QSchemeType.per_tensor
-    quant_spec = QuantizationSpec(
+    quant_spec = QTensorConfig(
         dtype=Dtype.int4,
         qscheme=qscheme,
         observer_cls=qscheme_to_observer[qscheme],
@@ -392,7 +392,7 @@ def test_OOM():
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QuantizationConfig(weight=quant_spec))
+    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
     quantizer = ModelQuantizer(quant_config, multi_device=False)
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_id, accelerate_cpu_model.device)

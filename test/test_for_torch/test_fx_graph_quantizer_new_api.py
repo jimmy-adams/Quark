@@ -13,7 +13,7 @@ from torch.fx import GraphModule
 
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
-from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
@@ -30,7 +30,7 @@ logger = ScreenLogger(__name__)
 
 TEST_TOPIC = "New Fx quant API\n"
 
-INT8_PER_TENSOR_SPEC = QuantizationSpec(
+INT8_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.int8,
     qscheme=QSchemeType.per_tensor,
     observer_cls=PerTensorMinMaxObserver,
@@ -39,7 +39,7 @@ INT8_PER_TENSOR_SPEC = QuantizationSpec(
     round_method=RoundType.half_even,
     is_dynamic=False,
 )
-float_scale_quant_config = QuantizationConfig(
+float_scale_quant_config = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_SPEC,
     output_tensors=INT8_PER_TENSOR_SPEC,
     weight=INT8_PER_TENSOR_SPEC,
@@ -145,7 +145,7 @@ def test_fx_model_quantizer(tmpdir: str):
     example_inputs = (torch.rand(1, 3, 112, 112).to(torch_device),)
     out_fp32 = float_model.eval()(example_inputs[0])
     # ========== test using graph_model as input ===============
-    emp_config = QuantizationConfig()
+    emp_config = QLayerConfig()
     emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, fp_scale_quant_config]:
         fx_quantizer = FxGraphQuantizer(each_quant_config)

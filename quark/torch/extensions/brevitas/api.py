@@ -69,8 +69,8 @@ class ModelQuantizer:
     https://github.com/Xilinx/brevitas/tree/master/src/brevitas_examples/imagenet_classification/ptq
 
     Example usage:
-        weight_spec = QuantizationSpec()
-        global_config = QuantizationConfig(weight=weight_spec)
+        weight_spec = QTensorConfig()
+        global_config = QLayerConfig(weight=weight_spec)
         config = Config(global_quant_config=global_config)
         quantizer = ModelQuantizer(config)
         quant_model = quantizer.quantize_model(model, calib_dataloader)
@@ -78,7 +78,7 @@ class ModelQuantizer:
 
     @classmethod
     def _parse_bias_quant_spec(
-        cls, spec: Union[brevitas_config.QuantizationSpec, None]
+        cls, spec: Union[brevitas_config.QTensorConfig, None]
     ) -> Union[brevitas.quant.scaled_int.IntBias, None]:
         if spec is None:
             return None
@@ -88,7 +88,7 @@ class ModelQuantizer:
     @classmethod
     def _parse_activation_quant_spec(
         cls,
-        spec: Union[brevitas_config.QuantizationSpec, None],
+        spec: Union[brevitas_config.QTensorConfig, None],
         force_symmetric: bool = False,
         force_per_tensor: bool = False,
     ) -> Any:
@@ -115,7 +115,7 @@ class ModelQuantizer:
         return quant
 
     @classmethod
-    def _parse_weight_quant_spec(cls, spec: Union[brevitas_config.QuantizationSpec, None]) -> Any:
+    def _parse_weight_quant_spec(cls, spec: Union[brevitas_config.QTensorConfig, None]) -> Any:
         if spec is None:
             return None
 

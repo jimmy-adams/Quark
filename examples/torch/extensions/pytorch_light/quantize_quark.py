@@ -19,7 +19,7 @@ from pytorchlight_config import (
 )
 from transformers import AutoModelForCausalLM
 
-from quark.torch.quantization.config.config import QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
@@ -69,19 +69,19 @@ def main():
     q_opt_data, val_data = get_dataloader(args.model_path, args)
 
     if args.example == "int_k":
-        GLOBAL_SPEC = QuantizationSpec(
+        GLOBAL_SPEC = QTensorConfig(
             dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
         )
-        GLOBAL_CONFIG = QuantizationConfig(weight=GLOBAL_SPEC, input_tensors=GLOBAL_SPEC)
+        GLOBAL_CONFIG = QLayerConfig(weight=GLOBAL_SPEC, input_tensors=GLOBAL_SPEC)
         quant_config = Config(global_quant_config=GLOBAL_CONFIG)
         quantizer = PytorchlightModelQuantizer(quant_config)
         qmodel = quantizer.quantize_model(model, q_opt_data)
 
     if args.example == "bfp16":
-        GLOBAL_SPEC = QuantizationSpec(
+        GLOBAL_SPEC = QTensorConfig(
             dtype=Dtype.bfp16, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
         )
-        GLOBAL_CONFIG = QuantizationConfig(weight=GLOBAL_SPEC, input_tensors=GLOBAL_SPEC)
+        GLOBAL_CONFIG = QLayerConfig(weight=GLOBAL_SPEC, input_tensors=GLOBAL_SPEC)
         quant_config = Config(global_quant_config=GLOBAL_CONFIG)
         quantizer = PytorchlightModelQuantizer(quant_config)
         qmodel = quantizer.quantize_model(model, None)
@@ -96,10 +96,10 @@ def main():
 
     # Run brecq
     if args.example == "brecq":
-        GLOBAL_SPEC = QuantizationSpec(
+        GLOBAL_SPEC = QTensorConfig(
             dtype=Dtype.int8, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
         )
-        GLOBAL_CONFIG = QuantizationConfig(weight=GLOBAL_SPEC, input_tensors=GLOBAL_SPEC)
+        GLOBAL_CONFIG = QLayerConfig(weight=GLOBAL_SPEC, input_tensors=GLOBAL_SPEC)
         quant_config = Config(global_quant_config=GLOBAL_CONFIG)
         quant_config.algo_config = BRECQ()
         quantizer = PytorchlightModelQuantizer(quant_config)

@@ -36,7 +36,7 @@ from quark.torch.quantization import (
     Int4PerChannelSpec,
     Int8PerChannelSpec,
     Int8PerTensorSpec,
-    QuantizationConfig,
+    QLayerConfig,
     RotationConfig,
 )
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
@@ -391,7 +391,7 @@ def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2
     )
 
     # No quantization.
-    layer_quant_config = QuantizationConfig()
+    layer_quant_config = QLayerConfig()
     original_dynamic_input_tensors = True
 
     quant_config = Config(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
@@ -513,9 +513,9 @@ def func_test_trained_rotation_correctness(
     ).to_quantization_spec()
 
     if act_only:
-        layer_quant_config = QuantizationConfig(input_tensors=int8_per_token_sym_spec)
+        layer_quant_config = QLayerConfig(input_tensors=int8_per_token_sym_spec)
     else:
-        layer_quant_config = QuantizationConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
+        layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
     quant_config = Config(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
 
@@ -725,7 +725,7 @@ def test_serialization_and_reload(
 
     algo_config = [rotation_config]
 
-    global_config = QuantizationConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
+    global_config = QLayerConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
     quant_config = Config(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head"])
 
     with sdpa_kernel(SDPBackend.MATH):
@@ -854,7 +854,7 @@ def test_get_trainable_parameters(r1: bool, r2: bool, r4: bool, online_r1_rotati
         symmetric=True, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=True
     ).to_quantization_spec()
 
-    layer_quant_config = QuantizationConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
+    layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
     quant_config = Config(global_quant_config=layer_quant_config, algo_config=[rotation_config], exclude=["lm_head"])
 

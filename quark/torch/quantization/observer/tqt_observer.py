@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from quark.torch.quantization.observer.observer import UniformScalingObserver
 
 if TYPE_CHECKING:
-    from quark.torch.quantization.config.config import QuantizationSpec
+    from quark.torch.quantization.config.config import QTensorConfig
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
@@ -22,7 +22,7 @@ from quark.torch.quantization.utils import get_num_bits
 
 # TODO: @Ruiying Add TQTObserver here
 class TQTObserver(UniformScalingObserver):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec)
         _num_bits = get_num_bits(qspec.dtype)
         assert isinstance(_num_bits, int)

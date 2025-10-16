@@ -27,7 +27,7 @@ from quark.torch.quantization.graph.processor.tag_quant_node import mask_op_with
 from quark.torch.quantization.graph.torch_utils import QUANT_CONV_WITH_BN, allow_exported_model_train_eval
 
 # from torch.ao.quantization.pt2e.utils import _get_node_name_to_scope
-# from quark.torch.quantization.config.config import QuantizationConfig
+# from quark.torch.quantization.config.config import QLayerConfig
 logger = ScreenLogger(__name__)
 
 global_post_quant_hw_constrain_func: Callable[[torch.fx.GraphModule], torch.fx.GraphModule] = (

@@ -13,11 +13,11 @@ from quark.shares.utils.testing_utils import (
     torch_device,
 )
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import AWQConfig, Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import AWQConfig, Config, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
 
-DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
+DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(
     dtype=Dtype.uint4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=False,
@@ -29,7 +29,7 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
     group_size=128,
 )
 
-DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
+DEFAULT_W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
 
 DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQConfig()])

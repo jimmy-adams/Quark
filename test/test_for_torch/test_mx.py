@@ -24,8 +24,8 @@ from quark.torch.quantization import (
     OCP_MXFP8E4M3Spec,
     OCP_MXFP8E5M2Spec,
     OCP_MXINT8Spec,
-    QuantizationConfig,
-    QuantizationSpec,
+    QLayerConfig,
+    QTensorConfig,
 )
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver
@@ -110,20 +110,20 @@ def test_mx_valid_config_verification(dtype, is_dynamic, spec_class, group_size,
         assert 0
 
     if weight_only:
-        linear_config = QuantizationConfig(weight=partial_spec(ch_axis=-1).to_quantization_spec())
-        conv_config = QuantizationConfig(weight=partial_spec(ch_axis=1).to_quantization_spec())
+        linear_config = QLayerConfig(weight=partial_spec(ch_axis=-1).to_quantization_spec())
+        conv_config = QLayerConfig(weight=partial_spec(ch_axis=1).to_quantization_spec())
     else:
-        linear_config = QuantizationConfig(
+        linear_config = QLayerConfig(
             input_tensors=linear_input_spec,
             weight=partial_spec(ch_axis=-1).to_quantization_spec(),
         )
 
-        conv_config = QuantizationConfig(
+        conv_config = QLayerConfig(
             input_tensors=conv_input_spec,
             weight=partial_spec(ch_axis=1).to_quantization_spec(),
         )
     config = Config(
-        global_quant_config=QuantizationConfig(),
+        global_quant_config=QLayerConfig(),
         layer_type_quant_config={nn.Linear: linear_config, nn.Conv2d: conv_config},
     )
     create_quantize_run_simple_network(config)
@@ -278,7 +278,7 @@ def test_per_block_scale_tiled():
     #    [ -5, -4, -3, -2, -1, 0, 1, 2, 3, 4],
     #    [ 5, 4, 3, 2, 1, 0 , -1, -2, -3, -4]
     # ]
-    spec = QuantizationSpec(
+    spec = QTensorConfig(
         dtype=Dtype.fp8_e4m3,
         observer_cls=PerBlockMXObserver,
         symmetric=None,

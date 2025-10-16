@@ -16,7 +16,7 @@ from torch.ao.quantization import HistogramObserver
 import quark.torch.kernel  # noqa
 
 if TYPE_CHECKING:
-    from quark.torch.quantization.config.config import QuantizationSpec
+    from quark.torch.quantization.config.config import QTensorConfig
 from quark.shares.utils.import_utils import is_torch_greater_or_equal_2_5
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
@@ -34,7 +34,7 @@ logger = ScreenLogger(__name__)
 
 
 class ObserverBase(ABC, nn.Module):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__()
         self.dtype = qspec.dtype
 
@@ -101,7 +101,7 @@ class PlaceholderObserver(ObserverBase):
 
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         device: torch.device | None = None,
     ) -> None:
         super().__init__(qspec, device)
@@ -130,7 +130,7 @@ class UniformScalingObserver(ObserverBase):
     max_val: torch.Tensor
 
     def __init__(
-        self, qspec: QuantizationSpec, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
+        self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec, device)
 
@@ -283,7 +283,7 @@ class UniformScalingObserver(ObserverBase):
 
 
 class PerTensorMinMaxObserver(UniformScalingObserver):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
@@ -307,7 +307,7 @@ class PerTensorMinMaxObserver(UniformScalingObserver):
 
 
 class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
         assert qspec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int32], (
             "Currently PerTensorPowOf2Observer only support int8, uint8 and int32 Dtype"
@@ -396,7 +396,7 @@ class PerTensorPowOf2MinMSEObserver(PerTensorPowOf2MinMaxObserver):
     More ref: Quark/quark/onnx/quant_utils.py func: quantize_data
     """
 
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
         self.original_tensor: torch.Tensor | None = (
             None  # not use `register_buffer`, as this function will save dict, waist disk space
@@ -459,7 +459,7 @@ class PerTensorPowOf2MinMSEObserver(PerTensorPowOf2MinMaxObserver):
 
 class PerChannelMinMaxObserver(UniformScalingObserver):
     def __init__(
-        self, qspec: QuantizationSpec, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
+        self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec, device)
 
@@ -524,7 +524,7 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
 
 
 class PerChannelPowOf2MinMaxObserver(PerChannelMinMaxObserver):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
         assert qspec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int32], (
             "Currently PerChannelPowOf2MinMaxObserver only support int8, uint8 and int32 Dtype"
@@ -614,7 +614,7 @@ class PerChannelPowOf2MinMSEObserver(PerChannelPowOf2MinMaxObserver):
     More ref: Quark/quark/onnx/quant_utils.py func: quantize_data
     """
 
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
         self.original_tensor: torch.Tensor | None = (
             None  # not use `register_buffer`, as this function will save dict, waist disk space
@@ -684,7 +684,7 @@ class PerChannelPowOf2MinMSEObserver(PerChannelPowOf2MinMaxObserver):
 
 class PerBlockMXObserver(ObserverBase):
     def __init__(
-        self, qspec: QuantizationSpec, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
+        self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec=qspec, device=device)
         self.qspec = qspec
@@ -775,7 +775,7 @@ class PerBlockMXObserver(ObserverBase):
 class PerBlockMXDiffsObserver(PerBlockMXObserver):
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         device: torch.device | None = None,
         eps: float = torch.finfo(torch.float32).eps,
         scope: int = 1,
@@ -838,7 +838,7 @@ class PerBlockMXDiffsObserver(PerBlockMXObserver):
 
 class PerBlockBFPObserver(ObserverBase):
     def __init__(
-        self, qspec: QuantizationSpec, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
+        self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec=qspec, device=device)
         self.qspec = qspec
@@ -894,7 +894,7 @@ class PerBlockBFPObserver(ObserverBase):
 
 class PerGroupMinMaxObserver(UniformScalingObserver):
     def __init__(
-        self, qspec: QuantizationSpec, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
+        self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec, device)
 
@@ -903,7 +903,7 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         self.group_size = cast(int, qspec.group_size)
         self.group_count = 1  # Set default value
 
-        # NOTE: per-group static quantization is only supported for weights (that are static per definition) in QuantizationConfig, hence no special handling required for static quantization here.
+        # NOTE: per-group static quantization is only supported for weights (that are static per definition) in QLayerConfig, hence no special handling required for static quantization here.
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         return self._forward(x_orig)
@@ -926,7 +926,7 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
             self.group_count = 1
         elif x_group_channel_element_num % self.group_size != 0:
             raise ValueError(
-                f"The number of element per dimension ch_axis={self.ch_axis} is {x_group_channel_element_num} which is not divisible by group_size={self.group_size}. The `group_size` used should be updated in the QuantizationSpec."
+                f"The number of element per dimension ch_axis={self.ch_axis} is {x_group_channel_element_num} which is not divisible by group_size={self.group_size}. The `group_size` used should be updated in the QTensorConfig."
             )
         else:
             self.group_count = x_group_channel_element_num // self.group_size
@@ -972,7 +972,7 @@ class PerTensorHistogramObserver(UniformScalingObserver):
     calib_bin_edges: torch.Tensor
     calib_hist: torch.Tensor
 
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec)
 
         self.register_buffer("calib_bin_edges", torch.tensor([], device=device), persistent=False)
@@ -1048,7 +1048,7 @@ class PerTensorHistogramObserverPro(UniformScalingObserver):
 
     def __init__(
         self,
-        qspec: QuantizationSpec,
+        qspec: QTensorConfig,
         device: torch.device | None = None,
         bins: int = 256,
         reduce_range: bool = False,
@@ -1099,7 +1099,7 @@ class PerTensorHistogramObserverPro(UniformScalingObserver):
 
 
 class PerTensorPercentileObserver(PerTensorHistogramObserver):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
 
         # TODO: make the value can be set
@@ -1180,7 +1180,7 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
 
 
 class PerTensorMSEObserver(PerTensorHistogramObserver):
-    def __init__(self, qspec: QuantizationSpec, device: torch.device | None = None) -> None:
+    def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
 
     def _calculate_qparams(self) -> tuple[torch.Tensor, torch.Tensor]:

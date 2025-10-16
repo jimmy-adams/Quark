@@ -26,7 +26,7 @@ from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import get_device, get_named_quant_linears, move_to_device
 from quark.torch.algorithm.utils.prepare import init_blockwise_algo, init_device_map, reset_model_kv_cache
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.quantization.config.config import QronosConfig, QuantizationSpec
+from quark.torch.quantization.config.config import QronosConfig, QTensorConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize
@@ -58,7 +58,7 @@ class Qronos:
 
         # for per group minmaxobserver: group_size > 1 and group_size == -1
         if self.original_qspec.qscheme == QSchemeType.per_group:
-            self.adjusted_qspec = QuantizationSpec(
+            self.adjusted_qspec = QTensorConfig(
                 dtype=self.original_qspec.dtype,
                 qscheme=QSchemeType.per_channel,
                 observer_cls=PerChannelMinMaxObserver,

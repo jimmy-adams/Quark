@@ -15,7 +15,7 @@ import quark.torch.kernel  # noqa
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
-from quark.torch.quantization.config.config import Config, FP4PerGroupSpec, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, FP4PerGroupSpec, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver, PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
@@ -83,7 +83,7 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
     dim0 = 4096
     tensor_shape = (dim0, 4096)
 
-    fp4_per_channel_spec = QuantizationSpec(
+    fp4_per_channel_spec = QTensorConfig(
         dtype=dtype,
         qscheme=QSchemeType.per_channel,
         observer_cls=PerChannelMinMaxObserver,
@@ -94,7 +94,7 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
     )
     quantizer_per_channel = FakeQuantizeBase.get_fake_quantize(fp4_per_channel_spec, device=torch_device)
 
-    fp4_per_group_spec = QuantizationSpec(
+    fp4_per_group_spec = QTensorConfig(
         dtype=dtype,
         qscheme=QSchemeType.per_group,
         observer_cls=PerBlockMXObserver,
@@ -148,7 +148,7 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
     ],
 )
 def test_fp_per_group_weight_quantization_qparams(dtype, group_size):
-    FP_WEIGHT_PER_GROUP_SPEC = QuantizationSpec(
+    FP_WEIGHT_PER_GROUP_SPEC = QTensorConfig(
         dtype=dtype,
         qscheme=QSchemeType.per_group,
         observer_cls=PerBlockMXObserver,
@@ -158,7 +158,7 @@ def test_fp_per_group_weight_quantization_qparams(dtype, group_size):
         scale_calculation_mode="floor",
         is_dynamic=False,
     )
-    FP_WEIGHT_PER_GROUP_CONFIG = QuantizationConfig(weight=FP_WEIGHT_PER_GROUP_SPEC)
+    FP_WEIGHT_PER_GROUP_CONFIG = QLayerConfig(weight=FP_WEIGHT_PER_GROUP_SPEC)
     model = ToyModel(in_features=4096, out_features=4096)
     model.fc.weight = torch.nn.Parameter(torch.randn([4096, 4096]))
     model(input_tensor)

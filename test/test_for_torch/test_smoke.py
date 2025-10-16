@@ -30,7 +30,7 @@ from quark.torch.quantization import (
     Int4PerGroupSpec,
     Int4PerTensorSpec,
     Int8PerTensorSpec,
-    QuantizationConfig,
+    QLayerConfig,
     RotationConfig,
     SmoothQuantConfig,
     Uint4PerGroupSpec,
@@ -81,60 +81,56 @@ INT8_PER_TENSOR_DYNAMIC_SPEC = Int8PerTensorSpec(
 ).to_quantization_spec()
 
 # Float16 config
-DEFAULT_FLOAT16_CONFIG = QuantizationConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
+DEFAULT_FLOAT16_CONFIG = QLayerConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)
 
 # Fp8(e4m3) config
-DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = QuantizationConfig(
-    input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC
-)
+DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 
-DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QuantizationConfig(
+DEFAULT_W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
 )
 
 # Fp8(e5m2) config
-DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG = QuantizationConfig(
+DEFAULT_W_FP8E5M2_A_FP8E5M2_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=FP8_E5M2_PER_TENSOR_SPEC, weight=FP8_E5M2_PER_TENSOR_SPEC
 )
 
-DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG = QuantizationConfig(
+DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=FP8_E5M2_PER_TENSOR_SPEC, weight=FP8_E5M2_PER_TENSOR_SPEC, output_tensors=FP8_E5M2_PER_TENSOR_SPEC
 )
 
 # Per tensor config
-DEFAULT_W_INT2_PER_GROUP_CONFIG = QuantizationConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
+DEFAULT_W_INT2_PER_GROUP_CONFIG = QLayerConfig(weight=INT2_PER_GROUP_ASYM_SPEC)
 
-DEFAULT_W_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC)
+DEFAULT_W_INT4_PER_TENSOR_CONFIG = QLayerConfig(weight=INT4_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT4_BIAS_INT4_PER_TENSOR_CONFIG = QuantizationConfig(weight=INT4_PER_TENSOR_SPEC, bias=INT4_PER_TENSOR_SPEC)
+DEFAULT_W_INT4_BIAS_INT4_PER_TENSOR_CONFIG = QLayerConfig(weight=INT4_PER_TENSOR_SPEC, bias=INT4_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QuantizationConfig(
-    input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC
-)
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
 
-DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG = QuantizationConfig(
+DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC, output_tensors=INT8_PER_TENSOR_SPEC
 )
 
-DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QuantizationConfig(
+DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC, weight=INT8_PER_TENSOR_DYNAMIC_SPEC
 )
 
 # Per Channel Config
-DEFAULT_W_INT4_PER_CHANNEL_CONFIG = QuantizationConfig(weight=INT4_PER_CHANNEL_SPEC)
+DEFAULT_W_INT4_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT4_PER_CHANNEL_SPEC)
 
 # Per Group Config
-DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG = QuantizationConfig(weight=INT4_PER_GROUP_SYM_SPEC)
+DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG = QLayerConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 
-DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
+DEFAULT_W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
-DEFAULT_W_UINT8_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC)
+DEFAULT_W_UINT8_PER_GROUP_CONFIG = QLayerConfig(weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC)
 
-DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(
+DEFAULT_W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG = QLayerConfig(
     input_tensors=BFLOAT16_SPEC, weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC
 )
 
-DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG = QuantizationConfig(
+DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG = QLayerConfig(
     input_tensors=BFLOAT16_SPEC, weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC
 )
 
@@ -255,8 +251,8 @@ def test_smoke_kv_cache_quant(global_config, kv_config):
     """
     quant_config = Config(global_quant_config=global_config)
     KV_CACHE_CFG = {
-        "*v_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
-        "*k_proj": QuantizationConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*v_proj": QLayerConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
+        "*k_proj": QLayerConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
     }
     quant_config = replace(quant_config, layer_quant_config=KV_CACHE_CFG, exclude=EXCLUDE_LAYERS)
 

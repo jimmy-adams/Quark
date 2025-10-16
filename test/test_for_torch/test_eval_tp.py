@@ -27,7 +27,7 @@ from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelImporter, ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.api import _move_quantizer_to_dict
-from quark.torch.quantization.config.config import Config, GPTQConfig, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, GPTQConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch.utils.device import TPDeviceManager
@@ -49,7 +49,7 @@ GPTQ_CONFIG = GPTQConfig(
     ],
 )
 
-UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(
+UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(
     dtype=Dtype.uint4,
     observer_cls=PerGroupMinMaxObserver,
     symmetric=False,
@@ -250,7 +250,7 @@ def test_eval_tp(
 
 @pytest.mark.skip(reason="Support")
 def test_load_multi_device(working_dir: str, weight_format: str):
-    INT8_PER_TENSER_SPEC = QuantizationSpec(
+    INT8_PER_TENSER_SPEC = QTensorConfig(
         dtype=Dtype.int8,
         qscheme=QSchemeType.per_tensor,
         observer_cls=PerTensorMinMaxObserver,
@@ -260,7 +260,7 @@ def test_load_multi_device(working_dir: str, weight_format: str):
         is_dynamic=False,
     )
 
-    INT8_PER_TENSOR_CONFIG = QuantizationConfig(
+    INT8_PER_TENSOR_CONFIG = QLayerConfig(
         weight=INT8_PER_TENSER_SPEC,
         input_tensors=INT8_PER_TENSER_SPEC,
         output_tensors=INT8_PER_TENSER_SPEC,

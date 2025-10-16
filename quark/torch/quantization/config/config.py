@@ -53,7 +53,7 @@ from quark.version import __version__
 
 logger = ScreenLogger(__name__)
 
-DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QuantizationSpec` using {0}.
+DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QTensorConfig` using {0}.
 
 Example:
 
@@ -143,11 +143,11 @@ class Config(ConfigBase):
     """
     A class that encapsulates comprehensive quantization configurations for a machine learning model, allowing for detailed and hierarchical control over quantization parameters across different model components.
 
-    :param QuantizationConfig global_quant_config: Global quantization configuration applied to the entire model unless overridden at the layer level.
-    :param Dict[torch.nn.Module, QuantizationConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
-    :param Dict[str, QuantizationConfig] layer_quant_config: A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization. Default is ``{}``.
-    :param Dict[str, QuantizationConfig] kv_cache_quant_config: A dictionary mapping from layer names to kv_cache quantization configurations. Default is ``{}``.
-    :param Optional[QuantizationSpec] softmax_quant_spec: A quantization specifications of nn.functional.softmax output. Default is ``None``.
+    :param QLayerConfig global_quant_config: Global quantization configuration applied to the entire model unless overridden at the layer level.
+    :param Dict[torch.nn.Module, QLayerConfig] layer_type_quant_config: A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
+    :param Dict[str, QLayerConfig] layer_quant_config: A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization. Default is ``{}``.
+    :param Dict[str, QLayerConfig] kv_cache_quant_config: A dictionary mapping from layer names to kv_cache quantization configurations. Default is ``{}``.
+    :param Optional[QTensorConfig] softmax_quant_spec: A quantization specifications of nn.functional.softmax output. Default is ``None``.
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is ``[]``.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ, AWQ and Qronos. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
     :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
@@ -155,16 +155,16 @@ class Config(ConfigBase):
     """
 
     # Global quantization configuration applied to the entire model unless overridden at the layer level.
-    global_quant_config: QuantizationConfig
+    global_quant_config: QLayerConfig
 
     # A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
-    layer_type_quant_config: dict[type[nn.Module], QuantizationConfig] = field(default_factory=dict)
+    layer_type_quant_config: dict[type[nn.Module], QLayerConfig] = field(default_factory=dict)
 
     # A dictionary mapping from layer names to their quantization configurations, allowing for per-layer customization.
-    layer_quant_config: dict[str, QuantizationConfig] = field(default_factory=dict)
+    layer_quant_config: dict[str, QLayerConfig] = field(default_factory=dict)
 
     # A dictionary mapping from layer names to kv_cache quantization configurations.
-    kv_cache_quant_config: dict[str, QuantizationConfig] = field(default_factory=dict)
+    kv_cache_quant_config: dict[str, QLayerConfig] = field(default_factory=dict)
 
     # A list of layer names to be grouped for kv_cache quantization, enabling per-group customization.
     kv_cache_group: list[str] = field(default_factory=list)
@@ -173,7 +173,7 @@ class Config(ConfigBase):
     min_kv_scale: float = 0.0
 
     # A quantization specifications of nn.functional.softmax output.
-    softmax_quant_spec: QuantizationSpec | None = None
+    softmax_quant_spec: QTensorConfig | None = None
 
     # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
     exclude: list[str] = field(default_factory=list)
@@ -227,7 +227,7 @@ class Config(ConfigBase):
 
     @classmethod
     def from_dict(cls, config_dict: dict[str, Any]) -> Config:
-        global_quant_config = QuantizationConfig.from_dict(config_dict["global_quant_config"])
+        global_quant_config = QLayerConfig.from_dict(config_dict["global_quant_config"])
 
         # TODO: Deprecate legacy configuration and remove the None check here.
         # Legacy (quark<1.0) configuration used to allow layer_type_quant_config=None in the serialized config, inconstitant with
@@ -236,7 +236,7 @@ class Config(ConfigBase):
         if config_dict["layer_type_quant_config"] is not None:
             for layer_type_name, layer_type_quantization_config in config_dict["layer_type_quant_config"].items():
                 if layer_type_name in QUARK_LAYER_TYPES:
-                    layer_type_quant_config[QUARK_LAYER_TYPES[layer_type_name]] = QuantizationConfig.from_dict(
+                    layer_type_quant_config[QUARK_LAYER_TYPES[layer_type_name]] = QLayerConfig.from_dict(
                         layer_type_quantization_config
                     )
                 else:
@@ -249,7 +249,7 @@ class Config(ConfigBase):
         # the type hints of the dataclass.
         if config_dict["layer_quant_config"] is not None:
             layer_quant_config = {
-                layer_name: QuantizationConfig.from_dict(quant_config_dict)
+                layer_name: QLayerConfig.from_dict(quant_config_dict)
                 for layer_name, quant_config_dict in config_dict["layer_quant_config"].items()
             }
         else:
@@ -257,7 +257,7 @@ class Config(ConfigBase):
 
         if config_dict.get("kv_cache_quant_config") is not None:
             kv_cache_quant_config = {
-                kv_cache_name: QuantizationConfig.from_dict(kv_cache_config_dict)
+                kv_cache_name: QLayerConfig.from_dict(kv_cache_config_dict)
                 for kv_cache_name, kv_cache_config_dict in config_dict["kv_cache_quant_config"].items()
             }
         else:
@@ -280,7 +280,7 @@ class Config(ConfigBase):
 
         # Get softmax_quant_spec configuration from config_dict
         softmax_quant_spec = (
-            QuantizationSpec.from_dict(config_dict["softmax_quant_spec"])
+            QTensorConfig.from_dict(config_dict["softmax_quant_spec"])
             if ("softmax_quant_spec" in config_dict and config_dict["softmax_quant_spec"] is not None)
             else None
         )
@@ -360,46 +360,52 @@ class Config(ConfigBase):
         return rotation_config
 
 
+QCT = TypeVar("QCT", bound="QuantizationConfig")
+
+
 @dataclass(eq=True)
 class QuantizationConfig:
     """
     A data class that specifies quantization configurations for different components of a module, allowing hierarchical control over how each tensor type is quantized.
 
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] input_tensors: Input tensors quantization specification. If None, following the hierarchical quantization setup. e.g. If the ``input_tensors`` in ``layer_type_quant_config`` is ``None``, the configuration from ``global_quant_config`` will be used instead. Defaults to ``None``. If None in ``global_quant_config``, ``input_tensors`` are not quantized.
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] output_tensors: Output tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] weight: The weights tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
-    :param Optional[Union[QuantizationSpec, List[QuantizationSpec]]] bias: The bias tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
+    :param Optional[Union[QTensorConfig, List[QTensorConfig]]] input_tensors: Input tensors quantization specification. If None, following the hierarchical quantization setup. e.g. If the ``input_tensors`` in ``layer_type_quant_config`` is ``None``, the configuration from ``global_quant_config`` will be used instead. Defaults to ``None``. If None in ``global_quant_config``, ``input_tensors`` are not quantized.
+    :param Optional[Union[QTensorConfig, List[QTensorConfig]]] output_tensors: Output tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
+    :param Optional[Union[QTensorConfig, List[QTensorConfig]]] weight: The weights tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
+    :param Optional[Union[QTensorConfig, List[QTensorConfig]]] bias: The bias tensors quantization specification. Defaults to ``None``. If ``None``, the same as above.
     :param Optional[DeviceType] target_device: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
     """
 
-    input_tensors: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
+    input_tensors: Union[QTensorConfig, list[QTensorConfig]] | None = None
 
-    output_tensors: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
+    output_tensors: Union[QTensorConfig, list[QTensorConfig]] | None = None
 
-    weight: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
+    weight: Union[QTensorConfig, list[QTensorConfig]] | None = None
 
-    bias: Union[QuantizationSpec, list[QuantizationSpec]] | None = None
+    bias: Union[QTensorConfig, list[QTensorConfig]] | None = None
 
     target_device: DeviceType | None = None
 
     def __post_init__(self) -> None:
+        logger.warning(
+            f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QLayerConfig instead."
+        )
         for tensor_name, quantization_spec in [
             ("input_tensors", self.input_tensors),
             ("output_tensors", self.output_tensors),
         ]:
             if quantization_spec is not None:
-                if isinstance(quantization_spec, QuantizationSpec):
+                if isinstance(quantization_spec, QTensorConfig):
                     quantization_spec = [quantization_spec]
 
                 for quant_spec in quantization_spec:
                     if quant_spec.qscheme == QSchemeType.per_group and not quant_spec.is_dynamic:
                         raise ValueError(
-                            f"The parameterization `qscheme=QSchemeType.per_group` along with `is_dynamic=False` is currently not supported in AMD Quark for `QuantizationConfig.input_tensors` and `QuantizationConfig.output_tensors`, got `QuantizationConfig.{tensor_name}.qscheme={quant_spec.qscheme}` and `QuantizationConfig.{tensor_name}.is_dynamic={quant_spec.is_dynamic}`. Consider using `QuantizationConfig.{tensor_name}.is_dynamic=True` as static per-group quantization for activations is rarely relevant."
+                            f"The parameterization `qscheme=QSchemeType.per_group` along with `is_dynamic=False` is currently not supported in AMD Quark for `QLayerConfig.input_tensors` and `QLayerConfig.output_tensors`, got `QLayerConfig.{tensor_name}.qscheme={quant_spec.qscheme}` and `QLayerConfig.{tensor_name}.is_dynamic={quant_spec.is_dynamic}`. Consider using `QLayerConfig.{tensor_name}.is_dynamic=True` as static per-group quantization for activations is rarely relevant."
                         )
 
     def to_dict(self) -> dict[str, Any]:
         def convert_spec_to_dict(
-            spec: Union[QuantizationSpec, list[QuantizationSpec]] | None,
+            spec: Union[QTensorConfig, list[QTensorConfig]] | None,
         ) -> Union[dict[str, Any], list[dict[str, Any]]] | None:
             if spec is None:
                 return None
@@ -417,19 +423,19 @@ class QuantizationConfig:
         }
 
     @classmethod
-    def from_dict(cls, quantization_config: dict[str, Any]) -> QuantizationConfig:
+    def from_dict(cls: type[QCT], quantization_config: dict[str, Any]) -> QCT:
         def convert_dict_to_spec(
             config: Union[dict[str, Any], list[dict[str, Any]]] | None,
-        ) -> Union[QuantizationSpec, list[QuantizationSpec]] | None:
+        ) -> Union[QTensorConfig, list[QTensorConfig]] | None:
             if config is None:
                 return None
             elif isinstance(config, list):
-                specs = [QuantizationSpec.from_dict(c) for c in config]
+                specs = [QTensorConfig.from_dict(c) for c in config]
                 assert all(spec is not None for spec in specs), "all quantization specs must be valid (not None)"
                 # Cast to remove Optional after we've verified no None values exist
-                return cast(list[QuantizationSpec], specs)
+                return cast(list[QTensorConfig], specs)
             else:
-                return QuantizationSpec.from_dict(config)
+                return QTensorConfig.from_dict(config)
 
         input_tensors = convert_dict_to_spec(quantization_config["input_tensors"])
         output_tensors = convert_dict_to_spec(quantization_config["output_tensors"])
@@ -457,11 +463,11 @@ class TwoStageSpec(ConfigBase):
     allowing hierarchical control over how each tensor type is quantized.
     """
 
-    first_stage: Union[DataTypeSpec, QuantizationSpec]
-    second_stage: Union[DataTypeSpec, QuantizationSpec]
+    first_stage: Union[DataTypeSpec, QTensorConfig]
+    second_stage: Union[DataTypeSpec, QTensorConfig]
 
     @abstractmethod
-    def to_quantization_spec(self) -> list[QuantizationSpec]:
+    def to_quantization_spec(self) -> list[QTensorConfig]:
         pass
 
 
@@ -491,7 +497,7 @@ class ProgressiveSpec(TwoStageSpec):
         ).to_quantization_spec()
     """
 
-    def to_quantization_spec(self) -> list[QuantizationSpec]:
+    def to_quantization_spec(self) -> list[QTensorConfig]:
         return [
             self.first_stage.to_quantization_spec() if isinstance(self.first_stage, DataTypeSpec) else self.first_stage,
             self.second_stage.to_quantization_spec()
@@ -525,7 +531,7 @@ class ScaleQuantSpec(TwoStageSpec):
         ).to_quantization_spec()
     """
 
-    def to_quantization_spec(self) -> list[QuantizationSpec]:
+    def to_quantization_spec(self) -> list[QTensorConfig]:
         second_stage_spec = (
             self.second_stage.to_quantization_spec()
             if isinstance(self.second_stage, DataTypeSpec)
@@ -540,7 +546,7 @@ class ScaleQuantSpec(TwoStageSpec):
 
 class DataTypeSpec(ConfigBase):
     @abstractmethod
-    def to_quantization_spec(self) -> QuantizationSpec:
+    def to_quantization_spec(self) -> QTensorConfig:
         pass
 
 
@@ -557,8 +563,8 @@ class Uint4PerTensorSpec(DataTypeSpec):
     round_method: str | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.uint4,
             observer_cls=get_per_tensor_observer(self.observer_method),
             symmetric=self.symmetric,
@@ -591,8 +597,8 @@ class Uint4PerChannelSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     zero_point_type: str | None = "int32"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.uint4,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -628,8 +634,8 @@ class Uint4PerGroupSpec(DataTypeSpec):
     round_method: str | None = "half_even"
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.uint4,
             observer_cls=PerGroupMinMaxObserver,
             symmetric=self.symmetric,
@@ -664,8 +670,8 @@ class Int3PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int3,
             observer_cls=PerGroupMinMaxObserver,
             symmetric=self.symmetric,
@@ -699,8 +705,8 @@ class Int3PerChannelSpec(DataTypeSpec):
     ch_axis: int | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int3,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -734,8 +740,8 @@ class Int2PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int2,
             observer_cls=PerGroupMinMaxObserver,
             symmetric=self.symmetric,
@@ -769,8 +775,8 @@ class Int4PerTensorSpec(DataTypeSpec):
     round_method: str | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int4,
             observer_cls=get_per_tensor_observer(self.observer_method),
             symmetric=self.symmetric,
@@ -802,8 +808,8 @@ class Int4PerChannelSpec(DataTypeSpec):
     ch_axis: int | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int4,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -838,8 +844,8 @@ class Int4PerGroupSpec(DataTypeSpec):
     round_method: str | None = "half_even"
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int4,
             observer_cls=PerGroupMinMaxObserver,
             symmetric=self.symmetric,
@@ -873,8 +879,8 @@ class Uint8PerTensorSpec(DataTypeSpec):
     round_method: str | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.uint8,
             observer_cls=get_per_tensor_observer(self.observer_method),
             symmetric=self.symmetric,
@@ -906,8 +912,8 @@ class Uint8PerChannelSpec(DataTypeSpec):
     ch_axis: int | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.uint8,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -942,8 +948,8 @@ class Uint8PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.uint8,
             observer_cls=PerGroupMinMaxObserver,
             symmetric=self.symmetric,
@@ -977,8 +983,8 @@ class Int8PerTensorSpec(DataTypeSpec):
     round_method: str | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int8,
             observer_cls=get_per_tensor_observer(self.observer_method),
             symmetric=self.symmetric,
@@ -1010,8 +1016,8 @@ class Int8PerChannelSpec(DataTypeSpec):
     ch_axis: int | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int8,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -1046,8 +1052,8 @@ class Int8PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.int8,
             observer_cls=PerGroupMinMaxObserver,
             symmetric=self.symmetric,
@@ -1076,8 +1082,8 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
     scale_type: str | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e4m3,
             observer_cls=get_per_tensor_observer(self.observer_method),
             symmetric=True,
@@ -1101,8 +1107,8 @@ class FP8E4M3PerChannelSpec(DataTypeSpec):
     ch_axis: int | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e4m3,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -1133,8 +1139,8 @@ class FP8E4M3PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e4m3,
             observer_cls=PerBlockMXObserver,
             symmetric=None,
@@ -1167,8 +1173,8 @@ class FP8E5M2PerTensorSpec(DataTypeSpec):
     round_method: str | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e5m2,
             observer_cls=get_per_tensor_observer(self.observer_method),
             symmetric=self.symmetric,
@@ -1192,8 +1198,8 @@ class FP8E5M2PerChannelSpec(DataTypeSpec):
     ch_axis: int | None = None
     is_dynamic: bool | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e5m2,
             observer_cls=PerChannelMinMaxObserver,
             symmetric=self.symmetric,
@@ -1224,8 +1230,8 @@ class FP8E5M2PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e5m2,
             observer_cls=PerBlockMXObserver,
             symmetric=None,
@@ -1259,8 +1265,8 @@ class FP4PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp4,
             observer_cls=PerBlockMXObserver,
             symmetric=None,
@@ -1283,8 +1289,8 @@ class FP6E2M3PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp6_e2m3,
             observer_cls=PerBlockMXObserver,
             symmetric=None,
@@ -1307,8 +1313,8 @@ class FP6E3M2PerGroupSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     group_size: int | None = None
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp6_e3m2,
             observer_cls=PerBlockMXObserver,
             symmetric=None,
@@ -1326,23 +1332,23 @@ class FP6E3M2PerGroupSpec(DataTypeSpec):
 @dataclass(eq=True)
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "float16 data type. The resulting QuantizationSpec does not quantize the tensor.", "Float16Spec", ""
+        "float16 data type. The resulting QTensorConfig does not quantize the tensor.", "Float16Spec", ""
     )
 )
 class Float16Spec(DataTypeSpec):
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(dtype=Dtype.float16, observer_cls=PlaceholderObserver)
 
 
 @dataclass(eq=True)
 @add_start_docstring(
     DATA_TYPE_SPEC_DOCSTRING.format(
-        "bfloat16 data type. The resulting QuantizationSpec does not quantize the tensor.", "Bfloat16Spec", ""
+        "bfloat16 data type. The resulting QTensorConfig does not quantize the tensor.", "Bfloat16Spec", ""
     )
 )
 class Bfloat16Spec(DataTypeSpec):
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(dtype=Dtype.bfloat16, observer_cls=PlaceholderObserver)
 
 
 class OCP_MXSpec(DataTypeSpec):
@@ -1373,8 +1379,8 @@ class OCP_MXFP8E4M3Spec(OCP_MXSpec):
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e4m3,
             scale_calculation_mode=self.scale_calculation_mode,
             is_dynamic=self.is_dynamic,
@@ -1399,8 +1405,8 @@ class OCP_MXFP8E5M2Spec(OCP_MXSpec):
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp8_e5m2,
             scale_calculation_mode=self.scale_calculation_mode,
             is_dynamic=self.is_dynamic,
@@ -1425,8 +1431,8 @@ class OCP_MXFP6E3M2Spec(OCP_MXSpec):
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp6_e3m2,
             scale_calculation_mode=self.scale_calculation_mode,
             is_dynamic=self.is_dynamic,
@@ -1451,8 +1457,8 @@ class OCP_MXFP6E2M3Spec(OCP_MXSpec):
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp6_e2m3,
             scale_calculation_mode=self.scale_calculation_mode,
             is_dynamic=self.is_dynamic,
@@ -1477,8 +1483,8 @@ class OCP_MXFP4Spec(OCP_MXSpec):
     ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp4,
             scale_calculation_mode=self.scale_calculation_mode,
             is_dynamic=self.is_dynamic,
@@ -1506,8 +1512,8 @@ class OCP_MXINT8Spec(OCP_MXSpec):
     # TODO: support Dtype.int8 in PerBlockMXObserver.
     # Dtype.int8 still uses NonScaledFakeQuantize (see tensor_quantize.py),
     # which it needs not to.
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.mx,
             mx_element_dtype=Dtype.int8,
             scale_calculation_mode=self.scale_calculation_mode,
@@ -1522,8 +1528,8 @@ class OCP_MXFP4DiffsSpec(DataTypeSpec):
     is_dynamic: bool | None = None
     scale_calculation_mode: str | None = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.fp4,
             observer_cls=PerBlockMXDiffsObserver,
             symmetric=None,
@@ -1551,8 +1557,8 @@ class MX6Spec(DataTypeSpec):
     block_size: int = 32
     scale_calculation_mode: str | None = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.mx6,
             ch_axis=self.ch_axis,
             group_size=self.block_size,
@@ -1573,8 +1579,8 @@ class MX9Spec(DataTypeSpec):
     block_size: int = 32
     scale_calculation_mode: str | None = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.mx9,
             ch_axis=self.ch_axis,
             group_size=self.block_size,
@@ -1588,10 +1594,13 @@ class BFP16Spec(DataTypeSpec):
     ch_axis: int = -1
     scale_calculation_mode: str | None = "even"
 
-    def to_quantization_spec(self) -> QuantizationSpec:
-        return QuantizationSpec(
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
             dtype=Dtype.bfp16, ch_axis=self.ch_axis, group_size=8, scale_calculation_mode=self.scale_calculation_mode
         )
+
+
+QST = TypeVar("QST", bound="QuantizationSpec")
 
 
 @dataclass(eq=True)
@@ -1616,10 +1625,10 @@ class QuantizationSpec:
     .. code-block:: python
 
         from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-        from quark.torch.quantization.config.config import QuantizationSpec
+        from quark.torch.quantization.config.config import QTensorConfig
         from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 
-        quantization_spec = QuantizationSpec(
+        quantization_spec = QTensorConfig(
             dtype=Dtype.int8,
             qscheme=QSchemeType.per_channel,
             observer_cls=PerChannelMinMaxObserver,
@@ -1676,7 +1685,7 @@ class QuantizationSpec:
 
     def __post_init__(self) -> None:
         """
-        When the user init a QuantizationSpec, we need to check whether the config is valid.
+        When the user init a QTensorConfig, we need to check whether the config is valid.
         for example:
             1. observer_cls -> PerTensorPowOf2MinMSEObserver
             2. qscheme      -> QSchemeType.per_channel
@@ -1686,6 +1695,10 @@ class QuantizationSpec:
             Once user config a Config like above that contains any conflict, we need to \
                 throw an exception and tell the user what the conflict is.
         """
+        logger.warning(
+            f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QTensorConfig instead."
+        )
+
         # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
 
         if self.dtype in ONLY_DTYPE_CHANGE and self.observer_cls != PlaceholderObserver:
@@ -1717,15 +1730,15 @@ class QuantizationSpec:
         ]:
             if self.is_dynamic is None:
                 raise ValueError(
-                    f"The field `is_dynamic` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec."
+                    f"The field `is_dynamic` cannot be None when Dtype is {self.dtype.name} in QTensorConfig."
                 )
             if self.observer_cls is None:
                 raise ValueError(
-                    f"The field `observer_cls` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec."
+                    f"The field `observer_cls` cannot be None when Dtype is {self.dtype.name} in QTensorConfig."
                 )
             if self.qscheme is None:
                 raise ValueError(
-                    f"The field `qscheme` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                    f"The field `qscheme` cannot be None when Dtype is {self.dtype.name} in QTensorConfig. Please reconfigure the quantization settings accordingly."
                 )
         if self.dtype in [
             Dtype.int8,
@@ -1739,15 +1752,15 @@ class QuantizationSpec:
         ]:
             if self.symmetric is None:
                 raise ValueError(
-                    f"The field `symmetric` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                    f"The field `symmetric` cannot be None when Dtype is {self.dtype.name} in QTensorConfig. Please reconfigure the quantization settings accordingly."
                 )
             if self.round_method is None:
                 raise ValueError(
-                    f"The field `round_method` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                    f"The field `round_method` cannot be None when Dtype is {self.dtype.name} in QTensorConfig. Please reconfigure the quantization settings accordingly."
                 )
             if self.scale_type is None:
                 raise ValueError(
-                    f"The field `scale_type` cannot be None when Dtype is {self.dtype.name} in QuantizationSpec. Please reconfigure the quantization settings accordingly."
+                    f"The field `scale_type` cannot be None when Dtype is {self.dtype.name} in QTensorConfig. Please reconfigure the quantization settings accordingly."
                 )
 
         # CASE 1:  will only init NonScaledFakeQuantize and PlaceholderObserver,
@@ -1760,7 +1773,7 @@ class QuantizationSpec:
             #   During quantization: the following needed
             #    1.input_tensor 2.quant_dtype 2.mx_element_dtype 3.axis 4.block_size 5.scale_calculation_mode needed
             # 2.In init PlaceholderObserver, only qspec.dtype needed
-            # Summary for QuantizationSpec: 1.dtype(r) 2.mx_element_dtype(o) 3.axis(r) 4.group_size(r) 5.scale_calculation_mode(o)
+            # Summary for QTensorConfig: 1.dtype(r) 2.mx_element_dtype(o) 3.axis(r) 4.group_size(r) 5.scale_calculation_mode(o)
 
             required_fields = ["dtype", "ch_axis", "group_size"]
             oprional_fields = ["mx_element_dtype", "scale_calculation_mode"]
@@ -1786,7 +1799,7 @@ class QuantizationSpec:
                     default_value = each_field.default
                     if value != default_value:
                         logger.warning(
-                            f"When using dtype={self.dtype}, QuantizationSpec.{each_field.name} will not take effect. Got {each_field.name}={value} but the default is {each_field.name}={default_value}."
+                            f"When using dtype={self.dtype}, QTensorConfig.{each_field.name} will not take effect. Got {each_field.name}={value} but the default is {each_field.name}={default_value}."
                         )
             return
 
@@ -1800,7 +1813,7 @@ class QuantizationSpec:
                     default_value = each_field.default
                     if value != default_value:
                         logger.warning(
-                            f"In {self.dtype} quant, QuantizationSpec.{each_field.name} will not take effect. User supplied: {value} User should skip setting this field"
+                            f"In {self.dtype} quant, QTensorConfig.{each_field.name} will not take effect. User supplied: {value} User should skip setting this field"
                         )
 
             return
@@ -1813,8 +1826,8 @@ class QuantizationSpec:
         #    2. fake_quantize_fp8_e4m3: qscheme, axis (if channel/group), group_size
         #    3. fake_quantize_fp8_e5m2: qscheme, axis (if channel/group), group_size
         #    4. fake_quantize_fp4_fp6:  qscheme, axis (if channel/group), group_size, quant_dtype(channel/group)
-        assert self.observer_cls is not None, "Supplied QuantizationSpec's observer_cls is None"
-        assert self.qscheme is not None, "Supplied QuantizationSpec's qscheme is None"
+        assert self.observer_cls is not None, "Supplied QTensorConfig's observer_cls is None"
+        assert self.qscheme is not None, "Supplied QTensorConfig's qscheme is None"
 
         if self.qscheme == QSchemeType.per_tensor:
             assert self.observer_cls in PER_TENSOR_OBSERVERS, (
@@ -1837,11 +1850,11 @@ class QuantizationSpec:
                 )
             if not isinstance(self.ch_axis, int):
                 raise ValueError(
-                    f"Got ch_axis={self.ch_axis} in QuantizationSpec initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
+                    f"Got ch_axis={self.ch_axis} in QTensorConfig initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
                 )
             if not isinstance(self.group_size, int):
                 raise ValueError(
-                    f"Got group_size={self.group_size} in QuantizationSpec initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
+                    f"Got group_size={self.group_size} in QTensorConfig initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
                 )
         else:  # NOTE for developer
             raise ModuleNotFoundError(
@@ -1873,7 +1886,7 @@ class QuantizationSpec:
         }
 
     @classmethod
-    def from_dict(cls, config_dict: dict[str, Any] | None) -> QuantizationSpec | None:
+    def from_dict(cls: type[QST], config_dict: dict[str, Any] | None) -> QST | None:
         if config_dict is None:
             return None
 
@@ -1922,11 +1935,11 @@ class QuantizationSpec:
                 observer_cls = OBSERVER_MAP[config_dict["observer_cls"]]
             else:  # pragma: no cover
                 logger.warning(
-                    f"Unknown observer_cls={config_dict['observer_cls']}. Loading the QuantizationSpec with observer_cls=PlaceholderObserver."
+                    f"Unknown observer_cls={config_dict['observer_cls']}. Loading the QTensorConfig with observer_cls=PlaceholderObserver."
                 )
                 observer_cls = PlaceholderObserver
         else:  # pragma: no cover
-            # quark<1.0 used not to save the `observer_cls` in `QuantizationSpec.to_dict()`.
+            # quark<1.0 used not to save the `observer_cls` in `QTensorConfig.to_dict()`.
             observer_cls = PlaceholderObserver
 
         is_scale_quant = config_dict.get("is_scale_quant", False)
@@ -2476,3 +2489,13 @@ class QronosConfig(AlgoConfig):
 
         if self.block_size <= 0:
             raise ValueError(f"Number of blocks must be positive, got {self.block_size}.")
+
+
+@dataclass(eq=True)
+class QTensorConfig(QuantizationSpec):
+    pass
+
+
+@dataclass(eq=True)
+class QLayerConfig(QuantizationConfig):
+    pass

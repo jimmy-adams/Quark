@@ -11,7 +11,7 @@ INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(
 
 
 def test_set_group_size():
-    # Create an instance of QuantizationSpec
+    # Create an instance of QTensorConfig
 
     # Set group size
     new_group_size = 8

@@ -14,8 +14,8 @@ from quark.torch.quantization.config.config import (
     GPTQConfig,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
+    QLayerConfig,
     QronosConfig,
-    QuantizationConfig,
     RotationConfig,
     SmoothQuantConfig,
 )
@@ -457,7 +457,7 @@ def test_unsupported_attention_scheme():
 
 
 def test_layer_config_with_quantization_config():
-    """Test per-layer config with QuantizationConfig objects"""
+    """Test per-layer config with QLayerConfig objects"""
     template = LLMTemplate.get("llama")
 
     per_layer_config = {"layer1": "int4_wo_64", "layer2": "int4_wo_128"}
@@ -697,7 +697,7 @@ def test_multiple_layers_kv_cache():
     )
 
     config = Config(
-        global_quant_config=QuantizationConfig(
+        global_quant_config=QLayerConfig(
             weight=Int4PerGroupSpec(
                 ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float"
             ).to_quantization_spec(),
@@ -720,7 +720,7 @@ def test_register_scheme():
     quant_spec = Int8PerTensorSpec(
         observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
     ).to_quantization_spec()
-    template.register_scheme("int8_wo", QuantizationConfig(weight=quant_spec))
+    template.register_scheme("int8_wo", QLayerConfig(weight=quant_spec))
     assert "int8_wo" in template._SUPPORTED_SCHEMES
     assert template.get_config("int8_wo") is not None
     # Clean up

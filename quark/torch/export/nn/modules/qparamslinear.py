@@ -17,7 +17,7 @@ from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K
 from quark.torch.algorithm.rotation.rotation_utils import HadamardTransform, OrthogonalTransform
 from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
-from quark.torch.quantization.config.config import AlgoConfig, QuantizationConfig, QuantizationSpec, RotationConfig
+from quark.torch.quantization.config.config import AlgoConfig, QLayerConfig, QTensorConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
@@ -68,7 +68,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         linear: nn.Linear,
         custom_mode: str,
         pack_method: str | None = "reorder",
-        quant_config: QuantizationConfig | None = None,
+        quant_config: QLayerConfig | None = None,
         algo_config: list[AlgoConfig] | None = None,
     ):
         bias = True if linear.bias is not None else False
@@ -89,9 +89,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
     def reset_parameters(self) -> None:
         pass
 
-    def _init_qparamlinear(
-        self, linear: nn.Linear, reorder: bool, quant_config: QuantizationConfig | None = None
-    ) -> None:
+    def _init_qparamlinear(self, linear: nn.Linear, reorder: bool, quant_config: QLayerConfig | None = None) -> None:
         """Initialize QParamsLinear from either a QuantLinear or nn.Linear module.
 
         Args:
@@ -144,7 +142,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
                 )
         self._real_quantize()
 
-    def _init_from_linear(self, linear: nn.Linear, reorder: bool, quant_config: QuantizationConfig) -> None:
+    def _init_from_linear(self, linear: nn.Linear, reorder: bool, quant_config: QLayerConfig) -> None:
         device = linear.weight.device
         float_dtype = torch.float32
         in_features = linear.in_features
@@ -177,7 +175,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
     def _init_weight_quantizer(
         self,
         linear: nn.Linear,
-        weight_spec: Union[QuantizationSpec, list[QuantizationSpec]],
+        weight_spec: Union[QTensorConfig, list[QTensorConfig]],
         reorder: bool,
         device: torch.device,
         float_dtype: torch.dtype,
@@ -219,10 +217,10 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         )
 
         s_shape: Union[tuple[int, ...], list[tuple[int, ...]]] = (
-            scale_shapes[0] if isinstance(weight_spec, QuantizationSpec) else scale_shapes
+            scale_shapes[0] if isinstance(weight_spec, QTensorConfig) else scale_shapes
         )
         zp_shape: Union[tuple[int, ...], list[tuple[int, ...]]] = (
-            zero_point_shapes[0] if isinstance(weight_spec, QuantizationSpec) else zero_point_shapes
+            zero_point_shapes[0] if isinstance(weight_spec, QTensorConfig) else zero_point_shapes
         )
         self.weight_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer] = get_real_quantizer(
             qspec=weight_spec,
@@ -236,7 +234,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         )
 
     def _init_other_quantizers(
-        self, quant_config: QuantizationConfig, reorder: bool, device: torch.device, float_dtype: torch.dtype
+        self, quant_config: QLayerConfig, reorder: bool, device: torch.device, float_dtype: torch.dtype
     ) -> None:
         # Define quantizer configurations
         quantizer_specs = {
@@ -247,7 +245,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
         for name, config in quantizer_specs.items():
             spec = config["spec"]
-            spec = cast(Union[QuantizationSpec, list[QuantizationSpec]] | None, spec)
+            spec = cast(Union[QTensorConfig, list[QTensorConfig]] | None, spec)
             if spec is not None:
                 # Validate quantization scheme
                 error_msg = (
@@ -256,7 +254,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
                     "Please open an issue."
                 )
 
-                specs: list[QuantizationSpec] = [spec] if not isinstance(spec, list) else spec
+                specs: list[QTensorConfig] = [spec] if not isinstance(spec, list) else spec
                 assert all(spec.qscheme == QSchemeType.per_tensor or spec.is_dynamic for spec in specs), error_msg
 
                 # Create quantizer
@@ -282,7 +280,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         linear: nn.Linear,
         custom_mode: str,
         pack_method: str | None = "reorder",
-        quant_config: QuantizationConfig | None = None,
+        quant_config: QLayerConfig | None = None,
         algo_config: list[AlgoConfig] | None = None,
     ) -> "QParamsLinear":
         """
@@ -691,7 +689,7 @@ class QParamsLinearWithRotation(QParamsLinear):
         linear: nn.Linear,
         custom_mode: str,
         pack_method: str | None = "reorder",
-        quant_config: QuantizationConfig | None = None,
+        quant_config: QLayerConfig | None = None,
         algo_config: list[AlgoConfig] | None = None,
     ):
         if algo_config is None:

@@ -15,7 +15,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization import (
     Config,
     Int8PerTensorSpec,
-    QuantizationConfig,
+    QLayerConfig,
     Uint4PerChannelSpec,
     load_pre_optimization_config_from_file,
     load_quant_algo_config_from_file,
@@ -27,11 +27,11 @@ logger = ScreenLogger(__name__)
 INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
     observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
 ).to_quantization_spec()
-W8A8_CONFIG = QuantizationConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
+W8A8_CONFIG = QLayerConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
 UINT4_PER_CHANNEL_ASYM_SPEC = Uint4PerChannelSpec(
     symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
 ).to_quantization_spec()
-W_UINT4_PER_CHANNEL_ASYM_CONFIG = QuantizationConfig(weight=UINT4_PER_CHANNEL_ASYM_SPEC)
+W_UINT4_PER_CHANNEL_ASYM_CONFIG = QLayerConfig(weight=UINT4_PER_CHANNEL_ASYM_SPEC)
 sys.path.append("..")
 
 

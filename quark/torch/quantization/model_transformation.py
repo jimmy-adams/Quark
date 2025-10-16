@@ -17,7 +17,7 @@ from tqdm import tqdm
 
 from quark.shares.utils.log import DebugLogger, ScreenLogger, log_errors
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
-from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -42,7 +42,7 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
     """
     logger.info("In-place OPs replacement start.")
     named_modules = dict(model.named_modules(remove_duplicate=False))
-    module_configs: dict[str, QuantizationConfig] = {}
+    module_configs: dict[str, QLayerConfig] = {}
 
     prepare_for_attention_quant(model, config, FakeQuantizeBase.get_fake_quantize)
     setup_config_per_layer(config, named_modules, module_configs)
@@ -54,10 +54,10 @@ def process_model_transformation(model: nn.Module, config: Config) -> nn.Module:
 
 
 def setup_config_per_layer(
-    config: Config, named_modules: dict[str, nn.Module], module_configs: dict[str, QuantizationConfig]
+    config: Config, named_modules: dict[str, nn.Module], module_configs: dict[str, QLayerConfig]
 ) -> None:
     """
-    Retrieves the `QuantizationConfig` used for each layer, based on the
+    Retrieves the `QLayerConfig` used for each layer, based on the
     `config`'s `global_quant_config`, `layer_quant_config` and `layer_type_quant_config`.
     """
     exclude_count = dict.fromkeys(config.exclude, 0)
@@ -108,7 +108,7 @@ def setup_config_per_layer(
 
 
 def setup_kv_cache_config(
-    config: Config, named_modules: dict[str, nn.Module], module_configs: dict[str, QuantizationConfig]
+    config: Config, named_modules: dict[str, nn.Module], module_configs: dict[str, QLayerConfig]
 ) -> None:
     for name, module in named_modules.items():
         if type(module) in LAYER_TO_QUANT_LAYER_MAP:
@@ -125,7 +125,7 @@ def prepare_for_attention_quant(
     model: nn.Module,
     config: Config,
     get_quantize: Callable[
-        [Union[QuantizationSpec, list[QuantizationSpec]]],
+        [Union[QTensorConfig, list[QTensorConfig]]],
         Union[FakeQuantizeBase, RealQuantizerBase, SequentialQuantize, SequentialRealQuantizer],
     ],
 ) -> None:
@@ -225,7 +225,7 @@ def prepare_for_attention_quant(
 
 @log_errors
 def in_place_replace_layer(
-    model: nn.Module, config: Config, named_modules: dict[str, nn.Module], module_configs: dict[str, QuantizationConfig]
+    model: nn.Module, config: Config, named_modules: dict[str, nn.Module], module_configs: dict[str, QLayerConfig]
 ) -> None:
     """
     Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.

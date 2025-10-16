@@ -8,7 +8,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch.quantization.api import ModelQuantizer
-from quark.torch.quantization.config.config import AlgoConfig, Config, QuantizationConfig
+from quark.torch.quantization.config.config import AlgoConfig, Config, QLayerConfig
 
 
 def assert_non_destructive_transform(algo_config: AlgoConfig):
@@ -26,7 +26,7 @@ def assert_non_destructive_transform(algo_config: AlgoConfig):
         res_ref = model(**inp).logits
 
     # No quantization.
-    quant_config = Config(global_quant_config=QuantizationConfig(), algo_config=[algo_config])
+    quant_config = Config(global_quant_config=QLayerConfig(), algo_config=[algo_config])
 
     # 4-2. In-place replacement of model modules with quantized versions.
     quantizer = ModelQuantizer(quant_config)
