@@ -20,6 +20,7 @@ from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import (
     Config,
     FP8E4M3PerTensorSpec,
+    FP8E5M2PerTensorSpec,
     Int4PerTensorSpec,
     Int8PerChannelSpec,
     OCP_MXFP4Spec,
@@ -196,6 +197,7 @@ def test_recompilations():
 
     weight_specs = [
         FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec(),
+        FP8E5M2PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec(),
         Int4PerTensorSpec(
             observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
         ).to_quantization_spec(),
@@ -207,6 +209,7 @@ def test_recompilations():
 
     act_specs = [
         FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True).to_quantization_spec(),
+        FP8E5M2PerTensorSpec(observer_method="min_max", is_dynamic=True).to_quantization_spec(),
         Int8PerChannelSpec(
             symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=True
         ).to_quantization_spec(),
@@ -251,4 +254,4 @@ def test_recompilations():
 
     recompilation_count = metrics["cache_size"]
 
-    assert recompilation_count <= 15
+    assert recompilation_count <= 18

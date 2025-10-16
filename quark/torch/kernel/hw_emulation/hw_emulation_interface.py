@@ -26,6 +26,7 @@ from quark.torch.quantization.utils import (
     reshape_to_blocks,
     t_exponent,
 )
+from quark.torch.utils.constants import TRITON_GPU_SUPPORTS_FP8
 from quark.torch.utils.debug import assert_no_nan
 
 # impl_abstract renamed to register_fake in PyTorch 2.4
@@ -80,14 +81,18 @@ def cast_to_float8_and_back(x: torch.Tensor, float8_dtype: torch.dtype) -> torch
     This utility function bypasses the issue by guarding the bugged op to not be traced by `torch.compile` for `torch<2.7`.
     """
     x_dtype = x.dtype
-    if TORCH_HIGHER_OR_EQUAL_2_7:
+
+    if TORCH_HIGHER_OR_EQUAL_2_7 and (TRITON_GPU_SUPPORTS_FP8 or x.device.type == "cpu"):
         return x.to(float8_dtype).to(x_dtype)
     elif float8_dtype == torch.float8_e4m3fn:
-        # For torch<=2.7, casting to float8_e4m3fn is bugged.
+        # For torch<=2.7, casting to float8_e4m3fn is bugged (even on gfx942).
         # (CompilationError at `tmp8 = tmp7.to(tl.float8e4nv)`)
+        # On gfx90a, float8_e4m3fn conversion is bugged as well:
+        # ValueError: type fp8e4nv not supported in this architecture. The supported fp8 dtypes are ('fp8e5',)
         return torch.ops.torch_guard.cast_to_float8_e4m3fn_and_back(x)
     elif float8_dtype == torch.float8_e5m2:
         # No issue with torch.float8_e5m2 on torch<=2.7.
+        # No issue with torch.float8_e5m2 on gfx90a.
         return x.to(float8_dtype).to(x_dtype)
     else:
         raise ValueError(f"Wrong dtype={float8_dtype}")

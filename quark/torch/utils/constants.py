@@ -49,3 +49,12 @@ if QUARK_TORCH_COMPILE_MODE != "max-autotune-no-cudagraphs":
     logger.info(f"Using torch.compile mode='{QUARK_TORCH_COMPILE_MODE}'.")
 
 QUARK_ALGO_DEBUG = os.environ.get("QUARK_ALGO_DEBUG", "0") == "1"
+
+
+GFX_SUPPORT_FP8 = {"gfx942", "gfx950"}
+if torch.version.cuda is not None or (
+    torch.cuda.is_available() and any(gfx in torch.cuda.get_device_properties(0).gcnArchName for gfx in GFX_SUPPORT_FP8)
+):
+    TRITON_GPU_SUPPORTS_FP8 = True
+else:
+    TRITON_GPU_SUPPORTS_FP8 = False
