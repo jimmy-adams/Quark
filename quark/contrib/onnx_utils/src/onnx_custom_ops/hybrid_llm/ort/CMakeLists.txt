@@ -3,6 +3,7 @@
 set(target onnx_custom_ops_hybrid_llm_ort)
 set(
   srcs
+  "ort_operator.cpp"
   "cast.cpp"
   "gqa.cpp"
   "rotary_embedding.cpp"

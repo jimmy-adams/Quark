@@ -11,18 +11,17 @@ namespace ryzenai::onnx_utils {
 void OrtSkipSimplifiedLayerNorm::construct(const Ort::ConstKernelInfo& info) {
   auto epsilon = info.GetAttribute<float>("epsilon");
 
-  const char* add_type_constraint_names[2] = {"T"};
-  ONNXTensorElementDataType add_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
-  };
-
   Ort::OpAttr attr_epsilon(
     "epsilon", &epsilon, 1, OrtOpAttrType::ORT_OP_ATTR_FLOAT
   );
-  Ort::OpAttr k_attrs[1] = {std::move(attr_epsilon)};
+
+  std::vector<Ort::OpAttr> attrs;
+
+  attrs.push_back(std::move(attr_epsilon));
+
   createOp(
     info, "SkipSimplifiedLayerNormalization", "com.microsoft", 1,
-    add_type_constraint_names, add_type_constraint_values, 1, k_attrs, 1, 3,
+    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT}}, std::move(attrs), 3,
     4
   );  // 1 attributes, 3 inputs, 2 outputs
 }
@@ -33,7 +32,7 @@ void OrtSkipSimplifiedLayerNorm::execute(
   float* weights_data, const std::vector<int64_t>& weights_shape,
   OrtKernelContext* context
 ) {
-  if (!op_) {
+  if (!isInitialized()) {
     throw std::runtime_error(
       "SkipSimplifiedLayerNorm operator is not initialized"
     );
@@ -71,13 +70,11 @@ void OrtSkipSimplifiedLayerNorm::execute(
     memory_info_, weights_data, num_weights, weights_shape.data(),
     weights_shape.size()
   );
-  const OrtValue* inputs[3] = {
-    input_tensor_a, input_tensor_b, ort_wts_val.GetConst()
-  };
 
-  OrtValue* outputs[4] = {output_tensor_1, nullptr, nullptr, output_tensor_2};
-
-  op_.Invoke(context, inputs, 3, outputs, 4);
+  invokeOp(
+    context, {input_tensor_a, input_tensor_b, ort_wts_val.GetConst()},
+    {output_tensor_1, nullptr, nullptr, output_tensor_2}
+  );
 }
 
 }  // namespace ryzenai::onnx_utils

@@ -12,18 +12,18 @@ void OrtTranspose::construct(
 ) {
   perm_ = std::move(perm);
 
-  const char* transpose_type_constraint_names[1] = {"T"};
-  ONNXTensorElementDataType transpose_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16
-  };
   // std::vector<int64_t> perm_vec{0, 2, 1, 3};
   auto perm_attr = Ort::OpAttr(
     "perm", perm_.data(), perm_.size(), OrtOpAttrType::ORT_OP_ATTR_INTS
   );
-  Ort::OpAttr transpose_attrs[1] = {std::move(perm_attr)};
+
+  std::vector<Ort::OpAttr> attrs;
+
+  attrs.push_back(std::move(perm_attr));
+
   createOp(
-    info, "Transpose", "ai.onnx", 21, transpose_type_constraint_names,
-    transpose_type_constraint_values, 1, transpose_attrs, 1, 1,
+    info, "Transpose", "ai.onnx", 21,
+    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16}}, std::move(attrs), 1,
     1
   );  // 1 attributes, 1 input, 1 output
 }
@@ -32,7 +32,7 @@ void OrtTranspose::execute(
   Ort::BFloat16_t* output_data, Ort::BFloat16_t* input_data,
   const std::vector<int64_t>& input_shape, OrtKernelContext* context
 ) {
-  if (!op_) {
+  if (!isInitialized()) {
     throw std::runtime_error("Transpose operator is not initialized");
   }
   if (input_shape.size() != perm_.size()) {
@@ -64,10 +64,8 @@ void OrtTranspose::execute(
     info, output_data, tensor_size * sizeof(uint16_t), output_shape.data(),
     shape_count
   );
-  const OrtValue* inputs[1] = {input};
-  OrtValue* outputs[1] = {output};
 
-  op_.Invoke(context, inputs, 1, outputs, 1);
+  invokeOp(context, {input}, {output});
 }
 
 }  // namespace ryzenai::onnx_utils

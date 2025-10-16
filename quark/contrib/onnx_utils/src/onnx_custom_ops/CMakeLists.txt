@@ -65,7 +65,6 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
     lora.cpp
     external_data.cpp
     execution_provider.cpp
-    execution_provider_kernels.cpp
     execution_provider_cpugate.cpp
     "string.cpp"
     ${OBJ_LIBS}

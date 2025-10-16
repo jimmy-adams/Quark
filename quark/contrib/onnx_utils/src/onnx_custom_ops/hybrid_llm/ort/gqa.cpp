@@ -13,11 +13,6 @@ void OrtGQA::construct(
   int64_t rotary_interleaved, int64_t num_heads, int64_t kv_num_heads,
   int64_t rotary_embedding_dim, float softcap, int64_t local_window_size
 ) {
-  const char* gqo_type_constraint_names[1] = {"T"};
-  ONNXTensorElementDataType gqo_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
-  };
-
   auto attr_do_rotary =
     Ort::OpAttr("do_rotary", &do_rotary, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
   auto attr_kv_num_heads = Ort::OpAttr(
@@ -37,18 +32,20 @@ void OrtGQA::construct(
 
   auto attr_softcap =
     Ort::OpAttr("softcap", &softcap, 1, OrtOpAttrType::ORT_OP_ATTR_FLOAT);
-  Ort::OpAttr gqo_attrs[7] = {
-    std::move(attr_do_rotary),
-    std::move(attr_kv_num_heads),
-    std::move(attr_num_heads),
-    std::move(attr_rotary_interleave),
-    std::move(attr_scale),
-    std::move(attr_softcap),
-    std::move(attr_local_window_size)
-  };
+
+  std::vector<Ort::OpAttr> attrs;
+
+  attrs.push_back(std::move(attr_do_rotary));
+  attrs.push_back(std::move(attr_kv_num_heads));
+  attrs.push_back(std::move(attr_num_heads));
+  attrs.push_back(std::move(attr_rotary_interleave));
+  attrs.push_back(std::move(attr_scale));
+  attrs.push_back(std::move(attr_softcap));
+  attrs.push_back(std::move(attr_local_window_size));
+
   createOp(
     info.Copy(), "GroupQueryAttention", "com.microsoft", 1,
-    gqo_type_constraint_names, gqo_type_constraint_values, 1, gqo_attrs, 7, 9, 3
+    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT}}, std::move(attrs), 9, 3
   );  // 7 attributes, 9 inputs, 3 output
 }
 
@@ -64,7 +61,7 @@ void OrtGQA::execute(
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   OrtKernelContext* context
 ) {
-  if (!op_) {
+  if (!isInitialized()) {
     throw std::runtime_error("GQA operator is not initialized");
   }
   if (q_shape.size() != 3) {
@@ -142,9 +139,6 @@ void OrtGQA::execute(
   Ort::KernelContext ctx(context);
   auto seqlens_k = ctx.GetInput(5);
   auto total_seqlen = ctx.GetInput(6);
-  const OrtValue* inputs[9] = {fp_q,         fp_k,      fp_v,
-                               fp_p_k,       fp_p_v,    seqlens_k,
-                               total_seqlen, cos_cache, sin_cache};
   //__TIC__(ORTKernelCreateOutputOrtTensorValue)
   Ort::Value fp_out = Ort::Value::CreateTensor<float>(
     info, output_data, output_size, output_shape.data(), output_shape.size()
@@ -159,10 +153,13 @@ void OrtGQA::execute(
   );
   //__TOC__(ORTKernelCreateOutputOrtTensorValue)
 
-  OrtValue* outputs[3] = {fp_out, fp_present_key, fp_present_value};
-
   try {
-    op_.Invoke(context, inputs, 9, outputs, 3);
+    invokeOp(
+      context,
+      {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
+       sin_cache},
+      {fp_out, fp_present_key, fp_present_value}
+    );
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     throw;

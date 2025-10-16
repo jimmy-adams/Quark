@@ -169,13 +169,13 @@ else()
       PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${GSL_SOURCE_DIR}/include"
     )
 
-    list(
-      APPEND
+    set(
       ORT_INCLUDE_DIRS
       "${ORT_SRC}"
       "${ORT_SRC}/onnxruntime"
       "${ORT_SRC}/include"
       "${ORT_SRC}/include/onnxruntime"
+      "${ORT_SRC}/include/onnxruntime/core/session"
     )
 
     set_target_properties(

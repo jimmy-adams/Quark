@@ -8,18 +8,13 @@ namespace ryzenai::onnx_utils {
 
 template <typename kFrom, typename kTo>
 void OrtCast<kFrom, kTo>::construct(const Ort::ConstKernelInfo& info) {
-  constexpr size_t type_constraint_count = 1;
-  std::array<const char*, type_constraint_count> type_constraint_names = {"T1"};
-  std::array<ONNXTensorElementDataType, type_constraint_count>
-    type_constraint_values = {Ort::TypeToTensorType<kFrom>().type};
   std::vector<Ort::OpAttr> attrs1;
   attrs1.reserve(1);
   auto to = Ort::TypeToTensorType<kTo>().type;
   attrs1.emplace_back("to", &to, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
   createOp(
-    info, "Cast", "", 21, type_constraint_names.data(),
-    type_constraint_values.data(), type_constraint_count, attrs1.data(),
-    attrs1.size(), 1, 1
+    info, "Cast", "", 21, {{"T1", Ort::TypeToTensorType<kFrom>().type}},
+    std::move(attrs1), 1, 1
   );
 }
 
@@ -44,7 +39,7 @@ void OrtCast<kFrom, kTo>::execute(
   kTo* output_data, const Ort::ConstValue& input_tensor,
   OrtKernelContext* context
 ) {
-  if (!op_) {
+  if (!isInitialized()) {
     throw std::runtime_error("Cast operator is not initialized");
   }
 
@@ -56,9 +51,7 @@ void OrtCast<kFrom, kTo>::execute(
     input_shape.size()
   );
 
-  const OrtValue* k_inputs[1] = {input_tensor};
-  OrtValue* k_outputs[1] = {output_tensor};
-  op_.Invoke(context, k_inputs, 1, k_outputs, 1);
+  invokeOp(context, {input_tensor}, {output_tensor});
 }
 
 template class OrtCast<Ort::BFloat16_t, Ort::Float16_t>;

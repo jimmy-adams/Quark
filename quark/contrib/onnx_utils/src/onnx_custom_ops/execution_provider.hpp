@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstring>
 #include <iterator>
+#include <memory>
 #include <utility>
 
 #define RYZENAI_EP_PERFORMANCE_COUNTERS_DEBUG 0
@@ -42,7 +43,9 @@ static_assert(std::size(MetricNames) == static_cast<size_t>(Metric::Max));
 
 namespace CPUGate {
 struct Interface;
-}
+struct OpParams;
+struct Op;
+}  // namespace CPUGate
 
 template <typename F>
 struct Defer {
@@ -118,6 +121,8 @@ struct ExecutionProviderExtensions {
   ) const {
     RecordDuration(Metric::MemCpy, [=]() { std::memcpy(dst, src, size); });
   }
+
+  std::shared_ptr<CPUGate::Op> CreateCPUOp(CPUGate::OpParams&& params);
 
  private:
   IExecutionProvider* const ep_ = GetCurrentExecutionProvider();

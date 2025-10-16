@@ -10,11 +10,6 @@
 namespace ryzenai::onnx_utils {
 
 void OrtSimplifiedLayerNorm::construct(const Ort::ConstKernelInfo& info) {
-  const char* add_type_constraint_names[1] = {"T"};
-  ONNXTensorElementDataType add_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
-  };
-
   // default values come from LayerNormalization spec
   auto epsilon = getAttribute<float>(info, "epsilon", 1e-5);
   auto axis = getAttribute<int64_t>(info, "axis", -1);
@@ -27,13 +22,15 @@ void OrtSimplifiedLayerNorm::construct(const Ort::ConstKernelInfo& info) {
   auto attr_stash_type =
     Ort::OpAttr("stash_type", &stash_type, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
 
-  Ort::OpAttr k_attrs[3] = {
-    std::move(attr_axis), std::move(attr_epsilon), std::move(attr_stash_type)
-  };
+  std::vector<Ort::OpAttr> attrs;
+
+  attrs.push_back(std::move(attr_axis));
+  attrs.push_back(std::move(attr_epsilon));
+  attrs.push_back(std::move(attr_stash_type));
 
   createOp(
     info, "SimplifiedLayerNormalization", "ai.onnx", 1,
-    add_type_constraint_names, add_type_constraint_values, 1, k_attrs, 3, 2,
+    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT}}, std::move(attrs), 2,
     1
   );  // 3 attributes, 2 inputs, 1 outputs
 }
@@ -45,7 +42,7 @@ void OrtSimplifiedLayerNorm::execute(
   const std::vector<int64_t>& weights_shape,
   const RyzenMM::Allocator& allocator, OrtKernelContext* context
 ) {
-  if (!op_) {
+  if (!isInitialized()) {
     throw std::runtime_error("SimplifiedLayerNorm operator is not initialized");
   }
   if (input_shape.size() != 3) {
@@ -117,10 +114,7 @@ void OrtSimplifiedLayerNorm::execute(
     input_shape.size()
   );
 
-  const OrtValue* inputs[2] = {input_tensor_a, wts_tensor_a};
-
-  OrtValue* outputs[1] = {output_tensor_1};
-  op_.Invoke(context, inputs, 2, outputs, 1);
+  invokeOp(context, {input_tensor_a, wts_tensor_a}, {output_tensor_1});
 
   if constexpr (std::is_same_v<Out, Ort::BFloat16_t>) {
     float_to_bfloat16_avx512_unrolled(

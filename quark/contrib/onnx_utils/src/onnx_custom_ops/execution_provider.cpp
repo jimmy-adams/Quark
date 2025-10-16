@@ -8,12 +8,11 @@
 
 #include <ryzenai/ryzen_mm.h>
 
-#include "core/session/onnxruntime_cxx_api.h"
 #include "execution_provider.hpp"
 #include "execution_provider_cpugate.hpp"
-#include "execution_provider_kernels.hpp"
 #include "onnxruntime/core/providers/shared_library/provider_api.h"
 #include "onnxruntime/core/providers/shared_library/provider_bridge_provider.cc"
+#include "onnxruntime_cxx_api.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
 static_assert(
@@ -65,8 +64,7 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
   )
     : onnxruntime::IExecutionProvider(ONNX_UTILS_RYZENAI_EP_NAME),
       provider_options_(provider_options),
-      session_options_(session_options.GetConfigOptionsMap()),
-      kernel_registry_(BuildKernelRegistry(Type())) {
+      session_options_(session_options.GetConfigOptionsMap()) {
     if (const auto key = "memory_limit_mb"; provider_options_.count(key)) {
       const auto val = std::atol(provider_options_.at(key).c_str());
 
@@ -88,7 +86,7 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
   }
 
   std::shared_ptr<KernelRegistry> GetKernelRegistry() const override {
-    return kernel_registry_;
+    return KernelRegistry::Create();
   }
 
   std::vector<std::unique_ptr<ComputeCapability>> GetCapability(
@@ -236,22 +234,6 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
 
   ITuningContext* GetTuningContext() const override { return nullptr; }
 
-  static std::shared_ptr<KernelRegistry> BuildKernelRegistry(
-    const std::string& eptype
-  ) {
-    std::shared_ptr<KernelRegistry> kr = KernelRegistry::Create();
-
-    MemcpyKernel::Register(*kr, eptype);
-    CastProxyKernel::Register(*kr, eptype);
-    TransposeProxyKernel::Register(*kr, eptype);
-    RotaryEmbeddingProxyKernel::Register(*kr, eptype);
-    GroupQueryAttentionProxyKernel::Register(*kr, eptype);
-    SkipSimplifiedLayerNormalizationProxyKernel::Register(*kr, eptype);
-    SimplifiedLayerNormalizationProxyKernel::Register(*kr, eptype);
-
-    return kr;
-  }
-
   CPUGate::Interface& GetCPUGate() override {
     std::lock_guard<std::mutex> lock(cpu_gate_guard_);
 
@@ -306,14 +288,11 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
  private:
   const std::unordered_map<std::string, std::string> provider_options_,
     session_options_;
-  const std::shared_ptr<KernelRegistry> kernel_registry_;
 
   std::shared_ptr<CPUGate::Interface> cpu_gate_;
   std::mutex cpu_gate_guard_;
 
   std::array<std::atomic_uint64_t, size_t(Metric::Max)> performance_metrics_;
-
-  friend struct CPUGateKernel;
 
  private:
   struct Snapshot {
@@ -331,6 +310,12 @@ struct ExecutionProvider : onnxruntime::IExecutionProvider,
 
 IExecutionProvider* GetCurrentExecutionProvider() {
   return current_ep_.load(std::memory_order_relaxed);
+}
+
+std::shared_ptr<CPUGate::Op> ExecutionProviderExtensions::CreateCPUOp(
+  CPUGate::OpParams&& params
+) {
+  return ep_ ? ep_->GetCPUGate().CreateOp(std::move(params)) : nullptr;
 }
 
 void NotifyAboutUnnecessaryMemCpy() {

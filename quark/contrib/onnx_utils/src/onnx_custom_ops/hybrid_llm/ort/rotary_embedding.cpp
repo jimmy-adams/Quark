@@ -12,10 +12,6 @@ void OrtRotaryEmbedding::construct(
   const Ort::ConstKernelInfo& info, float scale, int64_t rotary_interleaved,
   int64_t num_heads, int64_t rotary_embedding_dim
 ) {
-  const char* rope_type_constraint_names[2] = {"T", "M"};
-  ONNXTensorElementDataType rope_type_constraint_values[2] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64
-  };
   // scale
   // auto val_scale_rope_q = scale_;
   auto attr_scale_rope =
@@ -35,14 +31,19 @@ void OrtRotaryEmbedding::construct(
     "rotary_embedding_dim", &rotary_embedding_dim, 1,
     OrtOpAttrType::ORT_OP_ATTR_INT
   );
-  Ort::OpAttr rope_attrs_q[4] = {
-    std::move(attr_scale_rope), std::move(attr_interleaved_q),
-    std::move(attr_num_heads_q), std::move(attr_rotary_embedding_dim_q)
-  };
+
+  std::vector<Ort::OpAttr> attrs;
+
+  attrs.push_back(std::move(attr_scale_rope));
+  attrs.push_back(std::move(attr_interleaved_q));
+  attrs.push_back(std::move(attr_num_heads_q));
+  attrs.push_back(std::move(attr_rotary_embedding_dim_q));
+
   createOp(
     info.Copy(), "RotaryEmbedding", "com.microsoft", 1,
-    rope_type_constraint_names, rope_type_constraint_values, 2, rope_attrs_q, 4,
-    4,
+    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT},
+     {"M", ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64}},
+    std::move(attrs), 4,
     1
   );  // 4 attributes, 4 inputs, 1 outputs
 }
@@ -53,7 +54,7 @@ void OrtRotaryEmbedding::execute(
   const std::vector<int64_t>& input_shape, OrtKernelContext* context,
   int rewind_pos
 ) {
-  if (!op_) {
+  if (!isInitialized()) {
     throw std::runtime_error("Rotary Embedding operator is not initialized");
   }
   if (input_shape.size() != 4) {
@@ -82,10 +83,10 @@ void OrtRotaryEmbedding::execute(
   Ort::Value output_tensor = Ort::Value::CreateTensor<float>(
     info, output_data, tensor_size, input_shape.data(), input_shape.size()
   );
-  const OrtValue* inputs[4] = {input_tensor, pos_ids, cos_cache, sin_cache};
-  OrtValue* outputs[1] = {output_tensor};
   try {
-    op_.Invoke(context, inputs, 4, outputs, 1);
+    invokeOp(
+      context, {input_tensor, pos_ids, cos_cache, sin_cache}, {output_tensor}
+    );
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     throw;

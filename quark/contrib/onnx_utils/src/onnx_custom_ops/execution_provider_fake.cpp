@@ -5,3 +5,10 @@
 ryzenai::IExecutionProvider* ryzenai::GetCurrentExecutionProvider() {
   return nullptr;
 }
+
+std::shared_ptr<ryzenai::CPUGate::Op>
+ryzenai::ExecutionProviderExtensions::CreateCPUOp(
+  ryzenai::CPUGate::OpParams&& params
+) {
+  return nullptr;
+}
