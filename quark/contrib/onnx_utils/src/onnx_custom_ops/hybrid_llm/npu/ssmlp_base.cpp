@@ -1501,26 +1501,33 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // NOT: this assumes buffer layout is
   //[add_op0|add_op1|gate|up|down]
 
-  if (auto rebind = shared_buffer_.Validate("gp", gp_->get_outputs(gp_M)[0]))
-    gp_->create_bo(rebind->ptr, rebind->len, 1, gp_M);
-
-  if (auto rebind = shared_buffer_.Validate("up", up_->get_outputs(gp_M)[0]))
-    up_->create_bo(rebind->ptr, rebind->len, 1, gp_M);
-
-  if (auto rebind = shared_buffer_.Validate("dp", dp_->get_outputs(gp_M)[0]))
-    dp_->create_bo(rebind->ptr, rebind->len, 1, gp_M);
+  if (auto rebind =
+        shared_buffer_.Validate("gp", gp_->get_outputs(kGemmBOsSelector)[0])) {
+    gp_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+  }
 
   if (auto rebind =
-        shared_buffer_.Validate("elwmul_out", ewmul->get_outputs()[0]))
+        shared_buffer_.Validate("up", up_->get_outputs(kGemmBOsSelector)[0])) {
+    up_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+  }
+
+  if (auto rebind =
+        shared_buffer_.Validate("dp", dp_->get_outputs(kGemmBOsSelector)[0])) {
+    dp_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+  }
+
+  if (auto rebind =
+        shared_buffer_.Validate("elwmul_out", ewmul->get_outputs()[0])) {
     ewmul->create_bo(rebind->ptr, rebind->len, 2);
+  }
 
   if (mladfVersion() == "v2") {
     if (auto rebind = shared_buffer_.Validate(
           "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
         )) {
-      gp_->create_bo(rebind->ptr, rebind->len, 2, gp_M);
-      up_->create_bo(rebind->ptr, rebind->len, 2, gp_M);
-      dp_->create_bo(rebind->ptr, rebind->len, 2, gp_M);
+      gp_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
+      up_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
+      dp_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
       gemm_last_scratch_ptr_ = rebind->ptr;
       gemm_last_scratch_len_ = rebind->len;
@@ -1528,9 +1535,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   }
 
   std::vector<xrt::bo> gate_inputs = {add_->get_inputs()[1]};
-  auto gate_outputs = gp_->get_outputs(gp_M);
-  auto up_outputs = up_->get_outputs(gp_M);
-  auto dp_outputs = dp_->get_outputs(gp_M);
+  auto gate_outputs = gp_->get_outputs(kGemmBOsSelector);
+  auto up_outputs = up_->get_outputs(kGemmBOsSelector);
+  auto dp_outputs = dp_->get_outputs(kGemmBOsSelector);
 
   gp_->set_shape(gp_a_shape, gp_wts_shape, gp_block_size);
   up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);

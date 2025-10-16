@@ -1498,18 +1498,23 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   Tensor output_tensor = {out, c_shape, "bfloat16"};
   std::vector<Tensor> output_tensors = {output_tensor};
 
-  if (auto rebind = shared_buffer_.Validate("gemm_in", gemm_->get_inputs(M)[0]))
-    gemm_->create_bo(rebind->ptr, rebind->len, 0, M);
+  if (auto rebind = shared_buffer_.Validate(
+        "bmm2_out", gemm_->get_inputs(kGemmBOsSelector)[0]
+      )) {
+    gemm_->create_bo(rebind->ptr, rebind->len, 0, kGemmBOsSelector);
+  }
 
-  if (auto rebind =
-        shared_buffer_.Validate("gemm_out", gemm_->get_outputs(M)[0]))
-    gemm_->create_bo(rebind->ptr, rebind->len, 1, M);
+  if (auto rebind = shared_buffer_.Validate(
+        "gemm_out", gemm_->get_outputs(kGemmBOsSelector)[0]
+      )) {
+    gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+  }
 
   if (mladfVersion() == "v2") {
     if (auto rebind = shared_buffer_.Validate(
           "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
         )) {
-      gemm_->create_bo(rebind->ptr, rebind->len, 2, M);
+      gemm_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
       gemm_last_scratch_ptr_ = rebind->ptr;
       gemm_last_scratch_len_ = rebind->len;
@@ -1555,15 +1560,17 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 ) {
   int M = output_shape[0] * output_shape[1];
 
-  if (auto rebind =
-        shared_buffer_.Validate("gemm_out", gemm_->get_outputs(M)[0]))
-    gemm_->create_bo(rebind->ptr, rebind->len, 1, M);
+  if (auto rebind = shared_buffer_.Validate(
+        "gemm_out", gemm_->get_outputs(kGemmBOsSelector)[0]
+      )) {
+    gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+  }
 
   if (mladfVersion() == "v2") {
     if (auto rebind = shared_buffer_.Validate(
           "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
         )) {
-      gemm_->create_bo(rebind->ptr, rebind->len, 2, M);
+      gemm_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
       gemm_last_scratch_ptr_ = rebind->ptr;
       gemm_last_scratch_len_ = rebind->len;
@@ -1594,7 +1601,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
 
   auto o_wts = gemm_->get_const();
-  mm_outputs_ = gemm_->get_outputs(M);
+  mm_outputs_ = gemm_->get_outputs(kGemmBOsSelector);
   // inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   // mm_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   tryContinueOnException([&]() {
