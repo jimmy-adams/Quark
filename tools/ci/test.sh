@@ -107,7 +107,7 @@ verify_envs() {
     echo "HF_DATASETS_CACHE in test.sh is: ${HF_DATASETS_CACHE}"
     echo "CUDA_VISIBLE_DEVICES in test.sh is: ${CUDA_VISIBLE_DEVICES}"
     echo "PRETRAINED_MODEL_DIR in test.sh is: ${PRETRAINED_MODEL_DIR}"
-    echo "IMAGE_DATA_DIR in test.sh is: ${IMAGE_DATA_DIR}"
+    echo "LOCAL_DATA_CACHE in test.sh is: ${LOCAL_DATA_CACHE}"
     echo "DEVICE in test.sh is: ${DEVICE}"
     echo "TEST_FROM_SOURCE in test.sh is: ${TEST_FROM_SOURCE}"
 }
@@ -118,7 +118,7 @@ run_torch_regression() {
     HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression_testing_export.sh
     cd ${workspace_root_dir}/examples/torch/vision/internal_scripts/
     chmod a+x run_regression_test.sh
-    IMAGE_DATA_DIR=${IMAGE_DATA_DIR} WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression_test.sh
+    IMAGE_DATA_DIR="${LOCAL_DATA_CACHE}/Imagenet" WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression_test.sh
     cd ${workspace_root_dir}/examples/torch/diffusers/
     chmod a+x internal_scripts/run_regression.sh
     HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} WORKSPACE_ROOT_DIR=${workspace_root_dir} internal_scripts/run_regression.sh
@@ -126,7 +126,7 @@ run_torch_regression() {
 
 run_onnx_regression() {
     cd ${workspace_root_dir}/examples/onnx/internal_scripts/
-    IMAGE_DATA_DIR=${IMAGE_DATA_DIR} WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_all_onnx_examples_regression.sh
+    IMAGE_DATA_DIR="${LOCAL_DATA_CACHE}/Imagenet" WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_all_onnx_examples_regression.sh
 }
 
 summarize_torch_results() {

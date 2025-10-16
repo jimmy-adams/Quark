@@ -154,7 +154,6 @@ jobs:
           HF_DATASETS_CACHE: /group/amdneuralopt2/huggingface/datasets
           HUGGINGFACE_HUB_CACHE: /group/amdneuralopt2/hub
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-          IMAGENET_CACHE: /group/amdneuralopt/Imagenet/
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
         run: |
           python_version=${{ matrix.python-version }}
