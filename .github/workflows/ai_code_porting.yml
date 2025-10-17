@@ -10,7 +10,9 @@ on:
 jobs:
   post-comment:
     if: ${{ github.event.action == 'opened' }}
-    runs-on: self-hosted
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -65,7 +67,9 @@ jobs:
 
   extract-branches:
     if: ${{ github.event.action == 'closed' && github.event.pull_request.merged == true }}
-    runs-on: self-hosted
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
     outputs:
       selected_branches: ${{ steps.extract.outputs.selected_branches }}
       merged_commit_sha: ${{ steps.extract.outputs.merged_commit_sha }}
