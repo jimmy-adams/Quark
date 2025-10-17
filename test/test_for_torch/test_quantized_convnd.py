@@ -10,7 +10,7 @@ import quark.torch.kernel  # noqa
 import torch
 import torch.nn as nn
 import quark.torch.quantization.nn.modules.quantize_conv_bn_fused as conv_bn_fused
-from quark.torch.quantization.config.config import QTensorConfig, QLayerConfig, Config
+from quark.torch.quantization.config.config import QTensorConfig, QLayerConfig, QConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConvTranspose2d
@@ -117,7 +117,7 @@ def test_transpose_model_quant():
     example_inputs = torch.rand(batch_shape).to(torch_device)
     quant_config = QLayerConfig(input_tensors=None, output_tensors=None, weight=None, bias=None)
     # eager mode quant
-    eager_quant_conf = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.eager_mode)
+    eager_quant_conf = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.eager_mode)
     quantizer = ModelQuantizer(eager_quant_conf)
     model = SimpleCNNWithTransposeConv().eval().to(torch_device)
     quantized_model = quantizer.quantize_model(model, [example_inputs for _ in range(2)])
@@ -132,7 +132,7 @@ def test_transpose_model_quant():
     float_model = SimpleCNNWithTransposeConv().to(torch_device).eval()
     float_out = float_model(example_inputs)
     graph_model = torch.export.export_for_training(float_model, (example_inputs,)).module()
-    fx_quant_conf = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+    fx_quant_conf = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(fx_quant_conf)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs for _ in range(2)])
     quant_out = quantized_model(example_inputs)
@@ -150,7 +150,7 @@ def test_transpose_model_quant():
     )
     float_model = SimpleCNNWithTransposeConv().to(torch_device).eval()
     graph_model = torch.export.export_for_training(float_model, (example_inputs,)).module()
-    fx_quant_conf = Config(global_quant_config=int8_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+    fx_quant_conf = QConfig(global_quant_config=int8_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(fx_quant_conf)
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs for _ in range(2)])
     quant_out = quantized_model(example_inputs)

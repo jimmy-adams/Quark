@@ -9,7 +9,7 @@ import torch.fx
 from torch.fx import Node
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import QConfig
 
 # Graph
 from quark.torch.quantization.graph.optimization.model_optimization import (
@@ -88,7 +88,7 @@ def _bound_inner_function(model: torch.fx.GraphModule) -> torch.fx.GraphModule:
 
 
 def annotate(
-    model: torch.fx.GraphModule, config: Config, filter_fn: Callable[[Node], bool] | None = None
+    model: torch.fx.GraphModule, config: QConfig, filter_fn: Callable[[Node], bool] | None = None
 ) -> torch.fx.GraphModule:
     if config.global_quant_config is None:
         return model
@@ -124,7 +124,7 @@ def mark_exclude_nodes(model: torch.fx.GraphModule) -> list[str]:
     return skip_quant_node_name
 
 
-def prepare_quant_model(model: torch.fx.GraphModule, config: Config) -> torch.fx.GraphModule:
+def prepare_quant_model(model: torch.fx.GraphModule, config: QConfig) -> torch.fx.GraphModule:
     # NOTE This is not a permanent function,
     global global_post_quant_hw_constrain_func
     global_post_quant_hw_constrain_func = select_proper_hw_constrain_passes(config)

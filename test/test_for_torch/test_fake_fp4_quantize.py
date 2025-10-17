@@ -15,7 +15,7 @@ import quark.torch.kernel  # noqa
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
-from quark.torch.quantization.config.config import Config, FP4PerGroupSpec, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import FP4PerGroupSpec, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerBlockMXObserver, PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
@@ -164,7 +164,7 @@ def test_fp_per_group_weight_quantization_qparams(dtype, group_size):
     model(input_tensor)
     dataset = MyDataset()
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
-    quant_config = Config(global_quant_config=FP_WEIGHT_PER_GROUP_CONFIG)
+    quant_config = QConfig(global_quant_config=FP_WEIGHT_PER_GROUP_CONFIG)
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, dataloader)
     assert quant_model.fc._weight_quantizer.scale.shape[1] == int(model.fc.weight.shape[0] / group_size)

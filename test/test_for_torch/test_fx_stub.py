@@ -16,7 +16,7 @@ from quark.shares.utils.testing_utils import torch_device, use_temporary_directo
 from quark.torch import ModelQuantizer
 
 # from quark.torch.quantization.graph.export.onnx import *
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.graph.ops.quant_stubs import DeQuantStub, QuantStub
@@ -48,7 +48,7 @@ quant_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT8_PER_TENSOR_SPEC,
 )
-quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+quant_config = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 """
 utils function
 """
@@ -157,7 +157,7 @@ def test_torch_quant_stub(tmpdir: str):
     assert torch.allclose(out_fp32, out_opt_fx_graph)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)

@@ -8,7 +8,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization import Config, Int8PerTensorSpec, QLayerConfig
+from quark.torch.quantization import Int8PerTensorSpec, QConfig, QLayerConfig
 
 INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
     observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
@@ -51,7 +51,7 @@ def test_net():
     model = SimpleCNN(num_classes=10)
     dataset = MyDataset()
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
-    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG)
+    quant_config = QConfig(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG)
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, dataloader)
 

@@ -11,7 +11,7 @@ import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_qua
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_powof2_scale as opt_post_qt_pow2_pass
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassManager
 from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs
 from quark.torch.quantization.graph.optimization.pre_quant.cross_layer_equaliztion import (
@@ -218,7 +218,7 @@ def _apply_post_hw_fs_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.
     return model
 
 
-def select_proper_hw_constrain_passes(config: Config) -> Callable[[torch.fx.GraphModule], torch.fx.GraphModule]:
+def select_proper_hw_constrain_passes(config: QConfig) -> Callable[[torch.fx.GraphModule], torch.fx.GraphModule]:
     # NOTE this is a temporanr function
     # as currently we decide the pow-of-2 or float scale optimization only decided by the observer
     if config.global_quant_config is None:

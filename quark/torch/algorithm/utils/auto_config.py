@@ -13,7 +13,7 @@ import torch
 import torch.nn as nn
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import AlgoConfig, AWQConfig, Config
+from quark.torch.quantization.config.config import AlgoConfig, AWQConfig, QConfig
 
 logger = ScreenLogger(__name__)
 
@@ -28,7 +28,7 @@ CONST_PARAM_SOURCE_FN = MODULES_WITH_CONST_PARAM + [
 ]
 
 
-def is_auto_config_needed(config: Config) -> tuple[int, int, bool]:
+def is_auto_config_needed(config: QConfig) -> tuple[int, int, bool]:
     smooth_position = -1  # Position of smooth config in pre-optimization, -1 if not found. We cannot use bool here because pre-optizization is a list related to orders. If we want to do smooth then do rotation, it will be like smooth_position=0 and rotation_position=1
     rotation_position = -1  # Position of rotation config in pre-optimization, -1 if not found. We cannot use bool here because pre-optizization is a list related to orders. If we want to do smooth then do rotation, it will be like smooth_position=0 and rotation_position=1
     is_awq_needed = False  # Here we use bool because
@@ -45,11 +45,11 @@ def is_auto_config_needed(config: Config) -> tuple[int, int, bool]:
 def add_auto_config(
     model: nn.Module,
     dummy_input: torch.Tensor,
-    config: Config,
+    config: QConfig,
     smooth_position: int,
     rotation_position: int,
     is_awq_needed: bool,
-) -> Config:
+) -> QConfig:
     logger.info(
         "Lack of specific information of algorithm configuration, auto generating algorithms configuration. It may take several minutes..."
     )

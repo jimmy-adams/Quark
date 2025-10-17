@@ -11,7 +11,7 @@ from torch.utils.data import DataLoader, Dataset
 
 import quark.torch.kernel  # noqa
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 
@@ -67,7 +67,7 @@ def test_weight_scale_dim(dtype, dim):
     model(input_tensor)
     dataset = MyDataset()
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
-    quant_config = Config(global_quant_config=TEST_WEIGHT)
+    quant_config = QConfig(global_quant_config=TEST_WEIGHT)
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model, dataloader)
     assert quant_model.fc._weight_quantizer.scale.shape[0] == model.fc.weight.shape[dim]

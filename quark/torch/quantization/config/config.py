@@ -138,6 +138,9 @@ class ConfigBase(ABC):
         return asdict(self)
 
 
+CT = TypeVar("CT", bound="Config")
+
+
 @dataclass(eq=True)
 class Config(ConfigBase):
     """
@@ -226,7 +229,7 @@ class Config(ConfigBase):
         return s
 
     @classmethod
-    def from_dict(cls, config_dict: dict[str, Any]) -> Config:
+    def from_dict(cls: type[CT], config_dict: dict[str, Any]) -> CT:
         global_quant_config = QLayerConfig.from_dict(config_dict["global_quant_config"])
 
         # TODO: Deprecate legacy configuration and remove the None check here.
@@ -335,6 +338,10 @@ class Config(ConfigBase):
         )
 
     def __post_init__(self) -> None:
+        if self.__class__ is Config:
+            logger.warning(
+                f"quark.torch.config.config.{self.__class__.__name__} is deprecated and will be removed in a future release. Please use quark.torch.config.config.QConfig instead."
+            )
         if self.algo_config is not None:
             for algo_config in self.algo_config:
                 if algo_config.name in ["rotation", "quarot"]:
@@ -388,9 +395,8 @@ class QuantizationConfig:
     def __post_init__(self) -> None:
         if self.__class__ is QuantizationConfig:
             logger.warning(
-                f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QLayerConfig instead."
+                f"quark.torch.config.config.{self.__class__.__name__} is deprecated and will be removed in a future release. Please use quark.torch.config.config.QLayerConfig instead."
             )
-
         for tensor_name, quantization_spec in [
             ("input_tensors", self.input_tensors),
             ("output_tensors", self.output_tensors),
@@ -1699,7 +1705,7 @@ class QuantizationSpec:
         """
         if self.__class__ is QuantizationSpec:
             logger.warning(
-                f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QTensorConfig instead."
+                f"quark.torch.config.config.{self.__class__.__name__} is deprecated and will be removed in a future release. Please use quark.torch.config.config.QTensorConfig instead."
             )
 
         # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
@@ -2245,7 +2251,7 @@ class RotationConfig(AlgoConfig):
     def __post_init__(self) -> None:
         if self.random is not None:
             logger.warning(
-                f"RotationConfig argument `random` is deprecated and will be removed in v0.12, please use `random_r1` and `random_r2` instead. Got `random={self.random}`. Setting `random_r1={self.random}` and `random_r2={self.random}`."
+                f"quark.torch.config.config.RotationConfig argument `random` is deprecated and will be removed in v0.12, please use `random_r1` and `random_r2` instead. Got `random={self.random}`. Setting `random_r1={self.random}` and `random_r2={self.random}`."
             )
             self.random_r1 = self.random
             self.random_r2 = self.random
@@ -2281,9 +2287,10 @@ class QuaRotConfig(AlgoConfig):
     mlp: str = "mlp"
 
     def __post_init__(self) -> None:
-        logger.warning(
-            "QuaRotConfig is deprecated and will be removed in AMD Quark v0.12. Please use `quark.torch.quantization.config.config.RotationConfig` instead."
-        )
+        if self.__class__ is QuaRotConfig:
+            logger.warning(
+                "quark.torch.config.config.QuaRotConfig is deprecated and will be removed in AMD Quark v0.12. Please use `quark.torch.quantization.config.config.RotationConfig` instead."
+            )
 
         if (self.random_r1 or self.random_r2) and self.rotation_size is not None:
             raise NotImplementedError(
@@ -2501,4 +2508,9 @@ class QTensorConfig(QuantizationSpec):
 
 @dataclass(eq=True)
 class QLayerConfig(QuantizationConfig):
+    pass
+
+
+@dataclass(eq=True)
+class QConfig(Config):
     pass

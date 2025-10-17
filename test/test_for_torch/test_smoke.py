@@ -21,7 +21,6 @@ from quark.torch.quantization import (
     AutoSmoothQuantConfig,
     AWQConfig,
     Bfloat16Spec,
-    Config,
     Float16Spec,
     FP8E4M3PerTensorSpec,
     FP8E5M2PerTensorSpec,
@@ -30,6 +29,7 @@ from quark.torch.quantization import (
     Int4PerGroupSpec,
     Int4PerTensorSpec,
     Int8PerTensorSpec,
+    QConfig,
     QLayerConfig,
     RotationConfig,
     SmoothQuantConfig,
@@ -116,10 +116,10 @@ DEFAULT_W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC, weight=INT8_PER_TENSOR_DYNAMIC_SPEC
 )
 
-# Per Channel Config
+# Per Channel QConfig
 DEFAULT_W_INT4_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT4_PER_CHANNEL_SPEC)
 
-# Per Group Config
+# Per Group QConfig
 DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG = QLayerConfig(weight=INT4_PER_GROUP_SYM_SPEC)
 
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
@@ -134,20 +134,20 @@ DEFAULT_W_UINT8_A_BFLOAT16_PER_GROUP_CONFIG = QLayerConfig(
     input_tensors=BFLOAT16_SPEC, weight=DEFAULT_UINT8_PER_GROUP_ASYM_SPEC
 )
 
-# Default AWQ Config
-DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQConfig()])
+# Default AWQ QConfig
+DEFAULT_AWQ_CONFIG = QConfig(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQConfig()])
 
-# Default SmoothQuant Config
-DEFAULT_SMOOTH_QUANT_CONFIG = Config(
+# Default SmoothQuant QConfig
+DEFAULT_SMOOTH_QUANT_CONFIG = QConfig(
     global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[SmoothQuantConfig()]
 )
 
-# Default AutoSmoothQuant Config
-DEFAULT_AutoSmoothQuant_CONFIG = Config(
+# Default AutoSmoothQuant QConfig
+DEFAULT_AutoSmoothQuant_CONFIG = QConfig(
     global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AutoSmoothQuantConfig()]
 )
 
-# Exporting Config
+# Exporting QConfig
 MERGE_REALQ_CONFIG = JsonExporterConfig(
     weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]],
     weight_format="real_quantized",
@@ -242,7 +242,7 @@ def test_smoke_basic_quantization(quant_config):
         Symmetric:                Symmetric / Asymmetric
         In-Place Replace OP:      nn.Linear
     """
-    quant_config = Config(global_quant_config=quant_config, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=quant_config, exclude=EXCLUDE_LAYERS)
     quantize_model(quant_config)
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
@@ -261,7 +261,7 @@ def test_smoke_kv_cache_quant(global_config, kv_config):
     Test Features:
         KV-Cache Quant:           FP8 KV-Cache Quant
     """
-    quant_config = Config(global_quant_config=global_config)
+    quant_config = QConfig(global_quant_config=global_config)
     KV_CACHE_CFG = {
         "*v_proj": QLayerConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
         "*k_proj": QLayerConfig(input_tensors=kv_config, output_tensors=kv_config, weight=kv_config),
@@ -285,7 +285,7 @@ def test_smoke_fp8_attn_quant(global_config, softmax_quant_spec):
     Test Features:
         FP8 Attn Quant:        FP8 Attention Quant
     """
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=global_config, softmax_quant_spec=softmax_quant_spec, exclude=EXCLUDE_LAYERS
     )
 
@@ -317,7 +317,7 @@ def test_smoke_calibration_method(global_config, observer_cls):
     Test Features:
         Calibration method:       MinMax / Percentile / MSE
     """
-    quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
     quant_config.global_quant_config.weight = replace(
         quant_config.global_quant_config.weight, observer_cls=observer_cls
     )
@@ -337,7 +337,7 @@ def test_smoke_export_quark_format_fp8(global_config):
     Test Features:
         Export Format:            Quark FP8 Pth with json
     """
-    quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -354,7 +354,7 @@ def test_smoke_export_quark_format_pergroup(tmpdir: str):
     Test Features:
         Export Format:            Quark Per_group Pth with json
     """
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
@@ -370,7 +370,7 @@ def test_smoke_export_quark_format_pertensor(tmpdir: str):
     Test Features:
         Export Format:            Quark Per_tensor Pth with json
     """
-    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
@@ -386,7 +386,7 @@ def test_smoke_export_quark_perchannel_safetensors(tmpdir: str):
     Test Features:
         Export Format:            Quark Per_channel Pth with json
     """
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
@@ -423,7 +423,7 @@ def test_smoke_export_onnx(global_config):
     Test Features:
         Export Format:            ONNX
     """
-    quant_config = Config(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         with torch_device:
             model = MyModel()
@@ -450,7 +450,7 @@ def test_smoke_eager_save_load():
     Test Features:
         Eager mode save and load functions
     """
-    quant_config = Config(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         calib_dataloader = get_dataloader()
@@ -692,7 +692,7 @@ def test_smoke_smooth_quant_and_awq_quantization():
         Pre-Quant Optimization:   SmoothQuant
         Quant Algorithm:          AWQ
     """
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
         algo_config=[SmoothQuantConfig(), AWQConfig()],
         exclude=EXCLUDE_LAYERS,
@@ -758,7 +758,7 @@ def test_smoke_rotation():
         scaling_layers=set_config_for_rotation_quarot(), model_decoder_layers="model.layers"
     )
 
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
         algo_config=[
             rotation_config,
@@ -787,7 +787,7 @@ def test_smoke_quarot():
         r4=False,
     )
 
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG,
         algo_config=[
             quarot_config,

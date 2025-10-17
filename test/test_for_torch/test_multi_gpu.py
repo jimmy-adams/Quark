@@ -13,7 +13,7 @@ from quark.shares.utils.testing_utils import (
     torch_device,
 )
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import AWQConfig, Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import AWQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
 
@@ -32,7 +32,7 @@ DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(
 DEFAULT_W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
 
 
-DEFAULT_AWQ_CONFIG = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQConfig()])
+DEFAULT_AWQ_CONFIG = QConfig(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQConfig()])
 
 
 def get_dataloader(model_name="facebook/opt-125m", device=torch_device):

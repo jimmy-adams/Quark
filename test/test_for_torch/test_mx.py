@@ -15,7 +15,6 @@ from quark.torch import ModelQuantizer
 from quark.torch.export.nn.modules import realquantizer
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
 from quark.torch.quantization import (
-    Config,
     MX6Spec,
     MX9Spec,
     OCP_MXFP4Spec,
@@ -24,6 +23,7 @@ from quark.torch.quantization import (
     OCP_MXFP8E4M3Spec,
     OCP_MXFP8E5M2Spec,
     OCP_MXINT8Spec,
+    QConfig,
     QLayerConfig,
     QTensorConfig,
 )
@@ -64,7 +64,7 @@ class SimpleDataset(Dataset):
         return input_tensor.squeeze(0)
 
 
-def create_quantize_run_simple_network(config: Config):
+def create_quantize_run_simple_network(config: QConfig):
     model = SimpleNetwork()
     model(input_tensor)
     dataset = SimpleDataset()
@@ -122,7 +122,7 @@ def test_mx_valid_config_verification(dtype, is_dynamic, spec_class, group_size,
             input_tensors=conv_input_spec,
             weight=partial_spec(ch_axis=1).to_quantization_spec(),
         )
-    config = Config(
+    config = QConfig(
         global_quant_config=QLayerConfig(),
         layer_type_quant_config={nn.Linear: linear_config, nn.Conv2d: conv_config},
     )

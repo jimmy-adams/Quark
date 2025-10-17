@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader
 
 from quark.shares.utils.testing_utils import use_temporary_directory
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
@@ -77,7 +77,7 @@ REFERENCE_FILES = [
 @patch("quark.torch.quantization.debug.SAVE_ACTIVATIONS_HISTOGRAM", True)
 def test_smoke_debug(tmpdir: str):
     global_quant_config = QLayerConfig(weight=UINT8_PER_TENSOR_ASYM_SPEC)
-    config = Config(global_quant_config=global_quant_config)
+    config = QConfig(global_quant_config=global_quant_config)
 
     quantizer = ModelQuantizer(config)
 
@@ -112,7 +112,7 @@ def test_smoke_debug_all(tmpdir: str):
     global_quant_config = QLayerConfig(
         weight=quant_spec, input_tensors=quant_spec, bias=quant_spec, output_tensors=quant_spec
     )
-    config = Config(global_quant_config=global_quant_config)
+    config = QConfig(global_quant_config=global_quant_config)
 
     quantizer = ModelQuantizer(config)
 

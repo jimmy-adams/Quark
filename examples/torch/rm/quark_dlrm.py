@@ -17,7 +17,7 @@ from utils import multihot_criteo
 from utils.backend_pytorch_native import get_backend
 
 from quark.torch import ModelQuantizer, save_params
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import (
     Dtype,
     QSchemeType,
@@ -228,7 +228,7 @@ def convert_int8_fx(
     )
     layer_type_quant_config = {torch.nn.modules.sparse.EmbeddingBag: QLayerConfig(weight=INT4_PER_TENSER_SPEC)}
 
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=quant_config,
         layer_type_quant_config=layer_type_quant_config,
         quant_mode=QuantizationMode.eager_mode,

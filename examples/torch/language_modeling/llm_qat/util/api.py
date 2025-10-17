@@ -12,7 +12,7 @@ from llm_eval.evaluation import ppl_eval
 from torch import nn
 
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
 
@@ -38,7 +38,7 @@ def weight_only_quantize(model, loader, quant_scheme, group_size):
         raise Exception(f"Not implement for other quant scheme {quant_scheme}")
 
     QUANT_SPEC = QLayerConfig(weight=WEIGHT_SPEC)
-    quant_config = Config(global_quant_config=QUANT_SPEC)
+    quant_config = QConfig(global_quant_config=QUANT_SPEC)
 
     quantizer = ModelQuantizer(quant_config)
 

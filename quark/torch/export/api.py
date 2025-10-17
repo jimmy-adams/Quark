@@ -20,7 +20,7 @@ import torch.nn as nn
 from tqdm import tqdm
 
 if TYPE_CHECKING:
-    from quark.torch.quantization.config.config import Config
+    from quark.torch.quantization.config.config import QConfig
 
 from quark.shares.utils.import_utils import (
     is_accelerate_available,
@@ -131,7 +131,7 @@ class SafetensorsExporter(BaseExporter):
             )
 
     def _prepare_quantization_config(
-        self, quant_config: Config, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+        self, quant_config: QConfig, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
     ) -> dict[str, Any]:
         """Prepare quantization configuration. To be implemented by subclasses."""
         raise NotImplementedError("Subclasses must implement _prepare_quantization_config")
@@ -195,7 +195,7 @@ class QuarkSafetensorsExporter(SafetensorsExporter):
             raise ValueError(f"QuarkSafetensorsExporter only supports custom_mode='quark', got {self.custom_mode}.")
 
     def _prepare_quantization_config(
-        self, quant_config: Config, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+        self, quant_config: QConfig, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
     ) -> dict[str, Any]:
         """Prepare quantization configuration for quark mode."""
         quark_quant_config = quant_config.to_dict()
@@ -206,7 +206,7 @@ class QuarkSafetensorsExporter(SafetensorsExporter):
 
         if inferred_custom_mode != "quark":
             logger.info(
-                f"The quantized model is being exported with the default `custom_mode='quark'`, but the `Config` used also matches with the custom_mode `'{inferred_custom_mode}'`."
+                f"The quantized model is being exported with the default `custom_mode='quark'`, but the `QConfig` used also matches with the custom_mode `'{inferred_custom_mode}'`."
             )
 
         quark_quant_config["export"] = dataclasses.asdict(temp_json_config)
@@ -226,7 +226,7 @@ class CustomSafetensorsExporter(SafetensorsExporter):
             )
 
     def _prepare_quantization_config(
-        self, quant_config: Config, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+        self, quant_config: QConfig, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
     ) -> dict[str, Any]:
         """Prepare quantization configuration for custom modes (awq, fp8)."""
         quark_quant_config = quant_config.to_dict()
@@ -732,14 +732,14 @@ class ModelExporter:
         self.export_dir.mkdir(parents=True, exist_ok=True)
         self.config = config
 
-    def export_quark_model(self, model: nn.Module, quant_config: Config, custom_mode: str = "quark") -> None:
+    def export_quark_model(self, model: nn.Module, quant_config: QConfig, custom_mode: str = "quark") -> None:
         """
         Exports the quantized PyTorch model to quark file format using json and pth files.
 
         The model's network architecture or configuration is stored in the json file, and parameters including weight, bias, scale, and zero_point are stored in the pth file.
 
         :param torch.nn.Module model: The quantized model to be exported.
-        :param Config quant_config: Configuration object containing settings for quantization. Default is ``None``.
+        :param QConfig quant_config: Configuration object containing settings for quantization. Default is ``None``.
         :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
 
             * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
@@ -788,7 +788,7 @@ class ModelExporter:
             logger.info(f"quark_format fake_quantized model exported to {self.export_dir} successfully.")
 
     def get_export_model(
-        self, model: nn.Module, quant_config: Config, custom_mode: str = "quark", add_export_info_for_hf: bool = True
+        self, model: nn.Module, quant_config: QConfig, custom_mode: str = "quark", add_export_info_for_hf: bool = True
     ) -> nn.Module:
         """
         Merges scales, replaces modules of the quantized model to prepare for export, and add export information in config.json.
@@ -801,7 +801,7 @@ class ModelExporter:
 
 
         :param torch.nn.Module model: The quantized model to be exported.
-        :param Config quant_config: Model quantization configuration.
+        :param QConfig quant_config: Model quantization configuration.
         :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
 
             * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
@@ -814,7 +814,7 @@ class ModelExporter:
         quantization_config_dict = {}
         config_parser = QuantConfigParser(quant_config, self.config.json_export_config)
         if custom_mode != "quark":
-            # Some quantization methods (fp8, awq) might be used in external libraries directly. Quark's `Config` is parsed
+            # Some quantization methods (fp8, awq) might be used in external libraries directly. Quark's `QConfig` is parsed
             # to detect whether we may add custom keys in the config.json `quantization_config` to make loading quark models
             # in external libraries easier.
             custom_config, inferred_custom_mode = config_parser.get_custom_config()
@@ -835,7 +835,7 @@ class ModelExporter:
 
             if inferred_custom_mode != "quark":
                 logger.info(
-                    f"The quantized model is being exported in `ModelExporter.export_model_info` with the default `custom_mode='quark'`, which uses the standard format to export quark. However, the `Config` used also matches with the custom_mode `'{inferred_custom_mode}'`, which is not recommended but may temporarily facilitate usage in some downstream libraries. If you would like to use this custom export, please use `ModelExporter.export_model_info(..., custom_mode='{inferred_custom_mode}')`."
+                    f"The quantized model is being exported in `ModelExporter.export_model_info` with the default `custom_mode='quark'`, which uses the standard format to export quark. However, the `QConfig` used also matches with the custom_mode `'{inferred_custom_mode}'`, which is not recommended but may temporarily facilitate usage in some downstream libraries. If you would like to use this custom export, please use `ModelExporter.export_model_info(..., custom_mode='{inferred_custom_mode}')`."
                 )
 
             quark_quant_config["export"] = dataclasses.asdict(self.config.json_export_config)
@@ -989,13 +989,13 @@ class ModelExporter:
         logger.info(f"GGUF quantized model exported to {gguf_path} successfully.")
 
     def export_safetensors_model(
-        self, model: nn.Module, quant_config: Config, custom_mode: str = "quark", **kwargs: Any
+        self, model: nn.Module, quant_config: QConfig, custom_mode: str = "quark", **kwargs: Any
     ) -> None:
         """
         Exports the quantized PyTorch model to the safetensors format.
 
         :param torch.nn.Module model: The quantized model to be exported.
-        :param Config quant_config: Configuration object containing settings for quantization. Default is ``None``.
+        :param QConfig quant_config: Configuration object containing settings for quantization. Default is ``None``.
         :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
 
             * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
@@ -1229,13 +1229,13 @@ class ModelImporter:
         return model
 
 
-def _map_to_quark(model: nn.Module, quantization_config: Config, pack_method: str, custom_mode: str) -> None:
+def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: str, custom_mode: str) -> None:
     """
     Maps a non-quantized model (possibly on meta device) to a model with QParamsLinear layers with weights not initialized. This function is useful to later load a checkpoint in the quark model using `model.load_state_dict(state_dict)`.
 
     Parameters:
         model (torch.nn.Module): An instance of the original not-quantized model. This model may be on `meta` device, or may have random weights.
-        quantization_config (Config): The quantization configuration orginally used to quantize the model in Quark.
+        quantization_config (QConfig): The quantization configuration orginally used to quantize the model in Quark.
         pack_method (str): The packing method used when the model was serialized.
         custom_mode (str): The custom mode to use to initialize the `QParamsLinear` layers. The recommended mode is simply quark-native `"quark"`, but `"awq"` and `"fp8"` are also available.
     """

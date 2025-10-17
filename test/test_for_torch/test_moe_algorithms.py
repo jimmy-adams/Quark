@@ -23,7 +23,7 @@ from quark.torch.quantization import (
     load_pre_optimization_config_from_file,
     load_quant_algo_config_from_file,
 )
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.observer.observer import PlaceholderObserver
 
@@ -65,7 +65,7 @@ def test_moe_gptq():
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/gptq_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
     )
 
@@ -92,7 +92,7 @@ def test_moe_qronos():
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/qronos_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
     )
 
@@ -118,7 +118,7 @@ def test_moe_awq():
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/awq_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"]
     )
 
@@ -149,7 +149,7 @@ def test_moe_autosmoothquant(global_quant_config, model_config_name):
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/autosmoothquant_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=global_quant_config, algo_config=[algo_config], exclude=["lm_head", "*gate"]
     )
 
@@ -183,7 +183,7 @@ def test_moe_smoothquant():
 
     # algorithm config
     algo_config = load_pre_optimization_config_from_file(config_path + "/smoothquant_config.json")
-    quant_config = Config(global_quant_config=FLOAT16_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"])
+    quant_config = QConfig(global_quant_config=FLOAT16_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*gate"])
 
     # algorithm
     quantizer = ModelQuantizer(quant_config)

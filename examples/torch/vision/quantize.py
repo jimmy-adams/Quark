@@ -18,7 +18,7 @@ from torchvision import datasets
 # from torch._export import capture_pre_autograd_graph
 from quark.shares.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer, export_onnx
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig, TQTSpec
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig, TQTSpec
 from quark.torch.quantization.config.type import (
     Dtype,
     QSchemeType,
@@ -602,7 +602,7 @@ def main():
             weight=INT8_PER_TENSOR_SPEC,
             bias=INT8_PER_TENSOR_SPEC,
         )
-    quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+    quant_config = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(quant_config)
     # prepare the torch.fx.GraphModule
     graph_model = get_graph_module(float_model, example_inputs)

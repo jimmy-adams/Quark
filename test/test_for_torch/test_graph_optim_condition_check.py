@@ -18,7 +18,7 @@ from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 
 # -------- init config -----
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.processor.processor import prepare_quant_model
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
@@ -38,7 +38,7 @@ quant_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT8_PER_TENSOR_SPEC,
 )
-quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+quant_config = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 
 # ================== following aims to test conv's weight is not a pure attr node that save parameter

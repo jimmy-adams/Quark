@@ -33,7 +33,7 @@ from quark.torch.utils.accelerate_helper import untie_parameters
 
 if TYPE_CHECKING:
     from quark.torch import ModelQuantizer
-    from quark.torch.quantization.config.config import Config, RotationConfig
+    from quark.torch.quantization.config.config import QConfig, RotationConfig
 
 
 __all__ = ["RotationProcessor"]
@@ -750,7 +750,7 @@ class RotationProcessor(BaseAlgoProcessor):
         return trainable_parameters
 
     @staticmethod
-    def prepare_model_for_reloading_fake(model: nn.Module, quantization_config: Config) -> None:
+    def prepare_model_for_reloading_fake(model: nn.Module, quantization_config: QConfig) -> None:
         """
         Prepares a model using ``weight_format="fake_quantized"`` to reload online rotations.
 

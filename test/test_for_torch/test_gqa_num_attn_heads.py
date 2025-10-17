@@ -13,8 +13,8 @@ from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import (
-    Config,
     Int8PerTensorSpec,
+    QConfig,
     QLayerConfig,
     Uint4PerChannelSpec,
     load_pre_optimization_config_from_file,
@@ -57,7 +57,7 @@ def test_dbrx_num_head_sq():
 
     # algorithm config
     algo_config = load_pre_optimization_config_from_file(config_path + "/smoothquant_config.json")
-    quant_config = Config(global_quant_config=W8A8_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*ffn*"])
+    quant_config = QConfig(global_quant_config=W8A8_CONFIG, algo_config=[algo_config], exclude=["lm_head", "*ffn*"])
 
     # apply algorithm
     quantizer = ModelQuantizer(quant_config)
@@ -81,7 +81,7 @@ def test_opt_num_head_awq():
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/awq_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_UINT4_PER_CHANNEL_ASYM_CONFIG, algo_config=[algo_config], exclude=["lm_head"]
     )
 
@@ -109,7 +109,7 @@ def test_vlm_num_head_asq():
 
     # algorithm config
     algo_config = load_pre_optimization_config_from_file(config_path + "/smoothquant_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W8A8_CONFIG, algo_config=[algo_config], exclude=["lm_head", "vision_model*"]
     )
     # algorithm

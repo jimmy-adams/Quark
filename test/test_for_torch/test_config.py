@@ -6,7 +6,7 @@
 import pytest
 import torch.nn as nn
 
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
@@ -24,11 +24,11 @@ def test_reload_config():
         scale_type=ScaleType.float,
     )
     quantization_config = QLayerConfig(weight=quantization_spec)
-    config = Config(global_quant_config=quantization_config, layer_type_quant_config={nn.Linear: quantization_config})
+    config = QConfig(global_quant_config=quantization_config, layer_type_quant_config={nn.Linear: quantization_config})
 
     config_dict = config.to_dict()
 
-    config_reloaded = Config.from_dict(config_dict)
+    config_reloaded = QConfig.from_dict(config_dict)
 
     assert config == config_reloaded
 
@@ -44,12 +44,12 @@ def test_reload_config():
         scale_type=ScaleType.float,
     )
     quantization_config = QLayerConfig(weight=quantization_spec)
-    config = Config(
+    config = QConfig(
         global_quant_config=quantization_config, layer_type_quant_config={nn.LayerNorm: quantization_config}
     )
 
     config_dict = config.to_dict()
 
     with pytest.raises(Exception) as e_info:
-        _ = Config.from_dict(config_dict)
+        _ = QConfig.from_dict(config_dict)
     assert "from a dictionary using custom `layer_type_quantization_config`" in str(e_info.value)

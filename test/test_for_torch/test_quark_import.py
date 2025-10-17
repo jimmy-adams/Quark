@@ -22,7 +22,7 @@ from quark.testing import slow_test
 from quark.torch import ModelExporter, ModelImporter, ModelQuantizer
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.utils import _build_quantized_model
-from quark.torch.quantization.config.config import AWQConfig, Config, GPTQConfig, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import AWQConfig, GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
@@ -135,7 +135,7 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
+    quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
@@ -216,7 +216,7 @@ def test_awq_import(tmpdir: str):
     EXCLUDE_LAYERS = ["lm_head"]
 
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[AWQ_CONFIG], exclude=EXCLUDE_LAYERS
     )
     with torch.inference_mode():
@@ -260,7 +260,7 @@ def test_fp8_import(tmpdir: str):
     W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG = QLayerConfig(
         input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
     )
-    quant_config = Config(global_quant_config=W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
+    quant_config = QConfig(global_quant_config=W_FP8_A_FP8_OFP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
     with torch.inference_mode():
         q_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
         ref_outputs = q_model(input_ids).to_tuple()
@@ -315,7 +315,7 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str]):
         ),
     }
 
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, layer_quant_config=layer_quant_config, exclude=EXCLUDE_LAYERS
     )
 
@@ -386,7 +386,7 @@ def test_fp8_kv_cache_attn_import(kv_cache_group: list[str], weight_format: str)
         ),
     }
 
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
         layer_quant_config=layer_quant_config,
         softmax_quant_spec=FP8_PER_TENSOR_SPEC,
@@ -447,7 +447,7 @@ def test_int8_import(weight_format: str):
     )
 
     INT8_PER_TENSOR_CONFIG = QLayerConfig(weight=INT8_PER_TENSOR_SPEC, bias=INT8_PER_TENSOR_SPEC)
-    quant_config = Config(global_quant_config=INT8_PER_TENSOR_CONFIG)
+    quant_config = QConfig(global_quant_config=INT8_PER_TENSOR_CONFIG)
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
@@ -485,7 +485,7 @@ def test_gptq_import(tmpdir: str):
         Quantization Method:      GPTQ
     """
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
-    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[GPTQ_CONFIG])
+    quant_config = QConfig(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[GPTQ_CONFIG])
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)

@@ -13,7 +13,7 @@ from gguf import GGMLQuantizationType
 from quark.shares.utils.testing_utils import require_torch_higher_or_equal, torch_device, use_temporary_directory
 from quark.torch import export_gguf
 from quark.torch.export.gguf_export.tensor_convert import convert_from_gguf, convert_to_gguf
-from quark.torch.quantization import Config, QLayerConfig, Uint4PerGroupSpec
+from quark.torch.quantization import QConfig, QLayerConfig, Uint4PerGroupSpec
 
 
 # flake8: noqa: C901
@@ -775,7 +775,7 @@ def test_gguf_export(tmpdir: str):
         scale_type="float", ch_axis=1, is_dynamic=False, group_size=32
     ).to_quantization_spec()
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
-    quant_config = Config(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
+    quant_config = QConfig(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
     with patch("quark.torch.export.api.convert_exported_model_to_gguf"):
         with torch.inference_mode():
             for multi_gpu in [False]:

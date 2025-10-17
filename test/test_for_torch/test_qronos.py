@@ -9,8 +9,8 @@ from quark.testing.common_utils import skip_if_no_gpu
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import Uint4PerChannelSpec
 from quark.torch.quantization.config.config import (
-    Config,
     OCP_MXFP4Spec,
+    QConfig,
     QLayerConfig,
     QronosConfig,
     Uint4PerGroupSpec,
@@ -81,7 +81,7 @@ def test_qronos_basic_correctness(dtype: str, qscheme: str, model_id: str):
         model_decoder_layers=model_decoder_layers, inside_layer_modules=inside_layer_modules, block_size=32
     )
 
-    config = Config(global_quant_config=global_quant_config, algo_config=[qronos_config])
+    config = QConfig(global_quant_config=global_quant_config, algo_config=[qronos_config])
     calib_dataloader = get_dataloader(torch_device)
 
     model = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
@@ -146,7 +146,7 @@ def test_qronos_correctness(dtype: str, qscheme: str):
         ],
     )
 
-    config = Config(global_quant_config=global_quant_config, algo_config=[qronos_config])
+    config = QConfig(global_quant_config=global_quant_config, algo_config=[qronos_config])
     calib_dataloader = get_dataloader(torch_device)
 
     model = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)

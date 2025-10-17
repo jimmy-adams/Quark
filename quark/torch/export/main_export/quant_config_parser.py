@@ -14,7 +14,7 @@ import torch.nn as nn
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.constants import AWQ_QUANT_DTYPES
 from quark.torch.quantization.config.config import AWQConfig as TrueAWQConfig
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch.quantization.utils import deep_compare
@@ -58,7 +58,7 @@ class AwqConfig:
         }
 
 
-def get_layer_quant_config(quant_config: Config, layer_type: type[nn.Module], layer_name: str) -> QLayerConfig | None:
+def get_layer_quant_config(quant_config: QConfig, layer_type: type[nn.Module], layer_name: str) -> QLayerConfig | None:
     if layer_type not in [nn.Linear, nn.Conv2d]:
         return None
 
@@ -99,7 +99,7 @@ def get_layer_quant_config(quant_config: Config, layer_type: type[nn.Module], la
 
 
 class QuantConfigParser:
-    def __init__(self, quant_config: Config, json_config: JsonExporterConfig) -> None:
+    def __init__(self, quant_config: QConfig, json_config: JsonExporterConfig) -> None:
         self._pack_method = json_config.pack_method
         self._config = quant_config
         self._kv_cache_group = json_config.kv_cache_group
@@ -248,9 +248,9 @@ class QuantConfigParser:
     @staticmethod
     def from_custom_config(
         custom_config_dict: dict[str, Any], is_bias_quantized: bool, is_kv_cache: bool, kv_layers_name: list[str] | None
-    ) -> Config:
+    ) -> QConfig:
         """
-        Maps the custom quantization config Fp8Config and AwqConfig back to Quark's Config. Some important keys
+        Maps the custom quantization config Fp8Config and AwqConfig back to Quark's QConfig. Some important keys
         can not be inferred from this custom config, namely whether the outputs of quantized ops are quantized, and whether the bias are quantized.
         By default, we assume the outputs of quantized ops are not quantized.
         We require the user to provide the argument `is_bias_quantized` to determine whether the bias is quantized.
@@ -308,7 +308,7 @@ class QuantConfigParser:
                         "Initializing import_config requires kv_cache_layers_info but kv_layers_name is empty"
                     )
 
-            config = Config(
+            config = QConfig(
                 global_quant_config=global_quant_config,
                 layer_quant_config=KV_CACHE_CFG,
                 kv_cache_quant_config=KV_CACHE_CFG,
@@ -350,13 +350,13 @@ class QuantConfigParser:
 
             global_quant_config = QLayerConfig(weight=q_spec)
 
-            config = Config(
+            config = QConfig(
                 global_quant_config=global_quant_config,
                 exclude=custom_config_dict["modules_to_not_convert"],
                 quant_mode=QuantizationMode.eager_mode,
                 algo_config=[TrueAWQConfig()],
             )
         else:
-            config = Config.from_dict(custom_config_dict)
+            config = QConfig.from_dict(custom_config_dict)
 
         return config

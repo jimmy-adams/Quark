@@ -26,7 +26,7 @@ from utils import MeterBuffer, adjust_status, gpu_mem_usage, mem_usage
 from yolo_x_tiny_exp import Exp
 
 from quark.torch import ModelQuantizer, export_onnx
-from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import QConfig, QuantizationConfig, QuantizationSpec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.torch_utils import _active_bn, _enable_fake_quant, _enable_observer
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMSEObserver
@@ -152,7 +152,7 @@ class Trainer:
             output_tensors=INT8_PER_WEIGHT_TENSOR_SPEC,
             bias=INT8_PER_WEIGHT_TENSOR_SPEC,
         )
-        quant_config = Config(global_quant_config=quant_config_1, quant_mode=QuantizationMode.fx_graph_mode)
+        quant_config = QConfig(global_quant_config=quant_config_1, quant_mode=QuantizationMode.fx_graph_mode)
         self.quantizer = ModelQuantizer(quant_config)
         quantized_model = self.quantizer.quantize_model(graph_model, calib_data)
         if hasattr(self.model, "base_model"):

@@ -18,10 +18,10 @@ from quark.testing import skip_if_no_gpu
 from quark.torch.algorithm.gptq.gptq import fasterquant_inner_graph, record_graphs, replay_fasterquant_inner_graphs
 from quark.torch.export.nn.modules import realquantizer
 from quark.torch.quantization import (
-    Config,
     FP4PerGroupSpec,
     GPTQConfig,
     OCP_MXFP4Spec,
+    QConfig,
     QLayerConfig,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
@@ -229,7 +229,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
         desc_act=act_order,
     )
 
-    config = Config(global_quant_config=global_quant_config, algo_config=[gptq_config])
+    config = QConfig(global_quant_config=global_quant_config, algo_config=[gptq_config])
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 
@@ -313,7 +313,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
             ],
         )
 
-    config = Config(global_quant_config=global_quant_config, algo_config=[gptq_config])
+    config = QConfig(global_quant_config=global_quant_config, algo_config=[gptq_config])
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 

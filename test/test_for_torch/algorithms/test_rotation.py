@@ -32,10 +32,10 @@ from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProc
 from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.quantization import (
-    Config,
     Int4PerChannelSpec,
     Int8PerChannelSpec,
     Int8PerTensorSpec,
+    QConfig,
     QLayerConfig,
     RotationConfig,
 )
@@ -93,7 +93,7 @@ SCALING_LAYERS = {
 
 
 def run_rotation_training(
-    quant_config: Config, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool
+    quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool
 ):
     model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="sdpa")
     model = model.eval()
@@ -394,7 +394,7 @@ def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2
     layer_quant_config = QLayerConfig()
     original_dynamic_input_tensors = True
 
-    quant_config = Config(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
+    quant_config = QConfig(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
 
     # NOTE: it is not certain bf16 is stable.
     model, _, quantizer, inp, reference_output, _, _ = run_rotation_training(
@@ -517,7 +517,7 @@ def func_test_trained_rotation_correctness(
     else:
         layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config = Config(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
+    quant_config = QConfig(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
 
     original_dynamic_input_tensors = layer_quant_config.input_tensors.is_dynamic
     layer_quant_config.input_tensors.is_dynamic = True
@@ -726,7 +726,7 @@ def test_serialization_and_reload(
     algo_config = [rotation_config]
 
     global_config = QLayerConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
-    quant_config = Config(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head"])
+    quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head"])
 
     with sdpa_kernel(SDPBackend.MATH):
         model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="eager")
@@ -856,7 +856,7 @@ def test_get_trainable_parameters(r1: bool, r2: bool, r4: bool, online_r1_rotati
 
     layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config = Config(global_quant_config=layer_quant_config, algo_config=[rotation_config], exclude=["lm_head"])
+    quant_config = QConfig(global_quant_config=layer_quant_config, algo_config=[rotation_config], exclude=["lm_head"])
 
     # 4-2. In-place replacement of model modules with quantized versions.
     quantizer = ModelQuantizer(quant_config)

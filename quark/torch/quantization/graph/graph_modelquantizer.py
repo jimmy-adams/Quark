@@ -22,7 +22,7 @@ from quark.torch import export_onnx
 
 # quark part
 from quark.torch.quantization.api import ModelQuantizer  # TODO still inherit
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import QConfig
 
 # Step 3 pre_quant_optimize
 from quark.torch.quantization.graph.optimization.model_optimization import (
@@ -64,7 +64,7 @@ FxGraphQuantizer defines the overall quantization pipeline,
 
 
 class FxGraphQuantizer(ModelQuantizer):
-    def __init__(self, config: Config, multi_device: bool = False) -> None:
+    def __init__(self, config: QConfig, multi_device: bool = False) -> None:
         super().__init__(config, multi_device=multi_device)  # in init will check the config automatically
 
     # Step 1 prepare the fx graph module

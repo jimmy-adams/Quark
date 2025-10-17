@@ -41,7 +41,7 @@ from quark.torch.quantization import (
     Int8PerChannelSpec,
     Int8PerTensorSpec,
 )
-from quark.torch.quantization.config.config import Config, QLayerConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig
 
 FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
@@ -598,7 +598,7 @@ def main(g_args: argparse.Namespace):
                 config = QLayerConfig(weight=BFLOAT16_SPEC, input_tensors=BFLOAT16_SPEC)
             else:
                 config = None
-            quant_config = Config(global_quant_config=config, layer_type_quant_config=layer_type_quant_config)
+            quant_config = QConfig(global_quant_config=config, layer_type_quant_config=layer_type_quant_config)
 
             # 4-2. Set exclude layers
             exclude_layers = module_quant_config["exclude_layers"]

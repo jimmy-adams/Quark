@@ -29,7 +29,7 @@ from quark.torch.quantization.nn.modules.quantize_pool import QuantAdaptiveAvgPo
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import QuantizedConvBatchNorm2d
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
-from quark.torch.quantization.config.config import QTensorConfig, QLayerConfig, Config
+from quark.torch.quantization.config.config import QTensorConfig, QLayerConfig, QConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
@@ -49,7 +49,7 @@ quant_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT8_PER_TENSOR_SPEC,
 )
-quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+quant_config = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 
 def onnx_contains_op_num(model_path: str, target_op_type: str) -> int:
@@ -269,7 +269,7 @@ def test_annotation_element_arithmetic(tmpdir: str):
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -402,7 +402,7 @@ def test_avg_pooling_annotation(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -459,7 +459,7 @@ def test_max_pooling_annotation(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -508,7 +508,7 @@ def test_sum_annotation(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -579,7 +579,7 @@ def test_hardtanh_annotation(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -631,7 +631,7 @@ def test_pixel_shuffle_annotation(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()

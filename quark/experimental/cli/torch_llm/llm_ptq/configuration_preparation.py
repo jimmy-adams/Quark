@@ -40,10 +40,10 @@ from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterC
 from quark.torch.quantization import (
     AutoSmoothQuantConfig,
     AWQConfig,
-    Config,
     FP8E4M3PerTensorSpec,
     Int4PerChannelSpec,
     ProgressiveSpec,
+    QConfig,
     QLayerConfig,
     load_quant_algo_config_from_file,
 )
@@ -54,7 +54,7 @@ logger = ScreenLogger(__name__)
 Instructions for Setting Up Quark Quantization Configuration:
 Step 1: Configure `QTensorConfig` for torch.Tensors. Specify attributes such as dtype, observer_method, etc.
 Step 2: Establish `QLayerConfig` for nn.Module. Define the QTensorConfig of input_tensors, output_tensors, weight, and bias.
-Step 3: Set up the overall `Config` for the model. This includes:
+Step 3: Set up the overall `QConfig` for the model. This includes:
         - global_quant_config (required)
         - layer_type_quant_config
         - layer_quant_config
@@ -74,8 +74,8 @@ INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(
 MXFP8_PER_GROUP_SPEC = OCP_MXFP8_E4M3_SPEC(is_dynamic=True)
 
 
-# Step 3: Set up the overall `Config` for the model.
-def get_config(args: argparse.Namespace, model_type: str) -> Config:
+# Step 3: Set up the overall `QConfig` for the model.
+def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
     quant_scheme = args.quant_scheme
     model_dir = args.model_dir
     kv_cache_dtype = args.kv_cache_dtype
@@ -241,7 +241,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> Config:
             algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
             algo_configs.append(algo_config)
 
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=global_quant_config,
         layer_quant_config=layer_quant_config,
         kv_cache_quant_config=kv_cache_quant_config,

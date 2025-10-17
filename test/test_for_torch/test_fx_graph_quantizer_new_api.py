@@ -13,7 +13,7 @@ from torch.fx import GraphModule
 
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.graph.optimization.pre_quant.fold_bn_after_concat import fold_bn_after_concat
@@ -45,7 +45,7 @@ float_scale_quant_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT8_PER_TENSOR_SPEC,
 )
-fp_scale_quant_config = Config(global_quant_config=float_scale_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+fp_scale_quant_config = QConfig(global_quant_config=float_scale_quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 
 def onnx_contains_op_num(model_path: str, target_op_type: str) -> int:
@@ -146,7 +146,7 @@ def test_fx_model_quantizer(tmpdir: str):
     out_fp32 = float_model.eval()(example_inputs[0])
     # ========== test using graph_model as input ===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, fp_scale_quant_config]:
         fx_quantizer = FxGraphQuantizer(each_quant_config)
         graph_model_2 = torch.export.export_for_training(float_model, example_inputs).module()

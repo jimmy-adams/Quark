@@ -19,7 +19,7 @@ from tqdm import tqdm
 
 from quark.shares.utils.import_utils import is_matplotlib_available, is_transformers_available
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, StaticScaledFakeQuantize
@@ -540,7 +540,7 @@ SCALE_STATS_FILE = "scale_stats.json"
 CHECK_MODULE = QuantLinear
 
 
-def check_scale_stats(model: nn.Module, config: Config) -> None:
+def check_scale_stats(model: nn.Module, config: QConfig) -> None:
     """
     Check the scale of the model's quantizer.
     """

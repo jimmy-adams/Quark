@@ -17,7 +17,7 @@ import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_qua
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.graph.optimization.model_optimization import _apply_post_hw_fs_constrain_passes
@@ -43,7 +43,7 @@ quant_tensor_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT8_PER_TENSOR_SPEC,
 )
-quant_config = Config(global_quant_config=quant_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
+quant_config = QConfig(global_quant_config=quant_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 
 def fx_contain_module_num(model: GraphModule, target_module: torch.nn.Module) -> int:
@@ -85,7 +85,7 @@ def test_torch_align_concat_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_fs.AlignConcatQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -150,7 +150,7 @@ def test_torch_align_pool_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_fs.AlignPoolQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -218,7 +218,7 @@ def test_torch_align_pad_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_fs.AlignPadQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -277,7 +277,7 @@ def test_torch_align_slice_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_fs.AlignSliceQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -346,7 +346,7 @@ def test_torch_align_transpose_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_fs.AlignTransposeQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -409,7 +409,7 @@ def test_torch_align_reshape_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_fs.AlignReshapeQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -479,7 +479,7 @@ quant_tensor_A8W8B32_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT32_PER_TENSOR_SPEC,
 )
-quant_A8W8B32_config = Config(
+quant_A8W8B32_config = QConfig(
     global_quant_config=quant_tensor_A8W8B32_config, quant_mode=QuantizationMode.fx_graph_mode
 )
 
@@ -490,7 +490,7 @@ quant_tensor_A16W8B32_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT32_PER_TENSOR_SPEC,
 )
-quant_A16W8B32_config = Config(
+quant_A16W8B32_config = QConfig(
     global_quant_config=quant_tensor_A16W8B32_config, quant_mode=QuantizationMode.fx_graph_mode
 )
 
@@ -516,7 +516,7 @@ def test_torch_a8w8_a16w8(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_A8W8B32_config, quant_A16W8B32_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)

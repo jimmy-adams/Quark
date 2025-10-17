@@ -15,9 +15,9 @@ from torch.utils.data import DataLoader, Dataset
 
 from quark.torch import ModelQuantizer, load_params, save_params
 from quark.torch.quantization import (
-    Config,
     Int8PerChannelSpec,
     Int8PerTensorSpec,
+    QConfig,
     QLayerConfig,
     Uint4PerChannelSpec,
     Uint4PerTensorSpec,
@@ -120,7 +120,7 @@ def test_net():
             torch.nn.modules.sparse.EmbeddingBag: QLayerConfig(weight=INT4_PER_TENSOR_SPEC),
             torch.nn.modules.sparse.Embedding: QLayerConfig(weight=INT4_PER_TENSOR_SPEC),
         }
-        quant_config = Config(
+        quant_config = QConfig(
             global_quant_config=quant_config,
             layer_type_quant_config=layer_type_quant_config,
             quant_mode=QuantizationMode.eager_mode,

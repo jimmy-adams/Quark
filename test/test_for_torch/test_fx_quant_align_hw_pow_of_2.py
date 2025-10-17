@@ -20,7 +20,7 @@ import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_qua
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import retry_flaky_test, torch_device, use_temporary_directory
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.graph_modelquantizer import FxGraphQuantizer
 from quark.torch.quantization.graph.optimization.model_optimization import trans_opsfunc_2_quant_module
@@ -79,7 +79,7 @@ quant_tensor_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC,
     bias=INT8_PER_TENSOR_SPEC,
 )
-quant_config = Config(global_quant_config=quant_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
+quant_config = QConfig(global_quant_config=quant_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 
 def onnx_contains_op_type(model_path: str, target_op_type: str) -> bool:
@@ -342,7 +342,7 @@ def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
         weight=INT8_PER_TENSOR_MSE_POW2_SPEC,
         bias=INT8_PER_TENSOR_MSE_POW2_SPEC,
     )
-    mse_pow2_config = Config(global_quant_config=powof2_mse_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
+    mse_pow2_config = QConfig(global_quant_config=powof2_mse_tensor_config, quant_mode=QuantizationMode.fx_graph_mode)
 
     torch.cuda.empty_cache()
     float_model = TinyShareWeightModel().to(torch_device).eval()
@@ -381,7 +381,7 @@ def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
     assert torch.allclose(out_fp32, out_opt_fx_graph)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [mse_pow2_config, emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -590,7 +590,7 @@ def test_mean_2_pooling_strategy(tmpdir: str):
     assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, graph_out, strict=False)])
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -673,7 +673,7 @@ def test_torch_convert_split_2_slice_strategy(tmpdir: str):
         assert all([torch.allclose(x[0], x[1]) for x in zip(out, graph_out, strict=False)])
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -787,7 +787,7 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
     assert fx_contain_module_num(graph_model, QuantConvTransposeBatchNorm2d) == 3
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_config, emp_quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -866,7 +866,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
     assert fx_contains_op_num(graph_model, is_batchnorm_node) == 3
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -916,7 +916,7 @@ def test_torch_layerNorm_strategy(tmpdir: str):
     out = float_model(example_inputs[0])
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -959,7 +959,7 @@ def test_torch_fuse_gelu_strategy(tmpdir: str):
     # graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -1020,7 +1020,7 @@ def test_torch_split_large_kernel_pool_strategy(tmpdir: str):
     assert torch.allclose(out, out2)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -1086,7 +1086,7 @@ def test_torch_delete_slice_strategy(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
@@ -1139,7 +1139,7 @@ def test_torch_sigmoid_2_hardsigmoid_strategy(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1201,7 +1201,7 @@ def test_torch_silu_2_hardswish_strategy(tmpdir: str):
 
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1289,7 +1289,7 @@ def test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy(tmpdir: str):
     opt_graph(*example_inputs)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1366,7 +1366,7 @@ def test_torch_avgpool2d_2_qtavgpool2d_strategy(tmpdir: str):
     opt_graph(*example_inputs)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1426,7 +1426,7 @@ def test_torch_leakyrelu_2_qtleakyrelu_strategy(tmpdir: str):
     opt_graph(*example_inputs)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [emp_quant_config, quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1486,7 +1486,7 @@ def test_torch_postquant_concat_strategy(tmpdir: str):
     opt_graph = opt_after_qt_pow2_s.ApplyConstrain2ConcatQOPass()(graph_model)  # skip
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -1554,7 +1554,7 @@ def test_torch_align_single_in_out_strategy(tmpdir: str):
     opt_graph = opt_after_qt_pow2_s.AlignSingleInOutOpScaleQOPass([torch.ops.aten.sigmoid.default])(graph_model)  # skip
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AlignSingleInOutOpScaleQOPass([torch.ops.aten.hardsigmoid.default])
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -1630,7 +1630,7 @@ def test_torch_align_single_in_out_module_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AlignSingleInOutModuleScaleQOPass((QuantAvgPool2d, QuantAdaptiveAvgPool2d))
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -1700,7 +1700,7 @@ def test_torch_adjust_shift_read_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AdjustShiftReadQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -1776,7 +1776,7 @@ def test_torch_adjust_shift_write_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AdjustShiftWriteQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -1857,7 +1857,7 @@ def test_torch_adjust_shift_cut_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AdjustShiftCutQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -1930,7 +1930,7 @@ def test_torch_adjust_shift_bias_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AdjustShiftBiasQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -1997,7 +1997,7 @@ def test_torch_adjust_hard_sigmoid_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AdjustHardSigmoidQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -2067,7 +2067,7 @@ def test_torch_adjust_shift_swishd_strategy(tmpdir: str):
     assert torch.allclose(fp_out, gp_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.AdjustShiftSwishQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -2141,7 +2141,7 @@ def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
     opt_graph = opt_after_qt_pow2_s.ConvertHardSigmoidDpuVersionQOPass()(graph_model)  # skip
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     opt_module = opt_after_qt_pow2_s.ConvertHardSigmoidDpuVersionQOPass()
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
@@ -2205,7 +2205,7 @@ def test_torch_convert_silu_strategy(tmpdir: str):
     assert torch.allclose(gp_out, opt_out)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -2265,7 +2265,7 @@ def test_torch_delete_dropout_strategy(tmpdir: str):
     opt_model_func = RemoveDropoutNode()
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_W_A_8_B_32_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)
@@ -2318,7 +2318,7 @@ quant_tensor_W_A_8_B_32_config = QLayerConfig(
     weight=INT8_PER_TENSOR_SPEC_W_A,
     bias=INT8_PER_TENSOR_SPEC_BIAS,
 )
-quant_W_A_8_B_32_config = Config(
+quant_W_A_8_B_32_config = QConfig(
     global_quant_config=quant_tensor_W_A_8_B_32_config, quant_mode=QuantizationMode.fx_graph_mode
 )
 
@@ -2346,7 +2346,7 @@ def test_torch_bias_int32_strategy(tmpdir: str):
     opt_model_func = AdjustBiasScaleQOPass()
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
-    emp_quant_config = Config(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
+    emp_quant_config = QConfig(global_quant_config=emp_config, quant_mode=QuantizationMode.fx_graph_mode)
     for each_quant_config in [quant_W_A_8_B_32_config, emp_quant_config]:
         unify_quantizer = ModelQuantizer(each_quant_config)
         fx_quantizer = FxGraphQuantizer(each_quant_config)

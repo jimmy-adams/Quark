@@ -6,7 +6,7 @@ from typing import Any
 
 import torch.fx
 
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import QConfig
 
 __all__ = [
     "pre_quant_model_and_config_checks",
@@ -44,7 +44,7 @@ All check related to config should be here
 """
 
 
-def _contain_layer_quant_config(config: Config) -> bool:
+def _contain_layer_quant_config(config: QConfig) -> bool:
     """
     raise NotImplementedError(
             f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_quant_config`, got {config.layer_quant_config}. Please use eager mode quantization for now."
@@ -55,7 +55,7 @@ def _contain_layer_quant_config(config: Config) -> bool:
     return True
 
 
-def _contain_layer_type_quant_config(config: Config) -> bool:
+def _contain_layer_type_quant_config(config: QConfig) -> bool:
     """
     raise NotImplementedError(
             f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_type_quant_config`, got {config.layer_type_quant_config}. Please use eager mode quantization for now."
@@ -66,13 +66,13 @@ def _contain_layer_type_quant_config(config: Config) -> bool:
     return True
 
 
-def _all_config_checks(config: Config) -> bool:
+def _all_config_checks(config: QConfig) -> bool:
     if (not _contain_layer_quant_config(config)) or (not _contain_layer_type_quant_config(config)):
         return False
     return True
 
 
-def pre_quant_model_and_config_checks(model: Any, config: Config) -> bool:
+def pre_quant_model_and_config_checks(model: Any, config: QConfig) -> bool:
     if (not _all_model_checks(model)) or (not _all_config_checks(config)):
         return False
     # TODO here
@@ -86,7 +86,7 @@ TODO NOTE replaced to pre_quant_model_and_config_checks or other func later
 """
 
 
-def check_supported_model_and_config(model: torch.fx.GraphModule, config: Config) -> None:  # pragma: no cover
+def check_supported_model_and_config(model: torch.fx.GraphModule, config: QConfig) -> None:  # pragma: no cover
     if not isinstance(model, torch.fx.GraphModule):
         raise ValueError(
             "Quark graph-based quantization requires a model inheriting from torch.fx.GraphModule but the provided model is not. Please check your model and refer to https://pytorch.org/docs/stable/fx.html and https://pytorch.org/docs/stable/export.html#torch.export.ExportedProgram.module."

@@ -12,7 +12,7 @@ from transformers import AutoConfig, AutoModelForCausalLM
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
-from quark.torch.quantization import Config, FP8E4M3PerTensorSpec, QLayerConfig, load_quant_algo_config_from_file
+from quark.torch.quantization import FP8E4M3PerTensorSpec, QConfig, QLayerConfig, load_quant_algo_config_from_file
 
 logger = ScreenLogger(__name__)
 
@@ -62,7 +62,7 @@ def test_fp8_attn_asq():
 
     # algorithm config
     algo_config = load_quant_algo_config_from_file(config_path + "/autosmoothquant_config.json")
-    quant_config = Config(
+    quant_config = QConfig(
         global_quant_config=global_quant_config,
         layer_quant_config=layer_quant_config,
         kv_cache_quant_config=kv_cache_quant_config,

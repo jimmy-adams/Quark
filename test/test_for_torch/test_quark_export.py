@@ -27,7 +27,7 @@ from quark.shares.utils.testing_utils import (
 from quark.torch import ModelExporter, ModelQuantizer
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
-from quark.torch.quantization.config.config import AWQConfig, Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import AWQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
@@ -275,7 +275,7 @@ def quantize_model(
     return quant_model
 
 
-LAYER_QUANT_CONFIG = Config(
+LAYER_QUANT_CONFIG = QConfig(
     global_quant_config=W_INT8_PER_GROUP_CONFIG,
     layer_quant_config={
         "model.model.decoder.layers.0.self_attn": W_INT4_PER_GROUP_SYM_CONFIG,
@@ -284,19 +284,19 @@ LAYER_QUANT_CONFIG = Config(
     exclude=EXCLUDE_LAYERS,
 )
 
-LAYER_TYPE_QUANT_CONFIG = Config(
+LAYER_TYPE_QUANT_CONFIG = QConfig(
     global_quant_config=W_INT8_PER_GROUP_CONFIG,
     layer_type_quant_config={nn.Linear: W_INT4_PER_GROUP_SYM_CONFIG},
     exclude=EXCLUDE_LAYERS,
 )
 
-DEFAULT_AWQ_CONFIG = Config(
+DEFAULT_AWQ_CONFIG = QConfig(
     global_quant_config=W_INT4_PER_GROUP_SYM_CONFIG, algo_config=[AWQConfig()], exclude=EXCLUDE_LAYERS
 )
 
 DEFAULT_AWQ_CONFIG.algo_config = [set_config_for_awq_or_smooth(DEFAULT_AWQ_CONFIG.algo_config[0])]
 
-DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = Config(
+DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG = QConfig(
     global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS
 )
 
@@ -311,7 +311,7 @@ def test_fp8_kv_cache_check():
         ),
     }
 
-    parser = QuantConfigParser(Config(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG), JsonExporterConfig())
+    parser = QuantConfigParser(QConfig(global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG), JsonExporterConfig())
     parser._kv_cache_group = None
 
     assert parser.fp8_kv_cache_check(layer_quant_config) is None
@@ -388,7 +388,7 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
 
     quant_spec = copy.deepcopy(INT4_PER_CHANNEL_SPEC)
     quant_spec.scale_type = scale_type
-    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
+    quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quantizer = ModelQuantizer(quant_config)
     quant_model = quantizer.quantize_model(model)
@@ -435,7 +435,7 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
 def test_int8_per_group(tmpdir: str):
     quant_spec = copy.deepcopy(INT8_PER_GROUP_SYM_SPEC)
     quant_spec.group_size = 8
-    quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
+    quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
 
     quantize_model(quant_config, export_path=tmpdir, model_name="fxmarty/tiny-llama-fast-tokenizer")
 
@@ -472,7 +472,7 @@ def test_int16_onnx_export(tmpdir: str):
         weight=INT8_PER_TENSOR_SPEC,
         bias=INT8_PER_TENSOR_SPEC,
     )
-    int16_quant_config = Config(global_quant_config=int16_config, quant_mode=QuantizationMode.fx_graph_mode)
+    int16_quant_config = QConfig(global_quant_config=int16_config, quant_mode=QuantizationMode.fx_graph_mode)
 
     import onnxruntime as ort
 
@@ -536,7 +536,7 @@ def test_int32_onnx_export(tmpdir: str):
         weight=INT8_PER_TENSOR_SPEC,
         bias=INT32_PER_TENSOR_SPEC,
     )
-    a8w8b32_quant_config = Config(global_quant_config=int32_config, quant_mode=QuantizationMode.fx_graph_mode)
+    a8w8b32_quant_config = QConfig(global_quant_config=int32_config, quant_mode=QuantizationMode.fx_graph_mode)
 
     import onnxruntime as ort
 

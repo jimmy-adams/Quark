@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from quark.torch.quantization.config.config import Config, QLayerConfig, Uint4PerTensorSpec, \
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, Uint4PerTensorSpec, \
     Uint4PerChannelSpec, Uint4PerGroupSpec, Int2PerGroupSpec, Int3PerGroupSpec, Int3PerChannelSpec, Int4PerTensorSpec, Int4PerChannelSpec, \
     Int4PerGroupSpec, Uint8PerTensorSpec, Uint8PerChannelSpec, Uint8PerGroupSpec, Int8PerTensorSpec, Int8PerChannelSpec, \
     Int8PerGroupSpec, FP8E4M3PerTensorSpec, FP8E4M3PerChannelSpec, FP8E4M3PerGroupSpec, FP8E5M2PerTensorSpec, \
@@ -14,7 +14,7 @@ from quark.torch.quantization.config.config import Config, QLayerConfig, Uint4Pe
     load_quant_algo_config_from_file
 
 __all__ = [
-    "Config", "QLayerConfig", "Uint4PerTensorSpec", "Uint4PerChannelSpec", "Uint4PerGroupSpec",
+    "QConfig", "QLayerConfig", "Uint4PerTensorSpec", "Uint4PerChannelSpec", "Uint4PerGroupSpec",
     "Int2PerGroupSpec", "Int3PerGroupSpec", "Int3PerChannelSpec", "Int4PerTensorSpec", "Int4PerChannelSpec",
     "Int4PerGroupSpec", "Uint8PerTensorSpec", "Uint8PerChannelSpec", "Uint8PerGroupSpec", "Int8PerTensorSpec",
     "Int8PerChannelSpec", "Int8PerGroupSpec", "FP8E4M3PerTensorSpec", "FP8E4M3PerChannelSpec", "FP8E4M3PerGroupSpec",

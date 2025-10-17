@@ -9,7 +9,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from quark.shares.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
@@ -63,7 +63,7 @@ def test_net():
     dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
     # set log lovel
     log_level = 1
-    quant_config = Config(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG, log_severity_level=log_level)
+    quant_config = QConfig(global_quant_config=DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG, log_severity_level=log_level)
 
     # After initialization of ModelQuantizer, log level is successfully set.
     quantizer = ModelQuantizer(quant_config)

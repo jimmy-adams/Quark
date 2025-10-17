@@ -9,9 +9,9 @@ from quark.testing.common_utils import skip_if_no_gpu
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import Uint4PerChannelSpec
 from quark.torch.quantization.config.config import (
-    Config,
     GPTQConfig,
     OCP_MXFP4Spec,
+    QConfig,
     QLayerConfig,
     Uint4PerGroupSpec,
 )
@@ -75,8 +75,8 @@ def test_gptq_correctness(act_order: bool, dtype: str, qscheme: str, model_id: s
         block_size=32,
     )
 
-    config_gptq = Config(global_quant_config=global_quant_config, algo_config=[gptq_config])
-    config_no_algo = Config(global_quant_config=global_quant_config)
+    config_gptq = QConfig(global_quant_config=global_quant_config, algo_config=[gptq_config])
+    config_no_algo = QConfig(global_quant_config=global_quant_config)
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 

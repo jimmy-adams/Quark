@@ -20,7 +20,7 @@ from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear, QParamsLinearWithRotation
 from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
-from quark.torch.quantization.config.config import Config, RotationConfig
+from quark.torch.quantization.config.config import QConfig, RotationConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.quantization.nn.modules import QuantLinear
@@ -196,7 +196,7 @@ def _build_quantized_model(
             kv_layers_name=kv_layers_name,
         )
     else:
-        quantization_config = Config.from_dict(model_config.quantization_config)
+        quantization_config = QConfig.from_dict(model_config.quantization_config)
 
     # Determine if using real quantized mode
     is_real_quantized_mode = model_config.weight_format != "fake_quantized"

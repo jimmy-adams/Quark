@@ -21,7 +21,7 @@ from tqdm import tqdm
 
 from quark.torch import ModelExporter, ModelQuantizer
 from quark.torch.export.config.config import ExporterConfig
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.config.type import Dtype
 
 
@@ -48,7 +48,7 @@ class PytorchlightConfig:
         self.brecq = None
 
     @staticmethod
-    def create_from_quark_config(config: Config):
+    def create_from_quark_config(config: QConfig):
         pytorch_light_config = {}
         dtype_list = []
         if config.global_quant_config.input_tensors is not None:
@@ -158,7 +158,7 @@ ExporterConfig = extend_dataclass(ExporterConfig, "pytorch_light_export_config",
 
 
 class PytorchlightModelQuantizer(ModelQuantizer):
-    def __init__(self, config: Config) -> None:
+    def __init__(self, config: QConfig) -> None:
         self.pytorchlight_quant_config = PytorchlightConfig.create_from_quark_config(config)
         self.config = config
         return

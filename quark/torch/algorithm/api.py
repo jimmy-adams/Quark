@@ -25,7 +25,7 @@ from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.utils.auto_config import add_auto_config, is_auto_config_needed
 from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
 from quark.torch.pruning.config import Config as Pruning_Config
-from quark.torch.quantization.config.config import Config
+from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 
 if is_transformers_available():
@@ -52,7 +52,7 @@ PROCESSOR_MAP = {
 @torch.no_grad()
 def apply_advanced_quant_algo(
     model: nn.Module,
-    config: Config,
+    config: QConfig,
     is_accelerate: bool | None,
     dataloader: Union[
         DataLoader[torch.Tensor],
@@ -94,8 +94,8 @@ def add_algorithm_config_by_model(
         DataLoader[list["BatchFeature"]],
         None,
     ],
-    config: Config,
-) -> Config:
+    config: QConfig,
+) -> QConfig:
     # Determine the positions and need for auto configuration
     smooth_position, rotation_position, is_awq_needed = is_auto_config_needed(config)
 

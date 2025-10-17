@@ -20,7 +20,7 @@ from quark.shares.utils.import_utils import is_safetensors_available, is_transfo
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.quantization.config.config import Config, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.config_verification import init_quantization_config
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
@@ -83,10 +83,10 @@ class ModelQuantizer:
 
     This class handles the configuration and processing of the model for quantization based on user-defined parameters. It is essential to ensure that the 'config' provided has all necessary quantization parameters defined. This class assumes that the model is compatible with the quantization settings specified in 'config'.
 
-    :param Config config: The model quantization configuration.
+    :param QConfig config: The model quantization configuration.
     """
 
-    def __init__(self, config: Config, multi_device: bool = False) -> None:
+    def __init__(self, config: QConfig, multi_device: bool = False) -> None:
         self.config = config
         self.is_all_dynamic: bool | None = None
         self.is_weight_only: bool | None = None
@@ -142,7 +142,7 @@ class ModelQuantizer:
             from torch.utils.data import DataLoader
             from transformers import AutoModelForCausalLM, AutoTokenizer
 
-            from quark.torch.quantization.config.config import Config
+            from quark.torch.quantization.config.config import QConfig
             from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
             from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
 
@@ -163,7 +163,7 @@ class ModelQuantizer:
                 is_dynamic=False,
                 group_size=128
             )
-            quant_config = Config(global_quant_config=QLayerConfig(weight=quant_spec))
+            quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
 
             text = "Hello, how are you?"
             tokenized_outputs = tokenizer(text, return_tensors="pt")
@@ -565,7 +565,7 @@ class ModelQuantizer:
         config = self.config
         # TODO: Verify quant algo
 
-        for field in fields(Config):
+        for field in fields(QConfig):
             if field.name in ["global_quant_config"]:
                 quantization_config = getattr(config, field.name)
                 self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic, self.is_act_contain_scale_per_tensor = (

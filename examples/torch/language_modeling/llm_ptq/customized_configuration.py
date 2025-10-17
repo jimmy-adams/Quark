@@ -391,7 +391,7 @@ W_INT8_A_INT8_PER_TENSOR_DYNAMIC_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_DYNAMIC_SPEC, weight=INT8_PER_TENSOR_DYNAMIC_SPEC
 )
 
-# Int per Channel Config
+# Int per Channel QConfig
 W_INT8_PER_CHANNEL_CONFIG = QLayerConfig(weight=INT8_PER_CHANNEL_SPEC)
 
 W_INT8_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG = QLayerConfig(
@@ -415,7 +415,7 @@ W_MX_INT8_A_MX_INT8_CONFIG = QLayerConfig(
 )
 
 
-# Int per Group Config
+# Int per Group QConfig
 def W_UINT4_A_BFLOAT16_PER_GROUP_CONFIG(group_size: int):
     return QLayerConfig(input_tensors=BFLOAT16_SPEC, weight=UINT4_PER_GROUP_ASYM_SPEC(group_size=group_size))
 

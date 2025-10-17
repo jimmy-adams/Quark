@@ -27,7 +27,7 @@ from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelImporter, ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.api import _move_quantizer_to_dict
-from quark.torch.quantization.config.config import Config, GPTQConfig, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
 from quark.torch.utils.device import TPDeviceManager
@@ -266,7 +266,7 @@ def test_load_multi_device(working_dir: str, weight_format: str):
         output_tensors=INT8_PER_TENSER_SPEC,
         bias=INT8_PER_TENSER_SPEC,
     )
-    quant_config = Config(global_quant_config=INT8_PER_TENSOR_CONFIG)
+    quant_config = QConfig(global_quant_config=INT8_PER_TENSOR_CONFIG)
 
     EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)

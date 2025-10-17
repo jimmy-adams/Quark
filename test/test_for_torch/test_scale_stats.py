@@ -12,7 +12,7 @@ from torch.utils.data import DataLoader
 
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
-from quark.torch.quantization.config.config import Config, Int8PerTensorSpec, QLayerConfig
+from quark.torch.quantization.config.config import Int8PerTensorSpec, QConfig, QLayerConfig
 
 
 class TestModel(nn.Module):
@@ -45,7 +45,7 @@ def test_smoke_check_scale_stats():
     global_quant_config = QLayerConfig(
         input_tensors=INT8_PER_TENSOR_SYM_SPEC, output_tensors=INT8_PER_TENSOR_SYM_SPEC, weight=INT8_PER_TENSOR_SYM_SPEC
     )
-    config = Config(global_quant_config=global_quant_config)
+    config = QConfig(global_quant_config=global_quant_config)
     quantizer = ModelQuantizer(config)
     dataloader = DataLoader([torch.rand((12, 12), dtype=torch.float16).to(torch_device)] * 2)
 
