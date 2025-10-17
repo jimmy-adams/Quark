@@ -1,7 +1,7 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-name: Nightly Main Regression
+name: Nightly Main Reg
 
 on:
   workflow_run:
@@ -9,6 +9,12 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      test_from_source:
+        description: 'Tests Quark from source code instead of installing from Artifactory'
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: write
@@ -20,6 +26,7 @@ jobs:
     runs-on: [Ubuntu]
     outputs:
       selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
+      is_test_from_source: ${{ steps.check_test_from_source.outputs.is_test_from_source }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v3
@@ -29,6 +36,16 @@ jobs:
         run: |
             echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
             echo "Branch to run regression: ${{ github.ref_name }}"
+      - name: Select whether to test Quark from Source or Artifactory
+        id: check_test_from_source
+        run: |
+          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
+            # Use workflow input to select build from source or artifactory
+            echo "is_test_from_source=true" >> ${GITHUB_OUTPUT}
+          else
+            echo "is_test_from_source=${{ inputs.test_from_source }}" >> ${GITHUB_OUTPUT}
+          fi
+          echo "Is test from source? $(grep 'is_test_from_source' ${GITHUB_OUTPUT})"
       - name: Checkout repository
         uses: actions/checkout@v3
         with:
@@ -91,3 +108,4 @@ jobs:
     with:
       branch: ${{ needs.select_branch_to_test.outputs.selected_branch_name }}
       caller_name: ${{ github.workflow }}
+      is_test_from_source: "${{ needs.select_branch_to_test.outputs.is_test_from_source }}"
