@@ -21,19 +21,31 @@ if [[ -z "${workspace_root_dir}" ]]; then
     exit 1
 fi
 
-branch=${3}
-if [[ -z "${branch}" ]]; then
-    echo "ERROR: The input branch must be set, but is not set."
+onnxruntime_version=${3}
+if [[ -z "${onnxruntime_version}" ]]; then
+    echo "ERROR: The input onnxruntime_version must be set, but is not set."
     exit 1
 fi
 
-hardware_type=${4,,}
+torch_version=${4}
+if [[ -z "${torch_version}" ]]; then
+    echo "ERROR: The input torch_version must be set, but is not set."
+    exit 1
+fi
+
+hardware_type=${5,,}
 if [[ -z "${hardware_type}" ]]; then
     echo "ERROR: The input hardware_type must be set, but is not set."
     exit 1
 fi
 
+path_or_url_to_quark_wheel=${6:-""}
+if [[ -z "${path_or_url_to_quark_wheel}" ]]; then
+    echo "INFO: The input path_or_url_to_quark_wheel was not set. Local quark repo will be used instead."
+fi
+
 # Common functions needed by the unit test script
+source ${THIS_DIR}/utils.sh
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
 record_env() {
@@ -59,57 +71,22 @@ except Exception as e:
     pip freeze >>${log_dir}/quant_env.md
 }
 
-del_torch_in_requirements() {
-    find "${workspace_root_dir}" -type f -name "requirements.txt" | while read file; do
-        if grep -Eq '^(torch|torchvision)$' "${file}"; then
-            echo "Removing lines containing only 'torch' or 'torchvision' from ${file}"
-            sed -i -e '/^torch$/d' -e '/^torchvision$/d' "${file}"
-        fi
-    done
-}
-
-# TODO: Unify this with set_conda at tools/ci/install_quark.sh
-#       What do we need? update golden numbers after updating torch, torchvision and transformers?
-set_conda_for_regression() {
-    python_version=${1}
-    if [[ -z "${python_version}" ]]; then
-        echo "ERROR: The input python_version must be set, but is not set."
-        exit 1
+configure_env_vars() {
+    # In the CI under the docker image based on ubuntu 20.04, we need to link
+    # gcov to build `onnxoptimizer` package that does not release a pre-built wheel
+    # for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
+    # On a local env under ubuntu 24.04 there is no issue, so it is really env-specific here.
+    if [[ "${python_version}" == "3.12" ]]; then
+        echo "Python 3.12 detected, updating LDFLAGS for gcov"
+        export LDFLAGS="-fprofile-arcs"
     fi
 
-    workspace_root_dir=${2}
-    if [[ -z "${workspace_root_dir}" ]]; then
-        echo "ERROR: The input workspace_root_dir must be set, but is not set."
-        exit 1
-    fi
-
-    export HOME=${workspace_root_dir}
-    quark_env_name="quark_reg_py${python_version//./}_onnxruntime1220_torch271"
-    conda create --override-channels -c conda-forge -y -n ${quark_env_name} python=${python_version}
-    conda init
-    source ~/.bashrc
-    conda activate ${quark_env_name}
-
-    pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
-    pip install onnxruntime==1.22.2
-    pip install -r ${workspace_root_dir}/requirements.txt
-    pip install -r ${workspace_root_dir}/test/requirements.txt
-    pip install setuptools wheel
-    pip uninstall -y transformers
-    pip install transformers==4.55.1
-
-    # torch ver 2.5.1 test onnx cpu need this package
-    conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
-}
-
-verify_envs() {
+    echo "LDFLAGS=${LDFLAGS}"
+    echo "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
     echo "HUGGINGFACE_HUB_CACHE in test.sh is: ${HUGGINGFACE_HUB_CACHE}"
     echo "HF_DATASETS_CACHE in test.sh is: ${HF_DATASETS_CACHE}"
-    echo "CUDA_VISIBLE_DEVICES in test.sh is: ${CUDA_VISIBLE_DEVICES}"
     echo "PRETRAINED_MODEL_DIR in test.sh is: ${PRETRAINED_MODEL_DIR}"
     echo "LOCAL_DATA_CACHE in test.sh is: ${LOCAL_DATA_CACHE}"
-    echo "DEVICE in test.sh is: ${DEVICE}"
-    echo "TEST_FROM_SOURCE in test.sh is: ${TEST_FROM_SOURCE}"
 }
 
 run_torch_regression() {
@@ -151,26 +128,24 @@ turn_results_to_htmls() {
     sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
 }
 
-verify_envs
-cd ${workspace_root_dir}
-del_torch_in_requirements
-set_conda_for_regression ${python_version} ${workspace_root_dir}
-if [[ -n "${TEST_FROM_SOURCE}" && ("${TEST_FROM_SOURCE}" == "1" || "${TEST_FROM_SOURCE,,}" == "true" || "${TEST_FROM_SOURCE,,}" == "yes") ]]; then
-    install_quark_from_current_src "false" ${workspace_root_dir}
+configure_env_vars
+conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+
+# Set-up env for quark with ORT ${onnxruntime_version} and torch ${torch_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+    echo "Installing Quark from local wheel without code-coverage analysis..."
+    if ! is_path "${path_or_url_to_quark_wheel}"; then
+        echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
+        exit 1
+    fi
+    install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
 else
-    install_quark_from_artifactory amd-quark ${branch}
+    echo "Installing Quark from source without code-coverage analysis..."
+    install_quark_from_current_src "false" ${workspace_root_dir}
 fi
 
-# One could not print(quark.__version__) when there is a folder named "quark" under ${workspace_root_dir}
-if [[ -d "${workspace_root_dir}/quark" ]]; then
-    parent_dir="$(dirname "${workspace_root_dir}")"
-    echo "Found 'quark' directory under '${workspace_root_dir}', changing to parent directory: ${parent_dir}"
-    cd "${parent_dir}" || {
-        echo "ERROR: Failed to cd into '${parent_dir}'."
-        exit 1
-    }
-    echo "Changed directory to: $(pwd)"
-fi
+cd ${workspace_root_dir}
 
 verify_quark_basic_import
 clean_quark_torch_extensions_cache
@@ -179,14 +154,13 @@ clean_quark_torch_extensions_cache
 verify_quark_import_with_kernel_build
 record_env ${workspace_root_dir}/logs_regression_test
 
-if [ "${DEVICE}" == "gpu" ]; then
+if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
     run_torch_regression
     summarize_torch_results
-fi
-
-if [ "${DEVICE}" == "cpu" ]; then
+else
     # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
     run_onnx_regression
     summarize_onnx_results
 fi
+
 turn_results_to_htmls

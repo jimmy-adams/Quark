@@ -15,10 +15,6 @@ on:
         required: true
         type: string
         description: Name of caller workflow.
-      is_test_from_source:
-        description: 'Tests Quark from source code instead of installing from Artifactory'
-        type: string
-        required: true
 
 permissions:
   contents: write
@@ -72,9 +68,7 @@ jobs:
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
-        -e DEVICE=gpu \
-        -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} ${{ inputs.branch }} rocm-6.4"
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} 1.22.2 2.8.0 rocm-6.4"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
@@ -131,9 +125,7 @@ jobs:
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
-        -e DEVICE=cpu \
-        -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} ${{ inputs.branch }} rocm-6.4"
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} 1.22.2 2.8.0 rocm-6.4"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
