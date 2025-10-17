@@ -2397,6 +2397,7 @@ class AWQConfig(AlgoConfig):
     name: str = "awq"
     scaling_layers: list[dict[str, Any]] = field(default_factory=list)
     model_decoder_layers: str = field(default_factory=str)
+    is_parallel: bool = False
 
 
 @dataclass
