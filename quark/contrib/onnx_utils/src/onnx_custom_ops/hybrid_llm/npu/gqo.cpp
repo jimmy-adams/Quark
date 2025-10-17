@@ -1975,7 +1975,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   size_t bmm2_input_1 = 0;
   size_t bmm1_in0 = 0;
   size_t bmm1_in1 = 0;
-
+  size_t gemm_kernel_size = kernel_size;
   if (!use_flash_mha_) {
     std::vector<OpArgMap> arg_map =
       bmm2_->get_buffer_reqs(inputs, outputs, attrs);
@@ -1984,6 +1984,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     bmm1_out_size = size_map["in0"];
     bmm2_input_1 = size_map["in1"];
   } else {
+    gemm_kernel_size = q_seq_len_;
     std::vector<size_t> a_shape_mha = {
       static_cast<size_t>(num_heads_), static_cast<size_t>(q_seq_len_),
       static_cast<size_t>(head_size_)
@@ -2013,7 +2014,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   }
 
   std::vector<size_t> a_shape_gemm = {
-    1, static_cast<size_t>(kernel_size),
+    1, static_cast<size_t>(gemm_kernel_size),
     static_cast<size_t>(matmulnbits_attrs_.k)
   };
   std::vector<size_t> b_shape_gemm = {
@@ -2021,7 +2022,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     static_cast<size_t>(matmulnbits_attrs_.n)
   };
   std::vector<size_t> c_shape_gemm = {
-    1, static_cast<size_t>(kernel_size),
+    1, static_cast<size_t>(gemm_kernel_size),
     static_cast<size_t>(matmulnbits_attrs_.n)
   };
 
