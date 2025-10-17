@@ -9,7 +9,9 @@
 #include <future>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -49,7 +51,7 @@ struct AMDQMoEKernel : public NpuOp {
  private:
   void initializeKernels() final;
   void UpdateSharedBuffer(size_t kernel_size) final;
-  void clearExperts();
+  void clearExperts(bool is_gate_up);
 
   // standard attributes
 
@@ -85,6 +87,10 @@ struct AMDQMoEKernel : public NpuOp {
   static inline constexpr size_t kFC3Idx = 2;
   static inline constexpr size_t kMaxFC = 3;
 
+  // TODO: get this from graph info?
+  inline static int instances_ = 0;
+  int layer_id = -1;
+
   QmoeExpertAttributes expert_attributes_[kMaxFC];
 
   // whether pre-formatted weights have been pulled out
@@ -93,16 +99,19 @@ struct AMDQMoEKernel : public NpuOp {
   bool use_external_data_ = false;
   std::string external_data_path_;
   std::vector<std::pair<size_t, size_t>> external_fc_info_;
-  std::vector<const std::uint8_t*> packed_fc_ptrs_;
+  std::map<std::pair<size_t, size_t>, const std::uint8_t*> packed_fc_ptrs_;
 
   // file IO
+#ifdef _WIN32
   HANDLE hFile_ = INVALID_HANDLE_VALUE;
   HANDLE hMapping_ = INVALID_HANDLE_VALUE;
-  std::vector<LPVOID> pBufs_;
+  DWORD gran_ = 0;
+  std::map<std::pair<size_t, size_t>, LPVOID> pBufs_;
+#endif
 
   bool mapped_fc_ = false;
 
-  bool hybrid_opt_qmoe_dynamic_experts_ = false;
+  int hybrid_opt_qmoe_dynamic_experts_ = 0;
 
   inline static const char* op_type_ = "QMoEBf";
 

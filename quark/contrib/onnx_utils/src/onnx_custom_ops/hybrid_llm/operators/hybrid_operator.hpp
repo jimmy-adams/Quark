@@ -45,7 +45,8 @@ class HybridOperator : public Operator<Kernel, Name> {
     "hybrid_opt_npu_pdi_name",
     "hybrid_opt_enable_npu_lora",
     "hybrid_opt_init_prompt_size",
-    "hybrid_opt_qmoe_dynamic_experts"
+    "hybrid_opt_qmoe_dynamic_experts",
+    "hybrid_opt_qmoe_num_dynamic_layers"
   };
 };
 
