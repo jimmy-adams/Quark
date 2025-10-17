@@ -386,9 +386,11 @@ class QuantizationConfig:
     target_device: DeviceType | None = None
 
     def __post_init__(self) -> None:
-        logger.warning(
-            f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QLayerConfig instead."
-        )
+        if self.__class__ is QuantizationConfig:
+            logger.warning(
+                f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QLayerConfig instead."
+            )
+
         for tensor_name, quantization_spec in [
             ("input_tensors", self.input_tensors),
             ("output_tensors", self.output_tensors),
@@ -1695,9 +1697,10 @@ class QuantizationSpec:
             Once user config a Config like above that contains any conflict, we need to \
                 throw an exception and tell the user what the conflict is.
         """
-        logger.warning(
-            f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QTensorConfig instead."
-        )
+        if self.__class__ is QuantizationSpec:
+            logger.warning(
+                f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QTensorConfig instead."
+            )
 
         # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
 
