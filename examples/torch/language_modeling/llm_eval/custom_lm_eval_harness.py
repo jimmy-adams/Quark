@@ -112,7 +112,7 @@ class LMEvalModelWrapper(HFLM):
             # hotfix needed for CHATGLM specifically
             if self.pretrained == "THUDM/chatglm3-6b":
                 self.config_.num_key_value_heads = self.genai_config["model"]["decoder"]["num_key_value_heads"]
-            self._model = ORTModelForCausalLM(self.session, self.config, use_cache=True)
+            self._model = ORTModelForCausalLM(session=self.session, config=self.config)
             eval_logger.info(f"LOADING ONNX EXPORTED MODEL FROM:{self.import_model_dir}")
 
         return None
