@@ -1,0 +1,47 @@
+w_fp8_a_fp8:
+  quant_scheme: "w_fp8_a_fp8"
+  script_path: "quantize_quark.py"
+  export: true
+  base_params: "--quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --multi_gpu --custom_mode fp8"
+  hf_models:
+    - "Meta-Llama-3.2-90B-Vision-Instruct"
+    - "c4ai-command-r-plus-08-2024"
+    - "Meta-Llama-3.3-70B-Instruct"
+    - "Qwen3_30B_A3B_Thinking_2507"
+    - "GPT-OSS_20B"
+    - "DeepSeek-R1"
+w_uint4_per_group_asym_with_awq:
+  quant_scheme: "w_uint4_per_group_asym"
+  script_path: "quantize_quark.py"
+  export: false
+  base_params: "--multi_gpu --quant_scheme w_uint4_per_group_asym --data_type float16 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+    - "Mistral_7B_v0.1"
+    - "microsoft_phi_2"
+    - "EleutherAI_gpt_j_6b"
+    - "Qwen_Qwen1.5_MoE_A2.7B_Chat"
+w_int4_per_group_sym_with_awq:
+  quant_scheme: "w_int4_per_group_sym"
+  script_path: "quantize_quark.py"
+  export: false
+  base_params: "--multi_gpu --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+    - "Mistral_7B_v0.1"
+    - "microsoft_phi_2"
+    - "EleutherAI_gpt_j_6b"
+    - "Qwen_Qwen1.5_MoE_A2.7B_Chat"
+w_int4_per_channel_sym:
+  quant_scheme: "w_int4_per_group_sym"
+  script_path: "internal_scripts/quantize_quark.py"
+  export: false
+  base_params: "--multi_gpu --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+  quant_models:
+    - "Mistral_7B_v0.1"
+    - "chatglm3_6b"
+    - "microsoft_Phi_3_mini_128k_instruct"
+    - "microsoft_phi_2"
+    - "EleutherAI_gpt_j_6b"
+    - "Qwen_Qwen1.5_MoE_A2.7B_Chat"
+    - "Mistral_8x7B_Instruct_v0.1"

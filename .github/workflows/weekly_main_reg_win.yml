@@ -7,6 +7,12 @@ on:
   # schedule:
   # - cron: '50 08 * * *'  # +8
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      branch:
+        description: 'Branch to test'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -19,57 +25,16 @@ defaults:
     # shell: cmd   #.bat or .cmd, echo %PATH%
 
 jobs:
-  check_if_updated:
-    runs-on:
-      labels: Ubuntu
-    outputs:
-      branch_to_run: ${{ steps.check_test_history.outputs.branch_to_run }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-      - name: Get Branch name
-        id: get_current_branch
-        shell: bash
-        run: |
-          echo "branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
-          commit_id=$(git rev-parse HEAD)
-          echo "commit_id=${commit_id}" >> ${GITHUB_OUTPUT}
-      - name: Checkout repository
-        uses: actions/checkout@v3
-        with:
-          ref: gh-pages
-      - name: Check if updated
-        id: check_test_history
-        shell: bash
-        run: |
-          if [[ ${{ github.event_name }} == "schedule" ]]; then
-            commit_id=${{ steps.get_current_branch.outputs.commit_id }}
-            if grep -q "windows_cpu_amd, ${commit_id}" ${GITHUB_WORKSPACE}/testreports_history.md; then
-              echo "This commit '${commit_id}' has testreports."
-              branch_to_run=''
-            else
-              echo "This commit '${commit_id}' does not have testreports, so will run regression."
-              branch_to_run=${{ steps.get_current_branch.outputs.branch_name }}
-            fi
-          else
-            echo "Manually triggered, will run regression."
-            branch_to_run=${{ steps.get_current_branch.outputs.branch_name }}
-          fi
-          echo ${branch_to_run}
-          echo "branch_to_run=${branch_to_run}" >> ${GITHUB_OUTPUT}
-
   test:
-    runs-on: [AMDNeuralOpt_win]
-    # needs: check_if_updated
+    runs-on: [Windows]
     timeout-minutes: 960  # default is 360
-    # if: needs.check_if_updated.outputs.branch_to_run !=''
     outputs:
       result_exists: ${{ steps.check_and_upload_reg.outputs.result_exists }}
       branch:  ${{ github.ref_name }}
     env:
-      HUGGINGFACE_HUB_CACHE: C:\Users\yuzho\Desktop\env\models
-      HF_DATASETS_CACHE: C:\Users\yuzho\Desktop\env\datasets
-      PRETRAINED_MODEL_DIR: C:\Users\yuzho\Desktop\env\models
+      HUGGINGFACE_HUB_CACHE: C:\Users\siywang\Desktop\env\models
+      HF_DATASETS_CACHE: C:\Users\siywang\Desktop\env\datasets
+      PRETRAINED_MODEL_DIR: C:\Users\siywang\Desktop\env\models
       LOG_DIR: ${{ github.workspace }}\logs_regression_test
       IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
     steps:
@@ -82,7 +47,7 @@ jobs:
         CONDA_PKGS_DIRS: ${{ github.workspace }}
       with:
         activate-environment: quark_reg
-        python-version: 3.10
+        python-version: 3.12
         auto-activate-base: False
     - name: Install requirements
       shell: powershell

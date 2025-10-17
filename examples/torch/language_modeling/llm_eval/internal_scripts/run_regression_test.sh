@@ -5,6 +5,8 @@
 #!/bin/bash
 # set -e
 
+pip install -e .
+
 if [ -n "$WORKSPACE_ROOT_DIR" ]; then
     cd ${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_eval
     log_dir=${WORKSPACE_ROOT_DIR}/logs_regression_test
