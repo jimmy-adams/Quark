@@ -15,6 +15,25 @@ logger = ScreenLogger(__name__)
 F = TypeVar("F", bound=Callable[..., Any])
 
 
+def memory_summary(tag: str = "") -> tuple[float, float]:
+    torch.cuda.empty_cache()  # Clear cache first
+    torch.cuda.synchronize()  # Wait for all operations to complete
+    # Reset peak memory statistics
+    torch.cuda.reset_peak_memory_stats()
+    # Record baseline memory
+    baseline_allocated_total = torch.cuda.memory_allocated()
+    baseline_reserved_total = torch.cuda.memory_reserved()
+
+    title = f"{tag} GPU Memory Profiling"
+    print_value = {
+        "Total Allocated Memory:": f"{baseline_allocated_total / 1024**3:.2f}GB",
+        "Total Reserved Memory:": f"{baseline_reserved_total / 1024**3:.2f}GB",
+    }
+    GPUMemoryProfiling.profiling_print(title, print_value)
+
+    return baseline_allocated_total, baseline_reserved_total
+
+
 class GPUMemoryProfiling:
     def __init__(self, tag: str = ""):
         self.tag = tag
@@ -26,18 +45,14 @@ class GPUMemoryProfiling:
             torch.cuda.synchronize()  # Wait for all operations to complete
             # Reset peak memory statistics
             torch.cuda.reset_peak_memory_stats()
-            # Record baseline memory
-            self.baseline_allocated_total = torch.cuda.memory_allocated()
-            self.baseline_reserved_total = torch.cuda.memory_reserved()
 
-            title = f"{self.tag} GPU Memory Profiling Before Forward "
-            print_value = {
-                "Total Allocated Memory:": f"{self.baseline_allocated_total / 1024**3:.2f}GB",
-                "Total Reserved Memory:": f"{self.baseline_reserved_total / 1024**3:.2f}GB",
-            }
-            self.profiling_print(title, print_value)
+            baseline_allocated_total, baseline_reserved_total = memory_summary(tag=self.tag)
 
-    def profiling_print(self, title: str, value: dict[str, str]) -> None:
+            self.baseline_allocated_total = baseline_allocated_total
+            self.baseline_reserved_total = baseline_reserved_total
+
+    @staticmethod
+    def profiling_print(title: str, value: dict[str, str]) -> None:
         row_format = "|{:^40}|{:^20}|"
         line_width = (len(row_format.format("", "")) - len(title)) // 2
         separator = "=" * line_width
