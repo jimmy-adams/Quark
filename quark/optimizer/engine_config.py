@@ -12,9 +12,4 @@ from pydantic import Field
 
 class EngineConfig(PydanticBaseModel):
     output_dir: Union[Path, str] | None = Field(None, description="Path where final output get saved.")
-    log_severity_level: int = Field(
-        1,
-        description=(
-            "Logging level. Default is 3. Available options: 0: DEBUG, 1: INFO, 2: WARNING, 3: ERROR, 4: CRITICAL"
-        ),
-    )
+    log_severity_level: None = None  # deprecated. TODO: remove.

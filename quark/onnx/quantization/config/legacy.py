@@ -48,7 +48,6 @@ class QuantizationConfig:
     :param bool debug_mode: Flag to enable debug mode. Default is ``False``.
     :param bool print_summary: Flag to print summary of quantization. Default is ``True``.
     :param bool ignore_warnings:: Flag to suppress the warnings globally. Default is ``True``.
-    :param int log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is ``1``.
     :param Dict[str, Any] extra_options: Dictionary for additional options. Default is ``{}``.
     :param bool crypto_mode: Flag to enable crypto mode (the model information will be encrypted or hidden). Default is ``False``.
     """
@@ -91,6 +90,6 @@ class QuantizationConfig:
     crypto_mode: bool = False
     print_summary: bool = True
     ignore_warnings: bool = True
-    log_severity_level: int = 1
+    log_severity_level: None = None  # deprecated. TODO: remove.
 
     extra_options: dict[str, Any] = field(default_factory=dict)

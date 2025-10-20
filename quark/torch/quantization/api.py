@@ -96,18 +96,6 @@ class ModelQuantizer:
         self.multi_device: bool = multi_device
         self.init_config()
 
-    def set_logging_level(self) -> None:
-        if self.config.log_severity_level == 0:
-            ScreenLogger.set_shared_level(logging.DEBUG)
-        elif self.config.log_severity_level == 1:
-            ScreenLogger.set_shared_level(logging.INFO)
-        elif self.config.log_severity_level == 2:
-            ScreenLogger.set_shared_level(logging.WARNING)
-        elif self.config.log_severity_level == 3:
-            ScreenLogger.set_shared_level(logging.ERROR)
-        else:
-            ScreenLogger.set_shared_level(logging.CRITICAL)
-
     @gpu_memory_profiled(tag=" QuantizeModel")  # type: ignore[arg-type]
     def quantize_model(
         self,
@@ -560,7 +548,6 @@ class ModelQuantizer:
         return model  # type: ignore[no-any-return]
 
     def init_config(self) -> None:
-        self.set_logging_level()  # set log level: default info
         logger.info("Configuration checking start.")
         config = self.config
         # TODO: Verify quant algo

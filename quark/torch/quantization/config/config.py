@@ -154,7 +154,6 @@ class Config(ConfigBase):
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is ``[]``.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ, AWQ and Qronos. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
     :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
-    :param Optional[int] log_severity_level: 0:DEBUG, 1:INFO, 2:WARNING. 3:ERROR, 4:CRITICAL/FATAL. Default is ``1``.
     """
 
     # Global quantization configuration applied to the entire model unless overridden at the layer level.
@@ -188,8 +187,7 @@ class Config(ConfigBase):
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
 
-    # Log level for printing on screen
-    log_severity_level: int | None = 1
+    log_severity_level: None = None  # deprecated. TODO: remove.
 
     # Version of the quantization tool
     version: str | None = __version__
@@ -296,8 +294,6 @@ class Config(ConfigBase):
             # the type hints of the dataclass.
             quant_mode = QuantizationMode.eager_mode
 
-        log_severity_level = 1  # `log_severity_level` is not saved.
-
         # get version from config_dict, if not found (e.g. models exported with amd-quark<=0.8), set it to `None`.
         version = config_dict["version"] if "version" in config_dict else None
 
@@ -310,7 +306,6 @@ class Config(ConfigBase):
             algo_config=algo_config,
             softmax_quant_spec=softmax_quant_spec,
             quant_mode=quant_mode,
-            log_severity_level=log_severity_level,
             version=version,
         )
 

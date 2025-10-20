@@ -7,9 +7,11 @@ import logging
 import os
 from functools import wraps
 from logging import LogRecord
-from typing import Any, Callable, List, Set, TypeVar, cast
+from typing import Any, Callable, TypeVar, cast
 
 _C = TypeVar("_C", bound=Callable[..., Any])  # pragma: no cover
+
+QUARK_LOG_LEVEL = os.environ.get("QUARK_LOG_LEVEL", "info").lower()
 
 
 class DebugLogger:
@@ -87,6 +89,22 @@ class ScreenLogger:
         self.logger.addHandler(console_handler)
         self.logger.setLevel(self._shared_level)
         self._instances.append(self)
+
+        if QUARK_LOG_LEVEL != "info":
+            if QUARK_LOG_LEVEL == "debug":
+                level = logging.DEBUG
+            elif QUARK_LOG_LEVEL == "warning":
+                level = logging.WARNING
+            elif QUARK_LOG_LEVEL == "error":
+                level = logging.ERROR
+            elif QUARK_LOG_LEVEL == "critical":
+                level = logging.CRITICAL
+            else:
+                raise ValueError(
+                    f"Unsupported environment value QUARK_LOG_LEVEL={QUARK_LOG_LEVEL}, only 'debug', 'info', 'warning', 'error', 'critical' are supported."
+                )
+
+            self.set_shared_level(level)
 
     def info(self, msg: str, *args: Any, **kwargs: Any) -> None:
         allow_duplicate = True

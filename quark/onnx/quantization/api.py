@@ -78,34 +78,6 @@ class ModelQuantizer:
                 ScreenLogger.set_shared_level(logging.DEBUG)
             elif self.config.crypto_mode:
                 ScreenLogger.set_shared_level(logging.CRITICAL)
-            elif self.config.log_severity_level == 0:
-                ScreenLogger.set_shared_level(logging.DEBUG)
-            elif self.config.log_severity_level == 1:
-                ScreenLogger.set_shared_level(logging.INFO)
-            elif self.config.log_severity_level == 2:
-                ScreenLogger.set_shared_level(logging.WARNING)
-            elif self.config.log_severity_level == 3:
-                ScreenLogger.set_shared_level(logging.ERROR)
-            else:
-                ScreenLogger.set_shared_level(logging.CRITICAL)
-        if isinstance(self.config, QConfig):
-            if "DebugMode" in self.config.extra_options and self.config.extra_options["DebugMode"]:
-                ScreenLogger.set_shared_level(logging.DEBUG)
-            elif "CryptoMode" in self.config.extra_options and self.config.extra_options["CryptoMode"]:
-                ScreenLogger.set_shared_level(logging.CRITICAL)
-            elif "LogSeverityLevel" not in self.config.extra_options:
-                ScreenLogger.set_shared_level(logging.INFO)
-            elif "LogSeverityLevel" in self.config.extra_options:
-                if self.config.extra_options["LogSeverityLevel"] == 0:
-                    ScreenLogger.set_shared_level(logging.DEBUG)
-                if self.config.extra_options["LogSeverityLevel"] == 1:
-                    ScreenLogger.set_shared_level(logging.INFO)
-                if self.config.extra_options["LogSeverityLevel"] == 2:
-                    ScreenLogger.set_shared_level(logging.WARNING)
-                if self.config.extra_options["LogSeverityLevel"] == 3:
-                    ScreenLogger.set_shared_level(logging.ERROR)
-            else:
-                ScreenLogger.set_shared_level(logging.CRITICAL)
 
     @log_errors
     def quantize_model(

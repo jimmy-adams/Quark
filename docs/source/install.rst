@@ -289,6 +289,18 @@ To invoke this compilation now, and check if it is successful, run the following
    python -c "import quark.onnx.operators.custom_ops"
 
 
+Setting logging level (Optional)
+--------------------------------
+
+It is possible to control the logging level used by AMD Quark with the environment variable ``QUARK_LOG_LEVEL``:
+
+- ``QUARK_LOG_LEVEL=debug``: Display all logs (useful for debugging).
+- ``QUARK_LOG_LEVEL=info``: Display logs of level info and above (default).
+- ``QUARK_LOG_LEVEL=warning``: Display logs of level warning and above.
+- ``QUARK_LOG_LEVEL=error``: Display logs of level error and above.
+- ``QUARK_LOG_LEVEL=critical``: Display logs of level critical only.
+
+
 Previous Versions of AMD Quark
 ------------------------------
 

@@ -55,7 +55,6 @@ Level1_config_keys = [
     "debug_mode",
     "print_summary",
     "ignore_warnings",
-    "log_severity_level",
     "extra_options",
 ]
 Level2_config_keys = [

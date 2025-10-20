@@ -36,19 +36,6 @@ class ModelPruner:
     def __init__(self, config: Config) -> None:
         self.config = config
         self._is_accelerate: bool | None = None
-        self.set_logging_level()  # set log level: default info
-
-    def set_logging_level(self) -> None:
-        if self.config.log_severity_level == 0:
-            ScreenLogger.set_shared_level(logging.DEBUG)
-        elif self.config.log_severity_level == 1:
-            ScreenLogger.set_shared_level(logging.INFO)
-        elif self.config.log_severity_level == 2:
-            ScreenLogger.set_shared_level(logging.WARNING)
-        elif self.config.log_severity_level == 3:
-            ScreenLogger.set_shared_level(logging.ERROR)
-        else:
-            ScreenLogger.set_shared_level(logging.CRITICAL)
 
     def pruning_model(
         self,
