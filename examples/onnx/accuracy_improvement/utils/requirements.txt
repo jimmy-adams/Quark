@@ -4,6 +4,7 @@ onnx==1.17.0
 onnxruntime>=1.21.1,<=1.22.0
 onnxruntime-genai==0.4.0
 onnxruntime_extensions>=0.4.2
+onnxscript
 opencv-python
 optimum~=1.21.3
 Pillow
