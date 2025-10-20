@@ -41,7 +41,6 @@ fi
 
 # Common functions needed by the unit test script
 source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
-source ${workspace_root_dir}/tools/ci/install_torch.sh
 
 del_torch_in_requirements() {
     find "${workspace_root_dir}" -type f -name "requirements.txt" | while read file; do
@@ -64,7 +63,7 @@ verify_envs
 cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
 del_torch_in_requirements
-install_torch ${torch_version} ${hardware_type} "" ${workspace_root_dir}
+pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.2.4
 pip install onnxruntime==${onnxruntime_version}
 
 pip install -r ${workspace_root_dir}/requirements.txt

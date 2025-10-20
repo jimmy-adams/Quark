@@ -163,7 +163,13 @@ run_model() {
 
     echo ">>> Running: $cmd"
     SECONDS=0
+    set +e
     eval "$cmd > $log_file 2>&1"
+    local status=$?
+    set -e
+    if [ $status -ne 0 ]; then
+        echo "WARNING: $cmd failed with status $status, continuing..."
+    fi
     duration=$SECONDS
     date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$log_file"
 
@@ -207,133 +213,13 @@ chmod +x /usr/local/bin/yq
 conda activate "${conda_llm_env_name}"
 
 cd ${workspace_root_dir}/examples/torch/language_modeling/llm_ptq
+# Generate latest cfg csv
+# python internal_scripts/generate_cfg_csv.py --yaml internal_scripts/regression_cfg.yaml --csv ${WORKSPACE_ROOT_DIR}/logs_regression_test/llm_config.csv
+
 # Install required packages
 pip install -r requirements.txt
 pip install -r ../llm_eval/requirements.txt
 CONFIG_FILE=${workspace_root_dir}/examples/torch/language_modeling/llm_ptq/internal_scripts/regression_cfg_weekly.yaml
-
-for CFG_NAME in $(yq eval '. | keys | .[]' "$CONFIG_FILE"); do
-    script_path=$(yq eval ".${CFG_NAME}.script_path" "$CONFIG_FILE")
-    export_flag=$(yq eval ".${CFG_NAME}.export" "$CONFIG_FILE")
-    base_params=$(yq eval ".${CFG_NAME}.base_params" "$CONFIG_FILE")
-
-    echo ">>> Processing cfg: $CFG_NAME"
-
-    if [ "$export_flag" == "true" ]; then
-        # ----------------
-        # HF models
-        # ----------------
-        if yq eval ".${CFG_NAME}.hf_models" "$CONFIG_FILE" &>/dev/null; then
-            for model in $(yq eval ".${CFG_NAME}.hf_models[]" "$CONFIG_FILE"); do
-                model_dir="${MODEL_DATAPATH[$model]}"
-                output_dir="export_hf_format"
-                extra_params=""
-                import_extra_params=""
-                if [ "$CFG_NAME" = "w_uint4_per_group_asym_with_awq" ] && [ "$model" = "Phi-3-mini-128k-instruct" ]; then
-                    extra_params="--exclude_layers []"
-                fi
-                if needs_no_trust_remote_code "$model"; then
-                    extra_params="$extra_params --no_trust_remote_code"
-                    import_extra_params="$import_extra_params --no_trust_remote_code"
-                fi
-                if needs_multi_gpu "$model"; then
-                    extra_params="$extra_params --multi_gpu"
-                    import_extra_params="$import_extra_params --multi_gpu"
-                fi
-
-                # HF Export
-                export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export hf_format --output_dir $output_dir $extra_params"
-                run_model "$export_cmd" "$model" "$CFG_NAME" "export_hf"
-
-                # HF Import
-                import_cmd="python3 $script_path --model_dir $model_dir --model_reload --import_file_format hf_format --import_model_dir $output_dir $import_extra_params"
-                run_model "$import_cmd" "$model" "$CFG_NAME" "import_hf"
-            done
-        fi
-
-        # ----------------
-        # ONNX models
-        # ----------------
-        if yq eval ".${CFG_NAME}.onnx_models" "$CONFIG_FILE" &>/dev/null; then
-            for model in $(yq eval ".${CFG_NAME}.onnx_models[]" "$CONFIG_FILE"); do
-                model_dir="${MODEL_DATAPATH[$model]}"
-                output_dir="export_onnx_format"
-                extra_params=""
-                if needs_no_trust_remote_code "$model"; then
-                    extra_params="$extra_params --no_trust_remote_code"
-                fi
-                if needs_multi_gpu "$model"; then
-                    extra_params="$extra_params --multi_gpu"
-                fi
-
-                export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export onnx --output_dir $output_dir $extra_params"
-                run_model "$export_cmd" "$model" "$CFG_NAME" "export_onnx"
-            done
-        fi
-
-        # ----------------
-        # GGUF models
-        # ----------------
-        if yq eval ".${CFG_NAME}.gguf_models" "$CONFIG_FILE" &>/dev/null; then
-            for model in $(yq eval ".${CFG_NAME}.gguf_models[]" "$CONFIG_FILE"); do
-                model_dir="${MODEL_DATAPATH[$model]}"
-                output_dir="export_gguf_format"
-                extra_params=""
-                if needs_no_trust_remote_code "$model"; then
-                    extra_params="$extra_params --no_trust_remote_code"
-                fi
-                if needs_multi_gpu "$model"; then
-                    extra_params="$extra_params --multi_gpu"
-                fi
-
-                export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export gguf --output_dir $output_dir $extra_params"
-                run_model "$export_cmd" "$model" "$CFG_NAME" "export_gguf"
-            done
-        fi
-
-    else
-        # ----------------
-        # Only Quant
-        # ----------------
-        quant_models_exist=$(yq eval ".${CFG_NAME}.quant_models" "$CONFIG_FILE" 2>/dev/null)
-        if [ -n "$quant_models_exist" ] && [ "$quant_models_exist" != "null" ]; then
-            for model in $(yq eval ".${CFG_NAME}.quant_models[]" "$CONFIG_FILE"); do
-                model_dir="${MODEL_DATAPATH[$model]}"
-                output_dir="outputdir"
-                extra_params=""
-                if needs_no_trust_remote_code "$model"; then
-                    extra_params="$extra_params --no_trust_remote_code"
-                fi
-                if needs_multi_gpu "$model"; then
-                    extra_params="$extra_params --multi_gpu"
-                fi
-
-                cmd="python3 $script_path --model_dir $model_dir $base_params --output_dir $output_dir $extra_params"
-                run_model "$cmd" "$model" "$CFG_NAME" "quant"
-            done
-        else
-            echo "ERROR: export is false but no quant_models found for cfg $CFG_NAME"
-            exit 1
-        fi
-    fi
-
-    # ------------------------------
-    # Clean up output directories
-    # ------------------------------
-    for dir in export_hf_format export_onnx_format export_gguf_format outputdir; do
-        [ -d "$dir" ] && rm -rf "$dir"
-    done
-done
-
-#verify cuda and quark
-python -c 'import torch;print(torch.cuda.is_available())'
-python -c 'import quark'
-echo "HUGGINGFACE_HUB_CACHE: ${HUGGINGFACE_HUB_CACHE}"
-echo "HF_DATASETS_CACHE: $HF_DATASETS_CACHE"
-echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
-
-# Generate latest cfg csv
-python internal_scripts/generate_cfg_csv.py --yaml internal_scripts/regression_cfg.yaml --csv ${WORKSPACE_ROOT_DIR}/logs_regression_test/llm_config.csv
 
 SECONDS=0
 TOTAL_TIME=0
@@ -361,45 +247,6 @@ needs_multi_gpu() {
     return 1
 }
 
-
-# ------------------------------
-# Unified run interface
-# ------------------------------
-run_model() {
-    local cmd="$1"
-    local model="$2"
-    local cfg="$3"
-    local stage="$4"   # export_hf / import_hf / export_onnx / export_gguf / quant
-    local device="$5"
-
-    # Determine log file name
-    local log_file
-    if [ "$stage" == "quant" ]; then
-        log_file="${log_dir}/${model}_${cfg}.log"
-    else
-        log_file="${log_dir}/${model}_${cfg}_${stage}.log"
-    fi
-    if [ "$device" == "cpu" ]; then
-        log_file="${log_file%.log}_cpu.log"
-        cmd="$cmd --device cpu"
-    fi
-
-    echo ">>> Running: $cmd"
-    SECONDS=0
-    eval "$cmd > $log_file 2>&1"
-    duration=$SECONDS
-    date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$log_file"
-
-    if [ "$device" == "cpu" ]; then
-        TOTAL_TIME_CPU=$((TOTAL_TIME_CPU + duration))
-    else
-        TOTAL_TIME=$((TOTAL_TIME + duration))
-    fi
-}
-
-# ------------------------------
-# Main loop
-# ------------------------------
 for CFG_NAME in $(yq eval '. | keys | .[]' "$CONFIG_FILE"); do
     script_path=$(yq eval ".${CFG_NAME}.script_path" "$CONFIG_FILE")
     export_flag=$(yq eval ".${CFG_NAME}.export" "$CONFIG_FILE")

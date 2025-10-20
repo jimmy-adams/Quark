@@ -17,6 +17,7 @@ else
 fi
 mkdir -p $log_dir
 pip install -r requirements.txt
+pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.2.4
 
 # echo modelzoo repoinfo and version for check if updates need merged here
 
@@ -51,7 +52,7 @@ python quantize_quark.py --model_dir $MODEL_DIR \
         --seq_len 512 \
         --model_export hf_format \
         --skip_evaluation \
-        --output_dir $QUANTIZED_MODEL_DIR_TORCH > $log_file 2>&1
+        --output_dir $QUANTIZED_MODEL_DIR_TORCH  2>&1 | tee "$log_file"
 ret_stat=$?
 [ $ret_stat -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}

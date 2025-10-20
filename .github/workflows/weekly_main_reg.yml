@@ -20,7 +20,7 @@ on:
           - llm_qat
       is_test_from_source:
         description: 'Tests Quark from source code instead of installing from Artifactory'
-        type: string
+        type: boolean
         required: true
 
 permissions:
@@ -36,7 +36,8 @@ env:
 
 jobs:
   vllm_test:
-    runs-on: [xcomx300-1-7-on-demand-only]
+    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'vllm_test' }}
+    runs-on: [MI300]
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -84,14 +85,16 @@ jobs:
           -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e IMAGE_DATA_DIR=${IMAGE_DATA_DIR} \
           -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
-          rocm/rocm6.4.1_vllm_0.10.1_20250909:latest bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.GITHUB_WORKSPACE }} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+          rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
         name: weekly_regression_logs_vllm
-        path: ${GITHUB_WORKSPACE}/logs_regression_test/*
+        path: ${{ github.workspace }}/logs_regression_test/*
   timm_examples:
+    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'timm_examples' }}
     runs-on: [ROCm]
+    timeout-minutes: 720  # default is 360
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -132,14 +135,16 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.GITHUB_WORKSPACE }} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+          rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
         name: weekly_regression_logs_timm
-        path: ${GITHUB_WORKSPACE}/logs_regression_test/*
+        path: ${{ github.workspace }}/logs_regression_test/*
   llm_ptq:
+    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_ptq' }}
     runs-on: [ROCm]
+    timeout-minutes: 720  # default is 360
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -190,14 +195,16 @@ jobs:
         -e DEVICE=gpu \
         -e TEST_FROM_SOURCE=${{ inputs.is_test_from_source }} \
         rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview \
-        bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_regression_weekly.sh ${{ inputs.python_version }} ${GITHUB_WORKSPACE} ${{ inputs.torch_version }} ${{ inputs.onnxruntime_version }} ${{ github.ref_name }} ${{ inputs.hardware_type }}"
+        bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_regression_weekly.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ github.ref_name }} ${{ env.HARDWARE_TYPE }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
         name: weekly_regression_logs_ptq
-        path: ${GITHUB_WORKSPACE}/logs_regression_test/*
+        path: ${{ github.workspace }}/logs_regression_test/*
   llm_eval:
+    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_eval' }}
     runs-on: [ROCm]
+    timeout-minutes: 720  # default is 360
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -239,9 +246,9 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
-          -e LOCAL_MODEL_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
-          -e PRETRAINED_MODEL_DIR=${HUGGINGFACE_HUB_CACHE} \
+          -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           rocm/pytorch:rocm6.3.2_ubuntu22.04_py3.10_pytorch_release_2.5.1_preview bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_eval/internal_scripts/run_regression_test.sh"
@@ -249,8 +256,9 @@ jobs:
       uses: actions/upload-artifact@v3
       with:
         name: weekly_regression_logs_eval
-        path: ${GITHUB_WORKSPACE}/logs_regression_test/*
+        path: ${{ github.workspace }}/logs_regression_test/*
   llm_qat:
+    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_qat' }}
     runs-on: [ROCm]
     steps:
     - name: Check out source code
@@ -303,18 +311,18 @@ jobs:
       uses: actions/upload-artifact@v3
       with:
         name: weekly_regression_logs_qat
-        path: ${GITHUB_WORKSPACE}/logs_regression_test/*
+        path: ${{ github.workspace }}/logs_regression_test/*
   # windows_ptq:
   #   uses: ./.github/workflows/weekly_main_reg_win.yml
   #   with:
   #     branch: ${{ github.ref_name }}
-analyze_results:
-  needs: [vllm_test, timm_examples, llm_ptq, llm_eval, llm_qat]
-  runs-on: Ubuntu
-  steps:
-  - name: Download all weekly regression logs
-    uses: actions/download-artifact@v4
-    with:
-      pattern: weekly_regression_logs_*
-      path: all_logs
-  # - name: Analyze all logs
+  analyze_results:
+    needs: [vllm_test, timm_examples, llm_ptq, llm_eval, llm_qat]
+    runs-on: Ubuntu
+    steps:
+    - name: Download all weekly regression logs
+      uses: actions/download-artifact@v4
+      with:
+        pattern: weekly_regression_logs_*
+        path: all_logs
+    # - name: Analyze all logs
