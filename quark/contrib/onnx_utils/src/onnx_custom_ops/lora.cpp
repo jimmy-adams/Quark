@@ -107,10 +107,28 @@ void LoraBuffer::addBo(
   const auto kMaxRank = 128;
   const auto bo_size = calculateLoraBoSize(k, kMaxRank, n);
   bo_sizes_.push_back(bo_size);
-  auto buf = allocator.AllocateBuffer(bo_size);
-  memset(buf.Data(), 0, bo_size);
+#ifdef _WIN32
+  auto* buf = _aligned_malloc(bo_size, 4096);
+#else
+  auto* buf = aligned_alloc(4096, bo_size);
+#endif
+
+  memset(buf, 0, bo_size);
   buffers_.push_back(buf);
-  xrt_bos_.push_back(gemm->bind_bo(buffers_.back().Data(), bo_size));
+  xrt_bos_.push_back(gemm->bind_bo(buffers_.back(), bo_size));
+}
+
+LoraBuffer::~LoraBuffer() {
+  std::for_each(buffers_.begin(), buffers_.end(), [&](void* buf) {
+#ifdef _WIN32
+    _aligned_free(buf);
+#else
+    free(buf);
+#endif
+  });
+  buffers_.clear();
+  xrt_bos_.clear();
+  bo_sizes_.clear();
 }
 
 void LoraBuffer::syncLora(void* rt) {
@@ -120,7 +138,7 @@ void LoraBuffer::syncLora(void* rt) {
 }
 
 void LoraBuffer::zeroesLoraData(int index) const {
-  memset(buffers_.at(index).Data(), 0, bo_sizes_.at(index));
+  memset(buffers_.at(index), 0, bo_sizes_.at(index));
 }
 
 void LoraBuffer::zeroesAllLoraData() const {
@@ -129,11 +147,11 @@ void LoraBuffer::zeroesAllLoraData() const {
     throw std::runtime_error("LoraBuffer: Inconsistent buffer sizes");
   }
   for (size_t i = 0; i < total_bufs; ++i) {
-    memset(buffers_.at(i).Data(), 0, bo_sizes_.at(i));
+    memset(buffers_.at(i), 0, bo_sizes_.at(i));
   }
 }
 
-void* LoraBuffer::data(int index) const { return buffers_.at(index).Data(); }
+void* LoraBuffer::data(int index) const { return buffers_.at(index); }
 
 void LoraInterface::setLora(const std::string& lora_name) {
   lora_name_ = lora_name;

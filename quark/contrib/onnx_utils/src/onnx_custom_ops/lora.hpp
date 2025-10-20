@@ -48,6 +48,8 @@ class LoraInterface {
 
 class LoraBuffer : public LoraInterface {
  public:
+  LoraBuffer() = default;
+  virtual ~LoraBuffer();
   void addBo(
     size_t k, size_t n,
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>* gemm,
@@ -61,7 +63,7 @@ class LoraBuffer : public LoraInterface {
   size_t getBoSize(int index) const;
 
  private:
-  std::vector<RyzenMM::BufferRef> buffers_;
+  std::vector<void*> buffers_;
   std::vector<xrt::bo> xrt_bos_;
   std::vector<size_t> bo_sizes_;
 };
