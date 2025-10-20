@@ -48,6 +48,8 @@ def set_parameters_and_domain(
     extra_options: dict[str, Any] = {},
 ) -> None:
     """Preparation before the quantization"""
+    from onnxruntime.quantization.quant_utils import ms_domain
+
     from quark.onnx.quantization.quant_utils import (
         COP_DOMAIN,
         add_or_update_opset_import,
@@ -70,6 +72,7 @@ def set_parameters_and_domain(
     if extra_options.get("RemoveQDQInstanceNorm", False):
         annotate_op_type.append("InstanceNormalization")
 
+    add_or_update_opset_import(float_model, ms_domain, 1)
     add_or_update_opset_import(float_model, COP_DOMAIN, 1)
 
 

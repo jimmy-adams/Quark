@@ -9,7 +9,7 @@ from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
-from onnxruntime.quantization.quant_utils import QuantType
+from onnxruntime.quantization.quant_utils import QuantType, load_model_with_shape_infer
 
 from quark.onnx.algorithm import apply_pre_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
@@ -61,7 +61,7 @@ def apply_pre_optimization_before_algo(
     :param bool convert_fp16_to_fp32: Convert the fp16 model to a fp32 one. Default is False.
     :param bool convert_nchw_to_nhwc: Convert the dimension order of inputs from 'nchw' to 'nhwc', which has better performance on NPU. Default is False.
     :param bool optimize_model_flag: Optimize the model using onnxruntime's graph optimization. Default is False.
-    :param Dict[str, Any] extra_options: Options for the post-process.
+    :param Dict[str, Any] extra_options: Options for the pre-process.
 
     :return: The optimized model.
     """
@@ -130,12 +130,13 @@ def apply_pre_optimization_before_algo(
                 logger.warning(f"Fail to duplicate the shared bias initializers because of {e}.")
 
     if optimize_model_flag:
+        save_onnx_model_with_external_data(float_model, model_path, use_external_data_format)
         try:
-            save_onnx_model_with_external_data(float_model, model_path, use_external_data_format)
             opt_model_path = Path(os.path.join(os.path.dirname(model_path), "optimized_model.onnx"))
             float_model = optimize_model_using_onnxrt(Path(model_path), opt_model_path)
         except Exception as e:
             logger.warning(f"Failed to optimize the model using graph optimization of ort because of {e}.")
+            float_model = load_model_with_shape_infer(model_path)
 
     # Fusing operators
     fold_batch_norm = extra_options.get("FoldBatchNorm", optimize_model_flag)
@@ -337,7 +338,7 @@ def apply_pre_process(
     :param bool include_cle: Option for enabling algorithm CLE.
     :param bool include_sq: Option for enabling algorithm SmoothQuant.
     :param bool include_rotation: Option for enabling algorithm QuaRot.
-    :param Dict[str, Any] extra_options: Options for the post-process.
+    :param Dict[str, Any] extra_options: Options for the pre-process.
 
     :return: The optimized model.
     """
@@ -358,7 +359,7 @@ def apply_pre_process(
         extra_options,
     )
 
-    float_Model = apply_pre_quantization_algorithms(
+    float_model = apply_pre_quantization_algorithms(
         float_model,
         data_reader,
         nodes_to_quantize,
