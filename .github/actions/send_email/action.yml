@@ -27,7 +27,7 @@ runs:
         else
           echo "schedule triggered or workflow_run triggered, send email to the users who committed in 48h and cc to quark managers."
           COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
-          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, Chao.Li@amd.com, xin.li01@amd.com, yuzho@amd.com, Thiago.FernandesCrepaldi@amd.com, Siyi.Wang2@amd.com, k.wang@amd.com"
+          CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, Chao.Li@amd.com, xin.li01@amd.com, yuzho@amd.com, Thiago.FernandesCrepaldi@amd.com, Siyi.Wang2@amd.com, k.wang@amd.com, Larry.Li@amd.com"
         fi
         if [ $(echo "${COMMITTERS}" | wc -l) -eq 1 ]; then
           echo "committers=${COMMITTERS}" >> ${GITHUB_OUTPUT}
