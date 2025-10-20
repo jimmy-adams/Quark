@@ -280,6 +280,23 @@ def scaled_fake_quantize(
     )
 
 
+@register_fake("quark::scaled_fake_quantize")
+def _(
+    quant_dtype: str,
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    zero_point: torch.Tensor,
+    axis: int,
+    group_size: int,
+    quant_min: float,
+    quant_max: float,
+    round_mode: int,
+    qscheme: str,
+    mx_element_dtype: str,
+) -> torch.Tensor:
+    return torch.empty_like(inputs)
+
+
 @register_decomposition(torch.ops.quark.scaled_fake_quantize)
 def scaled_fake_quantize_impl(
     quant_dtype: str,
@@ -331,6 +348,18 @@ def non_scaled_fake_quantize(
     )
 
 
+@register_fake("quark::non_scaled_fake_quantize")
+def _(
+    input_tensor: torch.Tensor,
+    quant_dtype: str,
+    mx_element_dtype: str,
+    axis: int,
+    block_size: int,
+    scale_calculation_mode: str = "even",
+) -> torch.Tensor:
+    return torch.empty_like(input_tensor)
+
+
 @register_decomposition(torch.ops.quark.non_scaled_fake_quantize)
 def non_scaled_fake_quantize_impl(
     input_tensor: torch.Tensor,
@@ -355,28 +384,6 @@ def non_scaled_fake_quantize_impl(
         axis=axis,
         block_size=block_size,
     )
-
-
-@register_fake("quark::scaled_fake_quantize")
-def _(
-    quant_dtype: str,
-    inputs: torch.Tensor,
-    scale: torch.Tensor,
-    zero_point: torch.Tensor,
-    axis: int,
-    group_size: int,
-    quant_min: float,
-    quant_max: float,
-    round_mode: int,
-    qscheme: str,
-    mx_element_dtype: str,
-) -> torch.Tensor:
-    return torch.empty_like(inputs)
-
-
-@register_fake("quark::non_scaled_fake_quantize")
-def _(input_tensor: torch.Tensor, quant_dtype: str, mx_element_dtype: str, axis: int, block_size: int) -> torch.Tensor:
-    return torch.empty_like(input_tensor)
 
 
 # Custom ops used to avoid dynamo entering into certain non-compatible ops.
@@ -521,7 +528,12 @@ def fake_quantize_fp4_fp6_per_channel_with_scale(
             scale = scale.unsqueeze(-1)
     inputs = inputs / scale
     qinputs = torch.ops.quark.fake_quantize_to_low_precision_fp(inputs.contiguous(), ebits, mbits, quant_max, 0)
+
+    # NOTE: This can not be done in-place, as otherwise raises:
+    # torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+    # AssertionError: aot_autograd expected to have an entirely functional graph, but found %mul_ : [num_users=1] = call_function[target=torch.ops.aten.mul_.Tensor](args = (%fake_quantize_to_low_precision_fp, %where), kwargs = {})
     outputs = qinputs * scale
+
     return outputs.to(inputs.dtype)
 
 
@@ -557,6 +569,9 @@ def fake_quantize_fp4_fp6_per_group_with_scale(
 
     output_tensor = torch.ops.quark.fake_quantize_to_low_precision_fp(input_tensor, ebits, mbits, quant_max, 0)
 
+    # NOTE: This can not be done in-place, as otherwise raises:
+    # torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+    # AssertionError: aot_autograd expected to have an entirely functional graph, but found %mul_ : [num_users=1] = call_function[target=torch.ops.aten.mul_.Tensor](args = (%fake_quantize_to_low_precision_fp, %where), kwargs = {})
     output_tensor = output_tensor * scale
 
     # We can not simply reshape to `(output_tensor.size(0), -1)` because
@@ -669,6 +684,18 @@ def fake_quantize_per_tensor_affine(
     quant_min = int(quant_min)
     quant_max = int(quant_max)
     return kernel_ext.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max, round_mode)
+
+
+@register_fake("quark::fake_quantize_per_tensor_affine")
+def _(
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    zero_point: torch.Tensor,
+    quant_min: float,
+    quant_max: float,
+    round_mode: int,
+) -> torch.Tensor:
+    return torch.empty_like(inputs)
 
 
 torch_guard_lib.define(
@@ -933,10 +960,14 @@ def fake_quantize_mx(
         quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, quant_bit_m) - 1) / (pow(2.0, quant_bit_m)))
 
         input_tensor = input_tensor / scale
-        output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(
+        output_tensor = torch.ops.quark.fake_quantize_to_low_precision_fp(
             input_tensor.contiguous(), ebits, mbits, quant_max, 0
         )
-        output_tensor *= scale
+
+        # NOTE: This can not be done in-place, as otherwise raises:
+        # torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+        # AssertionError: aot_autograd expected to have an entirely functional graph, but found %mul_ : [num_users=1] = call_function[target=torch.ops.aten.mul_.Tensor](args = (%fake_quantize_to_low_precision_fp, %where), kwargs = {})
+        output_tensor = output_tensor * scale
     else:
         raise ValueError(f"unsupported element dtype : {element_dtype}")  # pragma: no cover
 
@@ -951,7 +982,12 @@ def fake_quantize_mx6_mx9(input_tensor: torch.Tensor, axis: int, block_size: int
     input_shape[-1], input_shape[axis] = input_shape[axis], input_shape[-1]
 
     block_x = reshape_to_blocks(input_tensor.detach(), block_size, axis)
-    block_x.nan_to_num_(nan=0.0, posinf=0.0, neginf=0.0)
+
+    # NOTE: This can not be done in-place with Tensor._nan_to_num, as otherwise raises:
+    # torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+    # AssertionError: aot_autograd expected to have an entirely functional graph=
+    block_x = torch.nan_to_num(block_x, nan=0.0, posinf=0.0, neginf=0.0)
+
     amax, _ = torch.max(torch.abs(block_x), dim=-1, keepdim=True)
     scale = t_exponent(amax)
 
@@ -1021,24 +1057,18 @@ def fake_quantize_non_mx(input_tensor: torch.Tensor, element_dtype: Dtype, axis:
     input_tensor = reshape_to_blocks(input_tensor, block_size, axis)
 
     input_tensor = input_tensor / scale
-    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
-    output_tensor *= scale
+    output_tensor = torch.ops.quark.fake_quantize_to_low_precision_fp(
+        input_tensor.contiguous(), ebits, mbits, quant_max, 0
+    )
+
+    # NOTE: This can not be done in-place, as otherwise raises:
+    # torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
+    # AssertionError: aot_autograd expected to have an entirely functional graph, but found %mul_ : [num_users=1] = call_function[target=torch.ops.aten.mul_.Tensor](args = (%fake_quantize_to_low_precision_fp, %where), kwargs = {})
+    output_tensor = output_tensor * scale
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, : input_shape[-1]].reshape(input_shape).to(input_dtype)
     return output_tensor.transpose(axis, -1)
-
-
-@register_fake("quark::fake_quantize_per_tensor_affine")
-def _(
-    inputs: torch.Tensor,
-    scale: torch.Tensor,
-    zero_point: torch.Tensor,
-    quant_min: float,
-    quant_max: float,
-    round_mode: int,
-) -> torch.Tensor:
-    return torch.empty_like(inputs)
 
 
 quant_scope_lib.define(
@@ -1167,7 +1197,9 @@ def real_quantize_mxfp(
     quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, quant_bit_m) - 1) / (pow(2.0, quant_bit_m)))
 
     input_tensor = input_tensor / scale
-    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
+    output_tensor = torch.ops.quark.fake_quantize_to_low_precision_fp(
+        input_tensor.contiguous(), ebits, mbits, quant_max, 0
+    )
     output_tensor = torch.cat([scale, output_tensor], dim=-1)
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     input_shape[-1] = input_shape[-1] // 32 * 33
@@ -1410,7 +1442,9 @@ def real_quantize_fp4_fp6_per_group(
     quant_max = pow(2.0, max_exp - offset_exp) * (1 + (pow(2.0, mbits) - 1) / (pow(2.0, mbits)))
 
     input_tensor = input_tensor / scale
-    output_tensor = kernel_ext.fake_quantize_to_low_precision_fp(input_tensor.contiguous(), ebits, mbits, quant_max, 0)
+    output_tensor = torch.ops.quark.fake_quantize_to_low_precision_fp(
+        input_tensor.contiguous(), ebits, mbits, quant_max, 0
+    )
 
     output_tensor = output_tensor.reshape(output_tensor.size(0), -1)
     output_tensor = output_tensor[:, : input_shape[-1]].reshape(input_shape)

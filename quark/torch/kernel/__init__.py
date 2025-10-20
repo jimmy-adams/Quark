@@ -271,12 +271,9 @@ class ScaledFakeQuantizeFunction(Function):
             raise ValueError(f"Unsupported mode: {quant_dtype}")
 
 
-scaled_fake_quantize_eager = ScaledFakeQuantizeFunction.apply
+scaled_fake_quantize = ScaledFakeQuantizeFunction.apply
 
-if QUARK_DISABLE_COMPILE:
-    scaled_fake_quantize = scaled_fake_quantize_eager
-else:
-    scaled_fake_quantize = torch.compile(scaled_fake_quantize_eager, mode=QUARK_TORCH_COMPILE_MODE, fullgraph=True)
+scaled_fake_quantize_compiled = torch.compile(scaled_fake_quantize, mode=QUARK_TORCH_COMPILE_MODE, fullgraph=True)
 
 
 class NonScaledFakeQuantizeFunction(Function):

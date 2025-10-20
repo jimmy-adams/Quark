@@ -21,6 +21,7 @@ from quark.torch.quantization.constants import (
     USING_NON_SCALED_QUANT,
 )
 from quark.torch.utils.debug import assert_no_nan
+from quark.torch.utils.constants import QUARK_DISABLE_COMPILE
 from packaging.version import Version
 from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
 from quark.torch.kernel import mxfp4_dynamic_fake_quantize  # type: ignore
@@ -220,10 +221,10 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             mx_element_dtype_value = "None" if self.mx_element_dtype is None else self.mx_element_dtype.value
 
             if (
-                not TORCH_HIGHER_OR_EQUAL_2_5
+                QUARK_DISABLE_COMPILE
+                or not TORCH_HIGHER_OR_EQUAL_2_5
                 or torch.jit.is_tracing()
-                or torch.compiler.is_compiling(  # type: ignore[attr-defined]
-                )
+                or torch.compiler.is_compiling()  # type: ignore[attr-defined]
                 or not X.is_contiguous()
             ):
                 # torch.onnx.export uses jit.trace by default to get a ScriptModule model, which currently does not supported tracing a dynamo-optimized model.
@@ -231,9 +232,9 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                 # In case we compile at a level above, we will obey the high level `torch.compile` parameters and thus does not use the compiled `scaled_fake_quantize` here.
                 # In case the input `X` is not contiguous, `torch.compile` has some overhead from `copy_misaligned_inputs` that may make the compiled function
                 # slower than eager in some cases. We disable torch.compile by default in this case until further investigation is done.
-                fake_quantize = quark.torch.kernel.scaled_fake_quantize_eager  # type: ignore[attr-defined]
-            else:
                 fake_quantize = quark.torch.kernel.scaled_fake_quantize  # type: ignore[attr-defined]
+            else:
+                fake_quantize = quark.torch.kernel.scaled_fake_quantize_compiled  # type: ignore[attr-defined]
 
                 # Bypass a PyTorch bug: https://github.com/pytorch/pytorch/issues/165051
                 # This is fine to do as ScaledFakeQuantize backward is a straight-through estimator.
@@ -535,9 +536,10 @@ class FrozenScaledFakeQuantize(nn.Module):
         mx_element_dtype_value = "None" if self.mx_element_dtype is None else self.mx_element_dtype.value
 
         if (
-            torch.jit.is_tracing()
-            or torch.compiler.is_compiling(  # type: ignore[attr-defined]
-            )
+            QUARK_DISABLE_COMPILE
+            or not TORCH_HIGHER_OR_EQUAL_2_5
+            or torch.jit.is_tracing()
+            or torch.compiler.is_compiling()  # type: ignore[attr-defined]
             or not X.is_contiguous()
         ):
             # torch.onnx.export uses jit.trace by default to get a ScriptModule model, which currently does not supported tracing a dynamo-optimized model.
@@ -545,9 +547,9 @@ class FrozenScaledFakeQuantize(nn.Module):
             # In case we compile at a level above, we will obey the high level `torch.compile` parameters and thus does not use the compiled `scaled_fake_quantize` here.
             # In case the input `X` is not contiguous, `torch.compile` has some overhead from `copy_misaligned_inputs` that may make the compiled function
             # slower than eager in some cases. We disable torch.compile by default in this case until further investigation is done.
-            fake_quantize = quark.torch.kernel.scaled_fake_quantize_eager  # type: ignore[attr-defined]
-        else:
             fake_quantize = quark.torch.kernel.scaled_fake_quantize  # type: ignore[attr-defined]
+        else:
+            fake_quantize = quark.torch.kernel.scaled_fake_quantize_compiled  # type: ignore[attr-defined]
 
         if self.zero_point_type == ZeroPointType.float32:
             zero_point_dtype = torch.float32
@@ -804,7 +806,9 @@ class SequentialQuantize(nn.Sequential):
         """Apply scale quantization between modules."""
 
         if (
-            torch.jit.is_tracing()
+            QUARK_DISABLE_COMPILE
+            or not TORCH_HIGHER_OR_EQUAL_2_5
+            or torch.jit.is_tracing()
             or torch.compiler.is_compiling(  # type: ignore[attr-defined]
             )
             or not source_module.scale.is_contiguous()
@@ -814,9 +818,9 @@ class SequentialQuantize(nn.Sequential):
             # In case we compile at a level above, we will obey the high level `torch.compile` parameters and thus does not use the compiled `scaled_fake_quantize` here.
             # In case the input `X` is not contiguous, `torch.compile` has some overhead from `copy_misaligned_inputs` that may make the compiled function
             # slower than eager in some cases. We disable torch.compile by default in this case until further investigation is done.
-            fake_quantize = quark.torch.kernel.scaled_fake_quantize_eager  # type: ignore[attr-defined]
-        else:
             fake_quantize = quark.torch.kernel.scaled_fake_quantize  # type: ignore[attr-defined]
+        else:
+            fake_quantize = quark.torch.kernel.scaled_fake_quantize_compiled  # type: ignore[attr-defined]
 
         result = fake_quantize(
             scale_module.dtype.value,
