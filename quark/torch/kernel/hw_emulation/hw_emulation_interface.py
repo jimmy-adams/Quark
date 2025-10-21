@@ -44,21 +44,24 @@ logger = ScreenLogger(__name__)
 # - rank mismatch (`rank mismatch. expected 2, actual 3`, `tensor 'args[1]' rank mismatch. expected 3, actual 2`), as we pass both 2D weights and 3D inputs (and potentially 4D inputs!) into `scaled_fake_quantize`.
 # - running under no_grad/with gradient (e.g. if QAT is run, and later `with torch.no_grad()` is used).
 # - running different quantization specs that dispatch to different path within `scaled_fake_quantize`.
+# - running with different devices (`tensor 'args[1]' Tensor device index mismatch. Expected device index to be 3, actual 5`).
+RECOMPILATION_LIMIT = 24 * max(1, torch.cuda.device_count())
+
 if Version(torch.__version__) >= Version("2.7"):
     if torch._dynamo.config.recompile_limit == 8:
-        torch._dynamo.config.recompile_limit = 36
+        torch._dynamo.config.recompile_limit = RECOMPILATION_LIMIT
     else:
-        if torch._dynamo.config.recompile_limit < 36:
+        if torch._dynamo.config.recompile_limit < RECOMPILATION_LIMIT:
             logger.warning(
-                f"Detected user-specified torch._dynamo.config.recompile_limit={torch._dynamo.config.recompile_limit}. This may be too small for AMD Quark needs that expects >=36 (as different quantization schemes may trigger `scaled_fake_quantize` recompilation), and may trigger `torch._dynamo.exc.FailOnRecompileLimitHit` error."
+                f"Detected user-specified torch._dynamo.config.recompile_limit={torch._dynamo.config.recompile_limit}. This may be too small for AMD Quark needs that expects >={RECOMPILATION_LIMIT} (as different quantization schemes, different devices may trigger `scaled_fake_quantize` recompilations), and may trigger `torch._dynamo.exc.FailOnRecompileLimitHit` error."
             )
 elif Version(torch.__version__) >= Version("2.5"):
     if torch._dynamo.config.cache_size_limit == 8:
-        torch._dynamo.config.cache_size_limit = 36
+        torch._dynamo.config.cache_size_limit = RECOMPILATION_LIMIT
     else:
-        if torch._dynamo.config.cache_size_limit < 36:
+        if torch._dynamo.config.cache_size_limit < RECOMPILATION_LIMIT:
             logger.warning(
-                f"Detected user-specified torch._dynamo.config.recompile_limit={torch._dynamo.config.cache_size_limit}. This may be too small for AMD Quark needs that expects >=36, and may trigger `torch._dynamo.exc.FailOnRecompileLimitHit` error."
+                f"Detected user-specified torch._dynamo.config.recompile_limit={torch._dynamo.config.cache_size_limit}. This may be too small for AMD Quark needs that expects >={RECOMPILATION_LIMIT} (as different quantization schemes, different devices may trigger `scaled_fake_quantize` recompilations), and may trigger `torch._dynamo.exc.FailOnRecompileLimitHit` error."
             )
 
 __all__ = [

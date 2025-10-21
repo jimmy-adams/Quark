@@ -231,6 +231,7 @@ class ModelQuantizer:
         self.config = add_algorithm_config_by_model(model, dataloader, self.config)
 
     @staticmethod
+    @torch.no_grad()
     def freeze(
         model: Union[nn.Module, torch.fx.GraphModule], quantize: bool | None = None
     ) -> Union[nn.Module, torch.fx.GraphModule]:
