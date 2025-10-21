@@ -1702,6 +1702,7 @@ void AMDGQOKernel::rebind_bmm_params() {
     // Get data pointers
     bmm1_inputs_ = {bmm2_outputs_[0], bmm1_->get_inputs()[1]};
   }
+  bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
 }
 
 void AMDGQOKernel::aie_execute(
