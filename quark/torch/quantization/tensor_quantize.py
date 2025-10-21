@@ -43,12 +43,15 @@ else:
 
     PYTORCH_DYNAMO_RECOMPILE_EXCEPTION = DummyException
 
+
 if Version(torch.__version__) >= Version("2.7"):
     cache_limit_config_name = "recompile_limit"
 elif Version(torch.__version__) >= Version("2.5"):
     cache_limit_config_name = "cache_size_limit"
 else:
     cache_limit_config_name = None  # type: ignore
+
+PYTORCH_DYNAMO_RECOMPILE_MESSAGE = f"The call to `scaled_fake_quantize` that is by default compiled with `torch.compile(..., fullgraph=True)` failed with the exception `{PYTORCH_DYNAMO_RECOMPILE_EXCEPTION.__name__}`. This should normally not happen, please report the issue with a reproduction. To bypass this issue, please use the environment variable `QUARK_DISABLE_COMPILE=1` to disable torch.compile usage in `scaled_fake_quantize`. In case you are using several different quantization schemes, consider increasing `torch._dynamo.config.{cache_limit_config_name}` (current torch._dynamo.config.{cache_limit_config_name}={getattr(torch._dynamo.config, cache_limit_config_name)})."
 
 
 class FakeQuantizeBase(ABC, nn.Module):
@@ -261,9 +264,7 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     mx_element_dtype_value,
                 )
             except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
-                raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(
-                    f"The call to `scaled_fake_quantize` that is by default compiled with `torch.compile(..., fullgraph=True)` failed with the exception `{PYTORCH_DYNAMO_RECOMPILE_EXCEPTION.__name__}`. This should normally not happen, please report the issue with a reproduction. To bypass this issue, please use the environment variable `QUARK_DISABLE_COMPILE=1` to disable torch.compile usage in `scaled_fake_quantize`. In case you are using several different quantization schemes, consider increasing `torch._dynamo.config.{cache_limit_config_name}` (current torch._dynamo.config.{cache_limit_config_name}={getattr(torch._dynamo.config, cache_limit_config_name)}). Error: {e}"
-                )
+                raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE + f" Error: {e}")
 
         return X
 
@@ -556,19 +557,22 @@ class FrozenScaledFakeQuantize(nn.Module):
         else:
             zero_point_dtype = torch.int32
 
-        X = fake_quantize(
-            self.dtype.value,
-            X,
-            self.scale,
-            self.zero_point.to(zero_point_dtype),
-            self.ch_axis,
-            self.group_size,
-            self.quant_min,
-            self.quant_max,
-            self.round_method,
-            self.qscheme_str_name,
-            mx_element_dtype_value,
-        )
+        try:
+            X = fake_quantize(
+                self.dtype.value,
+                X,
+                self.scale,
+                self.zero_point.to(zero_point_dtype),
+                self.ch_axis,
+                self.group_size,
+                self.quant_min,
+                self.quant_max,
+                self.round_method,
+                self.qscheme_str_name,
+                mx_element_dtype_value,
+            )
+        except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
+            raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE + f" Error: {e}")
 
         assert isinstance(X, torch.Tensor)
 
@@ -822,19 +826,23 @@ class SequentialQuantize(nn.Sequential):
         else:
             fake_quantize = quark.torch.kernel.scaled_fake_quantize_compiled  # type: ignore[attr-defined]
 
-        result = fake_quantize(
-            scale_module.dtype.value,
-            source_module.scale,
-            scale_module.scale,
-            scale_module.zero_point.to(torch.int) if scale_module.zero_point is not None else None,
-            scale_module.ch_axis,
-            scale_module.group_size,
-            scale_module.quant_min,
-            scale_module.quant_max,
-            scale_module.round_method,
-            scale_module.qscheme_str_name,
-            None,
-        )
+        try:
+            result = fake_quantize(
+                scale_module.dtype.value,
+                source_module.scale,
+                scale_module.scale,
+                scale_module.zero_point.to(torch.int) if scale_module.zero_point is not None else None,
+                scale_module.ch_axis,
+                scale_module.group_size,
+                scale_module.quant_min,
+                scale_module.quant_max,
+                scale_module.round_method,
+                scale_module.qscheme_str_name,
+                None,
+            )
+        except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
+            raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE + f" Error: {e}")
+
         assert isinstance(result, torch.Tensor)  # Runtime check to ensure correct type
         return result
 
