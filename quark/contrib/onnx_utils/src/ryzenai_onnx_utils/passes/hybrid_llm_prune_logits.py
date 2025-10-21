@@ -74,9 +74,20 @@ def replacement(
         extractor.graph.output.remove(extractor.graph.output[index])
         extractor.graph.output.insert(index, output_tvi)
 
+        # in our current set of models, lmhead may be either directly connected
+        # to the output or to one other node. If it's directly connected, then
+        # updating the output tvi is sufficient. If not, we may need to create a
+        # new tvi for the downstream node as well.
         if subgraph[-1].output[0] != output_tvi.name:
-            new_tvi = pruned_tvi(subgraph[-1].output[0], extractor)
-            new_tvis.append(new_tvi)
+            downstream_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(subgraph[-1].output[0], extractor.graph)
+            assert len(downstream_nodes) == 1, "Expected only one child node from lmhead"
+
+            # If the downstream node is a Slice, we don't need to create a new
+            # tvi because the slice is presumably handling the size conversion
+            # as a result of pruning.
+            if downstream_nodes[0].op_type != "Slice":
+                new_tvi = pruned_tvi(subgraph[-1].output[0], extractor)
+                new_tvis.append(new_tvi)
 
         break
 

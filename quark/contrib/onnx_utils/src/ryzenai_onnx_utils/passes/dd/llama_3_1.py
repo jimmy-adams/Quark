@@ -41,7 +41,7 @@ def replacement(
 
 REPLACEMENT = replacement
 PATTERN = [
-    "MLADFRMSNORM([a826,?,?],a828)",
+    "MLADFRMSNORM([?,?,?],a828)",
     "MladfMatMul([a828,?,?,?,?],a833)",
     "MladfMatMul([a828,?,?,?,?],a838)",
     "MladfMatMul([a828,?,?,?,?],a843)",
@@ -49,7 +49,7 @@ PATTERN = [
     "MLADFMHAROPE([a838,?],a846)",
     "FLATMHATTFT([a846,a845,a843],a850)",
     "MladfMatMul([a850,?,?,?,?],a856)",
-    "MLADFADD([a826,a856],a857)",
+    "MLADFADD([?,a856],a857)",
     "MLADFRMSNORM([a857,?,?],a859)",
     "MladfMatMul([a859,?,?,?,?],a864)",
     "MladfMatMul([a859,?,?,?,?],a869)",
