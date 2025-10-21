@@ -86,7 +86,6 @@ def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
     scale_format = args.scale_format
     scale_calculation_mode = args.scale_calculation_mode
     min_kv_scale = args.min_kv_scale
-    is_parallel = not args.disable_parallel and args.multi_gpu
 
     if quant_scheme in DEPRECATED_QUANT_SCHEME:
         print(
@@ -237,7 +236,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
                 if quant_algo_config_file is not None and quant_algo_config_file[i] != ""
                 else None
             )
-            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type, is_parallel)
+            algo_config = load_algo_config(algo, quant_scheme, algo_config_file, model_type)
             algo_configs.append(algo_config)
 
     quant_config = QConfig(
@@ -254,7 +253,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
     return quant_config
 
 
-def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type, is_parallel):
+def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, model_type):
     if quant_algo == "rotation":
         default_algo_config_file = Path("models", model_type, "rotation_config.json")
     elif quant_algo == "quarot":
@@ -292,7 +291,6 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
             algo_config = AutoSmoothQuantConfig()
         else:
             raise ValueError("Missing quantization algorithm configuration")
-    algo_config.is_parallel = is_parallel
     return algo_config
 
 

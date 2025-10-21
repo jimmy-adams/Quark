@@ -473,11 +473,6 @@ if __name__ == "__main__":
         dest="trust_remote_code",
         help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
     )
-    parser.add_argument(
-        "--disable_parallel",
-        action="store_true",
-        help="By default, parallel quantization is enabled with `--multi_gpu`; otherwise it is disabled. Currently, only AWQ is supported. Setting this flag disables parallel quantization. ",
-    )
     parser.set_defaults(trust_remote_code=True)
     args = parser.parse_args()
 
