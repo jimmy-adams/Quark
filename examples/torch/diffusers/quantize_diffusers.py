@@ -679,7 +679,9 @@ def main(g_args: argparse.Namespace):
                 print(f"\n[INFO]: Exporting {module_name} to safetensors ...")
                 dataloader = DumpDatasetFrom("vae.decoder") if module_name == "vae" else DumpDatasetFrom(module_name)
                 input_data = dataloader.__getitem__(0)
-                save_params(pipe.__dict__[module_name], model_type=module_name, export_dir=g_args.export_path)
+
+                frozen_module = ModelQuantizer.freeze(pipe.__dict__[module_name])
+                save_params(frozen_module, model_type=module_name, export_dir=g_args.export_path)
 
     if len(g_args.prompt.strip()) != 0:
         image = get_image_by_prompt(g_args.prompt, pipe, latents)
