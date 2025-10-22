@@ -1,0 +1,460 @@
+without_quantization:
+  quant_scheme: none
+  script_path: "quantize_quark.py"
+  export: false
+  base_params: "--skip_quantization"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_uint4_a_bfloat16_per_group_asym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_a_bfloat16_per_group_asym"
+  export: true
+  base_params: "--quant_scheme w_uint4_a_bfloat16_per_group_asym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_int4_per_group_sym:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_int4_per_group_sym"
+  export: true
+  base_params: "--quant_scheme w_int4_per_group_sym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_int4_per_channel_sym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int4_per_channel_sym"
+  export: true
+  base_params: "--quant_scheme w_int4_per_channel_sym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_int8_a_int8_per_tensor_sym_dynamic:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int8_a_int8_per_tensor_sym_dynamic"
+  export: false
+  base_params: "--quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_int8_a_int8_per_tensor_sym:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_int8_a_int8_per_tensor_sym"
+  export: true
+  base_params: "--quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_a_fp8:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_fp8_a_fp8"
+  export: true
+  base_params: "--quant_scheme w_fp8_a_fp8 --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_a_fp8_kv_cache_fp8:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_fp8_a_fp8"
+  export: true
+  base_params: "--quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_uint4_per_group_asym_with_smoothquant:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_uint4_per_group_asym"
+  export: true
+  base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512"
+  hf_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_uint4_per_group_asym_with_gptq:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_uint4_per_group_asym"
+  export: false
+  base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+  quant_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_uint4_per_group_asym_with_awq:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_uint4_per_group_asym"
+  export: true
+  base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32"
+  hf_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+  onnx_models:
+    - "Facebook_Opt_125m"
+  gguf_models:
+    - "Meta_Llama_2_7b"
+w_uint4_per_group_asym_with_qronos:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_group_asym"
+  export: true
+  base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+  hf_models:
+    - chatglm3-6b
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - Qwen2.5-0.5B-Instruct
+w_int8_a_int8_per_tensor_sym_with_rotation:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int8_a_int8_per_tensor_sym"
+  export: false
+  base_params: "--quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --quant_algo rotation --seq_len 512"
+  quant_models:
+    - Meta_Llama_3.1_8B
+w_mxfp6_e2m3:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxfp6_e2m3"
+  export: false
+  base_params: "--quant_scheme w_mxfp6_e2m3 --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_uint8_per_tensor_mse:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint8_per_tensor_mse"
+  export: true
+  base_params: "--quant_scheme w_uint8_per_tensor_mse --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_uint4_per_channel_asym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_channel_asym"
+  export: true
+  base_params: "--quant_scheme w_uint4_per_channel_asym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_uint4_per_group_asym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_group_asym"
+  export: true
+  base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_int8_per_tensor_percentile:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int8_per_tensor_percentile"
+  export: true
+  base_params: "--quant_scheme w_int8_per_tensor_percentile --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_int8_per_tensor_mse:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int8_per_tensor_mse"
+  export: true
+  base_params: "--quant_scheme w_int8_per_tensor_mse --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_mxfp4:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxfp4"
+  export: false
+  base_params: "--quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_int4_per_channel_asym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int4_per_channel_asym"
+  export: true
+  base_params: "--quant_scheme w_int4_per_channel_asym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_bfp16_per_group_sym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_bfp16_per_group_sym"
+  export: false
+  base_params: "--quant_scheme w_bfp16_per_group_sym --num_calib_data 128"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_uint8_per_tensor_percentile:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint8_per_tensor_percentile"
+  export: true
+  base_params: "--quant_scheme w_uint8_per_tensor_percentile --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_uint4_per_channel_sym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_channel_sym"
+  export: true
+  base_params: "--quant_scheme w_uint4_per_channel_sym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_mxfp6_e3m2:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxfp6_e3m2"
+  export: false
+  base_params: "--quant_scheme w_mxfp6_e3m2 --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_mxint8:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxint8"
+  export: false
+  base_params: "--quant_scheme w_mxint8 --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_per_channel_sym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_fp8_per_channel_sym"
+  export: true
+  base_params: "--quant_scheme w_fp8_per_channel_sym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_int4_per_group_asym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int4_per_group_asym"
+  export: true
+  base_params: "--quant_scheme w_int4_per_group_asym --num_calib_data 128"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_uint4_per_channel_asym_with_awq:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_channel_asym"
+  export: false
+  base_params: "--quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+  quant_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_uint4_per_channel_a_int8_per_tensor_with_awq:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_channel_a_int8_per_tensor"
+  export: false
+  base_params: "--quant_scheme w_uint4_per_channel_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+  quant_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_uint4_per_channel_asym_with_gptq:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_channel_asym"
+  export: false
+  base_params: "--quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048"
+  quant_models:
+    - chatglm3-6b
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - Qwen2.5-0.5B-Instruct
+w_uint4_per_group_a_int8_per_tensor_with_awq:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_group_a_int8_per_tensor"
+  export: false
+  base_params: "--quant_scheme w_uint4_per_group_a_int8_per_tensor --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512"
+  quant_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_int4_per_group_sym_with_awq:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_int4_per_group_sym"
+  export: false
+  base_params: "--data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq"
+  quant_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_mxfp4_a_mxfp4:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_mxfp4_a_mxfp4"
+  export: true
+  base_params: "--quant_scheme w_mxfp4_a_mxfp4 --num_calib_data 32"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_mxfp6_e3m2_a_mxfp6_e3m2:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_mxfp6_e3m2_a_mxfp6_e3m2"
+  export: true
+  base_params: "--quant_scheme w_mxfp6_e3m2_a_mxfp6_e3m2 --num_calib_data 32"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_mxfp6_e2m3_a_mxfp6_e2m3:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_mxfp6_e2m3_a_mxfp6_e2m3"
+  export: true
+  base_params: "--quant_scheme w_mxfp6_e2m3_a_mxfp6_e2m3 --num_calib_data 32"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_bfp16_a_bfp16:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_bfp16_a_bfp16"
+  export: false
+  base_params: "--quant_scheme w_bfp16_a_bfp16 --num_calib_data 16"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_mx6_a_mx6:
+  script_path: "quantize_quark.py"
+  quant_scheme: "w_mx6_a_mx6"
+  export: false
+  base_params: "--quant_scheme w_mx6_a_mx6 --num_calib_data 16"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_per_channel_static_a_fp8_per_token_dynamic:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_fp8_per_channel_static_a_fp8_per_token_dynamic"
+  export: true
+  base_params: "--quant_scheme w_fp8_per_channel_static_a_fp8_per_token_dynamic"
+  hf_models:
+    - "Meta_Llama_3.1_8B"
+w_mxfp4_smoothquant:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxfp4"
+  export: false
+  base_params: "--quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark"
+  quant_models:
+    - chatglm3-6b
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - Qwen2.5-0.5B-Instruct
+w_mxfp4_awq:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxfp4"
+  export: false
+  base_params: "--quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark"
+  quant_models:
+    - grok
+    - chatglm3-6b
+    - Gemma2_2B
+    - Gemma3_270M
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - GPT-OSS_20B
+    - OLMo_1B
+    - Qwen2.5-0.5B-Instruct
+w_mxfp8_a_mxfp8:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxfp8_a_mxfp8"
+  export: false
+  base_params: "--quant_scheme w_mxfp8_a_mxfp8 --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+mx_fp8_dynamic:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "mx_fp8_dynamic"
+  export: false
+  base_params: "--quant_scheme mx_fp8_dynamic --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_mxint8_a_mxint8:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mxint8_a_mxint8"
+  export: false
+  base_params: "--quant_scheme w_mxint8_a_mxint8 --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_mx_int8_per_group_sym:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mx_int8_per_group_sym"
+  export: false
+  base_params: "--quant_scheme w_mx_int8_per_group_sym --num_calib_data 128 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_mx_fp8_a_mx_fp8_kv_mx_fp8:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_mx_fp8_a_mx_fp8"
+  export: false
+  base_params: "--quant_scheme w_mx_fp8_a_mx_fp8 --num_calib_data 128 --kv_cache_dtype mxfp8 --group_size 32"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic"
+  export: false
+  base_params: "--quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --num_calib_data 128"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_int8_a_int8_per_token_dynamic_smooth:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_int8_a_int8_per_token_dynamic"
+  export: false
+  base_params: "--quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark"
+  quant_models:
+    - chatglm3-6b
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - Qwen2.5-0.5B-Instruct
+w_uint4_per_channel_asym_gptq:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_uint4_per_channel_asym"
+  export: false
+  base_params: "--quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1"
+  quant_models:
+    - chatglm3-6b
+    - Phi-3-mini-128k-instruct
+    - Phi-4-mini-instruct
+    - Mixtral-8x7B-Instruct-v0.1
+    - Qwen2.5-0.5B-Instruct
+w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic_kv_fp8:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic"
+  export: false
+  base_params: "--quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --kv_cache_dtype fp8 --num_calib_data 128"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic_kv_fp8_per_tensor_dynamic:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic"
+  export: false
+  base_params: "--quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --kv_cache_dtype fp8_dynamic --num_calib_data 128"
+  quant_models:
+    - "Meta_Llama_3.1_8B"
+w_fp8_a_fp8_o_fp8:
+  script_path: "internal_scripts/quantize_quark.py"
+  quant_scheme: "w_fp8_a_fp8_o_fp8"
+  export: false
+  base_params: "--quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128"
+  quant_models:
+    - "Meta_Llama_3.1_8B"

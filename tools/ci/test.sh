@@ -1,12 +1,7 @@
 #!/bin/bash
-
-#
-# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
-# SPDX-License-Identifier: MIT
-#
-
 set -e
 set -x
+
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 python_version=${1}
@@ -46,11 +41,16 @@ fi
 
 # Common functions needed by the unit test script
 source ${THIS_DIR}/utils.sh
+
 source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+conda_llm_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_llm"
+conda_vision_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_vision"
+conda_diffusers_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_diffusers"
+conda_onnx_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_onnx"
+conda_results_env_name="quark_summarize_results"
+log_dir=${workspace_root_dir}/logs_regression_test
 
 record_env() {
-    log_dir=${1}
-    [ ! -d ${log_dir} ] && mkdir -p ${log_dir}
     hostname=$(hostname)
     gcc_version=$(gcc --version | head -n1)
     # cuda_version=$(nvcc --version | grep "Cuda compilation tools")
@@ -65,10 +65,27 @@ try:
 except Exception as e:
     print('unknown')
 ")
-    torch_version=$(python -c 'import torch; print(torch.__version__)')
-    echo -e "hostname: ${hostname} \ngcc_version: ${gcc_version} \nquark_version: ${quark_version} \ntorch_version: ${torch_version}" >${log_dir}/quant_env.md
-    conda env export >>${log_dir}/quant_env.md
-    pip freeze >>${log_dir}/quant_env.md
+    if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
+        torch_version=$(python -c 'import torch; print(torch.__version__)')
+        echo -e "hostname: ${hostname} \ngcc_version: ${gcc_version} \nquark_version: ${quark_version} \ntorch_version: ${torch_version}" > ${log_dir}/quant_env.md
+        echo -e "\n===== LLM ENV: ${conda_llm_env_name} =====" >> ${log_dir}/quant_env.md
+        conda env export -n "${conda_llm_env_name}" >> ${log_dir}/quant_env.md 2>/dev/null || echo "Failed to export ${conda_llm_env_name}" >> ${log_dir}/quant_env.md
+        conda run -n ${conda_llm_env_name} pip list >> ${log_dir}/quant_env.md
+
+        echo -e "\n===== VISION ENV: ${conda_vision_env_name} =====" >> ${log_dir}/quant_env.md
+        conda env export -n "${conda_vision_env_name}" >> ${log_dir}/quant_env.md 2>/dev/null || echo "Failed to export ${conda_vision_env_name}" >> ${log_dir}/quant_env.md
+        conda run -n ${conda_vision_env_name} pip list >> ${log_dir}/quant_env.md
+
+        echo -e "\n===== DIFFUSERS ENV: ${conda_diffusers_env_name} =====" >> ${log_dir}/quant_env.md
+        conda env export -n "${conda_diffusers_env_name}" >> ${log_dir}/quant_env.md 2>/dev/null || echo "Failed to export ${conda_diffusers_env_name}" >> ${log_dir}/quant_env.md
+        conda run -n ${conda_diffusers_env_name} pip list >> ${log_dir}/quant_env.md
+    else
+        echo -e "hostname: ${hostname} \ngcc_version: ${gcc_version} \nquark_version: ${quark_version}" > ${log_dir}/quant_env.md
+        echo -e "\n===== ONNX ENV: ${conda_onnx_env_name} =====" >> ${log_dir}/quant_env.md
+        conda env export -n ${conda_onnx_env_name} >> ${log_dir}/quant_env.md
+        conda run -n ${conda_onnx_env_name} pip list >> ${log_dir}/quant_env.md
+    fi
+
 }
 
 configure_env_vars() {
@@ -90,12 +107,17 @@ configure_env_vars() {
 }
 
 run_torch_regression() {
+    wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq
+    chmod +x /usr/local/bin/yq
+    conda activate "${conda_llm_env_name}"
     cd ${workspace_root_dir}/examples/torch/language_modeling/llm_ptq/internal_scripts/
-    chmod a+x run_regression_testing_export.sh
-    HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression_testing_export.sh
+    chmod a+x run_regression.sh
+    HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression.sh
+    conda activate "${conda_vision_env_name}"
     cd ${workspace_root_dir}/examples/torch/vision/internal_scripts/
     chmod a+x run_regression_test.sh
     IMAGE_DATA_DIR="${LOCAL_DATA_CACHE}/Imagenet" WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression_test.sh
+    conda activate "${conda_diffusers_env_name}"
     cd ${workspace_root_dir}/examples/torch/diffusers/
     chmod a+x internal_scripts/run_regression.sh
     HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} WORKSPACE_ROOT_DIR=${workspace_root_dir} internal_scripts/run_regression.sh
@@ -108,12 +130,14 @@ run_onnx_regression() {
 
 summarize_torch_results() {
     cd ${workspace_root_dir}/tools/ci/
+    conda activate "${conda_results_env_name}"
     pip install -r requirements.txt
-    python analyze_reg_result.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/llm_MI210_accs.csv golden/vision_MI210_accs.csv golden/diffusers_MI210.csv
+    python analyze_torch_results.py --llm_config_csv ../../logs_regression_test/llm_config.csv --llm_golden_csv golden/llm_MI250_accs.csv --vision_golden_csv golden/vision_MI210_accs.csv --diffusers_golden_csv golden/diffusers_MI210.csv --log_dir ../../logs_regression_test/ --output_dir ../../logs_regression_test/
 }
 
 summarize_onnx_results() {
     cd ${workspace_root_dir}/tools/ci/
+    conda activate "${conda_results_env_name}"
     pip install -r requirements.txt
     cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
     python analyze_onnx_results.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/onnx_cnn_MI210_accs.csv
@@ -129,38 +153,56 @@ turn_results_to_htmls() {
 }
 
 configure_env_vars
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
-
-# Set-up env for quark with ORT ${onnxruntime_version} and torch ${torch_version}
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
-if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
-    echo "Installing Quark from local wheel without code-coverage analysis..."
-    if ! is_path "${path_or_url_to_quark_wheel}"; then
-        echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
-        exit 1
-    fi
-    install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
-else
-    echo "Installing Quark from source without code-coverage analysis..."
-    install_quark_from_current_src "false" ${workspace_root_dir}
-fi
-
 cd ${workspace_root_dir}
-
-verify_quark_basic_import
-clean_quark_torch_extensions_cache
-# Need to precompile torch cpp ext to enable parallel testing
-# Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
-verify_quark_import_with_kernel_build
-record_env ${workspace_root_dir}/logs_regression_test
+mkdir -p ${log_dir}
 
 if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
+    set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+    if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+        echo "Installing Quark from local wheel without code-coverage analysis..."
+        if ! is_path "${path_or_url_to_quark_wheel}"; then
+            echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
+            exit 1
+        fi
+        install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
+    else
+        echo "Installing Quark from source without code-coverage analysis..."
+        install_quark_from_current_src "false" ${workspace_root_dir}
+    fi
+    verify_quark_basic_import
+    clean_quark_torch_extensions_cache
+    # Need to precompile torch cpp ext to enable parallel testing
+    # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
+    verify_quark_import_with_kernel_build
+    conda create --name ${conda_vision_env_name} --clone ${conda_llm_env_name}
+    conda create --name ${conda_diffusers_env_name} --clone ${conda_llm_env_name}
+    conda create --name ${conda_results_env_name} --clone ${conda_llm_env_name}
     run_torch_regression
     summarize_torch_results
 else
     # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
+    set_conda ${python_version} ${conda_onnx_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+    conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
+    if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+        echo "Installing Quark from local wheel without code-coverage analysis..."
+        if ! is_path "${path_or_url_to_quark_wheel}"; then
+            echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
+            exit 1
+        fi
+        install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
+    else
+        echo "Installing Quark from source without code-coverage analysis..."
+        install_quark_from_current_src "false" ${workspace_root_dir}
+    fi
+    verify_quark_basic_import
+    clean_quark_torch_extensions_cache
+    # Need to precompile torch cpp ext to enable parallel testing
+    # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
+    verify_quark_import_with_kernel_build
+    conda create --name ${conda_results_env_name} --clone ${conda_onnx_env_name}
     run_onnx_regression
     summarize_onnx_results
 fi
 
+record_env
 turn_results_to_htmls

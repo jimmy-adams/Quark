@@ -1,5 +1,3 @@
-.. Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
-
 .. Quark documentation master file, created by
    sphinx-quickstart on Fri Mar 15 17:12:07 2024.
    You can adapt this file completely to your liking, but it should at least
@@ -8,8 +6,6 @@
 Welcome to Quark's regression result display page!
 ==================================================
 
-**Quark Regression** includes quantization tests of 4models and 11 quant configs, which is
-in `examples/torch/language_modeling/internal_scripts/run_regression_testing_export.sh`.
 Regression history results are in https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/commits/gh-pages.
 
 Result Overview:
@@ -18,33 +14,17 @@ Result Overview:
    overview.md
    :literal:
 
-Result Details:
+Consolidated Results:
 
-# 1. torch/language_modeling/llm_ptq Quant results:
+The detailed consolidated results are available in the attached Excel file (torch_reg_results.xlsx) which includes:
 
-.. include::
-   llm_compared_acc.md
-   :literal:
+- LLM Total Configuration
+- LLM Results (Quant, HF Export, ONNX Export, GGUF Export)
+- Vision Results (PTQ & QAT)
+- Diffusers Results (clip_score & fid)
+- Error cases and differences for each module
 
-# 2. torch/language_modeling/llm_ptq Export results:
-
-.. include::
-   llm_export_result.md
-   :literal:
-
-# 3. torch/vision Quant results:
-
-.. include::
-   vision_compared_acc.md
-   :literal:
-
-# 4. torch/diffusers Quant results:
-
-.. include::
-   diffusers_compared_acc.md
-   :literal:
-
-# 5. Regression environment:
+Regression environment:
 
 .. include::
    quant_env.md

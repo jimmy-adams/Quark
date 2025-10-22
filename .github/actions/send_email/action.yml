@@ -4,14 +4,18 @@
 name: 'Send email notifications'
 description: 'GitHub Action that can send email notifications, usually used after regression tests.'
 author: 'yuzho@amd.com'
+
 inputs:
   subject:
-    description: the subject of email
+    description: 'The subject of the email'
     required: true
   type:
-    description: now only support one type, regression. will use tools/ci/_docs_build/html/index.html as body text file, and a set of addresses as recipients and CC (carbon copy) recipients.
+    description: 'Currently only supports "regression". Will use tools/ci/_docs_build/html/index.html as body text file, and a set of addresses as recipients and CC.'
     required: true
     default: regression
+  attachment:
+    description: 'Optional file path to attach to the email. If not provided, no attachment will be added.'
+    required: false
 
 runs:
   using: composite
@@ -29,22 +33,45 @@ runs:
           COMMITTERS=$(git log --since="48 hours ago" --pretty=format:"%ae" | sort | uniq)
           CC_TO="wei.luo@amd.com, xinjun.niu@amd.com, Chao.Li@amd.com, xin.li01@amd.com, yuzho@amd.com, Thiago.FernandesCrepaldi@amd.com, Siyi.Wang2@amd.com, k.wang@amd.com, Larry.Li@amd.com"
         fi
+
         if [ $(echo "${COMMITTERS}" | wc -l) -eq 1 ]; then
           echo "committers=${COMMITTERS}" >> ${GITHUB_OUTPUT}
         else
           echo "committers=$(echo "${COMMITTERS}" | tr '\n' ',')" >> ${GITHUB_OUTPUT}
         fi
         echo "cc_to=${CC_TO}" >> ${GITHUB_OUTPUT}
+
     - name: Send email to committers
       shell: bash
       run: |
-        if [ -f "${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html" ]; then
-          cp ${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html ${GITHUB_WORKSPACE}/index.html
-          sed -i '/Result Overview/,${!d}' ${GITHUB_WORKSPACE}/index.html
-          sed -i '/LogFiles/,${d}' ${GITHUB_WORKSPACE}/index.html
+        EMAIL_BODY="${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html"
+        if [ -f "$EMAIL_BODY" ]; then
+          cp "$EMAIL_BODY" "${GITHUB_WORKSPACE}/index.html"
+          sed -i '0,/Result Overview/!b;//!d' "${GITHUB_WORKSPACE}/index.html"
+          sed -i '/LogFiles/,${d}' "${GITHUB_WORKSPACE}/index.html"
+
+          # Install mutt and msmtp if missing
           mutt -v || (sudo apt update && sudo apt install -y mutt)
           msmtp --version || (sudo apt update && sudo apt install -y msmtp)
-          mutt -s "${{ inputs.subject }}" -e "set content_type=text/html" -c "${{ steps.get_committers.outputs.cc_to }}" -F /proj/xcohdstaff7/yuzho/env/muttrc.config -- "${{ steps.get_committers.outputs.committers }}"  < ${GITHUB_WORKSPACE}/index.html
+
+          # Build mutt command
+          MUTT_CMD="mutt -s \"${{ inputs.subject }}\" \
+            -e \"set content_type=text/html; set charset=utf-8\" \
+            -c \"${{ steps.get_committers.outputs.cc_to }}\" \
+            -F /proj/xcohdstaff7/yuzho/env/muttrc.config"
+
+          # Attach file if provided
+          ATTACH=""
+          if [ -n "${{ inputs.attachment }}" ]; then
+            if [ -f "${{ inputs.attachment }}" ]; then
+              ATTACH="-a \"${{ inputs.attachment }}\""
+            else
+              echo "Warning: attachment file '${{ inputs.attachment }}' does not exist. Sending email without attachment."
+            fi
+          fi
+
+          # Send email
+          eval "$MUTT_CMD $ATTACH -- \"${{ steps.get_committers.outputs.committers }}\" < \"${GITHUB_WORKSPACE}/index.html\""
         else
-          echo "${GITHUB_WORKSPACE}/tools/ci/_docs_build/html/index.html dose not exist."
+          echo "${EMAIL_BODY} does not exist."
         fi
