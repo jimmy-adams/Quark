@@ -777,12 +777,19 @@ static void execute_batched_matmul(
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm,
   const int64_t mat_k, const int64_t mat_n, const int64_t block_size
 ) {
-  // TODO: can sync only on last matmul
-  //       if general_activation on NPU can compleletly skip sync here
-  //       for now keep so we can measure latency of individual matmuls
-  constexpr bool kSYNC = true;
+  const auto num_experts_sched = expert_to_seq_ids.size();
+  size_t expert_idx = 0;
 
   for (const auto& [expert_id, num_tokens] : expert_to_seq_ids) {
+    ++expert_idx;
+
+    // right now only sync on last matmul
+    // TODO: can delay if general_activation can be offloaded to NPU
+    //       and without cpu needing to reformat
+    //       alternatively can overlap mapping/binding of FC2 with NPU
+    //       exectution with dynamic loading of experts
+    bool sync = (num_experts_sched == expert_idx);
+
     const size_t m_offset = expert_to_offset.at(expert_id);
     const size_t input_bo_offset = m_offset * mat_k * sizeof(std::uint16_t);
     const size_t output_bo_offset = m_offset * mat_n * sizeof(std::uint16_t);
@@ -808,7 +815,7 @@ static void execute_batched_matmul(
       output_bo.address() + output_bo_offset
     };
 
-    gemm->execute(input_bos, input_addrs, output_bos, output_addrs, kSYNC);
+    gemm->execute(input_bos, input_addrs, output_bos, output_addrs, sync);
   }
 }
 
