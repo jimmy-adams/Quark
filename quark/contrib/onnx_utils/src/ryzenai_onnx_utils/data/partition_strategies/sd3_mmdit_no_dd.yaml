@@ -15,6 +15,8 @@ passes:
     - sd3.ditfusion_tbib_bf
 # gemm_gemm_mul_add
     - sd3.matmul_mul_add_to_sd_gemm_gemm_mul_add
+# gemm_mul_add
+    - sd3.matmul_mul_add_to_sd_gemm_mul_add
 # pad
 #     - sd3.dynamic_pad_mmdit
 # silu
@@ -62,6 +64,7 @@ passes:
     - sd3.whitebox_checker
 # weights shuffle
     - sd3.sdgemm_gemm_mul_add
+    - sd3.sdgemm_mul_add
     - sd3.sdgemm_concat
     - sd15.sdconv
     - sd15.sdgemm
