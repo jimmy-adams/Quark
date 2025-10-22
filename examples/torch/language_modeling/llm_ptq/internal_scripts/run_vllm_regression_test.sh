@@ -39,32 +39,34 @@ if [[ -z "${hardware_type}" ]]; then
     exit 1
 fi
 
-# Common functions needed by the unit test script
+source ${workspace_root_dir}/tools/ci/utils.sh
 source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+source ${workspace_root_dir}/tools/ci/install_onnxruntime.sh
 
-del_torch_in_requirements() {
-    find "${workspace_root_dir}" -type f -name "requirements.txt" | while read file; do
-        if grep -Eq '^(torch|torchvision)$' "${file}"; then
-            echo "Removing lines containing only 'torch' or 'torchvision' from ${file}"
-            sed -i -e '/^torch$/d' -e '/^torchvision$/d' "${file}"
-        fi
-    done
+configure_env_vars() {
+    # In the CI under the docker image based on ubuntu 20.04, we need to link
+    # gcov to build `onnxoptimizer` package that does not release a pre-built wheel
+    # for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
+    # On a local env under ubuntu 24.04 there is no issue, so it is really env-specific here.
+    if [[ "${python_version}" == "3.12" ]]; then
+        echo "Python 3.12 detected, updating LDFLAGS for gcov"
+        export LDFLAGS="-fprofile-arcs"
+    fi
+
+    echo "LDFLAGS=${LDFLAGS}"
+    echo "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
+    echo "HUGGINGFACE_HUB_CACHE in test.sh is: ${HUGGINGFACE_HUB_CACHE}"
+    echo "HF_DATASETS_CACHE in test.sh is: ${HF_DATASETS_CACHE}"
+    echo "PRETRAINED_MODEL_DIR in test.sh is: ${PRETRAINED_MODEL_DIR}"
+    echo "LOCAL_DATA_CACHE in test.sh is: ${LOCAL_DATA_CACHE}"
 }
 
-verify_envs() {
-    echo "HUGGINGFACE_HUB_CACHE in run_vllm_regression_test.sh is: ${HUGGINGFACE_HUB_CACHE}"
-    echo "HF_DATASETS_CACHE in run_vllm_regression_test.sh is: ${HF_DATASETS_CACHE}"
-    echo "CUDA_VISIBLE_DEVICES in run_vllm_regression_test.sh is: ${CUDA_VISIBLE_DEVICES}"
-    echo "PRETRAINED_MODEL_DIR in run_vllm_regression_test.sh is: ${PRETRAINED_MODEL_DIR}"
-    echo "IMAGE_DATA_DIR in run_vllm_regression_test.sh is: ${IMAGE_DATA_DIR}"
-}
-
-verify_envs
+configure_env_vars
 cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
-del_torch_in_requirements
-pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.2.4
-pip install onnxruntime==${onnxruntime_version}
+
+pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
+_install_onnxruntime_from_artifactory ${onnxruntime_version} ${hardware_type} onnxruntime_rocm ${python_version}
 
 pip install -r ${workspace_root_dir}/requirements.txt
 pip install -r ${workspace_root_dir}/test/requirements.txt

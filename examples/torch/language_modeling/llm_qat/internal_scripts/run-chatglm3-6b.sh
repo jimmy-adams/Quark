@@ -49,7 +49,7 @@ EOF
 
 if [ $? -eq 1 ]; then
     pip uninstall -y torchvision torch
-    pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/rocm6.1
+    pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
     conda list torch
 else
     echo "No need to install torch 2.6.0"
@@ -167,7 +167,7 @@ rm -fr ./finetune_checkpoint/ ./quantized_model/ ./THUDM_chatglm3_6b_*_quantized
 
 echo 'Recovery env for torch'
 pip uninstall -y torch
-pip install 'torch==2.5.1+rocm6.2' 'torchvision==0.20.1+rocm6.2' --extra-index-url https://download.pytorch.org/whl/
+pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
 conda list torch
 
 date -ud @${TOTAL_TIME} "+Time elapsed: %H:%M:%S" | tee -a ${log_dir}/llm_qat_${model_name}_total_time.log

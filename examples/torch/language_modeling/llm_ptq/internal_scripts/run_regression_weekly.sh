@@ -30,18 +30,13 @@ if [[ -z "${onnxruntime_version}" ]]; then
     exit 1
 fi
 
-branch=${5}
-if [[ -z "${branch}" ]]; then
-    echo "ERROR: The input branch must be set, but is not set."
-    exit 1
-fi
-
-hardware_type=${6,,}
+hardware_type=${5,,}
 if [[ -z "${hardware_type}" ]]; then
     echo "ERROR: The input hardware_type must be set, but is not set."
     exit 1
 fi
 
+source ${workspace_root_dir}/tools/ci/utils.sh
 source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 conda_llm_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_llm"
 conda_results_env_name="quark_summarize_results"
@@ -123,23 +118,22 @@ except Exception as e:
     conda run -n ${conda_llm_env_name} pip list >> ${log_dir}/quant_env.md
 }
 
-del_torch_in_requirements() {
-    find "${workspace_root_dir}" -type f -name "requirements.txt" | while read file; do
-        if grep -Eq '^(torch|torchvision)$' "${file}"; then
-            echo "Removing lines containing only 'torch' or 'torchvision' from ${file}"
-            sed -i -e '/^torch$/d' -e '/^torchvision$/d' "${file}"
-        fi
-    done
-}
+configure_env_vars() {
+    # In the CI under the docker image based on ubuntu 20.04, we need to link
+    # gcov to build `onnxoptimizer` package that does not release a pre-built wheel
+    # for python 3.12 (otherwise getting `undefined reference to `__gcov_init'`).
+    # On a local env under ubuntu 24.04 there is no issue, so it is really env-specific here.
+    if [[ "${python_version}" == "3.12" ]]; then
+        echo "Python 3.12 detected, updating LDFLAGS for gcov"
+        export LDFLAGS="-fprofile-arcs"
+    fi
 
-verify_envs() {
+    echo "LDFLAGS=${LDFLAGS}"
+    echo "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
     echo "HUGGINGFACE_HUB_CACHE in test.sh is: ${HUGGINGFACE_HUB_CACHE}"
     echo "HF_DATASETS_CACHE in test.sh is: ${HF_DATASETS_CACHE}"
-    echo "CUDA_VISIBLE_DEVICES in test.sh is: ${CUDA_VISIBLE_DEVICES}"
     echo "PRETRAINED_MODEL_DIR in test.sh is: ${PRETRAINED_MODEL_DIR}"
-    echo "IMAGE_DATA_DIR in test.sh is: ${IMAGE_DATA_DIR}"
-    echo "DEVICE in test.sh is: ${DEVICE}"
-    echo "TEST_FROM_SOURCE in test.sh is: ${TEST_FROM_SOURCE}"
+    echo "LOCAL_DATA_CACHE in test.sh is: ${LOCAL_DATA_CACHE}"
 }
 
 run_model() {
@@ -180,33 +174,19 @@ run_model() {
     fi
 }
 
-verify_envs
+configure_env_vars
 cd ${workspace_root_dir}
 mkdir -p ${log_dir}
-del_torch_in_requirements
 
 set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
-if [[ -n "${TEST_FROM_SOURCE}" && ("${TEST_FROM_SOURCE}" == "1" || "${TEST_FROM_SOURCE,,}" == "true" || "${TEST_FROM_SOURCE,,}" == "yes") ]]; then
-    install_quark_from_current_src "false" ${workspace_root_dir}
-else
-    install_quark_from_artifactory amd-quark ${branch}
-fi
-# One could not print(quark.__version__) when there is a folder named "quark" under ${workspace_root_dir}
-if [[ -d "${workspace_root_dir}/quark" ]]; then
-    parent_dir="$(dirname "${workspace_root_dir}")"
-    echo "Found 'quark' directory under '${workspace_root_dir}', changing to parent directory: ${parent_dir}"
-    cd "${parent_dir}" || {
-        echo "ERROR: Failed to cd into '${parent_dir}'."
-        exit 1
-    }
-    echo "Changed directory to: $(pwd)"
-fi
+install_quark_from_current_src "false" ${workspace_root_dir}
 
 verify_quark_basic_import
 clean_quark_torch_extensions_cache
 # Need to precompile torch cpp ext to enable parallel testing
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
+
 conda create --name ${conda_results_env_name} --clone ${conda_llm_env_name}
 wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq
 chmod +x /usr/local/bin/yq
