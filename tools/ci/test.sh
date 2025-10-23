@@ -123,9 +123,36 @@ run_torch_regression() {
     HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} WORKSPACE_ROOT_DIR=${workspace_root_dir} internal_scripts/run_regression.sh
 }
 
-run_onnx_regression() {
+run_onnx_nightly_regression() {
     cd ${workspace_root_dir}/examples/onnx/internal_scripts/
     IMAGE_DATA_DIR="${LOCAL_DATA_CACHE}/Imagenet" WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_all_onnx_examples_regression.sh
+}
+
+run_onnx_weekly_regression() {
+    mkdir -p ${log_dir}/onnx_weekly
+
+    find "${workspace_root_dir}/docs/source/tutorials/onnx" -type f -name "*.ipynb" -print0 | while IFS= read -r -d $'\0' notebook_file; do
+        dir=$(dirname "${notebook_file}")
+        req="${dir}/requirements.txt"
+
+        filename=$(basename "$notebook_file")
+        echo "$filename"
+
+        cd "${dir}"
+        echo "$(pwd)"
+
+        if [ -f "$req" ]; then
+            echo "[QUARK-INFO] Installing requirements for path: ${req}"
+            pip install -r "${req}"
+        else
+            echo "[QUARK-INFO] No local requirements.txt is found under the directory ${dir}. Installation is skipped."
+        fi
+
+        echo "Executing: ${notebook_file}"
+        jupyter nbconvert --inplace --debug --execute "${notebook_file}" > ${workspace_root_dir}/logs_regression_test/onnx_weekly/${filename}.log 2>&1
+
+        cd "${workspace_root_dir}"
+    done
 }
 
 summarize_torch_results() {
@@ -135,12 +162,19 @@ summarize_torch_results() {
     python analyze_torch_results.py --llm_config_csv ../../logs_regression_test/llm_config.csv --llm_golden_csv golden/llm_MI250_accs.csv --vision_golden_csv golden/vision_MI210_accs.csv --diffusers_golden_csv golden/diffusers_MI210.csv --log_dir ../../logs_regression_test/ --output_dir ../../logs_regression_test/
 }
 
-summarize_onnx_results() {
+summarize_onnx_nightly_results() {
     cd ${workspace_root_dir}/tools/ci/
     conda activate "${conda_results_env_name}"
     pip install -r requirements.txt
     cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
-    python analyze_onnx_results.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/onnx_cnn_MI210_accs.csv
+    python analyze_onnx_nightly_results.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/onnx_cnn_MI210_accs_nightly.csv
+}
+
+summarize_onnx_weekly_results() {
+    cd ${workspace_root_dir}/tools/ci/
+    pip install -r requirements.txt
+    cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
+    python analyze_onnx_weekly_results.py ${workspace_root_dir}/logs_regression_test/onnx_weekly ${workspace_root_dir}/logs_regression_test/onnx_weekly golden/onnx_cnn_MI210_accs_weekly.csv
 }
 
 turn_results_to_htmls() {
@@ -200,8 +234,16 @@ else
     # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
     verify_quark_import_with_kernel_build
     conda create --name ${conda_results_env_name} --clone ${conda_onnx_env_name}
-    run_onnx_regression
-    summarize_onnx_results
+    if [ "${FREQUENCY}" == "nightly" ]; then
+        # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
+        run_onnx_nightly_regression
+        summarize_onnx_nightly_results
+    elif [ "${FREQUENCY}" == "weekly" ];
+        run_onnx_weekly_regression
+        summarize_onnx_weekly_results
+    else
+        if [[ $? != 0 ]];then echo "You specified FREQUENCY arg is invalid. Only nightly and weekly are supported.";exit 1;fi
+    fi
 fi
 
 record_env

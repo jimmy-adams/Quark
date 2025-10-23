@@ -1,0 +1,158 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly Regression ONNX Example
+
+on:
+  schedule:
+  - cron: '00 20 * * 5'
+  workflow_dispatch:
+    inputs:
+      test_from_source:
+        description: 'Weekly CI Test For ONNX Examples'
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  select_branch_to_test:
+    runs-on: [Ubuntu]
+    outputs:
+      selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
+      is_test_from_source: ${{ steps.check_test_from_source.outputs.is_test_from_source }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - name: Get Manually triggered Branch name
+        id: select_branch_from_workflow_dispatch
+        if:  ${{ github.event_name }} == "workflow_dispatch"
+        run: |
+            echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
+            echo "Branch to run regression: ${{ github.ref_name }}"
+      - name: Select whether to test Quark from Source or Artifactory
+        id: check_test_from_source
+        run: |
+          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
+            # Use workflow input to select build from source or artifactory
+            echo "is_test_from_source=true" >> ${GITHUB_OUTPUT}
+          else
+            echo "is_test_from_source=${{ inputs.test_from_source }}" >> ${GITHUB_OUTPUT}
+          fi
+          echo "Is test from source? $(grep 'is_test_from_source' ${GITHUB_OUTPUT})"
+      - name: Checkout repository
+        uses: actions/checkout@v3
+        with:
+          ref: gh-pages
+      - name: Check whether main branch has changed since last regression
+        id: select_branch_for_regression
+        run: |
+          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
+            commit_id=$(git rev-parse origin/main | cut -c 1-7)
+            workflow_conclusion="${{ github.event.workflow_run.conclusion }}"
+            if [[ ${workflow_conclusion} == "success" ]]; then
+              echo "today's packaging succeeded, so continue to run regression tests."
+              if grep -q "linux_gpu_amd, ${commit_id}" ${GITHUB_WORKSPACE}/testreports_history.md; then
+                echo "This commit in main '${commit_id}' has testreports."
+                branch_name=''
+              else
+                echo "This commit in main '${commit_id}' does not have testreports, needs to run regression."
+                branch_name='main'
+              fi
+            else
+              echo "today's packaging failed, so stop the regression tests."
+              branch_name=''
+            fi
+          else
+            branch_name="${{ steps.select_branch_from_workflow_dispatch.outputs.workflow_dispatch_branch_name }}"
+          fi
+          echo "Branch to run regression: ${branch_name}"
+          echo "selected_branch_name=${branch_name}" >> ${GITHUB_OUTPUT}
+  check_run_authorization:
+    runs-on: [Ubuntu]
+    needs: select_branch_to_test
+    outputs:
+      is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
+    steps:
+    - name: Check Manual User Permission
+      id: check_run_authorization
+      if: github.event_name == 'workflow_dispatch'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        # ${GITHUB_TOKEN} cannot access github teams members api
+        # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
+        # curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com
+        # users_in_team=$(curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
+        users_in_team="xniu,luow,sptiwari,tfernand,thpereir,yuzho,xinlithu,yuliang,siywang"
+        echo "Authorized users: ${users_in_team}"
+        is_user_authorized="false"
+        if [[ "${users_in_team[@]}" =~ "${{ github.actor }}" ]]; then
+          echo "User ${{ github.actor }} can start regression."
+          is_user_authorized="true"
+        fi
+        echo "is_user_authorized=${is_user_authorized}" >> ${GITHUB_OUTPUT}
+        echo "Is user ${{ github.actor }} authorized to run regression? $(grep 'is_user_authorized' ${GITHUB_OUTPUT})"
+  run-regression:
+    needs:
+      - select_branch_to_test
+      - check_run_authorization
+    runs-on: [MI210]
+    timeout-minutes: 960
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ inputs.branch }}
+        fetch-depth: 50
+    - name: Run CPU Regression Tests
+      env:
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
+      run: |
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+        -e FREQUENCY=weekly
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh 3.12 ${GITHUB_WORKSPACE} 1.22.2 2.8.0 rocm-6.4"
+    - name: Check and upload testreports
+      id: check_and_upload_testreports
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./tools/ci/_docs_build/html
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+    - name: Send email notification of regression result
+      uses: ./.github/actions/send_email
+      with:
+        subject: "Regression Result of Quark ${{ inputs.branch }} branch on ${{ github.job }}"
+        type: regression
+    - name: Deploy testreports
+      if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
+      uses: ./.github/actions/download_and_deploy
+      with:
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+        source_branch: ${{ inputs.branch }}
+        deploy_type: testreports
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        testinfo: weekly_onnx_linux_cpu_amd
