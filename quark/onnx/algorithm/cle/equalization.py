@@ -356,7 +356,6 @@ class Equalization(Optimizer):
         return cle_pattern_list
 
     def replace_one_clip_relu(self, clip_node: NodeProto) -> list[str]:
-        nodes_to_remove = []
         initializers_to_remove = []
         model_weight_name_dict = get_model_weight_name_dict(self.model.graph)
         clip_min = get_weight_from_weight_name(clip_node.input[1], model_weight_name_dict)
@@ -369,7 +368,6 @@ class Equalization(Optimizer):
                 relu_node = onnx.helper.make_node(
                     "Relu", inputs=[clip_node.input[0]], outputs=clip_node.output, name=clip_node.name
                 )
-                nodes_to_remove.append(clip_node)
                 self.model.graph.node.extend([relu_node])
                 initializers_to_remove.append(clip_min.name)
                 initializers_to_remove.append(clip_max.name)
@@ -377,17 +375,21 @@ class Equalization(Optimizer):
                 logger.debug(
                     f"Replace node.name: {clip_node.name} from op_type: {clip_node.op_type} to op_type: {relu_node.op_type} "
                 )
-        self.model = remove_nodes(self.model, nodes_to_remove)
+
         return initializers_to_remove
 
     def replace_all_clip_relu(self) -> None:
         init_to_remove = []
+        nodes_to_remove = []
         for node in self.model.graph.node:
             if node.op_type == "Clip":
                 init_min_max = self.replace_one_clip_relu(node)
+                if node not in nodes_to_remove:
+                    nodes_to_remove.append(node)
                 for init in init_min_max:
                     if init not in init_to_remove:
                         init_to_remove.append(init)
+        self.model = remove_nodes(self.model, nodes_to_remove)
         self.model = remove_initializers(self.model, init_to_remove)
 
     def get_cle_pattern_pair(self) -> list[tuple[list[str], NodeProto, NodeProto]]:
