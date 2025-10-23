@@ -54,7 +54,6 @@ line-length = 120
 target-version = "py310"
 exclude = [
   "setup.py",
-  "__init__.py",
   "docs/source/conf.py",
   "quark/torch/algorithm/rotation/hadamard.py"
 ]

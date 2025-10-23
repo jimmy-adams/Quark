@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-# type: ignore
-
 import os
 from functools import partial
 from typing import Any
@@ -317,7 +315,7 @@ def scaled_fake_quantize_impl(
     if quant_dtype not in DTYPE_TO_FAKE_QUANTIZE_FUNCS:
         raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
-    return DTYPE_TO_FAKE_QUANTIZE_FUNCS[quant_dtype](
+    return DTYPE_TO_FAKE_QUANTIZE_FUNCS[quant_dtype](  # type: ignore[operator]
         inputs,
         scale=scale,
         zero_point=zero_point,
@@ -378,7 +376,7 @@ def non_scaled_fake_quantize_impl(
     if quant_dtype == Dtype.mx.value:
         fake_quantize_func = partial(fake_quantize_mx, scale_calculation_mode=scale_calculation_mode)
     else:
-        fake_quantize_func = DTYPE_TO_NON_SCALED_FAKE_QUANTIZE_FUNCS[quant_dtype]
+        fake_quantize_func = DTYPE_TO_NON_SCALED_FAKE_QUANTIZE_FUNCS[quant_dtype]  # type: ignore[assignment]
 
     return fake_quantize_func(
         input_tensor=input_tensor,
@@ -511,7 +509,7 @@ def fake_quantize_fp4_fp6(
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
 
 
-def fake_quantize_fp4_per_tensor_with_scale(inputs, scale):
+def fake_quantize_fp4_per_tensor_with_scale(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     pass  # TODO
 
 
@@ -702,12 +700,12 @@ def _(
 
 
 torch_guard_lib.define(
-    "fake_quantize_per_tensor_affine(Tensor inputs, Tensor scale, Tensor zero_point, int quant_min, int quant_max) -> Tensor"
+    "fake_quantize_per_tensor_affine_guard(Tensor inputs, Tensor scale, Tensor zero_point, int quant_min, int quant_max) -> Tensor"
 )
 
 
-@impl(torch_guard_lib, "fake_quantize_per_tensor_affine", "CompositeExplicitAutograd")
-def fake_quantize_per_tensor_affine(
+@impl(torch_guard_lib, "fake_quantize_per_tensor_affine_guard", "CompositeExplicitAutograd")
+def fake_quantize_per_tensor_affine_guard(
     inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int, quant_max: int
 ) -> torch.Tensor:
     # `torch.fake_quantize_per_tensor_affine` can not be traced into by inductor with the error `Backend compiler `inductor` failed with aten._fake_quantize_per_tensor_affine_cachemask_tensor_qparams.default`.
@@ -716,7 +714,7 @@ def fake_quantize_per_tensor_affine(
     return torch.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max)
 
 
-@register_fake("torch_guard::fake_quantize_per_tensor_affine")
+@register_fake("torch_guard::fake_quantize_per_tensor_affine_guard")
 def _(
     inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: float, quant_max: float
 ) -> torch.Tensor:
@@ -760,7 +758,9 @@ def fake_quantize_int_per_tensor_affine(
             inputs, scale, zero_point, quant_min, quant_max, round_mode
         )
     else:
-        res = torch.ops.torch_guard.fake_quantize_per_tensor_affine(inputs, scale, zero_point, quant_min, quant_max)
+        res = torch.ops.torch_guard.fake_quantize_per_tensor_affine_guard(
+            inputs, scale, zero_point, quant_min, quant_max
+        )
 
     if inputs_type != res.dtype:
         res = res.to(inputs_type)
@@ -769,7 +769,9 @@ def fake_quantize_int_per_tensor_affine(
     return res
 
 
-def fake_quantize_per_channel_affine(input, scale, zero_point, axis, quant_min, quant_max):
+def fake_quantize_per_channel_affine(
+    input: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, quant_min: int, quant_max: int
+) -> torch.Tensor:
     """
     Implements ``torch.fake_quantize_per_channel_affine`` (https://docs.pytorch.org/docs/stable/generated/torch.fake_quantize_per_channel_affine.html).
 
@@ -1127,11 +1129,11 @@ def scaled_real_quantize_impl(
     quant_max: float,
     round_mode: int,
     qscheme: str,
-):
+) -> torch.Tensor:
     if quant_dtype not in DTYPE_TO_REAL_QUANTIZE_FUNCS:
         raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
-    return DTYPE_TO_REAL_QUANTIZE_FUNCS[quant_dtype](
+    return DTYPE_TO_REAL_QUANTIZE_FUNCS[quant_dtype](  # type: ignore[operator]
         inputs,
         scale=scale,
         zero_point=zero_point,
@@ -1508,7 +1510,7 @@ def dequantize_impl(
     if quant_dtype not in DTYPE_TO_DEQUANTIZE_FUNCS:
         raise ValueError(f"Unsupported Quant Data Type: {quant_dtype}")  # pragma: no cover
 
-    return DTYPE_TO_DEQUANTIZE_FUNCS[quant_dtype](
+    return DTYPE_TO_DEQUANTIZE_FUNCS[quant_dtype](  # type: ignore[operator]
         inputs,
         scale=scale,
         zero_point=zero_point,

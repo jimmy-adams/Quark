@@ -9,7 +9,7 @@ from typing import Any, Dict
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
-from quark.onnx.calibration import PowerOfTwoMethod
+from quark.onnx.calibration.methods import PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQuantType
 
 from .algorithm import AdaQuantConfig, AdaRoundConfig

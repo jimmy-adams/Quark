@@ -5,12 +5,12 @@
 """ONNX Quantizer Configurations in Quark 0.x"""
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Union
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
-from quark.onnx.calibration import PowerOfTwoMethod
+from quark.onnx.calibration.methods import PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQuantType
 
 

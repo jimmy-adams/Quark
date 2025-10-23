@@ -4,9 +4,8 @@
 #
 
 from .api import onnx_adapter
-from .onnx_adapter_pass import ONNXAdapterPass
 from .engine import Engine
+from .onnx_adapter_pass import ONNXAdapterPass
 from .utils import LoadConfigFromFileOrDict
-
 
 __all__ = ["ONNXAdapterPass", "Engine", "LoadConfigFromFileOrDict", "onnx_adapter"]

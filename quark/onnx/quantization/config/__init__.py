@@ -3,11 +3,15 @@
 # SPDX-License-Identifier: MIT
 #
 
+from .config import Config, QConfig
+from .custom_config import DefaultConfigMapping, get_default_config, get_default_config_mapping
 from .legacy import QuantizationConfig
-from .config import QConfig, Config
-from .custom_config import get_default_config_mapping, get_default_config, DefaultConfigMapping
 
 __all__ = [
-    'QConfig', 'Config', 'QuantizationConfig', 'get_default_config_mapping', 'get_default_config',
-    'DefaultConfigMapping'
+    "QConfig",
+    "Config",
+    "QuantizationConfig",
+    "get_default_config_mapping",
+    "get_default_config",
+    "DefaultConfigMapping",
 ]

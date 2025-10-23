@@ -5,17 +5,18 @@
 
 import torch
 
+from quark.shares.utils.import_utils import is_triton_available
 from quark.torch.kernel.mx.hip import dq_mxfp4_hip, qdq_mxfp4_hip
 from quark.torch.utils.constants import QUARK_MXFP4_IMPL
-from quark.shares.utils.import_utils import is_triton_available
 
 if is_triton_available():  # pragma: no cover
     from quark.torch.kernel.mx.triton import dq_mxfp4_triton, qdq_mxfp4_triton  # type: ignore[attr-defined]
 else:
 
     def _raise_import_error_when_used(*args, **kwargs):  # type: ignore[no-untyped-def]
-        raise ImportError("Failed to import MX-FP4 quantization kernels for Triton: "
-                          "Please ensure triton is installed correctly.")
+        raise ImportError(
+            "Failed to import MX-FP4 quantization kernels for Triton: Please ensure triton is installed correctly."
+        )
 
     dq_mxfp4_triton = _raise_import_error_when_used
     qdq_mxfp4_triton = _raise_import_error_when_used

@@ -4,9 +4,8 @@
 #
 
 
-from .optimize import Optimizer
-
 from .interface import optimize_model, optimize_model_using_onnxrt, optimize_model_using_onnxsim
+from .optimize import Optimizer
 
 __all__ = [
     "Optimizer",

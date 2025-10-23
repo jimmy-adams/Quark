@@ -13,5 +13,5 @@
 from .data_augment import TrainTransform, ValTransform
 from .data_prefetcher import DataPrefetcher
 from .dataloading import DataLoader, worker_init_reset_seed
-from .datasets import *
+from .datasets import COCO_CLASSES, CacheDataset, COCODataset, Dataset, MosaicDetection
 from .samplers import InfiniteSampler, YoloBatchSampler
