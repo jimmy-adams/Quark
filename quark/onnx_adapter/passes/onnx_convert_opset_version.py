@@ -7,14 +7,14 @@ from typing import Dict
 
 from onnx import ModelProto, version_converter
 
-from quark.optimizer.base_pass import BasePass
-from quark.optimizer.pass_config import PassConfigParam
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
-class ONNXConvertOpsetVersionPass(BasePass):
+class ONNXConvertOpsetVersionPass(ONNXAdapterPass):
     """ "Convert an ONNX model from its original opset version to a target opset version."""
 
     def _default_config(self) -> dict[str, PassConfigParam]:

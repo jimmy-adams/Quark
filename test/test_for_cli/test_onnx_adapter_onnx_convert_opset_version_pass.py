@@ -73,10 +73,10 @@ def check_opset_version(onnx_optimized_model_path, opset_version):
 
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
-    def test_optimizer_pass_onnx_convert_opset_version(self, tmpdir: str):
+    def test_onnx_adapter_onnx_convert_opset_version_pass(self, tmpdir: str):
         onnx_model_path, onnx_optimized_model_path = prepare_model(tmpdir)
         yaml_path = prepare_yaml(tmpdir, onnx_model_path, onnx_optimized_model_path)
-        cli(["optimizer", yaml_path])
+        cli(["onnx-adapter", yaml_path])
         flag = check_opset_version(onnx_optimized_model_path, 20)
         self.assertEqual(flag, True)
 

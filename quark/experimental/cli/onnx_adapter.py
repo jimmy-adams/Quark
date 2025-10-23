@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: MIT
 #
 
-# Wrapper for the "optimizer" subcommand.
+# Wrapper for the "onnx-adapter" subcommand.
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
     from quark.experimental.cli import base_cli
-    from quark.optimizer import Engine, LoadConfigFromFileOrDict
+    from quark.onnx_adapter import Engine, LoadConfigFromFileOrDict
     from quark.shares.utils.log import ScreenLogger
 
     logger = ScreenLogger(__name__)
@@ -28,7 +28,7 @@ except ImportError:
     exit(1)
 
 
-class Optimizer_CLI(base_cli.BaseQuarkCLICommand):
+class ONNXAdapter_CLI(base_cli.BaseQuarkCLICommand):
     @staticmethod
     def register_subcommand(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("config_file", type=str, help="Input JSON or YAML file path")

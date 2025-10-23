@@ -8,7 +8,7 @@ from typing import Any, Type
 
 import onnx
 
-from .base_pass import BasePass
+from .onnx_adapter_pass import ONNXAdapterPass
 from .passes import ONNXConvertOpsetVersionPass
 
 
@@ -20,21 +20,21 @@ class Engine:
 
     def __init__(self, config: dict[str, Any] | None = None):
         self._config = config
-        self._passes_registry: dict[str, type[BasePass]] = OrderedDict()
+        self._passes_registry: dict[str, type[ONNXAdapterPass]] = OrderedDict()
         self._initialized: bool = False
 
     def initialize(self) -> None:
         """Initialize engine state. This should be done before running the registered passes."""
 
-        # TODO: write code to iterate over the passes folder and call self.register with the first argument as the filename without extension as string and second argument is the object obtained from instantiating the class that inherits from BasePass
-        # e.g. `self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass())` for passes/onnx_convert_opset_version.py which contains `ONNXConvertOpsetVersionPass(BasePass)` class
+        # TODO: write code to iterate over the passes folder and call self.register with the first argument as the filename without extension as string and second argument is the object obtained from instantiating the class that inherits from ONNXAdapterPass
+        # e.g. `self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass())` for passes/onnx_convert_opset_version.py which contains `ONNXConvertOpsetVersionPass(ONNXAdapterPass)` class
         self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass)
         self._initialized = True
 
     def register(
         self,
         name: str,
-        pass_obj: type[BasePass],
+        pass_obj: type[ONNXAdapterPass],
     ) -> None:
         """Register a pass configuration so that it could be instantiated and executed later."""
         self._passes_registry[name] = pass_obj

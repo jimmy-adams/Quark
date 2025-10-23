@@ -9,7 +9,7 @@ from typing import Any
 from onnx import ModelProto
 
 
-class BasePass(ABC):
+class ONNXAdapterPass(ABC):
     def __init__(self, config: dict[str, Any]) -> None:
         """Initialize the pass with the given configuration.
 

@@ -112,10 +112,10 @@ class TestUpdateTitle(unittest.TestCase):
     def test_no_change_if_prefixes_are_correct_with_lower_case_prefix(self):
         env = {
             "MODIFIED_FILES": "docs/source/index.rst pyproject.toml quark/experimental/cli/main.py quark/experimental/cli/requirements.txt",
-            "PR_TITLE": "[CLI][docs][feat][onnx] Add first pass for quark optimizer",
+            "PR_TITLE": "[CLI][docs][feat][onnx] Add first pass for quark onnx adapter",
         }
         new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
-        self.assertEqual(new_title, "[docs] [CLI][feat][onnx] Add first pass for quark optimizer")
+        self.assertEqual(new_title, "[docs] [CLI][feat][onnx] Add first pass for quark onnx adapter")
 
     def test_no_change_if_multiple_prefixes_are_correct(self):
         """Does not change the title if multiple prefixes are present and correct."""

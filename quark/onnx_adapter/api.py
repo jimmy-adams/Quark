@@ -6,7 +6,7 @@
 from .run_config import RunConfig
 
 
-def optimizer(
+def onnx_adapter(
     run_config: RunConfig,
 ) -> None:
     # TODO: Execute all selected passes

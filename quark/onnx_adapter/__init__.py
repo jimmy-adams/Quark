@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .api import optimizer
-from .base_pass import BasePass
+from .api import onnx_adapter
+from .onnx_adapter_pass import ONNXAdapterPass
 from .engine import Engine
 from .utils import LoadConfigFromFileOrDict
 
 
-__all__ = ["BasePass", "Engine", "LoadConfigFromFileOrDict", "optimizer"]
+__all__ = ["ONNXAdapterPass", "Engine", "LoadConfigFromFileOrDict", "onnx_adapter"]
