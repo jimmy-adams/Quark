@@ -549,7 +549,12 @@ def test_torch_a8w8_a16w8(tmpdir: str):
                     assert conv_b_quantizer.dtype == Dtype.int32
                     _apply_post_hw_fs_constrain_passes(quantized_model)
                     onnx_dir = tmpdir + "/a8w8_a16w16.onnx"
-                    torch.onnx.export(copyed_quantized_model.eval(), example_inputs, onnx_dir)
+                    torch.onnx.export(
+                        copyed_quantized_model.eval(),
+                        example_inputs,
+                        onnx_dir,
+                        dynamo=False,
+                    )
 
     torch.cuda.empty_cache()
 

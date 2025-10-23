@@ -17,7 +17,7 @@ def main(args):
 
     dummy_input = torch.rand(1, 3, 640, 640)
 
-    torch.onnx.export(model, dummy_input, args.output_model_path, opset_version=18)
+    torch.onnx.export(model, dummy_input, args.output_model_path, opset_version=18, dynamo=False)
 
     # todo maybe need optimize the onnx model using simplifer
     print("Export onnx model finished!")

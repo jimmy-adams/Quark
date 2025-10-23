@@ -108,7 +108,7 @@ jobs:
       matrix:
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
-        torch-version: ["2.8.0"]  # The latest version
+        torch-version: ["2.9.0"]  # The latest version
     runs-on: [Ubuntu,ROCm,xco]
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}

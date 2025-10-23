@@ -40,8 +40,8 @@ jobs:
       fail-fast: true
       matrix:
         python-version: ["3.12"]  # The latest version
-        onnxruntime-version: ["1.21.1", "1.22.2"]  # The latest **TWO** minor releases (not patch versions - e.g. 1.22.1 and 1.22.2)
-        torch-version: ["2.8.0"]  # The latest version
+        onnxruntime-version: ["1.22.2"]  # The latest version
+        torch-version: ["2.9.0"]  # The latest version
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ matrix.python-version }}

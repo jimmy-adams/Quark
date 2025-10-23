@@ -169,6 +169,7 @@ def prepare_model(input_shape, model_type, output_dir: str):
         keep_initializers_as_inputs=True,
         do_constant_folding=False,
         opset_version=opset_version,
+        dynamo=False,
     )
 
     print(f"Model has been saved to {onnx_model_path}")

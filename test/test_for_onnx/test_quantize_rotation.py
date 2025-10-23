@@ -123,7 +123,13 @@ def prepare_model(gen_type="correct"):
 
     onnx_model_path = "dm_model.onnx"
     torch.onnx.export(
-        model, dummy_input, onnx_model_path, input_names=["input"], output_names=["output"], opset_version=17
+        model,
+        dummy_input,
+        onnx_model_path,
+        input_names=["input"],
+        output_names=["output"],
+        opset_version=17,
+        dynamo=False,
     )
 
     # Further remove intializers from input. Because we need a formal name of each intializer.

@@ -877,6 +877,7 @@ class ModelExporter:
         do_constant_folding: bool = True,
         operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
         uint4_int4_flag: bool = False,
+        dynamo: bool = False,
     ) -> None:
         """
         This function aims to export onnx graph of the quantized PyTorch model.
@@ -931,6 +932,7 @@ class ModelExporter:
             opset_version=opset_version,
             do_constant_folding=do_constant_folding,
             operator_export_type=operator_export_type,
+            dynamo=dynamo,
         )
         export_onnx_model_optimization(onnx_path)
         if uint4_int4_flag:

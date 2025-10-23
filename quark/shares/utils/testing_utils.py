@@ -86,6 +86,17 @@ def require_torch_higher_or_equal(min_version: str) -> Any:  # pragma: no cover
     return decorator
 
 
+def require_torch_lower_or_equal(max_version: str) -> Any:  # pragma: no cover
+    """Decorator marking a test that requires the package `torch` with a version lower or equal than `version`."""
+
+    def decorator(test_case: Any) -> Any:
+        return unittest.skipUnless(
+            version.parse(torch.__version__) <= version.parse(max_version), f"test requires torch<={max_version}"
+        )(test_case)
+
+    return decorator
+
+
 def use_temporary_directory(func):  # type: ignore
     def wrapper(*args, **kwargs):  # type: ignore
         with tempfile.TemporaryDirectory() as tmpdir:

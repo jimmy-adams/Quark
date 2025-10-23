@@ -31,7 +31,6 @@ from torch.autograd import Function
 from torch.distributed._tensor import Replicate, Shard
 from torch.distributed._tensor.placement_types import DTensorSpec
 from torch.onnx import errors, symbolic_helper
-from torch.onnx._internal import jit_utils
 
 from quark.torch.kernel import mx
 from quark.torch.kernel.hw_emulation.extensions import kernel_ext
@@ -50,6 +49,14 @@ except ImportError as e:
         "Please upgrade PyTorch to 2.5 or later to enable full functionality.",
         UserWarning,
     )
+
+from packaging import version
+
+# PyTorch 2.9 made some TorchScript APIs private
+if version.parse(torch.__version__) >= version.parse("2.9"):
+    from torch.onnx._internal.torchscript_exporter import jit_utils
+else:
+    from torch.onnx._internal import jit_utils
 
 
 class QuantE4M3Function(Function):

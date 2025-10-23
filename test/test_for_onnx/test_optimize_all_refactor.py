@@ -475,6 +475,7 @@ def prepare_model(input_shape, model_type, output_dir: str):
         keep_initializers_as_inputs=True,
         do_constant_folding=False,
         opset_version=opset_version,
+        dynamo=False,
     )
 
     if model_type == "fuse_layer_norm_opset_17":

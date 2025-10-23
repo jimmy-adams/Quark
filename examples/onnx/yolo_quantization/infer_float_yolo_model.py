@@ -54,6 +54,7 @@ def export_onnx_model(model_name: str) -> tuple[str, str]:
         do_constant_folding=True,
         opset_version=18,
         input_names=["input.1"],
+        dynamo=False,
     )
     print(f"ONNX model has been exported successfully at {input_model_path}.")
     return input_model_path

@@ -487,7 +487,7 @@ def test_int16_onnx_export(tmpdir: str):
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7
         onnx_dir = tmpdir + "/simple_int16_quant_model.onnx"
-        torch.onnx.export(quantized_model.eval(), example_inputs, onnx_dir)
+        torch.onnx.export(quantized_model.eval(), example_inputs, onnx_dir, dynamo=False)
         onnx_model = onnx.load(onnx_dir)
         old_opset_version = onnx_model.opset_import[0].version if onnx_model.opset_import[0].domain == "" else None
         new_op_version = 21
@@ -551,7 +551,7 @@ def test_int32_onnx_export(tmpdir: str):
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7
         onnx_dir = tmpdir + "/simple_int32_quant_model.onnx"
-        torch.onnx.export(quantized_model.eval(), example_inputs, onnx_dir)
+        torch.onnx.export(quantized_model.eval(), example_inputs, onnx_dir, dynamo=False)
         fold_quantizers_for_bias(onnx_dir)
 
         ortSession = ort.InferenceSession(onnx_dir)

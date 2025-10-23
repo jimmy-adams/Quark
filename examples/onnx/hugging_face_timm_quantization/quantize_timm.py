@@ -54,6 +54,7 @@ def export_onnx_model(model_name: str) -> tuple[str, str]:
         output_names=["output"],
         dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
         verbose=True,
+        dynamo=False,
     )
     print(f"ONNX model has been exported successfully at {input_model_path}.")
     return input_model_path, quantized_model_path

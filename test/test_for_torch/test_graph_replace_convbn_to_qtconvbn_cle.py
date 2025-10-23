@@ -488,7 +488,7 @@ def test_transposebn_2_quantConvTransposeBatchNorm2d_strategy(tmpdir: str):
 
     opt_graph_module = quantizer.freeze(quantized_model.eval())
     opt_graph_module(*example_inputs)
-    torch.onnx.export(opt_graph_module, example_inputs[0], tmpdir + "/transposebn.onnx")
+    torch.onnx.export(opt_graph_module, example_inputs[0], tmpdir + "/transposebn.onnx", dynamo=False)
     torch.cuda.empty_cache()
 
 

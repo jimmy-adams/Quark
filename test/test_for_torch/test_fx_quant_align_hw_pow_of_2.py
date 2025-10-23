@@ -398,7 +398,7 @@ def test_torch_module_used_over_once_optim_strategy(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(*example_inputs)
         onnx_dir = tmpdir + "/module_called_over_once.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, onnx_dir)
+        torch.onnx.export(opt_graph_module, example_inputs, onnx_dir, dynamo=False)
         assert onnx_contains_op_num(onnx_dir, "Conv") == 6
         assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 6
         assert onnx_contains_op_num(onnx_dir, "Gemm") == 5
@@ -511,7 +511,7 @@ def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     assert fx_contains_op_num(opt_graph_module, is_clip_node) == 3
     opt_graph_module(*example_inputs)
     onnx_dir = tmpdir + "/clip_2_relu.onnx"
-    torch.onnx.export(opt_graph_module, example_inputs, onnx_dir)
+    torch.onnx.export(opt_graph_module, example_inputs, onnx_dir, dynamo=False)
     assert onnx_contains_op_num(onnx_dir, "Relu") == 2
     assert onnx_contains_op_num(onnx_dir, "Clip") == 3
     torch.cuda.empty_cache()
@@ -611,7 +611,7 @@ def test_mean_2_pooling_strategy(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(*example_inputs)
         onnx_dir = tmpdir + "/mean_2_pooling.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, onnx_dir)
+        torch.onnx.export(opt_graph_module, example_inputs, onnx_dir, dynamo=False)
         assert onnx_contains_op_num(onnx_dir, "GlobalAveragePool") == 4
         assert onnx_contains_op_num(onnx_dir, "ReduceMean") == 2
         assert onnx_contains_op_num(onnx_dir, "AveragePool") == 2
@@ -688,7 +688,7 @@ def test_torch_convert_split_2_slice_strategy(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(example_inputs[0])
         onnx_dir = tmpdir + "/split_2_slice.onnx"
-        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir)
+        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir, dynamo=False)
         assert onnx_contains_op_num(onnx_dir, "Slice") == 16
         assert onnx_contains_op_num(onnx_dir, "Conv") == 2
     torch.cuda.empty_cache()
@@ -801,7 +801,7 @@ def test_torch_fold_bn_after_concat_strategy(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(example_inputs[0])
         onnx_dir = tmpdir + "/fold_bn_afterconcat.onnx"
-        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir)
+        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir, dynamo=False)
         assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 6
         assert onnx_contains_op_num(onnx_dir, "Conv") == 5
     torch.cuda.empty_cache()
@@ -879,7 +879,7 @@ def test_not_fold_bn_after_concat_strategy(tmpdir: str):
         assert fx_contain_module_num(quantized_model, QuantConv2d) == 3
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         onnx_dir = tmpdir + "/not_fold_bn_afterconcat.onnx"
-        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir)
+        torch.onnx.export(opt_graph_module, *example_inputs, onnx_dir, dynamo=False)
         assert onnx_contains_op_num(onnx_dir, "Conv") == 3
         assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 5
     torch.cuda.empty_cache()
@@ -928,7 +928,7 @@ def test_torch_layerNorm_strategy(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(example_inputs[0])
         out_onnx_dir = tmpdir + "/lm.onnx"
-        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_dir)
+        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_dir, dynamo=False)
         assert onnx_contains_op_num(out_onnx_dir, "LayerNormalization") == 1
     torch.cuda.empty_cache()
 
@@ -972,7 +972,7 @@ def test_torch_fuse_gelu_strategy(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(example_inputs[0])
         out_onnx_path = tmpdir + "/gelu_layer.onnx"
-        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_path, dynamo=False)
         # TODO Gelu should be done in onnx level
     torch.cuda.empty_cache()
 
@@ -1034,7 +1034,7 @@ def test_torch_split_large_kernel_pool_strategy(tmpdir: str):
         assert fx_contain_module_num(opt_graph_module, QuantAdaptiveAvgPool2d) == 2
         assert fx_contain_module_num(opt_graph_module, QuantAvgPool2d) == 2
         out_onnx_path = tmpdir + "/split_large_gap_pooling.onnx"
-        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, *example_inputs, out_onnx_path, dynamo=False)
         assert onnx_contains_op_num(out_onnx_path, "GlobalAveragePool") == 2
         assert onnx_contains_op_num(out_onnx_path, "AveragePool") == 2
         assert onnx_contains_op_num(out_onnx_path, "Mul") == 4
@@ -1078,7 +1078,7 @@ def test_torch_delete_slice_strategy(tmpdir: str):
     fp_out = float_model(*example_inputs)
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     graph_model = torch.fx.GraphModule(graph_model, graph_model.graph)
-    assert fx_contains_op_num(graph_model, is_slice_node) == 11
+    assert fx_contains_op_num(graph_model, is_slice_node) in [11, 6]  # NOTE in torch2.9 this bug fixed
     opt_model = opt_befor_qt.ConvertDeleteRedundantSliceQOPass()(graph_model)
     assert fx_contains_op_num(graph_model, is_slice_node) == 6
     out1 = opt_model.eval()(*example_inputs)
@@ -1099,7 +1099,7 @@ def test_torch_delete_slice_strategy(tmpdir: str):
         opt_graph_module(*example_inputs)
         assert fx_contains_op_num(opt_graph_module, is_slice_node) == 6
         out_onnx_path = tmpdir + "/slice.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
         assert onnx_contains_op_num(out_onnx_path, "Slice") == 6
     torch.cuda.empty_cache()
 
@@ -1160,7 +1160,7 @@ def test_torch_sigmoid_2_hardsigmoid_strategy(tmpdir: str):
                 freeze_graph_module(*example_inputs)
                 assert fx_contains_op_num(freeze_graph_module, is_hardsigmoid_node) == 2
                 out_onnx_path = tmpdir + "/hardsigmoid.onnx"
-                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path)
+                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path, dynamo=False)
                 assert onnx_contains_op_num(out_onnx_path, "HardSigmoid") == 2
     torch.cuda.empty_cache()
 
@@ -1223,7 +1223,7 @@ def test_torch_silu_2_hardswish_strategy(tmpdir: str):
                 assert fx_contains_op_num(freeze_graph_module, is_hardswish_node) == 1
                 assert fx_contains_op_num(freeze_graph_module, is_hardsigmoid_node) == 1
                 out_onnx_path = tmpdir + "/hardswish.onnx"
-                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path)
+                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path, dynamo=False)
                 assert onnx_contains_op_num(out_onnx_path, "HardSwish") == 1
                 assert onnx_contains_op_num(out_onnx_path, "HardSigmoid") == 1
                 assert onnx_contains_op_num(out_onnx_path, "Mul") in [2, 1]
@@ -1310,7 +1310,7 @@ def test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy(tmpdir: str):
                 freeze_graph_module(*example_inputs)
                 assert fx_contain_module_num(freeze_graph_module, QuantAdaptiveAvgPool2d) == 6
                 out_onnx_path = tmpdir + "/adaptivepooling2d.onnx"
-                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path)
+                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path, dynamo=False)
                 assert onnx_contains_op_num(out_onnx_path, "GlobalAveragePool") == 6
     torch.cuda.empty_cache()
 
@@ -1387,7 +1387,7 @@ def test_torch_avgpool2d_2_qtavgpool2d_strategy(tmpdir: str):
                 freeze_graph_module(*example_inputs)
                 assert fx_contain_module_num(freeze_graph_module, QuantAvgPool2d) == 6
                 out_onnx_path = tmpdir + "/avgpooling2d.onnx"
-                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path)
+                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path, dynamo=False)
                 assert onnx_contains_op_num(out_onnx_path, "AveragePool") == 6
                 assert onnx_contains_op_num(out_onnx_path, "Mul") == 6
     torch.cuda.empty_cache()
@@ -1447,7 +1447,7 @@ def test_torch_leakyrelu_2_qtleakyrelu_strategy(tmpdir: str):
                 freeze_graph_module(*example_inputs)
                 assert fx_contain_module_num(freeze_graph_module, QuantLeakyReLU) == 1
                 out_onnx_path = tmpdir + "/leaky_relu.onnx"
-                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path)
+                torch.onnx.export(freeze_graph_module, example_inputs, out_onnx_path, dynamo=False)
                 assert onnx_contains_op_num(out_onnx_path, "LeakyRelu") == 1
                 assert onnx_contains_op_num(out_onnx_path, "Conv") == 1
     torch.cuda.empty_cache()
@@ -2092,7 +2092,7 @@ def test_torch_adjust_shift_swishd_strategy(tmpdir: str):
                     quantized_model.fake_quantizer_3.scale.fill_(1 / 2**9)
                     opt_graph = opt_module(quantized_model)
                     onnx_dir = tmpdir + "/module_shift_swish.onnx"
-                    torch.onnx.export(opt_graph, example_inputs, onnx_dir)
+                    torch.onnx.export(opt_graph, example_inputs, onnx_dir, dynamo=False)
                     assert onnx_contains_op_num(onnx_dir, "QuantizeLinear") == 14
                     assert onnx_contains_op_num(onnx_dir, "Mul") == (3 + 2)  # 2 from adgpool adjust
                     assert onnx_contains_op_num(onnx_dir, "Conv") == 1
@@ -2165,7 +2165,7 @@ def test_torch_convert_hard_sigmoid_dpu_strategy(tmpdir: str):
                 else:
                     assert fx_contains_op_num(opt_graph, is_mul_node) == 0
                 onnx_dir = tmpdir + "/module_Dpu_hardsigmoid.onnx"
-                torch.onnx.export(opt_graph, example_inputs, onnx_dir)
+                torch.onnx.export(opt_graph, example_inputs, onnx_dir, dynamo=False)
                 assert onnx_contains_op_num(onnx_dir, "Conv") == 1
                 assert onnx_contains_op_num(onnx_dir, "Mul") in [1, 0]
     torch.cuda.empty_cache()
@@ -2225,7 +2225,7 @@ def test_torch_convert_silu_strategy(tmpdir: str):
                 quantized_model.eval()
                 assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [6, 0]
                 onnx_dir = tmpdir + "/module_x_mul_sigmoid.onnx"
-                torch.onnx.export(quantized_model, example_inputs, onnx_dir)
+                torch.onnx.export(quantized_model, example_inputs, onnx_dir, dynamo=False)
                 assert onnx_contains_op_num(onnx_dir, "QuantizeLinear") in [6, 0]
                 assert onnx_contains_op_num(onnx_dir, "HardSigmoid") == 1
                 assert onnx_contains_op_num(onnx_dir, "Mul") == 1
@@ -2403,7 +2403,7 @@ def test_torch_bias_int32_strategy(tmpdir: str):
                     opt_graph = opt_model_func(opt_graph)
                 onnx_dir = tmpdir + "/module_bias_int32.onnx"
                 # freeze_model = quantizer.freeze(copyed_quantized_model.eval())
-                torch.onnx.export(copyed_quantized_model.eval(), example_inputs, onnx_dir)
+                torch.onnx.export(copyed_quantized_model.eval(), example_inputs, onnx_dir, dynamo=False)
                 assert onnx_contains_op_num(onnx_dir, "QuantizeLinear") in [4, 0]
     torch.cuda.empty_cache()
 

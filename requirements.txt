@@ -6,6 +6,7 @@ onnx>=1.16.0,<=1.19.0
 onnxruntime>=1.20.1,<=1.22.2
 onnxruntime_extensions>=0.4.2
 onnxruntime_genai
+onnxscript
 onnxsim==0.4.36
 pandas
 protobuf

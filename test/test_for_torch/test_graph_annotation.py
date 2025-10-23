@@ -281,7 +281,7 @@ def test_annotation_element_arithmetic(tmpdir: str):
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [32, 0]
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         out_onnx_path = tmpdir + "/max_pool_annotate.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
     torch.cuda.empty_cache()
 
 
@@ -417,7 +417,7 @@ def test_avg_pooling_annotation(tmpdir: str):
         assert fx_contains_op_num(opt_graph_module, is_adaptive_avg_pool2d_node) == 2
         assert fx_contain_module_num(opt_graph_module, QuantAdaptiveAvgPool2d) == 2
         out_onnx_path = tmpdir + "/avg_pool_annotate.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
         assert onnx_contains_op_num(out_onnx_path, "GlobalAveragePool") == 2
         assert onnx_contains_op_num(out_onnx_path, "Mul") == 4
         assert onnx_contains_op_num(out_onnx_path, "AveragePool") == 4
@@ -472,7 +472,7 @@ def test_max_pooling_annotation(tmpdir: str):
         opt_graph_module(*example_inputs)
         assert fx_contains_op_num(opt_graph_module, is_max_pool2d_node) == 2
         out_onnx_path = tmpdir + "/max_pool_annotate.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
         assert onnx_contains_op_num(out_onnx_path, "MaxPool") == 2
     torch.cuda.empty_cache()
 
@@ -521,7 +521,7 @@ def test_sum_annotation(tmpdir: str):
         opt_graph_module(*example_inputs)
         assert fx_contains_op_num(opt_graph_module, is_sum_node) == 1
         out_onnx_path = tmpdir + "/max_pool_annotate.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
     torch.cuda.empty_cache()
 
 
@@ -593,7 +593,7 @@ def test_hardtanh_annotation(tmpdir: str):
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         opt_graph_module(*example_inputs)
         out_onnx_path = tmpdir + "/hardtanh_relu_annotate.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
         assert onnx_contains_op_num(out_onnx_path, "Clip") == 5
         assert onnx_contains_op_num(out_onnx_path, "HardSigmoid") == 2
         assert onnx_contains_op_num(out_onnx_path, "Relu") == 4
@@ -645,7 +645,7 @@ def test_pixel_shuffle_annotation(tmpdir: str):
         opt_graph_module(*example_inputs)
 
         out_onnx_path = tmpdir + "/pixel_shuffle_annotate.onnx"
-        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path)
+        torch.onnx.export(opt_graph_module, example_inputs, out_onnx_path, dynamo=False)
         assert onnx_contains_op_num(out_onnx_path, "DepthToSpace") == 1
 
         if each_quant_config == emp_quant_config:

@@ -185,7 +185,7 @@ def test_torch_quant_stub(tmpdir: str):
                 freeze_graph_module = quantizer.freeze(quantized_model.eval())
                 freeze_graph_module(*example_inputs)
                 onnx_dir = tmpdir + "/module_part_quant.onnx"
-                torch.onnx.export(freeze_graph_module, example_inputs, onnx_dir)
+                torch.onnx.export(freeze_graph_module, example_inputs, onnx_dir, dynamo=False)
                 assert onnx_contains_op_num(onnx_dir, "Conv") == 6
                 assert onnx_contains_op_num(onnx_dir, "ConvTranspose") == 6
                 assert onnx_contains_op_num(onnx_dir, "Gemm") == 1
