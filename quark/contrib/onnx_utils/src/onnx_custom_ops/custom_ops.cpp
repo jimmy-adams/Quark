@@ -88,9 +88,6 @@ RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
 OrtStatus* ORT_API_CALL RyzenAI_RegisterCustomOps(
   OrtSessionOptions* options, const OrtApiBase* api_base
 ) {
-  // this method is called only in EP mode,
-  // so it's the right place to switch EP name
-  ryzenai::onnx_utils::ExecutionProvider = ONNX_UTILS_RYZENAI_EP_NAME;
   return RegisterCustomOps(options, api_base);
 }
 #endif

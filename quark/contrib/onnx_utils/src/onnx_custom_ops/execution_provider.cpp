@@ -477,18 +477,22 @@ static OrtEpFactory factory_{
   /* .CreateSyncStreamForDevice = */ nullptr,
 };
 
-}  // namespace ryzenai
-
-namespace ryzenai::onnx_utils {
+namespace onnx_utils {
 extern const char* ExecutionProvider;
-}  // namespace ryzenai::onnx_utils
+}  // namespace onnx_utils
+
+static std::atomic_bool ep_type_was_explicitly_set_{false};
+
+static void MakeSureEPTypeIsNotDefault() {
+  if (!ep_type_was_explicitly_set_)
+    onnx_utils::ExecutionProvider = ONNX_UTILS_RYZENAI_EP_NAME;
+}
+}  // namespace ryzenai
 
 extern "C" {
 RYZENAI_EP_EXPORT_API const onnxruntime::Provider* ORT_API_CALL
 GetProvider(void) {
-  // this method is called only in EP mode,
-  // so it's the right place to switch EP name
-  ryzenai::onnx_utils::ExecutionProvider = ONNX_UTILS_RYZENAI_EP_NAME;
+  ryzenai::MakeSureEPTypeIsNotDefault();
   return &ryzenai::provider_;
 }
 
@@ -497,6 +501,7 @@ RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL CreateEpFactories(
   _In_ const OrtLogger* ort_logger, _Inout_ OrtEpFactory** factories,
   _In_ size_t max_factories, _Out_ size_t* num_factories
 ) {
+  ryzenai::MakeSureEPTypeIsNotDefault();
   ryzenai::api_ = ort_api_base->GetApi(ORT_API_VERSION);
   *factories = &ryzenai::factory_;
   *num_factories = 1;
@@ -506,6 +511,13 @@ RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL CreateEpFactories(
 RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL
 ReleaseEpFactory(OrtEpFactory**, size_t) {
   return nullptr;
+}
+
+RYZENAI_EP_EXPORT_API void RyzenAI_SetExecutionProviderType(
+  const char* ep_name
+) {
+  ryzenai::onnx_utils::ExecutionProvider = ep_name;
+  ryzenai::ep_type_was_explicitly_set_ = true;
 }
 
 RYZENAI_EP_EXPORT_API void RyzenAI_SetSessionOptions(
