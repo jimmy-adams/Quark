@@ -51,7 +51,11 @@ elif Version(torch.__version__) >= Version("2.5"):
 else:
     cache_limit_config_name = None  # type: ignore
 
-PYTORCH_DYNAMO_RECOMPILE_MESSAGE = f"The call to `scaled_fake_quantize` that is by default compiled with `torch.compile(..., fullgraph=True)` failed with the exception `{PYTORCH_DYNAMO_RECOMPILE_EXCEPTION.__name__}`. This should normally not happen, please report the issue with a reproduction. To bypass this issue, please use the environment variable `QUARK_DISABLE_COMPILE=1` to disable torch.compile usage in `scaled_fake_quantize`. In case you are using several different quantization schemes, consider increasing `torch._dynamo.config.{cache_limit_config_name}` (current torch._dynamo.config.{cache_limit_config_name}={getattr(torch._dynamo.config, cache_limit_config_name)})."
+# TODO: remove once it is clear we require `torch>=2.5`.
+if Version(torch.__version__) >= Version("2.5"):
+    PYTORCH_DYNAMO_RECOMPILE_MESSAGE = f"The call to `scaled_fake_quantize` that is by default compiled with `torch.compile(..., fullgraph=True)` failed with the exception `{PYTORCH_DYNAMO_RECOMPILE_EXCEPTION.__name__}`. This should normally not happen, please report the issue with a reproduction. To bypass this issue, please use the environment variable `QUARK_DISABLE_COMPILE=1` to disable torch.compile usage in `scaled_fake_quantize`. In case you are using several different quantization schemes, consider increasing `torch._dynamo.config.{cache_limit_config_name}` (current torch._dynamo.config.{cache_limit_config_name}={getattr(torch._dynamo.config, cache_limit_config_name)})."
+else:
+    PYTORCH_DYNAMO_RECOMPILE_MESSAGE = None  # type: ignore[assignment]
 
 
 class FakeQuantizeBase(ABC, nn.Module):
