@@ -10,14 +10,12 @@ attributes:
     is_bfp16: "weights"
     npu_jit: false
     # flag to enable logits prune
-    prune_logits: true
+    prune_logits: "lmhead"
     # pull embedding table to external file
     offload_embedding: true
     # use separate flag for pulling out qmoe weights
     # will behave differently from regular jit
     offload_qmoe: true
-    # allow processing model for unsupported npu shapes
-    allow_unsupported: true
     # delete unpacked NPU weights
     npu_only: true
 # define the passes to run. These passes are defined in passes/ and are executed
@@ -27,31 +25,32 @@ attributes:
 passes:
     - fastgelu_to_gelu
     # - initializers_to_bfloat16
+    #- normalize_gqa
     - normalize_matmulnbits
     - hybrid_llm_embedding
     - hybrid_llm_ssmlp
-    - hybrid_llm_gqa
-    # do after pass that will bring rotary_embedding in GQA
-    - normalize_gqa
+    # - hybrid_llm_gqa
     - hybrid_llm_qkv_matmul
-    - hybrid_llm_gqo:
-        attributes:
-            cast_kv_cache: false
-    - hybrid_llm_kv_cache_to_bf16
-    # - hybrid_llm_skipsimplifiedlayernorm
+    - hybrid_llm_qkv_lrn_matmul
+    - hybrid_llm_sln
+    #- hybrid_llm_gqo:
+    #    attributes:
+    #        cast_kv_cache: false
+    #- hybrid_llm_kv_cache_to_bf16
     - hybrid_llm_matmulnbits
     - hybrid_llm_qmoe
-    - hybrid_llm_gqa_rotary_dim
+    # TODO: need custom op support for this
+    # - hybrid_llm_skipsimplifiedlayernorm
     # to remove castavx insertions
     - hybrid_llm_reshape_bfloat16
+    #- hybrid_llm_gqa_rotary_dim
     # convert any new ops
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
-    - simplify_casts
-    # - hybrid_llm_add_cast_attributes
-    - hybrid_llm_add_empty_cast_attributes
     - hybrid_llm_prune_logits_matmulnbits
+    - simplify_casts
+    - hybrid_llm_add_empty_cast_attributes
     - simplify_matmulnbits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
