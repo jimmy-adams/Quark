@@ -96,14 +96,20 @@ if [ ${#GPU_ARRAY[@]} -eq 2 ]; then
     echo "Warning: Only 2 GPUs available. Using both for group1 and skipping group2."
     GROUP1_GPUS="${GPU_ARRAY[0]},${GPU_ARRAY[1]}"
     GROUP2_GPUS=""
+    GROUP1_NAME="group1"
+    GROUP2_NAME=""
 elif [ ${#GPU_ARRAY[@]} -eq 3 ]; then
     echo "Warning: Only 3 GPUs available. Using first 2 for group1 and last 1 for group2."
     GROUP1_GPUS="${GPU_ARRAY[0]},${GPU_ARRAY[1]}"
     GROUP2_GPUS="${GPU_ARRAY[2]}"
+    GROUP1_NAME="group1"
+    GROUP2_NAME="group2"
 else
     # 4 or more GPUs - use first two for group1, next two for group2
     GROUP1_GPUS="${GPU_ARRAY[0]},${GPU_ARRAY[1]}"
     GROUP2_GPUS="${GPU_ARRAY[2]},${GPU_ARRAY[3]}"
+    GROUP1_NAME="group1"
+    GROUP2_NAME="group2"
 fi
 
 echo "Group 1 GPUs: $GROUP1_GPUS"
@@ -148,6 +154,7 @@ run_model_with_gpu() {
     local stage="$4"   # export_hf / import_hf / export_onnx / export_gguf / quant
     local device="$5"
     local gpus="$6"
+    local group_name="$7"
 
     local log_file
     if [ "$stage" == "quant" ]; then
@@ -172,13 +179,13 @@ run_model_with_gpu() {
 
     # Update total time for the group
     if [ "$device" == "cpu" ]; then
-        if [ "$gpus" == "$GROUP1_GPUS" ]; then
+        if [ "$group_name" == "$GROUP1_NAME" ]; then
             TOTAL_TIME_CPU_GROUP1=$((TOTAL_TIME_CPU_GROUP1 + duration))
         else
             TOTAL_TIME_CPU_GROUP2=$((TOTAL_TIME_CPU_GROUP2 + duration))
         fi
     else
-        if [ "$gpus" == "$GROUP1_GPUS" ]; then
+        if [ "$group_name" == "$GROUP1_NAME" ]; then
             TOTAL_TIME_GROUP1=$((TOTAL_TIME_GROUP1 + duration))
         else
             TOTAL_TIME_GROUP2=$((TOTAL_TIME_GROUP2 + duration))
@@ -192,15 +199,16 @@ run_model_with_gpu() {
 run_group() {
     local gpus="$1"
     local config_file="$2"
+    local group_name="$3"
 
-    echo "=== Starting group with GPUs: $gpus ==="
+    echo "=== Starting $group_name with GPUs: $gpus ==="
 
     for CFG_NAME in $(yq eval '. | keys | .[]' "$config_file"); do
         script_path=$(yq eval ".${CFG_NAME}.script_path" "$config_file")
         export_flag=$(yq eval ".${CFG_NAME}.export" "$config_file")
         base_params=$(yq eval ".${CFG_NAME}.base_params" "$config_file")
 
-        echo ">>> Processing cfg: $CFG_NAME with GPUs: $gpus"
+        echo ">>> Processing cfg: $CFG_NAME in $group_name"
 
         if [ "$export_flag" == "true" ]; then
             # ----------------
@@ -209,7 +217,7 @@ run_group() {
             if yq eval ".${CFG_NAME}.hf_models" "$config_file" &>/dev/null; then
                 for model in $(yq eval ".${CFG_NAME}.hf_models[]" "$config_file"); do
                     model_dir="${MODEL_DATAPATH[$model]}"
-                    output_dir="export_hf_format"
+                    output_dir="export_hf_format_${group_name}"
                     extra_params=""
                     import_extra_params=""
                     if [ "$CFG_NAME" = "w_uint4_per_group_asym_with_awq" ] && [ "$model" = "Phi-3-mini-128k-instruct" ]; then
@@ -226,11 +234,11 @@ run_group() {
 
                     # HF Export
                     export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export hf_format --output_dir $output_dir $extra_params"
-                    run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_hf" "gpu" "$gpus"
+                    run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_hf" "gpu" "$gpus" "$group_name"
 
                     # HF Import
                     import_cmd="python3 $script_path --model_dir $model_dir --model_reload --import_file_format hf_format --import_model_dir $output_dir $import_extra_params"
-                    run_model_with_gpu "$import_cmd" "$model" "$CFG_NAME" "import_hf" "gpu" "$gpus"
+                    run_model_with_gpu "$import_cmd" "$model" "$CFG_NAME" "import_hf" "gpu" "$gpus" "$group_name"
                 done
             fi
 
@@ -240,7 +248,7 @@ run_group() {
             if yq eval ".${CFG_NAME}.onnx_models" "$config_file" &>/dev/null; then
                 for model in $(yq eval ".${CFG_NAME}.onnx_models[]" "$config_file"); do
                     model_dir="${MODEL_DATAPATH[$model]}"
-                    output_dir="export_onnx_format"
+                    output_dir="export_onnx_format_${group_name}"
                     extra_params=""
                     if needs_no_trust_remote_code "$model"; then
                         extra_params="$extra_params --no_trust_remote_code"
@@ -250,7 +258,7 @@ run_group() {
                     fi
 
                     export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export onnx --output_dir $output_dir $extra_params"
-                    run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_onnx" "gpu" "$gpus"
+                    run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_onnx" "gpu" "$gpus" "$group_name"
                 done
             fi
 
@@ -260,7 +268,7 @@ run_group() {
             if yq eval ".${CFG_NAME}.gguf_models" "$config_file" &>/dev/null; then
                 for model in $(yq eval ".${CFG_NAME}.gguf_models[]" "$config_file"); do
                     model_dir="${MODEL_DATAPATH[$model]}"
-                    output_dir="export_gguf_format"
+                    output_dir="export_gguf_format_${group_name}"
                     extra_params=""
                     if needs_no_trust_remote_code "$model"; then
                         extra_params="$extra_params --no_trust_remote_code"
@@ -270,7 +278,7 @@ run_group() {
                     fi
 
                     export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export gguf --output_dir $output_dir $extra_params"
-                    run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_gguf" "gpu" "$gpus"
+                    run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_gguf" "gpu" "$gpus" "$group_name"
                 done
             fi
 
@@ -282,7 +290,7 @@ run_group() {
             if [ -n "$quant_models_exist" ] && [ "$quant_models_exist" != "null" ]; then
                 for model in $(yq eval ".${CFG_NAME}.quant_models[]" "$config_file"); do
                     model_dir="${MODEL_DATAPATH[$model]}"
-                    output_dir="outputdir"
+                    output_dir="outputdir_${group_name}"
                     extra_params=""
                     if needs_no_trust_remote_code "$model"; then
                         extra_params="$extra_params --no_trust_remote_code"
@@ -292,7 +300,7 @@ run_group() {
                     fi
 
                     cmd="python3 $script_path --model_dir $model_dir $base_params --output_dir $output_dir $extra_params"
-                    run_model_with_gpu "$cmd" "$model" "$CFG_NAME" "quant" "gpu" "$gpus"
+                    run_model_with_gpu "$cmd" "$model" "$CFG_NAME" "quant" "gpu" "$gpus" "$group_name"
                 done
             else
                 echo "ERROR: export is false but no quant_models found for cfg $CFG_NAME"
@@ -303,12 +311,12 @@ run_group() {
         # ------------------------------
         # Clean up output directories
         # ------------------------------
-        for dir in export_hf_format export_onnx_format export_gguf_format outputdir; do
+        for dir in export_hf_format_${group_name} export_onnx_format_${group_name} export_gguf_format_${group_name} outputdir_${group_name}; do
             [ -d "$dir" ] && rm -rf "$dir"
         done
     done
 
-    echo "=== Completed group with GPUs: $gpus ==="
+    echo "=== Completed $group_name ==="
 }
 
 # ------------------------------
@@ -318,7 +326,7 @@ echo "Starting parallel groups..."
 
 # Start group 1 in background
 if [ -n "$GROUP1_GPUS" ]; then
-    run_group "$GROUP1_GPUS" "$CONFIG_FILE_1" &
+    run_group "$GROUP1_GPUS" "$CONFIG_FILE_1" "$GROUP1_NAME" &
     PID1=$!
 else
     echo "Skipping group 1 - no GPUs assigned"
@@ -327,7 +335,7 @@ fi
 
 # Start group 2 in background
 if [ -n "$GROUP2_GPUS" ]; then
-    run_group "$GROUP2_GPUS" "$CONFIG_FILE_2" &
+    run_group "$GROUP2_GPUS" "$CONFIG_FILE_2" "$GROUP2_NAME" &
     PID2=$!
 else
     echo "Skipping group 2 - no GPUs assigned"
