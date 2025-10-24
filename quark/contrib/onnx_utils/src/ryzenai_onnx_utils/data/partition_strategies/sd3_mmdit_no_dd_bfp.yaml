@@ -26,6 +26,8 @@ passes:
 # ditfusion_tbib_bf
     - sd3.ditfusion_sib_bf
     - sd3.ditfusion_tbib_bf
+# gemm_gemm_mul_add
+    - sd3.matmul_mul_add_to_sd_gemm_gemm_mul_add
 # slice
     - sd3.slice_to_sd_slice
 # layernorm
@@ -34,7 +36,6 @@ passes:
 # resize
     - sd15.resize_to_sd_resize
 # gemm
-    - sd3.matmul_add_to_sd_gemm_bfp
     - sd15.matmul_add_to_sd_gemm
 # gemm_rn_concat + flash mha
     - sd3_5.mha_to_sd_mha_with_gemm_rmsnorm_concat_trans
@@ -43,6 +44,9 @@ passes:
 # gemm_concat + flash mha
     - sd3.mha_to_sd_mha_with_gemm_concat_trans
     - sd3.gemm_concat_trans_bfp
+# gemm_trans + flash mha
+    - sd15.mha_to_sd_mha_with_gemm_trans
+    - sd3.gemm_bfp
 # mha
     - sd15.mha_to_sd_mha
 # rmsnorm
@@ -62,7 +66,10 @@ passes:
     - sd15.matmul_to_sd_matmul
 # groupnorm
     - sd15.groupnorm_to_sd_groupnorm
+# whitebox_checker
+    - sd3.whitebox_checker
 # weights shuffle
+    - sd3.sdgemm_gemm_mul_add
     - sd3.sdgemm_concat
     - sd15.sdconv
     - sd15.sdgemm

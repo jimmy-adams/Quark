@@ -16,6 +16,7 @@ from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
 
 _logger = logging.getLogger(__name__)
+_logged_shape_failures: dict[str, set[tuple]] = {}
 
 ##
 # @class WhiteboxChecker
@@ -176,6 +177,9 @@ class WhiteboxChecker:
         force_whitelist &= "dynamic_shape_list" in self.params.attributes
         whitebox_op_type: str = pass_cls.whitebox_flow_op_type
 
+        def to_tuple(s):
+            return tuple(s) if isinstance(s, list | tuple) else (s,)
+
         op_infos: list[dict[str, Any]] = []
         for shape in check_shapes:
             input_shape: list[list[int]] = shape["input_shape"]
@@ -185,10 +189,15 @@ class WhiteboxChecker:
                 self.whitebox_checker_level == 2
             ):
                 if not passed:
-                    _logger.debug(
-                        f"[WhiteboxChecker] Shape check failed for node '{node.name}' "
-                        f"(op_type={whitebox_op_type}): input_shape={input_shape}, output_shape={output_shape}"
-                    )
+                    shape_pair = (tuple(to_tuple(x) for x in input_shape), tuple(to_tuple(x) for x in output_shape))
+                    op_type = node.op_type
+                    if shape_pair not in _logged_shape_failures.get(op_type, set()):
+                        _logger.debug(
+                            f"[WhiteboxChecker] Shape check failed for '{node.name}' "
+                            f"(op_type={op_type}, whitebox_op_type={whitebox_op_type}): input_shape={input_shape}, output_shape={output_shape}"
+                        )
+                        _logged_shape_failures.setdefault(op_type, set()).add(shape_pair)
+
                 op_info: dict[str, Any] = self.prepare_op_info(
                     node,
                     whitebox_op_type,
@@ -212,6 +221,8 @@ class WhiteboxChecker:
             op_type: str = node.op_type
             if op_type == "SDGemm" and has_attribute(node, "trans_head"):
                 op_type = "SDGemmTrans"
+            if op_type == "SDGemm_bfp" and has_attribute(node, "trans_head"):
+                op_type = "SDGemmTrans_bfp"
             if op_type == "SDFlatMHA":
                 op_type = "SDMHA"
             if op_type not in PASS_REGISTRY:

@@ -28,7 +28,7 @@ passes:
     - sd15.groupnorm_to_sd_groupnorm
 # gemm_trans + flat mha v1.1
     - sd15.mha_to_sd_mha_with_gemm_trans
-    - sd15.gemm_bfp
+    - sd3.gemm_bfp
 # mha
     - sd15.mha_to_sd_mha
 # layernorm
