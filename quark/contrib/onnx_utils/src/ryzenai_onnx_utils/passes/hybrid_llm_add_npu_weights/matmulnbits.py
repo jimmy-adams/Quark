@@ -75,8 +75,8 @@ def replacement(
         # these attributes are the only ones allowed for CPU MatMulNBits
         attributes_to_copy = ["accuracy_level", "bits", "block_size", "K", "N"]
         for key in attributes_to_copy:
-            value = ryzenai_onnx_utils.matcher.get_attribute(node, key, None)
-            if value is not None:
+            if ryzenai_onnx_utils.matcher.has_attribute(node, key):
+                value = ryzenai_onnx_utils.matcher.get_attribute(node, key)
                 ryzenai_onnx_utils.matcher.add_attribute(matmul_node, key, value)
         new_nodes.append(matmul_node)
 

@@ -10,6 +10,7 @@
 
 #include "common.hpp"
 #include "ops/mladfrmsnorm/mladfrmsnorm.hpp"
+#include "ops/ops_common/dtype_utils.h"
 
 namespace ryzenai::onnx_utils {
 
@@ -68,9 +69,9 @@ inline std::vector<std::uint8_t> init_rmsnorm_wts(
   auto wts_vec = allocator.AllocateBuffer(num_el * sizeof(uint16_t));
   // std::vector<uint16_t> wts_vec(num_el);
   //  Convert floating point to bfloat16 using avx512
-  ryzenai::onnx_utils::float_to_bfloat16_2_avx512_unrolled_2(
-    wts_data.data(), (uint16_t*)wts_vec.Data(),
-    num_el
+
+  ryzenai::float_buffer_to_bfloat16(
+    wts_data.data(), num_el, (uint16_t*)wts_vec.Data()
   );  // K
   std::vector<size_t> wts_shape = {num_el};
   std::vector<size_t> eps_shape = {1};

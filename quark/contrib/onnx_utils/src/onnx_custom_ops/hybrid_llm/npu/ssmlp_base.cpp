@@ -1087,7 +1087,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   // passing true to execute causes it to wait
   const bool execute_sync = !continueOnException();
+#ifdef _WIN32
   const bool execute_async = lora_.isEnabled();
+#else
+  // on Linux, cannot execute in async mode: xrt::run objects go out of scope
+  // in DD eager execute. Windows makes a copy unlike Linux
+  const bool execute_async = true;
+#endif  // _WIN32
   __TOC__(setup, false, name().c_str())
 
   // MY_LOG(2) << "num_inputs " << num_inputs << " "
@@ -1408,12 +1414,12 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       if (!output_2)
         output_2 = allocator_.AllocateBuffer(num_elements * sizeof(float));
 
-      bfloat16_to_float_avx512_unrolled(
-        (uint16_t*)input_ptr, input_a.Data<float>(),
-        num_elements
+      bfloat16_buffer_to_float(
+        (uint16_t*)input_ptr, num_elements, input_a.Data<float>()
+
       );  // M x K
-      bfloat16_to_float_avx512_unrolled(
-        (uint16_t*)skip_ptr, input_b.Data<float>(), num_elements
+      bfloat16_buffer_to_float(
+        (uint16_t*)skip_ptr, num_elements, input_b.Data<float>()
       );
     });
 
@@ -1426,9 +1432,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     );
 
     RecordDuration(Metric::Casting, [&]() {
-      float_to_bfloat16_2_avx512_unrolled_2(
-        output_1.Data<float>(), sslrn_out_data_token1.Data<uint16_t>(),
-        M * K
+      ryzenai::float_buffer_to_bfloat16(
+        output_1.Data<float>(), M * K, sslrn_out_data_token1.Data<uint16_t>()
+
       );  // M x K
     });
   }
@@ -1663,8 +1669,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         auto output = allocator_.AllocateBuffer(gp_M * gp_n * sizeof(float));
         gelu_cpu(in_ptr, output.Data<float>(), gp_M, gp_n);
         RecordDuration(Metric::Casting, [&]() {
-          float_to_bfloat16_2_avx512_unrolled_2(
-            output.Data<float>(), out_ptr, gp_M * gp_n
+          ryzenai::float_buffer_to_bfloat16(
+            output.Data<float>(), gp_M * gp_n, out_ptr
           );
         });
       } else {
@@ -2086,8 +2092,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
       RecordDuration(Metric::Casting, [&]() {
         auto* output_data = is_ssgmlp_ ? sln2_output_bo : dp_output_bo;
-        bfloat16_to_float_avx512_unrolled(
-          output_data, input_b.Data<float>(), num_elements
+        ryzenai::bfloat16_buffer_to_float(
+          output_data, num_elements, input_b.Data<float>()
         );
       });
     }
@@ -2120,9 +2126,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           dimensions_input, context
         );
       } else
-        float_to_bfloat16_2_avx512_unrolled_2(
-          output_1.Data<float>(), sslrn_out_data_token,
-          M * K
+        ryzenai::float_buffer_to_bfloat16(
+          output_1.Data<float>(), M * K, sslrn_out_data_token
         );  // M x K
     });
 
@@ -2142,9 +2147,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
             dimensions_input, context
           );
         } else
-          float_to_bfloat16_2_avx512_unrolled_2(
-            input_a.Data<float>(), skip_out_data_token,
-            M * K
+          ryzenai::float_buffer_to_bfloat16(
+            input_a.Data<float>(), M * K, skip_out_data_token
           );  // M x K
       });
     }

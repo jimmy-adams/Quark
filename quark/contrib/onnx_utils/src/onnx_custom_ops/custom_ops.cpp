@@ -5,10 +5,7 @@
 #include <mutex>
 #include <utility>
 
-#define ORT_API_MANUAL_INIT
 #include "onnxruntime_cxx_api.h"
-#undef ORT_API_MANUAL_INIT
-
 #include "onnxruntime_lite_custom_op.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 #ifdef ONNX_UTILS_ENABLE_PROJECT_DD
@@ -40,10 +37,10 @@ const char* ExecutionProvider = kOnnxUtilsEp;
 // provided session options.
 OrtStatus* ORT_API_CALL
 RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
-  Ort::InitApi(
-    api->GetApi(ORT_API_VERSION)
-  );  // Manually initialize the OrtApi to enable
-      // use of C++ API classes and functions.
+  // Ort::InitApi(
+  //   api->GetApi(ORT_API_VERSION)
+  // );  // Manually initialize the OrtApi to enable
+  //     // use of C++ API classes and functions.
 
   Ort::ConstSessionOptions options_obj{options};
 

@@ -1149,7 +1149,7 @@ AMDQMoEKernel::~AMDQMoEKernel() {
 
     mapped_fc_ = false;
   }
-#endif
+#endif  // _WIN32
 
 #ifdef NPU_QMOE_PROFILE_EN
   std::ostringstream os;

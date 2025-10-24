@@ -330,8 +330,9 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
                                     ModelTypeToString(model_type_) + "_" +
                                     node_name_ + ".state";
     const auto metastate_filepath = cache_directory_ + "/" + metastate_filename;
-    if (!compile_fusion_rt_.empty() ||
-        !fs::exists(fs::path(metastate_filepath))) {
+    bool force_compile =
+      !compile_fusion_rt_.empty() && compile_fusion_rt_ == "1";
+    if (force_compile || !fs::exists(fs::path(metastate_filepath))) {
       rt_->compile(meta_, "", cfg);
       rt_->save_state(metastate_filename);
     }

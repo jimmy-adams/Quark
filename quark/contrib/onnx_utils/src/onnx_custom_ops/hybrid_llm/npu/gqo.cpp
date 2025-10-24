@@ -266,7 +266,6 @@ std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
   // 4*shape_cs_1, sin is the same as cos.
 
   auto cos_sin_cache = allocator->AllocateBuffer(
-
     2 * max_seq_length * (shape_cs_1 * ROPE_WTS_EXPAND_FACTOR) *
     sizeof(uint16_t)
   );
@@ -274,7 +273,6 @@ std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
 
   auto cos_cache_dest = reinterpret_cast<uint16_t*>(cos_sin_cache.Data());
   auto sin_cache_dest = reinterpret_cast<uint16_t*>(cos_sin_cache.Data()) +
-
                         ROPE_WTS_EXPAND_FACTOR * cos_element_num;
 
   int M_stride = shape_cs_1 * ROPE_WTS_EXPAND_FACTOR;
@@ -1199,7 +1197,7 @@ void execute_bmm2_npu(
   ryzenai::bmm<uint16_t, uint16_t, uint16_t>* bmm,
   ryzenai::ExecutionProviderExtensions& epx, std::vector<xrt::bo>& bmm2_inputs,
   std::vector<xrt::bo>& bmm2_outputs, uint16_t* yCasted, size_t y_elements,
-  bool continue_on_exception, const std::string& name
+  bool wait, bool continue_on_exception, const std::string& name
 ) {
   // Get SMV MatMul buffers
   uint16_t* value_bo_map = bmm2_inputs[1].map<uint16_t*>();
@@ -1269,7 +1267,8 @@ void execute_bmm2(
   ryzenai::ExecutionProviderExtensions& epx, std::vector<xrt::bo>& bmm2_inputs,
   std::vector<xrt::bo>& bmm2_outputs, uint16_t* yCasted, int batch_size,
   int num_heads, int seq_query_len, int head_size, int kv_num_heads,
-  int seq_key_len, bool continue_on_exception, const std::string& name
+  int seq_key_len, bool wait, bool continue_on_exception,
+  const std::string& name
 ) {
   if (use_cpu) {
     epx.RecordDuration(Metric::XRTBOSync, [&]() {
@@ -1288,7 +1287,7 @@ void execute_bmm2(
   } else {
     auto y_elements = batch_size * kv_num_heads * seq_key_len * head_size;
     execute_bmm2_npu(
-      bmm, epx, bmm2_inputs, bmm2_outputs, yCasted, y_elements,
+      bmm, epx, bmm2_inputs, bmm2_outputs, yCasted, y_elements, wait,
       continue_on_exception, name
     );
   }
@@ -1740,14 +1739,26 @@ void AMDGQOKernel::aie_execute(
     bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
     softmax_->set_params("softmax", softmax_shape);
 
+    // on Linux, cannot execute in async mode: xrt::run objects go out of scope
+    // in DD eager execute. Windows makes a copy unlike Linux
+#ifdef _WIN32
+    const bool wait = false;
+#else
+    const bool wait = true;
+#endif  // _WIN32
+
     const bool bmm1_cpu_en = false;
     const bool softmax_cpu_en = false;
     const bool bmm2_cpu_en = false;
 
+    const bool bmm1_wait = softmax_cpu_en || wait;
+    const bool softmax_wait = bmm2_cpu_en || wait;
+    const bool bmm2_wait = continueOnException() || wait;
+
     __TIC__(execute_bmm1)
     execute_bmm1(
       bmm1_cpu_en, bmm1_.get(), *this, bmm1_inputs_, bmm1_outputs_, xCasted,
-      yCasted, B, N, S_q, H, kv_num_heads_, S_k, softmax_cpu_en,
+      yCasted, B, N, S_q, H, kv_num_heads_, S_k, bmm1_wait,
       continueOnException(), name(), use_aie_rope_, rewind_pos
     );
     __TOC__(execute_bmm1, false, name().c_str())
@@ -1758,7 +1769,7 @@ void AMDGQOKernel::aie_execute(
     ;
     execute_softmax(
       softmax_cpu_en, softmax_.get(), *this, bmm1_outputs_, softmax_mask_,
-      bmm2_inputs_, mCasted, S_q, S_k, scale_, N, bmm2_cpu_en,
+      bmm2_inputs_, mCasted, S_q, S_k, scale_, N, softmax_wait,
       continueOnException(), name(), update_mask, local_window_size
     );
     __TOC__(execute_softmax, false, name().c_str())
@@ -1773,7 +1784,7 @@ void AMDGQOKernel::aie_execute(
     __TIC__(execute_bmm2)
     execute_bmm2(
       bmm2_cpu_en, bmm2_.get(), *this, bmm2_inputs_, bmm2_outputs_, y2Casted, B,
-      N, S_q, H, kv_num_heads_, S_k, continueOnException(), name()
+      N, S_q, H, kv_num_heads_, S_k, bmm2_wait, continueOnException(), name()
     );
     __TOC__(execute_bmm2, false, name().c_str())
   } else {
@@ -2693,16 +2704,16 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   Ort::MemoryInfo info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
   RecordDuration(Metric::Casting, [&]() {
-    vec_bf16_to_float(
-      float_q_data_converter.Data<float>(), (uint16_t*)q_data_ptr,
-      gqa_attrs.q_num
+    bfloat16_buffer_to_float(
+      (uint16_t*)q_data_ptr, gqa_attrs.q_num,
+      float_q_data_converter.Data<float>()
     );
-    vec_bf16_to_float(
-      float_k_data_converter.Data<float>(), k_data_ptr, gqa_attrs.k_num
+    bfloat16_buffer_to_float(
+      k_data_ptr, gqa_attrs.k_num, float_k_data_converter.Data<float>()
     );
-    vec_bf16_to_float(
-      float_v_data_converter.Data<float>(),
-      reinterpret_cast<uint16_t*>(v_data_ptr), gqa_attrs.v_num
+    bfloat16_buffer_to_float(
+      (uint16_t*)v_data_ptr, gqa_attrs.v_num,
+      float_v_data_converter.Data<float>()
     );
   });
 
@@ -2719,22 +2730,22 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     RecordDuration(Metric::Casting, [&]() {
       if (gqa_attrs.present_k_data_type ==
           ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
-        vec_bf16_to_float(
-          float_past_k_data_converter.Data<float>() + offset,
-          past_k_data + offset, convert_size
+        bfloat16_buffer_to_float(
+          past_k_data + offset, convert_size,
+          float_past_k_data_converter.Data<float>() + offset
         );
-        vec_bf16_to_float(
-          float_past_v_data_converter.Data<float>() + offset,
-          past_v_data + offset, convert_size
+        bfloat16_buffer_to_float(
+          past_v_data + offset, convert_size,
+          float_past_v_data_converter.Data<float>() + offset
         );
       } else {
-        vec_fp16_to_float(
-          float_past_k_data_converter.Data<float>() + offset,
-          past_k_data + offset, convert_size
+        float16_buffer_to_float(
+          past_k_data + offset, convert_size,
+          float_past_k_data_converter.Data<float>() + offset
         );
-        vec_fp16_to_float(
-          float_past_v_data_converter.Data<float>() + offset,
-          past_v_data + offset, convert_size
+        float16_buffer_to_float(
+          past_v_data + offset, convert_size,
+          float_past_v_data_converter.Data<float>() + offset
         );
       }
     });
@@ -2763,9 +2774,9 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   auto output_ptr1 = allocator_.AllocateBuffer(output_size * sizeof(uint16_t));
 
   RecordDuration(Metric::Casting, [&]() {
-    vec_float32_to_bf16(
-      (uint16_t*)output_ptr1.Data(), float_output_data_converter.Data<float>(),
-      output_size
+    float_buffer_to_bfloat16(
+      float_output_data_converter.Data<float>(), output_size,
+      (uint16_t*)output_ptr1.Data()
     );
   });
 
@@ -2780,22 +2791,22 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     RecordDuration(Metric::Casting, [&]() {
       if (gqa_attrs.present_k_data_type ==
           ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
-        vec_float32_to_bf16(
-          present_k_data + offset,
-          float_present_k_data_converter.Data<float>() + offset, convert_size
+        float_buffer_to_bfloat16(
+          float_present_k_data_converter.Data<float>() + offset, convert_size,
+          present_k_data + offset
         );
-        vec_float32_to_bf16(
-          present_v_data + offset,
-          float_present_v_data_converter.Data<float>() + offset, convert_size
+        float_buffer_to_bfloat16(
+          float_present_v_data_converter.Data<float>() + offset, convert_size,
+          present_v_data + offset
         );
       } else {
-        vec_float32_to_fp16(
-          present_k_data + offset,
-          float_present_k_data_converter.Data<float>() + offset, convert_size
+        float_buffer_to_float16(
+          float_present_k_data_converter.Data<float>() + offset, convert_size,
+          present_k_data + offset
         );
-        vec_float32_to_fp16(
-          present_v_data + offset,
-          float_present_v_data_converter.Data<float>() + offset, convert_size
+        float_buffer_to_float16(
+          float_present_v_data_converter.Data<float>() + offset, convert_size,
+          present_v_data + offset
         );
       }
     });
@@ -3163,16 +3174,14 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
   }
 
   // shared buffer for q and kv
-  // TODO(varunsh): shouldn't this be sizeof(float)?
   auto buffer_size =
-    2 *
-    alignTo4096(std::max(gqa_attrs.q_num, gqa_attrs.k_num) * sizeof(uint16_t));
+    2 * alignTo4096(std::max(gqa_attrs.q_num, gqa_attrs.k_num) * sizeof(float));
 
   // process q
   auto buffer_q_buffer = allocator_.AllocateBuffer(buffer_size);
   auto* buffer_q = (uint16_t*)buffer_q_buffer.Data();
   uint16_t* bf16_q_data_transposed =
-    buffer_q + buffer_size / (2 * sizeof(uint16_t));
+    buffer_q + (buffer_size / 2 / sizeof(float));
   RecordDuration(Metric::Transpose, [&]() {
     ort_transpose_.execute(
       (Ort::BFloat16_t*)bf16_q_data_transposed, q_data_ptr,
@@ -3183,7 +3192,9 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
   });
   float* fp32_q_data = reinterpret_cast<float*>(buffer_q);
   RecordDuration(Metric::Casting, [&]() {
-    vec_bf16_to_float(fp32_q_data, bf16_q_data_transposed, gqa_attrs.q_num);
+    bfloat16_buffer_to_float(
+      bf16_q_data_transposed, gqa_attrs.q_num, fp32_q_data
+    );
   });
   auto fp32_q_rope_buffer =
     allocator_.AllocateBuffer(gqa_attrs.q_num * sizeof(float));
@@ -3196,12 +3207,12 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
   // bf16_q_rope_buffer = {};
   auto bf16_q_rope = (uint16_t*)fp32_q_rope;
   RecordDuration(Metric::Casting, [&]() {
-    vec_float32_to_bf16(bf16_q_rope, fp32_q_rope, gqa_attrs.q_num);
+    float_buffer_to_bfloat16(fp32_q_rope, gqa_attrs.q_num, bf16_q_rope);
   });
 
   // process k
   uint16_t* bf16_k_data_transposed =
-    buffer_q + buffer_size / (2 * sizeof(uint16_t));
+    buffer_q + (buffer_size / 2 / sizeof(float));
   RecordDuration(Metric::Transpose, [&]() {
     ort_transpose_.execute(
       (Ort::BFloat16_t*)bf16_k_data_transposed, (Ort::BFloat16_t*)k_data_ptr,
@@ -3212,7 +3223,9 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
   });
   float* fp32_k_data = reinterpret_cast<float*>(buffer_q);
   RecordDuration(Metric::Casting, [&]() {
-    vec_bf16_to_float(fp32_k_data, bf16_k_data_transposed, gqa_attrs.k_num);
+    bfloat16_buffer_to_float(
+      bf16_k_data_transposed, gqa_attrs.k_num, fp32_k_data
+    );
   });
   auto fp32_k_rope_buffer =
     allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(float));
@@ -3224,9 +3237,9 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
     context, rewind_pos
   );
   RecordDuration(Metric::Casting, [&]() {
-    vec_float32_to_bf16(
-      reinterpret_cast<uint16_t*>(bf16_k_rope_data), fp32_k_rope,
-      gqa_attrs.k_num
+    float_buffer_to_bfloat16(
+      fp32_k_rope, gqa_attrs.k_num,
+      reinterpret_cast<uint16_t*>(bf16_k_rope_data)
     );
   });
   sin_cache_fp32_ = {};

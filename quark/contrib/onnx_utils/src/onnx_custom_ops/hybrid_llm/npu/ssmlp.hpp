@@ -1,9 +1,7 @@
 // Copyright (c) 2023 Advanced Micro Devices, Inc.
 
 #pragma once
-#define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
-#undef ORT_API_MANUAL_INIT
 
 #include <string>
 #include <unordered_map>

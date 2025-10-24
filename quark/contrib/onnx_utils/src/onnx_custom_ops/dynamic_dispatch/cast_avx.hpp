@@ -57,8 +57,7 @@ struct CastAvxKernel : ExecutionProviderExtensions {
 #else
       RecordDuration(Metric::Casting, [&]() {
         ryzenai::float_buffer_to_bfloat16(
-          (float*)input_data, elements, (uint16_t*)output_data,
-          check_avx512_and_bf16_support()
+          (float*)input_data, elements, (uint16_t*)output_data
         );
       });
 #endif  // DD_COMPUTEX
@@ -66,14 +65,12 @@ struct CastAvxKernel : ExecutionProviderExtensions {
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
 #ifdef DD_COMPUTEX
       bfp::bfloat16_buffer_to_float_avx(
-        (uint16_t*)input_data, elements, (float*)output_data,
-        check_avx512_and_bf16_support()
+        (uint16_t*)input_data, elements, (float*)output_data
       );
 #else
       RecordDuration(Metric::Casting, [&]() {
         ryzenai::bfloat16_buffer_to_float(
-          (uint16_t*)input_data, elements, (float*)output_data,
-          check_avx512_and_bf16_support()
+          (uint16_t*)input_data, elements, (float*)output_data
         );
       });
 #endif  // DD_COMPUTEX
@@ -82,16 +79,14 @@ struct CastAvxKernel : ExecutionProviderExtensions {
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
       RecordDuration(Metric::Casting, [&]() {
         ryzenai::float16_buffer_to_bfloat16(
-          (uint16_t*)input_data, elements, (uint16_t*)output_data,
-          check_avx512_and_bf16_support()
+          (uint16_t*)input_data, elements, (uint16_t*)output_data
         );
       });
     } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 &&
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
       RecordDuration(Metric::Casting, [&]() {
         ryzenai::bfloat16_buffer_to_float16(
-          (uint16_t*)input_data, elements, (uint16_t*)output_data,
-          check_avx512_and_bf16_support()
+          (uint16_t*)input_data, elements, (uint16_t*)output_data
         );
       });
 #endif

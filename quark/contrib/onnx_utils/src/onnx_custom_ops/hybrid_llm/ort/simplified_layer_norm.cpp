@@ -70,24 +70,20 @@ void OrtSimplifiedLayerNorm::execute(
 
   float* wts_ptr;
 
-  bfloat16_to_float_avx512_unrolled(
-    (uint16_t*)input_data, input_a.Data<float>(), num_elements
+  bfloat16_buffer_to_float(
+    (uint16_t*)input_data, num_elements, input_a.Data<float>()
   );
 
   if constexpr (std::is_same_v<Wts, Ort::BFloat16_t>) {
     // If weights are in bfloat16, convert them to float
     wts_a = allocator.AllocateBuffer(num_elements * sizeof(float));
     wts_ptr = wts_a.Data<float>();
-    bfloat16_to_float_avx512_unrolled(
-      (uint16_t*)weights_data, wts_ptr, num_elements
-    );
+    bfloat16_buffer_to_float((uint16_t*)weights_data, num_elements, wts_ptr);
 
   } else if constexpr (std::is_same_v<Wts, Ort::Float16_t>) {
     wts_a = allocator.AllocateBuffer(num_elements * sizeof(float));
     wts_ptr = wts_a.Data<float>();
-    float16_buffer_to_float(
-      (uint16_t*)weights_data, num_elements, wts_ptr, true
-    );
+    float16_buffer_to_float((uint16_t*)weights_data, num_elements, wts_ptr);
   } else if constexpr (std::is_same_v<Wts, float>) {
     wts_ptr = weights_data;
   } else {
@@ -117,14 +113,14 @@ void OrtSimplifiedLayerNorm::execute(
   invokeOp(context, {input_tensor_a, wts_tensor_a}, {output_tensor_1});
 
   if constexpr (std::is_same_v<Out, Ort::BFloat16_t>) {
-    float_to_bfloat16_avx512_unrolled(
-      output_1.Data<float>(), (uint16_t*)output_data,
-      batch_size * seq_length * hidden_size
+    float_buffer_to_bfloat16(
+      output_1.Data<float>(), batch_size * seq_length * hidden_size,
+      (uint16_t*)output_data
     );
   } else if constexpr (std::is_same_v<Out, Ort::Float16_t>) {
     float_buffer_to_float16(
       output_1.Data<float>(), batch_size * seq_length * hidden_size,
-      (uint16_t*)output_data, true
+      (uint16_t*)output_data
     );
   } else {
     static_assert(

@@ -14,7 +14,7 @@ if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
     GIT_REPOSITORY
       "https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch.git"
     # current latest tag of main
-    GIT_TAG "c128a0a1ad948402f2fac4fee59559d4e21cc8c3"
+    GIT_TAG "eb1f58d1bf9149f233e391c42f85171ebcb424de"
     SYSTEM
   )
   set(
@@ -31,6 +31,9 @@ else()
     SYSTEM
   )
 endif()
+
+set(DD_USE_AVX512 ON)
+set(BUILD_SHARED_LIBS OFF)
 
 include(protobuf_utils)
 ryzenai_onnx_utils_resolve_protobuf()

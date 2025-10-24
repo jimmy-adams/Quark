@@ -80,6 +80,7 @@ else()
     -march=native
     -mavx512f
     -mavx512fp16
+    -Wpsabi
     -flax-vector-conversions
     CACHE STRING
     "Flags to add to all compilation targets by default"

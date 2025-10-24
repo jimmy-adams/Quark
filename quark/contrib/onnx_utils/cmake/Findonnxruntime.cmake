@@ -43,14 +43,24 @@ else()
       cmake_path(SET ORT_BIN_DIRS ${ORT_BIN_DIRS})
     endif()
 
-    find_path(
-      ORT_DLL_DIRS
-      NAMES "onnxruntime.dll"
-      HINTS ${ORT_BIN_DIRS} ${ORT_LIB_DIRS}
-      NO_DEFAULT_PATH
-    )
-    set(ORT_SHARED_LIB ${ORT_DLL_DIRS}/onnxruntime.dll)
-    set(ORT_LIB ${ORT_LIB_DIRS}/onnxruntime.lib)
+    if(WIN32)
+      find_path(
+        ORT_DLL_DIRS
+        NAMES "onnxruntime.dll"
+        HINTS ${ORT_BIN_DIRS} ${ORT_LIB_DIRS}
+        NO_DEFAULT_PATH
+      )
+      set(ORT_SHARED_LIB ${ORT_DLL_DIRS}/onnxruntime.dll)
+      set(ORT_LIB ${ORT_LIB_DIRS}/onnxruntime.lib)
+    else()
+      find_library(
+        ORT_SHARED_LIB
+        NAMES "onnxruntime"
+        PATHS ${ORT_BIN_DIRS} ${ORT_LIB_DIRS}
+      )
+      set(ORT_LIB ${ORT_SHARED_LIB})
+      set(ORT_SHARED_LIB ${ORT_SHARED_LIB})
+    endif()
 
     add_library(onnxruntime::onnxruntime SHARED IMPORTED)
 
@@ -68,8 +78,13 @@ else()
         set(ORT_PS_DLL ${ORT_BIN_DIRS}/onnxruntime_providers_shared.dll)
         set(ORT_PS_LIB ${ORT_LIB_DIRS}/onnxruntime_providers_shared.lib)
       else()
-        set(ORT_PS_DLL ${ORT_BIN_DIRS}/onnxruntime_providers_shared.so)
-        set(ORT_PS_LIB ${ORT_LIB_DIRS}/onnxruntime_providers_shared.so)
+        find_library(
+          ORT_PROVIDERS_SHARED
+          NAMES "onnxruntime_providers_shared"
+          PATHS ${ORT_BIN_DIRS} ${ORT_LIB_DIRS}
+        )
+        set(ORT_PS_DLL ${ORT_PROVIDERS_SHARED})
+        set(ORT_PS_LIB ${ORT_PROVIDERS_SHARED})
       endif()
     else()
       find_library(ORT_PROVIDERS_SHARED NAMES "onnxruntime_providers_shared")
@@ -107,22 +122,20 @@ else()
 
       FetchContent_Declare(
         SafeInt
-        URL https://github.com/dcleblanc/SafeInt/archive/refs/tags/3.0.28.zip
-        URL_HASH SHA1=23f252040ff6cb9f1fd18575b32fa8fb5928daac
-        SOURCE_SUBDIR
-        ""
+        GIT_REPOSITORY https://github.com/dcleblanc/SafeInt.git
+        # tag of v3.0.28, it's a git hash because tags are mutable
+        GIT_TAG 4cafc9196c4da9c817992b20f5253ef967685bf8
         SYSTEM
+        # the patch command gets applied after every update. But if there's no
+        # change, the patch fails to apply if it's already been applied. This
+        # is a hacky workaround to avoid this problem to allow rebuilding
+        # without needing to delete the safeint directory. After the initial
+        # download, the version of safeint will not change until you delete
+        # the safeint directory and it redownloads the new version.
+        UPDATE_DISCONNECTED true
+        PATCH_COMMAND
+          git apply "${CMAKE_CURRENT_LIST_DIR}/disable_safeint_tests.patch"
       )
-
-      if(WIN32)
-        set(
-          CLANG_PLUS_PLUS
-          ""
-          CACHE FILEPATH
-          "Disable clang tests on Windows"
-          FORCE
-        )
-      endif()
 
       FetchContent_Declare(
         GSL

@@ -4,6 +4,12 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
 #endif
 #include <fstream>
 
@@ -52,7 +58,39 @@ void loadBin(
   }
   CloseHandle(f_handle);
 #else
-  abort();
+  int fd = open(fname.c_str(), O_RDONLY);
+  if (fd == -1) {
+    throw std::runtime_error(
+      "Failed to open file: " + fname + " (" + std::strerror(errno) + ")"
+    );
+  }
+
+  off_t seek_result = lseek64(fd, static_cast<off64_t>(offset), SEEK_SET);
+  if (seek_result == -1) {
+    close(fd);
+    throw std::runtime_error(
+      "Failed to seek to offset " + std::to_string(offset) +
+      " in file: " + fname + " (" + std::strerror(errno) + ")"
+    );
+  }
+
+  ssize_t bytes_read = read(fd, bindata, size);
+  if (bytes_read == -1) {
+    close(fd);
+    throw std::runtime_error(
+      "Failed to read from file: " + fname + " (" + std::strerror(errno) + ")"
+    );
+  }
+
+  if (static_cast<size_t>(bytes_read) != size) {
+    close(fd);
+    throw std::runtime_error(
+      "Failed to read " + std::to_string(size) + " bytes from file: " + fname +
+      " (only read " + std::to_string(bytes_read) + " bytes)"
+    );
+  }
+
+  close(fd);
 #endif
 }
 

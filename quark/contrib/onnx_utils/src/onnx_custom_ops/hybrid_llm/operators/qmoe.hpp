@@ -37,7 +37,9 @@ class QmoeKernel : public HybridKernel {
 template <const char* kName>
 struct QmoeBase : public HybridOperator<QmoeKernel, kName> {
   explicit QmoeBase(const Ort::ConstSessionOptions& session_options)
-    : HybridOperator(session_options, GetSessionConfigKeys()) {}
+    : HybridOperator<QmoeKernel, kName>(
+        session_options, GetSessionConfigKeys()
+      ) {}
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {"hybrid_opt_qmoe_bind_all"};

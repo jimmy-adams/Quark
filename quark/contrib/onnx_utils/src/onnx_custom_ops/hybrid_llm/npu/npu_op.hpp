@@ -2,9 +2,7 @@
 
 #ifndef GUARD_ONNX_CUSTOM_OPS_HYBRID_LLM_NPU_OP
 #define GUARD_ONNX_CUSTOM_OPS_HYBRID_LLM_NPU_OP
-#define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
-#undef ORT_API_MANUAL_INIT
 #include <ryzenai/ryzen_mm.h>
 #include <xrt/xrt_bo.h>
 

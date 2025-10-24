@@ -26,6 +26,7 @@ repos:
         args: [--autofix, --no-sort-keys]
     -   id: requirements-txt-fixer
     -   id: trailing-whitespace
+        exclude: \.patch$
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.12.12

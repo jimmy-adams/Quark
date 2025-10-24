@@ -69,7 +69,7 @@ void ExternalBuffers::construct(
 #ifdef _WIN32
       auto* buffer = _aligned_malloc(tensor_info.size, 4096);
 #else
-      auto* buffer = aligned_alloc(tensor_info.size, 4096);
+      auto* buffer = aligned_alloc(4096, tensor_info.size);
 #endif
       external_buffers_.emplace_back(buffer, tensor_info.size);
       // memset(external_buffers_.back().first, 0, tensor_info.size);
@@ -298,8 +298,7 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
           ryzenai::bfloat16_buffer_to_float16(
             (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
                               new_offset),
-            size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset),
-            check_avx512_and_bf16_support()
+            size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset)
           );
         } else {
           memcpy(

@@ -5,6 +5,8 @@ src/ryzenai_onnx_utils
 
 # strategy
 !src/ryzenai_onnx_utils/data/partition_strategies/hybrid_llm*.yaml
+!src/ryzenai_onnx_utils/data/partition_strategies/hybrid_llm_prefill_fusion*.yaml
+!src/ryzenai_onnx_utils/data/partition_strategies/hybrid_llm_token_fusion*.yaml
 !src/ryzenai_onnx_utils/data/partition_strategies/cleanup.yaml
 
 # passes
@@ -39,7 +41,7 @@ src/ryzenai_onnx_utils
 
 # post processing
 !src/ryzenai_onnx_utils/model_postprocessing/__init__.py
-!src/ryzenai_onnx_utils/model_postprocessing/combine_llm.py
+!src/ryzenai_onnx_utils/model_postprocessing/combine_llm*.py
 
 # basic files
 !src/ryzenai_onnx_utils/__init__.py

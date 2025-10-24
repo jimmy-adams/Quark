@@ -1,10 +1,7 @@
 // Copyright (c) 2025 Advanced Micro Devices, Inc.
 #pragma once
 
-#define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
-#undef ORT_API_MANUAL_INIT
-
 #include <ryzenai/ryzen_mm.h>
 
 #include <algorithm>
