@@ -64,7 +64,7 @@ if [ -n "$PRETRAINED_MODEL_DIR" ]; then
     ['Mistral_7B_v0.1']="${PRETRAINED_MODEL_DIR}/mistralai/Mistral-7B-v0.1" \
     ['Mistral_8x7B_Instruct_v0.1']="${PRETRAINED_MODEL_DIR}/mistralai/Mixtral-8x7B-Instruct-v0.1" \
     ['microsoft_Phi_3_mini_4k_instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3-mini-4k-instruct" \
-    ['microsoft_Phi_3_mini_128k_instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3-mini-128k-instruct" \
+    ['Phi-3-mini-128k-instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3-mini-128k-instruct" \
     ['microsoft_phi_2']="${PRETRAINED_MODEL_DIR}/microsoft/phi-2" \
     ['EleutherAI_gpt_j_6b']="${PRETRAINED_MODEL_DIR}/EleutherAI/gpt-j-6b"
     )
@@ -90,7 +90,7 @@ else
     ['Mistral_7B_v0.1']="${PRETRAINED_MODEL_DIR}/mistralai/Mistral-7B-v0.1" \
     ['Mistral_8x7B_Instruct_v0.1']="${PRETRAINED_MODEL_DIR}/mistralai/Mixtral-8x7B-Instruct-v0.1" \
     ['microsoft_Phi_3_mini_4k_instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3-mini-4k-instruct" \
-    ['microsoft_Phi_3_mini_128k_instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3-mini-128k-instruct" \
+    ['Phi-3-mini-128k-instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3-mini-128k-instruct" \
     ['microsoft_phi_2']="${PRETRAINED_MODEL_DIR}/microsoft/phi-2" \
     ['EleutherAI_gpt_j_6b']="${PRETRAINED_MODEL_DIR}/EleutherAI/gpt-j-6b"
     )
@@ -194,12 +194,12 @@ conda activate "${conda_llm_env_name}"
 
 cd ${workspace_root_dir}/examples/torch/language_modeling/llm_ptq
 # Generate latest cfg csv
-# python internal_scripts/generate_cfg_csv.py --yaml internal_scripts/regression_cfg.yaml --csv ${WORKSPACE_ROOT_DIR}/logs_regression_test/llm_config.csv
+python internal_scripts/generate_cfg_csv.py --yaml internal_scripts/regression_cfg_weekly.yml --csv ${workspace_root_dir}/logs_regression_test/llm_config.csv
 
 # Install required packages
 pip install -r requirements.txt
 pip install -r ../llm_eval/requirements.txt
-CONFIG_FILE=${workspace_root_dir}/examples/torch/language_modeling/llm_ptq/internal_scripts/regression_cfg_weekly.yaml
+CONFIG_FILE=${workspace_root_dir}/examples/torch/language_modeling/llm_ptq/internal_scripts/regression_cfg_weekly.yml
 
 SECONDS=0
 TOTAL_TIME=0

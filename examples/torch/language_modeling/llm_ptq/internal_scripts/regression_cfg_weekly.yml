@@ -7,7 +7,7 @@ w_fp8_a_fp8:
     - "Meta-Llama-3.2-90B-Vision-Instruct"
     - "c4ai-command-r-plus-08-2024"
     - "Meta-Llama-3.3-70B-Instruct"
-    - "Qwen3_30B_A3B_Thinking_2507"
+    - "Qwen_Qwen3_30B_A3B_Thinking_2507"
     - "GPT-OSS_20B"
     - "DeepSeek-R1"
 w_uint4_per_group_asym_with_awq:
@@ -40,7 +40,7 @@ w_int4_per_channel_sym:
   quant_models:
     - "Mistral_7B_v0.1"
     - "chatglm3_6b"
-    - "microsoft_Phi_3_mini_128k_instruct"
+    - "Phi-3-mini-128k-instruct"
     - "microsoft_phi_2"
     - "EleutherAI_gpt_j_6b"
     - "Qwen_Qwen1.5_MoE_A2.7B_Chat"
