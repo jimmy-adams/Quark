@@ -234,16 +234,8 @@ else
     # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
     verify_quark_import_with_kernel_build
     conda create --name ${conda_results_env_name} --clone ${conda_onnx_env_name}
-    if [ "${FREQUENCY}" == "nightly" ]; then
-        # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
-        run_onnx_nightly_regression
-        summarize_onnx_nightly_results
-    elif [ "${FREQUENCY}" == "weekly" ];
-        run_onnx_weekly_regression
-        summarize_onnx_weekly_results
-    else
-        if [[ $? != 0 ]];then echo "You specified FREQUENCY arg is invalid. Only nightly and weekly are supported.";exit 1;fi
-    fi
+    run_onnx_nightly_regression
+    summarize_onnx_nightly_results
 fi
 
 record_env
