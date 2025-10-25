@@ -9,7 +9,7 @@ from typing import Any, Type
 import onnx
 
 from .onnx_adapter_pass import ONNXAdapterPass
-from .passes import ONNXConvertOpsetVersionPass
+from .passes import ONNXConvertNCHWToNHWCPass, ONNXConvertOpsetVersionPass
 
 
 class Engine:
@@ -29,6 +29,7 @@ class Engine:
         # TODO: write code to iterate over the passes folder and call self.register with the first argument as the filename without extension as string and second argument is the object obtained from instantiating the class that inherits from ONNXAdapterPass
         # e.g. `self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass())` for passes/onnx_convert_opset_version.py which contains `ONNXConvertOpsetVersionPass(ONNXAdapterPass)` class
         self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass)
+        self.register("onnx_convert_nchw_to_nhwc", ONNXConvertNCHWToNHWCPass)
         self._initialized = True
 
     def register(
