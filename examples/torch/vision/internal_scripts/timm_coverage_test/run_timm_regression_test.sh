@@ -85,4 +85,7 @@ analyze_log_file=${workspace_root_dir}/logs_regression_test/analyze_timm.log
 python to_run_timm_test.py --gpus 0 2>&1|tee ${log_file}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 
-python analysis_split.py ${log_file} 2>&1|tee ${analyze_log_file}
+(
+set -o pipefail
+python analysis_split.py ${log_file} 2>&1 | ${analyze_log_file}
+)
