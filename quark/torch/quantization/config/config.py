@@ -16,6 +16,7 @@ import torch.nn as nn
 if TYPE_CHECKING:
     from quark.torch.quantization.config.template import LLMTemplate
 
+from quark.shares.config import BaseAlgoConfig, BaseConfigImpl, BaseQConfig, BaseQLayerConfig, BaseQTensorConfig
 from quark.shares.utils.doc import add_start_docstring
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.quantization.config.type import (
@@ -50,6 +51,8 @@ from quark.torch.quantization.observer import (
     PlaceholderObserver,
 )
 from quark.version import __version__
+
+__all__ = ["BaseQConfig", "BaseQLayerConfig", "BaseQTensorConfig"]
 
 logger = ScreenLogger(__name__)
 
@@ -119,30 +122,11 @@ def get_zero_point_type(zero_point_type: str | None = None) -> ZeroPointType | N
     return ret
 
 
-T = TypeVar("T", bound="ConfigBase")
+QCT = TypeVar("QCT", bound="QConfig")
 
 
 @dataclass(eq=True)
-class ConfigBase(ABC):
-    name = ""
-
-    @classmethod
-    def from_dict(cls: type[T], data: dict[str, Any]) -> T:
-        return cls(**data)
-
-    def update_from_dict(self, data: dict[str, Any]) -> None:
-        for field_name in data:
-            setattr(self, field_name, data[field_name])
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-CT = TypeVar("CT", bound="Config")
-
-
-@dataclass(eq=True)
-class Config(ConfigBase):
+class QConfig(BaseConfigImpl, BaseQConfig):
     """
     A class that encapsulates comprehensive quantization configurations for a machine learning model, allowing for detailed and hierarchical control over quantization parameters across different model components.
 
@@ -156,8 +140,7 @@ class Config(ConfigBase):
     :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
     """
 
-    # Global quantization configuration applied to the entire model unless overridden at the layer level.
-    global_quant_config: QLayerConfig
+    # Note: `global_quant_config`, `exclude`, `algo_config`, `log_severity_level`, `version` are inherited from `BaseQConfig`
 
     # A dictionary mapping from layer types (e.g., nn.Conv2d, nn.Linear) to their quantization configurations.
     layer_type_quant_config: dict[type[nn.Module], QLayerConfig] = field(default_factory=dict)
@@ -177,20 +160,8 @@ class Config(ConfigBase):
     # A quantization specifications of nn.functional.softmax output.
     softmax_quant_spec: QTensorConfig | None = None
 
-    # A list of layer names to be excluded from quantization, enabling selective quantization of the model.
-    exclude: list[str] = field(default_factory=list)
-
-    # Optional configuration for the quantization algorithm, such as GPTQ, AWQ and Qronos
-    # After this process, the datatype/fake_datatype of weights will be changed with quantization scales.
-    algo_config: list[AlgoConfig] | None = None
-
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
-
-    log_severity_level: None = None  # deprecated. TODO: remove.
-
-    # Version of the quantization tool
-    version: str | None = __version__
 
     def to_dict(self) -> dict[str, Any]:
         config_dict: dict[str, Any] = {
@@ -227,7 +198,7 @@ class Config(ConfigBase):
         return s
 
     @classmethod
-    def from_dict(cls: type[CT], config_dict: dict[str, Any]) -> CT:
+    def from_dict(cls: type[QCT], config_dict: dict[str, Any]) -> QCT:
         global_quant_config = QLayerConfig.from_dict(config_dict["global_quant_config"])
 
         # TODO: Deprecate legacy configuration and remove the None check here.
@@ -362,11 +333,11 @@ class Config(ConfigBase):
         return rotation_config
 
 
-QCT = TypeVar("QCT", bound="QuantizationConfig")
+QLT = TypeVar("QLT", bound="QLayerConfig")
 
 
 @dataclass(eq=True)
-class QuantizationConfig:
+class QLayerConfig(BaseQLayerConfig):
     """
     A data class that specifies quantization configurations for different components of a module, allowing hierarchical control over how each tensor type is quantized.
 
@@ -377,13 +348,9 @@ class QuantizationConfig:
     :param Optional[DeviceType] target_device: Configuration specifying the target device (e.g., CPU, GPU, IPU) for the quantized model.
     """
 
-    input_tensors: Union[QTensorConfig, list[QTensorConfig]] | None = None
-
-    output_tensors: Union[QTensorConfig, list[QTensorConfig]] | None = None
-
-    weight: Union[QTensorConfig, list[QTensorConfig]] | None = None
-
-    bias: Union[QTensorConfig, list[QTensorConfig]] | None = None
+    # Note: `input_tensors`, ou`tput_tensors, wei`ght, and bi`as are inherited from `BaseQLayerConfig`
+    # with type Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None
+    # They are not redeclared here to avoid type incompatibility issues
 
     target_device: DeviceType | None = None
 
@@ -399,7 +366,7 @@ class QuantizationConfig:
             if quantization_spec is not None:
                 if isinstance(quantization_spec, QTensorConfig):
                     quantization_spec = [quantization_spec]
-
+                assert isinstance(quantization_spec, list), "quantization_spec must a list"
                 for quant_spec in quantization_spec:
                     if quant_spec.qscheme == QSchemeType.per_group and not quant_spec.is_dynamic:
                         raise ValueError(
@@ -426,7 +393,7 @@ class QuantizationConfig:
         }
 
     @classmethod
-    def from_dict(cls: type[QCT], quantization_config: dict[str, Any]) -> QCT:
+    def from_dict(cls: type[QLT], quantization_config: dict[str, Any]) -> QLT:
         def convert_dict_to_spec(
             config: Union[dict[str, Any], list[dict[str, Any]]] | None,
         ) -> Union[QTensorConfig, list[QTensorConfig]] | None:
@@ -435,8 +402,8 @@ class QuantizationConfig:
             elif isinstance(config, list):
                 specs = [QTensorConfig.from_dict(c) for c in config]
                 assert all(spec is not None for spec in specs), "all quantization specs must be valid (not None)"
-                # Cast to remove Optional after we've verified no None values exist
-                return cast(list[QTensorConfig], specs)
+                # After verification, all items are guaranteed to be QTensorConfig
+                return specs  # type: ignore[return-value]
             else:
                 return QTensorConfig.from_dict(config)
 
@@ -460,7 +427,7 @@ class QuantizationConfig:
 
 
 @dataclass
-class TwoStageSpec(ConfigBase):
+class TwoStageSpec(BaseConfigImpl):
     """
     A data class that specifies two-stage quantization configurations for different components of a module,
     allowing hierarchical control over how each tensor type is quantized.
@@ -547,7 +514,7 @@ class ScaleQuantSpec(TwoStageSpec):
         ]
 
 
-class DataTypeSpec(ConfigBase):
+class DataTypeSpec(BaseConfigImpl):
     @abstractmethod
     def to_quantization_spec(self) -> QTensorConfig:
         pass
@@ -1604,11 +1571,11 @@ class BFP16Spec(DataTypeSpec):
         )
 
 
-QST = TypeVar("QST", bound="QuantizationSpec")
+QTT = TypeVar("QTT", bound="QTensorConfig")
 
 
 @dataclass(eq=True)
-class QuantizationSpec:
+class QTensorConfig(BaseQTensorConfig):
     """
     A data class that defines the specifications for quantizing tensors within a model.
 
@@ -1644,47 +1611,20 @@ class QuantizationSpec:
         )
     """
 
-    ###################################################################################################
-    # Quantization Specification for Dtype in [Bfloat16, FP8, Int, MX]
-
-    dtype: Dtype
-
-    observer_cls: type[ObserverBase] | None = None
-
-    ###################################################################################################
-    # Quantization Specification for Dtype in [FP8, Int, MX]
-
-    is_dynamic: bool | None = False
+    # Note: `dtype`, `observer_cls`, `is_dynamic`, `qscheme`, `ch_axis`, `group_size`, `symmetric`, `round_method`, `scale_type`, `scale_format`, `scale_calculation_mode`, `qat_spec`, `mx_element_dtype`, `zero_point_type` are inherited from `BaseQTensorConfig`
 
     qscheme: QSchemeType | None = None
 
-    ch_axis: int | None = None
+    observer_cls: type[ObserverBase] | None = None
 
-    group_size: int | None = None
-
-    ###################################################################################################
-    # Quantization Specification for Dtype in [Int]
-
-    symmetric: bool | None = None
-
-    round_method: RoundType | None = None
+    dtype: Dtype
 
     scale_type: ScaleType | None = None
 
-    scale_format: str | None = None
-
-    scale_calculation_mode: str | None = None
-
-    qat_spec: QATSpec | None = None
-    ###################################################################################################
-    # Quantization Specification for Dtype in [MX]
     mx_element_dtype: Dtype | None = None
-    ###################################################################################################
-    # Quantization zero point Specification for Dtype
+
     zero_point_type: ZeroPointType | None = ZeroPointType.int32
 
-    ###################################################################################################
-    # Indicates whether this spec is for quantizing scales rather than tensors
     is_scale_quant: bool = False
 
     def __post_init__(self) -> None:
@@ -1891,38 +1831,35 @@ class QuantizationSpec:
         }
 
     @classmethod
-    def from_dict(cls: type[QST], config_dict: dict[str, Any] | None) -> QST | None:
-        if config_dict is None:
-            return None
-
+    def from_dict(cls: type[QTT], config_dict: dict[str, Any]) -> QTT:
         dtype = Dtype[config_dict["dtype"]]
 
-        if config_dict.get("mx_element_dtype", None) is not None:
+        if config_dict.get("mx_element_dtype") is not None:
             mx_element_dtype = Dtype[config_dict["mx_element_dtype"]]
         else:
             mx_element_dtype = None
 
-        if config_dict.get("qscheme", None) is not None:
+        if config_dict.get("qscheme") is not None:
             qscheme = QSchemeType[config_dict["qscheme"]]
         else:
             qscheme = None
 
-        if config_dict.get("round_method", None) is not None:
+        if config_dict.get("round_method") is not None:
             round_method = RoundType[config_dict["round_method"]]
         else:
             round_method = None
 
-        if config_dict.get("scale_type", None) is not None:
+        if config_dict.get("scale_type") is not None:
             scale_type = ScaleType[config_dict["scale_type"]]
         else:
             scale_type = None
 
-        if config_dict.get("scale_format", None) is not None:
+        if config_dict.get("scale_format") is not None:
             scale_format = config_dict["scale_format"]
         else:
             scale_format = None
 
-        if config_dict.get("scale_calculation_mode", None) is not None:
+        if config_dict.get("scale_calculation_mode") is not None:
             scale_calculation_mode = config_dict["scale_calculation_mode"]
         else:
             scale_calculation_mode = None
@@ -1979,7 +1916,7 @@ class QuantizationSpec:
 
 
 @dataclass
-class QATSpec(ConfigBase):
+class QATSpec(BaseConfigImpl):
     pass
 
 
@@ -2077,17 +2014,12 @@ def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoC
 
 
 @dataclass
-class AlgoConfigBase(ConfigBase):
+class PreQuantOptConfig(BaseAlgoConfig):
     pass
 
 
 @dataclass
-class PreQuantOptConfig(AlgoConfigBase):
-    pass
-
-
-@dataclass
-class AlgoConfig(AlgoConfigBase):
+class AlgoConfig(BaseAlgoConfig):
     pass
 
 
@@ -2498,15 +2430,15 @@ class QronosConfig(AlgoConfig):
 
 
 @dataclass(eq=True)
-class QTensorConfig(QuantizationSpec):
+class QuantizationSpec(QTensorConfig):
     pass
 
 
 @dataclass(eq=True)
-class QLayerConfig(QuantizationConfig):
+class QuantizationConfig(QLayerConfig):
     pass
 
 
 @dataclass(eq=True)
-class QConfig(Config):
+class Config(QConfig):
     pass

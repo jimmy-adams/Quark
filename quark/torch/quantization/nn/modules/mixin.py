@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Union
 
 import torch
 
-from quark.torch.quantization.config.config import QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import BaseQTensorConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, FrozenScaledFakeQuantize, SequentialQuantize
 
 
@@ -54,19 +54,19 @@ class QuantMixin(torch.nn.Module):
         return self._bias_quantizer
 
     @property
-    def input_qspec(self) -> Union[QTensorConfig, list[QTensorConfig], None]:
+    def input_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
         return self._input_qspec
 
     @property
-    def output_qspec(self) -> Union[QTensorConfig, list[QTensorConfig], None]:
+    def output_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
         return self._output_qspec
 
     @property
-    def weight_qspec(self) -> Union[QTensorConfig, list[QTensorConfig], None]:
+    def weight_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
         return self._weight_qspec
 
     @property
-    def bias_qspec(self) -> Union[QTensorConfig, list[QTensorConfig], None]:
+    def bias_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
         return self._bias_qspec
 
     def get_quant_input(self, x: torch.Tensor) -> torch.Tensor:

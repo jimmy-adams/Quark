@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import fnmatch
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple, Type
+from typing import Any, Dict, List, Optional, Tuple, Type, cast
 
 import torch.nn as nn
 
@@ -70,7 +70,7 @@ def get_layer_quant_config(quant_config: QConfig, layer_type: type[nn.Module], l
         if layer_type in quant_config.layer_type_quant_config:  # pragma: no cover
             layer_quantization_config = quant_config.layer_type_quant_config[layer_type]
         else:
-            layer_quantization_config = quant_config.global_quant_config
+            layer_quantization_config = cast(QLayerConfig, quant_config.global_quant_config)
 
     # check if the layer is in the kv_cache_quant_config
     kv_cache_quant_or_not = False

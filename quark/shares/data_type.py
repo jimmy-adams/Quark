@@ -4,7 +4,33 @@
 #
 """Quark Quantization Base Data Type Classes"""
 
+from abc import ABC
+from enum import Enum
 from typing import Union
+
+
+class BaseDtype(Enum):
+    pass
+
+
+class BaseQSchemeType(Enum):
+    pass
+
+
+class BaseRoundType(Enum):
+    pass
+
+
+class BaseScaleType(Enum):
+    pass
+
+
+class BaseZeroPointType(Enum):
+    pass
+
+
+class BaseObserverBase(ABC):
+    pass
 
 
 class BaseDataType:

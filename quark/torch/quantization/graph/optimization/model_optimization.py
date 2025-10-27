@@ -2,7 +2,7 @@
 # Copyright (C) 2024, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Callable
+from typing import Callable, cast
 
 import torch.fx
 
@@ -225,7 +225,7 @@ def select_proper_hw_constrain_passes(config: QConfig) -> Callable[[torch.fx.Gra
         call_func = _apply_post_hw_powof2_constrain_passes
 
     # we need to chack the input/output/bias/weight
-    quant_config: QLayerConfig = config.global_quant_config
+    quant_config: QLayerConfig = cast(QLayerConfig, config.global_quant_config)
     in_obs = quant_config.input_tensors.observer_cls if isinstance(quant_config.input_tensors, QTensorConfig) else None
     out_obs = (
         quant_config.output_tensors.observer_cls if isinstance(quant_config.output_tensors, QTensorConfig) else None

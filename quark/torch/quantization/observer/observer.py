@@ -17,6 +17,7 @@ import quark.torch.kernel  # noqa
 
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QTensorConfig
+from quark.shares.data_type import BaseObserverBase
 from quark.shares.utils.import_utils import is_torch_greater_or_equal_2_5
 from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
@@ -33,7 +34,7 @@ from quark.torch.quantization.utils import (
 logger = ScreenLogger(__name__)
 
 
-class ObserverBase(ABC, nn.Module):
+class ObserverBase(BaseObserverBase, nn.Module):
     def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__()
         self.dtype = qspec.dtype

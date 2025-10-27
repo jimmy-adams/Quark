@@ -8,7 +8,7 @@ import functools
 from collections import OrderedDict
 from functools import partial
 from types import MethodType
-from typing import Any, Callable, Dict, Optional, Union
+from typing import Any, Callable, Dict, Optional, Union, cast
 
 import torch
 import torch.nn as nn
@@ -94,7 +94,7 @@ def setup_config_per_layer(
                         break
 
             if not reset and not strict:
-                module_configs[name] = config.global_quant_config
+                module_configs[name] = cast(QLayerConfig, config.global_quant_config)
 
     if len(config.exclude) > 0:
         row_format = "|{:^28}|{:^28}|"
