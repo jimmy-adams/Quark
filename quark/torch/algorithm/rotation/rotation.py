@@ -489,7 +489,8 @@ class RotationProcessor(BaseAlgoProcessor):
                 hadamard_K, K = self.rotation_buffer[in_features]
 
             if rotation_size == layer.weight.data.shape[1]:
-                layer.weight.data = matmul_hadU(layer.weight.data, inverse=True, hadamard_K=hadamard_K, K=K).to(dtype)
+                # `inverse=True` is not required here as nn.Linear already transpose the weight.
+                layer.weight.data = matmul_hadU(layer.weight.data, hadamard_K=hadamard_K, K=K).to(dtype)
             else:
                 assert hadamard_K.shape[0] == rotation_size
                 rotate_in_channels_(layer, rotation=hadamard_K.to(torch.float64) / math.sqrt(rotation_size))
@@ -504,7 +505,9 @@ class RotationProcessor(BaseAlgoProcessor):
         if self.rotation_size is not None:
             r2_rotation_size = self.rotation_size
         else:
-            r2_rotation_size = self.model.config.hidden_size // self.model.config.num_attention_heads
+            r2_rotation_size = getattr(
+                self.model.config, "head_dim", self.model.config.hidden_size // self.model.config.num_attention_heads
+            )
 
         if not self.trainable:
             rotation2 = get_rotation_matrix(r2_rotation_size, random=self.random_r2)
