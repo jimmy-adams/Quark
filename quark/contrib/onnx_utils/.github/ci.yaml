@@ -36,7 +36,8 @@ jobs:
           python-version: 3.9
       - name: Install dependencies
         run: |
-          python3 -m pip install --upgrade pip
+          # TODO: Install latest `pip` when https://github.com/jazzband/pip-tools/issues/2252 is fixed
+          python3 -m pip install --upgrade pip==25.2 pip-tools
           pip3 install pre-commit
           git remote set-branches origin main
           git fetch origin main --depth 1

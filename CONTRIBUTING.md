@@ -296,7 +296,8 @@ To build the documentation, first build and install Quark.
 Next, install the documentation build prerequisites.
 
 ```bash
-pip install --upgrade pip
+# TODO: Install latest `pip` when https://github.com/jazzband/pip-tools/issues/2252 is fixed
+pip install --upgrade pip==25.2 pip-tools
 cd docs
 ./install_requirements.sh
 ./build_docs.sh
