@@ -585,6 +585,7 @@ def test_builtin_templates_exist():
         "gemma3",
         "instella",
         "gpt_oss",
+        "hf_olmo",
     ]
 
     available_models = LLMTemplate.list_available()

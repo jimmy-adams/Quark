@@ -914,6 +914,17 @@ DEFAULT_TEMPLATES = {
         "autosmoothquant_config": "olmo",
         "rotation_config": "olmo",
     },
+    "hf_olmo": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head"],
+        "awq_config": "hf_olmo",
+        "gptq_config": "hf_olmo",
+        "qronos_config": "hf_olmo",
+        "smoothquant_config": "hf_olmo",
+        "autosmoothquant_config": "hf_olmo",
+        "rotation_config": "hf_olmo",
+    },
     "gemma2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",

@@ -164,6 +164,13 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    "hf_olmo": AWQConfig(
+        scaling_layers=[
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.transformer.blocks",
+    ),
     "mixtral": AWQConfig(
         scaling_layers=[
             {
