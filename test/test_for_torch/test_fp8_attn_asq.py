@@ -17,7 +17,7 @@ from quark.torch.quantization import FP8E4M3PerTensorSpec, QConfig, QLayerConfig
 logger = ScreenLogger(__name__)
 
 # quant spec
-FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(is_dynamic=False).to_quantization_spec()
 global_quant_config = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
 sys.path.append("..")
 

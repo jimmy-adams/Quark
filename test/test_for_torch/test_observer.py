@@ -24,9 +24,7 @@ from quark.torch.quantization.observer.observer import (
 
 def test_calculate_int_quant_params():
     # Test Symmetric
-    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = Int8PerTensorSpec(
-        observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-    ).to_quantization_spec()
+    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
     observer = PerTensorMinMaxObserver(DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
     min_val = torch.Tensor([0.0, 0.0])
     max_val = torch.Tensor([1.0, 1.0])
@@ -35,9 +33,7 @@ def test_calculate_int_quant_params():
     assert torch.equal(zero_point, torch.Tensor([0, 0]))
 
     # Test Asymmetric
-    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = Uint4PerTensorSpec(
-        observer_method="min_max", symmetric=False, scale_type="float", round_method="half_even", is_dynamic=False
-    ).to_quantization_spec()
+    DEFAULT_INT8_PER_TENSOR_SYM_SPEC = Uint4PerTensorSpec(is_dynamic=False).to_quantization_spec()
     observer = PerTensorMinMaxObserver(DEFAULT_INT8_PER_TENSOR_SYM_SPEC)
     min_val = torch.Tensor([-1.0, -1.0])
     max_val = torch.Tensor([10.0, 10.0])
@@ -149,7 +145,7 @@ def test_PerTensorPercentileObserver():
 )
 def test_reset_state(observer_cls):
     if observer_cls is PerBlockMXObserver:
-        spec = OCP_MXFP8E4M3Spec().to_quantization_spec()
+        spec = OCP_MXFP8E4M3Spec(ch_axis=-1).to_quantization_spec()
     elif observer_cls is PerBlockBFPObserver:
         spec = QTensorConfig(
             dtype=Dtype.bfp16,

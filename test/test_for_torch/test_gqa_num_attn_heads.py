@@ -24,13 +24,9 @@ from quark.torch.quantization import (
 logger = ScreenLogger(__name__)
 
 # quant spec
-INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
-    observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-).to_quantization_spec()
+INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
 W8A8_CONFIG = QLayerConfig(input_tensors=INT8_PER_TENSOR_SPEC, weight=INT8_PER_TENSOR_SPEC)
-UINT4_PER_CHANNEL_ASYM_SPEC = Uint4PerChannelSpec(
-    symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
-).to_quantization_spec()
+UINT4_PER_CHANNEL_ASYM_SPEC = Uint4PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
 W_UINT4_PER_CHANNEL_ASYM_CONFIG = QLayerConfig(weight=UINT4_PER_CHANNEL_ASYM_SPEC)
 sys.path.append("..")
 

@@ -76,9 +76,7 @@ def test_gptq_fasterquant_inner_correctness():
     group_size = 32
     percdamp = 0.01
 
-    qspec = Uint4PerChannelSpec(
-        symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
-    ).to_quantization_spec()
+    qspec = Uint4PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
 
     W = (torch.rand(rows, columns, device=torch_device) - 0.5) * 0.2
 
@@ -115,9 +113,7 @@ def test_gptq_fasterquant_inner_correctness():
     H = torch.linalg.cholesky(H, upper=True)
     Hinv = H.contiguous()
 
-    qspec_per_group = Uint4PerGroupSpec(
-        group_size=group_size, scale_type="float", ch_axis=1, is_dynamic=False
-    ).to_quantization_spec()
+    qspec_per_group = Uint4PerGroupSpec(group_size=group_size, ch_axis=1, is_dynamic=False).to_quantization_spec()
 
     quantizer = FakeQuantizeBase.get_fake_quantize(quant_spec=qspec_per_group, device=torch_device)
 
@@ -200,17 +196,13 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
     if dtype == "uint4":
         if qscheme == "per_group":
-            qspec = Uint4PerGroupSpec(
-                scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
-            ).to_quantization_spec()
+            qspec = Uint4PerGroupSpec(ch_axis=1, is_dynamic=False, group_size=128).to_quantization_spec()
         elif qscheme == "per_channel":
             # actorder has no influence in this case.
-            qspec = Uint4PerChannelSpec(
-                symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
-            ).to_quantization_spec()
+            qspec = Uint4PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
     else:
         if qscheme == "per_group":
-            qspec = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
+            qspec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
         else:
             pytest.skip("ocp mxfp4 not compatible with per_channel, per_tensor")
 
@@ -281,9 +273,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
     else:
         device_map = "auto"
 
-    qspec = Uint4PerGroupSpec(
-        symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
-    ).to_quantization_spec()
+    qspec = Uint4PerGroupSpec(ch_axis=1, is_dynamic=False, group_size=128).to_quantization_spec()
 
     global_quant_config = QLayerConfig(weight=qspec)
 

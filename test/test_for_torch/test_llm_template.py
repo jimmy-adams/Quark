@@ -717,9 +717,7 @@ def test_multiple_layers_kv_cache():
 def test_register_scheme():
     """Test register scheme"""
     template = LLMTemplate.get("llama")
-    quant_spec = Int8PerTensorSpec(
-        observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-    ).to_quantization_spec()
+    quant_spec = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
     template.register_scheme("int8_wo", QLayerConfig(weight=quant_spec))
     assert "int8_wo" in template._SUPPORTED_SCHEMES
     assert template.get_config("int8_wo") is not None

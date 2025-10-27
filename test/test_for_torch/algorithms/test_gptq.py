@@ -52,17 +52,15 @@ def test_gptq_correctness(act_order: bool, dtype: str, qscheme: str, model_id: s
 
     if dtype == "uint4":
         if qscheme == "per_group":
-            qspec = Uint4PerGroupSpec(
-                scale_type="float", ch_axis=1, is_dynamic=False, group_size=32
-            ).to_quantization_spec()
+            qspec = Uint4PerGroupSpec(1, 32, scale_type="float", is_dynamic=False).to_quantization_spec()
         elif qscheme == "per_channel":
             # actorder has no influence in this case.
             qspec = Uint4PerChannelSpec(
-                symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
+                0, symmetric=False, scale_type="float", round_method="half_even", is_dynamic=False
             ).to_quantization_spec()
     else:
         if qscheme == "per_group":
-            qspec = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
+            qspec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
         else:
             pytest.skip("ocp mxfp4 not compatible with per_channel, per_tensor")
 

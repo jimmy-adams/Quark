@@ -30,9 +30,7 @@ class TestModel(nn.Module):
         return down_proj
 
 
-INT8_PER_TENSOR_SYM_SPEC = Int8PerTensorSpec(
-    observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-).to_quantization_spec()
+INT8_PER_TENSOR_SYM_SPEC = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
 
 
 tempdir = tempfile.TemporaryDirectory()

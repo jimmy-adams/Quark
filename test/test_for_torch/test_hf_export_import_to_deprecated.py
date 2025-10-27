@@ -973,7 +973,7 @@ def test_wmxfp4_afp8_export(weight_format: str):
     FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
-    MXFP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
+    MXFP4_PER_GROUP_SYM_SPEC = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
     EXCLUDE_LAYERS = ["lm_head"]
 
     W_MXFP4_A_FP8_PER_GROUP_SYM_CONFIG = QLayerConfig(
@@ -1206,13 +1206,13 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
         Quantization Method:      w_fp4_per_group_fp8_per_tensor_scale_a_fp4_per_group_fp8_per_tensor_scale
     """
     FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC = ScaleQuantSpec(
-        first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=False),
-        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(is_dynamic=False),
     ).to_quantization_spec()
 
     FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC = ScaleQuantSpec(
-        first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=True),
-        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True),
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True),
+        second_stage=FP8E4M3PerTensorSpec(is_dynamic=True),
     ).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
@@ -1271,10 +1271,8 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str):
         Import Format:            Json-safetensors
         Quantization Method:      wfp8_int4perchannel_afp8
     """
-    FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
-    INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(
-        symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
-    ).to_quantization_spec()
+    FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(is_dynamic=False).to_quantization_spec()
+    INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
     FP8_INT4_PER_CHANNEL_SPEC = [FP8_PER_TENSOR_SPEC, INT4_PER_CHANNEL_SPEC]
 
     EXCLUDE_LAYERS = ["lm_head"]

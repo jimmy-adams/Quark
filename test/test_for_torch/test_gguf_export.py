@@ -771,9 +771,7 @@ def test_gguf_export(tmpdir: str):
     Test Features:
         Export Format:            GGUF
     """
-    UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(
-        scale_type="float", ch_axis=1, is_dynamic=False, group_size=32
-    ).to_quantization_spec()
+    UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(ch_axis=1, is_dynamic=False, group_size=32).to_quantization_spec()
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = QConfig(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
     with patch("quark.torch.export.api.convert_exported_model_to_gguf"):

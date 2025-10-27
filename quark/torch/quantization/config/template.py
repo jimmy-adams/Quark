@@ -108,8 +108,8 @@ class MXFP4Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QLayerConfig:
-        spec = OCP_MXFP4Spec(is_dynamic=False).to_quantization_spec()
-        spec_dynamic = OCP_MXFP4Spec(is_dynamic=True).to_quantization_spec()
+        spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+        spec_dynamic = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=True).to_quantization_spec()
         return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
@@ -121,8 +121,8 @@ class MXFP6E3M2Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QLayerConfig:
-        spec = OCP_MXFP6E3M2Spec(is_dynamic=False).to_quantization_spec()
-        spec_dynamic = OCP_MXFP6E3M2Spec(is_dynamic=True).to_quantization_spec()
+        spec = OCP_MXFP6E3M2Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+        spec_dynamic = OCP_MXFP6E3M2Spec(ch_axis=-1, is_dynamic=True).to_quantization_spec()
         return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
@@ -134,8 +134,8 @@ class MXFP6E2M3Scheme(QuantizationScheme):
 
     @property
     def config(self) -> QLayerConfig:
-        spec = OCP_MXFP6E2M3Spec(is_dynamic=False).to_quantization_spec()
-        spec_dynamic = OCP_MXFP6E2M3Spec(is_dynamic=True).to_quantization_spec()
+        spec = OCP_MXFP6E2M3Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+        spec_dynamic = OCP_MXFP6E2M3Spec(ch_axis=-1, is_dynamic=True).to_quantization_spec()
         return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 

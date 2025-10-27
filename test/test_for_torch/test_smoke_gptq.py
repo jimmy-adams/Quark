@@ -29,7 +29,7 @@ from quark.torch.quantization.observer.observer import (
 )
 
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(
-    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=False, ch_axis=1, is_dynamic=False, group_size=128
 ).to_quantization_spec()
 
 DEFAULT_GPTQ_W_INT2_PER_GROUP_CONFIG = QLayerConfig(weight=INT2_PER_GROUP_ASYM_SPEC)

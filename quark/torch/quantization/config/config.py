@@ -560,11 +560,11 @@ class DataTypeSpec(ConfigBase):
     )
 )
 class Uint4PerTensorSpec(DataTypeSpec):
-    observer_method: str | None = None
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    is_dynamic: bool | None = None
+    observer_method: str | None = "min_max"
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -593,10 +593,10 @@ class Uint4PerTensorSpec(DataTypeSpec):
     )
 )
 class Uint4PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
+    ch_axis: int
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
     is_dynamic: bool | None = None
     zero_point_type: str | None = "int32"
 
@@ -630,12 +630,12 @@ class Uint4PerChannelSpec(DataTypeSpec):
     )
 )
 class Uint4PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
     symmetric: bool = False
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
-    scale_type: str | None = None
+    is_dynamic: bool | None = False
+    scale_type: str | None = "float"
     round_method: str | None = "half_even"
-    group_size: int | None = None
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -666,12 +666,12 @@ class Uint4PerGroupSpec(DataTypeSpec):
     )
 )
 class Int3PerGroupSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    ch_axis: int
+    group_size: int
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -702,11 +702,11 @@ class Int3PerGroupSpec(DataTypeSpec):
     )
 )
 class Int3PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -736,12 +736,12 @@ class Int3PerChannelSpec(DataTypeSpec):
     )
 )
 class Int2PerGroupSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    ch_axis: int
+    group_size: int
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -772,11 +772,11 @@ class Int2PerGroupSpec(DataTypeSpec):
     )
 )
 class Int4PerTensorSpec(DataTypeSpec):
-    observer_method: str | None = None
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    is_dynamic: bool | None = None
+    observer_method: str | None = "min_max"
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -805,11 +805,11 @@ class Int4PerTensorSpec(DataTypeSpec):
     )
 )
 class Int4PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -840,12 +840,12 @@ class Int4PerChannelSpec(DataTypeSpec):
     )
 )
 class Int4PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
     symmetric: bool = True
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
-    scale_type: str | None = None
+    is_dynamic: bool | None = False
+    scale_type: str | None = "float"
     round_method: str | None = "half_even"
-    group_size: int | None = None
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -876,11 +876,11 @@ class Int4PerGroupSpec(DataTypeSpec):
     )
 )
 class Uint8PerTensorSpec(DataTypeSpec):
-    observer_method: str | None = None
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    is_dynamic: bool | None = None
+    observer_method: str | None = "min_max"
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -909,11 +909,11 @@ class Uint8PerTensorSpec(DataTypeSpec):
     )
 )
 class Uint8PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -944,12 +944,12 @@ class Uint8PerChannelSpec(DataTypeSpec):
     )
 )
 class Uint8PerGroupSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    ch_axis: int
+    group_size: int
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -980,11 +980,11 @@ class Uint8PerGroupSpec(DataTypeSpec):
     )
 )
 class Int8PerTensorSpec(DataTypeSpec):
-    observer_method: str | None = None
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    is_dynamic: bool | None = None
+    observer_method: str | None = "min_max"
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1013,11 +1013,11 @@ class Int8PerTensorSpec(DataTypeSpec):
     )
 )
 class Int8PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    symmetric: bool | None = False
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1048,12 +1048,12 @@ class Int8PerChannelSpec(DataTypeSpec):
     )
 )
 class Int8PerGroupSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    ch_axis: int
+    group_size: int
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1081,9 +1081,9 @@ class Int8PerGroupSpec(DataTypeSpec):
     )
 )
 class FP8E4M3PerTensorSpec(DataTypeSpec):
-    observer_method: str | None = None
+    observer_method: str | None = "min_max"
     scale_type: str | None = None
-    is_dynamic: bool | None = None
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1104,11 +1104,11 @@ class FP8E4M3PerTensorSpec(DataTypeSpec):
     )
 )
 class FP8E4M3PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1136,11 +1136,11 @@ class FP8E4M3PerChannelSpec(DataTypeSpec):
     )
 )
 class FP8E4M3PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
     scale_format: str | None = "float32"
     scale_calculation_mode: str | None = None
-    ch_axis: int | None = -1
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    is_dynamic: bool | None = True
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1170,11 +1170,11 @@ class FP8E4M3PerGroupSpec(DataTypeSpec):
     )
 )
 class FP8E5M2PerTensorSpec(DataTypeSpec):
-    observer_method: str | None = None
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    is_dynamic: bool | None = None
+    observer_method: str | None = "min_max"
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1195,11 +1195,11 @@ class FP8E5M2PerTensorSpec(DataTypeSpec):
     )
 )
 class FP8E5M2PerChannelSpec(DataTypeSpec):
-    symmetric: bool | None = None
-    scale_type: str | None = None
-    round_method: str | None = None
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    symmetric: bool | None = True
+    scale_type: str | None = "float"
+    round_method: str | None = "half_even"
+    is_dynamic: bool | None = False
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1227,11 +1227,12 @@ class FP8E5M2PerChannelSpec(DataTypeSpec):
     )
 )
 class FP8E5M2PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
+
     scale_format: str | None = "float32"
     scale_calculation_mode: str | None = None
-    ch_axis: int | None = -1
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    is_dynamic: bool | None = True
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1262,11 +1263,11 @@ class FP8E5M2PerGroupSpec(DataTypeSpec):
     )
 )
 class FP4PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
     scale_format: str | None = "float32"
     scale_calculation_mode: str | None = None
-    ch_axis: int | None = -1
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    is_dynamic: bool | None = True
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1286,11 +1287,11 @@ class FP4PerGroupSpec(DataTypeSpec):
 
 @dataclass
 class FP6E2M3PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
     scale_format: str | None = "float32"
     scale_calculation_mode: str | None = None
-    ch_axis: int | None = -1
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    is_dynamic: bool | None = True
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1310,11 +1311,11 @@ class FP6E2M3PerGroupSpec(DataTypeSpec):
 
 @dataclass
 class FP6E3M2PerGroupSpec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
     scale_format: str | None = "float32"
     scale_calculation_mode: str | None = None
-    ch_axis: int | None = -1
-    is_dynamic: bool | None = None
-    group_size: int | None = None
+    is_dynamic: bool | None = True
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
@@ -1378,8 +1379,8 @@ class OCP_MXSpec(DataTypeSpec):
     )
 )
 class OCP_MXFP8E4M3Spec(OCP_MXSpec):
+    ch_axis: int
     is_dynamic: bool = True
-    ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1404,8 +1405,8 @@ class OCP_MXFP8E4M3Spec(OCP_MXSpec):
     )
 )
 class OCP_MXFP8E5M2Spec(OCP_MXSpec):
+    ch_axis: int
     is_dynamic: bool = True
-    ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1430,8 +1431,8 @@ class OCP_MXFP8E5M2Spec(OCP_MXSpec):
     )
 )
 class OCP_MXFP6E3M2Spec(OCP_MXSpec):
+    ch_axis: int
     is_dynamic: bool = True
-    ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1456,8 +1457,8 @@ class OCP_MXFP6E3M2Spec(OCP_MXSpec):
     )
 )
 class OCP_MXFP6E2M3Spec(OCP_MXSpec):
+    ch_axis: int
     is_dynamic: bool = True
-    ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1482,8 +1483,8 @@ class OCP_MXFP6E2M3Spec(OCP_MXSpec):
     )
 )
 class OCP_MXFP4Spec(OCP_MXSpec):
+    ch_axis: int
     is_dynamic: bool = True
-    ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1508,8 +1509,8 @@ class OCP_MXFP4Spec(OCP_MXSpec):
     )
 )
 class OCP_MXINT8Spec(OCP_MXSpec):
+    ch_axis: int
     is_dynamic: bool = True
-    ch_axis: int = -1
     scale_calculation_mode: str = "even"
 
     # TODO: support Dtype.int8 in PerBlockMXObserver.
@@ -1527,8 +1528,8 @@ class OCP_MXINT8Spec(OCP_MXSpec):
 
 @dataclass
 class OCP_MXFP4DiffsSpec(DataTypeSpec):
-    ch_axis: int | None = None
-    is_dynamic: bool | None = None
+    ch_axis: int
+    is_dynamic: bool | None = False
     scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1556,8 +1557,8 @@ class OCP_MXFP4DiffsSpec(DataTypeSpec):
     )
 )
 class MX6Spec(DataTypeSpec):
-    ch_axis: int = -1
-    block_size: int = 32
+    ch_axis: int
+    block_size: int
     scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1578,8 +1579,8 @@ class MX6Spec(DataTypeSpec):
     )
 )
 class MX9Spec(DataTypeSpec):
-    ch_axis: int = -1
-    block_size: int = 32
+    ch_axis: int
+    block_size: int
     scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1594,7 +1595,7 @@ class MX9Spec(DataTypeSpec):
 @dataclass
 @add_start_docstring(DATA_TYPE_SPEC_DOCSTRING.format("bfp16 data type", "BFP16Spec", "is_dynamic=False"))
 class BFP16Spec(DataTypeSpec):
-    ch_axis: int = -1
+    ch_axis: int
     scale_calculation_mode: str | None = "even"
 
     def to_quantization_spec(self) -> QTensorConfig:
@@ -1653,7 +1654,7 @@ class QuantizationSpec:
     ###################################################################################################
     # Quantization Specification for Dtype in [FP8, Int, MX]
 
-    is_dynamic: bool | None = None
+    is_dynamic: bool | None = False
 
     qscheme: QSchemeType | None = None
 

@@ -10,9 +10,7 @@ from torch.utils.data import DataLoader, Dataset
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import Int8PerTensorSpec, QConfig, QLayerConfig
 
-INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
-    observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-).to_quantization_spec()
+INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
 
 DEFAULT_W_INT8_A_INT8_PER_TENSOR_CONFIG = QLayerConfig(
     input_tensors=INT8_PER_TENSOR_SPEC,

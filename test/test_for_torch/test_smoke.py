@@ -43,42 +43,32 @@ FLOAT16_SPEC = Float16Spec().to_quantization_spec()
 
 BFLOAT16_SPEC = Bfloat16Spec().to_quantization_spec()
 
-FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+FP8_PER_TENSOR_SPEC = FP8E4M3PerTensorSpec(is_dynamic=False).to_quantization_spec()
 
-FP8_E5M2_PER_TENSOR_SPEC = FP8E5M2PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+FP8_E5M2_PER_TENSOR_SPEC = FP8E5M2PerTensorSpec(is_dynamic=False).to_quantization_spec()
 
 
 INT2_PER_GROUP_ASYM_SPEC = Int2PerGroupSpec(
-    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
+    symmetric=False, ch_axis=1, is_dynamic=False, group_size=128
 ).to_quantization_spec()
 
-INT4_PER_TENSOR_SPEC = Int4PerTensorSpec(
-    observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-).to_quantization_spec()
+INT4_PER_TENSOR_SPEC = Int4PerTensorSpec(is_dynamic=False).to_quantization_spec()
 
-INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(
-    symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
-).to_quantization_spec()
+INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
 
-INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(
-    scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
-).to_quantization_spec()
+INT4_PER_GROUP_SYM_SPEC = Int4PerGroupSpec(ch_axis=1, is_dynamic=False, group_size=128).to_quantization_spec()
 
 DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(
-    scale_type="float", ch_axis=1, is_dynamic=False, group_size=128
+    ch_axis=1, is_dynamic=False, group_size=128
 ).to_quantization_spec()
 
 DEFAULT_UINT8_PER_GROUP_ASYM_SPEC = Uint8PerGroupSpec(
     symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=False, group_size=128
 ).to_quantization_spec()
 
-INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
-    observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
-).to_quantization_spec()
+INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
 
-INT8_PER_TENSOR_DYNAMIC_SPEC = Int8PerTensorSpec(
-    observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=True
-).to_quantization_spec()
+INT8_PER_TENSOR_DYNAMIC_SPEC = Int8PerTensorSpec(is_dynamic=True).to_quantization_spec()
 
 # Float16 config
 DEFAULT_FLOAT16_CONFIG = QLayerConfig(input_tensors=FLOAT16_SPEC, weight=FLOAT16_SPEC)

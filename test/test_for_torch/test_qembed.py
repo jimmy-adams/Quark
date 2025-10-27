@@ -82,16 +82,12 @@ class EmbeddingBagDataset(Dataset):
 
 def test_net():
     INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(
-        observer_method="histogrampro", symmetric=False, scale_type="float", round_method="half_even", is_dynamic=False
+        observer_method="histogrampro", symmetric=False, is_dynamic=False
     ).to_quantization_spec()
 
-    UINT8_PER_TENSOR_SPEC = Uint8PerTensorSpec(
-        observer_method="histogrampro", symmetric=False, scale_type="float", round_method="half_even", is_dynamic=False
-    ).to_quantization_spec()
+    UINT8_PER_TENSOR_SPEC = Uint8PerTensorSpec(observer_method="histogrampro", is_dynamic=False).to_quantization_spec()
 
-    UINT4_PER_TENSOR_SPEC = Uint4PerTensorSpec(
-        observer_method="histogrampro", symmetric=False, scale_type="float", round_method="half_even", is_dynamic=True
-    ).to_quantization_spec()
+    UINT4_PER_TENSOR_SPEC = Uint4PerTensorSpec(observer_method="histogrampro", is_dynamic=True).to_quantization_spec()
     params = []
     for observal_val in [INT8_PER_TENSOR_SPEC, UINT8_PER_TENSOR_SPEC, UINT4_PER_TENSOR_SPEC]:
         for zero_point_type in ["int32", "float32"]:
@@ -101,17 +97,12 @@ def test_net():
     for para in params:
         observal_val, zero_point_type, padding_idx = para
         print(f"observal_val is {observal_val}, zero_point_type is {zero_point_type}, padding_idx is {padding_idx}")
-        INT8_PER_CHANNEL_SPEC = Int8PerChannelSpec(
-            symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
-        ).to_quantization_spec()
+        INT8_PER_CHANNEL_SPEC = Int8PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
         quant_config = QLayerConfig(
             input_tensors=observal_val, weight=INT8_PER_CHANNEL_SPEC, output_tensors=observal_val, bias=observal_val
         )
 
         INT4_PER_TENSOR_SPEC = Uint4PerChannelSpec(
-            symmetric=False,
-            scale_type="float",
-            round_method="half_even",
             ch_axis=0,
             is_dynamic=False,
             zero_point_type=zero_point_type,

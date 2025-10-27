@@ -198,8 +198,8 @@ def test_fp4_per_group_fp8_per_tensor_scale_quantize():
     from quark.torch.quantization import FP4PerGroupSpec, FP8E4M3PerTensorSpec, ScaleQuantSpec
 
     FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC = ScaleQuantSpec(
-        first_stage=FP4PerGroupSpec(group_size=5, is_dynamic=False),
-        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=5, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(is_dynamic=False),
     ).to_quantization_spec()
 
     scale1 = torch.tensor(

@@ -30,7 +30,7 @@ from quark.torch.utils import getattr_recursive
 @skip_if_no_gpu
 def test_fp4_per_group_fp8_per_tensor_scale_real_quantize():
     fp4_real_quantizer = StaticScaledRealQuantizer(
-        qspec=FP4PerGroupSpec(group_size=5, is_dynamic=False).to_quantization_spec(),
+        qspec=FP4PerGroupSpec(ch_axis=-1, group_size=5, is_dynamic=False).to_quantization_spec(),
         quantizer=None,
         reorder=False,
         real_quantized=True,
@@ -57,7 +57,7 @@ def test_fp4_per_group_fp8_per_tensor_scale_real_quantize():
     )
     fp4_real_quantizer.scale = scale1
 
-    fp8_qspec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+    fp8_qspec = FP8E4M3PerTensorSpec(is_dynamic=False).to_quantization_spec()
     fp8_qspec.is_scale_quant = True
     fp8_real_quantizer = StaticScaledRealQuantizer(
         qspec=fp8_qspec,
@@ -219,7 +219,7 @@ def test_fp8_int4_perchannel_quantize():
 @skip_if_no_gpu
 def test_e8m0_scale_pack_unpack():
     fp4_e8m0_quantizer = StaticScaledRealQuantizer(
-        qspec=OCP_MXFP4Spec(is_dynamic=False, ch_axis=-1).to_quantization_spec(),
+        qspec=OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec(),
         quantizer=None,
         reorder=False,
         real_quantized=True,
