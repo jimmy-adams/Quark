@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Advanced Micro Devices, Inc.
+# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 set(target onnx_custom_ops_corelib)
 

@@ -1,4 +1,4 @@
-/* Copyright (c) 2024 Advanced Micro Devices, Inc. All rights reserved. */
+// Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 #ifndef BF16_TO_FP16_SHADER_H
 #define BF16_TO_FP16_SHADER_H
 

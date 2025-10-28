@@ -1,4 +1,4 @@
-/* Copyright (c) 2024 Advanced Micro Devices, Inc. All rights reserved. */
+// Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 #pragma once
 #include "castshader_bf16_fp16.h"
 

@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Advanced Micro Devices, Inc.
+# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 """
 This pass replaces the per-head normalization before GQA in some models with a

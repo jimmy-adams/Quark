@@ -1,4 +1,4 @@
-# Copyright (c) 2024 Advanced Micro Devices, Inc.
+# Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 """
 These passes add packed NPU weights to MatMulNBits in standalone custom ops, or

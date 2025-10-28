@@ -1,4 +1,4 @@
-# Copyright (c) 2024 Advanced Micro Devices, Inc.
+# Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 cmake_minimum_required(VERSION 3.28)
 project(ryzenai_onnx_utils VERSION 0.5.0)

@@ -1,4 +1,4 @@
-# Copyright (c) 2024 Advanced Micro Devices, Inc.
+# Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 """
 This pass finds casts named with `hybrid_llm_0` or `hybrid_llm_1` suffixes and

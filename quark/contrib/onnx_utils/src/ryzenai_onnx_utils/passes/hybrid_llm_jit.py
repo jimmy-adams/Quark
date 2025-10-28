@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Advanced Micro Devices, Inc.
+# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 """
 This pass extracts certain weights from custom operators and moves them to a

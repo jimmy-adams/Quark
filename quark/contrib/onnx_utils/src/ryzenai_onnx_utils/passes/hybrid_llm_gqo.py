@@ -1,4 +1,4 @@
-# Copyright (c) 2024 Advanced Micro Devices, Inc.
+# Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 """
 This pass replaces GQA + MatMulNBits subgraphs with a single GQO custom op.

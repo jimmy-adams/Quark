@@ -1,4 +1,4 @@
-# Copyright (c) 2024 Advanced Micro Devices, Inc.
+# Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 # if this project is included in ORT with FetchContent, it fails to build due to
 # incomplete CMake files existing in the build tree

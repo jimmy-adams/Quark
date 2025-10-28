@@ -1,4 +1,5 @@
-/* Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved. */
+// Copyright (C) 2021 - 2022 Xilinx, Inc. All rights reserved.
+// Copyright (C) 2022 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 #include "operators/ssmlp.h"
 
 #include <fstream>

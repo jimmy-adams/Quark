@@ -1,4 +1,4 @@
-# Copyright (c) 2025 Advanced Micro Devices, Inc.
+# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 """
 This pass replaces Gather nodes used for embeddings with a custom LUT op that

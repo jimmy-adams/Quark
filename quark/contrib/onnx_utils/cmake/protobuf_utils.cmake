@@ -1,4 +1,4 @@
-# Copyright (c) 2024 Advanced Micro Devices, Inc.
+# Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 function(ryzenai_onnx_utils_add_protobuf_target target file)
   add_library(${target} OBJECT ${file})
