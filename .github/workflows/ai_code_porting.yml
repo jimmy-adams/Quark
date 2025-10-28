@@ -124,4 +124,4 @@ jobs:
       repo_url: "${{ github.server_url }}/${{ github.repository }}"
     secrets:
       codeql_token: ${{ secrets.AI_CODEQL_API_KEY }}
-      gh_token: ${{ secrets.AI_GH_TOKEN }}
+      gh_token: ${{ secrets.AI_GH_TOKEN_HOST }}
