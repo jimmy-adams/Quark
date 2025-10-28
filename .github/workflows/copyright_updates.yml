@@ -1,4 +1,4 @@
-name: Update copyrights headers and disclaimers
+name: "Legal scans: Update copyrights headers and disclaimers"
 on:
   workflow_dispatch:
     inputs:
@@ -47,16 +47,15 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ matrix.target_branch }}
-          token: ${{ secrets.USI_SCAN_ALL_SCANNERS_USER }}
 
       - name: Run action
         uses: ACAS-DevOps/actions/composite_actions/update_copyright_headers@main
         with:
           pr_target_branch: ${{ matrix.target_branch }}
-          pr_reviewers: '["tfernand"]'
-          token: ${{ secrets.USI_SCAN_ALL_SCANNERS_USER }}
-          copyright_excludes_path: ${{ inputs.copyright_excludes_path || 'scripts/copyright_updates/COPYRIGHT_EXCLUDES' }}
-          languages_path: ${{ inputs.languages_path || 'scripts/copyright_updates/languages_config.yml' }}
+          pr_reviewers: '["@AMDNeuralOpt/quark_infra_team", "@AMDNeuralOpt/quark-managers"]'
+          token: ${{ vars.USI_SCAN_GHE_ACCESS_TOKEN }}
+          copyright_excludes_path: ${{ inputs.copyright_excludes_path || '.github/copyright_updates/COPYRIGHT_EXCLUDES' }}
+          languages_path: ${{ inputs.languages_path || '.github/copyright_updates/languages_config.yml' }}
           disclaimer_mode: ${{ inputs.disclaimer_mode || 'never' }}
           check_prohibited_source: ${{ inputs.check_prohibited_source || 'yes' }}
           do_whitespace_surround: 'True'
