@@ -179,30 +179,32 @@ def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, ove
                         "time": time_cell,
                     }
                 )
-                for single_ppl in [export_ppl, import_ppl]:
-                    comp_res = compare_single_acc(golden_ppl, single_ppl)
-                    if comp_res == "ERROR":
-                        err_rows.append(
-                            {
-                                "config_name": config_name,
-                                "model_name": model,
-                                "ppl": single_ppl,
-                                "golden_ppl": golden_ppl,
-                                "time": time_cell,
-                                "diff": comp_res,
-                            }
-                        )
-                    elif comp_res not in ["=", "~"]:
-                        diff_rows.append(
-                            {
-                                "config_name": config_name,
-                                "model_name": model,
-                                "ppl": single_ppl,
-                                "golden_ppl": golden_ppl,
-                                "time": time_cell,
-                                "diff": comp_res,
-                            }
-                        )
+
+                export_comp = compare_single_acc(golden_ppl, export_ppl)
+                import_comp = compare_single_acc(golden_ppl, import_ppl)
+
+                if export_comp == "ERROR" or import_comp == "ERROR":
+                    err_rows.append(
+                        {
+                            "config_name": config_name,
+                            "model_name": model,
+                            "ppl": ppl_cell,
+                            "golden_ppl": golden_ppl,
+                            "time": time_cell,
+                            "diff": f"export:{export_comp};import:{import_comp}",
+                        }
+                    )
+                elif export_comp not in ["=", "~"] or import_comp not in ["=", "~"]:
+                    diff_rows.append(
+                        {
+                            "config_name": config_name,
+                            "model_name": model,
+                            "ppl": ppl_cell,
+                            "golden_ppl": golden_ppl,
+                            "time": time_cell,
+                            "diff": f"export:{export_comp};import:{import_comp}",
+                        }
+                    )
 
             # -----------------------------
             # ONNX models
