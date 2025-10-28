@@ -11,10 +11,11 @@ import copy
 import math
 import os
 import time
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable
 
 import torch
 import torch.nn as nn
+from packaging import version
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -41,13 +42,8 @@ CPU = torch.device("cpu")
 CUDA = torch.device("cuda")
 META = torch.device("meta")
 
-DEFAULT_COLUMNS_PER_GRAPH = 2048
-FALLBACK_COLUMNS_PER_GRAPH = [1024, 512, 256, 128, 64]
 
-
-def record_graphs(kwargs: dict[str, Any], columns: int, device: torch.device) -> list[torch.cuda.CUDAGraph]:
-    subgraphs = []
-
+def record_graph(kwargs: dict[str, Any], device: torch.device) -> torch.cuda.CUDAGraph:
     for name, inp in kwargs.items():
         if isinstance(inp, torch.Tensor):
             if name != "Hinv":
@@ -56,49 +52,22 @@ def record_graphs(kwargs: dict[str, Any], columns: int, device: torch.device) ->
             # As the `kwargs[name]` graph input pointer will be overriden with `copy_` operations, it needs not to be a pointer to the first tensors when the graph is recorded, but an other standalone buffer in memory.
             kwargs[name] = inp.clone()
 
-    # Unfortunately, the inner GPTQ loop can be quite large and there is a bug in ROCm
-    # when recording large HIP Graphs, whereas captures succeeds on Nvidia devices.
-    # Reference: https://github.com/pytorch/pytorch/issues/155720
-    # As a workaround, we split the outer GPTQ loop (iterating `block_size` by `block_size` over all `columns`) in several HIP Graphs.
-    # Unfortunately, we can not record a single graph and use a different `columns_start_idx` integer input, as dynamically indexing into different input memory
-    # locations is forbidden with CUDA/HIP Graphs.
-    kwargs["columns_start_idx"] = 0
+    cuda_graph = torch.cuda.CUDAGraph()  # type: ignore[no-untyped-call]
 
-    for _ in range(columns // kwargs["columns_per_graph"]):
-        g = torch.cuda.CUDAGraph()  # type: ignore[no-untyped-call]
-
-        # Warmup before capture
-        s = torch.cuda.Stream(device)  # type: ignore[no-untyped-call]
-        s.wait_stream(torch.cuda.current_stream(device))
-        with torch.cuda.stream(s):
-            for _ in range(3):
-                fasterquant_inner_graph(**kwargs)
-        torch.cuda.current_stream(device).wait_stream(s)
-
-        # Captures the graph
-        # To allow capture, automatically sets a side stream as the current stream in the context
-        with torch.cuda.graph(g, stream=s):
+    # Warmup before capture
+    s = torch.cuda.Stream(device)  # type: ignore[no-untyped-call]
+    s.wait_stream(torch.cuda.current_stream(device))
+    with torch.cuda.stream(s):
+        for _ in range(3):
             fasterquant_inner_graph(**kwargs)
+    torch.cuda.current_stream(device).wait_stream(s)
 
-        subgraphs.append(g)
+    # Captures the graph
+    # To allow capture, automatically sets a side stream as the current stream in the context
+    with torch.cuda.graph(cuda_graph, stream=s):
+        fasterquant_inner_graph(**kwargs)
 
-        kwargs["columns_start_idx"] += kwargs["columns_per_graph"]
-
-    return subgraphs
-
-
-def replay_fasterquant_inner_graphs(subgraphs: list[torch.cuda.CUDAGraph], inputs: dict[str, Any]) -> torch.Tensor:
-    inputs["columns_start_idx"] = 0
-
-    for subgraph in subgraphs:
-        logger.debug(f"replaying subgraph with columns_per_graph={inputs['columns_per_graph']}")
-
-        subgraph.replay()  # type: ignore[no-untyped-call]
-
-        inputs["columns_start_idx"] += inputs["columns_per_graph"]
-
-    # We clone here as the same `inputs["Q"]` memory will be used for all layers, and updated.
-    return inputs["Q"].clone()  # type: ignore[no-any-return]
+    return cuda_graph
 
 
 def fasterquant_inner_graph(
@@ -111,14 +80,13 @@ def fasterquant_inner_graph(
     actorder: bool,
     group_size: int,
     blocksize: int,
-    columns_start_idx: int,
     Q: torch.Tensor,
-    columns_per_graph: int,
+    columns: int,
 ) -> None:
     Q1 = torch.zeros_like(W[:, :blocksize])
     Err1 = torch.zeros_like(W[:, :blocksize])
 
-    for i1 in range(columns_start_idx, columns_start_idx + columns_per_graph, blocksize):
+    for i1 in range(0, columns, blocksize):
         i2 = i1 + blocksize
 
         count = i2 - i1
@@ -165,7 +133,7 @@ def fasterquant_inner_graph(
 
 
 def fasterquant_inner(
-    graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]],
+    graphs: dict[str, tuple[torch.cuda.CUDAGraph, dict[str, Any]]],
     Hinv: torch.Tensor,
     W: torch.Tensor,
     perm: torch.Tensor | None,
@@ -220,7 +188,7 @@ def fasterquant_inner(
         inputs["scales"] = scales
         inputs["zero_points"] = zero_points
         inputs["quantizer"] = quantizers[0]  # type: ignore[assignment]
-        inputs["columns_start_idx"] = 0
+        inputs["columns"] = columns
 
         for tensor in [Hinv, scales, zero_points]:
             if tensor is not None:
@@ -228,41 +196,25 @@ def fasterquant_inner(
         if actorder:
             assert perm.device == device  # type: ignore[union-attr]
 
-        if columns % DEFAULT_COLUMNS_PER_GRAPH == 0:
-            inputs["columns_per_graph"] = DEFAULT_COLUMNS_PER_GRAPH
-        else:
-            if columns < DEFAULT_COLUMNS_PER_GRAPH:
-                inputs["columns_per_graph"] = columns
-            else:
-                for possible_columns_per_graph in FALLBACK_COLUMNS_PER_GRAPH:
-                    if columns % possible_columns_per_graph == 0:
-                        inputs["columns_per_graph"] = possible_columns_per_graph
-                        break
-                else:
-                    raise ValueError(
-                        f"Unsupported columns number in GPTQ using CUDA Graph: {columns}. Only multiples of 64 are supported. Consider using the environment variable `QUARK_DISABLE_CUDA_GRAPH=1` to avoid using CUDA graphs in GPTQ algorithm - this may result in 3-4x slower quantization."
-                    )
-
-        if inputs["columns_per_graph"] % inputs["blocksize"] != 0:  # type: ignore
+        if inputs["columns"] % inputs["blocksize"] != 0:  # type: ignore
             raise ValueError(
-                f"block_size={inputs['blocksize']} is not supported with CUDA Graph using columns_per_graph={inputs['columns_per_graph']}."
+                f"block_size={inputs['blocksize']} is not divisble by columns={columns}, this is not supported with CUDA Graph in GPTQ. Consider using the environment variable `QUARK_DISABLE_CUDA_GRAPH=1` or opening an issue."
             )
 
         if graph_spec not in graphs:
             # See the comment below about `record_graph` for the reason to clone the inputs here.
             ref_inputs = {name: inp.clone() if isinstance(inp, torch.Tensor) else inp for name, inp in inputs.items()}
 
-            logger.debug(f"recording graph with columns_per_graph={inputs['columns_per_graph']}")
-            subgraphs = record_graphs(inputs, columns=columns, device=W.device)
+            cuda_graph = record_graph(inputs, device=W.device)
 
-            graphs[graph_spec] = subgraphs, inputs
+            graphs[graph_spec] = cuda_graph, inputs
         else:
             ref_inputs = inputs
 
         # We always replay the graph, even in case we went through the `record_graph` step.
         # The reason is that the `record_graph` step has a warmup that modifies in-place
         # the inputs.
-        subgraphs, graph_inputs = graphs[graph_spec]
+        cuda_graph, graph_inputs = graphs[graph_spec]
 
         for name, val in ref_inputs.items():
             if isinstance(val, torch.Tensor):
@@ -272,12 +224,13 @@ def fasterquant_inner(
                 assert graph_inputs[name].device == val.device
 
                 graph_inputs[name].copy_(val)
-            elif name == "columns_start_idx":
-                pass
             elif not isinstance(val, ScaledFakeQuantize):
                 assert graph_inputs[name] == val
 
-        Q = replay_fasterquant_inner_graphs(subgraphs, graph_inputs)
+        cuda_graph.replay()  # type: ignore[no-untyped-call]
+
+        # We clone here as the same `inputs["Q"]` memory will be used for all layers, and updated.
+        Q = graph_inputs["Q"].clone()  # type: ignore[no-any-return]
 
         Losses = None
 
@@ -454,7 +407,7 @@ class GPTQ:
         actorder: bool,
         static_groups: bool,
         use_cuda_graphs: bool,
-        graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]],
+        graphs: dict[str, tuple[torch.cuda.CUDAGraph, dict[str, Any]]],
     ) -> None:
         assert self.H is not None
 
@@ -611,25 +564,33 @@ class GptqProcessor(BaseAlgoProcessor):
         )
 
         # In case we use CUDA Graph, this dictionary holds all the recorded graphs and all the static inputs to the graphs. The graphs have no outputs and modify the input in place.
-        self.graphs: dict[str, tuple[list[torch.cuda.CUDAGraph], dict[str, Any]]] = {}
+        self.graphs: dict[str, tuple[torch.cuda.CUDAGraph, dict[str, Any]]] = {}
 
         use_cuda = next(iter(model.parameters())).device.type == "cuda"
-        self.use_cuda_graphs = not QUARK_DISABLE_CUDA_GRAPH and self.static_groups and use_cuda
 
-        if self.use_cuda_graphs:
-            logger.info("Using CUDA Graph for GPTQ column by column quantization.")
-        elif QUARK_DISABLE_CUDA_GRAPH:
+        if QUARK_DISABLE_CUDA_GRAPH:
+            self.use_cuda_graphs = False
             logger.info(
                 f"CUDA Graph are not used for GPTQ column by column quantization as the environment variable QUARK_DISABLE_CUDA_GRAPH is {QUARK_DISABLE_CUDA_GRAPH}."
             )
         elif not self.static_groups:
+            self.use_cuda_graphs = False
             logger.info(
                 "CUDA Graph are not used for GPTQ column by column quantization as `static_groups=False` is not supported in the CUDA Graph implementation."
             )
         elif not use_cuda:
+            self.use_cuda_graphs = False
             logger.info(
                 "CUDA Graph are not used for GPTQ column by column quantization as the algorithm is running on CPU."
             )
+        elif torch.version.hip and version.parse(".".join(torch.version.hip.split(".")[:2])) < version.parse("6.4"):
+            self.use_cuda_graphs = False
+            logger.info(
+                f"CUDA Graph are not used for GPTQ column by column quantization as torch.version.hip is {torch.version.hip} < 6.4. CUDA Graph implementation for GPTQ only supports ROCm>=6.4. Consider updating your torch version: https://pytorch.org/get-started/locally/."
+            )
+        else:
+            self.use_cuda_graphs = True
+            logger.info("Using CUDA Graph for GPTQ column by column quantization.")
 
     def apply(self) -> None:
         cache_examples_on_gpu = True

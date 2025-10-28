@@ -15,7 +15,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.shares.utils.testing_utils import PatchEverywhere, require_torch_higher_or_equal, slow, torch_device
 from quark.testing import skip_if_no_gpu
-from quark.torch.algorithm.gptq.gptq import fasterquant_inner_graph, record_graphs, replay_fasterquant_inner_graphs
+from quark.torch.algorithm.gptq.gptq import fasterquant_inner_graph, record_graph
 from quark.torch.export.nn.modules import realquantizer
 from quark.torch.quantization import (
     FP4PerGroupSpec,
@@ -60,12 +60,6 @@ def test_realquantizer():
 
     assert not torch.isinf(qdqx_graph).any()
     torch.testing.assert_close(qdqx, qdqx_graph)
-
-
-def run_fasterquant_inner_graphs_eager(inputs: dict[str, Any], columns: int):
-    for _ in range(columns // inputs["columns_per_graph"]):
-        fasterquant_inner_graph(**inputs)
-        inputs["columns_start_idx"] += inputs["columns_per_graph"]
 
 
 @skip_if_no_gpu
@@ -140,29 +134,28 @@ def test_gptq_fasterquant_inner_correctness():
         "actorder": actorder,
         "blocksize": blocksize,
         "group_size": group_size,
+        "columns": columns,
     }
 
     inputs["scales"] = scales
     inputs["zero_points"] = zero_points
     inputs["quantizer"] = quantizer
-    inputs["columns_start_idx"] = 0
-    inputs["columns_per_graph"] = 1024
 
     ref_inputs = {name: inp.clone() if isinstance(inp, torch.Tensor) else inp for name, inp in inputs.items()}
 
-    run_fasterquant_inner_graphs_eager(inputs, columns=columns)
+    fasterquant_inner_graph(**inputs)
     res_eager = inputs["Q"]
 
     inputs = {name: inp.clone() if isinstance(inp, torch.Tensor) else inp for name, inp in ref_inputs.items()}
 
-    run_fasterquant_inner_graphs_eager(inputs, columns=columns)
+    fasterquant_inner_graph(**inputs)
     res_eager_2 = inputs["Q"]
 
     assert torch.equal(res_eager, res_eager_2)
 
     inputs = {name: inp.clone() if isinstance(inp, torch.Tensor) else inp for name, inp in ref_inputs.items()}
 
-    graphs = record_graphs(inputs, columns=columns, device=torch_device)
+    cuda_graph = record_graph(inputs, device=torch_device)
 
     for name, val in ref_inputs.items():
         if isinstance(val, torch.Tensor):
@@ -178,7 +171,8 @@ def test_gptq_fasterquant_inner_correctness():
         elif not isinstance(val, ScaledFakeQuantize):
             assert inputs[name] == val
 
-    res_graph = replay_fasterquant_inner_graphs(graphs, inputs)
+    cuda_graph.replay()
+    res_graph = inputs["Q"].clone()
 
     absdiff = (res_graph - res_eager).abs()
     assert torch.equal(res_eager, res_graph), f"Max absdiff: {absdiff.max()}"
