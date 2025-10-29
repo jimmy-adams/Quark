@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 
@@ -268,12 +268,12 @@ OCP_MX_SEPARATED_FP4_PER_GROUP_DIFFS_SPEC = OCP_MXFP4DiffsSpec(ch_axis=-1, is_dy
 # This configuration specifies that the first stage is a per-group FP4 quantization, and the second stage is a per-tensor FP8 quantization.
 # The first stage is used to quantize the input tensor, and the second stage is used to quantize the scale of the first stage.
 FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC = ScaleQuantSpec(
-    first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=False),
+    first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
     second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
 ).to_quantization_spec()
 
 FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC = ScaleQuantSpec(
-    first_stage=FP4PerGroupSpec(group_size=16, is_dynamic=True),
+    first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True),
     second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True),
 ).to_quantization_spec()
 
@@ -298,19 +298,19 @@ def OCP_MXFP4_SPEC(scale_calculation_mode="even", is_dynamic=True):
 
 def OCP_MXFP8_E4M3_SPEC(scale_calculation_mode="even", is_dynamic=True):
     return OCP_MXFP8E4M3Spec(
-        scale_calculation_mode=scale_calculation_mode, ch_axis=-1, is_dynamic=is_dynamic
+        ch_axis=-1, scale_calculation_mode=scale_calculation_mode, is_dynamic=is_dynamic
     ).to_quantization_spec()
 
 
 def OCP_MXFP8_E5M2_SPEC(scale_calculation_mode="even", is_dynamic=True):
     return OCP_MXFP8E5M2Spec(
-        scale_calculation_mode=scale_calculation_mode, ch_axis=-1, is_dynamic=is_dynamic
+        ch_axis=-1, scale_calculation_mode=scale_calculation_mode, is_dynamic=is_dynamic
     ).to_quantization_spec()
 
 
 def OCP_MXINT8_SPEC(scale_calculation_mode="even", is_dynamic=True):
     return OCP_MXINT8Spec(
-        scale_calculation_mode=scale_calculation_mode, ch_axis=-1, is_dynamic=is_dynamic
+        ch_axis=-1, scale_calculation_mode=scale_calculation_mode, is_dynamic=is_dynamic
     ).to_quantization_spec()
 
 
