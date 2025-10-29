@@ -5,7 +5,7 @@
 """Abstract Base Class for model transformations pipeline to a onnx model."""
 
 import abc
-from typing import Any, Dict, Optional
+from typing import Any
 
 import six
 from onnx import ModelProto

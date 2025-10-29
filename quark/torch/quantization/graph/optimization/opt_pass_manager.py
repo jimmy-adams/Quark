@@ -4,7 +4,7 @@
 #
 import abc
 import inspect
-from typing import Any, Callable, List, Optional
+from typing import Any, Callable
 
 from torch.fx.graph_module import GraphModule
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, List, Optional, Union
+from typing import Any, Union
 
 import numpy
 import torch

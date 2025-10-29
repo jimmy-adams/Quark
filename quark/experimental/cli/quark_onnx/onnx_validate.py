@@ -6,7 +6,7 @@
 # Wrapper for the "onnx-validate" subcommand.
 import argparse
 import time
-from typing import Any, List
+from typing import Any
 
 import numpy as np
 import onnxruntime

@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
-import math
 import re
-from typing import Any, Dict, List, Optional, Tuple, Union, cast
+from typing import Any, Union, cast
 
 import torch
 from torch import nn

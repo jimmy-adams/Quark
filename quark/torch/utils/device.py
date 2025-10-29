@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 import os
-from typing import Optional, Tuple
 
 import torch
 from torch.distributed import device_mesh

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import copy
 from dataclasses import fields
 from typing import Any
 

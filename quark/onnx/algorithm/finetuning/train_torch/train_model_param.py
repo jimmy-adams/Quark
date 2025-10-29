@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Tuple, Union
+from typing import Any, Union
 
 from torch.utils.data import DataLoader
 

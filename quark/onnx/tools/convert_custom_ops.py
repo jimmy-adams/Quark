@@ -6,7 +6,7 @@
 
 import argparse
 import os
-from typing import Any, Dict
+from typing import Any
 
 import onnx
 

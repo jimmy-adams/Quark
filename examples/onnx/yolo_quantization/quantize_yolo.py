@@ -5,7 +5,6 @@
 import argparse
 import os
 from argparse import Namespace
-from typing import Tuple
 
 import numpy as np
 import onnx

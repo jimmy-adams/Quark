@@ -18,6 +18,7 @@ _COP_VERSION = 1
 
 __all__ = [
     "get_library_path",
+    "compile_library",
     "_COP_DOMAIN",
     "_COP_QUANT_OP_NAME",
     "_COP_DEQUANT_OP_NAME",

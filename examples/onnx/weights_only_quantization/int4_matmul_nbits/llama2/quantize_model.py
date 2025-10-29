@@ -5,7 +5,6 @@
 
 import argparse
 import copy
-from typing import Dict, List
 
 import onnx
 

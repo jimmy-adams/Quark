@@ -12,9 +12,8 @@ import onnx
 import onnxruntime as ort
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import DEQUANT_OP_NAME, QUANT_OP_NAME, QuantFormat, QuantType
+from onnxruntime.quantization.quant_utils import DEQUANT_OP_NAME, QuantFormat, QuantType
 
-from quark.onnx.calibration.methods import ExtendedCalibrationMethod, Int16Method, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import (
     COP_BFP_OP_NAME,
     COP_DEQUANT_OP_NAME,
@@ -25,7 +24,7 @@ from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
     __version__,
 )
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

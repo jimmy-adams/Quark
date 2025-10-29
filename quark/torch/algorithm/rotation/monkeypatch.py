@@ -12,7 +12,7 @@
 import copy
 import functools
 import types
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable
 
 import torch.nn as nn
 

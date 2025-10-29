@@ -4,7 +4,7 @@
 #
 
 import copy
-from typing import Any, Dict
+from typing import Any
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
@@ -14,7 +14,6 @@ from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQua
 
 from .algorithm import AdaQuantConfig, AdaRoundConfig
 from .config import QConfig
-from .data_type import DataType
 from .legacy import QuantizationConfig
 from .spec import BFloat16Spec, BFP16Spec, Int8Spec, Int16Spec, QLayerConfig, XInt8Spec
 

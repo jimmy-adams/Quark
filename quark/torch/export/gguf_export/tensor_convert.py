@@ -2,7 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Dict, List, Tuple, Union
+from typing import Union
 
 import numpy as np
 import torch

@@ -6,7 +6,7 @@
 
 import argparse
 import os
-from typing import Any, List, Optional, Tuple, Union
+from typing import Any, Union
 
 import onnx
 from onnx import ModelProto, NodeProto

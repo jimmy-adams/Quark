@@ -5,7 +5,6 @@
 import os
 import re
 from argparse import ArgumentParser, Namespace
-from typing import List, Tuple
 
 import cv2
 import numpy as np

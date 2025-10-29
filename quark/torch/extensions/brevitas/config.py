@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import List, Optional
 
 import quark.torch.extensions.brevitas.algos as brevitas_algos
 import quark.torch.quantization.config.type as quark_config_type

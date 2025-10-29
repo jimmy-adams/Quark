@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-from functools import reduce
 
 import pytest
 import torch

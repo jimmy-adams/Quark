@@ -7,7 +7,6 @@ import logging
 import os
 import random
 import sys
-from typing import Tuple
 
 from datasets import load_dataset
 

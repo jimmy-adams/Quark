@@ -4,7 +4,6 @@
 #
 
 import tempfile
-from typing import List, Optional
 
 import pytest
 import torch

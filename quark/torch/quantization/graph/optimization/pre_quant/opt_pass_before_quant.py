@@ -6,7 +6,6 @@ import copy
 import operator
 import sys
 from math import sqrt
-from typing import List, Tuple
 
 import torch
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node

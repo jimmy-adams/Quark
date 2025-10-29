@@ -8,7 +8,7 @@ import functools
 from collections import OrderedDict
 from functools import partial
 from types import MethodType
-from typing import Any, Callable, Dict, Optional, Union, cast
+from typing import Any, Callable, Union, cast
 
 import torch
 import torch.nn as nn

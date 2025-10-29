@@ -9,14 +9,13 @@
 # --------------------------------------------------------------------------
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Union
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import (
     QuantFormat,
-    QuantizationMode,
     QuantType,
     model_has_pre_process_metadata,
     save_and_reload_model_with_shape_infer,
@@ -25,7 +24,6 @@ from onnxruntime.quantization.quant_utils import (
 from quark.onnx.calibration import (
     CachedDataReader,
     Int16Method,
-    LayerWiseMethod,
     PowerOfTwoMethod,
     fake_calibration,
     get_data_reader,
@@ -64,7 +62,6 @@ from quark.onnx.utils.system_utils import (
     create_tmp_dir,
     update_tmp_dir,
 )
-from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .quant_utils import (
@@ -79,7 +76,6 @@ from .quant_utils import (
     get_eltwise_op,
     get_exclude_nodes,
     get_matmul_nodes_without_weights,
-    is_version_below,
     skip_node_with_inf_tensor,
 )
 

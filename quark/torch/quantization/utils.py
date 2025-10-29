@@ -4,10 +4,9 @@
 #
 
 import gc
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Union
 
 import torch
-import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from quark.shares.utils.import_utils import is_transformers_available

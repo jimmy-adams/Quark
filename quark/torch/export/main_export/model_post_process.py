@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Dict, List
 
 import torch
 import torch.nn as nn

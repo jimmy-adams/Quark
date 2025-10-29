@@ -8,7 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import copy
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from onnx import ModelProto
 from onnxruntime.quantization.quant_utils import QuantizationMode, ms_domain

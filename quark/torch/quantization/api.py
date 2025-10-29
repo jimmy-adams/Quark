@@ -5,9 +5,8 @@
 """Quark Quantization API for PyTorch."""
 
 import json
-import logging
 from dataclasses import fields
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Type, Union
+from typing import Any, Iterable, Union
 
 import torch
 import torch.fx

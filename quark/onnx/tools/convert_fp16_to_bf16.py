@@ -16,7 +16,6 @@ python convert_fp16_to_bf16.py --input $FLOAT_16_ONNX_MODEL_PATH --output $BFLOA
 import copy
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
-from typing import Dict, List
 
 import onnx
 from onnx import onnx_pb as onnx_proto

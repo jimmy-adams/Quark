@@ -16,7 +16,7 @@ python fix_shapes.py --input_model_path $INPUT_MODEL_PATH --output_model_path $O
 import copy
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Union
 
 import numpy as np
 import onnx

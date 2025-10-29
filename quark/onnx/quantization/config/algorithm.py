@@ -5,7 +5,7 @@
 """Quark Quantization Algorithm Config API for ONNX"""
 
 from abc import ABC
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from quark.shares.utils.log import ScreenLogger
 

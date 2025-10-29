@@ -5,7 +5,6 @@
 
 import re
 import subprocess
-from typing import Optional
 
 import torch
 

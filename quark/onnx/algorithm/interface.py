@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod

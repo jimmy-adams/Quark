@@ -13,7 +13,6 @@ import math
 import time
 from functools import partial
 from types import TracebackType
-from typing import List, Optional, Tuple, Type
 
 import torch
 import torch.nn as nn

@@ -4,7 +4,7 @@
 #
 """Quark Algorithm/Pre-Quant Optimization API for PyTorch."""
 
-from typing import Dict, List, Optional, Union
+from typing import Union
 
 import torch
 import torch.nn as nn

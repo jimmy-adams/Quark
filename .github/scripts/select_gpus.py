@@ -8,7 +8,6 @@ import logging
 import os
 import re
 import subprocess
-from typing import List, Optional
 
 
 def get_rocm_device_count() -> int:

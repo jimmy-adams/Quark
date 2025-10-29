@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from functools import reduce
-from typing import Any, Dict, List, Tuple, TypeVar, Union
+from typing import Any, TypeVar, Union
 
 import torch
 import torch.nn as nn

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Dict
 
 from onnx import ModelProto, version_converter
 

@@ -5,7 +5,6 @@
 import json
 import os
 import re
-from typing import Dict, List, Optional
 
 SUPPORTED_IMAGES_JSON = os.path.join(os.path.dirname(__file__), "supported_images.json")
 

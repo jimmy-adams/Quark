@@ -15,7 +15,6 @@ from quark.onnx.algorithm import apply_pre_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
 from quark.onnx.optimizations import optimize_model, optimize_model_using_onnxrt, optimize_model_using_onnxsim
 from quark.onnx.quantization.quant_utils import (
-    ExtendedQuantFormat,
     ExtendedQuantType,
     remove_initializer_from_input,
 )

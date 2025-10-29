@@ -6,7 +6,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple, Union
+from typing import Any, Sequence, Union
 
 import numpy as np
 import onnx
@@ -15,10 +15,9 @@ from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.onnx.utils.system_utils import check_and_create_path, create_tmp_dir
 from quark.shares.utils.import_utils import _is_package_available
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.log import ScreenLogger
 
 from .calibrators import create_calibrator_float_scale
-from .data_readers import CachedDataReader
 from .methods import LayerWiseMethod
 
 logger = ScreenLogger(__name__)

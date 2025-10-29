@@ -11,7 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from typing import Any, Optional, Union
+from typing import Any, Union
 
 from packaging import version
 

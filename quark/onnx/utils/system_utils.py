@@ -8,7 +8,7 @@ import platform
 import subprocess
 import tempfile
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

@@ -6,7 +6,6 @@
 from pathlib import Path
 from typing import Union
 
-import numpy as np
 import onnx
 from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
 from onnxruntime.quantization.quant_utils import load_model_with_shape_infer

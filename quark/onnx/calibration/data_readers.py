@@ -5,7 +5,7 @@
 
 import os
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
+from typing import Any, Iterator, Union
 
 import numpy as np
 import onnx

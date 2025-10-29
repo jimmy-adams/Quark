@@ -7,7 +7,7 @@
 import copy
 import enum
 import re
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Union
 
 import onnx
 from onnx import ModelProto, NodeProto, TensorProto, ValueInfoProto

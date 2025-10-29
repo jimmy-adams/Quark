@@ -29,7 +29,6 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import List
 
 
 def _load_repo_filter_config(filepath: str = None) -> dict:

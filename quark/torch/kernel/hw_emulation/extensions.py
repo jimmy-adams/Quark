@@ -8,7 +8,7 @@ import time
 import traceback
 from pathlib import Path
 from types import TracebackType
-from typing import Any, List, Optional, Type
+from typing import Any
 
 import torch
 from torch.utils.cpp_extension import _get_build_directory, load

@@ -8,7 +8,6 @@ import argparse
 import os
 import pathlib
 import sys
-from typing import Dict, List
 
 import onnx
 from onnxruntime.tools.onnx_model_utils import fix_output_shapes, make_input_shape_fixed

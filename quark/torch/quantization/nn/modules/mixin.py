@@ -2,12 +2,12 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Any, Dict, List, Union
+from typing import Any, Union
 
 import torch
 
-from quark.torch.quantization.config.config import BaseQTensorConfig, QLayerConfig, QTensorConfig
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, FrozenScaledFakeQuantize, SequentialQuantize
+from quark.torch.quantization.config.config import BaseQTensorConfig, QLayerConfig
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 
 
 class QuantMixin(torch.nn.Module):

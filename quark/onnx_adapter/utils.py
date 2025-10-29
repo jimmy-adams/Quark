@@ -4,7 +4,7 @@
 #
 
 import json
-from typing import Any, Dict, Union
+from typing import Any, Union
 
 import yaml
 

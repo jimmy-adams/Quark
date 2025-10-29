@@ -5,7 +5,7 @@
 """Defines core classes for expressing onnx model transformations."""
 
 import abc
-from typing import Any, Dict, List, Optional, OrderedDict, Union
+from typing import Any, OrderedDict, Union
 
 import six
 from onnx import NodeProto, TensorProto

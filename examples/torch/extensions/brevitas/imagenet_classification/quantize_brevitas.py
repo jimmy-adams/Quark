@@ -9,7 +9,6 @@ This file should live outside of Quark codebase.
 import argparse
 from functools import partial
 from pathlib import Path
-from typing import Optional
 
 import torch
 import torchvision

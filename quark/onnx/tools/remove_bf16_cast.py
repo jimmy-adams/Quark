@@ -17,7 +17,6 @@ python remove_bf16_cast.py --input $INPUT_MODEL_PATH --output $OUTPUT_MODEL_PATH
 """
 
 from argparse import ArgumentParser, Namespace
-from typing import Dict, List, Tuple
 
 import numpy as np
 import onnx

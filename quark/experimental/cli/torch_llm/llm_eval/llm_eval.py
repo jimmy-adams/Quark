@@ -7,7 +7,6 @@ import argparse
 import json
 import os
 import sys
-from typing import Optional, Type
 
 import custom_lm_eval_harness
 import datasets

@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import TypeVar, Union
-
 from .quantize_conv import QuantConv2d, QuantConvTranspose2d
 from .quantize_conv_bn_fused import QuantConvTransposeBatchNorm2d, QuantizedConvBatchNorm2d
 from .quantize_embed import QuantEmbedding, QuantEmbeddingBag

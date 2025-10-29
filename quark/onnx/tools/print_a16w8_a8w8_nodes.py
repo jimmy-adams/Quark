@@ -7,7 +7,6 @@ Print names and quantity of A16W8 and A8W8 Conv ConvTranspose and Gemm.
 """
 
 from argparse import ArgumentParser, Namespace
-from typing import List, Tuple
 
 import onnx
 from onnxruntime.quantization.onnx_model import ONNXModel

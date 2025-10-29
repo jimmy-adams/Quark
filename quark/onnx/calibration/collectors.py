@@ -11,7 +11,7 @@
 
 import multiprocessing
 from multiprocessing.managers import DictProxy
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Union
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray

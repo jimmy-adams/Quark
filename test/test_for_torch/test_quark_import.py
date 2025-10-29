@@ -5,7 +5,6 @@
 
 import tempfile
 from dataclasses import replace
-from typing import List, Optional
 
 import pytest
 import torch

@@ -2,7 +2,6 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import List
 
 import torch
 from torch.fx import GraphModule, Node

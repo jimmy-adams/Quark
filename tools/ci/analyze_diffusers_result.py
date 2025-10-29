@@ -9,7 +9,6 @@ import json
 import os
 import pathlib
 import re
-from decimal import Decimal
 
 import pandas as pd
 

@@ -4,7 +4,6 @@
 #
 
 from enum import Enum, auto
-from typing import Dict
 
 import torch
 
@@ -12,7 +11,6 @@ from quark.shares.data_type import (
     # ---------------
     BaseBFloat16,
     BaseBFP16,
-    BaseDataType,
     BaseDtype,
     BaseFloat16,
     BaseFP4,

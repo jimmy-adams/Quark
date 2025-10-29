@@ -19,7 +19,6 @@
 import importlib
 import importlib.metadata
 import importlib.util  # type: ignore[attr-defined]
-from typing import Tuple
 
 from packaging import version
 

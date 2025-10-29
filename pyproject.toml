@@ -97,7 +97,6 @@ ignore = [
     "E501",  # line too long
     "E721", # Use `is` and `is not` for type comparisons, or `isinstance()` for isinstance checks
     "E741", # Ambiguous variable name
-    "F401", # Remove unused imported module
     "F601", # Dictionary key literal repeated
     "F811", # Redefinition of unused variable
     "F821", # undefined name

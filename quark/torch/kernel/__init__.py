@@ -22,7 +22,7 @@
 # SOFTWARE.
 
 import warnings
-from typing import Any, Optional, Union
+from typing import Any, Union
 
 import torch
 import torch._C._onnx as _C_onnx

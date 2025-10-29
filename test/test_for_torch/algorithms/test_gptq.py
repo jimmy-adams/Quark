@@ -3,8 +3,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import require_torch_higher_or_equal, slow, torch_device
+from quark.shares.utils.testing_utils import require_torch_higher_or_equal, torch_device
 from quark.testing.common_utils import skip_if_no_gpu
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import Uint4PerChannelSpec

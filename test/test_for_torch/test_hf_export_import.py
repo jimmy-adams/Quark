@@ -8,7 +8,6 @@ import os
 import tempfile
 from dataclasses import replace
 from pathlib import Path
-from typing import List, Optional
 
 import huggingface_hub
 import pytest

@@ -2,27 +2,21 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import copy
 import unittest
-from pathlib import Path
 
 import numpy as np
 import onnxruntime
-import torch
-import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 from testing_utils import prepare_model
 
 from quark.onnx import (
     CalibMethod,
-    ExtendedCalibrationMethod,
     Int8Spec,
     ModelQuantizer,
     QConfig,
     QLayerConfig,
     get_library_path,
 )
-from quark.onnx.quantization.config.custom_config import A8W8_CONFIG
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(

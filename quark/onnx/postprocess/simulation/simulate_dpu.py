@@ -4,7 +4,7 @@
 #
 
 import math
-from typing import Any, Callable, List
+from typing import Any, Callable
 
 import numpy as np
 import onnx

@@ -4,7 +4,7 @@
 #
 
 from collections import OrderedDict
-from typing import Any, Type
+from typing import Any
 
 import onnx
 

@@ -4,7 +4,6 @@
 #
 
 from enum import Enum
-from typing import Type
 
 from quark.shares.data_type import BaseDataType
 

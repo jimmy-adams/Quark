@@ -16,7 +16,6 @@ python randome_quantize.py --input_model_path $FLOAT_MODEL_PATH --output_model_p
 import copy
 import re
 from argparse import ArgumentParser, Namespace
-from typing import List, Tuple
 
 from quark.onnx import Config, ModelQuantizer, PowerOfTwoMethod
 from quark.onnx.quantization.config.custom_config import get_default_config

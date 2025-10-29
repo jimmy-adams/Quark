@@ -8,7 +8,7 @@ Replace BFloat16 QDQ with Cast op.
 
 import argparse
 import os
-from typing import Any, Tuple
+from typing import Any
 
 import numpy as np
 import onnx

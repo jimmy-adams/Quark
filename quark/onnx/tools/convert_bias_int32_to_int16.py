@@ -10,7 +10,6 @@ Convert the quantized model with int32 bias to one with int16 bias.
 """
 
 from argparse import ArgumentParser, Namespace
-from typing import Tuple
 
 import numpy as np
 import onnx

@@ -4,7 +4,6 @@
 #
 from typing import Any, Union
 
-import onnxruntime
 from onnx import NodeProto
 from onnxruntime.quantization.operators.activation import QDQRemovableActivation, QLinearActivation
 from onnxruntime.quantization.operators.argmax import QArgMax

@@ -8,7 +8,7 @@ import logging
 import os
 import warnings
 from pathlib import Path
-from typing import List, Optional, Union
+from typing import Union
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader

@@ -8,7 +8,7 @@ import os
 import platform
 import time
 from pathlib import Path
-from typing import Any, List, Union
+from typing import Any, Union
 
 import torch
 from torch.utils.cpp_extension import load

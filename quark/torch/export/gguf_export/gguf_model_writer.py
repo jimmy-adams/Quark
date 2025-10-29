@@ -14,7 +14,7 @@ from abc import ABC, abstractmethod
 from enum import IntEnum
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Callable, ContextManager, Dict, Iterator, Optional, Sequence, TypeVar, cast
+from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, cast
 
 import torch
 

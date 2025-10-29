@@ -5,7 +5,7 @@
 
 import fnmatch
 from functools import partial
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -20,7 +20,7 @@ from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear, QParamsLinearWithRotation
 from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
-from quark.torch.quantization.config.config import QConfig, RotationConfig
+from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.quantization.nn.modules import QuantLinear

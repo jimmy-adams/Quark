@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Iterable, Tuple, Union
+from typing import Any, Iterable, Union
 
 from torch.fx import GraphModule, Node
 

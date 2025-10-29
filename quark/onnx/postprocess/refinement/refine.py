@@ -2,7 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Any, List
+from typing import Any
 
 import numpy as np
 import onnx

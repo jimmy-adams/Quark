@@ -41,7 +41,7 @@ quantization FastFinetune need.
 
 import copy
 from argparse import ArgumentParser, Namespace
-from typing import Any, Dict
+from typing import Any
 
 import onnx
 

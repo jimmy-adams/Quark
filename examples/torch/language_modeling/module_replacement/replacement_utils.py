@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 from types import MethodType
-from typing import Optional
 
 import torch
 from accelerate import init_empty_weights

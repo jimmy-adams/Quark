@@ -5,7 +5,6 @@
 """Pre-quantization optimization and post quantization algorithms for Brevitas API."""
 
 from dataclasses import dataclass
-from typing import Optional
 
 import torch
 import torch.utils

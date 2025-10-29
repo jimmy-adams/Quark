@@ -10,7 +10,7 @@ from quark.torch.quantization.observer.observer import UniformScalingObserver
 
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QTensorConfig
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import torch

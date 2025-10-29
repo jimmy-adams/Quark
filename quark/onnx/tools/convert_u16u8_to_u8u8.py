@@ -8,7 +8,7 @@ Convert u16u8 to u8u8.
 
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import Any, Union
 
 import numpy as np
 import onnx

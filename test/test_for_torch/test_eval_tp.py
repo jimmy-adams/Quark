@@ -7,7 +7,6 @@ import argparse
 import os
 import subprocess
 from dataclasses import replace
-from typing import Optional, Tuple
 
 import pytest
 import torch

@@ -7,7 +7,6 @@ import gc
 import os
 import tempfile
 from dataclasses import replace
-from typing import List, Optional
 
 import huggingface_hub
 import pytest

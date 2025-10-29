@@ -8,7 +8,7 @@ This file should live outside of Quark codebase.
 
 import dataclasses
 import enum
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Union
 
 import torch
 from brevitas.core.stats.stats_op import NegativeMinOrZero

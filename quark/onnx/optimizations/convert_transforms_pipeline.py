@@ -4,7 +4,7 @@
 #
 """Transformations pipeline for onnx model conversion."""
 
-from typing import Any, Tuple
+from typing import Any
 
 import onnx
 

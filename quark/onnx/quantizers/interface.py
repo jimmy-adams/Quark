@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Union
 
 import onnx
 from onnxruntime.quantization.calibrate import (

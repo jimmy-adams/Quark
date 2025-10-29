@@ -4,7 +4,7 @@
 #
 
 from functools import reduce
-from typing import Optional, Tuple, TypeVar
+from typing import TypeVar
 
 import torch
 from torch import Tensor

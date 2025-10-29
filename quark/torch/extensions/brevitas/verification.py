@@ -4,8 +4,6 @@
 #
 """Config verificiation helper functions for Brevitas quantizer."""
 
-from typing import List, Optional
-
 import quark.torch.extensions.brevitas.algos as brevitas_algos
 import quark.torch.extensions.brevitas.config as brevitas_config
 import quark.torch.quantization.config.type as quark_config_type

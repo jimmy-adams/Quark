@@ -11,7 +11,6 @@
 # SPDX-License-Identifier: MIT
 
 import itertools
-from typing import Optional
 
 import torch
 import torch.distributed as dist

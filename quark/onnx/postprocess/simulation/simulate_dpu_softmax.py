@@ -4,8 +4,6 @@
 #
 """Simulated softmax for DPU."""
 
-from typing import List
-
 import onnx
 from onnx import onnx_pb as onnx_proto
 

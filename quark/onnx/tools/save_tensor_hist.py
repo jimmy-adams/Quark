@@ -13,7 +13,7 @@ import argparse
 import os
 import pathlib
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Union
+from typing import Any, Iterator, Union
 
 import matplotlib.pyplot as plt
 import numpy as np

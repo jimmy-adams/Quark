@@ -7,9 +7,9 @@
 from __future__ import annotations
 
 import json
-from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar, Union, cast
+from abc import abstractmethod
+from dataclasses import dataclass, field, fields
+from typing import TYPE_CHECKING, Any, TypeVar, Union, cast
 
 import torch.nn as nn
 
@@ -50,7 +50,6 @@ from quark.torch.quantization.observer import (
     PerTensorPercentileObserver,
     PlaceholderObserver,
 )
-from quark.version import __version__
 
 __all__ = ["BaseQConfig", "BaseQLayerConfig", "BaseQTensorConfig"]
 

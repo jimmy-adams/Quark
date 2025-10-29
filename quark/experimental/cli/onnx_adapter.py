@@ -5,6 +5,8 @@
 
 # Wrapper for the "onnx-adapter" subcommand.
 
+import argparse
+
 # Gracefully handle imports, as user may not have Quark installed.
 try:
     from quark.experimental.cli import base_cli
@@ -20,9 +22,7 @@ except ImportError:
 
 # Gracefully handle imports, as user may not be aware of dependencies required.
 try:
-    import argparse
-
-    import onnx
+    import onnx  # noqa: F401
 except ImportError:
     print("AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/cli/requirements.txt`.")
     exit(1)

@@ -22,7 +22,6 @@ from transformers import (
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from dataclasses import dataclass, field
 from pprint import pformat
-from typing import Optional
 
 import evaluate
 from llm_eval.evaluation import task_eval

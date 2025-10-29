@@ -10,6 +10,8 @@
 # Modifications copyright(c) 2025 Advanced Micro Devices,Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
+# ruff: noqa: F401
+
 from .data_augment import TrainTransform, ValTransform
 from .data_prefetcher import DataPrefetcher
 from .dataloading import DataLoader, worker_init_reset_seed

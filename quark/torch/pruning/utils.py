@@ -4,7 +4,6 @@
 #
 
 import copy
-from typing import Optional
 
 import torch.nn as nn
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-import torch
+import torch  # noqa  # TODO: can we remove this?
 
 from quark.shares.utils.import_utils import is_triton_available
 from quark.torch.kernel.mx.hip import dq_mxfp4_hip, qdq_mxfp4_hip

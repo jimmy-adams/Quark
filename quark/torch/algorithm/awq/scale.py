@@ -6,7 +6,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Dict, List, Optional, Tuple, cast
+from typing import cast
 
 import torch
 import torch.nn as nn

@@ -5,7 +5,7 @@
 
 from abc import abstractmethod
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional, no_type_check
+from typing import Any, no_type_check
 
 import torch
 import torch.nn as nn

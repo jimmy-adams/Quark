@@ -10,6 +10,8 @@
 # Modifications copyright(c) 2025 Advanced Micro Devices,Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
+# ruff: noqa: F401
+
 from .lr_scheduler import LRScheduler
 from .metric_log_utils import (
     AverageMeter,

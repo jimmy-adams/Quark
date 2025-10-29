@@ -4,7 +4,7 @@
 #
 import copy
 from math import sqrt
-from typing import List, Optional, Tuple, Union
+from typing import Union
 
 import numpy as np
 import onnx

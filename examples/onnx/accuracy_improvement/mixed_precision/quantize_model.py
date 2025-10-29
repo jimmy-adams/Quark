@@ -7,7 +7,7 @@ import sys
 
 sys.path.append("..")
 import argparse
-from typing import Any, List, Union
+from typing import Any, Union
 
 import numpy
 import torch

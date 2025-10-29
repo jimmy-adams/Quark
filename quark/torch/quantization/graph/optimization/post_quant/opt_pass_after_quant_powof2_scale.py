@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 from abc import abstractmethod
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 import torch
 from torch.fx import GraphModule, Node

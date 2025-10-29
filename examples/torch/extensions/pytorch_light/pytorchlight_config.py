@@ -5,7 +5,7 @@
 
 from dataclasses import dataclass, field, make_dataclass
 from enum import Enum
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Union
 
 import torch
 from pytorchlight.config.configs_sets import int_k

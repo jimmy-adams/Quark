@@ -11,7 +11,7 @@ A tool for replace `inf` and `-inf` values in ONNX model weights with specified 
 
 import argparse
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Union
 
 import numpy as np
 import onnx

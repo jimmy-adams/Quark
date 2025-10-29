@@ -4,7 +4,7 @@
 #
 
 import quark.torch.kernel  # noqa
-from typing import Optional, Tuple, Union, List
+from typing import Union
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn

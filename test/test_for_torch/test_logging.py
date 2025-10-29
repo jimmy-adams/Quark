@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import logging
 import sys
 from io import StringIO
 

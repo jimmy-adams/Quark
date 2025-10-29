@@ -4,8 +4,7 @@
 #
 """Quark Peuning API for PyTorch."""
 
-import logging
-from typing import Dict, List, Optional, Union
+from typing import Union
 
 import torch
 import torch.fx
