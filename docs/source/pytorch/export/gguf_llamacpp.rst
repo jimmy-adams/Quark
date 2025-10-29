@@ -50,7 +50,7 @@ There's a handy API named ``ModelQuantizer`` in Quark. After initializing quanti
 
    # 1. Set model
    from transformers import AutoModelForCausalLM, AutoTokenizer
-   model = AutoModelForCausalLM.from_pretrained("llama2-7b")
+   model = AutoModelForCausalLM.from_pretrained("llama2-7b", torch_dtype="auto")
    model.eval()
    tokenizer = AutoTokenizer.from_pretrained("llama2-7b")
 

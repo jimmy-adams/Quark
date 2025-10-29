@@ -46,7 +46,7 @@ Here is an example of how to export to Hugging Face format (safetensors format) 
    global_quant_config = QuantizationConfig(weight=quant_spec)
    quant_config = Config(global_quant_config=global_quant_config)
 
-   model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+   model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m", torch_dtype="auto")
 
    quantizer = ModelQuantizer(quant_config)
    quantized_model = quantizer.quantize_model(model, dataloader=None)

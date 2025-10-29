@@ -135,7 +135,7 @@ class ModelQuantizer:
 
             from quark.torch import ModelQuantizer
 
-            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m", torch_dtype="auto")
             model.eval()
             tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 

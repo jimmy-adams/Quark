@@ -223,7 +223,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
     tokenized_outputs = tokenizer(text, return_tensors="pt")
     calib_dataloader = DataLoader(tokenized_outputs["input_ids"])
 
-    model_graph = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
+    model_graph = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto").to(torch_device)
     model_graph = model_graph.eval()
 
     # Make the model smaller just to speed up this test.
@@ -237,7 +237,7 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
 
         # Run GPTQ without using CUDA Graph.
         with PatchEverywhere("QUARK_DISABLE_CUDA_GRAPH", True, module_name_prefix="quark"):
-            model_no_graph = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
+            model_no_graph = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto").to(torch_device)
             model_no_graph = model_no_graph.eval()
 
             model_no_graph.model.decoder.layers = model_no_graph.model.decoder.layers[:n_layers]
@@ -305,7 +305,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
     tokenized_outputs = tokenizer(text, return_tensors="pt")
     calib_dataloader = DataLoader(tokenized_outputs["input_ids"])
 
-    model_graph = AutoModelForCausalLM.from_pretrained(model_id, device_map=device_map)
+    model_graph = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto", device_map=device_map)
     if device_map is None:
         model_graph = model_graph.to(torch_device)
 
@@ -326,7 +326,7 @@ def test_gptq_cuda_graph_speed(model_id: str):
 
         # Run GPTQ without using CUDA Graph.
         with PatchEverywhere("QUARK_DISABLE_CUDA_GRAPH", True, module_name_prefix="quark"):
-            model_no_graph = AutoModelForCausalLM.from_pretrained(model_id, device_map=device_map)
+            model_no_graph = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto", device_map=device_map)
             if device_map is None:
                 model_no_graph = model_no_graph.to(torch_device)
 

@@ -6,7 +6,7 @@
    tutorials/torch/diffusion_tutorial/diffusion_tutorial
    tutorials/torch/depth_wise_pruning/llm_depth_pruning
    tutorials/torch/llm_ptq/llm_tutorial/llm_tutorial
-   tutorials/torch/llm_ptq/quantization_ptpc_fp8/qwen3_example
+   tutorials/torch/llm_ptq/quantization_ptpc_fp8/qwen1.5_example
    tutorials/torch/vision/detection/yolo-x_tiny/tutorial_yolo_x_tiny_quant
 
    tutorials/onnx/accuracy_improvement/adaquant/onnx_adaquant_tutorial

@@ -90,7 +90,13 @@ def get_dataloader(model_name="facebook/opt-125m", device=torch_device):
     return calib_dataloader
 
 
-def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False, device_map: str | None = "auto"):
+def quantize_model(
+    quant_config,
+    model_name="facebook/opt-125m",
+    multi_gpu=False,
+    device_map: str | None = "auto",
+    torch_dtype: str | None = "auto",
+):
     # Get quantizer
     quantizer = ModelQuantizer(quant_config)
 
@@ -100,7 +106,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
         )
         model.eval()
     else:
-        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=torch_dtype)
         model.eval()
         model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
@@ -158,7 +164,7 @@ def test_load_multi_device(weight_format: str):
                 "lm_head": "cuda:0",
             }
 
-            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR, device_map=device_map)
+            original_model = AutoModelForCausalLM.from_pretrained(MODEL_DIR, device_map=device_map, torch_dtype="auto")
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
             q_model = q_model.eval()
@@ -724,7 +730,9 @@ def test_gptq_import(weight_format: str):
 @use_temporary_directory
 def test_non_quantized_import(tmpdir: str):
     with torch.inference_mode():
-        non_quantized_model = AutoModelForCausalLM.from_pretrained("haoyang-amd/non_quantized_model")
+        non_quantized_model = AutoModelForCausalLM.from_pretrained(
+            "haoyang-amd/non_quantized_model", torch_dtype="auto"
+        )
         non_quantized_model.save_pretrained(tmpdir)
         config = AutoConfig.from_pretrained(MODEL_DIR)
         with torch.device("meta"):
@@ -1285,7 +1293,7 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
     quant_config = QConfig(global_quant_config=W_FP4_A_FP4_SCALE_FP8_CONFIG, exclude=EXCLUDE_LAYERS)
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.inference_mode():
-            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+            quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False, torch_dtype=None)
 
             export_safetensors(model=quant_model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
 

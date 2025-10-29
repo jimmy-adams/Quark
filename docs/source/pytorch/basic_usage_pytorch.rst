@@ -24,7 +24,7 @@ We start by specifying the model we want to quantize. For this PyTorch example, 
 .. code-block:: python
 
    from transformers import AutoModelForCausalLM, AutoTokenizer
-   model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+   model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m", torch_dtype="auto")
    model.eval()
    tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 

@@ -84,7 +84,7 @@ def test_qronos_basic_correctness(dtype: str, qscheme: str, model_id: str):
     config = QConfig(global_quant_config=global_quant_config, algo_config=[qronos_config])
     calib_dataloader = get_dataloader(torch_device)
 
-    model = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
+    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto").to(torch_device)
     model = model.eval()
 
     # make the model smaller (2 layers instead of 16) just to speed up test.
@@ -149,7 +149,7 @@ def test_qronos_correctness(dtype: str, qscheme: str):
     config = QConfig(global_quant_config=global_quant_config, algo_config=[qronos_config])
     calib_dataloader = get_dataloader(torch_device)
 
-    model = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
+    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto").to(torch_device)
     model = model.eval()
     logits_original = model(calib_dataloader.dataset).logits
 

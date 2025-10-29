@@ -262,7 +262,7 @@ def test_recompilations():
     for weight_spec in weight_specs:
         for activation_spec in act_specs:
             print(f"\n\n\n\n----- weight_spec: {weight_spec}, activation_spec: {activation_spec}")
-            model = AutoModelForCausalLM.from_pretrained(model_id)
+            model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto")
             model = model.to(torch_device)
 
             global_quant_config = QLayerConfig(weight=weight_spec, input_tensors=activation_spec)

@@ -28,7 +28,7 @@ Follow the steps in the :doc:`installation guide <../install>` to install AMD Qu
 .. code:: python
 
    from transformers import AutoModelForCausalLM, AutoTokenizer
-   model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+   model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m", torch_dtype="auto")
    model.eval()
    tokenizer = AutoTokenizer.from_pretrained("facebook/opt-125m")
 

@@ -81,10 +81,10 @@ def test_gptq_correctness(act_order: bool, dtype: str, qscheme: str, model_id: s
     tokenized_inputs = tokenizer(text, return_tensors="pt").to(torch_device)
     calib_dataloader = DataLoader(tokenized_inputs["input_ids"])
 
-    model = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
+    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto").to(torch_device)
     model = model.eval()
 
-    model2 = AutoModelForCausalLM.from_pretrained(model_id).to(torch_device)
+    model2 = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto").to(torch_device)
     model2 = model2.eval()
 
     # Make the model smaller just to speed up this test.

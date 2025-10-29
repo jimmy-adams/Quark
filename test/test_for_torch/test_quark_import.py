@@ -77,7 +77,7 @@ def quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=False
         )
         model.eval()
     else:
-        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
         model.eval()
         model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
@@ -147,8 +147,8 @@ def test_int4_import(qscheme: QSchemeType, weight_format: str):
         with torch.no_grad():
             ref_outputs = quant_model(input_ids).to_tuple()
 
-        original_model = AutoModelForCausalLM.from_pretrained(model_id)
-        q_model = AutoModelForCausalLM.from_pretrained(model_id)
+        original_model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto")
+        q_model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto")
         # Transformers is bit bugged with `with torch.device("meta"):` so not using it here.
         if weight_format == "real_quantized":
             q_model = q_model.to("meta")
@@ -227,7 +227,7 @@ def test_awq_import(tmpdir: str):
         exporter.export_quark_model(q_model, quant_config=quant_config)
         q_model(input_ids).to_tuple()
 
-        model = AutoModelForCausalLM.from_pretrained(model_dir)
+        model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype="auto")
         model.eval()
         model = model.to(torch_device)
 
@@ -269,7 +269,7 @@ def test_fp8_import(tmpdir: str):
         exporter.export_quark_model(q_model, quant_config=quant_config)
         q_model(input_ids).to_tuple()
 
-        model = AutoModelForCausalLM.from_pretrained(model_dir)
+        model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype="auto")
         model.eval()
         model = model.to(torch_device)
 
@@ -331,7 +331,7 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str]):
             exporter.export_quark_model(q_model, quant_config=quant_config)
             ref_outputs = q_model(input_ids).to_tuple()
 
-            model = AutoModelForCausalLM.from_pretrained(model_dir)
+            model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype="auto")
             model.eval()
             model = model.to(torch_device)
             importer = ModelImporter(model_info_dir=tmpdir)
@@ -405,7 +405,7 @@ def test_fp8_kv_cache_attn_import(kv_cache_group: list[str], weight_format: str)
             exporter.export_quark_model(q_model, quant_config=quant_config)
             ref_outputs = q_model(input_ids).to_tuple()
 
-            model = AutoModelForCausalLM.from_pretrained(model_dir)
+            model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype="auto")
             model.eval()
             model = model.to(torch_device)
             importer = ModelImporter(model_info_dir=tmpdir)
@@ -459,7 +459,7 @@ def test_int8_import(weight_format: str):
             exporter.export_quark_model(q_model, quant_config=quant_config)
             ref_outputs = q_model(input_ids).to_tuple()
 
-            model = AutoModelForCausalLM.from_pretrained(model_dir)
+            model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype="auto")
             model.eval()
             model = model.to(torch_device)
 
@@ -498,7 +498,7 @@ def test_gptq_import(tmpdir: str):
 
         ref_outputs = q_model(input_ids).to_tuple()
 
-        model = AutoModelForCausalLM.from_pretrained(model_dir)
+        model = AutoModelForCausalLM.from_pretrained(model_dir, torch_dtype="auto")
         model.eval()
         model = model.to(torch_device)
 

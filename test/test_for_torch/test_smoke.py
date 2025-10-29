@@ -172,7 +172,7 @@ def quantize_model(
         )
         model.eval()
     else:
-        model = AutoModelForCausalLM.from_pretrained(model_name)
+        model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
         model.eval()
         model = model.to(torch_device)
     # Get dataloader, if multi_gpu, give the first layer's device
@@ -457,7 +457,7 @@ def test_smoke_eager_save_load():
             saved_out = quant_model(input_args)
             save_params(quant_model, model_type="opt", export_dir=tmpdir)
 
-            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m")
+            model = AutoModelForCausalLM.from_pretrained("facebook/opt-125m", torch_dtype="auto")
             model.eval()
             model = model.to(torch_device)
             json_path = tmpdir + "/opt.json"

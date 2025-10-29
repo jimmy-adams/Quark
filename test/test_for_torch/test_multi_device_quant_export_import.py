@@ -109,7 +109,7 @@ def quantize_model(
             )
             model.eval()
         else:
-            model = AutoModelForCausalLM.from_pretrained(model_name)
+            model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
             model.eval()
             model = model.to(torch_device)
     else:
