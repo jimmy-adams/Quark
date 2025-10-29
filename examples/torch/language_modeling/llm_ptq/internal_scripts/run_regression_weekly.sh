@@ -216,7 +216,7 @@ needs_no_trust_remote_code() {
     return 1
 }
 
-MULTI_GPU_MODELS=("Mixtral-8x7B-Instruct-v0.1" "GPT-OSS_20B")
+MULTI_GPU_MODELS=("Mixtral-8x7B-Instruct-v0.1" "GPT-OSS_20B" "c4ai-command-r-plus-08-2024" "DeepSeek-R1" "Meta-Llama-3.2-90B-Vision-Instruct" "Meta-Llama-3.3-70B-Instruct" "Qwen_Qwen3_30B_A3B_Thinking_2507")
 needs_multi_gpu() {
     local model="$1"
     for m in "${MULTI_GPU_MODELS[@]}"; do
