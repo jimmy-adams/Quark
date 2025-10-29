@@ -206,6 +206,72 @@ def _cross_layer_equalize(
     model_weights_node_dict[tail_w_b[0].name] = tail_w_initializer
 
 
+def _cle_set_with_depthwise_layers(
+    conv: NodeProto,
+    conv_dw: NodeProto,
+    conv_pw: NodeProto,
+    model_node_output_node_name_dict: dict[str, str],
+    model_weight_name_dict: dict[str, TensorProto],
+    model: ModelProto,
+) -> None:
+    conv_w_b = get_weights_node_of_node(conv, model_node_output_node_name_dict, model_weight_name_dict)
+    conv_dw_w_b = get_weights_node_of_node(conv_dw, model_node_output_node_name_dict, model_weight_name_dict)
+    conv_pw_w_b = get_weights_node_of_node(conv_pw, model_node_output_node_name_dict, model_weight_name_dict)
+
+    conv_w_np = numpy_helper.to_array(conv_w_b[0])
+    conv_dw_w_np = numpy_helper.to_array(conv_dw_w_b[0])
+    conv_pw_w_np = numpy_helper.to_array(conv_pw_w_b[0])
+
+    conv_b_np = None if len(conv_w_b) != 2 else numpy_helper.to_array(conv_w_b[1])
+    conv_dw_b_np = None if len(conv_dw_w_b) != 2 else numpy_helper.to_array(conv_dw_w_b[1])
+
+    max_0 = np.max(np.fabs(conv_w_np), axis=(1, 2, 3))
+    max_1 = np.max(np.fabs(conv_dw_w_np), axis=(1, 2, 3))
+    max_2 = np.max(np.fabs(conv_pw_w_np), axis=(0, 2, 3))
+    scale_12 = max_0 / np.power(max_0 * max_1 * max_2, 1.0 / 3)
+    scale_23 = np.power(max_0 * max_1 * max_2, 1.0 / 3) / max_2
+
+    scale_12 = np.nan_to_num(scale_12, nan=1.0, posinf=1.0)
+    scale_23 = np.nan_to_num(scale_23, nan=1.0, posinf=1.0)
+    scale_12[scale_12 == 0.0] = 1.0
+    scale_23[scale_23 == 0.0] = 1.0
+
+    conv_w_np = conv_w_np * (1.0 / scale_12.reshape(-1, 1, 1, 1))
+    conv_dw_w_np = conv_dw_w_np * scale_12.reshape(-1, 1, 1, 1) * (1.0 / scale_23.reshape(-1, 1, 1, 1))
+    conv_pw_w_np = conv_pw_w_np * scale_23.reshape(1, -1, 1, 1)
+
+    conv_w_initializer = numpy_helper.from_array(conv_w_np, conv_w_b[0].name)
+    conv_dw_w_initializer = numpy_helper.from_array(conv_dw_w_np, conv_dw_w_b[0].name)
+    conv_pw_w_initializer = numpy_helper.from_array(conv_pw_w_np, conv_pw_w_b[0].name)
+
+    model_weight_name_dict[conv_w_b[0].name] = conv_w_initializer
+    model_weight_name_dict[conv_dw_w_b[0].name] = conv_dw_w_initializer
+    model_weight_name_dict[conv_pw_w_b[0].name] = conv_pw_w_initializer
+
+    model.initializer.remove(conv_w_b[0])
+    model.initializer.append(conv_w_initializer)
+
+    model.initializer.remove(conv_dw_w_b[0])
+    model.initializer.append(conv_dw_w_initializer)
+
+    model.initializer.remove(conv_pw_w_b[0])
+    model.initializer.append(conv_pw_w_initializer)
+
+    if conv_b_np is not None:
+        conv_b_np = conv_b_np * (1.0 / scale_12)
+        conv_b_initializer = numpy_helper.from_array(conv_b_np, conv_w_b[1].name)
+        model_weight_name_dict[conv_w_b[1].name] = conv_b_initializer
+        model.initializer.remove(conv_w_b[1])
+        model.initializer.append(conv_b_initializer)
+
+    if conv_dw_b_np is not None:
+        conv_dw_b_np = conv_dw_b_np * (1.0 / scale_23)
+        conv_dw_b_initializer = numpy_helper.from_array(conv_dw_b_np, conv_dw_w_b[1].name)
+        model_weight_name_dict[conv_dw_w_b[1].name] = conv_dw_b_initializer
+        model.initializer.remove(conv_dw_w_b[1])
+        model.initializer.append(conv_dw_b_initializer)
+
+
 from enum import Enum
 
 
@@ -300,18 +366,29 @@ class Equalization(Optimizer):
             prev_model_weight_name_dict = copy.deepcopy(model_weight_name_dict)
             model_node_output_node_name_dict = get_model_node_output_node_name_dict(self.model.graph)
             for pattern in cle_pattern_list:
-                head_conv, tail_conv = pattern[1], pattern[2]
-                _cross_layer_equalize(
-                    head_conv,
-                    tail_conv,
-                    model_node_output_node_name_dict,
-                    model_weight_name_dict,
-                    self.model.graph,
-                    cle_balance_method,
-                    cle_weight_threshold,
-                    cle_scale_append_bias,
-                    cle_scale_use_threshold,
-                )
+                if len(pattern) == 3:
+                    head_conv, tail_conv = pattern[1], pattern[2]
+                    _cross_layer_equalize(
+                        head_conv,
+                        tail_conv,
+                        model_node_output_node_name_dict,
+                        model_weight_name_dict,
+                        self.model.graph,
+                        cle_balance_method,
+                        cle_weight_threshold,
+                        cle_scale_append_bias,
+                        cle_scale_use_threshold,
+                    )
+                if len(pattern) == 4:
+                    conv, conv_dw, conv_pw = pattern[1], pattern[2], pattern[3]
+                    _cle_set_with_depthwise_layers(
+                        conv,
+                        conv_dw,
+                        conv_pw,
+                        model_node_output_node_name_dict,
+                        model_weight_name_dict,
+                        self.model.graph,
+                    )
 
             diff_tmp = 0.0
             for node in self.model.graph.node:
@@ -416,7 +493,11 @@ class Equalization(Optimizer):
                             [node, node_output_nodes1[0]], model_node_output_node_name_dict, model_weight_name_dict
                         ):
                             one_cle_pattern.append(node_output_nodes1[0].output[0])
-                            one_cle_tuple = (one_cle_pattern, node, node_output_nodes1[0])
+                            one_cle_tuple: tuple[list[str], NodeProto, NodeProto] = (
+                                one_cle_pattern,
+                                node,
+                                node_output_nodes1[0],
+                            )
                             cle_pattern_pair_list.append(one_cle_tuple)
                             logger.debug(f"Display the cle pattern: {one_cle_pattern}")
                             break
@@ -425,7 +506,76 @@ class Equalization(Optimizer):
                     else:
                         break
 
-        return cle_pattern_pair_list
+        Linear_node = ["Relu"]
+        target_node = ["Conv"]
+        model_node_name_dict = get_model_node_output_node_name_dict(self.model.graph)
+        model_weight_name_dict = get_model_weight_name_dict(self.model.graph)
+
+        for node in self.model.graph.node:
+            one_cle_conv_convdw_convpw_pattern = []
+            node_lists = []
+            if node.op_type in target_node and self.should_quantize_node(node):
+                one_cle_conv_convdw_convpw_pattern.append(node.output[0])
+                node_lists.append(node)
+            if node.op_type in target_node and self.should_quantize_node(node):
+                node_output_nodes1 = get_output_nodes_of_node(node, self.model.graph)
+
+                while node_output_nodes1 and len(node_output_nodes1) == 1:
+                    if node_output_nodes1[0].op_type in Linear_node:
+                        one_cle_conv_convdw_convpw_pattern.append(node_output_nodes1[0].output[0])
+                        inter_node = node_output_nodes1[0]
+                        node_output_nodes1 = get_output_nodes_of_node(inter_node, self.model.graph)
+                    elif node_output_nodes1[0].op_type in target_node:
+                        if not self.should_quantize_node(node_output_nodes1[0]):
+                            break
+                        one_cle_conv_convdw_convpw_pattern.append(node_output_nodes1[0].output[0])
+                        node_lists.append(node_output_nodes1[0])
+                        node_output_nodes1 = get_output_nodes_of_node(node_output_nodes1[0], self.model.graph)
+                        if len(node_lists) == 3:
+                            flag = [False, False, False]
+                            conv0, conv1, conv2 = node_lists
+                            for attr in conv0.attribute:
+                                if attr.name == "group":
+                                    if attr.i == 1:
+                                        flag[0] = True
+
+                            for attr in conv1.attribute:
+                                if attr.name == "group":
+                                    w_b = get_weights_node_of_node(conv1, model_node_name_dict, model_weight_name_dict)
+                                    if attr.i > 1 and w_b[0].dims[0] == w_b[0].dims[1] * attr.i:
+                                        flag[1] = True
+
+                            for attr in conv2.attribute:
+                                if attr.name == "group":
+                                    if attr.i == 1:
+                                        flag[2] = True
+
+                            if flag == [True, True, True]:
+                                one_cle_conv_convdw_convpw_tuple: tuple[list[str], NodeProto, NodeProto, NodeProto] = (
+                                    one_cle_conv_convdw_convpw_pattern,
+                                    conv0,
+                                    conv1,
+                                    conv2,
+                                )
+                                cle_pattern_pair_list.append(one_cle_conv_convdw_convpw_tuple)
+                                logger.debug(f"Display the cle pattern: {one_cle_conv_convdw_convpw_pattern}")
+                                break
+                            else:
+                                break
+                    else:
+                        break
+
+        sorted_cle_pattern_pair_list: list[tuple[list[str], NodeProto, ...]] = []
+        for node in self.model.graph.node:
+            for cle_pattern_pair in cle_pattern_pair_list:
+                if node == cle_pattern_pair[1]:
+                    if len(sorted_cle_pattern_pair_list) == 0:
+                        sorted_cle_pattern_pair_list.append(cle_pattern_pair)
+                    if len(sorted_cle_pattern_pair_list[-1]) > len(cle_pattern_pair):
+                        sorted_cle_pattern_pair_list.append(cle_pattern_pair)
+                    else:
+                        sorted_cle_pattern_pair_list.insert(-1, cle_pattern_pair)
+        return sorted_cle_pattern_pair_list
 
 
 def replace_all_clip6_to_relu(

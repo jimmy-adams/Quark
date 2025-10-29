@@ -79,6 +79,23 @@ output_golden_with_gemm_gemm_identity = np.array(
     ],
     dtype=np.float32,
 )
+output_golden_with_conv_depthwiseconv_conv = np.array(
+    [
+        [
+            -0.09978256,
+            0.03257076,
+            0.05322019,
+            0.0328774,
+            -0.0582874,
+            -0.04417268,
+            -0.03517536,
+            -0.01375716,
+            -0.05499446,
+            -0.10006751,
+        ]
+    ],
+    dtype=np.float32,
+)
 
 
 class DataReader(CalibrationDataReader):
@@ -275,6 +292,40 @@ def prepare_model_with_gemm_gemm_identity(output_dir):
     return onnx_model_path, quant_onnx_model_path
 
 
+class ConvDepthWiseConvConvModel(nn.Module):
+    def __init__(self):
+        super(ConvDepthWiseConvConvModel, self).__init__()
+        self.conv1 = nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=1, padding=1)
+        self.relu = nn.ReLU()
+        self.conv2 = nn.Conv2d(in_channels=16, out_channels=16, kernel_size=3, stride=1, padding=2, groups=16)
+        self.conv3 = nn.Conv2d(in_channels=16, out_channels=1, kernel_size=3, stride=1, padding=2)
+        self.fc = nn.Linear(64, 10)
+
+    def forward(self, x):
+        x = self.conv1(x)
+        x = self.relu(x)
+        x = self.conv2(x)
+        x = self.conv3(x)
+        x = torch.flatten(x, 1)
+        x = self.fc(x)
+        return x
+
+
+def prepare_model_with_conv_depthwiseconv_conv(output_dir):
+    torch.manual_seed(42)
+    model = ConvDepthWiseConvConvModel()
+    dummy_input = torch.randn(1, 3, 4, 4)
+    onnx_model_path = Path(output_dir, f"conv_depthwiseconv_conv_model_{np.random.randint(0, 10000)}.onnx").as_posix()
+    onnx_quantized_model_path = Path(
+        output_dir, f"conv_depthwiseconv_conv_model_quantized_{np.random.randint(0, 10000)}.onnx"
+    ).as_posix()
+    torch.onnx.export(
+        model, dummy_input, onnx_model_path, input_names=["input"], output_names=["output"], opset_version=17
+    )
+    print(f"Model has been saved to {onnx_model_path}")
+    return onnx_model_path, onnx_quantized_model_path
+
+
 def prepare_config():
     cle_algo = CLEConfig(cle_steps=2)
     quant_config = QConfig(
@@ -344,6 +395,16 @@ def tensor_quantize_with_gemm_gemm_identity(output_dir: str):
     return output
 
 
+def tensor_quantize_with_conv_depthwiseconv_conv(output_dir: str):
+    input_model_path, output_model_path = prepare_model_with_conv_depthwiseconv_conv(output_dir)
+    data_reader = prepare_data()
+    quant_config = prepare_config()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path)
+    return output
+
+
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_cle(self, tmpdir: str):
@@ -361,6 +422,12 @@ class TestTensorQuantize(unittest.TestCase):
     def test_quantize_with_gemm_gemm_identity(self, tmpdir: str):
         output = tensor_quantize_with_gemm_gemm_identity(tmpdir)
         comp_equal = np.allclose(output, output_golden_with_gemm_gemm_identity, atol=1e-1)
+        self.assertTrue(comp_equal)
+
+    @use_temporary_directory
+    def test_quantize_with_conv_depthwiseconv_conv(self, tmpdir: str):
+        output = tensor_quantize_with_conv_depthwiseconv_conv(tmpdir)
+        comp_equal = np.allclose(output, output_golden_with_conv_depthwiseconv_conv, atol=1e-1)
         self.assertTrue(comp_equal)
 
 
