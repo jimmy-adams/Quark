@@ -6,7 +6,6 @@ import copy
 import gc
 import math
 import time
-from typing import Any
 
 import pytest
 import torch

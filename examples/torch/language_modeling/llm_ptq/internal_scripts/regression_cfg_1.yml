@@ -107,7 +107,7 @@ w_uint4_per_group_asym_with_awq:
   gguf_models:
     - "Meta_Llama_2_7b"
 w_uint4_per_group_asym_with_qronos:
-  script_path: "internal_scripts/quantize_quark.py"
+  script_path: "quantize_quark.py"
   quant_scheme: "w_uint4_per_group_asym"
   export: true
   base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048"
@@ -118,7 +118,7 @@ w_uint4_per_group_asym_with_qronos:
     - Mixtral-8x7B-Instruct-v0.1
     - Qwen2.5-0.5B-Instruct
 w_int8_a_int8_per_tensor_sym_with_rotation:
-  script_path: "internal_scripts/quantize_quark.py"
+  script_path: "quantize_quark.py"
   quant_scheme: "w_int8_a_int8_per_tensor_sym"
   export: false
   base_params: "--quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --quant_algo rotation --seq_len 512"
@@ -146,7 +146,7 @@ w_uint4_per_channel_asym:
   hf_models:
     - "Meta_Llama_3.1_8B"
 w_uint4_per_group_asym:
-  script_path: "internal_scripts/quantize_quark.py"
+  script_path: "quantize_quark.py"
   quant_scheme: "w_uint4_per_group_asym"
   export: true
   base_params: "--quant_scheme w_uint4_per_group_asym --num_calib_data 128"
