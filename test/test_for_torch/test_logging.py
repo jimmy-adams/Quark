@@ -22,7 +22,10 @@ def test_logging_levels():
     logger.debug("hoho")
 
     assert "hehe" in mystderr.getvalue()
-    assert "hoho" not in mystderr.getvalue()
+
+    # See https://docs.python.org/3/library/logging.html#logging-levels.
+    if ScreenLogger._shared_level >= 20:
+        assert "hoho" not in mystderr.getvalue()
 
     with PatchEverywhere("QUARK_LOG_LEVEL", "debug", module_name_prefix="quark"):
         logger = ScreenLogger(__name__)

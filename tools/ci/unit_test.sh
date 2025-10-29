@@ -9,6 +9,7 @@ set -e
 set -x
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+QUARK_LOG_LEVEL="debug"
 
 python_version=${1}
 if [[ -z "${python_version}" ]]; then
