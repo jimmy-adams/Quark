@@ -323,7 +323,7 @@ class EasyGraph:
                 return False
 
     def find_merge_pair(self, node: torch.fx.node.Node, prefix_model: list[str]) -> None:
-        logger.debug("Processing node in find_merge_pair:", node, node.op, node.target, node.type, node.meta)
+        logger.debug(f"Processing node in find_merge_pair: {node}, {node.op}, {node.target}, {node.type}, {node.meta}")
 
         node_has_double_input_tensor: list[Any] = [mul, add]
         node_has_double_input_tensor_only_left: list[Any] = [torch.matmul, torch.bmm]

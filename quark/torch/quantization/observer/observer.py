@@ -69,25 +69,21 @@ class ObserverBase(BaseObserverBase, nn.Module):
             two dimensions, the _num_observed_tokens attribute will be set
             to None.
         """
+        # Some of the utilies in graph quantization may (for some reason) apply quantizers on 1D or 0D tensors,
+        # e.g. in test/test_for_torch/test_fx_quant_align_hw_pow_of_2.py::test_torch_postquant_concat_strategy.
+        if batch_tensor.ndim < 2:
+            return
+
         if not isinstance(batch_tensor, torch.Tensor):
             raise ValueError(f"Expected value to be a tensor, got {type(batch_tensor)}")
-
-        if batch_tensor.ndim != 2:
-            logger.debug(
-                "The input tensor is expected to have two dimensions "
-                "(batch_size * sequence_length, num_features). "
-                f"But the input tensor has {batch_tensor.ndim} dimensions."
-            )
-            return
 
         if self._num_observed_tokens is None:
             # initialize the count
             self._num_observed_tokens = 0
 
         # batch_tensor (batch_size * sequence_length, num_features)
-        # observed_tokens (batch_size * sequence_length)
-        observed_tokens, _ = batch_tensor.shape
-        self._num_observed_tokens += observed_tokens
+        # or (batch_size, sequence_length, num_features).
+        self._num_observed_tokens += batch_tensor.numel() // batch_tensor.shape[-1]
 
 
 class PlaceholderObserver(ObserverBase):
