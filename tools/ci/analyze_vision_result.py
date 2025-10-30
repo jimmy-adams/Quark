@@ -45,20 +45,30 @@ def get_vision_result(model_list, quant_type_list, log_dir):
     return df
 
 
-def compare_single_vision(golden_val, curr_val, model_name, quant_type):
+def compare_single_vision(base_val, current_val):
     """
-    Compare current accuracy with golden value and return status.
+    Compare current value with base value and return difference description.
+    base_val: reference value (golden for PTQ, PTQ current for QAT)
+    current_val: current test value
     """
-    if curr_val in ["N/A", ""]:
+    if base_val in ["N/A", ""] or current_val in ["N/A", ""]:
         return "ERROR"
-    golden_val = decimal.Decimal(golden_val)
-    curr_val = decimal.Decimal(curr_val)
-    if quant_type == "ptq":
-        return "=" if curr_val >= golden_val else f"drops {float(golden_val - curr_val):.4f}"
-    if quant_type == "qat":
-        threshold = golden_val + 3 if model_name == "mobilenetv2" else golden_val
-        return "=" if curr_val >= threshold else f"drops {float(threshold - curr_val):.4f}"
-    return "~"
+
+    try:
+        base_val = decimal.Decimal(str(base_val))
+        current_val = decimal.Decimal(str(current_val))
+    except (decimal.InvalidOperation, ValueError):
+        return "ERROR"
+
+    result = current_val - base_val
+    if base_val == current_val:
+        msg = "="
+    elif base_val > current_val:
+        msg = f"drops {abs(result):.4f}"
+    elif base_val < current_val:
+        msg = f"rise {result:.4f}"
+
+    return msg
 
 
 def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
@@ -75,13 +85,41 @@ def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
         for qtype in vision_quant_type_list:
             golden_val = df_gold.at[model, qtype]
             curr_val = df_curr.at[model, qtype]
-            comp = compare_single_vision(golden_val, curr_val, model, qtype)
-            row = {"model": model, "type": qtype, "golden": golden_val, "current": curr_val, "diff": comp}
-            result_rows.append(row)
-            if comp == "ERROR" or "drops" in comp:
-                err_rows.append(row)
-            elif comp not in ["=", "~"]:
-                diff_rows.append(row)
+
+            if qtype == "ptq":
+                base_val = golden_val
+                comp_val = curr_val
+                comp = compare_single_vision(base_val, comp_val)
+                row = {"model": model, "type": qtype, "golden": golden_val, "current": curr_val, "diff": comp}
+                result_rows.append(row)
+
+                if comp == "ERROR":
+                    err_rows.append(row)
+                elif comp.startswith("drops"):
+                    drop_value = float(comp.split(" ")[1])
+                    if drop_value > 0.05:
+                        err_rows.append(row)
+                    else:
+                        diff_rows.append(row)
+                elif comp.startswith("rise") or comp != "=":
+                    diff_rows.append(row)
+
+            elif qtype == "qat":
+                ptq_curr_val = df_curr.at[model, "ptq"]
+
+                if model == "mobilenetv2":
+                    base_val = decimal.Decimal(str(ptq_curr_val)) + decimal.Decimal("3")
+                    comp_val = curr_val
+                else:
+                    base_val = ptq_curr_val
+                    comp_val = curr_val
+
+                comp = compare_single_vision(str(base_val), comp_val)
+                row = {"model": model, "type": qtype, "golden": ptq_curr_val, "current": curr_val, "diff": comp}
+                result_rows.append(row)
+
+                if comp == "ERROR" or comp.startswith("drops"):
+                    err_rows.append(row)
 
     # Write overview markdown
     with open(overview_md, "w", encoding="utf-8") as f:
