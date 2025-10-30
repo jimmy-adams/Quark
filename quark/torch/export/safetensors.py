@@ -49,7 +49,7 @@ def export_hf_model(
 
 
 def import_hf_model(
-    model_importer: "ModelImporter",  # type: ignore [name-defined]
+    model_importer: "ModelImporter",  # type: ignore [name-defined] # noqa
     model: nn.Module,
     model_info_dir: str,
 ) -> nn.Module:

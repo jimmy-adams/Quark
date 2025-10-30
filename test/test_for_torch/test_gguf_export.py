@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 from unittest.mock import patch
 
 import pytest
@@ -639,8 +638,6 @@ def generate_test_data():
 
 
 def test_convert_to_gguf():
-    cur_file_dir = os.path.dirname(__file__)
-    test_dir = os.path.dirname(cur_file_dir)
     test_data = generate_test_data()
     inpt = test_data["inpt"]
     scale = test_data["scale"]
@@ -677,8 +674,6 @@ def test_convert_to_gguf():
 
 
 def test_convert_from_gguf():
-    cur_file_dir = os.path.dirname(__file__)
-    test_dir = os.path.dirname(cur_file_dir)
     test_data = generate_test_data()
     inpt = test_data["inpt"]
     scale = test_data["scale"]

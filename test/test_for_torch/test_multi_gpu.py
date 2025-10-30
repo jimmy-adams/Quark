@@ -57,7 +57,7 @@ def test_smoke_multi_gpu_load_to_cpu_or_disk():
     model.eval()
     calib_dataloader = get_dataloader("facebook/opt-125m", model.device)
     try:
-        quant_model = quantizer.quantize_model(model, calib_dataloader)
+        _ = quantizer.quantize_model(model, calib_dataloader)
     except MemoryError as e:
         assert "Out of memory. The available GPU memory is insufficient to load the entire model." in str(e)
     else:

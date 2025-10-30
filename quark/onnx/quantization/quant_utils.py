@@ -1503,7 +1503,7 @@ def fp32_nodes(model_input: Union[str, Path, ModelProto]) -> dict[str, int]:
 
         return fp32_nodes_dict
 
-    except Exception as e:
+    except Exception:
         return {}
 
 

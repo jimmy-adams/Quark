@@ -407,7 +407,9 @@ def test_avg_pooling_annotation(tmpdir: str):
         quantizer = ModelQuantizer(each_quant_config)
         graph_model = torch.export.export_for_training(float_model, example_inputs).module()
         quantized_model = quantizer.quantize_model(graph_model, [quant_inputs])
-        out_2 = quantized_model.eval()(*example_inputs)
+
+        _ = quantized_model.eval()(*example_inputs)
+
         # if each_quant_config == emp_quant_config:
         #     assert [torch.allclose(x[0], x[1]) for x in zip(fp_out, out_2)]
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [15, 0]

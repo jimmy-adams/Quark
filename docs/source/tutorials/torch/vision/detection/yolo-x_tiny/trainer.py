@@ -180,10 +180,11 @@ class Trainer:
         #  ----------- train the model -----------
         logging.info("Training start...")
         logging.info(f"\n{self.model}")
-        for self.epoch in range(self.start_epoch, self.max_epoch):
+        for epoch in range(self.start_epoch, self.max_epoch):
+            self.epoch = epoch
             #  ------ before training
-            logging.info(f"---> start train epoch{self.epoch + 1}")
-            if self.epoch + 1 == self.max_epoch - self.exp.no_aug_epochs or self.no_aug:
+            logging.info(f"---> start train epoch{epoch + 1}")
+            if epoch + 1 == self.max_epoch - self.exp.no_aug_epochs or self.no_aug:
                 logging.info("--->No mosaic aug now!")
                 self.train_loader.close_mosaic()
                 logging.info("--->Add additional L1 loss now!")
@@ -191,7 +192,7 @@ class Trainer:
             #  ----- training
             self.train_in_iter()
             #  ----- post training
-            if (self.epoch + 1) % self.exp.eval_interval == 0:
+            if (epoch + 1) % self.exp.eval_interval == 0:
                 self.evaluate_and_save_model()
         logging.info(f"Training of experiment is done and the best AP is {self.best_ap * 100:.2f}")
         return
@@ -207,7 +208,9 @@ class Trainer:
     def train_in_iter(self):
         self.model = self.model.train()
         self._quant_train_mode_adjust(training=True)
-        for self.iter in range(self.max_iter):
+        for iteration in range(self.max_iter):
+            self.iter = iteration
+
             iter_start_time = time.time()
             inps, targets = self.prefetcher.next()
             inps = inps.to(self.data_type)

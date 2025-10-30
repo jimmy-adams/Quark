@@ -489,7 +489,7 @@ def test_int16_onnx_export(tmpdir: str):
         onnx_dir = tmpdir + "/simple_int16_quant_model.onnx"
         torch.onnx.export(quantized_model.eval(), example_inputs, onnx_dir, dynamo=False)
         onnx_model = onnx.load(onnx_dir)
-        old_opset_version = onnx_model.opset_import[0].version if onnx_model.opset_import[0].domain == "" else None
+
         new_op_version = 21
         change_opset_version(onnx_dir, new_op_version)
 

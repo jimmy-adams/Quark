@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import Dataset
 
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
@@ -96,8 +96,6 @@ def test_gqa_smoothquant():
     torch.cuda.empty_cache()
     # dataset
     input_tensor = torch.randn(1, 4, hidden_size, device=torch_device)
-    dataset = MyDataset()
-    dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
     # model
     model = SimpleLMAttention().to(torch_device)
@@ -136,8 +134,6 @@ def test_gqa_awq():
     torch.cuda.empty_cache()
     # dataset
     input_tensor = torch.randn(1, 4, hidden_size, device=torch_device)
-    dataset = MyDataset()
-    dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
     # model
     model = SimpleLMAttention().to(torch_device)

@@ -552,7 +552,7 @@ def func_test_trained_rotation_correctness(
     trained_params = {name: param for name, param in model.named_parameters()}
 
     # Make sure the learned rotation is identical for all layers.
-    for name, param in model.named_parameters():
+    for name, _ in model.named_parameters():
         if r1 and not r2 and not r4:
             if not online_r1_rotation:
                 assert "rotation_in" not in name and "rotation_out" not in name
@@ -576,7 +576,7 @@ def func_test_trained_rotation_correctness(
         for name, param in original_weights.items():
             try:
                 assert torch.equal(param, trained_params[name])
-            except Exception as e:
+            except Exception:
                 name = name.replace(".weight", ".linear.weight")
                 name = name.replace(".bias", ".linear.bias")
 

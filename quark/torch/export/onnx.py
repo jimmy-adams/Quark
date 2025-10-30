@@ -167,7 +167,7 @@ def fold_quantizers_for_bias(model_path: str) -> None:
     model = onnx.load(model_path)
     try:
         model, check = simplify(model)
-    except Exception as e:
+    except Exception:
         logger.warning("During fold bias, simplify onnx model failed, skip fold_quantizers_for_bias")
         return
 

@@ -1105,7 +1105,7 @@ def save_params(
     logger.info("Start saving parameters of quantized model ...")
 
     for name, submodule in model.named_modules():
-        if isinstance(submodule, ScaledFakeQuantize) or isinstance(submodule, NonScaledFakeQuantize):
+        if isinstance(submodule, (ScaledFakeQuantize, NonScaledFakeQuantize)):
             if not submodule.frozen_params and not submodule.is_dynamic:
                 raise ValueError(
                     f"`model = ModelQuantizer.freeze(model)` needs to be called prior to running `save_params`, but found soft parameters in the model (in {name}). Please double check your code or open an issue."

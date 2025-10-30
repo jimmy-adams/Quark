@@ -1070,7 +1070,7 @@ class AutoSearch:
     def optimize_parallel(self, quant_one_param: list[Any] = [[0, -1]]) -> Any:
         try:
             import optuna  # type: ignore
-        except Exception as e:
+        except Exception:
             self.logger.warning("Please install optuna before using advanced_fastft_search!")
         # TODO apply pruner to speedup the process
         sampler_algo = self.auto_search_config.advanced_fastft_params.get("sampler_algo", "TPE")
@@ -1218,7 +1218,7 @@ class AutoSearch:
                     shutil.rmtree(fp_model_res_path)
 
                 return [two_stage_res]
-            except Exception as e:
+            except Exception:
                 self.logger.info("Two stage search failed, {e}! Continue one stage search...")
 
         if self.auto_search_config.advanced_fastft_search:

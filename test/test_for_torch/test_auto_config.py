@@ -53,4 +53,4 @@ def test_smoke_enhance_algorithm_config():
         ],
     )
     dataloader = torch.utils.data.DataLoader(torch.tensor([[1, 2, 3, 4]]))
-    updated_config = add_algorithm_config_by_model(model, dataloader, config)
+    _ = add_algorithm_config_by_model(model, dataloader, config)

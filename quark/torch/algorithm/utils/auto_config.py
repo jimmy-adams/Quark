@@ -394,7 +394,7 @@ class EasyGraph:
                     sub_node.bfs_flag = node.bfs_flag  # type: ignore[attr-defined]
                 node_list.insert(0, sub_node)
         logger.info("no common node")
-        assert False
+        raise RuntimeError()
 
     def generate_module2inspect(self, parameterized_pair_dict: dict[str, Any]) -> None:
         self.module_name2node = {}

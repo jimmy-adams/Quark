@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from typing import Any, Union
 
+import requests
 import torch
 from datasets import load_dataset
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
-from tqdm import tqdm
 from transformers import AutoProcessor, AutoTokenizer, PreTrainedTokenizer, default_data_collator
 
 
@@ -237,8 +238,6 @@ def get_calib_dataloader(
         return get_calib_dataloader_for_benchmark(dataset_name, **kwargs)
     elif "ultrachat" in dataset_name:
         return get_ultrachat(dataset_name, **kwargs)
-    elif "ScienceQA" in dataset_name:
-        return get_scienceqa("ScienceQA_VAL", processor=processor, **kwargs)
     else:
         raise NotImplementedError
 
@@ -359,53 +358,3 @@ def load_images(image_files):
         image = load_image(image_file)
         out.append(image)
     return out
-
-
-def get_scienceqa(
-    dataset_name: str = "ScienceQA_VAL",
-    processor: AutoProcessor = None,
-    tokenizer: AutoTokenizer = None,
-    batch_size: int = 1,
-    num_calib_data: int = 512,
-    seqlen: int = 512,
-    device: str | None = None,
-) -> DataLoader[list[dict[str, torch.Tensor]]]:
-    from transformers.feature_extraction_utils import BatchFeature
-    from vlmeval.dataset import build_dataset
-
-    dataset = build_dataset(dataset_name)
-    data = dataset.data
-    data_indices = [i for i in data["index"]]
-    lt = min(num_calib_data, len(dataset))
-
-    traindataset = []
-    for i in tqdm(range(lt)):
-        # prompt, image
-        message = dataset.build_prompt(data.iloc[i])  # data: question, answer, hint, image, etc.
-        prompt, image_path = message_to_promptimg(message, dataset=dataset_name)
-        image = Image.open(image_path)
-
-        # inputs
-        messages = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}]
-        input_text = processor.apply_chat_template(messages, add_generation_prompt=True)
-        inputs = processor(image, input_text, return_tensors="pt").to(device)
-
-        traindataset.append(inputs)
-
-    calib_dataloader: DataLoader[list[BatchFeature]] = DataLoader(traindataset, batch_size=None, shuffle=False)
-    return calib_dataloader
-
-
-def message_to_promptimg(message, dataset=None):
-    num_images = len([x for x in message if x["type"] == "image"])
-    if num_images == 0:
-        prompt = "\n".join([x["value"] for x in message if x["type"] == "text"])
-        image = None
-    else:
-        prompt = "\n".join([x["value"] for x in message if x["type"] == "text"])
-        images = [x["value"] for x in message if x["type"] == "image"]
-        if dataset == "BLINK":
-            image = concat_images_vlmeval(images, target_size=512)
-        else:
-            image = images[0]
-    return prompt, image

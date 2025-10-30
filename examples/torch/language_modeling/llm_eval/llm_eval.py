@@ -179,7 +179,8 @@ def get_dataset(
             apply_chat_template=apply_chat_template,
             fewshot_as_multiturn=fewshot_as_multiturn,
             chat_template=None,
-            tokenizer_name=getattr(lm, "tokenizer_name", "") if apply_chat_template else "",
+            # TODO: lm is not defined here... is anybody really using this?
+            tokenizer_name=getattr(lm, "tokenizer_name", "") if apply_chat_template else "",  # noqa
         )
 
         inputs = []

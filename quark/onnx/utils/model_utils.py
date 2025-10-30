@@ -613,7 +613,7 @@ def onnx_load_model_with_decryption(path: Union[str, Path], secret_key: bytes) -
     if encrypted_data[:16] != secret_key[:16]:  # Was not encrypted
         try:
             return onnx.load(path)
-        except Exception as e:
+        except Exception:
             raise ValueError("Failed to load an unknown model file {path}")
 
     assert isinstance(secret_key, bytes)

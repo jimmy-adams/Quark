@@ -30,7 +30,10 @@ try:
 except ModuleNotFoundError:
     has_brevitas = False
 
+from importlib.metadata import version
 from typing import Any, Union
+
+from packaging.version import Version
 
 from quark.shares.utils.log import ScreenLogger
 
@@ -41,9 +44,6 @@ logger.warning(
     "You are using the Brevitas-Quark API which is experimental and may be subject to change. Production code should not rely on it."
 )
 
-from importlib.metadata import version
-
-from packaging.version import Version
 
 # update this version to whatever brevitas version we expect
 expected_brevitas_version = Version("0.10.3")
@@ -175,7 +175,6 @@ class ModelQuantizer:
             "in_proj_input_quant": None,
             "in_proj_bias_quant": bias_quant,
             "packed_in_proj": True,
-            "out_proj_bias_quant": bias_quant,
             "softmax_input_quant": None,
             "out_proj_weight_quant": weight_quant,
             "out_proj_input_quant": cls._parse_activation_quant_spec(config.global_quant_config.input_tensors),

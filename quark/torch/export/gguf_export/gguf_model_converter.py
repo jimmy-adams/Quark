@@ -23,8 +23,8 @@ if is_gguf_available_and_version_0_6_0():
     from gguf.constants import MODEL_ARCH, GGMLQuantizationType  # type: ignore
     from gguf.tensor_mapping import get_tensor_name_map  # type: ignore
 
-from .tensor_convert import build_quant_cfg, convert_from_gguf, gguf_shape
-from .utils import inverse_permute
+from quark.torch.export.gguf_export.tensor_convert import build_quant_cfg, convert_from_gguf, gguf_shape
+from quark.torch.export.gguf_export.utils import inverse_permute
 
 
 class GGUFModelConverter:

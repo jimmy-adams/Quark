@@ -279,7 +279,7 @@ class OsscarProcessor(BaseAlgoProcessor):
 
                 def add_batch(name: str) -> Callable[[torch.nn.Module, tuple[torch.Tensor, ...], torch.Tensor], None]:
                     def tmp(_: nn.Module, inp: tuple[torch.Tensor, ...], out: torch.Tensor) -> None:
-                        osscar[name].add_batch(inp[0].data, out.data)
+                        osscar[name].add_batch(inp[0].data, out.data)  # noqa
 
                     return tmp
 

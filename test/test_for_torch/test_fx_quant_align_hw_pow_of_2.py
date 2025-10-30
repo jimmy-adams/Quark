@@ -502,7 +502,7 @@ def test_torch_clip_2_relu_optim_strategy(tmpdir: str):
     quantizer = ModelQuantizer(quant_config)
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
     quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
-    out_2 = quantized_model.eval()(*example_inputs)
+    _ = quantized_model.eval()(*example_inputs)
     assert fx_contains_op_num(quantized_model, is_relu_act_node) == 1
     assert fx_contains_op_num(quantized_model, is_clip_node) == 4
     assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 8
@@ -1285,7 +1285,7 @@ def test_torch_adaptiveavgpool2d_2_qtadaptiveavgpool2d_strategy(tmpdir: str):
     gp_out = graph_model(*example_inputs)
     assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, gp_out, strict=False)]) is True
     opt_graph = opt_befor_qt.ConvertAdaptiveavgpool2d2Quantadaptiveavgpool2DQOPass()(graph_model)
-    fx_contain_module_num(opt_graph, QuantAdaptiveAvgPool2d) == 6
+    assert fx_contain_module_num(opt_graph, QuantAdaptiveAvgPool2d) == 6
     opt_graph(*example_inputs)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
@@ -1362,7 +1362,7 @@ def test_torch_avgpool2d_2_qtavgpool2d_strategy(tmpdir: str):
     gp_out = graph_model(*example_inputs)
     assert all([torch.allclose(x[0], x[1]) for x in zip(fp_out, gp_out, strict=False)]) is True
     opt_graph = opt_befor_qt.ConverAvgpool2d2QuantAvgPool2dQOPass()(graph_model)
-    fx_contain_module_num(opt_graph, QuantAvgPool2d) == 6
+    assert fx_contain_module_num(opt_graph, QuantAvgPool2d) == 6
     opt_graph(*example_inputs)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
@@ -1422,7 +1422,7 @@ def test_torch_leakyrelu_2_qtleakyrelu_strategy(tmpdir: str):
     gp_out = graph_model(*example_inputs)
     assert torch.allclose(fp_out, gp_out)
     opt_graph = opt_befor_qt.ConvertLeakyReLu2QuantLeakyReLuQOPass()(graph_model)
-    fx_contain_module_num(opt_graph, QuantLeakyReLU) == 1
+    assert fx_contain_module_num(opt_graph, QuantLeakyReLU) == 1
     opt_graph(*example_inputs)
     # ========== test quant pipeline===============
     emp_config = QLayerConfig()
@@ -1509,12 +1509,12 @@ def test_torch_postquant_concat_strategy(tmpdir: str):
                     scale_3 = quantized_model.fake_quantizer_3.scale.item()
                     min_scale = min(min(scale_0, scale_2), scale_3)
                     quantized_model.fake_quantizer_3.scale.fill_(min_scale)
-                    assert len(set([scale_0, scale_2, scale_3])) == 2
+                    assert len({scale_0, scale_2, scale_3}) == 2
                     opt_graph = opt_after_qt_pow2_s.ApplyConstrain2ConcatQOPass()(quantized_model)
                     new_scale_0 = opt_graph.fake_quantizer_0.scale.item()
                     new_scale_2 = opt_graph.fake_quantizer_2.scale.item()
                     new_scale_3 = opt_graph.fake_quantizer_3.scale.item()
-                    assert len(set([new_scale_0, new_scale_2, new_scale_3])) == 1
+                    assert len({new_scale_0, new_scale_2, new_scale_3}) == 1
                     opt_graph.fake_quantizer_0 = nn.Identity()
                     opt_graph = opt_after_qt_pow2_s.ApplyConstrain2ConcatQOPass()(opt_graph)
     torch.cuda.empty_cache()
@@ -1576,19 +1576,19 @@ def test_torch_align_single_in_out_strategy(tmpdir: str):
                     scale_1 = quantized_model.fake_quantizer_1.scale.item()
                     quantized_model.fake_quantizer_2.scale.fill_(scale_1 * 2)
                     scale_2 = quantized_model.fake_quantizer_2.scale.item()
-                    assert len(set([scale_1, scale_2])) == 2
+                    assert len({scale_1, scale_2}) == 2
                     opt_graph = opt_module(quantized_model)
                     new_scale_1 = opt_graph.fake_quantizer_1.scale.item()
                     new_scale_2 = opt_graph.fake_quantizer_2.scale.item()
-                    assert len(set([new_scale_1, new_scale_2])) == 1
+                    assert len({new_scale_1, new_scale_2}) == 1
                     opt_graph.fake_quantizer_1.scale.fill_(new_scale_2 * 2)
                     new_scale_1 = opt_graph.fake_quantizer_1.scale.item()
                     new_scale_2 = opt_graph.fake_quantizer_2.scale.item()
-                    assert len(set([scale_1, scale_2])) == 2
+                    assert len({scale_1, scale_2}) == 2
                     opt_graph = opt_module(opt_graph)
                     new_scale_1 = opt_graph.fake_quantizer_1.scale.item()
                     new_scale_2 = opt_graph.fake_quantizer_2.scale.item()
-                    assert len(set([new_scale_1, new_scale_2])) == 1
+                    assert len({new_scale_1, new_scale_2}) == 1
                     opt_graph.fake_quantizer_1 = nn.Identity()
                     opt_graph = opt_module(opt_graph)
     torch.cuda.empty_cache()
@@ -1652,15 +1652,15 @@ def test_torch_align_single_in_out_module_strategy(tmpdir: str):
                     opt_graph = opt_module(quantized_model)
                     new_scale_1_1 = opt_graph.fake_quantizer_1.scale.item()
                     new_scale_2_1 = opt_graph.fake_quantizer_2.scale.item()
-                    assert len(set([new_scale_1_1, new_scale_2_1])) == 1
+                    assert len({new_scale_1_1, new_scale_2_1}) == 1
                     opt_graph.fake_quantizer_2.scale.fill_(new_scale_2_1 * 2)
                     new_scale_1_2 = opt_graph.fake_quantizer_1.scale.item()
                     new_scale_2_2 = opt_graph.fake_quantizer_2.scale.item()
-                    assert len(set([new_scale_1_2, new_scale_2_2])) == 2
+                    assert len({new_scale_1_2, new_scale_2_2}) == 2
                     opt_graph = opt_module(opt_graph)
                     new_scale_1_3 = opt_graph.fake_quantizer_1.scale.item()
                     new_scale_2_3 = opt_graph.fake_quantizer_2.scale.item()
-                    assert len(set([new_scale_1_3, new_scale_2_3])) == 1
+                    assert len({new_scale_1_3, new_scale_2_3}) == 1
                     opt_graph.fake_quantizer_1 = nn.Identity()
                     opt_graph = opt_module(opt_graph)
     torch.cuda.empty_cache()

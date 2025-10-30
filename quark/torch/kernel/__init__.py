@@ -21,36 +21,35 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-import warnings
 from typing import Any, Union
 
 import torch
 import torch._C._onnx as _C_onnx
+from packaging import version
 from torch import ops  # type: ignore[attr-defined]
 from torch.autograd import Function
 from torch.distributed._tensor import Replicate, Shard
 from torch.distributed._tensor.placement_types import DTensorSpec
 from torch.onnx import errors, symbolic_helper
 
+from quark.shares.utils.log import ScreenLogger
 from quark.torch.kernel import mx
 from quark.torch.kernel.hw_emulation.extensions import kernel_ext
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int_per_channel_affine
 from quark.torch.utils.constants import QUARK_TORCH_COMPILE_MODE
 
+logger = ScreenLogger(__name__)
+
 try:
     from torch.distributed._tensor.experimental import register_sharding
 
     register_sharding_exist = True
-except ImportError as e:
+except ImportError:
     register_sharding_exist = False
-    warnings.warn(
-        "Quark tensor parallelism requires PyTorch >= 2.5 because `register_sharding` "
-        "was only introduced in PyTorch 2.5. "
-        "Please upgrade PyTorch to 2.5 or later to enable full functionality.",
-        UserWarning,
+    logger.warning(
+        "Quark tensor parallelism requires PyTorch >= 2.5 because `register_sharding` was only introduced in PyTorch 2.5. Please upgrade PyTorch to 2.5 or later to enable full functionality."
     )
 
-from packaging import version
 
 # PyTorch 2.9 made some TorchScript APIs private
 if version.parse(torch.__version__) >= version.parse("2.9"):

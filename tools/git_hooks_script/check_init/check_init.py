@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 def check_init_files(root_dir, ignore_dirs):
-    for dirpath, dirnames, filenames in os.walk(root_dir):
+    for dirpath, _, filenames in os.walk(root_dir):
         if any(ignored in Path(dirpath).as_posix() for ignored in ignore_dirs):
             continue
         if "__init__.py" not in filenames:

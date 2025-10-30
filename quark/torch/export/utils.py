@@ -393,7 +393,7 @@ def _convert_e4m3fn_to_e4m3fnuz(model: nn.Module) -> None:
             dweight, dwscale = e4m3fn_to_e4m3fnuz(dweight, dwscale)
 
             # Not always need to copy to CPU, if the GPU memory is enough, this step can be skip to save time.
-            if type(dweight) == DTensor and type(dwscale) == DTensor:
+            if type(dweight) is DTensor and type(dwscale) is DTensor:
                 dweight = dweight.to_local().to("cpu")
                 dwscale = dwscale.to_local().to("cpu")
 

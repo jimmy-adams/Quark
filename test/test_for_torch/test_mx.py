@@ -243,8 +243,6 @@ def create_4d_tensor_with_interesting_pattern():
 
 
 def test_per_block_simple_scale():
-    element_dtype = "fp8_e4m3"
-
     spec = OCP_MXFP8E4M3Spec(ch_axis=-1, scale_calculation_mode="floor").to_quantization_spec()
     observer = PerBlockMXObserver(qspec=spec)
 
@@ -2215,7 +2213,7 @@ quark_mx_dtype_lst = [Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e3m2, Dtype.fp6_
 @pytest.mark.parametrize("quark_mx_dtype", quark_mx_dtype_lst)
 def test_fake_quantize_mx(quark_mx_dtype):
     test_data = generate_test_case_input()
-    for scene, test_tensor in test_data.items():
+    for _, test_tensor in test_data.items():
         test_tensor = test_tensor.view(torch.float32)
         block_size = 32
         axis = 1

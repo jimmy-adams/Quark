@@ -46,10 +46,10 @@ def test_lsq_FakeQuantize():
     )
 
     output1 = lsq_quantizer_weight(data)
-    output2 = lsq_quantizer_weight(data)
+    _ = lsq_quantizer_weight(data)
     loss = torch.nn.CrossEntropyLoss()(output1, output1)
     loss.backward()
-    output3 = lsq_quantizer_input(data)
+    _ = lsq_quantizer_input(data)
 
 
 if __name__ == "__main__":

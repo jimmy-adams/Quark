@@ -342,7 +342,7 @@ def delete_remote_image_older_than(older_than: str, docker_registry: str, patter
     jf_rt_s_command = ["jf", "rt", "s", f"{repository_path}/{pattern}*/manifest.json"]
     try:
         result = subprocess.run(jf_rt_s_command, check=True, capture_output=True)
-    except subprocess.CalledProcessError as e:
+    except subprocess.CalledProcessError:
         logger.warning(result.stdout.decode())
         logger.error(result.stderr.decode())
         raise

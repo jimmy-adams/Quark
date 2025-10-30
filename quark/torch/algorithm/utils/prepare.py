@@ -135,11 +135,11 @@ def get_layers_for_scaling(
             for i in range(len(layer["layers"])):
                 linear_layers.append(get_nested_attr_from_module(module, layer["layers"][i]))
 
-            layer_dict = dict(
-                prev_op=get_nested_attr_from_module(module, layer["prev_op"]),
-                layers=linear_layers,
-                inp=input_feat[layer["inp"]],
-            )
+            layer_dict = {
+                "prev_op": get_nested_attr_from_module(module, layer["prev_op"]),
+                "layers": linear_layers,
+                "inp": input_feat[layer["inp"]],
+            }
 
             if "module2inspect" in layer and layer["module2inspect"] is not None:
                 if layer["module2inspect"] == "":
@@ -170,11 +170,11 @@ def get_layers_for_scaling(
 
             inp = input_feat[prefix + "." + layer["inp"]]
 
-            layer_dict = dict(
-                prev_op=prev_op,
-                layers=[linear_layer],
-                inp=inp,
-            )
+            layer_dict = {
+                "prev_op": prev_op,
+                "layers": [linear_layer],
+                "inp": inp,
+            }
 
             layers.append(layer_dict)
 

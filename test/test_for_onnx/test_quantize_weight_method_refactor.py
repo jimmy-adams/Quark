@@ -222,15 +222,6 @@ def tensor_quantize(quant_config, output_dir):
     return output
 
 
-def tensor_quantize(quant_config, output_dir):
-    input_model_path, output_model_path = prepare_model(output_dir)
-    data_reader = prepare_data()
-    quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
-    output = infer_quantized_model(quantized_model_path)
-    return output
-
-
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_1(self, tmpdir: str):

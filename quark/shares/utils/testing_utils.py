@@ -155,7 +155,7 @@ def skip_if_amd_quark_nightly_wheel_is_installed(test_case: Any) -> Any:  # prag
 
     is_not_nightly_package = True
     try:
-        importlib.metadata.metadata("amd-quark") is not None
+        assert importlib.metadata.metadata("amd-quark") is not None
     except importlib.metadata.PackageNotFoundError:
         is_not_nightly_package = False
 

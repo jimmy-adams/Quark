@@ -3012,12 +3012,12 @@ test_scenes = [k for k in generate_test_case_input().keys()]
 
 @pytest.mark.parametrize("test_scene", test_scenes)
 def test_fake_quantize_bfp(test_scene):
-    quark_output = fake_quantize_bfp(test_scene)
+    _ = fake_quantize_bfp(test_scene)
 
 
 @pytest.mark.parametrize("test_scene", test_scenes)
 def test_fake_quantize_bfp_static(test_scene):
-    quark_output = fake_quantize_bfp(test_scene, is_dynamic=False)
+    _ = fake_quantize_bfp(test_scene, is_dynamic=False)
 
 
 compare_scenes = ["normal", "zeros", "nan", "inf", "maximum"]

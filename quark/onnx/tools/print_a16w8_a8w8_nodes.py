@@ -76,7 +76,7 @@ def a16w8_a8w8_nodes(input_model_path: str) -> tuple[list[str], list[str]]:
 
         return int8_node_name_list, int16_node_name_list
 
-    except Exception as e:
+    except Exception:
         return [], []
 
 

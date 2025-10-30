@@ -43,10 +43,10 @@ def test_tqt_FakeQuantize():
     tqt_quantizer_input = FakeQuantizeBase.get_fake_quantize(DEFAULT_QAT_INT4_PER_TENSOR_SPEC_TQT_INPUT)
 
     output1 = tqt_quantizer_weight(data)
-    output2 = tqt_quantizer_weight(data)
+    _ = tqt_quantizer_weight(data)
     loss = torch.nn.CrossEntropyLoss()(output1, output1)
     loss.backward()
-    output3 = tqt_quantizer_input(data)
+    _ = tqt_quantizer_input(data)
 
 
 if __name__ == "__main__":

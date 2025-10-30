@@ -35,7 +35,7 @@ class OpTypePattern:
     """
 
     def __init__(
-        self, op_type: str = "", inputs: list[OpTypePattern] | None = None, config: dict[str, Any] | None = None
+        self, op_type: str = "", inputs: list["OpTypePattern"] | None = None, config: dict[str, Any] | None = None
     ) -> None:
         """Construct pattern to match.
 
@@ -74,7 +74,7 @@ class NodeTree:
         self,
         node: NodeProto | None = None,
         weights: Union[OrderedDict[str, TensorProto], list[Any], None] = None,
-        input_nodes: list[NodeTree] | None = None,
+        input_nodes: list["NodeTree"] | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
         """Construct a NodeTree representing a tree of nodes.

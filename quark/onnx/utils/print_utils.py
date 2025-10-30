@@ -155,7 +155,7 @@ def print_quantize_static_info(
         _print_os_cpu_info()
         _print_tools_version_info()
         _print_quantized_config_info()
-    except Exception as e:
+    except Exception:
         pass
 
 
@@ -247,7 +247,7 @@ def print_quantize_dynamic_info(
         _print_os_cpu_info()
         _print_tools_version_info()
         _print_quantized_config_info()
-    except Exception as e:
+    except Exception:
         pass
 
 
@@ -277,7 +277,7 @@ def print_fp32_nodes(fp32_nodes_dict: dict[str, int], output_model_path: Union[s
         )
         console.print(table)
 
-    except Exception as e:
+    except Exception:
         pass
 
 
@@ -632,5 +632,5 @@ def print_quantized_info(
             writer = csv.writer(file)
             writer.writerows(quantized_data)
 
-    except Exception as e:
+    except Exception:
         pass

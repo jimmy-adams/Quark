@@ -30,7 +30,7 @@ def test_awq_map_basic():
     assert "opt" in AWQ_MAP
 
     # Test configurations are AWQConfig instances
-    for model_type, config in list(AWQ_MAP.items())[:3]:  # Test first 3 models
+    for _, config in list(AWQ_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, AWQConfig)
         assert config.name == "awq"
         assert hasattr(config, "scaling_layers")
@@ -45,7 +45,7 @@ def test_gptq_map_basic():
     assert "opt" in GPTQ_MAP
 
     # Test configurations are GPTQConfig instances
-    for model_type, config in list(GPTQ_MAP.items())[:3]:  # Test first 3 models
+    for _, config in list(GPTQ_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, GPTQConfig)
         assert config.name == "gptq"
         assert hasattr(config, "block_size")
@@ -60,7 +60,7 @@ def test_sq_map_basic():
     assert "opt" in SQ_MAP
 
     # Test configurations are SmoothQuantConfig instances
-    for model_type, config in list(SQ_MAP.items())[:3]:  # Test first 3 models
+    for _, config in list(SQ_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, SmoothQuantConfig)
         assert config.name == "smooth"
         assert hasattr(config, "alpha")
@@ -75,7 +75,7 @@ def test_autosmoothquant_map_basic():
     assert "deepseek_v2" in AUTOSMOOTHQUANT_MAP
 
     # Test configurations are AutoSmoothQuantConfig instances
-    for model_type, config in list(AUTOSMOOTHQUANT_MAP.items())[:3]:  # Test first 3 models
+    for _, config in list(AUTOSMOOTHQUANT_MAP.items())[:3]:  # Test first 3 models
         assert isinstance(config, AutoSmoothQuantConfig)
         assert config.name == "autosmoothquant"
         assert hasattr(config, "scaling_layers")
@@ -89,7 +89,7 @@ def test_rotation_map_basic():
     assert "llama" in ROTATION_MAP
 
     # Test configurations are RotationConfig instances
-    for model_type, config in ROTATION_MAP.items():
+    for _, config in ROTATION_MAP.items():
         assert isinstance(config, RotationConfig)
         assert config.name == "rotation"
         assert hasattr(config, "model_decoder_layers")

@@ -74,9 +74,6 @@ ignore = [
     "B006", # Do not use mutable data structures for argument defaults
     "B007", # loop variable not used in loop
     "B008", # Do not perform function call in argument defaults
-    "B011", # raise assertion error
-    "B015", # pointless comparison
-    "B020", # Loop control variable overrides iterable it iterates
     "B023", # Function definition does not bind loop variable
     "B024", # abstract class has no abstract methods or properties
     "B026", # Star-arg unpacking after a keyword argument is strongly discouraged
@@ -86,20 +83,15 @@ ignore = [
     "C401", # Unnecessary generator (rewrite as a set comprehension)
     "C402", # Unnecessary generator (rewrite as a dict comprehension)
     "C403", # Unnecessary list comprehension (rewrite as a set comprehension)
-    "C405", # unnecessary list literal
     "C408", # Unnecessary `dict()` call (rewrite as a literal)
     "C409", # Unnecessary list literal passed to `tuple()` (rewrite as a tuple literal)
     "C416", # unnecessary comprehension
-    "C417", # unnecessary map()
     "C419", # unnecessary list comprehension
     "C901", # function is too complex
     "E402", # Module level import not at top of file
     "E501",  # line too long
     "E721", # Use `is` and `is not` for type comparisons, or `isinstance()` for isinstance checks
     "E741", # Ambiguous variable name
-    "F601", # Dictionary key literal repeated
-    "F811", # Redefinition of unused variable
-    "F821", # undefined name
     "F841",  # unused variable
     "G003", # + in logging statements
     "G004", # f-strings in logging statements

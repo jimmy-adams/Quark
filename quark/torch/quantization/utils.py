@@ -82,7 +82,7 @@ def get_num_bits(dtype: Dtype) -> Union[int, tuple[int, int]] | None:
 
 
 def deep_compare(dict1: dict[str, Any], dict2: dict[str, Any]) -> bool:
-    if type(dict1) != type(dict2):
+    if type(dict1) is not type(dict2):
         return False
     if isinstance(dict1, dict):
         if dict1.keys() != dict2.keys():

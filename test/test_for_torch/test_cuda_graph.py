@@ -84,7 +84,7 @@ def test_gptq_fasterquant_inner_correctness():
 
     nsamples = 10
 
-    for i in range(nsamples):
+    for _ in range(nsamples):
         inp = torch.rand(1, columns, device=torch_device) - 0.5
 
         tmp = inp.shape[0]

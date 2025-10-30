@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from torch.fx import GraphModule
 
 
-class Transform(ABC):
+class Transform(ABC):  # noqa
     pass
 
 

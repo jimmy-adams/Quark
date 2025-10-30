@@ -72,7 +72,7 @@ def main():
             can_quant = True
             output = None
             torch.cuda.empty_cache()
-    except Exception as e:
+    except Exception:
         graph_model = None
         logger.exception(f"Pytorch internal (capture graph) error: {str(model_name)}")
 

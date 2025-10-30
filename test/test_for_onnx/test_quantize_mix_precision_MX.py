@@ -517,7 +517,7 @@ class TestTensorQuantize(unittest.TestCase):
             output = tensor_quantize(tmpdir, quant_config)
             comp_equal = np.allclose(output, MXandInt8_custom_mp_output_tensor, atol=1e-2)
             self.assertEqual(np.all(comp_equal), True)
-        except Exception as e:
+        except Exception:
             # TODO: Support running ai.onnx.contrib Q or DQ
             print("This config will use ai.onnx.contrib Q or DQ, which has no implementation yet")
 
@@ -528,7 +528,7 @@ class TestTensorQuantize(unittest.TestCase):
             output = tensor_quantize(tmpdir, quant_config)
             comp_equal = np.allclose(output, MXQOperator_custom_mp_output_tensor, atol=1e-2)
             self.assertEqual(np.all(comp_equal), True)
-        except Exception as e:
+        except Exception:
             # TODO: Support running the customized QOperator
             print("This config will generate customized QOperator, which has no implementation yet")
 

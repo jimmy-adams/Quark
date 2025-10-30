@@ -264,7 +264,6 @@ def test_freeze_export_reload():
         quant_config = Config(global_quant_config=global_quant_config, exclude=["lm_head"])
 
         state_dict = model.state_dict()
-        state_dict = {name: param for name, param in state_dict.items()}
 
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model)
@@ -292,7 +291,7 @@ def test_freeze_export_reload():
 
         state_dict_reload = q_model.state_dict()
 
-        for name, param in state_dict.items():
+        for name, _ in state_dict.items():
             if "norm" in name or "lm_head" in name or "embed_tokens" in name:
                 continue
             param_reload = state_dict_reload[name]

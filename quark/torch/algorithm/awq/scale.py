@@ -78,7 +78,7 @@ def apply_scale(
                 scale_fc_fc(
                     prev_op, layers[0], scales, num_attention_heads, num_key_value_heads, is_prev_op_in_attention_module
                 )
-            except RuntimeError as e:
+            except RuntimeError:
                 logger.warning(
                     f"\nUnknown fc1-scales-fc2 pair to support scaling between them, the scale (smooth) computation will not be implemented in fact. This may impact the quantization accuracy."
                     f"\n\tfc1 is {prev_op_name}, shape is {prev_op.weight.shape}."

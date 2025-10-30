@@ -24,8 +24,8 @@ from quark.shares.utils.import_utils import (
     is_transformers_available,
 )
 from quark.shares.utils.log import ScreenLogger, log_errors
-
-from .tensor_convert import convert_to_gguf
+from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf
+from quark.torch.export.gguf_export.utils import permute
 
 if is_transformers_available():
     from transformers import AutoTokenizer
@@ -33,12 +33,11 @@ if is_transformers_available():
 if is_safetensors_available():
     from safetensors import safe_open
 
-logger = ScreenLogger(__name__)
 
 if is_gguf_available_and_version_0_6_0():
     import gguf  # type: ignore
 
-from .utils import permute
+logger = ScreenLogger(__name__)
 
 
 class QuantSpec:
@@ -146,6 +145,7 @@ class ModelWriter(ABC):
             return None
         raise KeyError(f"could not find any of: {keys}")
 
+    @abstractmethod
     def set_vocab(self) -> None:
         pass
 
@@ -246,7 +246,7 @@ class ModelWriter(ABC):
     def from_model_architecture(cls: type[ModelWriter], arch: str) -> type[ModelWriter]:
         try:
             return cls._model_classes[arch]
-        except KeyError as e:
+        except KeyError:
             raise NotImplementedError(f"Architecture {arch!r} not supported!")
 
     # used for GPT-2 BPE and WordPiece vocabs

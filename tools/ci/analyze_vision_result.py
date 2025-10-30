@@ -35,7 +35,7 @@ def get_vision_result(model_list, quant_type_list, log_dir):
         ptq_result = qat_result = "N/A"
         if os.path.exists(log_file):
             with open(log_file, encoding="utf-8", errors="ignore") as f:
-                lines = [l for l in f.readlines() if "* Acc@1" in l]
+                lines = [line for line in f.readlines() if "* Acc@1" in line]
                 if lines:
                     ptq_result = search_vision_top1(lines[0])
                     if len(lines) > 1:

@@ -152,7 +152,7 @@ def test_graph_conv_weight_replace_condition():
     float_model(example_inputs[0])
     graph_model = torch.export.export_for_training(float_model, example_inputs).module()
 
-    prepared_quant_model = prepare_quant_model(graph_model, quant_config)
+    _ = prepare_quant_model(graph_model, quant_config)
     print("Finish test: test_graph_conv_weight_replace_condition")
     torch.cuda.empty_cache()
 

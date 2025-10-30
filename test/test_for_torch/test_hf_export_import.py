@@ -1008,7 +1008,7 @@ def test_wmxfp4_afp8_export(weight_format: str):
             quant_model(INPUT_IDS).to_tuple()
 
             with torch.no_grad():
-                ref_outputs = quant_model(INPUT_IDS).to_tuple()
+                _ = quant_model(INPUT_IDS).to_tuple()
 
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620

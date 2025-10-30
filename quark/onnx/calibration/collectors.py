@@ -196,7 +196,7 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
                 self.pool = multiprocessing.Pool(processes=self.worker_num)
                 # Change the histogram dict to a multi-process safe dict
                 self.histogram_dict = self.manager.dict()
-            except Exception as e:
+            except Exception:
                 logger.error("Likely the path for temporary directory is too long, please try another path")
 
             if self.pool is None:

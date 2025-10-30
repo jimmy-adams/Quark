@@ -11,7 +11,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import Dataset
 
 from quark.torch import ModelQuantizer, load_params, save_params
 from quark.torch.quantization import (
@@ -119,8 +119,6 @@ def test_net():
 
         print("==================================Begin test embeddingbag =================================")
         model = SimpleDLRM(padding_idx)
-        dataset = EmbeddingDataset()
-        dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model, [])
@@ -146,8 +144,6 @@ def test_net():
 
         print("==============================Begin test embedding ========================================")
         model = SimpleEmbed(padding_idx)
-        dataset = EmbeddingBagDataset()
-        dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
 
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model, [])

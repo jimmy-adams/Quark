@@ -107,7 +107,7 @@ def get_model(
                 trust_remote_code=True,
                 attn_implementation=attn_implementation,
             )
-        except Exception as e:
+        except Exception:
             model = AutoModelForCausalLM.from_pretrained(
                 ckpt_path, device_map=device, torch_dtype=model_dtype, trust_remote_code=True
             )

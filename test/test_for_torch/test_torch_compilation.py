@@ -282,7 +282,7 @@ def test_recompilations():
                         assert inp["input_ids"].shape[0] == bs
 
                         with torch.no_grad():
-                            res = model(**inp)
+                            _ = model(**inp)
 
     metrics = get_metrics_context()._metrics
 

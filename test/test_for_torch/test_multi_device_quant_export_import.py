@@ -396,7 +396,7 @@ def test_OOM():
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_id, accelerate_cpu_model.device)
     try:
-        quant_model = quantizer.quantize_model(accelerate_cpu_model, calib_dataloader)
+        _ = quantizer.quantize_model(accelerate_cpu_model, calib_dataloader)
     except MemoryError as e:
         assert (
             "Out of memory. The available GPU memory is insufficient to load the entire model. You can try adding '--multi_device' "

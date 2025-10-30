@@ -299,15 +299,15 @@ class TestTensorQuantize(unittest.TestCase):
             # Trigger no rotation config
             torch.manual_seed(42)
             with self.assertRaises(AssertionError) as context:
-                output = tensor_quantize_rotation(use_rconfig=False)
+                _ = tensor_quantize_rotation(use_rconfig=False)
             self.assertIn("Error! Please specify the rotation config", str(context.exception))
             # Trigger wrong node name
             with self.assertRaises(ValueError) as context:
-                output = tensor_quantize_rotation("wrong_node_name")
+                _ = tensor_quantize_rotation("wrong_node_name")
             self.assertIn("Can not get the corresponding node!", str(context.exception))
             # Trigger wrong node type
             with self.assertRaises(ValueError) as context:
-                output = tensor_quantize_rotation("wrong_node_type")
+                _ = tensor_quantize_rotation("wrong_node_type")
             self.assertIn('do not have a input which has a name include "weight"!', str(context.exception))
 
 

@@ -18,7 +18,7 @@ from quark.onnx.utils.model_utils import register_custom_ops_library
 
 try:
     register_custom_ops_library(onnxruntime.SessionOptions(), "ROCM")
-except Exception as e:
+except Exception:
     print("Did not compile custom operations library on ROCm")
 
 

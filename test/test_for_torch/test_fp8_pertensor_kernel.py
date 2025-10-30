@@ -19,7 +19,7 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 # We simulate GPU-less devices
 def test_check_scaled_mm_available_dev():
     with patch("torch.cuda.is_available", return_value=False):
-        result = _check_scaled_mm_available_dev()
+        _ = _check_scaled_mm_available_dev()
 
     with (
         patch("torch.cuda.is_available", return_value=True),
@@ -28,10 +28,10 @@ def test_check_scaled_mm_available_dev():
         patch("subprocess.run") as mock_subprocess,
     ):
         mock_subprocess.return_value = Mock(returncode=0, stdout="gfx940")
-        result = _check_scaled_mm_available_dev()
+        _ = _check_scaled_mm_available_dev()
 
     with patch("torch.cuda.get_device_capability", return_value=(9, 0)), patch("torch.version.cuda", new=True):
-        result = _check_scaled_mm_available_dev()
+        _ = _check_scaled_mm_available_dev()
 
     # The ci machine does not have the hardware to support the torch._scaled_mm function,
     # so the following functions are designed to test as many functions as possible and increase coverage
@@ -52,7 +52,7 @@ def test_check_scaled_mm_available_dev():
 
     with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", "hip", module_name_prefix="quark"):
         try:
-            out = qparam_linear(input)
+            _ = qparam_linear(input)
         except ValueError as e:
             assert "Bias is not supported when out_dtype is set to Float32" in str(e)
         else:

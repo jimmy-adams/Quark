@@ -504,13 +504,13 @@ class QronosProcessor(BaseAlgoProcessor):
                     def add_batch_hook_quantized(
                         module: nn.Module, inp: torch.Tensor, out: torch.Tensor, name: str
                     ) -> None:
-                        qronos[name].add_batch_quantized(inp[0].data, out.data, name)
+                        qronos[name].add_batch_quantized(inp[0].data, out.data, name)  # noqa
 
                     # define hook to collect G = X @ \tilde{X}^T
                     def add_batch_hook_nonquantized(
                         module: nn.Module, inp: torch.Tensor, out: torch.Tensor, name: str
                     ) -> None:
-                        qronos[name].add_batch_nonquantized(inp[0].data, out.data, name)
+                        qronos[name].add_batch_nonquantized(inp[0].data, out.data, name)  # noqa
 
                     hook_handles_H = []
                     for name in grouped_inner_layers:
