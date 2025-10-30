@@ -2456,6 +2456,11 @@ void AMDGQOKernel::Compute(
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point gqo_compute_start = Clock::now();
 #endif
+  if (seq_len >= cos_shape_[0]) {
+    throw std::invalid_argument(
+      "Input is larger than model rope cache shape[0]"
+    );
+  }
   std::future<void> kv_cache_update;
   if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
     kv_cache_update = runAieGqa(
