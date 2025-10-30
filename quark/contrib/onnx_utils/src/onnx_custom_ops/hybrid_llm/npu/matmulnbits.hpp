@@ -135,7 +135,8 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
 
   RyzenMM::NPUAllocator<'MMNB'> allocator_;
 };
-
+static xrt::bo input_;
+static xrt::bo output_;
 extern template class JitNode<AMDMatMulNBitsKernel>;
 
 }  // namespace ryzenai::onnx_utils

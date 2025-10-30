@@ -21,7 +21,6 @@ discrepancies we are renaming NPU tensors type.
 using NPUTensor = ::Tensor;
 
 namespace ryzenai::onnx_utils {
-
 constexpr size_t kKernelBufferMinM = 128;
 constexpr size_t kKernelComputeMinM = 1;
 
@@ -195,8 +194,8 @@ void AMDMatMulNBitsKernel::execute(
     past_k_ = wts_shape[0];
     past_grp_size_ = grp_size;
   }
-  auto input_bos = gemm_->get_inputs(kGemmBOsSelector);
-  auto output_bos = gemm_->get_outputs(kGemmBOsSelector);
+  std::vector<xrt::bo> input_bos = {input_};
+  std::vector<xrt::bo> output_bos = {output_};
   uint16_t* mm_in = input_bos[0].map<uint16_t*>();
   auto output_M = output_shape[1];
   auto offset = (M - output_M) * wts_shape[1];
@@ -757,13 +756,13 @@ void AMDMatMulNBitsKernel::Compute(
   __TIC__(execute_matmul)
   if (auto res =
         shared_buffer_.Validate("in", gemm_->get_inputs(kGemmBOsSelector)[0])) {
-    gemm_->create_bo(res->ptr, res->len, 0, kGemmBOsSelector);
+    input_ = gemm_->bind_bo(res->ptr, res->len);
   }
 
   if (auto res = shared_buffer_.Validate(
         "out", gemm_->get_outputs(kGemmBOsSelector)[0]
       )) {
-    gemm_->create_bo(res->ptr, res->len, 1, kGemmBOsSelector);
+    output_ = gemm_->bind_bo(res->ptr, res->len);
   }
 
   if (mladfVersion() == "v2") {
