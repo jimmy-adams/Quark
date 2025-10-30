@@ -350,7 +350,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   inline static const char* op_type_ = "GQO";
 
-  OrtTranspose ort_transpose_;
+  OrtTranspose<Ort::BFloat16_t> ort_transpose_;
   OrtRotaryEmbedding ort_rope_q_;
   OrtRotaryEmbedding ort_rope_k_;
   OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;

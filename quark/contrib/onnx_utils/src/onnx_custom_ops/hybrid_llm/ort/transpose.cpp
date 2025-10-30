@@ -7,7 +7,8 @@
 
 namespace ryzenai::onnx_utils {
 
-void OrtTranspose::construct(
+template <typename T>
+void OrtTranspose<T>::construct(
   const Ort::ConstKernelInfo& info, std::vector<int64_t> perm
 ) {
   perm_ = std::move(perm);
@@ -22,15 +23,16 @@ void OrtTranspose::construct(
   attrs.push_back(std::move(perm_attr));
 
   createOp(
-    info, "Transpose", "ai.onnx", 21,
-    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16}}, std::move(attrs), 1,
+    info, "Transpose", "ai.onnx", 21, {{"T", Ort::TypeToTensorType<T>().type}},
+    std::move(attrs), 1,
     1
   );  // 1 attributes, 1 input, 1 output
 }
 
-void OrtTranspose::execute(
-  Ort::BFloat16_t* output_data, Ort::BFloat16_t* input_data,
-  const std::vector<int64_t>& input_shape, OrtKernelContext* context
+template <typename T>
+void OrtTranspose<T>::execute(
+  T* output_data, T* input_data, const std::vector<int64_t>& input_shape,
+  OrtKernelContext* context
 ) {
   if (!isInitialized()) {
     throw std::runtime_error("Transpose operator is not initialized");
@@ -53,19 +55,19 @@ void OrtTranspose::execute(
 
   Ort::MemoryInfo info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-  auto bf16_enum =
-    ONNXTensorElementDataType::ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
+  auto bf16_enum = Ort::TypeToTensorType<T>().type;
   //   OrtValue* input = nullptr;
-  auto input = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-    info, input_data, tensor_size * sizeof(uint16_t), input_shape.data(),
-    shape_count
+  auto input = Ort::Value::CreateTensor<T>(
+    info, input_data, tensor_size * sizeof(T), input_shape.data(), shape_count
   );
-  auto output = Ort::Value::CreateTensor<Ort::BFloat16_t>(
-    info, output_data, tensor_size * sizeof(uint16_t), output_shape.data(),
-    shape_count
+  auto output = Ort::Value::CreateTensor<T>(
+    info, output_data, tensor_size * sizeof(T), output_shape.data(), shape_count
   );
 
   invokeOp(context, {input}, {output});
 }
+
+template class OrtTranspose<Ort::BFloat16_t>;
+template class OrtTranspose<float>;
 
 }  // namespace ryzenai::onnx_utils

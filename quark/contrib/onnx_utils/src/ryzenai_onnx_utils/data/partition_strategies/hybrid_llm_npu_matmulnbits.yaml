@@ -33,6 +33,7 @@ passes:
     # at tradeoff of potentially splitting packed QKV
     - hybrid_llm_qkv_matmul
     - hybrid_llm_matmulnbits
+    - hybrid_llm_conv
     # this must be enabled for now for renaming the op_type
     # assumption is only NPU will run, so to avoid bloat regular
     # weights will be stripped out

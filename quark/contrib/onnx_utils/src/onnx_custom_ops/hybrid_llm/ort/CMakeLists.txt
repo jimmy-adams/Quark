@@ -5,6 +5,7 @@ set(
   srcs
   "ort_operator.cpp"
   "cast.cpp"
+  "conv.cpp"
   "gqa.cpp"
   "rotary_embedding.cpp"
   "simplified_layer_norm.cpp"

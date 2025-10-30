@@ -4,6 +4,7 @@ set(target onnx_custom_ops_hybrid_llm_operators)
 set(
   srcs
   "cast.cpp"
+  "conv.cpp"
   "gather.cpp"
   "gqo.cpp"
   "hybrid_kernel.cpp"
