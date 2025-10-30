@@ -131,13 +131,6 @@ w_mxfp6_e2m3:
   base_params: "--quant_scheme w_mxfp6_e2m3 --num_calib_data 128 --group_size 32"
   quant_models:
     - "Meta_Llama_3.1_8B"
-w_uint8_per_tensor_mse:
-  script_path: "internal_scripts/quantize_quark.py"
-  quant_scheme: "w_uint8_per_tensor_mse"
-  export: true
-  base_params: "--quant_scheme w_uint8_per_tensor_mse --num_calib_data 128"
-  hf_models:
-    - "Meta_Llama_3.1_8B"
 w_uint4_per_channel_asym:
   script_path: "internal_scripts/quantize_quark.py"
   quant_scheme: "w_uint4_per_channel_asym"
@@ -186,20 +179,6 @@ w_bfp16_per_group_sym:
   export: false
   base_params: "--quant_scheme w_bfp16_per_group_sym --num_calib_data 128"
   quant_models:
-    - "Meta_Llama_3.1_8B"
-w_uint8_per_tensor_percentile:
-  script_path: "internal_scripts/quantize_quark.py"
-  quant_scheme: "w_uint8_per_tensor_percentile"
-  export: true
-  base_params: "--quant_scheme w_uint8_per_tensor_percentile --num_calib_data 128"
-  hf_models:
-    - "Meta_Llama_3.1_8B"
-w_uint4_per_channel_sym:
-  script_path: "internal_scripts/quantize_quark.py"
-  quant_scheme: "w_uint4_per_channel_sym"
-  export: true
-  base_params: "--quant_scheme w_uint4_per_channel_sym --num_calib_data 128"
-  hf_models:
     - "Meta_Llama_3.1_8B"
 w_mxfp6_e3m2:
   script_path: "internal_scripts/quantize_quark.py"
