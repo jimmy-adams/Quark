@@ -259,6 +259,25 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
+    "gemma3": AWQConfig(
+        scaling_layers=[
+            {
+                "inp": "self_attn.q_proj",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "module2inspect": "self_attn",
+                "prev_op": "input_layernorm",
+            },
+            {"inp": "self_attn.o_proj", "layers": ["self_attn.o_proj"], "prev_op": "self_attn.v_proj"},
+            {
+                "inp": "mlp.gate_proj",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "module2inspect": "mlp",
+                "prev_op": "pre_feedforward_layernorm",
+            },
+            {"inp": "mlp.down_proj", "layers": ["mlp.down_proj"], "prev_op": "mlp.up_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
     "deepseek_v2": AWQConfig(
         scaling_layers=[
             {
@@ -749,6 +768,95 @@ SQ_MAP = {
             {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
         ],
         model_decoder_layers="model.layers",
+    ),
+    "gpt_oss": SmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "post_attention_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "gemma2": SmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "pre_feedforward_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "gemma3": SmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "pre_feedforward_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.language_model.layers",
+    ),
+    "gemma3_text": SmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "input_layernorm",
+                "layers": ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj"],
+                "inp": "self_attn.q_proj",
+                "module2inspect": "self_attn",
+            },
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {
+                "prev_op": "pre_feedforward_layernorm",
+                "layers": ["mlp.gate_proj", "mlp.up_proj"],
+                "inp": "mlp.gate_proj",
+                "module2inspect": "mlp",
+            },
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "olmo": SmoothQuantConfig(
+        scaling_layers=[
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.layers",
+    ),
+    "hf_olmo": SmoothQuantConfig(
+        scaling_layers=[
+            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
+            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
+        ],
+        model_decoder_layers="model.transformer.blocks",
     ),
 }
 
