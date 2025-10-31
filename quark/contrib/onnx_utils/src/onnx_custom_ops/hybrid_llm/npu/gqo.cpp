@@ -551,8 +551,12 @@ void AMDGQOKernel::initializeKernels() {
     if (!flash_mha_) {
       auto attr = getCommonAttrs();
       attr["disable_gm"] = true;
-      std::string pdi_name = "DPU_3";  // flash mha use DPU_3
+      // normal flash mha use DPU_3, sliding window mha use DPU_8
+      std::string pdi_name = local_window_size_ > 0 ? "DPU_8" : "DPU_3";
       attr["pdi_name"] = pdi_name;
+      if (local_window_size_ > 0) {
+        attr["window_size"] = local_window_size_;
+      }
       flash_mha_ =
         std::make_unique<ryzenai::dynamic_dispatch::transformer::flash_mha<
           uint16_t, uint16_t, uint16_t>>(
@@ -1045,30 +1049,28 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
 void execute_mha(
   ryzenai::dynamic_dispatch::transformer::flash_mha<
     uint16_t, uint16_t, uint16_t>* flash_mha,
-  xrt::bo in, std::vector<size_t> kernel_shape, size_t S_q, size_t S_k,
+  xrt::bo& in, std::vector<size_t> kernel_shape, size_t S_q, size_t S_k,
   size_t buffer_s, std::vector<xrt::bo>& bmm2_outputs, uint16_t* xCasted,
-  uint16_t* yCasted, uint16_t* zCasted, bool wait, bool continue_on_exception,
-  const std::string& name, bool use_aie_rope, int rewind_pos
+  uint16_t* yCasted, uint16_t* zCasted, std::vector<size_t> qkv_out_size_,
+  bool wait, bool continue_on_exception, const std::string& name,
+  bool use_aie_rope, int rewind_pos
 ) {
   // Get XRT Buffers
-
   if (!use_aie_rope || rewind_pos || (buffer_s != kernel_shape.at(2))) {
-    auto x_elements = kernel_shape.at(0) * S_q * kernel_shape.at(4);
-    auto y_elements = kernel_shape.at(1) * S_k * kernel_shape.at(4);
-    auto z_elements = kernel_shape.at(1) * S_k * kernel_shape.at(4);
+    auto x_elements = qkv_out_size_.at(0);
+    auto y_elements = qkv_out_size_.at(1);
+    auto z_elements = qkv_out_size_.at(2);
+
     uint16_t* a_bo_map = in.map<uint16_t*>();  // Q
-    memcpy((void*)a_bo_map, (void*)xCasted, x_elements * sizeof(uint16_t));
+    memcpy((void*)a_bo_map, (void*)xCasted, x_elements);
 
     uint16_t* b_bo_map =  // K
-      in.map<uint16_t*>() +
-      kernel_shape.at(0) * kernel_shape.at(4) * kernel_shape.at(2);
-    memcpy((void*)b_bo_map, (void*)yCasted, y_elements * sizeof(uint16_t));
+      in.map<uint16_t*>() + x_elements / sizeof(uint16_t);
+    memcpy((void*)b_bo_map, (void*)yCasted, y_elements);
 
     uint16_t* c_bo_map =  // V
-      in.map<uint16_t*>() +
-      kernel_shape.at(0) * kernel_shape.at(4) * kernel_shape.at(2) +
-      kernel_shape.at(1) * kernel_shape.at(4) * kernel_shape.at(3);
-    memcpy((void*)c_bo_map, (void*)zCasted, z_elements * sizeof(uint16_t));
+      in.map<uint16_t*>() + (x_elements + y_elements) / sizeof(uint16_t);
+    memcpy((void*)c_bo_map, (void*)zCasted, z_elements);
     // Sync data
     in.sync(XCL_BO_SYNC_BO_TO_DEVICE);
   }
@@ -1077,7 +1079,7 @@ void execute_mha(
   // std::vector<xrt::bo> inputs = {in};
   std::vector<NPUBufferSpan> inputs = {{in, 0, in.size()}};
   std::vector<NPUBufferSpan> outputs = {
-    {bmm2_outputs[0], 0, bmm2_outputs[0].size()}
+    {bmm2_outputs[0], 0, qkv_out_size_.at(3)}
   };
   if (wait)
     conditionalTry(
@@ -1640,29 +1642,42 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 }
 
 void AMDGQOKernel::rebind_flashmha_params() {
-  if (auto rebind = shared_buffer_.Validate("bmm2_out", flash_out_)) {
-    const auto buffer_bmm1_in0 = shared_buffer_.Get("bmm1_in0");
-    const auto buffer_bmm2_in1 = shared_buffer_.Get("bmm2_in1");
-    const auto buffer_bmm1_in1 = shared_buffer_.Get("bmm1_in1");
+  // TODO: shared_buffer_ Validate disable, just for Gemma3 slding attention
+  // feature if (auto rebind = shared_buffer_.Validate("bmm2_out", flash_out_))
+  // {
+  const auto buffer_bmm1_in0 = shared_buffer_.Get("bmm1_in0");
+  const auto buffer_bmm2_in1 = shared_buffer_.Get("bmm2_in1");
+  const auto buffer_bmm1_in1 = shared_buffer_.Get("bmm1_in1");
+  auto flash_in_data_size =
+    qkv_out_size_.at(0) + qkv_out_size_.at(1) + qkv_out_size_.at(2);
+  auto flash_out_data_size = qkv_out_size_.at(3);
 
-    flash_in_ = flash_mha_->bind_bo(
-      buffer_bmm1_in0.ptr,
-      buffer_bmm1_in0.len + buffer_bmm1_in1.len + buffer_bmm2_in1.len
-    );
-
-    flash_out_ = flash_mha_->bind_bo(rebind->ptr, rebind->len);
-
-    auto bmm1_in0 = xrt::bo(flash_in_, buffer_bmm1_in0.len, 0);
-    auto bmm1_in1 =
-      xrt::bo(flash_in_, buffer_bmm1_in1.len, buffer_bmm1_in0.len);
-    auto bmm2_in1 = xrt::bo(
-      flash_in_, buffer_bmm2_in1.len, buffer_bmm1_in1.len + buffer_bmm1_in0.len
-    );
-
-    bmm1_inputs_ = {bmm1_in0, bmm1_in1};
-    bmm2_inputs_ = {bmm1_in1, bmm2_in1};
-    bmm2_outputs_ = {flash_out_};
+#ifdef _WIN32
+  flash_in_data_ptr_ = _aligned_malloc(flash_in_data_size, 4096);
+  flash_out_data_ptr_ = _aligned_malloc(flash_out_data_size, 4096);
+#else
+  if (posix_memalign(&flash_in_data_ptr_, 4096, flash_in_data_size) != 0) {
+    flash_in_data_ptr_ = nullptr;
   }
+  if (posix_memalign(&flash_out_data_ptr_, 4096, flash_out_data_size) != 0) {
+    flash_out_data_ptr_ = nullptr;
+  }
+#endif
+
+  flash_in_ = flash_mha_->bind_bo(flash_in_data_ptr_, flash_in_data_size);
+  flash_out_ = flash_mha_->bind_bo(flash_out_data_ptr_, flash_out_data_size);
+
+  auto bmm1_in0 = xrt::bo(flash_in_, qkv_out_size_.at(0), 0);
+  auto bmm1_in1 = xrt::bo(flash_in_, qkv_out_size_.at(1), qkv_out_size_.at(0));
+  auto bmm2_in1 = xrt::bo(
+    flash_in_, qkv_out_size_.at(2), qkv_out_size_.at(0) + qkv_out_size_.at(1)
+  );
+  flash_in_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  flash_out_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+
+  bmm1_inputs_ = {bmm1_in0, bmm1_in1};
+  bmm2_inputs_ = {bmm1_in1, bmm2_in1};
+  bmm2_outputs_ = {flash_out_};
 }
 
 void AMDGQOKernel::rebind_bmm_params() {
@@ -1810,7 +1825,8 @@ void AMDGQOKernel::aie_execute(
     execute_mha(
       flash_mha_.get(), flash_in_, kernel_shape, gqa_attrs.seq_len,
       total_seq_len, npu_kernel_size_, bmm2_outputs_, xCasted, yCasted,
-      y2Casted, true, continueOnException(), name(), use_aie_rope_, rewind_pos
+      y2Casted, qkv_out_size_, true, continueOnException(), name(),
+      use_aie_rope_, rewind_pos
     );
   }
 }
@@ -2023,6 +2039,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     bmm1_in0 = size_map["in0"];
     bmm1_in1 = size_map["in1"];
     bmm2_input_1 = size_map["in2"];
+    qkv_out_size_ = {bmm1_in0, bmm1_in1, bmm2_input_1, bmm2_output};
   }
 
   std::vector<size_t> a_shape_gemm = {
@@ -2521,6 +2538,22 @@ void AMDGQOKernel::Compute(
     unloadData();
   }
 
+  if (flash_in_data_ptr_) {
+#ifdef _WIN32
+    _aligned_free(flash_in_data_ptr_);
+#else
+    free(flash_in_data_ptr_);
+#endif
+    flash_in_data_ptr_ = nullptr;
+  }
+  if (flash_out_data_ptr_) {
+#ifdef _WIN32
+    _aligned_free(flash_out_data_ptr_);
+#else
+    free(flash_out_data_ptr_);
+#endif
+    flash_out_data_ptr_ = nullptr;
+  }
   if (freeAfterPrefill(name())) {
     rope_inbos_.clear();
     rope_outbos_.clear();
@@ -3356,7 +3389,9 @@ std::future<void> AMDGQOKernel::runAieGqa(
     S_padded =
       mha_aie_kernel_info_.tryPadSeq(gqa_attrs.seq_len, maxSeqLength());
   }
-
+  if (use_flash_mha_) {
+    S_padded = npu_kernel_size_;
+  }
   if (aie_supp_seq_flag)
     bf16_k_rope_data = (Ort::BFloat16_t*)shared_buffer_.Get("bmm1_in1").ptr;
   else {

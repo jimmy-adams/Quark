@@ -328,6 +328,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   std::string quant_mode_;
   Ort::ConstValue m_packed_consts_;
 
+  std::vector<size_t> qkv_out_size_{};
+  void* flash_in_data_ptr_ = nullptr;
+  void* flash_out_data_ptr_ = nullptr;
   bool use_flash_mha_ = false;
   bool use_aie_rope_ = true;
   bool use_aie_gqo_ = true;
