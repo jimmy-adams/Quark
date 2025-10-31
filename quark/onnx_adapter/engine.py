@@ -9,7 +9,7 @@ from typing import Any
 import onnx
 
 from .onnx_adapter_pass import ONNXAdapterPass
-from .passes import ONNXConvertNCHWToNHWCPass, ONNXConvertOpsetVersionPass
+from .passes import ONNXConvertFP16ToFP32Pass, ONNXConvertNCHWToNHWCPass, ONNXConvertOpsetVersionPass
 
 
 class Engine:
@@ -30,6 +30,7 @@ class Engine:
         # e.g. `self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass())` for passes/onnx_convert_opset_version.py which contains `ONNXConvertOpsetVersionPass(ONNXAdapterPass)` class
         self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass)
         self.register("onnx_convert_nchw_to_nhwc", ONNXConvertNCHWToNHWCPass)
+        self.register("onnx_convert_fp16_to_fp32", ONNXConvertFP16ToFP32Pass)
         self._initialized = True
 
     def register(

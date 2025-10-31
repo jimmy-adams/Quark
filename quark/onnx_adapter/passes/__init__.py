@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
+from .onnx_convert_fp16_to_fp32 import ONNXConvertFP16ToFP32Pass
 from .onnx_convert_nchw_to_nhwc import ONNXConvertNCHWToNHWCPass
 from .onnx_convert_opset_version import ONNXConvertOpsetVersionPass
 
-__all__ = ["ONNXConvertOpsetVersionPass", "ONNXConvertNCHWToNHWCPass"]
+__all__ = ["ONNXConvertOpsetVersionPass", "ONNXConvertNCHWToNHWCPass", "ONNXConvertFP16ToFP32Pass"]
