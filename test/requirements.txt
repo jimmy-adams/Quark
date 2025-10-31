@@ -1,6 +1,7 @@
 accelerate<1.8
 brevitas==0.10.3
 gguf==0.6.0
+huggingface_hub
 importlib-metadata
 matplotlib
 onnx>=1.16.0,<=1.19

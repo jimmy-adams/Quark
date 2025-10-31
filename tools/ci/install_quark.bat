@@ -247,7 +247,7 @@ goto exit
         for %%a in ("output_whl\*.whl") do (
             set amd_quark_wheel_full_path=%%~fa
         )
-        pip install --force-reinstall %amd_quark_wheel_full_path%
+        pip install %amd_quark_wheel_full_path%
         echo "Quark installed in package mode"
         goto :set_quark_site_packages_directory
 
