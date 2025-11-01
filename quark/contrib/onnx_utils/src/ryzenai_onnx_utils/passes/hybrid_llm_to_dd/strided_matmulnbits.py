@@ -58,10 +58,11 @@ def replacement(
 
     lora_input_index = 1
     if lora:
-        lora_node, lora_tvi = create_lora_input(matmul, is_flat=True)
+        lora_input_name, lora_tvi = create_lora_input(matmul, is_flat=True)
+        if all(input_tvi.name != lora_input_name for input_tvi in extractor.graph.input):
+            extractor.graph.input.append(lora_tvi)
         tvis.insert(lora_input_index, lora_tvi)
-        new_inputs.insert(lora_input_index, lora_node.output[0])
-        new_nodes.insert(lora_input_index, lora_node)
+        new_inputs.insert(lora_input_index, lora_input_name)
 
     op_type = "MladfMatMul"
     matmul_node = onnx.helper.make_node(

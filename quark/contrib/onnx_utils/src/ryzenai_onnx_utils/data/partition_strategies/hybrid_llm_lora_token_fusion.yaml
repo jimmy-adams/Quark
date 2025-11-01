@@ -24,6 +24,7 @@ passes:
     - remove_parallel_casts
     - flatmha_external_bufs_lora
     - dd.llm_token_to_dd
+    - remove_obsolete_lora_inputs
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
     - hybrid_llm_jit

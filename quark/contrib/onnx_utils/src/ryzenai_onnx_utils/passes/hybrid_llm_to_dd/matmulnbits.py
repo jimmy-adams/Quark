@@ -1,11 +1,9 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
-import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.hybrid_llm
-import ryzenai_onnx_utils.utils
 from ryzenai_onnx_utils.lora import calculate_lora_input_size
 from ryzenai_onnx_utils.matcher import add_attribute
 from ryzenai_onnx_utils.transform.cast import (
@@ -17,12 +15,11 @@ from ryzenai_onnx_utils.typing import PassOutputArgs
 from ..hybrid_llm_prune_logits import prune_config
 
 
-def create_lora_input(matmul: onnx.NodeProto, is_flat: bool = False) -> tuple[onnx.NodeProto, onnx.ValueInfoProto]:
+def create_lora_input(matmul: onnx.NodeProto, is_flat: bool = False) -> tuple[str, onnx.ValueInfoProto]:
     N = onnx.helper.get_node_attr_value(matmul, "N")
     K = onnx.helper.get_node_attr_value(matmul, "K")
     lora_size = calculate_lora_input_size(K, N, is_flat)
     lora_shape = (lora_size,)
-    lora_np = np.zeros(lora_shape, dtype=np.int8)
     name_parts = matmul.name.split(".")
     # expected lora tensor name format: <proj_type>_lora.<layer_num> (e.g., "q_proj_lora.0")
     # except for "/lm_head/MatMulNBits" which is just "/lm_head/MatMulNBits_lora"
@@ -30,28 +27,13 @@ def create_lora_input(matmul: onnx.NodeProto, is_flat: bool = False) -> tuple[on
         (name_parts[-1] + "_lora." + name_parts[1]) if len(name_parts) > 1 else (name_parts[-1] + "_lora")
     )
 
-    lora_tensor = onnx.helper.make_tensor(
-        lora_tensor_name,
-        onnx.TensorProto.INT8,
-        lora_shape,
-        lora_np.tobytes(),
-        True,
-    )
-
-    lora_const_node = onnx.helper.make_node(
-        "Constant",
-        inputs=[],
-        outputs=[lora_tensor_name],
-        value=lora_tensor,
-        name=lora_tensor_name + ".const",
-    )
     new_tvi = onnx.helper.make_tensor_value_info(
         lora_tensor_name,
         onnx.TensorProto.INT8,
         lora_shape,
     )
 
-    return lora_const_node, new_tvi
+    return lora_tensor_name, new_tvi
 
 
 def replacement(
@@ -102,10 +84,11 @@ def replacement(
     new_nodes = [*pre_cast]
     lora_input_index = 1
     if lora:
-        lora_node, lora_tvi = create_lora_input(matmul, is_flat=True)
+        lora_input_name, lora_tvi = create_lora_input(matmul, is_flat=True)
+        if all(input_tvi.name != lora_input_name for input_tvi in extractor.graph.input):
+            extractor.graph.input.append(lora_tvi)
         tvis.insert(lora_input_index, lora_tvi)
-        new_inputs.insert(lora_input_index, lora_node.output[0])
-        new_nodes.insert(lora_input_index, lora_node)
+        new_inputs.insert(lora_input_index, lora_input_name)
 
     matmul_output = matmul.output[0] + f".out{pass_id}"
     op_type = "MladfMatMul"
