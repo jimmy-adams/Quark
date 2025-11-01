@@ -8,6 +8,7 @@ onnxruntime_extensions>=0.4.2
 onnxruntime_genai
 onnxscript
 onnxsim==0.4.36
+onnxslim
 pandas
 protobuf
 rich
