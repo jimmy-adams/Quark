@@ -46,6 +46,7 @@ def replacement(
     n = onnx.helper.get_node_attr_value(matmul, "N")
     block_size = onnx.helper.get_node_attr_value(matmul, "block_size")
     bias_offset = 4
+    # this is needed for mladf version determination during weight preprocessing
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(matmul, "is_bfp16", params.attributes["is_bfp16"])
     new_weights, new_bias, new_scales, new_zeros = (
@@ -53,6 +54,8 @@ def replacement(
             matmul, 1, extractor, k, n, block_size, bias_offset
         )
     )
+    # this is not used for in fusion nodes
+    ryzenai_onnx_utils.matcher.delete_attribute(matmul, "is_bfp16")
     new_initializers = [new_weights, new_bias, new_scales, new_zeros]
     new_inputs.extend((new_weights.name, new_bias.name, new_scales.name, new_zeros.name))
 
@@ -74,7 +77,7 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
-    op_version = "v2" if ("is_bfp16" in params.attributes) else "flat"
+    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
     # lora uses flat op version
     add_attribute(matmul_node, "op_version", op_version)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))

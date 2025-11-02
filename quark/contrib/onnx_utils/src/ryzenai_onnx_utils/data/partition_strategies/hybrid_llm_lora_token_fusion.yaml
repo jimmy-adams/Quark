@@ -11,6 +11,7 @@ attributes:
     fuse_qk_mha: false
     enable_model_hash: true
     offload_embedding: true
+    is_bfp16: "flat"
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:

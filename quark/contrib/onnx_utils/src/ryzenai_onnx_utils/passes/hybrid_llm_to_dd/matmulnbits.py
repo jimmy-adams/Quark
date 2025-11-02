@@ -1,5 +1,7 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -13,6 +15,8 @@ from ryzenai_onnx_utils.transform.cast import (
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from ..hybrid_llm_prune_logits import prune_config
+
+_logger = logging.getLogger(__name__)
 
 
 def create_lora_input(matmul: onnx.NodeProto, is_flat: bool = False) -> tuple[str, onnx.ValueInfoProto]:
@@ -71,13 +75,21 @@ def replacement(
     bias_offset = 4
     block_size = onnx.helper.get_node_attr_value(matmul, "block_size")
     if "is_bfp16" in params.attributes:
+        # this is needed for mladf version determination during weight preprocessing
         ryzenai_onnx_utils.matcher.add_attribute(matmul, "is_bfp16", params.attributes["is_bfp16"])
 
-    new_weights, new_bias, new_scales, new_zeros = (
-        ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
-            matmul, 1, extractor, k, n, block_size, bias_offset
+    try:
+        new_weights, new_bias, new_scales, new_zeros = (
+            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
+                matmul, 1, extractor, k, n, block_size, bias_offset
+            )
         )
-    )
+    except RuntimeError:
+        _logger.warning(f"MatMulNBits {matmul.name} not supported for fusion. Reverting to CPU MatMulNBits")
+        return subgraph, [], None
+    finally:
+        # this is not used for in fusion nodes or on CPU nodes
+        ryzenai_onnx_utils.matcher.delete_attribute(matmul, "is_bfp16")
     new_initializers = [new_weights, new_bias, new_scales, new_zeros]
     new_inputs.extend((new_weights.name, new_bias.name, new_scales.name, new_zeros.name))
 
@@ -103,8 +115,7 @@ def replacement(
     prune_config(matmul, matmul_node, params)
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
-    op_version = "v2" if "is_bfp16" in params.attributes else "flat"
-    # lora uses flat op version
+    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
     add_attribute(matmul_node, "op_version", op_version)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
     if lora:

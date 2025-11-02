@@ -42,6 +42,8 @@ def _extract_arrays(
     else:
         if is_bfp16 == "weights":
             mladf_version = "v2"
+        elif is_bfp16 == "flat":
+            mladf_version = "flat"
         elif not is_bfp16:
             mladf_version = "v1"
         else:
@@ -69,6 +71,10 @@ def preprocess_matmulnbits_weights(
     else:
         bias_name = ryzenai_onnx_utils.matcher.input_name_from_node_name(node.name, "bias")
 
+    lora = False
+    allow_weights_pad = False
+    verify = True
+
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(
             weight.astype(np.uint8),
@@ -81,6 +87,9 @@ def preprocess_matmulnbits_weights(
             bias_enable,
             asymmetric_quant,
             mladf_version,
+            lora,
+            allow_weights_pad,
+            verify,
         )
     except RuntimeError:
         _logger.warning(f"{node.name} failed to generate NPU prepacked weights")
