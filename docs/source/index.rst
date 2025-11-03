@@ -114,16 +114,18 @@ Key Features
    :caption: Advanced Quark Features for ONNX
    :maxdepth: 1
 
-   Configuring ONNX Quantization <onnx/user_guide_config_description>
-   Data and OP Types <onnx/user_guide_supported_optype_datatype>
-   Accelerate with GPUs <onnx/gpu_usage_guide>
-   Mixed Precision <onnx/tutorial_mix_precision>
-   Block Floating Point 16 (BFP16) <onnx/tutorial_bfp16_quantization>
-   BF16 Quantization <onnx/tutorial_bf16_quantization>
-   Microscaling (MX) <onnx/tutorial_microscaling_quantization>
-   Microexponents (MX) <onnx/tutorial_microexponents_quantization>
-   Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms>
-   Automatic Search for Model Quantization <onnx/user_guide_auto_search>
+
+   Configuring ONNX Quantization <onnx/user_guide_config_description.rst>
+   Data and OP Types <onnx/user_guide_supported_optype_datatype.rst>
+   Accelerate with GPUs <onnx/gpu_usage_guide.rst>
+   Mixed Precision <onnx/tutorial_mix_precision.rst>
+   Block Floating Point 16 (BFP16) <onnx/tutorial_bfp16_quantization.rst>
+   BF16 Quantization <onnx/tutorial_bf16_quantization.rst>
+   Microscaling (MX) <onnx/tutorial_microscaling_quantization.rst>
+   Microexponents (MX) <onnx/tutorial_microexponents_quantization.rst>
+   Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
+   Automatic Search for Model Quantization <onnx/user_guide_auto_search.rst>
+   Automatic Search Pro for Model Quantization <onnx/user_guide_auto_search_pro.rst>
    Using ONNX Model Inference and Saving Input Data in NPY Format <onnx/config/user_guide_onnx_model_inference_save_input_npy>
    Optional Utilities <onnx/optional_utilities>
    Tools <onnx/tools>

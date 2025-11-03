@@ -15,7 +15,7 @@ from onnxruntime.quantization import CalibrationDataReader
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx import Config, ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod, auto_search
+from quark.onnx import AutoSearch, Config, ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod
 from quark.onnx.quantization.config import get_default_config
 
 
@@ -490,7 +490,7 @@ def main(args: argparse.Namespace) -> None:
         auto_search_config = args.default_auto_search
 
     # Create auto search instance
-    auto_search_ins = auto_search.AutoSearch(
+    auto_search_ins = AutoSearch(
         config=quant_config,
         auto_search_config=auto_search_config,
         model_input=args.input_model_path,

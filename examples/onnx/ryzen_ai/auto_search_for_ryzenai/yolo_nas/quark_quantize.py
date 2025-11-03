@@ -12,7 +12,7 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 from yolo_nas import yolo_nas_infer as evaluator
 
-from quark.onnx import Config, ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod, auto_search
+from quark.onnx import AutoSearch, Config, ExtendedQuantFormat, ExtendedQuantType, PowerOfTwoMethod
 from quark.onnx.quantization.config import get_default_config
 
 
@@ -386,7 +386,7 @@ def main(args: argparse.Namespace) -> None:
     )
 
     # Create auto search instance
-    auto_search_ins = auto_search.AutoSearch(
+    auto_search_ins = AutoSearch(
         config=config,
         auto_search_config=auto_search_config,
         model_input=input_model_path,

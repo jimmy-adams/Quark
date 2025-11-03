@@ -49,19 +49,55 @@ Organize your data folder as follows:
 
 we use this dataset as evaluation dataset and calibration dataset at the same time.
 
-Quantization with auto_search
------------------------------
 
-The quantization and auto-search configurations use their default settings. You can customize them in auto_search_model.py to suit your requirements.
-To start the auto-search, run the following Python script:
+Quantization Search
+-------------------
+
+Similar usage as quantization with auto-search, you can easily start auto_search_pro in one minute.
+To start the auto-search_pro, run the following Python script:
 
 .. code-block:: bash
 
-   python auto_search_model.py --model_path yolov8n.onnx --dataset_path val_data
+   python auto_search_pro_model.py --input_model_path yolov8n.onnx --dataset_path val_data
 
-This command generates a series of configurations from the auto_search settings. As long as the stop condition remains false, the instance samples configurations from the entire search space according to the selected search algorithm. Each sampled configuration is then used to quantize the input model with Quark ONNX. The evaluator computes the chosen metric on the quantized model and checks whether it falls within the defined tolerance. Models that meet the tolerance are added to the output dictionary; those that don't are discarded.
+Notes:
 
-To reduce computational load for this demo, we only set to run two search spaces, but we have defined 10 more spaces in the auto_search_model.py. You are welcome to test all of them or define your own search spaces based on their needs.
+1. Directory Setup:
+
+Before starting the auto-search process, make sure to create and clean the `output_dir`` and `temp_dir`. These directories should be empty at the start.
+
+2. Configuration Simplicity:
+
+Unlike the auto-search API, we don't need separate configurations for auto-search and base quantization. Instead, we set all the necessary parameters directly within the auto-search configuration's search_space. This simplifies the process, but it also means we must include every required parameter in the search_space.
+
+3. Search Space Parameter Types:
+
+The parameters in the search_space must be of the following types: `string`, `int`, `float`, `bool`, or `dict/list` containing these types. Please ensure all parameters conform to this requirement before starting the auto-search.
+
+4. Parameter Naming:
+
+The parameter names in the search_space should match the expected names (e.g., `weight_params`, `algorithms`, `num_iterations`, `learning_rate`, etc.). Double-check for typos or incorrect spellings before beginning the search. While we can revise them during the auto-search process, it's better to ensure accuracy upfront.
+
+5. `Grid`` Sampler and Discrete Parameters:
+
+If using the `Grid` sampler algorithm, all parameters in the search_space need to be defined as lists. This is because the `Grid` algorithm requires discrete values to build the search space. Without this, the search space will not be parsed correctly.
+
+6. `Grid` Sampler Execution Limitations:
+
+When using the `Grid` sampler, be aware that all discrete parameter combinations will be executed. As a result, avoid creating a very large search space, as it will significantly increase computation time.
+
+7. Limitations of `Grid` Sampler:
+
+With the `Grid` sampler, the search process cannot be saved or resumed, and the visualization functionality will not work. Please keep this in mind during your workflow planning.
+
+8. Search Space Size:
+
+The example provided uses a small search space to run the entire auto-search process. You can adjust the parameters based on your experience, but be mindful of the impact a larger search space might have on computational resources.
+
+9. Output and Logs:
+
+After running the auto-search, you should check the `output_dir` for the following: the quantized models, logs detailing the searched configurations and evaluation metrics etc.
+
 
 License
 -------

@@ -37,6 +37,99 @@ def calculate_l2_distance(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> n
     return l2_distance
 
 
+def calculate_l1_distance(x: np.ndarray[Any, Any], y: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    """
+    Calculate the L1 (Manhattan) distance between two NumPy arrays.
+
+    The L1 distance is defined as the sum of the absolute differences
+    between corresponding elements of the two arrays:
+        D_L1(x, y) = Σ |x_i - y_i|
+
+    Parameters
+    ----------
+    x : np.ndarray
+        First input array.
+    y : np.ndarray
+        Second input array (must be broadcastable to x).
+
+    Returns
+    -------
+    np.ndarray
+        A NumPy array containing the L1 distance.
+    """
+    # Convert both arrays to float32 for consistency
+    l1_distance = np.sum(np.abs(x.astype(np.float32) - y.astype(np.float32)))
+
+    # Wrap scalar in NumPy array for type consistency
+    l1_distance = np.array(l1_distance)
+
+    # Ensure output is indeed a NumPy array
+    assert isinstance(l1_distance, np.ndarray)
+
+    return l1_distance
+
+
+def calculate_ssim(base_input: np.ndarray[Any, Any], ref_input: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    """
+    Calculate the Structural Similarity Index (SSIM) between two NumPy arrays.
+
+    The SSIM metric measures perceptual similarity between two images or signals.
+    It combines luminance, contrast, and structure comparisons into a single value
+    between 0 and 1, where 1 indicates perfect similarity.
+
+    Parameters
+    ----------
+    base_input : np.ndarray
+        Baseline input (predicted image or signal) as a NumPy array of float32.
+    ref_input : np.ndarray
+        Reference input (ground truth) as a NumPy array of float32.
+
+    Returns
+    -------
+    np.ndarray
+        A NumPy array containing the SSIM value (float32).
+
+    Notes
+    -----
+    - Only `np.ndarray` inputs are accepted.
+    - The dynamic range (R) is assumed to be 255.
+    """
+    # Validate input types
+    assert isinstance(base_input, np.ndarray) and isinstance(ref_input, np.ndarray), "Inputs must be NumPy arrays."
+
+    # Cast to float32 for numerical consistency
+    y_pred = base_input.astype(np.float32)
+    y_true = ref_input.astype(np.float32)
+
+    # Mean values (luminance)
+    u_true = np.mean(y_true)
+    u_pred = np.mean(y_pred)
+
+    # Variances and standard deviations (contrast)
+    var_true = np.var(y_true)
+    var_pred = np.var(y_pred)
+    std_true = np.sqrt(var_true)
+    std_pred = np.sqrt(var_pred)
+
+    # Constants for stability (based on pixel range)
+    R = 255.0
+    c1 = (0.01 * R) ** 2
+    c2 = (0.03 * R) ** 2
+
+    # SSIM calculation
+    numerator = (2 * u_true * u_pred + c1) * (2 * std_true * std_pred + c2)
+    denominator = (u_true**2 + u_pred**2 + c1) * (var_true + var_pred + c2)
+    ssim_value = numerator / denominator
+
+    # Wrap scalar in NumPy array for consistent output type
+    ssim_value = np.array(ssim_value, dtype=np.float32)
+
+    # Type check for safety
+    assert isinstance(ssim_value, np.ndarray)
+
+    return ssim_value
+
+
 def calculate_psnr(reference_image: np.ndarray[Any, Any], noisy_image: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
     reference_image = reference_image.astype(np.float32)
     mse = np.mean((reference_image - noisy_image) ** 2)

@@ -82,6 +82,7 @@ AutoModelForCausalLM
 automodule
 AutoSearch
 AutoSearchConfig
+AutoSearchPro
 autosmoothquant
 AutoSmoothQuant
 AutoTokenizer
@@ -694,6 +695,7 @@ OptimAlgorithm
 OptimDevice
 OptimizeModel
 optimizers
+optuna
 OpType
 OpTypesToExcludeOutputQuantization
 OpTypesToQuantize

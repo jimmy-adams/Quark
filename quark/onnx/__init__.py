@@ -24,7 +24,13 @@ from quark.onnx.calibration import (
 )
 from quark.onnx.operators.custom_ops import _COP_DOMAIN, _COP_VERSION, get_library_path
 from quark.onnx.quantization.api import ModelQuantizer
-from quark.onnx.quantization.auto_search import AutoSearch, SearchSpace
+from quark.onnx.quantization.auto_search import (
+    AutoSearch,
+    AutoSearchPro,
+    SearchSpace,
+    generate_all_configs,
+    get_auto_search_config,
+)
 from quark.onnx.quantization.config.algorithm import (
     AdaQuantConfig,
     AdaRoundConfig,
@@ -111,6 +117,9 @@ __all__ = [
     "quantize_static",
     "quantize_dynamic",
     "AutoSearch",
+    "AutoSearchPro",
+    "generate_all_configs",
+    "get_auto_search_config",
     "SearchSpace",
     "ModelQuantizer",
     "QConfig",

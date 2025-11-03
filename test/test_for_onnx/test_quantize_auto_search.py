@@ -18,7 +18,7 @@ import torch.nn as nn
 from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.onnx import CalibrationMethod, Config, ModelQuantizer, PowerOfTwoMethod
-from quark.onnx.quantization.auto_search import (
+from quark.onnx.quantization.auto_search.auto_search_v1 import (
     AutoSearch,
     AutoSearchConfig,
     SearchSpace,
