@@ -13,8 +13,6 @@ import torch
 from transformers import AutoProcessor
 
 from quark.torch import (
-    ModelExporter,
-    ModelImporter,
     ModelQuantizer,
     export_gguf,
     export_onnx,
@@ -28,7 +26,7 @@ from quark.torch.utils.device import TPDeviceManager
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from configuration_preparation import get_config, get_export_config
+from configuration_preparation import get_config
 from customized_configuration import SUPPORTED_QUANT_SCHEME
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
@@ -83,21 +81,8 @@ def main(args: argparse.Namespace) -> None:
         model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
         args.skip_quantization = True
     elif args.model_reload:
-        print(f"\nRestore quantized model from {args.import_file_format} file ...")
-
-        if args.import_file_format in ["safetensors", "hf_format"]:
-            model = import_model_from_safetensors(
-                model, model_dir=args.import_model_dir, multi_device=args.multi_device
-            )
-        else:
-            # TODO: This will be removed/deprecated for post Quark 1.0 release
-            importer = ModelImporter(
-                model_info_dir=args.import_model_dir,
-                saved_format=args.import_file_format,
-                multi_device=args.multi_device,
-            )
-            model = importer.import_model_info(model)
-
+        print(f"\nRestore quantized model from {args.import_model_dir} ...")
+        model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
         args.skip_quantization = True
 
     if args.use_tp:
@@ -146,18 +131,6 @@ def main(args: argparse.Namespace) -> None:
         if args.custom_mode != "quark" and args.export_weight_format == "fake_quantized":
             raise ValueError("Exporting with 'fake_quantized' only supports custom_mode=quark")
 
-        # Export option 1: quark format: native json-pth format
-        if "quark_format" in args.model_export:
-            if args.custom_mode != "quark":
-                raise ValueError("To export the quark_format format, you must use 'args.custom_mode=quark'")
-            print("\n[INFO]: Exporting quark native json and pth...")
-            with torch.no_grad():
-                quant_config = get_config(args, model_type)
-                export_config = get_export_config(args, model_type)
-                export_config.json_export_config.weight_format = args.export_weight_format
-                exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
-                exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
-        # Export option 2: hugging-face safetensors format
         if "hf_format" in args.model_export:
             print("\n[INFO]: Exporting hugging face format safetensors...")
             with torch.no_grad():
@@ -170,7 +143,7 @@ def main(args: argparse.Namespace) -> None:
                 )
                 if not multimodal:
                     tokenizer.save_pretrained(args.output_dir)
-        # Export option 3: onnx
+
         if "onnx" in args.model_export:
             print("\n[INFO]: Exporting onnx graph...")
             with torch.inference_mode():
@@ -189,7 +162,7 @@ def main(args: argparse.Namespace) -> None:
                 export_onnx(
                     model=model, output_dir=args.output_dir, input_args=input_args, uint4_int4_flag=uint4_int4_flag
                 )
-        # Export option 3: gguf
+
         if "gguf" in args.model_export:
             print("\n[INFO]: Exporting gguf model...")
             with torch.inference_mode():
@@ -350,13 +323,6 @@ if __name__ == "__main__":
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
-    parser.add_argument(
-        "--import_file_format",
-        type=str,
-        help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.",
-        default="quark_format",
-        choices=["quark_format", "hf_format"],
-    )
 
     # Argument for export
     parser.add_argument(
@@ -364,7 +330,7 @@ if __name__ == "__main__":
         help="Model export format",
         default=None,
         action="append",
-        choices=[None, "onnx", "quark_format", "hf_format", "gguf"],
+        choices=[None, "onnx", "hf_format", "gguf"],
     )
     parser.add_argument(
         "--custom_mode",

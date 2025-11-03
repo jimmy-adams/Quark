@@ -97,13 +97,6 @@ class TrainingArguments(TrainingArguments):
         default=False, metadata={"help": "Whether to merge weight matrix when dump llm-specific quantized model"}
     )
     model_reload: bool = field(default=False, metadata={"help": "Safetensors or pth model reload"})
-    import_file_format: str = field(
-        default="hf_format",
-        metadata={
-            "help": "file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.",
-            "choices": ["quark_format", "hf_format"],
-        },
-    )
     import_model_dir: str | None = field(metadata={"help": "directory of hf or quark model"}, default=None)
     skip_evaluation: bool = field(default=False)
     eval_task: str = field(
@@ -132,7 +125,7 @@ class TrainingArguments(TrainingArguments):
 class ExportArguments:
     model_export: str | None = field(
         default=None,
-        metadata={"help": "Model export format.", "choices": ["onnx", "quark_format", "hf_format", "gguf", None]},
+        metadata={"help": "Model export format.", "choices": ["onnx", "hf_format", "gguf", None]},
     )
     model_export_dir: str = field(default="exported_model")
     export_weight_format: str = field(

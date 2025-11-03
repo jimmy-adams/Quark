@@ -32,7 +32,6 @@ from torch.utils.data import Dataset
 from tqdm import tqdm
 
 from quark.torch import ModelQuantizer, export_onnx, load_params
-from quark.torch.export import ExporterConfig, OnnxExporterConfig
 from quark.torch.quantization import (
     Bfloat16Spec,
     FP8E4M3PerTensorSpec,
@@ -190,12 +189,6 @@ def replace_lora_layers(module, exclude_layers, parent_name=""):
                     new_linear.forward = types.MethodType(lora_forward, new_linear)
 
                 replace_lora_layers(sub_child, exclude_layers, full_name)
-
-
-def get_export_config() -> ExporterConfig:
-    export_config = ExporterConfig(json_export_config=None, onnx_export_config=OnnxExporterConfig())
-    # export_config.json_export_config.min_kv_scale = 1.0
-    return export_config
 
 
 class CustomizedExit(Exception):

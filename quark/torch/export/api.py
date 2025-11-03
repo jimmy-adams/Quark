@@ -30,14 +30,14 @@ from quark.shares.utils.import_utils import (
 )
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear, QParamsLinearWithRotation
 from quark.torch.export.onnx import convert_model_to_uint4_int4, export_onnx_model_optimization
-from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model, import_hf_model
+from quark.torch.export.safetensors import _load_weights_from_safetensors, export_hf_model
 from quark.torch.export.utils import (
     _build_quantized_model,
     _convert_quantized_model,
@@ -49,7 +49,7 @@ from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, Scal
 from quark.torch.utils import setattr_recursive
 
 if is_gguf_available_and_version_0_6_0():
-    from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf, insert_quant_info_from_gguf
+    from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
 if is_transformers_available():
     from transformers import PreTrainedModel
 if is_accelerate_available():
@@ -62,8 +62,6 @@ __all__ = [
     "export_onnx",
     "export_gguf",
     "import_model_from_safetensors",
-    "ModelExporter",
-    "ModelImporter",
     "save_params",
 ]
 
@@ -331,6 +329,8 @@ class OnnxExporter(BaseExporter):
                 raise Exception(
                     f"The ONNX export failed during `torch.onnx.export` call. Consider trying to export using `dynamo=False`, refer to `quark.torch.export.api.export_onnx` API documentation. Error: {e}"
                 )
+
+        export_onnx_model_optimization(onnx_path)
 
         # Handle uint4/int4 conversion if needed
         if self.uint4_int4_flag:
@@ -706,358 +706,6 @@ def import_model_from_safetensors(
     return importer._import(model=model, model_dir=model_dir, multi_device=multi_device)
 
 
-# TODO: remove in the next minor release (deprecated in quark==1.0.0).
-class ModelExporter:
-    """
-    Provides an API for exporting quantized PyTorch deep learning models.
-    This class converts the quantized model to json-pth, json-safetensors files or onnx graph, and saves to export_dir.
-
-    .. deprecated:: 1.0.0
-        ModelExporter is deprecated. Use the new dedicated export functions instead:
-        - export_safetensors() for Safetensors format
-        - export_onnx() for ONNX format
-        - export_gguf() for GGUF format
-
-    :param ExporterConfig config: Configuration object containing settings for exporting.
-    :param Union[Path, str] export_dir: The target export directory.
-    """
-
-    def __init__(self, config: ExporterConfig, export_dir: Union[Path, str] = tempfile.gettempdir()) -> None:
-        logger.warning(
-            "ModelExporter is deprecated and will be removed in a future version. "
-            "Please use the new dedicated export functions: export_safetensors(), "
-            "export_onnx(), export_gguf()."
-        )
-        self.export_dir = Path(export_dir)
-        self.export_dir.mkdir(parents=True, exist_ok=True)
-        self.config = config
-
-    def export_quark_model(self, model: nn.Module, quant_config: QConfig, custom_mode: str = "quark") -> None:
-        """
-        Exports the quantized PyTorch model to quark file format using json and pth files.
-
-        The model's network architecture or configuration is stored in the json file, and parameters including weight, bias, scale, and zero_point are stored in the pth file.
-
-        :param torch.nn.Module model: The quantized model to be exported.
-        :param QConfig quant_config: Configuration object containing settings for quantization. Default is ``None``.
-        :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
-
-            * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
-            * ``"awq"``: targets AutoAWQ library.
-            * ``"fp8"``: targets vLLM-compatible fp8 models.
-
-        :return: ``None``
-
-        Example:
-
-        .. code-block:: python
-
-
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-
-            export_path = "./output_dir"
-
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized",
-                                                       pack_method="reorder")
-            export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-            exporter = ModelExporter(config=export_config, export_dir=export_path)
-            quant_config = get_config(args, model_type)
-
-            exporter.export_quark_model(model, quant_config=quant_config, custom_mode=args.custom_mode)
-
-        Note:
-            Currently, default exporting quark format (json + pth).
-        """
-
-        if custom_mode not in ["quark", "fp8", "awq"]:
-            raise ValueError(
-                f"The supported values for `custom_mode` are {['quark', 'fp8', 'awq', 'auto']} but custom_mode={custom_mode} was provided. Please check your code or open an issue in Quark repository."
-            )
-
-        if quant_config is None:
-            raise ValueError("quant_config should not be None when exporting default format files")
-
-        logger.info("Start exporting quark format quantized model ...")
-        model = self.get_export_model(model=model, quant_config=quant_config, custom_mode=custom_mode)
-        self.save_quark_export_model(model)
-        self.reset_model(model)
-        if self.config.json_export_config.weight_format == "real_quantized":
-            logger.info(f"quark_format real_quantized model exported to {self.export_dir} successfully.")
-        else:
-            logger.info(f"quark_format fake_quantized model exported to {self.export_dir} successfully.")
-
-    def get_export_model(
-        self, model: nn.Module, quant_config: QConfig, custom_mode: str = "quark", add_export_info_for_hf: bool = True
-    ) -> nn.Module:
-        """
-        Merges scales, replaces modules of the quantized model to prepare for export, and add export information in config.json.
-
-        Scale merging selects the maximum scale value in specified `weight_group` as the scale for each module in the group.
-
-        Build kv_scale selects the maximum kv_scale value in `kv_group` as the scale for the key projection output quantization and value projection output quantization.
-
-        Module replacement converts the model's module (e.g. `QuantLinear`) according to the weight_format (to `QparamsLinear`).
-
-
-        :param torch.nn.Module model: The quantized model to be exported.
-        :param QConfig quant_config: Model quantization configuration.
-        :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
-
-            * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
-            * ``"awq"``: targets AutoAWQ library.
-            * ``"fp8"``: targets vLLM-compatible fp8 models.
-        :param bool add_export_info_for_hf: Whether to add export info of quark to ``config.json`` when using hf_format_export. When loading the model, we recover the kv_cache in autofp8 format through the weight file, but we need the name of kv_layer, it is very cumbersome to get it from quark's map, it is more reasonable to get it from config. If we find ``kv_scale`` in weight_flie and there is no special kv_layer_name, we will use k_proj,v_proj to recover kv_cache by default.
-        """
-
-        quark_quant_config = quant_config.to_dict()
-        quantization_config_dict = {}
-        config_parser = QuantConfigParser(quant_config, self.config.json_export_config)
-        if custom_mode != "quark":
-            # Some quantization methods (fp8, awq) might be used in external libraries directly. Quark's `QConfig` is parsed
-            # to detect whether we may add custom keys in the config.json `quantization_config` to make loading quark models
-            # in external libraries easier.
-            custom_config, inferred_custom_mode = config_parser.get_custom_config()
-            if inferred_custom_mode != custom_mode:
-                raise ValueError(
-                    f"Requested to export the model in the custom mode `{custom_mode}`, but the quantization config used does not appear to match with this `custom_mode`. If using `custom_mode='awq'` or `custom_mode='fp8'`, please make sure the quantization config is well defined to match these custom modes. Alternatively, please use `custom_mode='quark'` or open an issue in Quark repository."
-                )
-
-            # This custom_config might be empty.
-            if len(custom_config) > 0:
-                quantization_config_dict.update(custom_config)
-            else:
-                quantization_config_dict.update(quark_quant_config)
-            if add_export_info_for_hf:
-                quantization_config_dict["export"] = dataclasses.asdict(self.config.json_export_config)
-        else:
-            _, inferred_custom_mode = config_parser.get_custom_config()
-
-            if inferred_custom_mode != "quark":
-                logger.info(
-                    f"The quantized model is being exported in `ModelExporter.export_model_info` with the default `custom_mode='quark'`, which uses the standard format to export quark. However, the `QConfig` used also matches with the custom_mode `'{inferred_custom_mode}'`, which is not recommended but may temporarily facilitate usage in some downstream libraries. If you would like to use this custom export, please use `ModelExporter.export_model_info(..., custom_mode='{inferred_custom_mode}')`."
-                )
-
-            quark_quant_config["export"] = dataclasses.asdict(self.config.json_export_config)
-            quantization_config_dict.update(quark_quant_config)
-
-        model.config.update({"quantization_config": quantization_config_dict})
-
-        # Map `QuantLinear` (fake quantization) to `QparamsLinear` ("real" quantization, where weights have low precision).
-        self.processor = ModelPostProcessor(
-            model,
-            self.config.json_export_config,
-            custom_mode=custom_mode,
-            output_quant=quant_config.global_quant_config.output_tensors is not None,
-        )
-        self.processor.merge_scale()
-        model = self.processor.get_processed_model()
-        return model
-
-    def save_quark_export_model(self, model: nn.Module) -> None:
-        torch.save(model.state_dict(), self.export_dir.joinpath("model_state_dict.pth"))
-        with open(self.export_dir.joinpath("config.json"), "w") as json_file:
-            json.dump(model.config.to_dict(), json_file, indent=4)
-
-    def reset_model(self, model: nn.Module) -> None:
-        """
-        Restore exported model to frozen Model for inferring, restore config content.
-        """
-        model.config.__dict__.pop("quantization_config")
-        model = self.processor.reset_model()
-
-    def export_onnx_model(
-        self,
-        model: nn.Module,
-        input_args: tuple[Any, ...],
-        input_names: list[str] = [],
-        output_names: list[str] = [],
-        verbose: bool = False,
-        opset_version: int | None = None,
-        do_constant_folding: bool = True,
-        operator_export_type: torch.onnx.OperatorExportTypes = torch.onnx.OperatorExportTypes.ONNX,
-        uint4_int4_flag: bool = False,
-        dynamo: bool = False,
-    ) -> None:
-        """
-        This function aims to export onnx graph of the quantized PyTorch model.
-
-        :param torch.nn.Module model: The quantized model to be exported.
-        :param Tuple[Any, ...] input_args: Example inputs for this quantized model.
-        :param List[str] input_names: Names to assign to the input nodes of the onnx graph, in order. Defaults to ``[]``.
-        :param List[str] output_names: Names to assign to the output nodes of the onnx graph, in order. Defaults to ``[]``.
-        :param bool verbose: Flag to control showing verbose log or no. Default is ``False``.
-        :param Optional[int] opset_version: The version of the default (ai.onnx) opset to target. If not set, it will be valued the latest version that is stable for the current version of PyTorch. Defaults to ``None``.
-        :param torch.onnx.OperatorExportTypes operator_export_type: Export operator type in onnx graph. The choices include ``OperatorExportTypes.ONNX``, ``OperatorExportTypes.ONNX_FALLTHROUGH``, ``OperatorExportTypes.ONNX_ATEN`` and ``OperatorExportTypes.ONNX_ATEN_FALLBACK``. Default is ``OperatorExportTypes.ONNX``.
-        :param bool uint4_int4_flag: Flag to indicate uint4/int4 quantized model or not. Default is ``False``.
-
-        :return: None
-
-        Example:
-
-        .. code-block:: python
-
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-
-            export_config = ExporterConfig(json_export_config=JsonExporterConfig())
-            exporter = ModelExporter(config=export_config, export_dir=export_path)
-            exporter.export_onnx_model(model, input_args)
-
-        **Note**:
-            Mix quantization of int4/uint4 and int8/uint8 is not supported currently.
-            In other words, if the model contains both quantized nodes of uint4/int4 and uint8/int8, this function cannot be used to export the ONNX graph.
-        """
-        logger.info("Start exporting quantized onnx model ...")
-
-        # When transformers version in upper than 4.55.0, the use_cache option will cause DynamicCache in ONNX export and failed to export.
-        # So we need to disable the use_cache option to avoid DynamicCache in ONNX export.
-        if hasattr(model, "config"):
-            original_use_cache = getattr(model.config, "use_cache", None)
-            if hasattr(model.config, "use_cache"):
-                model.config.use_cache = False
-
-        for module in model.modules():
-            if isinstance(module, ScaledFakeQuantize):
-                module.disable_observer()
-                module.enable_fake_quant()
-        onnx_path = str(self.export_dir / "quark_model.onnx")
-        torch.onnx.export(
-            model.eval(),
-            input_args,
-            onnx_path,
-            verbose=verbose,
-            input_names=input_names,
-            output_names=output_names,
-            opset_version=opset_version,
-            do_constant_folding=do_constant_folding,
-            operator_export_type=operator_export_type,
-            dynamo=dynamo,
-        )
-        export_onnx_model_optimization(onnx_path)
-        if uint4_int4_flag:
-            convert_model_to_uint4_int4(onnx_path)
-        else:
-            logger.info(f"Quantized onnx model exported to {onnx_path} successfully.")
-
-        # restore the use_cache option
-        if hasattr(model, "config") and hasattr(model.config, "use_cache"):
-            model.config.use_cache = original_use_cache
-
-    def export_gguf_model(self, model: nn.Module, tokenizer_path: Union[str, Path], model_type: str) -> None:
-        """
-        This function aims to export gguf file of the quantized PyTorch model.
-
-        :param torch.nn.Module model: The quantized model to be exported.
-        :param Union[str, Path] tokenizer_path model_type: Tokenizer needs to be encoded into gguf model. This argument specifies the directory path of the tokenizer, which contains tokenizer.json, tokenizer_config.json and/or tokenizer.model.
-        :param str model_type: The model type of the model, e.g. ``"gpt2"``, ``"gptj"``, or ``"llama"``.
-
-        :return: None
-
-        Example:
-
-        .. code-block:: python
-
-            from quark.torch import ModelExporter
-            from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
-            export_config = ExporterConfig(json_export_config=JsonExporterConfig())
-            exporter = ModelExporter(config=export_config, export_dir=export_path)
-            exporter.export_gguf_model(model, tokenizer_path, model_type)
-
-        Note:
-            Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
-            Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
-        """
-        if not is_gguf_available_and_version_0_6_0():
-            raise ImportError(
-                "The function `export_gguf_model` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
-            )
-
-        logger.info("Start exporting gguf quantized model ...")
-
-        save_params(model, model_type, export_dir=self.export_dir)
-
-        json_path = self.export_dir / f"{model_type}.json"
-        params_path = self.export_dir / f"{model_type}.safetensors"
-        gguf_path = self.export_dir / f"{model_type}.gguf"
-
-        convert_exported_model_to_gguf(model_type, json_path, params_path, tokenizer_path, gguf_path)
-
-        if json_path.exists():
-            json_path.unlink()
-        if params_path.exists():
-            params_path.unlink()
-
-        logger.info(f"GGUF quantized model exported to {gguf_path} successfully.")
-
-    def export_safetensors_model(
-        self, model: nn.Module, quant_config: QConfig, custom_mode: str = "quark", **kwargs: Any
-    ) -> None:
-        """
-        Exports the quantized PyTorch model to the safetensors format.
-
-        :param torch.nn.Module model: The quantized model to be exported.
-        :param QConfig quant_config: Configuration object containing settings for quantization. Default is ``None``.
-        :param str custom_mode: Whether to export the quantization config and model in a custom format expected by some downstream library. Possible options:
-
-            * ``"quark"``: standard quark format. This is the default and recommended format that should be favored.
-            * ``"awq"``: targets AutoAWQ library.
-            * ``"fp8"``: targets vLLM-compatible fp8 models.
-        """
-        if quant_config is None:
-            raise ValueError("quant_config should not be None when exporting Hugging Face safetensors format files.")
-
-        if not is_transformers_available() or not isinstance(model, PreTrainedModel):
-            raise NotImplementedError(
-                "Exporting to safetensors format is currently only supported for Transformers models. Please open an issue."
-            )
-        else:
-            # add_export_info_for_hf=True means export info of quark will be added in config.json, see the description of the get_export_model function
-            model = self.get_export_model(
-                model, quant_config=quant_config, custom_mode=custom_mode, add_export_info_for_hf=True
-            )
-            export_hf_model(model=model, export_dir=self.export_dir, **kwargs)  # type: ignore[arg-type]
-
-        # The export_func replaces some of the model's submodules and modifies the contents of the config, so restore them.
-        self.reset_model(model=model)
-
-    def export_model_info_from_gguf(self, model: nn.Module, gguf_path: str, model_type: str) -> None:
-        if not is_safetensors_available():
-            raise ImportError(
-                "The function `export_model_info_from_gguf` requires the package `safetensors` to be installed, but it was not found. Please install `safetensors`."
-            )
-
-        if not is_gguf_available_and_version_0_6_0():
-            raise ImportError(
-                "The function `export_model_info_from_gguf` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
-            )
-
-        logger.info("Start exporting quantized model from gguf model ...")
-
-        params_dict: dict[str, torch.Tensor] = {}
-        builder = NativeModelInfoBuilder(model=model, config=self.config.json_export_config)
-        info = builder.build_model_info(params_dict)
-
-        info, params_dict = insert_quant_info_from_gguf(model_type, info, params_dict, gguf_path)
-
-        json_path = self.export_dir / f"{model_type}_from_gguf.json"
-        with open(json_path, "w") as f:
-            json.dump(info, f, indent=4)
-
-        # handle tensors shared
-        data_ptr_list: list[str] = []
-        for key, value in params_dict.items():
-            if str(value.data_ptr()) in data_ptr_list:
-                params_dict[key] = value.clone()
-            else:
-                data_ptr_list.append(str(value.data_ptr()))
-
-        params_path = self.export_dir / f"{model_type}_from_gguf.safetensors"
-        save_file(params_dict, params_path)
-
-        logger.info(f"Exported quantized model from gguf model to {self.export_dir} successfully.")
-
-
 def save_params(
     model: nn.Module,
     model_type: str,
@@ -1144,91 +792,6 @@ def save_params(
         torch.export.save(exported_model, model_file_path)
 
     logger.info(f"Parameters of quantized model saved to {export_dir} successfully.")
-
-
-class ModelImporter:
-    """
-    Provides an API for importing quantized PyTorch deep learning models.
-    This class load json-pth or json-safetensors files to model.
-
-    .. deprecated:: 1.0.0
-        ModelImporter is deprecated. Use the dedicated import functions instead:
-        - import_model_from_safetensors() for Safetensors format
-
-    :param str model_info_dir: The target import directory.
-    :param str saved_format: Specifies the format to load from. This can be ``"quark_format"`` or ``"hf_format"`` (or ``"safetensors"``). Defaults to ``"quark_format"``.
-    :param bool multi_device: Whether or not to use gpu + cpu mode to import models via "accelerate".
-    """
-
-    SUPPORTED_FORMATS = ["quark_format", "hf_format", "safetensors"]
-
-    def __init__(self, model_info_dir: str, saved_format: str = "quark_format", multi_device: bool = False) -> None:
-        logger.warning(
-            "ModelImporter is deprecated and will be removed in a future version. "
-            "Please use the new dedicated import functions: import_model_from_safetensors()."
-        )
-        self.model_info_dir = model_info_dir
-
-        if saved_format not in self.SUPPORTED_FORMATS:
-            raise ValueError(
-                f"Loading a model with `ModelImporter.import_model_info` using the format `format={format}` is not supported. Supported formats are 'quark_format', 'hf_format' and 'safetensors'."
-            )
-
-        self.saved_format = saved_format
-        self.multi_device = multi_device
-        self.model_config = self.get_model_config()
-
-        if self.model_config.weight_format == "fake_quantized":
-            self.is_real_quantized_mode = False
-        else:
-            self.is_real_quantized_mode = True
-
-    def get_model_config(self) -> PretrainedConfig:
-        model_config = PretrainedConfig(pretrained_dir=self.model_info_dir)
-        return model_config
-
-    def get_model_state_dict(self) -> dict[str, Any]:
-        model_state_dict: dict[str, Any] = torch.load(Path(self.model_info_dir) / "model_state_dict.pth")
-        return model_state_dict
-
-    def import_model_info(self, model: nn.Module) -> nn.Module:
-        """
-        Reloads a serialized quantized model, based on the non-quantized module.
-
-        This function aims to import quark(json-pth) files of the Hugging Face large language model.
-
-        It could recover the weight, bias, scale, and zeropoint information of the model and execute the inference.
-
-        :param torch.nn.Module model: The original Hugging Face large language model.
-
-        :return: Model with quantized weights and modules.
-        :rtype: torch.nn.Module
-
-        Example:
-
-        .. code-block:: python
-
-            from quark.torch import ModelImporter
-
-            model_importer = ModelImporter(model_info_dir="./import_model_dir")
-            model = importer.import_model_info(model)
-
-        """
-        if self.saved_format == "quark_format":
-            logger.info("Start importing quark_format(pth_json) quantized model ...")
-            model_state_dict = self.get_model_state_dict()
-            model = _build_quantized_model(model, self.model_config, model_state_dict)
-            model.load_state_dict(model_state_dict)
-            model = _convert_quantized_model(model, self.model_config)
-            logger.info("quark_format(pth_json) quantized model imported successfully.")
-        elif self.saved_format in ["safetensors", "hf_format"]:
-            model = import_hf_model(model_importer=self, model=model, model_info_dir=self.model_info_dir)
-        else:
-            raise ValueError(
-                f"Could not parse the format {self.saved_format} in ModelImporter.import_model_info. This is a bug, please open an issue."
-            )
-
-        return model
 
 
 def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: str, custom_mode: str) -> None:

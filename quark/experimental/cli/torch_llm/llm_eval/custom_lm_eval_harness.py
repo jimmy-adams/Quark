@@ -19,7 +19,7 @@ from onnxruntime import InferenceSession
 from optimum.onnxruntime import ORTModelForCausalLM
 from transformers import AutoConfig
 
-from quark.torch import ModelImporter, import_model_from_safetensors
+from quark.torch import import_model_from_safetensors
 
 eval_logger = evaluator.eval_logger
 
@@ -88,13 +88,9 @@ class LMEvalModelWrapper(HFLM):
             self._model = self._model.to(get_dtype(dtype))
 
         if self.model_reload:
-            if self.import_file_format in ["safetensors", "hf_format"]:
-                self._model = import_model_from_safetensors(
-                    self._model, model_dir=self.import_model_dir, multi_device=False
-                )
-            else:
-                importer = ModelImporter(model_info_dir=self.import_model_dir, saved_format=self.import_file_format)
-                self._model = importer.import_model_info(self._model)
+            self._model = import_model_from_safetensors(
+                self._model, model_dir=self.import_model_dir, multi_device=False
+            )
 
             if dtype != "auto":
                 self._model = self._model.to(get_dtype(dtype))
@@ -112,7 +108,7 @@ class LMEvalModelWrapper(HFLM):
             # hotfix needed for CHATGLM specifically
             if self.pretrained == "THUDM/chatglm3-6b":
                 self.config_.num_key_value_heads = self.genai_config["model"]["decoder"]["num_key_value_heads"]
-            self._model = ORTModelForCausalLM(self.session, self.config, use_cache=True)
+            self._model = ORTModelForCausalLM(session=self.session, config=self.config)
             eval_logger.info(f"LOADING ONNX EXPORTED MODEL FROM:{self.import_model_dir}")
 
         return None

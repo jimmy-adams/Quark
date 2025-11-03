@@ -107,11 +107,6 @@ def main(args: argparse.Namespace) -> None:
         model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
         args.skip_quantization = True
     elif args.model_reload:
-        if args.import_file_format == "quark_format":
-            raise ValueError(
-                "Importing from `quark_format` will be deprecated in next release. Please use `hf_format` instead."
-            )
-
         print("\nRestore quantized model from hf_format safetensors file ...")
         model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
         args.skip_quantization = True
@@ -230,11 +225,6 @@ def main(args: argparse.Namespace) -> None:
             with torch.inference_mode():
                 export_gguf(model, output_dir=args.output_dir, model_type=model_type, tokenizer_path=args.model_dir)
 
-        if "quark_format" in args.model_export:
-            raise ValueError(
-                "Exporting to `quark_format` will be deprecated in next release. Please use `hf_format` instead."
-            )
-
     # 7. (Optional) Torch compile
     if args.torch_compile:
         print("\n[INFO]: Calling PyTorch 2 torch.compile...")
@@ -352,13 +342,6 @@ if __name__ == "__main__":
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
-    parser.add_argument(
-        "--import_file_format",
-        type=str,
-        help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.",
-        default="quark_format",
-        choices=["quark_format", "hf_format"],
-    )
 
     # Argument for export
     parser.add_argument(
@@ -366,7 +349,7 @@ if __name__ == "__main__":
         help="Model export format",
         default=None,
         action="append",
-        choices=[None, "onnx", "quark_format", "hf_format", "gguf"],
+        choices=[None, "onnx", "hf_format", "gguf"],
     )
     parser.add_argument(
         "--custom_mode",

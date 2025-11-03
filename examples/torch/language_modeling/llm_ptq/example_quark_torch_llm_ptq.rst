@@ -323,8 +323,7 @@ The quantized model can be imported and evaluated:
 
    python3 quantize_quark.py --model_dir [llama checkpoint folder] \
                              --import_model_dir [path to quantized model] \
-                             --model_reload \
-                             --import_file_format hf_format
+                             --model_reload
 
 .. note::
 

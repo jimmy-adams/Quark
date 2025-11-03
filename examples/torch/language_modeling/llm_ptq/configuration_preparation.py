@@ -34,7 +34,6 @@ from llm_utils.model_preparation import (
 )
 
 from quark.shares.utils.log import ScreenLogger
-from quark.torch.export import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 from quark.torch.quantization import (
     AutoSmoothQuantConfig,
     AWQConfig,
@@ -292,37 +291,3 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
         else:
             raise ValueError("Missing quantization algorithm configuration")
     return algo_config
-
-
-MERGE_REALQ_CONFIG = JsonExporterConfig(
-    weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]],
-    weight_format="real_quantized",
-    pack_method="reorder",
-)
-
-NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
-
-
-def get_export_config(args: argparse.Namespace, model_type: str) -> ExporterConfig:
-    export_config = None
-    if args.weight_matrix_merge is True:
-        export_config = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
-    else:
-        export_config = ExporterConfig(
-            json_export_config=NO_MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig()
-        )
-
-    if args.kv_cache_dtype is not None:
-        if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
-            raise ValueError(
-                f"KV cache configuration of {model_type} could not be supported automaticly,"
-                "please add the KV layers in MODEL_NAME_KV_LAYERS_MAP"
-            )
-        export_config.json_export_config.kv_cache_group = MODEL_NAME_KV_LAYERS_MAP[model_type]
-
-    if args.pack_method == "order":
-        export_config.json_export_config.pack_method = "order"
-
-    export_config.json_export_config.min_kv_scale = args.min_kv_scale
-
-    return export_config

@@ -24,7 +24,7 @@ from transformers.testing_utils import (
 from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import torch_device
-from quark.torch import ModelImporter, ModelQuantizer, export_safetensors, import_model_from_safetensors
+from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.api import _move_quantizer_to_dict
 from quark.torch.quantization.config.config import GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
@@ -212,16 +212,12 @@ def test_eval_tp(
 
     device = "cpu"
 
-    model, model_dtype = get_model(MODEL_DIR, data_type, device, True, model_attn_implementation)
+    model, _ = get_model(MODEL_DIR, data_type, device, True, model_attn_implementation)
 
     if not skip_mesh:
         TPDeviceManager.tp_mesh_init()
 
-    if import_file_format in ["safetensors", "hf_format"]:
-        model = import_model_from_safetensors(model, model_dir=import_dir, multi_device=False)
-    else:
-        importer = ModelImporter(model_info_dir=import_dir, saved_format=import_file_format)
-        model = importer.import_model_info(model)
+    model = import_model_from_safetensors(model, model_dir=import_dir, multi_device=False)
 
     _move_quantizer_to_dict(model.model)
 

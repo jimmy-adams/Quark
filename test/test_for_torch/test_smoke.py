@@ -15,8 +15,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from quark.shares.utils.testing_utils import require_torch_higher_or_equal, torch_device, use_temporary_directory
 from quark.testing import slow_test
-from quark.torch import ModelExporter, ModelQuantizer, export_onnx, export_safetensors, load_params, save_params
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
+from quark.torch import ModelQuantizer, export_onnx, export_safetensors, load_params, save_params
 from quark.torch.quantization import (
     AutoSmoothQuantConfig,
     AWQConfig,
@@ -136,15 +135,6 @@ DEFAULT_SMOOTH_QUANT_CONFIG = QConfig(
 DEFAULT_AutoSmoothQuant_CONFIG = QConfig(
     global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG, algo_config=[AutoSmoothQuantConfig()]
 )
-
-# Exporting QConfig
-MERGE_REALQ_CONFIG = JsonExporterConfig(
-    weight_merge_groups=[["*up_proj", "*gate_proj"], ["*q_proj", "*k_proj", "*v_proj"]],
-    weight_format="real_quantized",
-    pack_method="reorder",
-)
-
-DEFAULT_EXPORTER_CONFIG = ExporterConfig(json_export_config=MERGE_REALQ_CONFIG, onnx_export_config=OnnxExporterConfig())
 
 # mutil_gpu should disable lm_head replacement in opt, qwen, llama, and it is needed in algos.
 EXCLUDE_LAYERS = ["lm_head"]
@@ -322,68 +312,66 @@ def test_smoke_calibration_method(global_config, observer_cls):
         (DEFAULT_W_FP8E5M2_A_FP8E5M2_OFP8E5M2_PER_TENSOR_CONFIG),
     ],
 )
-def test_smoke_export_quark_format_fp8(global_config):
+def test_smoke_export_hf_format_fp8(global_config):
     """
     Test Features:
-        Export Format:            Quark FP8 Pth with json
+        Export Format: HF / safetensors
     """
     quant_config = QConfig(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
         with tempfile.TemporaryDirectory() as tmpdir:
-            exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
             #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
             for multi_gpu in [False]:
                 model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-                exporter.export_quark_model(model, quant_config=quant_config)
+                export_safetensors(
+                    model=model, output_dir=tmpdir, weight_format="fake_quantized", pack_method="reorder"
+                )
 
 
 @use_temporary_directory
-def test_smoke_export_quark_format_pergroup(tmpdir: str):
+def test_smoke_export_hf_format_pergroup(tmpdir: str):
     """
     Test Features:
-        Export Format:            Quark Per_group Pth with json
+        Export Format: HF / safetensors
     """
     quant_config = QConfig(global_quant_config=DEFAULT_W_INT4_PER_GROUP_SYM_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-            exporter.export_quark_model(model, quant_config=quant_config)
+            export_safetensors(model=model, output_dir=tmpdir, weight_format="fake_quantized", pack_method="reorder")
 
 
 @use_temporary_directory
-def test_smoke_export_quark_format_pertensor(tmpdir: str):
+def test_smoke_export_hf_format_pertensor(tmpdir: str):
     """
     Test Features:
-        Export Format:            Quark Per_tensor Pth with json
+        Export Format: HF / safetensors
     """
     quant_config = QConfig(global_quant_config=DEFAULT_W_INT8_A_INT8_O_INT8_PER_TENSOR_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-            exporter.export_quark_model(model, quant_config=quant_config)
+            export_safetensors(model=model, output_dir=tmpdir, weight_format="fake_quantized", pack_method="reorder")
 
 
 @use_temporary_directory
 def test_smoke_export_quark_perchannel_safetensors(tmpdir: str):
     """
     Test Features:
-        Export Format:            Quark Per_channel Pth with json
+        Export Format: HF / safetensors
     """
     quant_config = QConfig(global_quant_config=DEFAULT_W_INT4_PER_CHANNEL_CONFIG, exclude=EXCLUDE_LAYERS)
 
     with torch.inference_mode():
-        exporter = ModelExporter(config=DEFAULT_EXPORTER_CONFIG, export_dir=tmpdir)
         #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
         for multi_gpu in [False]:
             model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-            exporter.export_quark_model(model, quant_config=quant_config)
+            export_safetensors(model=model, output_dir=tmpdir, weight_format="real_quantized", pack_method="reorder")
 
 
 class MyModel(nn.Module):

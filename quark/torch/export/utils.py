@@ -168,7 +168,6 @@ def _build_quantized_model(
 ) -> nn.Module:
     """
     Build quantized model with proper module replacement.
-    Equivalent to ModelImporter._build_model.
     """
     if model_config.quantization_config is None:
         logger.info("This is a non-quantized model")
@@ -289,7 +288,6 @@ def _untie_parameters(model: nn.Module, model_state_dict: dict[str, Any]) -> Non
 def _convert_quantized_model(model: nn.Module, model_config: "PretrainedConfig") -> nn.Module:
     """
     Convert quantized model for specific formats.
-    Equivalent to ModelImporter._convert_model.
     """
     if model_config.quantization_config is None:
         return model

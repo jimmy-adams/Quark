@@ -19,7 +19,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from quark.torch import ModelExporter, ModelQuantizer
+from quark.torch import ModelQuantizer
 from quark.torch.export.config.config import ExporterConfig
 from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.config.type import Dtype
@@ -201,11 +201,10 @@ class PytorchlightModelQuantizer(ModelQuantizer):
         return model
 
 
-class PytorchlightModelExporter(ModelExporter):
-    def export_onnx_model(self, model: nn.Module, input_args: Union[torch.Tensor, tuple[float]]) -> None:
-        ONNXQDQManager.onnx_passes = []
-        ONNXQDQManager.export(model, input_args, "./pytorch-light-export.onnx", do_constant_folding=False)
-        return
+def pytorchlight_export_onnx_model(model: nn.Module, input_args: Union[torch.Tensor, tuple[float]]) -> None:
+    ONNXQDQManager.onnx_passes = []
+    ONNXQDQManager.export(model, input_args, "./pytorch-light-export.onnx", do_constant_folding=False)
+    return
 
 
 def model_eval(model, dataloader):

@@ -10,9 +10,7 @@ from pathlib import Path
 from datasets import load_dataset
 from transformers import AutoProcessor
 
-from quark.torch import LLMTemplate
-from quark.torch.export.api import ModelExporter
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch import LLMTemplate, export_safetensors
 from quark.torch.quantization.api import ModelQuantizer
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -89,11 +87,8 @@ def main(args: argparse.Namespace):
     quantized_model = quantizer.quantize_model(model, calib_dataloader)
 
     print("\n[INFO]: Exporting the quantized model...")
-    NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
-    export_config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-
-    model_exporter = ModelExporter(config=export_config, export_dir=args.output_dir)
-    model_exporter.export_safetensors_model(model=quantized_model, quant_config=quant_config)
+    model = ModelQuantizer.freeze(model)
+    export_safetensors(quantized_model, args.output_dir, weight_format="real_quantized", pack_method="reorder")
 
     print("\n[INFO]: Evaluating the quantized model...")
 

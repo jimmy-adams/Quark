@@ -4,8 +4,6 @@
 #
 
 from quark.torch.export.api import (
-    ModelExporter,
-    ModelImporter,
     export_gguf,
     export_onnx,
     export_safetensors,
@@ -28,7 +26,4 @@ __all__ = [
     "import_model_from_safetensors",
     # LLM Template for quantization config
     "LLMTemplate",
-    # Legacy classes (deprecated)
-    "ModelExporter",
-    "ModelImporter",
 ]

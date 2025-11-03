@@ -33,7 +33,7 @@ from torch import nn as nn
 from transformers import AutoConfig, AutoTokenizer, tokenization_utils_base
 from utilities import _adjust_config, oga_generation
 
-from quark.torch import ModelImporter, import_model_from_safetensors
+from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -67,12 +67,7 @@ def prepare_model(
     else:
         if model_reload:
             print(f"\nRestore quantized model from {import_file_format} file ...")
-            if import_file_format in ["safetensors", "hf_format"]:
-                model = import_model_from_safetensors(model, model_dir=import_model_dir, multi_device=False)
-            else:
-                # TODO: This will be removed/deprecated for post Quark 1.0 release
-                importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
-                model = importer.import_model_info(model)
+            model = import_model_from_safetensors(model, model_dir=import_model_dir, multi_device=False)
         model_obj = model
 
     testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
@@ -122,20 +117,11 @@ def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | 
     device = arg_dict.pop("device", None)
     multi_gpu = arg_dict.pop("multi_gpu", None)
 
-    model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu)
+    model, _ = get_model(model_dir, device=device, multi_gpu=multi_gpu)
     model_obj = cls(model)
 
     if model_reload:
-        import_file_format = arg_dict.pop("import_file_format", None)
-
-        if import_file_format in ["safetensors", "hf_format"]:
-            model_obj.model = import_model_from_safetensors(
-                model_obj.model, model_dir=import_model_dir, multi_device=False
-            )
-        else:
-            # TODO: This will be removed/deprecated for post Quark 1.0 release
-            importer = ModelImporter(model_info_dir=import_model_dir, saved_format=import_file_format)
-            importer.import_model_info(model_obj.model)
+        model_obj.model = import_model_from_safetensors(model_obj.model, model_dir=import_model_dir, multi_device=False)
 
     return model_obj
 
@@ -233,8 +219,8 @@ def setup_parser_with_modelopt_args():
         "--import_file_format",
         type=str,
         help="file_format for importing. If you export hf_format, you should use 'hf_format' for reloading.",
-        default="quark_format",
-        choices=["quark_format", "hf_format", "onnx_format"],
+        default="hf_format",
+        choices=["hf_format", "onnx_format"],
     )
     parser.add_argument("--ppl", action="store_true")
     parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")

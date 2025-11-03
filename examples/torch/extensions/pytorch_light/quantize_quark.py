@@ -13,9 +13,8 @@ from pytorchlight_config import (
     BRECQ,
     Config,
     Dtype,
-    ExporterConfig,
-    PytorchlightModelExporter,
     PytorchlightModelQuantizer,
+    pytorchlight_export_onnx_model,
 )
 from transformers import AutoModelForCausalLM
 
@@ -89,10 +88,8 @@ def main():
     # Export onnx
     if args.export:
         freeze_model = quantizer.freeze(qmodel)
-        export_config = ExporterConfig(pytorch_light_export_config={}, json_export_config={})
-        exporter = PytorchlightModelExporter(config=export_config, export_dir="./")
         input_args = next(iter(q_opt_data))[0].to(device=device)
-        exporter.export_onnx_model(freeze_model, input_args)
+        pytorchlight_export_onnx_model(freeze_model, input_args)
 
     # Run brecq
     if args.example == "brecq":

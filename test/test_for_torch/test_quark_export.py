@@ -6,7 +6,6 @@
 import copy
 import sys
 import tempfile
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +13,7 @@ import onnx
 import pytest
 import torch
 import torch.nn as nn
+from safetensors import safe_open
 from torch.fx import GraphModule
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -24,8 +24,8 @@ from quark.shares.utils.testing_utils import (
     torch_device,
     use_temporary_directory,
 )
-from quark.torch import ModelExporter, ModelQuantizer
-from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig
+from quark.torch import ModelQuantizer, export_onnx, export_safetensors
+from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.quantization.config.config import AWQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
@@ -263,11 +263,8 @@ def quantize_model(
     model = quantizer.freeze(model)
     # Export model
     with torch.no_grad():
-        NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
-        config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
-        config = replace(config, json_export_config=replace(config.json_export_config, pack_method="order"))
-        exporter = ModelExporter(config=config, export_dir=export_path)
-        exporter.export_quark_model(model, quant_config=quant_config, custom_mode=custom_mode)
+        export_safetensors(model=model, output_dir=export_path, weight_format="real_quantized", pack_method="reorder")
+
     # Inference with quantized model
     for i in calib_dataloader:
         quant_model(i)
@@ -413,14 +410,14 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
     # Export model.
     with tempfile.TemporaryDirectory() as tmpdir:
         with torch.no_grad():
-            NO_MERGE_REALQ_CONFIG = JsonExporterConfig(weight_format="real_quantized", pack_method="reorder")
-            config = ExporterConfig(json_export_config=NO_MERGE_REALQ_CONFIG)
+            export_safetensors(model=model, output_dir=tmpdir, weight_format="real_quantized", pack_method="reorder")
 
-            exporter = ModelExporter(config=config, export_dir=tmpdir)
-            exporter.export_quark_model(model, quant_config=quant_config)
+        model_state_dict = {}
+        with safe_open(Path(tmpdir) / "model.safetensors", framework="pt") as f:
+            for k in f.keys():
+                model_state_dict[k] = f.get_tensor(k)
 
         # Check that the serialized scales are of correct dtype.
-        model_state_dict = torch.load(Path(tmpdir) / "model_state_dict.pth")
         for name, param in model_state_dict.items():
             if name == "scale":
                 if scale_type == ScaleType.float:
@@ -439,7 +436,10 @@ def test_int8_per_group(tmpdir: str):
 
     quantize_model(quant_config, export_path=tmpdir, model_name="fxmarty/tiny-llama-fast-tokenizer")
 
-    model_state_dict = torch.load(Path(tmpdir) / "model_state_dict.pth")
+    model_state_dict = {}
+    with safe_open(Path(tmpdir) / "model.safetensors", framework="pt") as f:
+        for k in f.keys():
+            model_state_dict[k] = f.get_tensor(k)
 
     # Original gate_proj shape: [64, 16]
     gate_proj = model_state_dict["model.layers.0.mlp.gate_proj.weight"]
@@ -516,10 +516,11 @@ def test_int16_onnx_export(tmpdir: str):
         quantizer = ModelQuantizer(each_quant_config)
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7
-        config = ExporterConfig(json_export_config=JsonExporterConfig())
-        exporter = ModelExporter(config=config, export_dir=tmpdir)
+
         frozen_model = quantizer.freeze(quantized_model.eval())
-        exporter.export_onnx_model(frozen_model, example_inputs[0])
+
+        export_onnx(frozen_model, tmpdir, example_inputs[0])
+
         ortSession = ort.InferenceSession(tmpdir + "/quark_model.onnx")
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "Conv") == 2
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "QuantizeLinear") == 7
@@ -572,17 +573,13 @@ def test_int32_onnx_export(tmpdir: str):
         quantizer = ModelQuantizer(each_quant_config)
         quantized_model = quantizer.quantize_model(graph_model, [example_inputs[0]])
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) == 7
-        config = ExporterConfig(json_export_config=JsonExporterConfig())
-        exporter = ModelExporter(config=config, export_dir=tmpdir)
+
         frozen_model = quantizer.freeze(quantized_model.eval())
-        exporter.export_onnx_model(frozen_model, example_inputs[0])
+
+        export_onnx(frozen_model, tmpdir, example_inputs[0])
+
         ortSession = ort.InferenceSession(tmpdir + "/quark_model.onnx")
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "Conv") == 2
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "QuantizeLinear") == 5
         assert onnx_contains_op_num(tmpdir + "/quark_model.onnx", "DequantizeLinear") == 7
     torch.cuda.empty_cache()
-
-
-if __name__ == "__main__":
-    test_int16_onnx_export()
-    test_int32_onnx_export()
