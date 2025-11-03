@@ -1,4 +1,4 @@
-config_name,Facebook_Opt_125m,GPT-OSS_20B,Gemma2_2B,Gemma3_270M,Meta_Llama_2_7b,Meta_Llama_3.1_8B,Mixtral-8x7B-Instruct-v0.1,OLMo_1B,Phi-3-mini-128k-instruct,Phi-4-mini-instruct,Qwen2.5-0.5B-Instruct,chatglm3-6b,grok
+config_name,Facebook_Opt_125m,GPT-OSS_20B,Gemma2_2B,Gemma3_270M,Meta_Llama_2_7b,Meta_Llama_3.1_8B,Mixtral-8x7B-Instruct-v0.1,OLMo_1B,Phi-3-mini-128k-instruct,Phi-4-mini-instruct,Qwen2.5-0.5B-Instruct,chatglm3-6b,grok,Gemma3_1B,Gemma3_4B
 mx_fp8_dynamic,,,,,,6.278310775756836,,,,,,,
 w_bfp16_a_bfp16,,,,,,6.249157905578613,,,,,,,
 w_bfp16_per_group_sym,,,,,,6.246734619140625,,,,,,,

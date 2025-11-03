@@ -18,7 +18,8 @@ w_uint4_per_group_a_int8_per_tensor_with_awq:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
@@ -34,7 +35,8 @@ w_int4_per_group_sym_with_awq:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
@@ -103,7 +105,8 @@ w_mxfp4_awq:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1

@@ -32,6 +32,8 @@ if [ -n "$PRETRAINED_MODEL_DIR" ]; then
         ['grok']="${PRETRAINED_MODEL_DIR}grok_layer_num_1"
         ['Gemma2_2B']="${PRETRAINED_MODEL_DIR}google/gemma-2-2b"
         ['Gemma3_270M']="${PRETRAINED_MODEL_DIR}google/gemma-3-270m"
+        ['Gemma3_1B']="${PRETRAINED_MODEL_DIR}google/gemma-3-1b-it"
+        ['Gemma3_4B']="${PRETRAINED_MODEL_DIR}google/gemma-3-4b-it"
         ['Phi-3-mini-128k-instruct']="${PRETRAINED_MODEL_DIR}microsoft/Phi-3-mini-128k-instruct"
         ['Phi-4-mini-instruct']="${PRETRAINED_MODEL_DIR}microsoft/Phi-4-mini-instruct"
         ['Mixtral-8x7B-Instruct-v0.1']="${PRETRAINED_MODEL_DIR}/mistralai/Mixtral-8x7B-Instruct-v0.1"

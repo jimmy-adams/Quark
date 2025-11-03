@@ -63,7 +63,8 @@ w_uint4_per_group_asym_with_smoothquant:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
@@ -79,7 +80,8 @@ w_uint4_per_group_asym_with_gptq:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
@@ -95,7 +97,8 @@ w_uint4_per_group_asym_with_awq:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
@@ -217,7 +220,8 @@ w_uint4_per_channel_asym_with_awq:
     - grok
     - chatglm3-6b
     - Gemma2_2B
-    - Gemma3_270M
+    - Gemma3_1B
+    - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
