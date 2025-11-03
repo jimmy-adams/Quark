@@ -51,7 +51,7 @@ jobs:
         ids=$(.github/scripts/select_gpus.py --required-gpus 1  --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
-    - name: Run VLLM Tests
+    - name: Run Quantize And Export Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
@@ -59,8 +59,9 @@ jobs:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
-        echo "Running VLLM test on MI300 GPU..."
-        echo "Branch: ${{ github.ref_name }}"
+        echo "Running Quantize tests on MI300 GPU..."
+        echo "Branch:${{ github.ref_name }}"
+        echo "Start quantizing......"
         docker run \
           --rm \
           --network=host \
@@ -80,7 +81,30 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
+          bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+    - name: Run VLLM Loading Tests
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+      run: |
+        echo "Running VLLM Loading tests on MI300 GPU..."
+        echo "Branch:${{ github.ref_name }}"
+        echo "Start loading......"
+        docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 \
+          bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_loading.sh ${GITHUB_WORKSPACE}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
