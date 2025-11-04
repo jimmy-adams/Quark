@@ -52,7 +52,7 @@ def replacement(
         ryzenai_onnx_utils.matcher.add_attribute(matmul, "is_bfp16", params.attributes["is_bfp16"])
     new_weights, new_bias, new_scales, new_zeros = (
         ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
-            matmul, 1, extractor, k, n, block_size, bias_offset
+            matmul, 1, extractor, k, n, block_size, bias_offset, lora
         )
     )
     # this is not used for in fusion nodes

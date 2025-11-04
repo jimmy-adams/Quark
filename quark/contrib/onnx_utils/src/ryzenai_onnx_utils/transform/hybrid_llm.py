@@ -60,6 +60,7 @@ def preprocess_matmulnbits_weights(
     n: int,
     block_size: int,
     bias_offset: int,
+    lora: bool,
 ) -> tuple[onnx.TensorProto, onnx.TensorProto, onnx.TensorProto, onnx.TensorProto]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
@@ -71,7 +72,6 @@ def preprocess_matmulnbits_weights(
     else:
         bias_name = ryzenai_onnx_utils.matcher.input_name_from_node_name(node.name, "bias")
 
-    lora = False
     allow_weights_pad = False
     verify = True
 

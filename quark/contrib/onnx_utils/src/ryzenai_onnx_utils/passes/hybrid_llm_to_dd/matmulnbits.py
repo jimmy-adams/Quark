@@ -81,7 +81,7 @@ def replacement(
     try:
         new_weights, new_bias, new_scales, new_zeros = (
             ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
-                matmul, 1, extractor, k, n, block_size, bias_offset
+                matmul, 1, extractor, k, n, block_size, bias_offset, lora
             )
         )
     except RuntimeError:
