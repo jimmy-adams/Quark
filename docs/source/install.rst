@@ -288,6 +288,8 @@ To invoke this compilation now, and check if it is successful, run the following
 
    python -c "import quark.onnx.operators.custom_ops"
 
+Please note that ``ROCM_PATH`` or ``CUDA_HOME`` needs to be set to the local installation directory on the server (typically under ``/opt/rocm``
+or ``/usr/local/cuda`` on Linux) for building GPU version library. This allows the compiler to locate the necessary header files.
 
 Setting logging level (Optional)
 --------------------------------

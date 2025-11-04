@@ -102,7 +102,11 @@ def run_calibration(
             PowerOfTwoMethod.MinMSE,
             LayerWiseMethod.LayerWisePercentile,
         ] and calib_extra_options.get("optimize_mem", True):
-            logger.warning("Will automatically set the 'CalibOptimizeMem' to False and retry.")
+            logger.warning(
+                "Will automatically set the 'CalibOptimizeMem' to False and retry. "
+                "If it still doesn't work, please provide another temporary directory "
+                "with sufficient disk space via the option 'TmpDir' and try again."
+            )
             calib_extra_options["optimize_mem"] = False
             calib_data_reader.reset_iter()
             tensors_range = calibrate_model(
@@ -125,7 +129,7 @@ def run_calibration(
         logger.error(f"Encountered an error (commonly occurs when initializing an inference session): {e}")
 
         if isinstance(execution_providers, list) and "CPUExecutionProvider" not in execution_providers:
-            logger.warning("Will automatically set the executiion provider to CPU and retry.")
+            logger.warning("Will automatically set the execution provider to CPU and retry.")
             calib_data_reader.reset_iter()
             tensors_range = calibrate_model(
                 model_input,

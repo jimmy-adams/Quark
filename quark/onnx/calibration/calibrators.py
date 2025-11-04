@@ -631,6 +631,18 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
+        elif self.optimize_mem:
+            # To measure how much disk space has been occupied
+            total_size = 0
+
+            # All data of the same output was saved to the same file in an appending way
+            file_path_list = self.intermediate_outputs[0]
+            for file_path in file_path_list:
+                total_size += os.path.getsize(file_path)
+
+            logger.info(
+                f"{len(file_path_list)} tensors consumed {total_size / (1024**3):.2f}GB of disk space for caching."
+            )
 
         output_dicts_list = [
             dict(zip(output_names, intermediate_output, strict=False))
@@ -771,6 +783,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
 
         lwp_cache_dir = os.path.dirname(self.augmented_model_path)
+        lwp_cache_files = []
+
         intermdiate_dict: dict[str, Any] = {}
 
         for _ in tqdm(range(data_size)):
@@ -801,6 +815,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                     file_path = os.path.join(lwp_cache_dir, f"output{output_index}_data.npz")
                     with open(file_path, "ab") as f:
                         np.save(f, output)
+                    if file_path not in lwp_cache_files:
+                        lwp_cache_files.append(file_path)
 
             merged_dict: dict[str, Any] = {}
             for d in output_dicts_list:
@@ -815,6 +831,14 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
+        elif self.optimize_mem:
+            # To measure how much disk space has been occupied
+            total_size = 0
+            for file_path in lwp_cache_files:
+                total_size += os.path.getsize(file_path)
+            logger.info(
+                f"{len(lwp_cache_files)} tensors consumed {total_size / (1024**3):.2f}GB of disk space for caching."
+            )
 
         self.clear_collected_data()
 
