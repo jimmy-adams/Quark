@@ -172,7 +172,7 @@ def replacement(
     q_matmul = subgraph[0]
     k_matmul = subgraph[1]
     v_matmul = subgraph[2]
-    # q_rotary = subgraph[3]
+    q_rotary = subgraph[3]
     # k_rotary = subgraph[4]
     gqa = subgraph[5]
 
@@ -374,15 +374,21 @@ def replacement(
         domain=domain,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(gqa, new_node)
+
     kv_num_heads = past_k_shape[1]
     num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
     seq_len = output_shape[1]
     total_seq_len = past_k_shape[2]
     head_size = past_k_shape[3]
+    input_shapes = [kv_num_heads, num_heads, seq_len, total_seq_len, head_size]
+    if ryzenai_onnx_utils.matcher.has_attribute(q_rotary, "rotary_embedding_dim"):
+        rope_dim = onnx.helper.get_node_attr_value(q_rotary, "rotary_embedding_dim")
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "rotary_embedding_dim", rope_dim)
+        input_shapes.append(rope_dim)
     ryzenai_onnx_utils.matcher.add_attribute(
         new_node,
         "input_shape",
-        [kv_num_heads, num_heads, seq_len, total_seq_len, head_size],
+        input_shapes,
     )
     if not fuse_qk_mha:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "split_qk", 1)
