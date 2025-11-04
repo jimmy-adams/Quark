@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 namespace ryzenai::onnx_utils::SharedBuffer {
@@ -54,6 +55,13 @@ struct Core {
 
         buffer_ = {};
         buffer_ = allocator_.AllocateBuffer(required_buffer_size);
+
+        if (with_forced_rebinds_)
+          for (auto& [group_name_to_rebind, group] : groups_)
+            for (auto& [key_to_rebind, _] : group.allocations_map)
+              forced_rebinds_.emplace(
+                std::make_pair(group_name_to_rebind, key_to_rebind)
+              );
       }
     }
 
@@ -66,21 +74,32 @@ struct Core {
   ) {
     std::lock_guard<std::mutex> lock(mtx_);
 
-    const auto& group = groups_[group_name];
-    const auto& alloc = group.allocations_map.at(key);
+    auto& group = groups_[group_name];
+    auto& alloc = group.allocations_map.at(key);
     const auto buffer = GetBuffer(group_name, node_name);
     const auto expected_ptr = static_cast<void*>(buffer + alloc.offset);
     const auto expected_len = alloc.length;
+    const auto already_okay = ptr == expected_ptr && len >= expected_len;
+    const auto force_rebind =
+      forced_rebinds_.erase(std::make_pair(group_name, key)) > 0;
 
-    if (ptr == expected_ptr && len >= expected_len) return std::nullopt;
+    if (already_okay && !force_rebind) return std::nullopt;
 
-    if (tracing_)
-      fprintf(
-        stderr,
-        "SharedBuffer[%s, %s]: rebind '%s' from 0x%p:%llu to 0x%p+%llu:%llu\n",
-        group_name.c_str(), node_name.c_str(), key.c_str(), ptr, len, buffer,
-        alloc.offset, expected_len
-      );
+    if (tracing_) {
+      if (!already_okay)
+        fprintf(
+          stderr,
+          "SharedBuffer[%s, %s]: rebind '%s' from 0x%p:%llu to 0x%p:%llu\n",
+          group_name.c_str(), node_name.c_str(), key.c_str(), ptr, len,
+          expected_ptr, expected_len
+        );
+      else
+        fprintf(
+          stderr, "SharedBuffer[%s, %s]: forced rebind of '%s' to 0x%p:%llu\n",
+          group_name.c_str(), node_name.c_str(), key.c_str(), expected_ptr,
+          expected_len
+        );
+    }
 
     return Span{expected_ptr, expected_len};
   }
@@ -152,6 +171,7 @@ struct Core {
   struct Group {
     struct Allocation {
       size_t offset = 0, length = 0;
+      bool rebind = true;
       inline bool operator==(const Allocation& other) const noexcept {
         return std::tie(offset, length) == std::tie(other.offset, other.length);
       }
@@ -175,6 +195,10 @@ struct Core {
         for (const auto& [key, val] : tmp) {
           auto& entry = allocations_map[key];
           entry.length = (std::max)(entry.length, val);
+          if (prev_allocations_map.count(key))
+            entry.rebind = prev_allocations_map.at(key).rebind;
+          else
+            entry.rebind = true;
         }
 
       // following block assigns offsets and calculates total length
@@ -197,6 +221,8 @@ struct Core {
  private:
   std::mutex mtx_;
   std::unordered_map<std::string, Group> groups_;  // group_name is key
+  std::set<std::pair<std::string, std::string>>
+    forced_rebinds_;  // group name + key pairs that must be rebound
 
   RyzenMM::NPUAllocator<'SHBU'> allocator_;
   RyzenMM::BufferRef buffer_;
@@ -229,6 +255,11 @@ struct Core {
 
   const bool buffer_shrinking_ =
     _IsFeatureEnabledViaEnvironment("RYZENAI_EP_SHARED_BUFFER_SHRINKING");
+
+  // TODO: make it work without this
+  const bool with_forced_rebinds_ = !_IsFeatureEnabledViaEnvironment(
+    "RYZENAI_EP_SHARED_BUFFER_DISABLE_FORCED_REBINDS"
+  );
 };
 
 std::weak_ptr<Core> weak_core_;

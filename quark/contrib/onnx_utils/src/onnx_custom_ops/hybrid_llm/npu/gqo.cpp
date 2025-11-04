@@ -954,8 +954,11 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
 
   const size_t in_bo_size = N * S * H * sizeof(uint16_t);
   const size_t in_bo_offset = 0;
+
   RecordDuration(Metric::XRTBOSync, [&]() {
-    rope_inbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, in_bo_size, in_bo_offset);
+    // partial sync makes llama3-8B get incorrect result if prompt=1800, so
+    // sync whole bo.
+    rope_inbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   });
 
   uint16_t* b_bo_map = rope_inbos_[1].map<uint16_t*>();

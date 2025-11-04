@@ -21,6 +21,7 @@ discrepancies we are renaming NPU tensors type.
 using NPUTensor = ::Tensor;
 
 namespace ryzenai::onnx_utils {
+
 constexpr size_t kKernelBufferMinM = 128;
 constexpr size_t kKernelComputeMinM = 1;
 
@@ -754,14 +755,11 @@ void AMDMatMulNBitsKernel::Compute(
 #endif
 
   __TIC__(execute_matmul)
-  if (auto res =
-        shared_buffer_.Validate("in", gemm_->get_inputs(kGemmBOsSelector)[0])) {
+  if (auto res = shared_buffer_.Validate("in", input_)) {
     input_ = gemm_->bind_bo(res->ptr, res->len);
   }
 
-  if (auto res = shared_buffer_.Validate(
-        "out", gemm_->get_outputs(kGemmBOsSelector)[0]
-      )) {
+  if (auto res = shared_buffer_.Validate("out", output_)) {
     output_ = gemm_->bind_bo(res->ptr, res->len);
   }
 
@@ -770,7 +768,6 @@ void AMDMatMulNBitsKernel::Compute(
           "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
         )) {
       gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
-
       gemm_last_scratch_ptr_ = res->ptr;
       gemm_last_scratch_len_ = res->len;
     }
