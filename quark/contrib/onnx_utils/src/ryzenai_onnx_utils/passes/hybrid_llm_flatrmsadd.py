@@ -118,7 +118,9 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "is_gamma_ifm", [1])
     if lora:
         ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "lora", lora)
-
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "enable_ctrl_pkt", True)
     return new_nodes, new_initializers, new_tvis
 
 

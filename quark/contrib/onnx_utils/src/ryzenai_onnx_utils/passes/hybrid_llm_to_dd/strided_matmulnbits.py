@@ -1,5 +1,6 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
+
 import onnx
 import ryzenai_dynamic_dispatch.onnx_graph as og
 
@@ -84,7 +85,9 @@ def replacement(
     add_attribute(matmul_node, "total_seq_len", matmul_output_shape[2])
     if lora:
         add_attribute(matmul_node, "lora", lora)
-
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        add_attribute(matmul_node, "enable_ctrl_pkt", enable_ctrl_pkt)
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below

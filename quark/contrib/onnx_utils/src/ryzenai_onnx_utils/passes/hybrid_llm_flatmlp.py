@@ -116,7 +116,9 @@ def replacement(
         ],
     )
     ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "out_dtypes", ["bfloat16"])
-
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "enable_ctrl_pkt", enable_ctrl_pkt)
     return new_nodes, new_initializers, new_tvis
 
 
