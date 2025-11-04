@@ -9,4 +9,7 @@ onnxoptimizer
 onnxruntime>=1.20.1,<=1.22.2
 pytest
 pytest-cov>=6.0.0
-transformers<4.56
+# transformers is NOT listed here - it's installed separately in CI with specific versions from workflow matrix
+# Policy: Test 2 versions - chosen stable version and latest version for future compatibility
+# See .github/workflows/ci_unittest_main_{torch,onnx}.yml for tested versions (currently 4.55.4 and 4.57.0)
+# Installation happens in tools/ci/install_quark.sh:set_conda() using the transformers-version parameter

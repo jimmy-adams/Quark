@@ -35,25 +35,31 @@ if [[ -z "${torch_version}" ]]; then
     exit 1
 fi
 
-test_quark_component=${5,,}
+transformers_version=${5}
+if [[ -z "${transformers_version}" ]]; then
+    echo "ERROR: The input transformers_version must be set, but is not set."
+    exit 1
+fi
+
+test_quark_component=${6,,}
 if [[ -z "${test_quark_component}" ]]; then
     echo "ERROR: The input test_quark_component must be set, but is not set."
     exit 1
 fi
 
-run_code_coverage=${6,,}
+run_code_coverage=${7,,}
 if [[ -z "${run_code_coverage}" ]]; then
     echo "ERROR: The input run_code_coverage must be set, but is not set."
     exit 1
 fi
 
-branch=${7,,}
+branch=${8,,}
 if [[ -z "${branch}" ]]; then
     echo "ERROR: The input branch must be set, but is not set."
     exit 1
 fi
 
-hardware_type=${8,,}
+hardware_type=${9,,}
 if [[ -z "${hardware_type}" ]]; then
     echo "ERROR: The input hardware_type must be set, but is not set."
     exit 1
@@ -66,12 +72,12 @@ fi
 #   LOG_INFO    = 3
 #   LOG_DEBUG   = 4
 # For CUDA: TBD
-debug=${9,,}
+debug=${10,,}
 if [[ -z ${debug} ]]; then
     echo "INFO: The input debug was not set (debug=${debug}), so let's not enable debug..."
 fi
 
-path_or_url_to_quark_wheel=${10:-""}
+path_or_url_to_quark_wheel=${11:-""}
 if [[ -z "${path_or_url_to_quark_wheel}" ]]; then
     echo "INFO: The input path_or_url_to_quark_wheel was not set. Local quark repo will be used instead."
 fi
@@ -609,11 +615,11 @@ generate_code_coverage() {
 }
 
 configure_env_vars
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
 
 # Set-up env for quark with ORT ${onnxruntime_version}
-# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <hardware_type> <transformers_version>
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     echo "Installing Quark from source in editable mode with code-coverage analysis..."
     install_quark_from_current_src "true" ${workspace_root_dir}

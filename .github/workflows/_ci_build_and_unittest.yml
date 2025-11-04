@@ -18,6 +18,10 @@ on:
           required: true
           type: string
           description: "PyTorch version (e.g. 2.7.1)"
+      transformers-version:
+        required: true
+        type: string
+        description: "Transformers version (e.g. 4.55.4). Policy: Use chosen stable version (4.55.4) for PR/daily workflows. Installed in conda env by tools/ci/install_quark.sh"
       test-quark-component:
         required: true
         type: string
@@ -150,7 +154,7 @@ jobs:
         else
           docker pull ${{ inputs.docker-image }}
         fi
-    - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }} and Torch ${{ inputs.torch-version }} (${{ inputs.required-cuda-devices }} GPUs)
+    - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }}, Torch ${{ inputs.torch-version }} and Transformers ${{ inputs.transformers-version }} (${{ inputs.required-cuda-devices }} GPUs)
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
@@ -211,6 +215,7 @@ jobs:
                    ${{ github.workspace }} \
                    ${{ inputs.onnxruntime-version }} \
                    ${{ inputs.torch-version }} \
+                   ${{ inputs.transformers-version }} \
                    ${{ inputs.test-quark-component}} \
                    ${{ inputs.with-code-coverage }} \
                    ${{ inputs.branch-name }} \

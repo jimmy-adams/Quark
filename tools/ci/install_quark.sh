@@ -29,11 +29,12 @@ fi
 
 set_conda() {
     python_version=${1}      # e.g., 3.10 (not 3 nor 310)
-    conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
+    conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1192_torch251_transformers450 for python 3.10, onnxruntime 1.19.2, torch 2.5.1 and transformers 4.50.0
     workspace_root_dir=${3}  # e.g., /root/github/quark
     onnxruntime_version=${4} # e.g., 1.19.2
     torch_version=${5}       # e.g., 2.5.1 or 2.6
     hardware_type=${6}       # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
+    transformers_version=${7} # e.g., 4.50.0
 
     export HOME=${workspace_root_dir}
     conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
@@ -50,6 +51,16 @@ set_conda() {
 
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt
+
+    # Install specific transformers version from CI matrix
+    # Note: transformers is NOT listed in requirements.txt or test/requirements.txt
+    # The version is determined by the CI workflow matrix in:
+    # - .github/workflows/ci_unittest_main_torch.yml
+    # - .github/workflows/ci_unittest_main_onnx.yml
+    # Policy: Test with 2 versions - chosen stable version (4.55.4) and latest version (4.57.0) for future compatibility
+    echo "Installing transformers==${transformers_version}..."
+    pip install transformers==${transformers_version}
+
     pip install setuptools wheel
 }
 

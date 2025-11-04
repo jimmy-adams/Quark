@@ -34,12 +34,14 @@ jobs:
         python-version: ["3.10", "3.11"]  # The **TWO** last minor releases (not patch versions - e.g. 3.11.1 and 3.11.2) BEFORE the latest release (e.g., 3.12)
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.8.0"]  # The **PREVIOUS** minor release (not patch versions - e.g. 2.6.0 and 2.6.1) BEFORE the latest release (e.g., 2.7.1)
+        transformers-version: ["4.55.4", "4.57.0"]  # Policy for Torch: Test 2 versions - chosen stable version (4.55.4) and latest version (4.57.0) for future compatibility
 
     uses: './.github/workflows/_ci_unittest_main.yml'
     with:
       python-version: ${{ matrix.python-version }}
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
       torch-version: ${{ matrix.torch-version }}
+      transformers-version: ${{ matrix.transformers-version }}
       test-quark-component: 'torch'
       with-code-coverage: false
       branch-name: ${{ github.ref_name }}

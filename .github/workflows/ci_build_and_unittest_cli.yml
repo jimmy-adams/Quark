@@ -45,11 +45,13 @@ jobs:
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
+        transformers-version: ["4.55.4"]  # Policy: Use chosen stable version for PR workflows
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ matrix.python-version }}
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
       torch-version: ${{ matrix.torch-version }}
+      transformers-version: ${{ matrix.transformers-version }}
       test-quark-component: 'cli'
       with-code-coverage: true
       branch-name: ${{ github.head_ref || github.ref_name }}
