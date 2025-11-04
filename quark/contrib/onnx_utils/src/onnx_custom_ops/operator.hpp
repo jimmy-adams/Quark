@@ -15,15 +15,12 @@ extern const char* ExecutionProvider;
 
 template <typename Kernel, const char* Name>
 struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
-  explicit Operator(const Ort::ConstSessionOptions& session_options)
-    : Operator(session_options, {}) {}
-
   Operator(
-    const Ort::ConstSessionOptions& session_options,
-    const std::unordered_set<std::string>& keys
-  ) {
-    setSessionConfigKeys(session_options, keys);
-  }
+    Ort::ConstSessionOptions session_options,
+    std::unordered_set<std::string> keys = {}
+  )
+    : session_options_(std::move(session_options)),
+      session_options_keys_(std::move(keys)) {}
 
   virtual ~Operator() = default;
 
@@ -31,7 +28,7 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
   Operator& operator=(const Operator&) = delete;
 
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
-    return new Kernel(api, info, session_configs_);
+    return new Kernel(api, info, buildSessionConfigs());
   };
 
   constexpr const char* GetName() const noexcept { return Name; }
@@ -72,30 +69,29 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
     return false;  // heterogeneous
   }
 
- protected:
-  void setSessionConfigKeys(
-    const Ort::ConstSessionOptions& session_options,
-    const std::unordered_set<std::string>& keys
-  ) {
-    for (const auto& key : keys) {
+ private:
+  std::unordered_map<std::string, std::string> buildSessionConfigs() const {
+    std::unordered_map<std::string, std::string> session_configs;
+
+    for (const auto& key : session_options_keys_) {
       const auto epkey = "ep.ryzenailightexecutionprovider." + key;
 
-      if (session_options.HasConfigEntry(epkey.c_str())) {
-        session_configs_[key] = session_options.GetConfigEntry(epkey.c_str());
-      } else if (session_options.HasConfigEntry(key.c_str())) {
-        session_configs_[key] = session_options.GetConfigEntry(key.c_str());
+      if (session_options_.HasConfigEntry(epkey.c_str())) {
+        session_configs[key] = session_options_.GetConfigEntry(epkey.c_str());
+      } else if (session_options_.HasConfigEntry(key.c_str())) {
+        session_configs[key] = session_options_.GetConfigEntry(key.c_str());
       } else {
-        session_configs_[key] = "";
+        session_configs[key] = "";
       }
     }
 
     // in ep mode absolute paths are not constructed on oga side
-    if (session_options.HasConfigEntry("model_root")) {
-      const auto model_root = session_options.GetConfigEntry("model_root");
+    if (session_options_.HasConfigEntry("model_root")) {
+      const auto model_root = session_options_.GetConfigEntry("model_root");
       const auto make_path_model_relative = [&](const char* key) {
-        auto it = session_configs_.find(key);
+        auto it = session_configs.find(key);
 
-        if (it == session_configs_.end() || it->second.empty()) return;
+        if (it == session_configs.end() || it->second.empty()) return;
 
         it->second = (std::filesystem::path{model_root} / it->second)
                        .lexically_normal()
@@ -107,10 +103,13 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
 
     // this is not working for some reason
     // GetSessionConfigs(this->session_configs_, session_options);
+
+    return session_configs;
   }
 
  private:
-  std::unordered_map<std::string, std::string> session_configs_;
+  const Ort::ConstSessionOptions session_options_;
+  const std::unordered_set<std::string> session_options_keys_;
 };
 
 template <typename T>

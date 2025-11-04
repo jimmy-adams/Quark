@@ -81,6 +81,8 @@ struct IExecutionProvider {
 IExecutionProvider* GetCurrentExecutionProvider();
 
 struct ExecutionProviderExtensions {
+  RYZENAI_EP_FORCE_INLINE bool IsEPAvailable() const noexcept { return ep_; };
+
   template <typename Func>
   RYZENAI_EP_FORCE_INLINE void RecordDuration(
     Metric metric, Func&& func
@@ -128,7 +130,5 @@ struct ExecutionProviderExtensions {
   IExecutionProvider* const ep_ = GetCurrentExecutionProvider();
   const bool profiling_ = ep_ ? ep_->IsPerformanceCountersEnabled() : false;
 };
-
-void NotifyAboutUnnecessaryMemCpy();
 
 };  // namespace ryzenai

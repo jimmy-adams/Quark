@@ -19,6 +19,14 @@ void OrtOperator::createOp(
   std::map<std::string, ONNXTensorElementDataType> type_constraints,
   std::vector<Ort::OpAttr> attrs, size_t input_count, size_t output_count
 ) {
+  if (IsEPAvailable()) {
+    ep_op_ = CreateCPUOp(
+      {op_name, domain, version, std::move(type_constraints), std::move(attrs),
+       input_count, output_count}
+    );
+    return;
+  }
+
   try {
     std::vector<const char*> type_constraint_names;
     std::vector<ONNXTensorElementDataType> type_constraint_values;
@@ -42,11 +50,6 @@ void OrtOperator::createOp(
     // error here and it'll throw a runtime exception during execution if
     // these ops are actually needed.
   }
-
-  ep_op_ = CreateCPUOp(
-    {op_name, domain, version, std::move(type_constraints), std::move(attrs),
-     input_count, output_count}
-  );
 }
 
 bool OrtOperator::isInitialized() const { return op_ || ep_op_; }

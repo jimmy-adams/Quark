@@ -4,12 +4,10 @@
 
 #include <condition_variable>
 #include <deque>
+#include <iostream>
 #include <thread>
 
 #include "execution_provider.hpp"
-#include "onnxruntime/core/providers/shared_library/provider_api.h"
-
-using namespace onnxruntime;
 
 namespace ryzenai::CPUGate {
 using InitFunction = std::function<void(const OrtKernelInfo*)>;
@@ -82,8 +80,138 @@ struct Manager : Interface {
     so.AddConfigEntry("session.inter_op.allow_spinning", "0");
     so.AddConfigEntry("session.intra_op.allow_spinning", "0");
 
+#if 0
+    // this approach does not work due to probably a bug in model editor
+    // specific op resolving
+    //
+    // "SetOpSchemaFromRegistryForNode(node);" call in "Status
+    // Graph::VerifyNodeAndOpMatch(const ResolveOptions & options)" at
+    // "onnxruntime\core\graph\graph.cc" fails to lookup previously registered
+    // custom ops; basically with this kind of model custom ops are ignored or
+    // not loaded somehow
+    //
+    // as a workaround we'll load model from blob
+    //
+
+    std::vector<Ort::Model::DomainOpsetPair> ops;
+    ops.emplace_back("", 23);
+    ops.emplace_back("com.ryzenai.cpu", 1);
+    Ort::Model model{ops};
+
+    Ort::TensorTypeAndShapeInfo tt(ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8, {1});
+    Ort::TypeInfo tinfo = Ort::TypeInfo::CreateTensorInfo(tt.GetConst());
+
+    std::vector<Ort::ValueInfo> inputs;
+    inputs.emplace_back("i", tinfo.GetConst());
+
+    std::vector<Ort::ValueInfo> outputs;
+    outputs.emplace_back("o", tinfo.GetConst());
+
+    Ort::Graph graph;
+
+    graph.SetInputs(inputs);
+    graph.SetOutputs(outputs);
+
+    std::vector<Ort::OpAttr> attrs;
+    Ort::Node node("Gate", "com.ryzenai.cpu", "theGate", {"i"}, {"o"}, attrs);
+
+    graph.AddNode(node);
+    model.AddGraph(graph);
+
+    session_ = std::make_shared<Ort::Session>(env_, model, so);
+
+    // old working model generation code for reference
+    //
+    /*
+      auto mdl = ONNX_NAMESPACE::Model::Create("RyzenCPUGate", false, {});
+      auto& gr = mdl->MainGraph();
+
+      const auto uint8 = ONNX_NAMESPACE::TypeProto::Create();
+
+      uint8->mutable_tensor_type()->set_elem_type(
+        ONNX_NAMESPACE::TensorProto_DataType_UINT8
+      );
+
+      NodeArg* const i = &gr.GetOrCreateNodeArg("i", uint8.get());
+      NodeArg* const o = &gr.GetOrCreateNodeArg("o", uint8.get());
+
+      gr.AddNode(
+        "theGate", "Gate", "", {&i, 1}, {&o, 1}, {}, "com.ryzenai.cpu"
+      );
+
+      gr.SetInputs({&i, 1});
+      gr.SetOutputs({&o, 1});
+
+      auto proto = mdl->ToProto();
+      auto op_imp = proto->add_opset_import();
+
+      *op_imp->mutable_domain() = "com.ryzenai.cpu";
+      op_imp->set_version(1);
+
+      return proto->SerializeAsString();
+    */
+
+#else
+    static const unsigned char model_blob[] = {
+      0x08, 0x09, 0x12, 0x03, 0x52, 0x41, 0x49, 0x3A, 0x4C, 0x0A, 0x26, 0x0A,
+      0x01, 0x69, 0x12, 0x01, 0x6F, 0x1A, 0x07, 0x74, 0x68, 0x65, 0x47, 0x61,
+      0x74, 0x65, 0x22, 0x04, 0x47, 0x61, 0x74, 0x65, 0x3A, 0x0F, 0x63, 0x6F,
+      0x6D, 0x2E, 0x72, 0x79, 0x7A, 0x65, 0x6E, 0x61, 0x69, 0x2E, 0x63, 0x70,
+      0x75, 0x12, 0x0C, 0x52, 0x79, 0x7A, 0x65, 0x6E, 0x43, 0x50, 0x55, 0x47,
+      0x61, 0x74, 0x65, 0x5A, 0x09, 0x0A, 0x01, 0x69, 0x12, 0x04, 0x0A, 0x02,
+      0x08, 0x02, 0x62, 0x09, 0x0A, 0x01, 0x6F, 0x12, 0x04, 0x0A, 0x02, 0x08,
+      0x02, 0x42, 0x13, 0x0A, 0x0F, 0x63, 0x6F, 0x6D, 0x2E, 0x72, 0x79, 0x7A,
+      0x65, 0x6E, 0x61, 0x69, 0x2E, 0x63, 0x70, 0x75, 0x10, 0x01
+    };
+
+    // following python code can be used to regenerate the blob
+    //
+
+    /*
+    import onnx
+
+    m = onnx.ModelProto(
+        ir_version=9,
+        producer_name="RAI",
+        graph=onnx.GraphProto(
+            name="RyzenCPUGate",
+            node=[
+                onnx.NodeProto(
+                    name="theGate",
+                    op_type="Gate",
+                    domain="com.ryzenai.cpu",
+                    input=["i"],
+                    output=["o"],
+                )
+            ],
+            input=[
+                onnx.ValueInfoProto(
+                    name="i",
+                    type=onnx.TypeProto(
+                        tensor_type=onnx.TypeProto.Tensor(elem_type=2)
+                    ),
+                )
+            ],
+            output=[
+                onnx.ValueInfoProto(
+                    name="o",
+                    type=onnx.TypeProto(
+                        tensor_type=onnx.TypeProto.Tensor(elem_type=2)
+                    ),
+                )
+            ],
+        ),
+        opset_import=[
+            onnx.OperatorSetIdProto(domain="com.ryzenai.cpu", version=1)
+        ],
+    ).SerializeToString()
+
+    print(", ".join(f"0x{b:02X}" for b in m))
+    */
+
     session_ =
-      std::make_shared<Ort::Session>(env_, model_.data(), model_.size(), so);
+      std::make_shared<Ort::Session>(env_, model_blob, sizeof(model_blob), so);
+#endif
 
     // At this point OnKernelConstructed has been called by the Gate kernel. So,
     // all cpu Ort::Op objects are constructed.
@@ -102,10 +230,7 @@ struct Manager : Interface {
       constexpr const char* output_names[] = {"o"};
       Ort::Value tensors[1] = {Ort::Value::CreateTensor(
         Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault),
-        nullptr, 0, &zero, 1,
-        static_cast<ONNXTensorElementDataType>(
-          ONNX_NAMESPACE::TensorProto_DataType_UINT8
-        )
+        nullptr, 0, &zero, 1, ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8
       )};
 
       session->Run({}, input_names, tensors, 1, output_names, tensors, 1);
@@ -146,42 +271,6 @@ struct Manager : Interface {
   }
 
  private:
-  static const std::string& GetModel() {
-    static std::string model = []() {
-      auto mdl = ONNX_NAMESPACE::Model::Create("RyzenCPUGate", false, {});
-      auto& gr = mdl->MainGraph();
-
-      const auto uint8 = ONNX_NAMESPACE::TypeProto::Create();
-
-      uint8->mutable_tensor_type()->set_elem_type(
-        ONNX_NAMESPACE::TensorProto_DataType_UINT8
-      );
-
-      NodeArg* const i = &gr.GetOrCreateNodeArg("i", uint8.get());
-      NodeArg* const o = &gr.GetOrCreateNodeArg("o", uint8.get());
-
-      gr.AddNode(
-        "theGate", "Gate", "", {&i, 1}, {&o, 1}, {}, "com.ryzenai.cpu"
-      );
-
-      gr.SetInputs({&i, 1});
-      gr.SetOutputs({&o, 1});
-
-      auto proto = mdl->ToProto();
-      auto op_imp = proto->add_opset_import();
-
-      *op_imp->mutable_domain() = "com.ryzenai.cpu";
-      op_imp->set_version(1);
-
-      return proto->SerializeAsString();
-    }();
-
-    return model;
-  }
-
- private:
-  const std::string& model_ = GetModel();
-
   Ort::Env env_{ORT_LOGGING_LEVEL_ERROR, "RyzenAICpuGateEnv"};
 
   std::shared_ptr<Ort::Session> session_;

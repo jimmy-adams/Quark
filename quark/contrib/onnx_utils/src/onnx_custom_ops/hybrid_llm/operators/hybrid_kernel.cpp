@@ -30,9 +30,9 @@ HybridKernel::HybridKernel(
   try {
     CComPtr<ID3D12Device3> d3d_device;
 
-    if (with_custom_allocator_) {
-      d3d_device.Attach(RyzenMM::Platform::DX::GetCurrentD3D12Device3());
-    }
+    // since it's always built with RMM why don't we use main d3d device from
+    // RMM uncoditionally
+    d3d_device.Attach(RyzenMM::Platform::DX::GetCurrentD3D12Device3());
 
     dml_instance_ = DML_Ops::DMLOps::getInstance(d3d_device, session_configs);
   } catch (const std::exception& e) {
@@ -115,6 +115,13 @@ void HybridKernel::createGpu(
 
       auto shape =
         kernel_info_.GetInputTypeInfo(i).GetTensorTypeAndShapeInfo().GetShape();
+
+      if (val) {
+        // if custom allocator enabling session option was not set but RMM was
+        // actually used to allocate memory for tensors, lets set the option
+        with_custom_allocator_ |=
+          RyzenMM::IsKnown(RyzenMM::UnmanagedBufferPtr(val.GetTensorRawData()));
+      }
 
       if (isConstant) {
         if (dml_instance_->IsJitWtsLoaderEnabled() && (shape[0] == 0)) {
