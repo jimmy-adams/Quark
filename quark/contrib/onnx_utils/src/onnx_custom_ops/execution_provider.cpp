@@ -12,15 +12,14 @@
 #include <iostream>
 #include <mutex>
 
-#define ORT_API_MANUAL_INIT
 #include "execution_provider.hpp"
 #include "execution_provider_cpugate.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
 static_assert(
-  ORT_API_VERSION == 23,
-  "RyzenAI EP requires ORT 1.23: Upgrade ORT or disable the EP"
+  ORT_API_VERSION >= 23,
+  "RyzenAI EP requires at least ORT 1.23: Upgrade ORT or disable the EP"
 );
 
 // using namespace onnxruntime;

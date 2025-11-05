@@ -37,10 +37,8 @@ const char* ExecutionProvider = kOnnxUtilsEp;
 // provided session options.
 OrtStatus* ORT_API_CALL
 RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
-  // Ort::InitApi(
-  //   api->GetApi(ORT_API_VERSION)
-  // );  // Manually initialize the OrtApi to enable
-  //     // use of C++ API classes and functions.
+  // Manually initialize the OrtApi to enable C++ API classes and functions.
+  Ort::InitApi(api->GetApi(ORT_API_VERSION));
 
   Ort::ConstSessionOptions options_obj{options};
 

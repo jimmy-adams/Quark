@@ -38,3 +38,5 @@ endif()
 if(MSVC)
   target_compile_options(${target} PUBLIC "/Zc:__cplusplus")
 endif()
+
+target_compile_definitions(${target} PRIVATE ORT_API_MANUAL_INIT)

@@ -57,6 +57,8 @@ add_library(
 )
 set(target_libs ${target})
 
+target_compile_definitions(${target} PRIVATE ORT_API_MANUAL_INIT)
+
 if(ONNX_UTILS_USE_RYZENAI_EP)
   add_library(
     ${ep_target}
@@ -70,6 +72,8 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
     ${OBJ_LIBS}
   )
   list(APPEND target_libs ${ep_target})
+
+  target_compile_definitions(${ep_target} PRIVATE ORT_API_MANUAL_INIT)
 endif()
 
 ryzenai_onnx_utils_add_protobuf_target(external_data external_data.proto)

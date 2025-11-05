@@ -67,3 +67,5 @@ target_link_libraries(
   ${target}
   PRIVATE ${LINK_LIBS} onnxruntime::onnxruntime external_data ryzen_mm::ryzen_mm
 )
+
+target_compile_definitions(${target} PRIVATE ORT_API_MANUAL_INIT)
