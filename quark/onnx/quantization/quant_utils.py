@@ -1037,9 +1037,10 @@ def quantize_data(
 
     if weight_method == ExtendedCalibrationMethod.MinMSE:
         if minmse_mode not in ["Percentile", "HistCenter", "All"]:
-            logger.warning(
-                f"Unsupported weight method '{minmse_mode}'. Supported methods are 'Percentile', 'HistCenter', and 'All'. Defaulting to 'Percentile'."
-            )
+            if minmse_mode is not None:
+                logger.warning(
+                    f"Unsupported weight method '{minmse_mode}'. Supported methods are 'Percentile', 'HistCenter', and 'All'. Defaulting to 'Percentile'."
+                )
             minmse_mode = "Percentile"
         rmin, rmax, zero_point, scale, quantized_data = compute_minmse(
             data, qType, weight_method, symmetric, minmse_mode, reduce_range
