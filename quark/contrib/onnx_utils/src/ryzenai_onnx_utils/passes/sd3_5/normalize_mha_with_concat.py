@@ -132,7 +132,12 @@ def replacement(
             concat_inputs_shape.append(new_reshape0_out_shape)
         # create concat
         concat_out_shape = concat_inputs_shape[0]
-        concat_out_shape[concat_axis] = concat_inputs_shape[0][concat_axis] + concat_inputs_shape[1][concat_axis]
+        if isinstance(concat_inputs_shape[0][concat_axis], str) or isinstance(concat_inputs_shape[1][concat_axis], str):
+            concat_out_shape[concat_axis] = (
+                f"{concat_inputs_shape[0][concat_axis]} + {concat_inputs_shape[1][concat_axis]}"
+            )
+        else:
+            concat_out_shape[concat_axis] = concat_inputs_shape[0][concat_axis] + concat_inputs_shape[1][concat_axis]
         concat_out_tvi = onnx.helper.make_tensor_value_info(
             concat.output[0] + f"_{pass_id}",
             ryzenai_onnx_utils.matcher.get_dtype(concat.output[0], extractor),

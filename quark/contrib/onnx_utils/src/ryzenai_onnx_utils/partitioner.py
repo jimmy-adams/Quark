@@ -555,8 +555,7 @@ def get_dynamic_shape_candidate(expression: list[tuple[str | int, ...]], attribu
     candidates = []
     for dynamic_shape_candidate in dynamic_shape_candidates:
         candidate = [expression_value_inference(elem, dynamic_shape_candidate) for elem in expression]
-        if candidate not in candidates:
-            candidates.append(candidate)
+        candidates.append(candidate)
     return sorted(candidates)
 
 

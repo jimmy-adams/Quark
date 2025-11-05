@@ -1,8 +1,6 @@
 # Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 
-import math
-
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -27,9 +25,11 @@ def is_mmdit_concat(reshape_left, reshape_right, concat, extractor):
     ):
         return False
     if (
-        math.prod(in_shape_left[:-1]) != math.prod(out_shape_left[:2])
+        in_shape_left[0] != out_shape_left[0]
+        or in_shape_left[1] != out_shape_left[1]
         or in_shape_left[-1] != out_shape_left[2] * out_shape_left[3]
-        or math.prod(in_shape_right[:-1]) != math.prod(out_shape_right[:2])
+        or in_shape_right[0] != out_shape_right[0]
+        or in_shape_right[1] != out_shape_right[1]
         or in_shape_right[-1] != out_shape_right[2] * out_shape_right[3]
     ):
         return False

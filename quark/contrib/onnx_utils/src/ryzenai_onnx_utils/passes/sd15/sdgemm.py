@@ -55,7 +55,7 @@ def replacement(
     weight_bfp: npt.NDArray[np.uint8]
     if any(isinstance(x, bytes) for x in activation_shape):
         activation_shape_candidates = get_dynamic_shape_candidate(
-            [tuple(x.decode() for x in activation_shape)], params.attributes
+            [tuple(x if isinstance(x, int) else x.decode() for x in activation_shape)], params.attributes
         )
         if op_namespace == "sd15" or op_namespace == "sd3":  # fastpm
             weight_bfp_golden: npt.NDArray[np.uint8] = sd.gemm_to_bfp16_ctrlpkt_preempt(

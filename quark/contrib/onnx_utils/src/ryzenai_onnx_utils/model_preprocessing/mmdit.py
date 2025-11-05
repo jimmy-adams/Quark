@@ -22,6 +22,8 @@ def finalize() -> list[str]:
         "sd15.unet_preprocessing.gemm_to_matmul",
         "sd3.merge_mmdit_reshape_concat",
         "sd3.detach_packed_qkv_mha",
+        "sd3_5.merge_shape_gather_add_div",
+        "sd3_5.merge_mul",
         "sd3.merge_sqrt_div_sqrt",
         "sd3_5.merge_shape_slice",
         "sd3_5.merge_shape_gather_unsqueeze",
