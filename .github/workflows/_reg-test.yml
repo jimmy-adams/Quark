@@ -30,6 +30,11 @@ on:
         type: string
         default: "2.8.0"
         description: PyTorch version
+      transformers_version:
+        required: true
+        type: string
+        default: "4.55.4"
+        description: Transformers version
       hardware_type:
         required: true
         type: string
@@ -88,7 +93,7 @@ jobs:
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ inputs.python_version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime_version }} ${{ inputs.torch_version }} ${{ inputs.hardware_type }}"
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ inputs.python_version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime_version }} ${{ inputs.torch_version }} ${{ inputs.hardware_type }} ${{ inputs.transformers_version }}"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
@@ -147,7 +152,7 @@ jobs:
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
         -e FREQUENCY=nightly \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ inputs.python_version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime_version }} ${{ inputs.torch_version }} ${{ inputs.hardware_type }}"
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ inputs.python_version }} ${GITHUB_WORKSPACE} ${{ inputs.onnxruntime_version }} ${{ inputs.torch_version }} ${{ inputs.hardware_type }} ${{ inputs.transformers_version }}"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload

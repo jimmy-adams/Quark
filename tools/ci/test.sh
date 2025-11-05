@@ -34,6 +34,12 @@ if [[ -z "${hardware_type}" ]]; then
     exit 1
 fi
 
+transformers_version=${6}
+if [[ -z "${transformers_version}" ]]; then
+    echo "ERROR: The input transformers_version must be set, but is not set."
+    exit 1
+fi
+
 path_or_url_to_quark_wheel=${6:-""}
 if [[ -z "${path_or_url_to_quark_wheel}" ]]; then
     echo "INFO: The input path_or_url_to_quark_wheel was not set. Local quark repo will be used instead."
@@ -191,7 +197,7 @@ cd ${workspace_root_dir}
 mkdir -p ${log_dir}
 
 if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
-    set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+    set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
     if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
         echo "Installing Quark from local wheel without code-coverage analysis..."
         if ! is_path "${path_or_url_to_quark_wheel}"; then
@@ -215,7 +221,7 @@ if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
     summarize_torch_results
 else
     # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
-    set_conda ${python_version} ${conda_onnx_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+    set_conda ${python_version} ${conda_onnx_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
     conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
     if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
         echo "Installing Quark from local wheel without code-coverage analysis..."

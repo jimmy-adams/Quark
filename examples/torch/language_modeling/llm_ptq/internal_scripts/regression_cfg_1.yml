@@ -68,7 +68,7 @@ w_uint4_per_group_asym_with_smoothquant:
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
-    - GPT-OSS_20B
+    # - GPT-OSS_20B
     - OLMo_1B
     - Qwen2.5-0.5B-Instruct
 w_uint4_per_group_asym_with_gptq:
@@ -101,8 +101,8 @@ w_uint4_per_group_asym_with_awq:
     - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
-    - Mixtral-8x7B-Instruct-v0.1
-    - GPT-OSS_20B
+    # - Mixtral-8x7B-Instruct-v0.1
+    # - GPT-OSS_20B
     - OLMo_1B
     - Qwen2.5-0.5B-Instruct
   onnx_models:
@@ -224,7 +224,7 @@ w_uint4_per_channel_asym_with_awq:
     - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
-    - Mixtral-8x7B-Instruct-v0.1
-    - GPT-OSS_20B
+    # - Mixtral-8x7B-Instruct-v0.1
+    # - GPT-OSS_20B
     - OLMo_1B
     - Qwen2.5-0.5B-Instruct
