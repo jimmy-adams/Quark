@@ -560,6 +560,17 @@ GPTQ_MAP = {
         inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
         model_decoder_layers="model.layers",
     ),
+    "gpt_oss": GPTQConfig(
+        inside_layer_modules=[
+            "self_attn.q_proj",
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.o_proj",
+            "mlp.gate_proj",
+            "mlp.up_proj",
+        ],
+        model_decoder_layers="model.layers",
+    ),
     "hf_olmo": GPTQConfig(
         inside_layer_modules=["self_attn.v_proj", "self_attn.o_proj", "mlp.up_proj", "mlp.down_proj"],
         model_decoder_layers="model.transformer.blocks",
