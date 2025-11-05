@@ -40,7 +40,7 @@ if [[ -z "${transformers_version}" ]]; then
     exit 1
 fi
 
-path_or_url_to_quark_wheel=${6:-""}
+path_or_url_to_quark_wheel=${7:-""}
 if [[ -z "${path_or_url_to_quark_wheel}" ]]; then
     echo "INFO: The input path_or_url_to_quark_wheel was not set. Local quark repo will be used instead."
 fi
