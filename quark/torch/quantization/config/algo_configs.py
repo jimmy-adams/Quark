@@ -894,6 +894,35 @@ SQ_MAP = {
         ],
         model_decoder_layers="model.transformer.blocks",
     ),
+    "grok-1": SmoothQuantConfig(
+        scaling_layers=[
+            {
+                "prev_op": "pre_attn_norm",
+                "layers": ["attn.q_proj", "attn.k_proj", "attn.v_proj"],
+                "inp": "attn.q_proj",
+                "module2inspect": "attn",
+                "has_kwargs": True,
+            },
+            {"prev_op": "attn.v_proj", "layers": ["attn.o_proj"], "inp": "attn.o_proj", "has_kwargs": False},
+            {
+                "prev_op": "pre_moe_norm",
+                "layers": ["moe_block.experts.0.linear_v", "moe_block.experts.0.linear"],
+                "inp": "moe_block",
+                "module2inspect": "moe_block",
+                "has_kwargs": False,
+            },
+        ]
+        + [
+            {
+                "prev_op": f"moe_block.experts.{i}.linear",
+                "layers": [f"moe_block.experts.{i}.linear_1"],
+                "inp": f"moe_block.experts.{i}.linear_1",
+                "has_kwargs": False,
+            }
+            for i in range(8)
+        ],
+        model_decoder_layers="model.layers",
+    ),
 }
 
 
