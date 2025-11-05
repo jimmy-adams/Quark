@@ -16,5 +16,5 @@
       "inp": "mlp.down_proj"
     }
   ],
-  "model_decoder_layers": "model.layers"
+  "model_decoder_layers": "model.transformer.blocks"
 }

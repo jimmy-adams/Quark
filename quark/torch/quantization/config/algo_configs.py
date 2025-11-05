@@ -560,6 +560,10 @@ GPTQ_MAP = {
         inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
         model_decoder_layers="model.layers",
     ),
+    "hf_olmo": GPTQConfig(
+        inside_layer_modules=["self_attn.v_proj", "self_attn.o_proj", "mlp.up_proj", "mlp.down_proj"],
+        model_decoder_layers="model.transformer.blocks",
+    ),
 }
 
 # SmoothQuant configs, these are the default configs for each model, can be updated by user
