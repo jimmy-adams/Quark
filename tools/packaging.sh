@@ -32,20 +32,26 @@ if [[ -z "${torch_version}" ]]; then
     exit 1
 fi
 
-hardware_type=${5,,}
+transformers_version=${5}
+if [[ -z "${transformers_version}" ]]; then
+    echo "ERROR: The input transformers_version must be set, but is not set."
+    exit 1
+fi
+
+hardware_type=${6,,}
 if [[ -z "${hardware_type}" ]]; then
     echo "ERROR: The input hardware_type must be set, but is not set."
     exit 1
 fi
 
-package_dir=${6,,}
+package_dir=${7,,}
 if [[ -z "${package_dir}" ]]; then
     echo "ERROR: The input package_dir must be set, but is not set."
     exit 1
 fi
 mkdir -p ${package_dir}
 
-skip_doc_build=${7:-"0"}
+skip_doc_build=${8:-"0"}
 
 echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
@@ -76,7 +82,7 @@ else
     zip --version || mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp && sudo apt-get update && sudo apt-get install -y zip && mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
 
     echo "Compiling Sphinx documentation..."
-    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type})
+    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${transformers_version} ${hardware_type})
     echo "Documentation build succeeded..."
 
     target_dir=${tar_base_name}
