@@ -110,6 +110,20 @@ foreach(target_lib ${target_libs})
   install(TARGETS ${target_lib} EXPORT RyzenAiOnnxUtilsConfig)
 endforeach()
 
+if(ONNX_UTILS_USE_RYZENAI_EP)
+  target_link_libraries(
+    ${ep_target}
+    PRIVATE onnxruntime::onnxruntime_providers_shared
+  )
+
+  target_include_directories(
+    ${ep_target}
+    PRIVATE
+      $<TARGET_PROPERTY:SafeInt::SafeInt,INTERFACE_INCLUDE_DIRECTORIES>
+      $<TARGET_PROPERTY:Microsoft::GSL,INTERFACE_INCLUDE_DIRECTORIES>
+  )
+endif()
+
 target_sources(${PROJECT_NAME} PRIVATE "string.cpp")
 target_include_directories(
   ${PROJECT_NAME}

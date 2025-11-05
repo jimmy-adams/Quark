@@ -11,12 +11,15 @@
 
 #if defined(_MSC_VER)
 #define RYZENAI_EP_FORCE_INLINE __forceinline
+#define RYZENAI_EP_NOINLINE __declspec(noinline)
 #define RYZENAI_EP_EXPORT_API __declspec(dllexport)
 #elif defined(__GNUC__) || defined(__clang__)
 #define RYZENAI_EP_FORCE_INLINE inline __attribute__((always_inline))
+#define RYZENAI_EP_NOINLINE
 #define RYZENAI_EP_EXPORT_API __attribute__((visibility("default")))
 #else
 #define RYZENAI_EP_FORCE_INLINE inline
+#define RYZENAI_EP_NOINLINE
 #define RYZENAI_EP_EXPORT_API
 #endif
 

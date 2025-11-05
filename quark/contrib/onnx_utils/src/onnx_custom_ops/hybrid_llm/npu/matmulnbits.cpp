@@ -839,26 +839,22 @@ void AMDMatMulNBitsKernel::Compute(
     auto casted = false;
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
     if (gpu_cast_en_ && RyzenMM::IsKnown(out_data_ptr)) {
-      casted = true;
       RecordDuration(Metric::Casting, [&]() {
         async_cast_exe.wait();
         init_cast_op = true;
-        auto cast_shader = dml_instance_->getCastShader();
 
-        void* io_data_ptr = out_data_ptr;
-
-        // When allocator is not null, pass the io_data_ptr as d3d12 resource as
-        // void* Shader checks if custom_allocator is enabled, it will convert
-        // the io_data_ptr to D3D12 resource else it will use the io_data_ptr as
-        // is
-        if (with_custom_allocator)
-          io_data_ptr =
+        try {
+          const auto d3dres =
             RyzenMM::Platform::DX::GetUnderlyingD3D12ResourceUnretained(
               out_data_ptr
             );
-
-        // This function will do casting in place
-        cast_shader->ConvertBF16ToFP16(io_data_ptr, output_count);
+          dml_instance_->getCastShader()->ConvertBF16ToFP16(
+            d3dres, out_data_ptr, output_count
+          );
+          casted = true;
+        } catch (...) {
+          // it might be NPU memory
+        }
       });
     }
 #endif

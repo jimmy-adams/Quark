@@ -39,7 +39,9 @@ class BF16ToFP16Shader : public BaseShader {
   void FreeBuffers();
 
   // Public function to encapsulate the entire conversion process
-  void ConvertBF16ToFP16(void* inputOutputBuffer, size_t elementCount);
+  void ConvertBF16ToFP16(
+    ID3D12Resource* resourcePtr, void* inputOutputBuffer, size_t elementCount
+  );
 };
 
 }  // namespace ryzenai::onnx_utils

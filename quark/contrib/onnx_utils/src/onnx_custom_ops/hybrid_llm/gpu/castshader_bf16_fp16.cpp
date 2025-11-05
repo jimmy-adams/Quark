@@ -272,7 +272,7 @@ void BF16ToFP16Shader::CreateBuffers(size_t elementCount) {
 // Function to encapsulate the entire conversion process
 // inputBF16Data is Id3d12Resource* in case of custom allocator
 void BF16ToFP16Shader::ConvertBF16ToFP16(
-  void* inputOutputBuffer, size_t elementCount
+  ID3D12Resource* resourcePtr, void* inputOutputBuffer, size_t elementCount
 ) {
   // max value 65535 (uint16_t) as set by d3d12 per group dimension
   // AMD hardware can go up to uint32_t max value, but to keep it compatible
@@ -305,10 +305,7 @@ void BF16ToFP16Shader::ConvertBF16ToFP16(
 
   // Copy the input data to the input buffer
 
-  if (m_isCustomAllocatorUsed) {
-    // When custom allocator is used, the iobuffer is a d3d12 resource
-    auto resourcePtr = static_cast<ID3D12Resource*>(inputOutputBuffer);
-
+  if (resourcePtr) {
     // Create UAV for the output buffer
     D3D12_UNORDERED_ACCESS_VIEW_DESC uavDesc = {};
     uavDesc.ViewDimension = D3D12_UAV_DIMENSION_BUFFER;
