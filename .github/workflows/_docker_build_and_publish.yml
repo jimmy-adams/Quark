@@ -64,6 +64,9 @@ on:
       QUARK_CLASSIC_REPO_ONLY:
         required: true
 
+env:
+  TRANSFORMERS_VERSION: 4.55.4  # Policy: Use chosen stable version for daily/scheduled workflows
+
 permissions:
   actions: read
   contents: write
@@ -190,6 +193,7 @@ jobs:
       python-version: ${{ inputs.python-version }}
       torch-version: ${{ inputs.pytorch-version }}
       onnxruntime-version: ${{ inputs.onnxruntime-version }}
+      transformers-version: ${{ env.TRANSFORMERS_VERSION }}
       test-quark-component: 'all'
       with-code-coverage: false
       branch-name: ${{ inputs.quark-version }}

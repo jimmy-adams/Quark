@@ -19,6 +19,7 @@ env:
   PYTHON_VERSION: 3.12  # The latest version
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
   TORCH_VERSION: 2.9.0  # The latest version
+  TRANSFORMERS_VERSION: 4.55.4  # Policy: Use chosen stable version for daily/scheduled workflows
   HARDWARE_TYPE: rocm-6.4
 
 jobs:
@@ -37,7 +38,8 @@ jobs:
         python_version=${{ env.PYTHON_VERSION }}
         onnxruntime_version=${{ env.ONNXRUNTIME_VERSION}}
         torch_version=${{ env.TORCH_VERSION }}
-        conda_env_name="quark_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+        transformers_version=${{ env.TRANSFORMERS_VERSION }}
+        conda_env_name="quark_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
         docker run \
                 --rm \
                 --network=host \
@@ -59,7 +61,7 @@ jobs:
                   git clean -fdx && \
                   mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && \
                   source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} ${{ env.HARDWARE_TYPE }} && \
-                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} ${{ env.HARDWARE_TYPE }} && \
+                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} ${{ env.HARDWARE_TYPE }} ${transformers_version} && \
                   pip install pre-commit && \
                   pip install -e .[lint] && \
                   pre-commit run --verbose --show-diff-on-failure --color=always --all-files && \

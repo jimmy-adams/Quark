@@ -109,6 +109,7 @@ jobs:
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
+        transformers-version: ["4.55.4"]  # Policy: Use chosen stable version for daily/scheduled workflows
     runs-on: [Ubuntu,ROCm,xco]
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
@@ -159,7 +160,8 @@ jobs:
           python_version=${{ matrix.python-version }}
           onnxruntime_version=${{ matrix.onnxruntime-version }}
           torch_version=${{ matrix.torch-version }}
-          conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
+          transformers_version=${{ matrix.transformers-version }}
+          conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
           docker run \
           --rm \
           --network=host \
@@ -185,7 +187,7 @@ jobs:
           -e QUARK_DOC_MODIFIED_TUTORIALS="${{ steps.changed-jupyter-notebooks-files.outputs.all_changed_files }}" \
           -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
           rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
-            bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} 4.55.4 ${{ env.HARDWARE_TYPE }}"
+            bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ env.HARDWARE_TYPE }}"
         timeout-minutes: 1440
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment

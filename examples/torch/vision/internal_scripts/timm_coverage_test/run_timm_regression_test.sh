@@ -39,6 +39,12 @@ if [[ -z "${hardware_type}" ]]; then
     exit 1
 fi
 
+transformers_version=${6}
+if [[ -z "${transformers_version}" ]]; then
+    echo "ERROR: The input transformers_version must be set, but is not set."
+    exit 1
+fi
+
 source ${workspace_root_dir}/tools/ci/utils.sh
 source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
@@ -61,12 +67,12 @@ configure_env_vars() {
 }
 
 configure_env_vars
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_timm"
+conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}_timm"
 
 cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
 
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
 install_quark_from_current_src "false" ${workspace_root_dir}
 
 verify_quark_basic_import

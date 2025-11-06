@@ -29,6 +29,7 @@ env:
   ONNXRUNTIME_VERSION: 1.22.2
   TORCH_VERSION: 2.8.0
   HARDWARE_TYPE: rocm-6.4
+  TRANSFORMERS_VERSION: 4.55.4
 
 jobs:
   vllm_test:
@@ -82,7 +83,7 @@ jobs:
           -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
-          bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+          bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Run VLLM Loading Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
@@ -153,7 +154,7 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
@@ -211,7 +212,7 @@ jobs:
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
-        bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_regression_weekly.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }}"
+        bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_regression_weekly.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

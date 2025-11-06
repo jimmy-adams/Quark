@@ -29,8 +29,7 @@ jobs:
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
-        # Transformers version tested against Quark 0.10. This is not strictly required by this workflow, but `install_quark.sh` expects it.
-        transformers-version: ["4.55.4"]
+        transformers-version: ["4.55.4"] # Policy: Use chosen stable version for daily/scheduled workflows
     runs-on: [Ubuntu, ROCm]
     steps:
     - name: Check out source code

@@ -72,7 +72,7 @@ fi
 #   LOG_INFO    = 3
 #   LOG_DEBUG   = 4
 # For CUDA: TBD
-debug=${10,,}
+debug=${10:-""}
 if [[ -z ${debug} ]]; then
     echo "INFO: The input debug was not set (debug=${debug}), so let's not enable debug..."
 fi
