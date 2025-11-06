@@ -48,7 +48,7 @@ permissions:
 
 jobs:
   ROCm:
-    runs-on: [MI250]
+    runs-on: [MI250, xco]
     timeout-minutes: 2880  # default is 360
     steps:
     - name: Checkout quark
