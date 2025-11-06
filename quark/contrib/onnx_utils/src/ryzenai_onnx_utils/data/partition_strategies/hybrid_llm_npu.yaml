@@ -32,6 +32,7 @@ passes:
             cast_kv_cache: false
     - hybrid_llm_kv_cache_to_bf16
     - hybrid_llm_matmulnbits
+    - hybrid_llm_conv
     - hybrid_llm_gqa_rotary_dim
     # convert any new ops
     - initializers_to_float16

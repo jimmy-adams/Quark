@@ -46,9 +46,9 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
   auto out = ctx.GetOutput(0, out_dims);
   const auto wts = ctx.GetInput(1);
   const auto wts_dims = wts.GetTensorTypeAndShapeInfo().GetShape();
-  const auto is_prefill = (inp_dims[1] - kw_) > 1;
+  const auto seq_length = out_dims[1];
 
-  /*printf("\nis_prefill - %d\n", is_prefill);
+  /*
   printf("inp - %llu, inp_dims = {%lld, %lld, %lld}\n",
   inp.GetTensorSizeInBytes(), inp_dims[0], inp_dims[1], inp_dims[2]);
   printf("out - %llu, out_dims = {%lld, %lld, %lld}\n",
@@ -56,7 +56,9 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
   printf("wts - %llu, wts_dims = {%lld, %lld, %lld}\n",
   wts.GetTensorSizeInBytes(), wts_dims[0], wts_dims[1], wts_dims[2]);*/
 
-  if (!is_prefill || use_cpu_conv) {
+  // NOTE: NPU Conv 128+256 kernels produce repeated garbage.
+  // TODO: enable that kernels and fix.
+  if (use_cpu_conv || seq_length <= 256) {
     const int64_t conv_out_dims[3] = {
       out_dims[0], out_dims[2], out_dims[1] + 1
     };
