@@ -543,22 +543,33 @@ GPTQ_MAP = {
         model_decoder_layers="model.layers",
         desc_act=True,
     ),
+    "granitemoehybrid": GPTQConfig(
+        inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
+        model_decoder_layers="model.layers",
+    ),
     "gemma3_text": GPTQConfig(
         inside_layer_modules=[
             "self_attn.k_proj",
             "self_attn.v_proj",
             "self_attn.q_proj",
             "self_attn.o_proj",
-            "mlp.up_proj",
-            "mlp.gate_proj",
-            "mlp.down_proj",
+            "up_proj",
+            "gate_proj",
+            "down_proj",
         ],
         model_decoder_layers="model.layers",
-        desc_act=True,
     ),
-    "granitemoehybrid": GPTQConfig(
-        inside_layer_modules=["self_attn.k_proj", "self_attn.v_proj", "self_attn.q_proj", "self_attn.o_proj"],
-        model_decoder_layers="model.layers",
+    "gemma3": GPTQConfig(
+        inside_layer_modules=[
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "up_proj",
+            "gate_proj",
+            "down_proj",
+        ],
+        model_decoder_layers="model.language_model.layers",
     ),
     "gpt_oss": GPTQConfig(
         inside_layer_modules=[
