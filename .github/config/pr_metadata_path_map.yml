@@ -1,4 +1,4 @@
-# A list of rules for mapping file paths to PR title prefixes.
+# A list of rules for mapping file paths to PR title prefixes and labels.
 # The implementation will match the *most specific* (longest) path first.
 #
 # For example, if a modified path is "quark/contrib/onnx_utils/" and there are prefixes for both paths "quark/" and "quark/contrib/", the algorithm will match "quark/contrib/" which is more specific than just "quark/".
@@ -9,27 +9,38 @@
 
 - path: ".github/config/"
   prefix: "[CI]"
+  label: "CI infra"
 
 - path: ".github/scripts/"
   prefix: "[CI]"
+  label: "CI infra"
 
 - path: ".github/workflows/"
   prefix: "[CI]"
+  label: "CI infra"
 
 - path: "docs/"
   prefix: "[docs]"
+  label: "documentation"
 
 - path: "quark/contrib/"
   prefix: "[contrib]"
 
 - path: "quark/contrib/onnx_utils/"
   prefix: "[onnx_utils]"
+  label: "contrib: onnx_utils"
 
 - path: "quark/onnx/"
   prefix: "[onnx]"
+  label: "onnx"
+
+- path: "quark/onnx_adapter/"
+  prefix: "[onnx_adapter]"
+  label: "onnx-adapter"
 
 - path: "quark/torch/"
   prefix: "[torch]"
 
 - path: "tools/ci/"
   prefix: "[CI]"
+  label: "CI infra"
