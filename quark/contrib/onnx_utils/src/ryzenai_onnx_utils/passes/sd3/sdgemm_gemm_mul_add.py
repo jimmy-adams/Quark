@@ -148,5 +148,6 @@ def replacement(
 
 PATTERN = [
     ["SDGemmGemmMulAdd([?,?,?,?,?,?], ?)"],
+    ["SDGemmGemmMulAdd_bfp([?,?,?,?,?,?], ?)"],
 ]
 REPLACEMENT = [replacement] * len(PATTERN)

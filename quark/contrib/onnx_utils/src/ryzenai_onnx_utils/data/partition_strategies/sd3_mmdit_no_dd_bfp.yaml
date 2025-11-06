@@ -15,6 +15,9 @@ passes:
     # open sd3.dit160_fusion_to_dd when offload dit160_fusion singly
     # exposed bfp in/output of dit160fusion in onnx level causes error
     # - dd.dit160_fusion_to_dd
+# gemm_gemm_mul_add
+    - sd3.matmul_mul_add_to_sd_gemm_gemm_mul_add
+    - sd3.gemm_gemm_mul_add_bfp
 # silu
     - sd15.sigmoid_mul_to_sd_silu
 # conv

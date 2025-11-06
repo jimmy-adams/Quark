@@ -166,7 +166,7 @@ def replacement(
     add_attribute(gemm_gemm_mul_add_node, "weight_shape_0", matmul_node_0_weights_shape)
     add_attribute(gemm_gemm_mul_add_node, "weight_shape_1", matmul_node_1_weights_shape)
     add_attribute(gemm_gemm_mul_add_node, "output_shape", output_shape)
-    add_attribute(gemm_gemm_mul_add_node, "in_dtypes", ["bfloat16", "bfp16ebs8", "bfloat16"])
+    add_attribute(gemm_gemm_mul_add_node, "in_dtypes", ["bfloat16", "bfloat16", "bfp16ebs8"])  # ifm0, ifm1, wts
     add_attribute(gemm_gemm_mul_add_node, "out_dtypes", ["bfloat16"])
     add_attribute(gemm_gemm_mul_add_node, "bias_enable", True)
 
