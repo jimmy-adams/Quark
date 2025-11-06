@@ -31,8 +31,6 @@ class ConvertQDQToQOPTransformsPipeline(TransformsPipeline):
         Returns:
             Conveted onnx model.
         """
-        configs = self.get_configs()
-
         convert_transforms = [
             # ConvQDQToQOPTransform(),
             MatMulQDQToQOPTransform(),
@@ -58,8 +56,6 @@ class RemoveQDQTransformsPipeline(TransformsPipeline):
         Returns:
             Conveted onnx model.
         """
-        configs = self.get_configs()
-
         convert_transforms = [
             RemoveQDQTransform(),
         ]

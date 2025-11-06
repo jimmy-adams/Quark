@@ -11,7 +11,7 @@
 
 import multiprocessing
 from multiprocessing.managers import DictProxy
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -393,7 +393,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
 
     def __init__(
         self,
-        activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
+        activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
         method: PowerOfTwoMethod = PowerOfTwoMethod.MinMSE,
         symmetric: bool = True,
         minmse_mode: str = "All",

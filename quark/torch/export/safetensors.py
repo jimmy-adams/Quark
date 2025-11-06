@@ -5,7 +5,7 @@
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING, Optional
 
 import torch
 
@@ -24,7 +24,7 @@ logger = ScreenLogger(__name__)
 
 
 def export_hf_model(
-    model: "PreTrainedModel", export_dir: Union[str, Path], tokenizer: Optional["PreTrainedTokenizer"] = None
+    model: "PreTrainedModel", export_dir: str | Path, tokenizer: Optional["PreTrainedTokenizer"] = None
 ) -> None:
     """
     This function is used to export models in Hugging Face safetensors format.

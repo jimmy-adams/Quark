@@ -7,7 +7,7 @@ import copy
 import os
 import tempfile
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -44,8 +44,8 @@ class Subgraph:
 
     def __init__(
         self,
-        float_model: Union[str, Path, onnx.ModelProto],
-        quant_model: Union[str, Path, onnx.ModelProto],
+        float_model: str | Path | onnx.ModelProto,
+        quant_model: str | Path | onnx.ModelProto,
         use_external_data_format: bool,
         data_reader: Any,
         extra_options: dict[str, Any],
@@ -343,7 +343,7 @@ class Subgraph:
 
     def get_f_input_output_data_single_pass(
         self,
-    ) -> tuple[dict[int, Union[list[NDArray[Any]], NDArray[Any]]], dict[int, Union[list[NDArray[Any]], NDArray[Any]]]]:
+    ) -> tuple[dict[int, list[NDArray[Any]] | NDArray[Any]], dict[int, list[NDArray[Any]] | NDArray[Any]]]:
         model_original_outputs = set(output.name for output in self.fmodel.graph.output)
         for f_in in self.fsubgraph_input_tensor_list:
             if f_in not in model_original_outputs:
@@ -354,8 +354,8 @@ class Subgraph:
                 model_original_outputs.add(f_out)
                 self.fmodel.graph.output.extend([onnx.ValueInfoProto(name=f_out)])
 
-        f_input_data: dict[int, Union[NDArray[Any], list[NDArray[Any]]]] = {}
-        f_output_data: dict[int, Union[NDArray[Any], list[NDArray[Any]]]] = {}
+        f_input_data: dict[int, NDArray[Any] | list[NDArray[Any]]] = {}
+        f_output_data: dict[int, NDArray[Any] | list[NDArray[Any]]] = {}
 
         f_session = create_infer_session_for_onnx_model(
             self.fmodel,
@@ -393,9 +393,7 @@ class Subgraph:
                 n = n + 1
         return f_input_data, f_output_data
 
-    def get_f_input_output_data(
-        self, index: int
-    ) -> tuple[Union[NDArray[Any], list[Any]], Union[NDArray[Any], list[Any]]]:
+    def get_f_input_output_data(self, index: int) -> tuple[NDArray[Any] | list[Any], NDArray[Any] | list[Any]]:
         aug_model = copy.deepcopy(self.fmodel)
         model_original_inputs = [n.name for n in aug_model.graph.input]
         model_original_outputs = set(output.name for output in aug_model.graph.output)
@@ -424,8 +422,8 @@ class Subgraph:
         )
 
         # Get input data
-        f_input_data: Union[NDArray[Any], list[Any]] = []
-        f_output_data: Union[NDArray[Any], list[Any]] = []
+        f_input_data: NDArray[Any] | list[Any] = []
+        f_output_data: NDArray[Any] | list[Any] = []
 
         if self.dynamic_batch:
             # Expand one dimension before batch dim for the external requirement
@@ -454,7 +452,7 @@ class Subgraph:
                 n = n + 1
         return f_input_data, f_output_data
 
-    def get_q_input_data_in_parallel(self) -> dict[int, Union[NDArray[Any], list[NDArray[Any]]]]:
+    def get_q_input_data_in_parallel(self) -> dict[int, NDArray[Any] | list[NDArray[Any]]]:
         aug_model = copy.deepcopy(self.qmodel)
         model_original_outputs = set(output.name for output in aug_model.graph.output)
         for q_in in self.qsubgraph_input_tensor_list:
@@ -462,7 +460,7 @@ class Subgraph:
                 model_original_outputs.add(q_in)
                 aug_model.graph.output.extend([onnx.ValueInfoProto(name=q_in)])
 
-        q_input_data: dict[int, Union[NDArray[Any], list[NDArray[Any]]]] = {}
+        q_input_data: dict[int, NDArray[Any] | list[NDArray[Any]]] = {}
 
         q_sess_options = ort.SessionOptions()
         q_sess_options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
@@ -496,7 +494,7 @@ class Subgraph:
                 n = n + 1
         return q_input_data
 
-    def get_q_input_data(self, index: int) -> Union[NDArray[Any], list[Any]]:
+    def get_q_input_data(self, index: int) -> NDArray[Any] | list[Any]:
         aug_model = copy.deepcopy(self.qmodel)
         q_in = self.qsubgraph_input_tensor_list[index]
         input_names = {n.name for n in aug_model.graph.input}
@@ -526,7 +524,7 @@ class Subgraph:
         )
 
         # Get input data
-        q_input_data: Union[NDArray[Any], list[Any]] = []
+        q_input_data: NDArray[Any] | list[Any] = []
 
         if self.dynamic_batch:
             q_input_data = np.expand_dims(np.array(q_session.run([q_in], self.all_input)[0]), axis=0)
@@ -549,12 +547,12 @@ class Subgraph:
 
     def get_training_data(
         self, index: int
-    ) -> tuple[Union[NDArray[Any], list[Any]], Union[NDArray[Any], list[Any]], Union[NDArray[Any], list[Any]]]:
+    ) -> tuple[NDArray[Any] | list[Any], NDArray[Any] | list[Any], NDArray[Any] | list[Any]]:
         """The training data includes the float input, output,
         and quantized input of this layer."""
-        q_input_data: Union[NDArray[Any], list[Any]] = []
-        f_input_data: Union[NDArray[Any], list[Any]] = []
-        f_output_data: Union[NDArray[Any], list[Any]] = []
+        q_input_data: NDArray[Any] | list[Any] = []
+        f_input_data: NDArray[Any] | list[Any] = []
+        f_output_data: NDArray[Any] | list[Any] = []
 
         if self.mem_opt_level == 2:
             if self.temp_dir is None:
@@ -629,10 +627,10 @@ class Subgraph:
             if not inputs or n > self.data_size:
                 break
 
-            for key in inputs.keys():
+            for key in inputs:
                 concat_dict[key].append(inputs[key])
 
-        for key in concat_dict.keys():
+        for key in concat_dict:
             concat_dict[key] = np.concatenate(concat_dict[key], axis=0)
 
         return concat_dict, n - 1
@@ -640,9 +638,9 @@ class Subgraph:
     @log_errors
     def extract_submodel_weight(
         self,
-    ) -> tuple[list[np.ndarray[Any, Any]], list[Any], list[Union[np.ndarray[Any, Any], None]], list[Any]]:
+    ) -> tuple[list[np.ndarray[Any, Any]], list[Any], list[np.ndarray[Any, Any] | None], list[Any]]:
         f_weight = []
-        f_bias: list[Union[NDArray[Any], None]] = []
+        f_bias: list[NDArray[Any] | None] = []
         q_weight_name = []
         q_bias_name = []
         for i, name in enumerate(self.subgraph_fmodel):

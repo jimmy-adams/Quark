@@ -196,7 +196,7 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         q_model_state_dict = q_model.state_dict()
 
         if weight_format == "real_quantized":
-            for key in model_state_dict.keys():
+            for key in model_state_dict:
                 assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
                 assert model_state_dict[key].shape == q_model_state_dict[key].shape
 
@@ -267,7 +267,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         q_model_state_dict = q_model.state_dict()
 
         if weight_format == "real_quantized":
-            for key in model_state_dict.keys():
+            for key in model_state_dict:
                 assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
                 assert model_state_dict[key].shape == q_model_state_dict[key].shape
 

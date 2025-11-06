@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import fnmatch
 import inspect
-from typing import Any, Union, cast
+from typing import Any, cast
 
 import torch
 import torch.nn as nn
@@ -24,7 +24,7 @@ def cache_model_inps(
     model: nn.Module, modules: nn.ModuleList, samples: DataLoader[torch.Tensor]
 ) -> tuple[nn.ModuleList, dict[str, Any], list[torch.Tensor]]:
     inps: list[torch.Tensor] = []
-    layer_args: list[Union[torch.Tensor, None]] = []
+    layer_args: list[torch.Tensor | None] = []
     layer_kwargs: dict[str, Any] = {}
 
     # get input and kwargs to layer 0
@@ -35,7 +35,7 @@ def cache_model_inps(
             self,
             module: nn.Module,
             inps: list[torch.Tensor],
-            layer_args: list[Union[torch.Tensor, None]],
+            layer_args: list[torch.Tensor | None],
             layer_kwargs: dict[str, Any],
         ) -> None:
             super().__init__()
@@ -109,7 +109,7 @@ def cache_model_inps(
 
 
 def move_embed(
-    model: nn.Module, embedding_layer_name_list: list[str], device: Union[dict[str, torch.device], torch.device]
+    model: nn.Module, embedding_layer_name_list: list[str], device: dict[str, torch.device] | torch.device
 ) -> None:
     for embedding_layer_name in embedding_layer_name_list:
         embedding_layer = get_nested_attr_from_module(model, embedding_layer_name)

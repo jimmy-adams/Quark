@@ -270,10 +270,10 @@ class TestTensorQuantize(unittest.TestCase):
         inp = torch.from_numpy(input_tensor)
         inp.requires_grad = True
 
-        itg = INTQuantizer(scale, zero_point, min_q, max_q)
+        INTQuantizer(scale, zero_point, min_q, max_q)
         fp = FPQuantizer(scale, zero_point, min_q, max_q)
-        bfp = BFPQuantizer({})
-        mx = MXQuantizer({})
+        BFPQuantizer({})
+        MXQuantizer({})
 
         create_fn_quantizer({"op_type": COP_MX_OP_NAME, "op_attrs": {}})
 

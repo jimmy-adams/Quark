@@ -4,8 +4,6 @@
 #
 """Quark Peuning API for PyTorch."""
 
-from typing import Union
-
 import torch
 import torch.fx
 import torch.nn as nn
@@ -39,9 +37,9 @@ class ModelPruner:
     def pruning_model(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
         | None = None,
     ) -> nn.Module:
         """
@@ -94,9 +92,9 @@ class ModelPruner:
     def _apply_advanced_pruning_algo(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
         | None = None,
     ) -> nn.Module:
         return apply_advanced_pruning_algo(model, self.config, self._is_accelerate, dataloader)
@@ -108,9 +106,9 @@ class ModelPruner:
         self,
         fp_model: nn.Module,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
         | None = None,
     ) -> nn.Module:
         return blockwise_tuning_algo(fp_model, model, self.config, self._is_accelerate, dataloader)

@@ -8,7 +8,6 @@ import logging
 import os
 import warnings
 from pathlib import Path
-from typing import Union
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader
@@ -49,7 +48,7 @@ class ModelQuantizer:
         - This class assumes that the model is compatible with the quantization settings specified in 'config'.
     """
 
-    def __init__(self, config: Union[Config, QConfig]) -> None:
+    def __init__(self, config: Config | QConfig) -> None:
         """Initializes the ModelQuantizer with the provided configuration.
 
         :param Config config: Configuration object containing global quantization settings.
@@ -82,8 +81,8 @@ class ModelQuantizer:
     @log_errors
     def quantize_model(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
-        model_output: Union[str, Path] | None = None,
+        model_input: str | Path | onnx.ModelProto,
+        model_output: str | Path | None = None,
         calibration_data_reader: CalibrationDataReader | None = None,
         calibration_data_path: str | None = None,
         algorithms: list[AlgoConfig] | None = None,

@@ -4,7 +4,6 @@
 #
 
 from pathlib import Path
-from typing import Union
 
 import onnx
 from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
@@ -125,7 +124,7 @@ def optimize_model(
 
 
 @log_errors
-def optimize_model_using_onnxrt(inp_model: Union[Path, onnx.ModelProto], opt_model_path: Path) -> onnx.ModelProto:
+def optimize_model_using_onnxrt(inp_model: Path | onnx.ModelProto, opt_model_path: Path) -> onnx.ModelProto:
     """
     Generate model that applies graph optimization (constant folding, etc.).
 

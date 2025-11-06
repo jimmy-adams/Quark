@@ -4,13 +4,13 @@
 #
 import copy
 from itertools import product
-from typing import Any, Union
+from typing import Any
 
 Config = dict[str, Any]
-SearchSpace = dict[str, Union[list[Any], dict[str, Any]]]
+SearchSpace = dict[str, list[Any] | dict[str, Any]]
 
 
-def is_condition_met(config: Config, condition: Union[str, dict[str, Any]]) -> bool:
+def is_condition_met(config: Config, condition: str | dict[str, Any]) -> bool:
     """
     Check if the 'only_if' condition is satisfied given a config.
     """

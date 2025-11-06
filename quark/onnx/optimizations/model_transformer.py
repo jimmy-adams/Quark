@@ -7,7 +7,7 @@
 import copy
 import enum
 import re
-from typing import Any, Union
+from typing import Any
 
 import onnx
 from onnx import ModelProto, NodeProto, TensorProto, ValueInfoProto
@@ -141,7 +141,7 @@ class ModelTransformer:
     def _get_node_metadata(self, node_name: str) -> Any:
         return self._node_metadata_map.get(node_name, {})
 
-    def _get_consuming_nodes(self, check_node: Union[NodeProto, TensorProto, ValueInfoProto]) -> dict[int, list[str]]:
+    def _get_consuming_nodes(self, check_node: NodeProto | TensorProto | ValueInfoProto) -> dict[int, list[str]]:
         """Returns all the nodes which are out nodes from the node.
 
         Returns:
@@ -167,9 +167,7 @@ class ModelTransformer:
 
         return consuming_nodes
 
-    def _get_output_consumers(
-        self, check_node: Union[NodeProto, TensorProto, ValueInfoProto]
-    ) -> dict[int, ValueInfoProto]:
+    def _get_output_consumers(self, check_node: NodeProto | TensorProto | ValueInfoProto) -> dict[int, ValueInfoProto]:
         """Returns if any tensors from the node are outputs of the model.
 
         Returns:
@@ -188,11 +186,11 @@ class ModelTransformer:
         return output_consumers
 
     @staticmethod
-    def _get_node_name(node: Union[NodeProto, TensorProto, ValueInfoProto]) -> str:
+    def _get_node_name(node: NodeProto | TensorProto | ValueInfoProto) -> str:
         return node.name
 
     @staticmethod
-    def _node_type(node: Union[NodeProto, TensorProto, ValueInfoProto, None]) -> NodeType:
+    def _node_type(node: NodeProto | TensorProto | ValueInfoProto | None) -> NodeType:
         """Returns whether the node is a node or initializer."""
         if isinstance(node, onnx.NodeProto):
             return ModelTransformer.NodeType.NODE
@@ -212,7 +210,7 @@ class ModelTransformer:
                 return True
         return False
 
-    def _match_node(self, node: Union[NodeProto, TensorProto, ValueInfoProto], pattern: OpTypePattern) -> bool:
+    def _match_node(self, node: NodeProto | TensorProto | ValueInfoProto, pattern: OpTypePattern) -> bool:
         """Check if any specific node or initializer matches the pattern."""
 
         if self.candidate_nodes and self._get_node_name(node) not in self.candidate_nodes:
@@ -410,9 +408,7 @@ class ModelTransformer:
             logger.warning(f"Cannot find nodes, initializers or inputs in model: {left}")
 
     @staticmethod
-    def _add_node_init(
-        model: ModelProto, node_init_to_add: Union[NodeProto, TensorProto, ValueInfoProto, None]
-    ) -> None:
+    def _add_node_init(model: ModelProto, node_init_to_add: NodeProto | TensorProto | ValueInfoProto | None) -> None:
         """Add the node or initializer/input to the model."""
         assert node_init_to_add is not None, "node_init_to_add is None"
         if ModelTransformer._node_type(node_init_to_add) == ModelTransformer.NodeType.NODE:
@@ -437,7 +433,7 @@ class ModelTransformer:
             new_input = model.graph.input.add()
             new_input.CopyFrom(node_init_to_add)
 
-    def _get_leaf_nodes(self, node_tree: NodeTree) -> list[Union[NodeProto, TensorProto, ValueInfoProto, None]]:
+    def _get_leaf_nodes(self, node_tree: NodeTree) -> list[NodeProto | TensorProto | ValueInfoProto | None]:
         """Return leaf nodes from the node tree."""
         # Initializers will not be treated as leaf nodes.
         if not node_tree.input_nodes and self._node_type(node_tree.node) == ModelTransformer.NodeType.NODE:
@@ -459,7 +455,7 @@ class ModelTransformer:
         return uniq_leaf_nodes
 
     @staticmethod
-    def _get_input_index(node: NodeProto, input_tensor: Union[TensorProto, ValueInfoProto]) -> int:
+    def _get_input_index(node: NodeProto, input_tensor: TensorProto | ValueInfoProto) -> int:
         """Get the index of input tensor."""
         return list(node.input).index(input_tensor)
 

@@ -5,7 +5,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
-from typing import Any, TypeVar, Union
+from typing import Any, TypeVar
 
 from quark.shares.data_type import (
     BaseDtype,
@@ -97,13 +97,13 @@ class BaseQTensorConfig(ABC):
 
 @dataclass(eq=True)
 class BaseQLayerConfig(ABC):
-    input_tensors: Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None = None
+    input_tensors: BaseQTensorConfig | list[BaseQTensorConfig] | None = None
 
-    output_tensors: Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None = None
+    output_tensors: BaseQTensorConfig | list[BaseQTensorConfig] | None = None
 
-    weight: Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None = None
+    weight: BaseQTensorConfig | list[BaseQTensorConfig] | None = None
 
-    bias: Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None = None
+    bias: BaseQTensorConfig | list[BaseQTensorConfig] | None = None
 
     @abstractmethod
     def to_dict(self) -> dict[str, Any]:

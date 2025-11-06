@@ -5,7 +5,7 @@
 
 import time
 from pathlib import Path
-from typing import Any, Sequence, Union
+from typing import Any, Sequence
 
 import numpy as np
 import onnx
@@ -43,13 +43,13 @@ extra_options_keys_mapping = [
 
 @log_errors
 def run_calibration(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     data_reader: CalibrationDataReader,
     op_types_to_calibrate: Sequence[str] | None = None,
     activation_type: QuantType = QuantType.QInt8,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    calibrate_method: CalibrationMethod | LayerWiseMethod | PowerOfTwoMethod = CalibrationMethod.MinMax,
     use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    execution_providers: list[str] | None = ["CPUExecutionProvider"],
     quantized_tensor_type: dict[Any, Any] = {},
     extra_options: dict[str, Any] = {},
 ) -> TensorsData:
@@ -221,7 +221,7 @@ def run_calibration(
 
 
 @log_errors
-def fake_calibration(model_input: Union[str, Path, onnx.ModelProto]) -> TensorsData:
+def fake_calibration(model_input: str | Path | onnx.ModelProto) -> TensorsData:
     """
     A calibration function that produces fake tensor range of [0,1],
     intended for scenarios that don't need actual calibration, such as

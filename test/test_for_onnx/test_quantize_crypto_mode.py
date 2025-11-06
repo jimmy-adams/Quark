@@ -145,7 +145,6 @@ def tensor_static_quantize(output_dir):
 
 def tensor_dynamic_quantize(output_dir):
     input_model_path, output_model_path = prepare_model(output_dir)
-    data_reader = prepare_data()
     quant_config = prepare_dynamic_config()
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_dynamic(quantizer, input_model_path, output_model_path)

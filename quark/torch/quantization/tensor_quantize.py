@@ -116,7 +116,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         return self.fake_quant_enabled
 
     def update_buffer(
-        self, buffer_name: str, new_value: Union[torch.Tensor, None], input_tensor_device: torch.device
+        self, buffer_name: str, new_value: torch.Tensor | None, input_tensor_device: torch.device
     ) -> None:
         """
         Update the value of a registered buffer while ensuring that its shape,
@@ -142,7 +142,7 @@ class FakeQuantizeBase(ABC, nn.Module):
     # TODO: remove kwargs.
     @staticmethod
     def get_fake_quantize(
-        quant_spec: Union[QTensorConfig, list[QTensorConfig]],
+        quant_spec: QTensorConfig | list[QTensorConfig],
         device: torch.device | None = None,
         sequential: bool = False,
         **kwargs: Any,
@@ -352,7 +352,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
         )
 
     def _save_to_state_dict(
-        self, destination: dict[str, Union[torch.nn.Parameter, torch.Tensor]], prefix: str, keep_vars: bool
+        self, destination: dict[str, torch.nn.Parameter | torch.Tensor], prefix: str, keep_vars: bool
     ) -> None:
         # TODO: do we really need this? state_dict() already contains persistent buffers!
 
@@ -377,7 +377,7 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
 
     def _load_from_state_dict(
         self,
-        state_dict: dict[str, Union[torch.nn.Parameter, torch.Tensor]],
+        state_dict: dict[str, torch.nn.Parameter | torch.Tensor],
         prefix: str,
         local_metadata: dict[str, Any],
         strict: bool,
@@ -868,9 +868,7 @@ class SequentialQuantize(nn.Sequential):
         return x.to(target_dtype)
 
 
-def enable_or_disable_quantizer(
-    quantizer: Union[FakeQuantizeBase, SequentialQuantize], enable: bool | None = False
-) -> None:
+def enable_or_disable_quantizer(quantizer: FakeQuantizeBase | SequentialQuantize, enable: bool | None = False) -> None:
     quantizers = [quantizer] if isinstance(quantizer, ScaledFakeQuantize) else quantizer
     assert isinstance(quantizers, list)
     for _quantizer in quantizers:

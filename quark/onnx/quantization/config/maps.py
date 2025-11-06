@@ -1,4 +1,4 @@
-from typing import Any, Union
+from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationMethod
@@ -230,7 +230,7 @@ def _map_layer_type_config(
 # TODO: The _map_activation_calibration_method function is meant to map the new calibration method to the old one and to maintain compatibility between them. In the future, both this mapping function and the old calibration method will be removed.
 def _map_activation_calibration_method(
     calibrate_method: CalibMethod, scale_type: ScaleType
-) -> Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod]:
+) -> CalibrationMethod | LayerWiseMethod | PowerOfTwoMethod:
     """
     Map a new API calibration method and scale type to the old API format.
 

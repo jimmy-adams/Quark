@@ -154,7 +154,7 @@ class ModelWriter(ABC):
         ctx = cast(ContextManager[Any], safe_open(self.safetensor_path, framework="pt", device="cpu"))  # type: ignore
 
         with ctx as model_part:
-            for name in model_part.keys():
+            for name in model_part.keys():  # noqa
                 data = model_part.get_tensor(name)
                 yield name, data
 

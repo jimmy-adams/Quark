@@ -4,7 +4,7 @@
 #
 
 import json
-from typing import Any, Union
+from typing import Any
 
 import yaml
 
@@ -38,7 +38,7 @@ class LoadConfigFromFileOrDict:
     }
     """
 
-    def __init__(self, input_data: Union[dict[str, Any], str]):
+    def __init__(self, input_data: dict[str, Any] | str):
         """
         Initialize the config loader.
 

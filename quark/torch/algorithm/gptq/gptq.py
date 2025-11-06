@@ -724,7 +724,7 @@ class GptqProcessor(BaseAlgoProcessor):
             del layer
             del gptq
             del layer_inputs
-            layer_inputs, layer_outputs = layer_outputs, []
+            layer_inputs, layer_outputs = layer_outputs, []  # noqa
 
             if not self.use_cuda_graphs:
                 clear_memory()

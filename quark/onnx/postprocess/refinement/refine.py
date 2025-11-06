@@ -893,7 +893,6 @@ class QuantInfoManager:
                     bias_node = output2node[node.input[2]]
 
                     if (act_scale * weights_scale != bias_scale).all():
-                        new_bias_scale = act_scale * weights_scale
                         for initializer in self.model.model.graph.initializer:
                             if initializer.name == bias_node.input[2]:
                                 if is_version_below(onnx, "1.19.0"):

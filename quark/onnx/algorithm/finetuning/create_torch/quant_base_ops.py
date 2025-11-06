@@ -4,7 +4,7 @@
 #
 
 from abc import ABC, abstractmethod
-from typing import Any, Union
+from typing import Any
 
 import numpy
 import torch
@@ -36,14 +36,14 @@ def create_qdq_quantizer(
     ch_axis: int = 0,
     q_folded: bool = False,
     quant_type: torch.dtype = torch.bfloat16,
-) -> Union[INTQuantizer, FPQuantizer]:
+) -> INTQuantizer | FPQuantizer:
     if quant_type in [torch.float16, torch.bfloat16]:
         return FPQuantizer(scale, zero_point, min_q, max_q, ch_axis, q_folded, quant_type)
     else:
         return INTQuantizer(scale, zero_point, min_q, max_q, ch_axis, q_folded)
 
 
-def create_fn_quantizer(quant_info: dict[str, Any]) -> Union[BFPQuantizer, MXQuantizer]:
+def create_fn_quantizer(quant_info: dict[str, Any]) -> BFPQuantizer | MXQuantizer:
     if "MX" in quant_info["op_type"]:
         return MXQuantizer(quant_info["op_attrs"])
     else:
@@ -55,23 +55,21 @@ class QuantizationModule(torch.nn.Module):  # type: ignore
 
     def __init__(
         self,
-        quant_info: Union[
-            tuple[
-                numpy.typing.NDArray[numpy.float32],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                int,
-                bool,
-                onnx_proto.TensorProto,
-            ],
-            dict[str, Any],
-            None,
-        ],
+        quant_info: tuple[
+            numpy.typing.NDArray[numpy.float32],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            int,
+            bool,
+            onnx_proto.TensorProto,
+        ]
+        | dict[str, Any]
+        | None,
     ) -> None:
         super().__init__()
 
-        self.quantizer: Union[INTQuantizer, FPQuantizer, BFPQuantizer, MXQuantizer] | None = None
+        self.quantizer: INTQuantizer | FPQuantizer | BFPQuantizer | MXQuantizer | None = None
 
         if isinstance(quant_info, dict) and len(quant_info) >= 2:
             self.quantizer = create_fn_quantizer(quant_info)
@@ -106,9 +104,9 @@ class QuantizeWrapper(torch.nn.Module, ABC):  # type: ignore
         self.w_alpha: float = w_alpha
         self.b_beta: float = b_beta
 
-        self.input_quantizer: Union[INTQuantizer, FPQuantizer, BFPQuantizer, MXQuantizer] | None = None
-        self.weight_quantizer: Union[INTQuantizer, FPQuantizer, BFPQuantizer, MXQuantizer] | None = None
-        self.bias_quantizer: Union[INTQuantizer, FPQuantizer, BFPQuantizer, MXQuantizer] | None = None
+        self.input_quantizer: INTQuantizer | FPQuantizer | BFPQuantizer | MXQuantizer | None = None
+        self.weight_quantizer: INTQuantizer | FPQuantizer | BFPQuantizer | MXQuantizer | None = None
+        self.bias_quantizer: INTQuantizer | FPQuantizer | BFPQuantizer | MXQuantizer | None = None
 
         # This quantize wrapper is for the modules that should have weight
         assert hasattr(self, "weight") and f"{type(self)} does not contain weight"
@@ -119,19 +117,17 @@ class QuantizeWrapper(torch.nn.Module, ABC):  # type: ignore
 
     def create_input_quantizer(
         self,
-        quant_info: Union[
-            tuple[
-                numpy.typing.NDArray[numpy.float32],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                int,
-                bool,
-                onnx_proto.TensorProto,
-            ],
-            dict[str, Any],
-            None,
-        ],
+        quant_info: tuple[
+            numpy.typing.NDArray[numpy.float32],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            int,
+            bool,
+            onnx_proto.TensorProto,
+        ]
+        | dict[str, Any]
+        | None,
     ) -> None:
         if isinstance(quant_info, dict) and len(quant_info) >= 2:
             self.input_quantizer = create_fn_quantizer(quant_info)
@@ -150,19 +146,17 @@ class QuantizeWrapper(torch.nn.Module, ABC):  # type: ignore
 
     def create_weight_quantizer(
         self,
-        quant_info: Union[
-            tuple[
-                numpy.typing.NDArray[numpy.float32],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                int,
-                bool,
-                onnx_proto.TensorProto,
-            ],
-            dict[str, Any],
-            None,
-        ],
+        quant_info: tuple[
+            numpy.typing.NDArray[numpy.float32],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            int,
+            bool,
+            onnx_proto.TensorProto,
+        ]
+        | dict[str, Any]
+        | None,
     ) -> None:
         if isinstance(quant_info, dict) and len(quant_info) >= 2:
             self.weight_quantizer = create_fn_quantizer(quant_info)
@@ -181,19 +175,17 @@ class QuantizeWrapper(torch.nn.Module, ABC):  # type: ignore
 
     def create_bias_quantizer(
         self,
-        quant_info: Union[
-            tuple[
-                numpy.typing.NDArray[numpy.float32],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                numpy.typing.NDArray[Any],
-                int,
-                bool,
-                onnx_proto.TensorProto,
-            ],
-            dict[str, Any],
-            None,
-        ],
+        quant_info: tuple[
+            numpy.typing.NDArray[numpy.float32],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            numpy.typing.NDArray[Any],
+            int,
+            bool,
+            onnx_proto.TensorProto,
+        ]
+        | dict[str, Any]
+        | None,
     ) -> None:
         if isinstance(quant_info, dict) and len(quant_info) >= 2:
             self.bias_quantizer = create_fn_quantizer(quant_info)

@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -123,8 +123,8 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         reduce_range: bool,
         mode: QuantizationMode.QLinearOps,
         static: bool,
-        weight_qType: Union[QuantType, ExtendedQuantType],
-        activation_qType: Union[QuantType, ExtendedQuantType],
+        weight_qType: QuantType | ExtendedQuantType,
+        activation_qType: QuantType | ExtendedQuantType,
         tensors_range: Any,
         nodes_to_quantize: list[str],
         nodes_to_exclude: list[str],
@@ -678,7 +678,7 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     def quantize_weight_per_channel(
         self,
         weight_name: str,
-        weight_qType: Union[QuantType, ExtendedQuantType],
+        weight_qType: QuantType | ExtendedQuantType,
         channel_axis: Any,
         method: Any,
         reduce_range: bool = True,

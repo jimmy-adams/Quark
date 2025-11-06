@@ -6,7 +6,7 @@
 
 import types
 from pathlib import Path
-from typing import Any, Callable, Union
+from typing import Any, Callable
 
 import torch
 import torch.fx
@@ -70,10 +70,10 @@ class FxGraphQuantizer(ModelQuantizer):
     # Step 1 prepare the fx graph module
     def _prepare_fx_model(
         self,
-        model: Union[nn.Module, ONNXModel, GraphModule],
+        model: nn.Module | ONNXModel | GraphModule,
         args: tuple[Any],
         kwargs: dict[str, Any] | None = None,
-        dynamic_shapes: Union[dict[str, Any], tuple[Any]] | None = None,
+        dynamic_shapes: dict[str, Any] | tuple[Any] | None = None,
     ) -> GraphModule:
         return get_fx_model(model, args, kwargs, dynamic_shapes)
 
@@ -108,9 +108,9 @@ class FxGraphQuantizer(ModelQuantizer):
     def _ptq_qat_algo(
         self,
         model: GraphModule,
-        calibdata: Union[
-            DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-        ]
+        calibdata: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
         | None = None,
         trainer: Callable[[GraphModule], GraphModule] | None = None,
     ) -> GraphModule:
@@ -136,10 +136,10 @@ class FxGraphQuantizer(ModelQuantizer):
 
     def _prepare_quantizable_model(
         self,
-        model: Union[nn.Module, ONNXModel, GraphModule] | None,
+        model: nn.Module | ONNXModel | GraphModule | None,
         args: tuple[Any],
         kwargs: dict[str, Any] | None = None,
-        dynamic_shapes: Union[dict[str, Any], tuple[Any]] | None = None,
+        dynamic_shapes: dict[str, Any] | tuple[Any] | None = None,
     ) -> GraphModule:
         # Step 1 prepare the fx graph module
         fx_graph_model = self._prepare_fx_model(model, args, kwargs, dynamic_shapes)
@@ -162,13 +162,13 @@ class FxGraphQuantizer(ModelQuantizer):
 
     def quantize_model(  # type: ignore [override]
         self,
-        model: Union[nn.Module, ONNXModel, GraphModule] | None,
+        model: nn.Module | ONNXModel | GraphModule | None,
         args: tuple[Any],
         kwargs: dict[str, Any] | None = None,
-        dynamic_shapes: Union[dict[str, Any], tuple[Any]] | None = None,
-        calibdata: Union[
-            DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-        ]
+        dynamic_shapes: dict[str, Any] | tuple[Any] | None = None,
+        calibdata: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
         | None = None,
         trainer: Callable[[GraphModule], GraphModule] | None = None,
     ) -> GraphModule:

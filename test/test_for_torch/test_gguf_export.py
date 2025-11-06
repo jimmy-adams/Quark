@@ -769,8 +769,7 @@ def test_gguf_export(tmpdir: str):
     UINT4_PER_GROUP_ASYM_SPEC = Uint4PerGroupSpec(ch_axis=1, is_dynamic=False, group_size=32).to_quantization_spec()
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = QConfig(global_quant_config=W_UINT4_PER_GROUP_CONFIG)
-    with patch("quark.torch.export.api.convert_exported_model_to_gguf"):
-        with torch.inference_mode():
-            for multi_gpu in [False]:
-                model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
-                export_gguf(model, output_dir=tmpdir, model_type="llama", tokenizer_path="facebook/opt-125m")
+    with patch("quark.torch.export.api.convert_exported_model_to_gguf"), torch.inference_mode():
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, model_name="facebook/opt-125m", multi_gpu=multi_gpu)
+            export_gguf(model, output_dir=tmpdir, model_type="llama", tokenizer_path="facebook/opt-125m")

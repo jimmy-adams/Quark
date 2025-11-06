@@ -44,8 +44,8 @@ class EasyGraph:
 
     def _get_nn_module_name(self, meta):
         module_info = ""
-        if "nn_module_stack" in meta.keys():
-            name_list = [name for name in meta["nn_module_stack"].keys()]
+        if "nn_module_stack" in meta:
+            name_list = [name for name in meta["nn_module_stack"]]
             module_info = meta["nn_module_stack"][name_list[-1]][0].replace("L['self'].", "")
             module_info = re.sub(r"\[(\d+)\]\.", r".\1.", module_info)
             module_info = re.sub(r"\[(\d+)\]", r".\1", module_info)
@@ -92,12 +92,12 @@ class EasyGraph:
         for node in gm.graph.nodes:
             module_name = self._get_nn_module_name(node.meta)
             node_type = ""
-            if "source_fn_stack" in node.meta.keys():
+            if "source_fn_stack" in node.meta:
                 assert len(node.meta["source_fn_stack"]) == 1
                 node_type = node.meta["source_fn_stack"][-1][-1]
             self._connect_info[node.name] = {
                 "node": node,
-                "children_nodes": [node for node in node.users.keys()],
+                "children_nodes": [node for node in node.users],
                 "op": node.op,
                 "belong_module": module_name,
                 "class": node_type,
@@ -119,7 +119,7 @@ class EasyGraph:
             return isinstance(test_module, target)
 
         def _get_module_by_graph_node_name(node_name):
-            if node_name in self._connect_info.keys():
+            if node_name in self._connect_info:
                 torch_module_name = self._connect_info[node_name]["belong_module"]
                 if torch_module_name in self.name_2_module:
                     return self.name_2_module[torch_module_name], torch_module_name
@@ -174,12 +174,12 @@ class EasyGraph:
             m1 = re.match(r"(.*\.\D+)\.\d+\.(.*)", item[0])
             m2 = re.match(r"(.*\.\D+)\.\d+\.(.*)", item[1])
             if m1 is not None and m2 is not None and len(m1.groups()) == len(m2.groups()) == 2:
-                if m1.group(1) not in prefix_count_dict.keys():
+                if m1.group(1) not in prefix_count_dict:
                     prefix_count_dict[m1.group(1)] = 1
                 else:
                     prefix_count_dict[m1.group(1)] = prefix_count_dict[m1.group(1)] + 1
 
-                if m1.group(2) not in pair_dict.keys():
+                if m1.group(2) not in pair_dict:
                     pair_dict[m1.group(2)] = [m2.group(2)]
                 else:
                     pair_dict[m1.group(2)].append(m2.group(2))

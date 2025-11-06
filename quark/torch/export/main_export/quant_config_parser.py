@@ -62,7 +62,7 @@ def get_layer_quant_config(quant_config: QConfig, layer_type: type[nn.Module], l
     if layer_type not in [nn.Linear, nn.Conv2d]:
         return None
 
-    for name_pattern in quant_config.layer_quant_config.keys():
+    for name_pattern in quant_config.layer_quant_config:
         if fnmatch.fnmatch(layer_name, name_pattern):
             layer_quantization_config = quant_config.layer_quant_config[name_pattern]
             break
@@ -75,7 +75,7 @@ def get_layer_quant_config(quant_config: QConfig, layer_type: type[nn.Module], l
     # check if the layer is in the kv_cache_quant_config
     kv_cache_quant_or_not = False
     kv_cache_quant_config = None
-    for name_pattern in quant_config.kv_cache_quant_config.keys():
+    for name_pattern in quant_config.kv_cache_quant_config:
         if fnmatch.fnmatch(layer_name, name_pattern):
             kv_cache_quant_or_not = True
             kv_cache_quant_config = quant_config.kv_cache_quant_config[name_pattern]

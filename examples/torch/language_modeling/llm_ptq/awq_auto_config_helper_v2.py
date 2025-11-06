@@ -17,7 +17,7 @@ is_rotation_mode = False
 
 def find_nearest_module_name(node: torch.fx.node.Node) -> str:
     module_info: str = ""
-    if "nn_module_stack" in node.meta.keys():
+    if "nn_module_stack" in node.meta:
         name_info = [value for name, value in node.meta["nn_module_stack"].items()][-1][0]
         module_info = name_info.replace("L['self'].", "")
         module_info = re.sub(r"\[(\d+)\]\.", r".\1.", module_info)
@@ -62,7 +62,7 @@ class EasyGraph:
         torch.compile(model, backend=custom_backend)(sample_input, use_cache=False)
 
     def _is_weight_node(self, node: torch.fx.node.Node) -> bool:
-        return "source_fn_stack" not in node.meta.keys() and node.op == "get_attr"
+        return "source_fn_stack" not in node.meta and node.op == "get_attr"
 
     def _check_has_non_linear_sub_node(self, node: torch.fx.node.Node) -> bool:
         node_stack = [node]
@@ -119,14 +119,14 @@ class EasyGraph:
         return False
 
     def get_module_name_by_node(self, node: torch.fx.node.Node) -> Any:
-        if "source_fn_stack" in node.meta.keys():
+        if "source_fn_stack" in node.meta:
             module_info = [x for x in node.meta["source_fn_stack"]]
             node_name = module_info[-1][0]
-            if node_name in self.parameters_convert.keys():
+            if node_name in self.parameters_convert:
                 return self.parameters_convert[node_name]
-            elif (node_name.lower() + ".weight") in self.parameters_convert.keys() or (
+            elif (node_name.lower() + ".weight") in self.parameters_convert or (
                 node_name.lower() + "_weight"
-            ) in self.parameters_convert.keys():
+            ) in self.parameters_convert:
                 return self.parameters_convert[node_name + ".weight"][:-7]
             else:
                 return find_nearest_module_name(node)
@@ -135,7 +135,7 @@ class EasyGraph:
 
     def find_nn_linear(self) -> None:
         for node in self.gm.graph.nodes:
-            if "source_fn_stack" in node.meta.keys():
+            if "source_fn_stack" in node.meta:
                 module_info = [x for x in node.meta["source_fn_stack"]]
                 if module_info[-1][-1] is torch.nn.Linear:
                     args_name_list = node.args
@@ -152,7 +152,7 @@ class EasyGraph:
                 prefix_model.append(module_name)
                 if len(node.args) == 0:
                     # const parameters
-                    parent_node = [k for k in node.users.keys()][0]
+                    parent_node = [k for k in node.users][0]
                     for node_args in parent_node.args:
                         if isinstance(node_args, torch.fx.node.Node):
                             if node_args is not node:
@@ -167,7 +167,7 @@ class EasyGraph:
         else:
             if not self._check_node(node):
                 return
-            if module_name not in self.pair_list.keys():
+            if module_name not in self.pair_list:
                 self.pair_list[module_name] = prefix_model
             else:
                 self.pair_list[module_name].extend(prefix_model)
@@ -236,7 +236,7 @@ def format_to_json(data: list[tuple[str, str, str]]) -> list[dict[str, str]]:
     data_dict: dict[Any, Any] = {}
     result = []
     for k in data:
-        if (k[2], k[1]) not in data_dict.keys():
+        if (k[2], k[1]) not in data_dict:
             data_dict[(k[2], k[1])] = [k[0]]
         else:
             data_dict[(k[2], k[1])].append(k[0])
@@ -246,7 +246,7 @@ def format_to_json(data: list[tuple[str, str, str]]) -> list[dict[str, str]]:
     for k, v in data_dict.items():
         v.sort()
         v = tuple(v)
-        if (v, k[1]) not in data_dict2.keys():
+        if (v, k[1]) not in data_dict2:
             data_dict2[(v, k[1])] = [k[0]]
         else:
             data_dict2[(v, k[1])].append(k[0])

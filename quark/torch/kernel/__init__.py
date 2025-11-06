@@ -21,7 +21,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from typing import Any, Union
+from typing import Any
 
 import torch
 import torch._C._onnx as _C_onnx
@@ -60,7 +60,7 @@ else:
 
 class QuantE4M3Function(Function):
     @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
+    def forward(ctx: Any, inputs: torch.Tensor, scale: float | None = None) -> Any:  # type: ignore
         if scale is None:
             return ops.quark.quant_fp8_e4m3(inputs)
         else:
@@ -73,7 +73,7 @@ class QuantE4M3Function(Function):
 
 class DequantE4M3Function(Function):
     @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
+    def forward(ctx: Any, inputs: torch.Tensor, scale: float | None = None) -> Any:  # type: ignore
         if scale is None:
             return ops.quark.dequant_fp8_e4m3(inputs)
         else:
@@ -90,7 +90,7 @@ dequant_fp8_e4m3 = DequantE4M3Function.apply
 
 class QuantE5M2Function(Function):
     @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
+    def forward(ctx: Any, inputs: torch.Tensor, scale: float | None = None) -> Any:  # type: ignore
         if scale is None:
             return ops.quark.quant_fp8_e5m2(inputs)
         else:
@@ -103,7 +103,7 @@ class QuantE5M2Function(Function):
 
 class DequantE5M2Function(Function):
     @staticmethod
-    def forward(ctx: Any, inputs: torch.Tensor, scale: Union[float, None] = None) -> Any:  # type: ignore
+    def forward(ctx: Any, inputs: torch.Tensor, scale: float | None = None) -> Any:  # type: ignore
         if scale is None:
             return ops.quark.dequant_fp8_e5m2(inputs)
         else:
@@ -146,8 +146,8 @@ class ScaledFakeQuantizeFunction(Function):
             zero_point: torch.Tensor | None,
             axis: int | None,
             group_size: int | None,
-            quant_min: Union[int, float],
-            quant_max: Union[int, float],
+            quant_min: int | float,
+            quant_max: int | float,
             round_mode: int | None,
             qscheme: str | None,
         ) -> list[Any]:
@@ -181,8 +181,8 @@ class ScaledFakeQuantizeFunction(Function):
         zero_point: torch.Tensor | None,
         axis: int | None,
         group_size: int | None,
-        quant_min: Union[int, float],
-        quant_max: Union[int, float],
+        quant_min: int | float,
+        quant_max: int | float,
         round_mode: int | None,
         qscheme: str | None,
         mx_element_dtype: str | None,
@@ -358,8 +358,8 @@ class ScaledRealQuantizeFunction(Function):
             zero_point: torch.Tensor | None,
             axis: int | None,
             group_size: int | None,
-            quant_min: Union[int, float],
-            quant_max: Union[int, float],
+            quant_min: int | float,
+            quant_max: int | float,
             round_mode: int | None,
             qscheme: str | None,
         ) -> list[Any]:
@@ -390,13 +390,13 @@ class ScaledRealQuantizeFunction(Function):
         quant_dtype: str,
         inputs: torch.Tensor,
         scale: torch.Tensor,
-        zero_point: Union[torch.Tensor, None],
-        axis: Union[int, None],
-        group_size: Union[int, None],
-        quant_min: Union[int, float],
-        quant_max: Union[int, float],
-        round_mode: Union[int, None],
-        qscheme: Union[str, None],
+        zero_point: torch.Tensor | None,
+        axis: int | None,
+        group_size: int | None,
+        quant_min: int | float,
+        quant_max: int | float,
+        round_mode: int | None,
+        qscheme: str | None,
     ) -> torch.Tensor:
         # Default value setting
         zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
@@ -471,10 +471,10 @@ class DeQuantizeFunction(Function):
         quant_dtype: str,
         inputs: torch.Tensor,
         scale: torch.Tensor,
-        zero_point: Union[torch.Tensor, None],
-        axis: Union[int, None],
-        group_size: Union[int, None],
-        qscheme: Union[str, None],
+        zero_point: torch.Tensor | None,
+        axis: int | None,
+        group_size: int | None,
+        qscheme: str | None,
     ) -> torch.Tensor:
         # Default value setting
         zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point

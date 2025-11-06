@@ -136,7 +136,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
     if kv_cache_dtype is not None:
         kv_cache_spec = supported_kv_cache_type[kv_cache_dtype]
 
-        if model_type not in MODEL_NAME_KV_LAYERS_MAP.keys():
+        if model_type not in MODEL_NAME_KV_LAYERS_MAP:
             raise ValueError(
                 f"KV cache configuration of {model_type} could not be supported automaticly,"
                 "please add the KV layers in MODEL_NAME_KV_LAYERS_MAP"
@@ -168,7 +168,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
         else:
             raise ValueError(f"Attention dtype {attention_dtype} is not supported currently.")
 
-        if model_type not in MODEL_NAME_Q_LAYERS_MAP.keys():
+        if model_type not in MODEL_NAME_Q_LAYERS_MAP:
             raise ValueError(
                 f"Q_proj configuration of {model_type} could not be supported automaticly,"
                 "please add the q_proj layers in MODEL_NAME_Q_LAYERS_MAP"
@@ -190,7 +190,7 @@ def get_config(args: argparse.Namespace, model_type: str) -> QConfig:
             "please add the MoE experts second step quantization configuration in quantize_quark.py"
         )
 
-        assert model_type in MOE_MODEL_NAME_EXPERTS_LAYERS_MAP.keys(), (
+        assert model_type in MOE_MODEL_NAME_EXPERTS_LAYERS_MAP, (
             f"Currently, {model_type} is not supported for MoE experts second step quantization, "
             f"please add {model_type} model in MOE_MODEL_NAME_EXPERTS_LAYERS_MAP"
         )

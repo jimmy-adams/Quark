@@ -37,7 +37,7 @@ TEST_DEVICES = ["cpu"] if torch.device(torch_device).type == "cpu" else ["cpu", 
 
 class SimpleModel(nn.Module):
     def __init__(self):
-        super(SimpleModel, self).__init__()
+        super().__init__()
         self.fc1 = nn.Linear(512, 1024)
         self.fc2 = nn.Linear(1024, 100)
 
@@ -81,9 +81,8 @@ def quantize_and_compile_model(device, weight_spec: QTensorConfig, activation_sp
     # Test the result is same after freeze
     assert torch.equal(output1, output2)
 
-    with PatchEverywhere("QUARK_DISABLE_COMPILE", True, module_name_prefix="quark"):
-        with torch.no_grad():
-            output2_nocompile = frozen_quant_model(input_data)
+    with PatchEverywhere("QUARK_DISABLE_COMPILE", True, module_name_prefix="quark"), torch.no_grad():
+        output2_nocompile = frozen_quant_model(input_data)
 
     if not is_fp8 or (version.parse(torch.__version__) >= version.parse("2.9") or device.type == "cpu"):
         # NOTE: There is some non-determinism introduced by torch.compile on float8 for torch<=2.8 (at least on MI300, did not test on H100).

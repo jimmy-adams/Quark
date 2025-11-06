@@ -228,9 +228,9 @@ class WrappingModelForDumpData(torch.nn.Module):
             raise CustomizedExit
 
     def __getattr__(self, name):
-        if name in self.__dict__.keys():
+        if name in self.__dict__:
             return self.__dict__[name]
-        if name in self._modules.keys():
+        if name in self._modules:
             return self._modules[name]
         return getattr(self.inner_model, name)
 
@@ -244,9 +244,9 @@ class WrappingModelForExtendInterface(torch.nn.Module):
         return self.inner_model(*data[0][0], **data[0][1])
 
     def __getattr__(self, name):
-        if name in self.__dict__.keys():
+        if name in self.__dict__:
             return self.__dict__[name]
-        if name in self._modules.keys():
+        if name in self._modules:
             return self._modules[name]
         return getattr(self.inner_model, name)
 

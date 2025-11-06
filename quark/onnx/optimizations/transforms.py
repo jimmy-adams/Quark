@@ -5,7 +5,7 @@
 """Defines core classes for expressing onnx model transformations."""
 
 import abc
-from typing import Any, OrderedDict, Union
+from typing import Any, OrderedDict
 
 import six
 from onnx import NodeProto, TensorProto
@@ -73,7 +73,7 @@ class NodeTree:
     def __init__(
         self,
         node: NodeProto | None = None,
-        weights: Union[OrderedDict[str, TensorProto], list[Any], None] = None,
+        weights: OrderedDict[str, TensorProto] | list[Any] | None = None,
         input_nodes: list["NodeTree"] | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
@@ -89,7 +89,7 @@ class NodeTree:
             input_nodes = []
 
         self.node: Any = node
-        self.weights: Union[OrderedDict[str, TensorProto], list[Any], None] = weights
+        self.weights: OrderedDict[str, TensorProto] | list[Any] | None = weights
         assert input_nodes is not None, "input_nodes is None"
         self.input_nodes: list[NodeTree] = input_nodes
 

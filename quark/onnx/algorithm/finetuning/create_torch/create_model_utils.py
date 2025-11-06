@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -81,7 +81,7 @@ class ONNXModelParser:
         self.in_name_to_nodes = self._input_name_to_nodes()
         self.out_name_to_node = self._output_name_to_node()
 
-    def _dtype_to_qrange(self) -> dict[Any, tuple[Union[int, float], Union[int, float]]]:
+    def _dtype_to_qrange(self) -> dict[Any, tuple[int | float, int | float]]:
         """Range of different integer data types quantization"""
         dtype_to_qrange = {
             onnx_proto.TensorProto.UINT4: (0, 15),
@@ -123,7 +123,7 @@ class ONNXModelParser:
                 out_name_to_node[out_name] = node
         return out_name_to_node
 
-    def _find_node_input_init(self, node: NodeProto, index: int) -> Union[TensorProto, None]:
+    def _find_node_input_init(self, node: NodeProto, index: int) -> TensorProto | None:
         """Find the initializer who provides the node's input tensor"""
         if index < 0 or index >= len(node.input) or node.input[index] not in self.name_to_init:
             return None
@@ -131,9 +131,7 @@ class ONNXModelParser:
         return self.name_to_init[node.input[index]]
 
     @log_errors
-    def _find_node_input_qdq(
-        self, node: NodeProto, index: int
-    ) -> tuple[Union[NodeProto, None], Union[NodeProto, None]]:
+    def _find_node_input_qdq(self, node: NodeProto, index: int) -> tuple[NodeProto | None, NodeProto | None]:
         """Find node's input qdq nodes, dq always exits but q may be folded"""
         if index < 0 or index >= len(node.input):
             raise ValueError(f"index {index} exceeded the number of inputs for {node.name}")
@@ -160,7 +158,7 @@ class ONNXModelParser:
         return dq_candidate, q_candidate
 
     @log_errors
-    def _find_node_input_fn(self, node: NodeProto, index: int) -> Union[NodeProto, None]:
+    def _find_node_input_fn(self, node: NodeProto, index: int) -> NodeProto | None:
         """Find node's input fixneuron"""
         if index < 0 or index >= len(node.input):
             raise ValueError(f"index {index} exceeded the number of inputs for {node.name}")
@@ -180,8 +178,8 @@ class ONNXModelParser:
 
     @log_errors
     def _parse_qdq_quant_info(
-        self, dq: Union[NodeProto, None], q: Union[NodeProto, None]
-    ) -> Union[tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any], None]:
+        self, dq: NodeProto | None, q: NodeProto | None
+    ) -> tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any] | None:
         """Parse quantization info from the QantizeLinear or DeqantizeLinear.
         The quantization info contains scale, zero_point, max value of the quantized data type,
         min value of the quantized data type, the flag of whether QantizeLinear was folded or not.
@@ -227,7 +225,7 @@ class ONNXModelParser:
 
         return (scale, zero_point, min_q, max_q, ch_axis, q_folded, quant_type)
 
-    def _parse_fn_quant_info(self, fn: NodeProto) -> Union[dict[str, Any], None]:
+    def _parse_fn_quant_info(self, fn: NodeProto) -> dict[str, Any] | None:
         """Parse quantization info from the FixNeuron and return its attributes."""
         qnode = fn
 
@@ -249,17 +247,11 @@ class ONNXModelParser:
     def get_inputs_qinfo(
         self, node: NodeProto
     ) -> list[
-        Union[
-            tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any], dict[str, Any], None
-        ]
+        tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any] | dict[str, Any] | None
     ]:
         """Get the quantization info of each input for the node"""
         qinfos: list[
-            Union[
-                tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any],
-                dict[str, Any],
-                None,
-            ]
+            tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any] | dict[str, Any] | None
         ] = [None] * len(node.input)
 
         for index, name in enumerate(node.input):
@@ -274,9 +266,7 @@ class ONNXModelParser:
         return qinfos
 
     @log_errors
-    def _find_node_output_qdq(
-        self, node: NodeProto, index: int
-    ) -> tuple[Union[NodeProto, None], Union[NodeProto, None]]:
+    def _find_node_output_qdq(self, node: NodeProto, index: int) -> tuple[NodeProto | None, NodeProto | None]:
         """Find node's output qdq nodes, dq and q may not have either"""
         if index < 0 or index >= len(node.output):
             raise ValueError(f"index {index} exceeded the number of outputs for {node.name}")
@@ -300,7 +290,7 @@ class ONNXModelParser:
 
         return q_candidate, dq_candidate
 
-    def _find_node_output_fn(self, node: NodeProto, index: int) -> Union[NodeProto, None]:
+    def _find_node_output_fn(self, node: NodeProto, index: int) -> NodeProto | None:
         """Find node's output fixneuron"""
         if index < 0 or index >= len(node.output):
             raise ValueError(f"index {index} exceeded the number of outputs for {node.name}")
@@ -320,17 +310,11 @@ class ONNXModelParser:
     def get_outputs_qinfo(
         self, node: NodeProto
     ) -> list[
-        Union[
-            tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any], dict[str, Any], None
-        ]
+        tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any] | dict[str, Any] | None
     ]:
         """Get the quantization info of each output for the node"""
         qinfos: list[
-            Union[
-                tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any],
-                dict[str, Any],
-                None,
-            ]
+            tuple[NDArray[np.float32], NDArray[Any], NDArray[Any], NDArray[Any], int, bool, Any] | dict[str, Any] | None
         ] = [None] * len(node.output)
 
         for index, name in enumerate(node.output):
@@ -375,7 +359,7 @@ class ONNXModelParser:
 
         return params
 
-    def get_output_node(self, node: NodeProto) -> Union[NodeProto, None]:
+    def get_output_node(self, node: NodeProto) -> NodeProto | None:
         """Get the target whose input is from the node's output"""
         if node.output[0] not in self.in_name_to_nodes:
             return None

@@ -2,7 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Any, Union
+from typing import Any
 
 from onnx import NodeProto
 from onnxruntime.quantization.operators.activation import QDQRemovableActivation, QLinearActivation
@@ -126,7 +126,7 @@ def CreateDefaultOpQuantizer(onnx_quantizer: Any, node: NodeProto) -> QuantOpera
     return QuantOperatorBase(onnx_quantizer, node)
 
 
-def CreateOpQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QuantOperatorBase, Any]:
+def CreateOpQuantizer(onnx_quantizer: Any, node: NodeProto) -> QuantOperatorBase | Any:
     registry = IntegerOpsRegistry if onnx_quantizer.mode == QuantizationMode.IntegerOps else QLinearOpsRegistry
     if node.op_type in registry:
         op_quantizer = registry[node.op_type](onnx_quantizer, node)
@@ -135,14 +135,14 @@ def CreateOpQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QuantOperat
     return QuantOperatorBase(onnx_quantizer, node)
 
 
-def CreateNPUTransformerQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
+def CreateNPUTransformerQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> QDQOperatorBase | Any:
     if node.op_type in NPUTransformerRegistry:
         return NPUTransformerRegistry[node.op_type](onnx_quantizer, node)
     else:
         return QDQOperatorBase(onnx_quantizer, node)
 
 
-def CreateNPUCnnQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
+def CreateNPUCnnQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> QDQOperatorBase | Any:
     if node.op_type in NPUCnnRegistry:
         return NPUCnnRegistry[node.op_type](onnx_quantizer, node)
 
@@ -151,7 +151,7 @@ def CreateNPUCnnQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQO
     return QDQOperatorBase(onnx_quantizer, node)
 
 
-def CreateQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> Union[QDQOperatorBase, Any]:
+def CreateQDQQuantizer(onnx_quantizer: Any, node: NodeProto) -> QDQOperatorBase | Any:
     if node.op_type in QDQRegistry:
         return QDQRegistry[node.op_type](onnx_quantizer, node)
     return QDQOperatorBase(onnx_quantizer, node)

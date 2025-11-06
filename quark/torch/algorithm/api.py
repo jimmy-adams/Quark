@@ -4,8 +4,6 @@
 #
 """Quark Algorithm/Pre-Quant Optimization API for PyTorch."""
 
-from typing import Union
-
 import torch
 import torch.nn as nn
 from packaging import version
@@ -54,12 +52,10 @@ def apply_advanced_quant_algo(
     model: nn.Module,
     config: QConfig,
     is_accelerate: bool | None,
-    dataloader: Union[
-        DataLoader[torch.Tensor],
-        DataLoader[list[dict[str, torch.Tensor]]],
-        DataLoader[dict[str, torch.Tensor]],
-        DataLoader[list["BatchFeature"]],
-    ]
+    dataloader: DataLoader[torch.Tensor]
+    | DataLoader[list[dict[str, torch.Tensor]]]
+    | DataLoader[dict[str, torch.Tensor]]
+    | DataLoader[list["BatchFeature"]]
     | None = None,
 ) -> nn.Module:
     # apply algorithms sequentially
@@ -87,13 +83,11 @@ def apply_advanced_quant_algo(
 
 def add_algorithm_config_by_model(
     model: nn.Module,
-    dataloader: Union[
-        DataLoader[torch.Tensor],
-        DataLoader[list[dict[str, torch.Tensor]]],
-        DataLoader[dict[str, torch.Tensor]],
-        DataLoader[list["BatchFeature"]],
-        None,
-    ],
+    dataloader: DataLoader[torch.Tensor]
+    | DataLoader[list[dict[str, torch.Tensor]]]
+    | DataLoader[dict[str, torch.Tensor]]
+    | DataLoader[list["BatchFeature"]]
+    | None,
     config: QConfig,
 ) -> QConfig:
     # Determine the positions and need for auto configuration
@@ -121,9 +115,9 @@ def apply_advanced_pruning_algo(
     model: nn.Module,
     config: Pruning_Config,
     is_accelerate: bool | None,
-    dataloader: Union[
-        DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-    ]
+    dataloader: DataLoader[torch.Tensor]
+    | DataLoader[list[dict[str, torch.Tensor]]]
+    | DataLoader[dict[str, torch.Tensor]]
     | None = None,
 ) -> nn.Module:
     if config.algo_config is not None:
@@ -145,9 +139,9 @@ def blockwise_tuning_algo(
     model: nn.Module,
     config: Pruning_Config,
     is_accelerate: bool | None,
-    dataloader: Union[
-        DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-    ]
+    dataloader: DataLoader[torch.Tensor]
+    | DataLoader[list[dict[str, torch.Tensor]]]
+    | DataLoader[dict[str, torch.Tensor]]
     | None = None,
 ) -> nn.Module:
     if config.blockwise_tuning_config is not None:

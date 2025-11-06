@@ -269,14 +269,11 @@ def test_smoke_fp8_attn_quant(global_config, softmax_quant_spec):
         global_quant_config=global_config, softmax_quant_spec=softmax_quant_spec, exclude=EXCLUDE_LAYERS
     )
 
-    with torch.inference_mode():
-        with tempfile.TemporaryDirectory() as tmpdir:
-            #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-            for multi_gpu in [False]:
-                model = quantize_model(quant_config, multi_gpu=multi_gpu)
-                export_safetensors(
-                    model=model, output_dir=tmpdir, weight_format="real_quantized", pack_method="reorder"
-                )
+    with torch.inference_mode(), tempfile.TemporaryDirectory() as tmpdir:
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, multi_gpu=multi_gpu)
+            export_safetensors(model=model, output_dir=tmpdir, weight_format="real_quantized", pack_method="reorder")
 
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
@@ -319,14 +316,11 @@ def test_smoke_export_hf_format_fp8(global_config):
     """
     quant_config = QConfig(global_quant_config=global_config, exclude=EXCLUDE_LAYERS)
 
-    with torch.inference_mode():
-        with tempfile.TemporaryDirectory() as tmpdir:
-            #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
-            for multi_gpu in [False]:
-                model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
-                export_safetensors(
-                    model=model, output_dir=tmpdir, weight_format="fake_quantized", pack_method="reorder"
-                )
+    with torch.inference_mode(), tempfile.TemporaryDirectory() as tmpdir:
+        #        for multi_gpu in [False, True]:# TODO: uncomment after ROCM support multi-GPU
+        for multi_gpu in [False]:
+            model = quantize_model(quant_config, model_name="Qwen/Qwen1.5-0.5B", multi_gpu=multi_gpu)
+            export_safetensors(model=model, output_dir=tmpdir, weight_format="fake_quantized", pack_method="reorder")
 
 
 @use_temporary_directory

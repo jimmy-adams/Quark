@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import pickle
-from typing import Any, Union
+from typing import Any
 
 import torch
 from torch.utils.data import DataLoader
@@ -61,7 +61,7 @@ def get_mlperf_data(
 
 def get_mlperf_calib_dataloader(
     dataset_name: str, processor: AutoProcessor = None, **kwargs: Any
-) -> Union[DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]]:
+) -> DataLoader[torch.Tensor] | DataLoader[list[dict[str, torch.Tensor]]] | DataLoader[dict[str, torch.Tensor]]:
     if dataset_name.endswith("pkl"):
         return get_mlperf_data(dataset_name, **kwargs)
     else:

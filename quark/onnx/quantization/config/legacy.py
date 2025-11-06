@@ -5,7 +5,7 @@
 """ONNX Quantizer Configurations in Quark 0.x"""
 
 from dataclasses import dataclass, field
-from typing import Any, Union
+from typing import Any
 
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
@@ -52,10 +52,10 @@ class QuantizationConfig:
     :param bool crypto_mode: Flag to enable crypto mode (the model information will be encrypted or hidden). Default is ``False``.
     """
 
-    calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax
-    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ
-    activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
-    weight_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8
+    calibrate_method: CalibrationMethod | PowerOfTwoMethod = CalibrationMethod.MinMax
+    quant_format: QuantFormat | ExtendedQuantFormat = QuantFormat.QDQ
+    activation_type: QuantType | ExtendedQuantType = QuantType.QInt8
+    weight_type: QuantType | ExtendedQuantType = QuantType.QInt8
 
     input_nodes: list[str] = field(default_factory=list)
     output_nodes: list[str] = field(default_factory=list)

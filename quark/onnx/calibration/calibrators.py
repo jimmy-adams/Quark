@@ -13,7 +13,7 @@ import copy
 import os
 import uuid
 from pathlib import Path
-from typing import Any, Sequence, Union
+from typing import Any, Sequence
 
 import numpy as np
 import onnx
@@ -61,7 +61,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         symmetric: bool = False,
@@ -190,7 +190,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
@@ -359,7 +359,7 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         symmetric: bool = False,
@@ -403,7 +403,7 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
@@ -444,7 +444,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
@@ -487,7 +487,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
@@ -529,11 +529,11 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
-        activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
+        activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
         method: PowerOfTwoMethod = PowerOfTwoMethod.MinMSE,
         symmetric: bool = True,
         minmse_mode: str = "All",
@@ -728,7 +728,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
     def __init__(
         self,
-        model_input: Union[str, Path, onnx.ModelProto],
+        model_input: str | Path | onnx.ModelProto,
         op_types_to_calibrate: Sequence[str] | None = None,
         augmented_model_path: str = "augmented_model.onnx",
         use_external_data_format: bool = False,
@@ -850,7 +850,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             tensors_ranges_percentiles.append(temp_ranges)
 
         baseline_tensors_range = tensors_ranges_percentiles[0]
-        for key in baseline_tensors_range.keys():
+        for key in baseline_tensors_range:
             min_metric_value = 1000000.0
             for idx in range(len(tensors_ranges_percentiles)):
                 temp_value = tensors_ranges_percentiles[idx][key]
@@ -897,13 +897,13 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
 @log_errors
 def create_calibrator_power_of_two(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     op_types_to_calibrate: Sequence[str] | None = None,
     augmented_model_path: str = "augmented_model.onnx",
-    activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
+    activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
     calibrate_method: PowerOfTwoMethod = PowerOfTwoMethod.NonOverflow,
     use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    execution_providers: list[str] | None = ["CPUExecutionProvider"],
     quantized_tensor_type: dict[Any, Any] = {},
     extra_options: dict[str, Any] = {},
 ) -> Any:
@@ -969,12 +969,12 @@ def create_calibrator_power_of_two(
 
 @log_errors
 def create_calibrator_float_scale(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     op_types_to_calibrate: Sequence[str] | None = None,
     augmented_model_path: str = "augmented_model.onnx",
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod] = CalibrationMethod.MinMax,
+    calibrate_method: CalibrationMethod | LayerWiseMethod = CalibrationMethod.MinMax,
     use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    execution_providers: list[str] | None = ["CPUExecutionProvider"],
     extra_options: dict[str, Any] = {},  # noqa: B006
 ) -> Any:
     """

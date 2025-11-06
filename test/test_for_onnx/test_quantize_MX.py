@@ -327,7 +327,7 @@ def compare_random_data(output_dir: str, elem_dtype: str, device_type: str = "CP
 
 
 def verify_mx_fixneuron(output_dir: str) -> None:
-    for key in quark_supported_elem_dtype.keys():
+    for key in quark_supported_elem_dtype:
         if key == "fp4":
             create_custom_op("fp4_e2m1", output_dir)  # Different name for fp4
         else:

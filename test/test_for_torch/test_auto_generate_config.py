@@ -33,7 +33,7 @@ def get_golden_pattern_list(config_path):
             print("\t\tlayers:", pattern_layers)
         golden_patterns.append(layer_patterns)
 
-    if "additional_scaling_layers" in golden_config_data.keys():
+    if "additional_scaling_layers" in golden_config_data:
         for scaling_layer in golden_config_data["additional_scaling_layers"]:
             layer_patterns = [scaling_layer["prev_op"]]
             for sub_layer in scaling_layer["layers"]:

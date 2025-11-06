@@ -4,7 +4,7 @@
 #
 import itertools
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -162,12 +162,12 @@ class BiasCorrection:
 
 
 def bias_correction(
-    fmodel_input: Union[str, Path, onnx.ModelProto],
-    qmodel_input: Union[str, Path, onnx.ModelProto],
+    fmodel_input: str | Path | onnx.ModelProto,
+    qmodel_input: str | Path | onnx.ModelProto,
     use_external_data_format: bool,
     calibration_data_reader: CachedDataReader,
-    activation_type: Union[QuantType, ExtendedQuantType],
-    calibrate_method: Union[PowerOfTwoMethod, CalibrationMethod],
+    activation_type: QuantType | ExtendedQuantType,
+    calibrate_method: PowerOfTwoMethod | CalibrationMethod,
     extra_options: dict[str, Any],
     execution_providers: list[str] = ["CPUExecutionProvider"],
 ) -> Any:

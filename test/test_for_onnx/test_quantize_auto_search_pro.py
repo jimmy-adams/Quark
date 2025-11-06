@@ -248,7 +248,7 @@ class TestTensorQuantize(unittest.TestCase):
         quant_config["temp_dir"] = os.path.join(temp_dir, "temp_dir")
 
         auto_search_pro_ins = AutoSearchPro(quant_config)
-        auto_search_pro_ins.run()
+        _ = auto_search_pro_ins.run()
 
     @use_temporary_directory
     def test_generate_all_configs(self, tmpdir: str):
@@ -345,7 +345,7 @@ class TestTensorQuantize(unittest.TestCase):
         quant_config["temp_dir"] = os.path.join(temp_dir, "temp_dir")
 
         auto_search_pro_ins = AutoSearchPro(quant_config)
-        best_params = auto_search_pro_ins.run()
+        auto_search_pro_ins.run()
 
 
 if __name__ == "__main__":

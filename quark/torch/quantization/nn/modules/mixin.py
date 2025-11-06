@@ -2,7 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Any, Union
+from typing import Any
 
 import torch
 
@@ -38,35 +38,35 @@ class QuantMixin(torch.nn.Module):
         )
 
     @property
-    def input_quantizer(self) -> Union[FakeQuantizeBase, SequentialQuantize, None]:
+    def input_quantizer(self) -> FakeQuantizeBase | SequentialQuantize | None:
         return self._input_quantizer
 
     @property
-    def weight_quantizer(self) -> Union[FakeQuantizeBase, SequentialQuantize, None]:
+    def weight_quantizer(self) -> FakeQuantizeBase | SequentialQuantize | None:
         return self._weight_quantizer
 
     @property
-    def output_quantizer(self) -> Union[FakeQuantizeBase, SequentialQuantize, None]:
+    def output_quantizer(self) -> FakeQuantizeBase | SequentialQuantize | None:
         return self._output_quantizer
 
     @property
-    def bias_quantizer(self) -> Union[FakeQuantizeBase, SequentialQuantize, None]:
+    def bias_quantizer(self) -> FakeQuantizeBase | SequentialQuantize | None:
         return self._bias_quantizer
 
     @property
-    def input_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
+    def input_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
         return self._input_qspec
 
     @property
-    def output_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
+    def output_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
         return self._output_qspec
 
     @property
-    def weight_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
+    def weight_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
         return self._weight_qspec
 
     @property
-    def bias_qspec(self) -> Union[BaseQTensorConfig, list[BaseQTensorConfig]] | None:
+    def bias_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
         return self._bias_qspec
 
     def get_quant_input(self, x: torch.Tensor) -> torch.Tensor:

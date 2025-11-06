@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from abc import abstractmethod
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import torch.nn as nn
 
@@ -374,8 +374,8 @@ class QLayerConfig(BaseQLayerConfig):
 
     def to_dict(self) -> dict[str, Any]:
         def convert_spec_to_dict(
-            spec: Union[QTensorConfig, list[QTensorConfig]] | None,
-        ) -> Union[dict[str, Any], list[dict[str, Any]]] | None:
+            spec: QTensorConfig | list[QTensorConfig] | None,
+        ) -> dict[str, Any] | list[dict[str, Any]] | None:
             if spec is None:
                 return None
             elif isinstance(spec, list):
@@ -394,8 +394,8 @@ class QLayerConfig(BaseQLayerConfig):
     @classmethod
     def from_dict(cls: type[QLT], quantization_config: dict[str, Any]) -> QLT:
         def convert_dict_to_spec(
-            config: Union[dict[str, Any], list[dict[str, Any]]] | None,
-        ) -> Union[QTensorConfig, list[QTensorConfig]] | None:
+            config: dict[str, Any] | list[dict[str, Any]] | None,
+        ) -> QTensorConfig | list[QTensorConfig] | None:
             if config is None:
                 return None
             elif isinstance(config, list):
@@ -432,8 +432,8 @@ class TwoStageSpec(BaseConfigImpl):
     allowing hierarchical control over how each tensor type is quantized.
     """
 
-    first_stage: Union[DataTypeSpec, QTensorConfig]
-    second_stage: Union[DataTypeSpec, QTensorConfig]
+    first_stage: DataTypeSpec | QTensorConfig
+    second_stage: DataTypeSpec | QTensorConfig
 
     @abstractmethod
     def to_quantization_spec(self) -> list[QTensorConfig]:

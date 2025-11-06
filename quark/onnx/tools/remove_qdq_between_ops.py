@@ -6,7 +6,7 @@
 
 import argparse
 import os
-from typing import Any, Union
+from typing import Any
 
 import onnx
 from onnx import ModelProto, NodeProto
@@ -18,7 +18,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
-def remove_qdq_between_ops(model: ModelProto, between_ops: Union[list[tuple[str, str]], Any]) -> Any:
+def remove_qdq_between_ops(model: ModelProto, between_ops: list[tuple[str, str]] | Any) -> Any:
     """
     Modify an ONNX quantized model to remove q and dq ops between specified operation pairs.
     Start from `lower_op` nodes and traverse upwards to `upper_op`.

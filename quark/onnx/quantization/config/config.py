@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Union
+from typing import Any
 
 from .algorithm import AlgoConfig
 from .data_type import DataType
@@ -50,7 +50,7 @@ class QConfig:
     global_config: QLayerConfig = QLayerConfig(activation=Int8Spec(), weight=Int8Spec())
     specific_layer_config: dict[DataType, list[str]] | None
     layer_type_config: dict[DataType | None, list[str]] | None
-    exclude: list[Union[str, list[tuple[list[str]]]]] | None
+    exclude: list[str | list[tuple[list[str]]]] | None
     algo_config: list[AlgoConfig] | None
     use_external_data_format: bool
 
@@ -59,7 +59,7 @@ class QConfig:
         global_config: QLayerConfig,
         specific_layer_config: dict[DataType, list[str]] | None = None,
         layer_type_config: dict[DataType | None, list[str]] | None = None,
-        exclude: list[Union[str, list[tuple[list[str]]]]] | None = None,
+        exclude: list[str | list[tuple[list[str]]]] | None = None,
         algo_config: list[AlgoConfig] | None = None,
         use_external_data_format: bool = False,
         **kwargs: dict[str, Any],

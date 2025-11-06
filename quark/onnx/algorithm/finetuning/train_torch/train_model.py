@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Union
+from typing import Any
 
 import numpy
 import torch
@@ -308,7 +308,7 @@ class ModelOptimizer:
         :param device_ids: Device ids
         :return module_instance: DataParallel instance or original module
         """
-        module_instance: Union[torch.nn.Module, torch.nn.DataParallel] = quant_module  # type: ignore
+        module_instance: torch.nn.Module | torch.nn.DataParallel = quant_module  # type: ignore
 
         if device_ids is not None:
             module_instance = quant_module.cuda()  # Upload the model to the default device
@@ -352,9 +352,9 @@ class ModelOptimizer:
     def run(
         self,
         quant_module: torch.nn.Module,
-        inp_data_quant: Union[numpy.ndarray[Any, Any], list[numpy.ndarray[Any, Any]]],
-        inp_data_float: Union[numpy.ndarray[Any, Any], list[numpy.ndarray[Any, Any]]],
-        out_data_float: Union[numpy.ndarray[Any, Any], list[numpy.ndarray[Any, Any]]],
+        inp_data_quant: numpy.ndarray[Any, Any] | list[numpy.ndarray[Any, Any]],
+        inp_data_float: numpy.ndarray[Any, Any] | list[numpy.ndarray[Any, Any]],
+        out_data_float: numpy.ndarray[Any, Any] | list[numpy.ndarray[Any, Any]],
         params: TrainParameters,
     ) -> None:
         """

@@ -70,7 +70,7 @@ def validate_keys(
 
 
 def replace_keys(input_dict: dict[str, Any], repalced_dict: dict[str, str]) -> dict[str, Any]:
-    for replace_key in repalced_dict.keys():
+    for replace_key in repalced_dict:
         replace_val = input_dict[replace_key]
         input_dict[repalced_dict[replace_key]] = replace_val
         del input_dict[replace_key]
@@ -102,7 +102,7 @@ class AutoSearchPro:
         os.makedirs(self.temp_dir, exist_ok=True)
 
         self.search_space = self.config.get("search_space", DEFAULT_CONFIG["search_space"])
-        if "search_space" in self.config.keys():
+        if "search_space" in self.config:
             QCONFIG_ALL_PARAMS_SEARCH = [item for item in QCONFIG_ALL_PARAMS] + [
                 "weight",
                 "weight_params",
@@ -138,7 +138,7 @@ class AutoSearchPro:
             self.logger.error("Please set the model input!")
             raise ValueError("Please input the onnx model! 'model_input' can not be None.")
 
-        if "calib_data_reader" not in self.config.keys():
+        if "calib_data_reader" not in self.config:
             raise ValueError("calib_data_reader in Auto Search Pro can not None!")
         self.calib_data_reader = CachedDataReader(self.config.get("calib_data_reader", None))
         eval_data_reader = self.config.get("eval_data_reader", None)
@@ -245,26 +245,26 @@ class AutoSearchPro:
         # Parse activation
         activation = params.pop("activation", None)
         activation_params = params.pop("activation_params", {})
-        if "calibration_method" in activation_params.keys():
+        if "calibration_method" in activation_params:
             activation_params["calibration_method"] = ONNX_CALIBMETHOD[activation_params["calibration_method"]]
-        if "scale_type" in activation_params.keys():
+        if "scale_type" in activation_params:
             activation_params["scale_type"] = SCALE_TYPE[activation_params["scale_type"]]
-        if "quant_granularity" in activation_params.keys():
+        if "quant_granularity" in activation_params:
             activation_params["quant_granularity"] = QUANT_GRANULARITY[activation_params["quant_granularity"]]
-        if "data_type" in activation_params.keys():
+        if "data_type" in activation_params:
             activation_params["data_type"] = DATA_TYPE[activation_params["data_type"]]
         activation_spec = ONNX_ACTIVATION_WEIGHT[activation](**activation_params)
 
         # Parse weight
         weight = params.pop("weight", None)
         weight_params = params.pop("weight_params", {})
-        if "calibration_method" in weight_params.keys():
+        if "calibration_method" in weight_params:
             weight_params["calibration_method"] = ONNX_CALIBMETHOD[weight_params["calibration_method"]]
-        if "scale_type" in weight_params.keys():
+        if "scale_type" in weight_params:
             weight_params["scale_type"] = SCALE_TYPE[weight_params["scale_type"]]
-        if "quant_granularity" in weight_params.keys():
+        if "quant_granularity" in weight_params:
             weight_params["quant_granularity"] = QUANT_GRANULARITY[weight_params["quant_granularity"]]
-        if "data_type" in weight_params.keys():
+        if "data_type" in weight_params:
             weight_params["data_type"] = DATA_TYPE[weight_params["data_type"]]
         weight_spec = ONNX_ACTIVATION_WEIGHT[weight](**weight_params)
 
@@ -277,7 +277,7 @@ class AutoSearchPro:
         if algo == "adaquant":
             algo_params = params.pop("adaquant_params", {})
         if algo is not None:
-            if algo not in ONNX_ALGORITHM.keys():
+            if algo not in ONNX_ALGORITHM:
                 self.logger.warning(f"Input algorithm {algo} not supported!")
             else:
                 algo_params = self.process_joint_numiter_lr(algo_params)
@@ -443,11 +443,11 @@ class AutoSearchPro:
                         searched_key: [searched_value] for searched_key, searched_value in value.items()
                     }
 
-            if "activation_params" in fastft_params.keys():
+            if "activation_params" in fastft_params:
                 fastft_params["activation_params"]["only_if"] = "activation"
-            if "weight_params" in fastft_params.keys():
+            if "weight_params" in fastft_params:
                 fastft_params["weight_params"]["only_if"] = "weight"
-            if "cle_params" in fastft_params.keys():
+            if "cle_params" in fastft_params:
                 fastft_params["cle_params"]["only_if"] = {"cle_algo": "cle"}
             # Fastfinetune
             self.search_space = fastft_params

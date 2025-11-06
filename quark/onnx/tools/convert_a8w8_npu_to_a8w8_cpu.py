@@ -60,9 +60,6 @@ def convert_a8w8_npu_to_a8w8_cpu(model: onnx.ModelProto) -> onnx.ModelProto:
             if init.name == bias_qdq_node.input[1]:
                 bias_scale_init = init
                 bias_scale = bias_scale_init.float_data[0]
-            if init.name == bias_qdq_node.input[2]:
-                bias_zp_init = init
-                bias_zp = bias_zp_init.int32_data[0]
             if init.name == act_qdq_node.input[1]:
                 act_scale_init = init
                 act_scale = act_scale_init.float_data[0]
@@ -71,7 +68,6 @@ def convert_a8w8_npu_to_a8w8_cpu(model: onnx.ModelProto) -> onnx.ModelProto:
                 weights_scale = weights_scale_init.float_data[0]
         new_bias_scale = act_scale * weights_scale
         new_bias_x = bias_x * bias_scale / new_bias_scale
-        new_bias_zp = 0
         int32_bias_x = np.array(new_bias_x, dtype=np.int32)
         int32_bias_scale = np.array(new_bias_scale, dtype=np.float32)
         int32_bias_zp = np.array(0, dtype=np.int32)

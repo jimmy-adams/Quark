@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -83,7 +83,7 @@ def extract_padding_params_for_conv(params: list[Any]) -> Any:
         return pad_layer(pads, value=0)
 
 
-def extract_weight_and_bias(params: list[Any]) -> tuple[NDArray[Any], Union[NDArray[Any], None]]:
+def extract_weight_and_bias(params: list[Any]) -> tuple[NDArray[Any], NDArray[Any] | None]:
     """Extract weights and biases."""
     param_length = len(params)
     if param_length == 1:
@@ -97,7 +97,7 @@ def extract_weight_and_bias(params: list[Any]) -> tuple[NDArray[Any], Union[NDAr
     return weight, bias
 
 
-def load_weight_and_bias(layer: nn.Module, weight: NDArray[Any], bias: Union[NDArray[Any], None]) -> None:
+def load_weight_and_bias(layer: nn.Module, weight: NDArray[Any], bias: NDArray[Any] | None) -> None:
     """Load weight and bias to a given layer from onnx format."""
     # Even if the weight and bias was quantized to integer, has to be kept in float32
     # in order to be updated by the optimizer
@@ -108,7 +108,7 @@ def load_weight_and_bias(layer: nn.Module, weight: NDArray[Any], bias: Union[NDA
 
 def convert_conv(
     node: onnx.NodeProto, layer_params: list[Any], layer_qinfos: list[Any]
-) -> tuple[QuantizeWrapper, Union[QuantizeWrapper, None]]:
+) -> tuple[QuantizeWrapper, QuantizeWrapper | None]:
     """Use to convert Conv ONNX node to Torch module (or called layer).
        This function supports onnx's Conv and ConvTranspose from 1 to 11.
 
@@ -155,7 +155,7 @@ def convert_conv(
 
     kwargs = _extract_attributes(node)
     kernel_size_length = len(kwargs["kernel_size"])
-    layer: Union[QuantizeWrapper, type[QuantizeWrapper]] = QConv2d
+    layer: QuantizeWrapper | type[QuantizeWrapper] = QConv2d
     if kernel_size_length == 1:
         layer = QConv1d if node.op_type == "Conv" else QConvTranspose1d
     elif kernel_size_length == 2:
@@ -226,7 +226,7 @@ def convert_matmul(node: onnx.NodeProto, layer_params: list[Any], layer_qinfos: 
 
     kwargs = _extract_attributes(node)
 
-    layer: Union[QMatMul, type[QMatMul]] = QMatMul
+    layer: QMatMul | type[QMatMul] = QMatMul
 
     weight, bias = extract_weight_and_bias(layer_params)
 
@@ -281,7 +281,7 @@ def convert_gemm(node: onnx.NodeProto, layer_params: list[Any], layer_qinfos: li
 
     kwargs = _extract_attributes(node)
 
-    layer: Union[QGemm, type[QGemm]] = QGemm
+    layer: QGemm | type[QGemm] = QGemm
 
     weight, bias = extract_weight_and_bias(layer_params)
 
@@ -323,7 +323,7 @@ def convert_gemm(node: onnx.NodeProto, layer_params: list[Any], layer_qinfos: li
 
 def convert_norm(
     node: onnx.NodeProto, layer_params: list[Any], layer_qinfos: list[Any]
-) -> tuple[Union[QInstanceNorm2d, QLayerNorm], None]:
+) -> tuple[QInstanceNorm2d | QLayerNorm, None]:
     """Use to convert norm (Instance/Layer Norm) ONNX node to Torch module.
        This function supports onnx's Instance Norm from 6.
 
@@ -346,12 +346,9 @@ def convert_norm(
 
     kwargs = _extract_attributes(node)
 
-    layer: Union[
-        QInstanceNorm2d,
-        type[QInstanceNorm2d],
-        QLayerNorm,
-        type[QLayerNorm],
-    ] = QInstanceNorm2d  # QInstanceNorm2d should be compatiable with 1d and 3d
+    layer: QInstanceNorm2d | type[QInstanceNorm2d] | QLayerNorm | type[QLayerNorm] = (
+        QInstanceNorm2d  # QInstanceNorm2d should be compatiable with 1d and 3d
+    )
 
     weight, bias = extract_weight_and_bias(layer_params)
 
@@ -413,7 +410,7 @@ class Clip(nn.Module):  # type: ignore
             return torch.clamp(tensor, self.min, self.max)
 
 
-def convert_act(node: onnx.NodeProto) -> Union[nn.Module, None]:
+def convert_act(node: onnx.NodeProto) -> nn.Module | None:
     """Use to convert Activation ONNX node to Torch module (or called layer).
 
     :param node : ONNX node.
@@ -456,7 +453,7 @@ def convert_act(node: onnx.NodeProto) -> Union[nn.Module, None]:
     if node is None:
         logger.debug("No activation for this module")
         return None
-    elif node.op_type not in ActivationMapping.keys():
+    elif node.op_type not in ActivationMapping:
         logger.warning(f"Not supported activation node {node.name} for conversion")
         return None
     else:
@@ -492,7 +489,6 @@ def convert_ops_to_modules(
 ) -> tuple[nn.Module | None, nn.Module | None, nn.Module | None, QuantizationModule | None]:
     """Convert ONNX operations to Torch modules."""
 
-    opset_version = onnx_model.opset_import[0].version
     onnx_parser = ONNXModelParser(onnx_model)
     target_ops = ComputeOperations + NormalizationOperations
     module: nn.Module | None = None

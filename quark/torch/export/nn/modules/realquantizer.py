@@ -4,7 +4,6 @@
 #
 
 import quark.torch.kernel  # noqa
-from typing import Union
 from abc import ABC, abstractmethod
 import torch
 import torch.nn as nn
@@ -636,15 +635,15 @@ class SequentialRealQuantizer(nn.Sequential):
 
 
 def get_real_quantizer(
-    qspec: Union[QTensorConfig, list[QTensorConfig]],
-    quantizer: Union[FakeQuantizeBase, SequentialQuantize] | None,
+    qspec: QTensorConfig | list[QTensorConfig],
+    quantizer: FakeQuantizeBase | SequentialQuantize | None,
     reorder: bool | None = None,
     real_quantized: bool | None = None,
     float_dtype: torch.dtype | None = None,
     device: torch.device | None = torch.device("cuda"),
-    scale_shape: Union[tuple[int, ...], list[tuple[int, ...]]] | None = None,
-    zero_point_shape: Union[tuple[int, ...], list[tuple[int, ...]]] | None = None,
-) -> Union[RealQuantizerBase, SequentialRealQuantizer]:
+    scale_shape: tuple[int, ...] | list[tuple[int, ...]] | None = None,
+    zero_point_shape: tuple[int, ...] | list[tuple[int, ...]] | None = None,
+) -> RealQuantizerBase | SequentialRealQuantizer:
     if isinstance(qspec, list):
         quantizers: list[RealQuantizerBase] = []
         for i, q in enumerate(qspec):

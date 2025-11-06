@@ -12,7 +12,7 @@ import platform
 import site
 import time
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import torch
 from torch.utils.cpp_extension import load
@@ -29,7 +29,7 @@ library_name = "custom_ops"
 
 @log_errors
 def compile_custom_op_cpu(
-    name: str, build_directory: Union[str, None], extra_cuda_cflags: list[str], extra_cflags: list[str]
+    name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """Compile CPU version custom ops library using torch's cpp_extension.
     :param name: The name of the extension to build. This MUST be the same as the name of the pybind11 module
@@ -73,7 +73,7 @@ def compile_custom_op_cpu(
 
 
 def compile_custom_op_gpu(
-    name: str, build_directory: Union[str, None], extra_cuda_cflags: list[str], extra_cflags: list[str]
+    name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """Compile GPU version custom ops library using torch's cpp_extension.
     :param name: The name of the extension to build. This MUST be the same as the name of the pybind11 module

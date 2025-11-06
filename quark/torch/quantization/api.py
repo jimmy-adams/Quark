@@ -6,7 +6,7 @@
 
 import json
 from dataclasses import fields
-from typing import Any, Iterable, Union
+from typing import Any, Iterable
 
 import torch
 import torch.fx
@@ -66,7 +66,7 @@ __all__ = ["ModelQuantizer", "load_params"]
 logger = ScreenLogger(__name__)
 
 QUARK_QUANT_OPS: dict[
-    str, type[Union[QuantConv2d, QuantConvTranspose2d, QuantLinear, QuantEmbedding, QuantEmbeddingBag]]
+    str, type[QuantConv2d | QuantConvTranspose2d | QuantLinear | QuantEmbedding | QuantEmbeddingBag]
 ] = {
     "QuantConv2d": QuantConv2d,
     "QuantConvTranspose2d": QuantConvTranspose2d,
@@ -99,12 +99,10 @@ class ModelQuantizer:
     def quantize_model(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor],
-            DataLoader[list[dict[str, torch.Tensor]]],
-            DataLoader[dict[str, torch.Tensor]],
-            DataLoader[list["BatchFeature"]],
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
+        | DataLoader[list["BatchFeature"]]
         | None = None,
     ) -> nn.Module:
         """
@@ -216,13 +214,11 @@ class ModelQuantizer:
     def _generate_complete_config_by_model(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor],
-            DataLoader[list[dict[str, torch.Tensor]]],
-            DataLoader[dict[str, torch.Tensor]],
-            DataLoader[list["BatchFeature"]],
-            None,
-        ],
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
+        | DataLoader[list["BatchFeature"]]
+        | None,
     ) -> None:
         """
         Generates a complete configuration based on the provided model and dataloader.
@@ -232,8 +228,8 @@ class ModelQuantizer:
     @staticmethod
     @torch.no_grad()
     def freeze(
-        model: Union[nn.Module, torch.fx.GraphModule], quantize: bool | None = None
-    ) -> Union[nn.Module, torch.fx.GraphModule]:
+        model: nn.Module | torch.fx.GraphModule, quantize: bool | None = None
+    ) -> nn.Module | torch.fx.GraphModule:
         """
         Freezes the quantized model by replacing ``FakeQuantize`` modules with ``FrozenFakeQuantize`` modules.
 
@@ -341,12 +337,10 @@ class ModelQuantizer:
     def _apply_advanced_quant_algo(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor],
-            DataLoader[list[dict[str, torch.Tensor]]],
-            DataLoader[dict[str, torch.Tensor]],
-            DataLoader[list["BatchFeature"]],
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
+        | DataLoader[list["BatchFeature"]]
         | None = None,
     ) -> nn.Module:
         return apply_advanced_quant_algo(model, self.config, self._is_accelerate, dataloader)
@@ -354,12 +348,10 @@ class ModelQuantizer:
     def _check_token_distribution(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor],
-            DataLoader[list[dict[str, torch.Tensor]]],
-            DataLoader[dict[str, torch.Tensor]],
-            DataLoader[list["BatchFeature"]],
-        ],
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
+        | DataLoader[list["BatchFeature"]],
     ) -> None:
         """
         A helper function that warns when a MoE module
@@ -398,12 +390,10 @@ class ModelQuantizer:
     def _do_calibration(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor],
-            DataLoader[list[dict[str, torch.Tensor]]],
-            DataLoader[dict[str, torch.Tensor]],
-            DataLoader[list["BatchFeature"]],
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
+        | DataLoader[list["BatchFeature"]]
         | None = None,
     ) -> nn.Module:
         # just calib, turn off quantize
@@ -423,7 +413,7 @@ class ModelQuantizer:
                     if module._weight_quantizer is not None and isinstance(
                         module._weight_quantizer, (ScaledFakeQuantize, SequentialQuantize)
                     ):
-                        weight_quantizers: Union[list[ScaledFakeQuantize], SequentialQuantize] = (
+                        weight_quantizers: list[ScaledFakeQuantize] | SequentialQuantize = (
                             [module._weight_quantizer]
                             if isinstance(module._weight_quantizer, ScaledFakeQuantize)
                             else module._weight_quantizer
@@ -446,7 +436,7 @@ class ModelQuantizer:
                     if module._bias_quantizer is not None and isinstance(
                         module._bias_quantizer, (ScaledFakeQuantize, SequentialQuantize)
                     ):
-                        bias_quantizers: Union[list[ScaledFakeQuantize], SequentialQuantize] = (
+                        bias_quantizers: list[ScaledFakeQuantize] | SequentialQuantize = (
                             [module._bias_quantizer]
                             if isinstance(module._bias_quantizer, ScaledFakeQuantize)
                             else module._bias_quantizer

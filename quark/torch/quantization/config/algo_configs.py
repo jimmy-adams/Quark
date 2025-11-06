@@ -2,7 +2,6 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Union
 
 from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
@@ -1263,7 +1262,7 @@ ROTATION_MAP = {
 
 def get_algo_config(
     algo_type: str, model_type: str
-) -> Union[AWQConfig, GPTQConfig, SmoothQuantConfig, AutoSmoothQuantConfig, QronosConfig, RotationConfig, None]:
+) -> AWQConfig | GPTQConfig | SmoothQuantConfig | AutoSmoothQuantConfig | QronosConfig | RotationConfig | None:
     algo_type = algo_type.lower()
 
     if algo_type == "awq":

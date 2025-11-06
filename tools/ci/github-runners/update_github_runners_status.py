@@ -74,7 +74,7 @@ def list_runners(servers: list[str] | None = None, filepath: str | None = GITHUB
         servers = data.keys()
     else:
         assert isinstance(servers, list)
-        assert all(server in data.keys() for server in servers), f"Invalid server name at {servers}."
+        assert all(server in data for server in servers), f"Invalid server name at {servers}."
 
     print("Runners:")
     idx = 1
@@ -106,8 +106,8 @@ def get_runners(
     """
 
     data = _load_github_runners_json(filepath)
-    assert server in data.keys(), f"Invalid server name ({server})."
-    assert runner is None or runner in data[server].keys(), f"Invalid runner name ({runner} at server {server}."
+    assert server in data, f"Invalid server name ({server})."
+    assert runner is None or runner in data[server], f"Invalid runner name ({runner} at server {server}."
     return {runner: data[server][runner]} if runner is not None else data[server]
 
 
@@ -138,7 +138,7 @@ def get_servers(server: str | None = None, filepath: str | None = GITHUB_RUNNERS
     """
 
     data = _load_github_runners_json(filepath)
-    assert server is None or server in data.keys(), f"Invalid server name at {server}."
+    assert server is None or server in data, f"Invalid server name at {server}."
     return {server: data[server]} if server is not None else data
 
 
@@ -233,13 +233,13 @@ def main():
         list_runners()
     elif args.get_status is True or args.set_status is not None:
         all_servers = get_servers()
-        if args.server is not None and args.server not in all_servers.keys():
+        if args.server is not None and args.server not in all_servers:
             print("Server must be specified.")
             sys.exit(1)
         server = args.server
         all_runners = get_runners(server)
         runners_name = args.runners.split(",") if args.runners is not None else all_runners.keys()
-        if not all(r in all_runners.keys() for r in runners_name):
+        if not all(r in all_runners for r in runners_name):
             print(f"Runner not found at server {server}.")
             sys.exit(1)
 

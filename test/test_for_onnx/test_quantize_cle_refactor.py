@@ -272,7 +272,6 @@ def prepare_model_with_gemm_gemm_identity(output_dir):
         "Gemm", inputs=["gemm1_out", "B2", "C2"], outputs=["Y"], alpha=1.0, beta=1.0, transA=0, transB=1, name="Gemm2"
     )
     weird_node = helper.make_node("Identity", inputs=["Y"], outputs=["valid_output"], name="WeirdIdentity")
-    output_tensor = helper.make_tensor_value_info("valid_output", TensorProto.FLOAT, [1, K2])
     graph = helper.make_graph(
         nodes=[conv_node, flatten_node, gemm1, gemm2, weird_node],
         name="ConvFlattenGemmGemmGraph",

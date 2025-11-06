@@ -40,7 +40,6 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
 
     num_experts = config.num_local_experts
     intermediate_size = config.intermediate_size
-    hidden_size = config.hidden_size
 
     print("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
     with init_empty_weights():
@@ -493,7 +492,6 @@ def _granite_moe_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tenso
 
     # Ensure all tensors are on the same device
     device = hidden_states.device
-    dtype = hidden_states.dtype
 
     # Use original router to generate logits and routing information
     if hasattr(self, "router"):

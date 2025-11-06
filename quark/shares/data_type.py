@@ -6,7 +6,6 @@
 
 from abc import ABC
 from enum import Enum
-from typing import Union
 
 
 class BaseDtype(Enum):
@@ -44,8 +43,8 @@ class BaseDataType:
     """
 
     bitwidth: int
-    min_value: Union[float, int]
-    max_value: Union[float, int]
+    min_value: float | int
+    max_value: float | int
 
 
 class BaseInt4(BaseDataType):

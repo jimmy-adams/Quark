@@ -8,7 +8,7 @@ import os
 import typing
 import warnings
 from copy import deepcopy
-from typing import Any, Mapping, Union
+from typing import Any, Mapping
 
 import hydra
 import numpy as np
@@ -141,7 +141,7 @@ class Trainer:
         self,
         experiment_name: str,
         device: str | None = None,
-        multi_gpu: Union[MultiGPUMode, str] = None,
+        multi_gpu: MultiGPUMode | str = None,
         ckpt_root_dir: str | None = None,
     ):
         if device is not None or multi_gpu is not None:
@@ -222,7 +222,7 @@ class Trainer:
         return device_config.device
 
     @classmethod
-    def train_from_config(cls, cfg: Union[DictConfig, dict]) -> tuple[nn.Module, tuple]:
+    def train_from_config(cls, cfg: DictConfig | dict) -> tuple[nn.Module, tuple]:
         setup_device(
             device=core_utils.get_param(cfg, "device"),
             multi_gpu=core_utils.get_param(cfg, "multi_gpu"),
@@ -512,7 +512,7 @@ class Trainer:
                 name=metric_name, greater_is_better=self.greater_valid_metrics_is_better.get(metric_name)
             )
 
-        for dataset_name in self.test_loaders.keys():
+        for dataset_name in self.test_loaders:
             for loss_name in self.loss_logging_items_names:
                 loss_full_name = f"{dataset_name}:{loss_name}" if dataset_name else loss_name
                 self.test_monitored_values[loss_full_name] = MonitoredValue(
@@ -814,7 +814,7 @@ class Trainer:
             self.ema_model = self._instantiate_ema_model(self.training_params.ema_params)
             self.ema_model.updates = self.start_epoch * num_batches // self.batch_accumulate
             if self.load_checkpoint:
-                if "ema_net" in self.checkpoint.keys():
+                if "ema_net" in self.checkpoint:
                     self.ema_model.ema.load_state_dict(self.checkpoint["ema_net"])
                 else:
                     self.ema = False
@@ -1298,7 +1298,7 @@ class Trainer:
         self.experiment_name = experiment_name
 
     def _re_build_model(self, arch_params={}):
-        if "num_classes" not in arch_params.keys():
+        if "num_classes" not in arch_params:
             if self.dataset_interface is None:
                 raise Exception("Error", "Number of classes not defined in arch params and dataset is not defined")
             else:
@@ -1376,15 +1376,15 @@ class Trainer:
                 load_ema_as_net=False,
             )
 
-            if "ema_net" in self.checkpoint.keys():
+            if "ema_net" in self.checkpoint:
                 logger.warning(
                     "[WARNING] Main network has been loaded from checkpoint but EMA network exists as "
                     "well. It "
                     " will only be loaded during validation when training with ema=True. "
                 )
 
-        self.best_metric = self.checkpoint["acc"] if "acc" in self.checkpoint.keys() else -1
-        self.start_epoch = self.checkpoint["epoch"] if "epoch" in self.checkpoint.keys() else 0
+        self.best_metric = self.checkpoint["acc"] if "acc" in self.checkpoint else -1
+        self.start_epoch = self.checkpoint["epoch"] if "epoch" in self.checkpoint else 0
 
     def _prep_for_test(
         self,
@@ -1756,7 +1756,7 @@ class Trainer:
 
     def _instantiate_net(
         self,
-        architecture: Union[torch.nn.Module, SgModule.__class__, str],
+        architecture: torch.nn.Module | SgModule.__class__ | str,
         arch_params: dict,
         checkpoint_params: dict,
         *args,
@@ -1819,7 +1819,7 @@ class Trainer:
             self.loss_logging_items_names = [criterion_name]
 
     @classmethod
-    def quantize_from_config(cls, cfg: Union[DictConfig, dict]) -> tuple[nn.Module, tuple]:
+    def quantize_from_config(cls, cfg: DictConfig | dict) -> tuple[nn.Module, tuple]:
         if _imported_pytorch_quantization_failure is not None:
             raise _imported_pytorch_quantization_failure
 

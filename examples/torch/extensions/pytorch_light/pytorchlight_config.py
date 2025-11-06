@@ -5,7 +5,6 @@
 
 from dataclasses import dataclass, field, make_dataclass
 from enum import Enum
-from typing import Union
 
 import torch
 from pytorchlight.config.configs_sets import int_k
@@ -139,7 +138,7 @@ class PytorchlightConfig:
 
 def extend_enum(enum_obj, name):
     dtype_dict = {x: x for x in enum_obj.__members__}
-    if name not in enum_obj.__members__.keys():
+    if name not in enum_obj.__members__:
         dtype_dict[name] = name
     return Enum(Dtype.__name__, dtype_dict)
 
@@ -166,9 +165,9 @@ class PytorchlightModelQuantizer(ModelQuantizer):
     def quantize_model(
         self,
         model: nn.Module,
-        dataloader: Union[
-            DataLoader[torch.Tensor], DataLoader[list[dict[str, torch.Tensor]]], DataLoader[dict[str, torch.Tensor]]
-        ]
+        dataloader: DataLoader[torch.Tensor]
+        | DataLoader[list[dict[str, torch.Tensor]]]
+        | DataLoader[dict[str, torch.Tensor]]
         | None = None,
     ) -> nn.Module:
         quant_config = self.pytorchlight_quant_config
@@ -201,7 +200,7 @@ class PytorchlightModelQuantizer(ModelQuantizer):
         return model
 
 
-def pytorchlight_export_onnx_model(model: nn.Module, input_args: Union[torch.Tensor, tuple[float]]) -> None:
+def pytorchlight_export_onnx_model(model: nn.Module, input_args: torch.Tensor | tuple[float]) -> None:
     ONNXQDQManager.onnx_passes = []
     ONNXQDQManager.export(model, input_args, "./pytorch-light-export.onnx", do_constant_folding=False)
     return

@@ -172,7 +172,7 @@ def list_supported_os() -> list[str]:
     data = _load_config_json()
     supported = []
     for os_name, os_version_meta in data.items():
-        for os_version in os_version_meta.keys():
+        for os_version in os_version_meta:
             supported.append(f"{os_name}-{os_version}")
     return supported
 
@@ -278,13 +278,13 @@ def list_supported_images() -> None:
     """
     data = _load_config_json()
     for os_name, os_version_meta in data.items():
-        for os_version in os_version_meta.keys():
+        for os_version in os_version_meta:
             print(f"{os_name}-{os_version}:")
-            for accelerator_name in os_version_meta[os_version].keys():
+            for accelerator_name in os_version_meta[os_version]:
                 accelerator_versions = _list_accelerator_versions(os_name, os_version, accelerator_name)
                 for accelerator_version in accelerator_versions:
                     print(f"   Accelerator: {accelerator_name} {accelerator_version}")
-                    for base_image in data[os_name][os_version][accelerator_name][accelerator_version].keys():
+                    for base_image in data[os_name][os_version][accelerator_name][accelerator_version]:
                         print(f"      Image: {base_image}")
                         print(
                             f"         Image type: {', '.join(data[os_name][os_version][accelerator_name][accelerator_version][base_image]['image_type'])}"

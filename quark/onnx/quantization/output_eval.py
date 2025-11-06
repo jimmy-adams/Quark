@@ -4,7 +4,7 @@
 #
 
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -145,8 +145,8 @@ def calculate_psnr(reference_image: np.ndarray[Any, Any], noisy_image: np.ndarra
 
 
 def eval_metrics(
-    float_model: Union[str, Path, onnx.ModelProto],
-    quant_model: Union[str, Path, onnx.ModelProto],
+    float_model: str | Path | onnx.ModelProto,
+    quant_model: str | Path | onnx.ModelProto,
     eval_data_reader: CalibrationDataReader,
     execution_providers: list[str] | None = ["CPUExecutionProvider"],
     use_external_data_format: bool = False,

@@ -68,12 +68,12 @@ def prepare_yaml(output_dir, onnx_model_path, onnx_optimized_model_path):
 
 
 def check_nhwc(onnx_optimized_model_path):
-    model = onnx.load(onnx_optimized_model_path)
+    _ = onnx.load(onnx_optimized_model_path)
     input_data = np.random.randn(1, 4, 4, 3).astype(np.float32)
     sess = ort.InferenceSession(onnx_optimized_model_path)
     input_meta = sess.get_inputs()
     input_name = input_meta[0].name
-    outputs = sess.run(None, {input_name: input_data})
+    _ = sess.run(None, {input_name: input_data})
     return True
 
 

@@ -9,7 +9,7 @@ import os
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
-from typing import Any, Collection, Iterable, Iterator, Union
+from typing import Any, Collection, Iterable, Iterator
 
 import numpy as np
 import torch
@@ -161,7 +161,7 @@ def activation_stats_hook(
 
 def distribution_plot(
     histogram: tuple[np.ndarray, np.ndarray],  # type: ignore[type-arg]
-    save_path: Union[str, Path],
+    save_path: str | Path,
     title: str,
 ) -> None:
     """
@@ -181,7 +181,7 @@ def distribution_plot(
     plt.savefig(save_path, dpi=300)
 
 
-def barplot(labels: Collection[str], values: Iterable[float], name: str, log_dir: Union[str, Path]) -> None:
+def barplot(labels: Collection[str], values: Iterable[float], name: str, log_dir: str | Path) -> None:
     """
     Plots and saves a bar plot summary of values, each value having a label. This is useful to plot a summary of e.g. quantization error over many layers.
     """
@@ -307,20 +307,17 @@ def summarize_activation(stats: dict[str, Any], log_dir: Path) -> None:
             l1_errors_ref_output[name] = np.mean(tensor_stats["l1_ref_output"])
 
     # Plot the summary of relative error of input tensor of FakeQuantizeBase compared to reference input tensor (non-quantized model).
-    labels = [
-        key.replace("._input_quantizer", "_i").replace("._output_quantizer", "_o") for key in l1_errors_ref_input.keys()
-    ]
+    labels = [key.replace("._input_quantizer", "_i").replace("._output_quantizer", "_o") for key in l1_errors_ref_input]
     barplot(labels, l1_errors_ref_input.values(), name="summary_ref_input_error", log_dir=log_dir)
 
     # Plot the summary of relative error of output tensor of FakeQuantizeBase compared to reference output tensor (non-quantized model).
     labels = [
-        key.replace("._input_quantizer", "_i").replace("._output_quantizer", "_o")
-        for key in l1_errors_ref_output.keys()
+        key.replace("._input_quantizer", "_i").replace("._output_quantizer", "_o") for key in l1_errors_ref_output
     ]
     barplot(labels, l1_errors_ref_output.values(), name="summary_ref_output_error", log_dir=log_dir)
 
     # Plot the summary of relative error of output tensor of FakeQuantizeBase compared to its input tensor.
-    labels = [key.replace("._input_quantizer", "_i").replace("._output_quantizer", "_o") for key in l1_io_error.keys()]
+    labels = [key.replace("._input_quantizer", "_i").replace("._output_quantizer", "_o") for key in l1_io_error]
     barplot(labels, l1_io_error.values(), name="summary_io_quantization_error", log_dir=log_dir)
 
     if SAVE_ACTIVATIONS_HISTOGRAM:
@@ -371,12 +368,10 @@ def insert_stats_hooks(model: nn.Module, stats: dict[str, Any], log_dir: Path) -
 
 def collect_quantization_statistics(
     model: nn.Module,
-    dataloader: Union[
-        DataLoader[torch.Tensor],
-        DataLoader[list[dict[str, torch.Tensor]]],
-        DataLoader[dict[str, torch.Tensor]],
-        DataLoader[list["BatchFeature"]],
-    ]
+    dataloader: DataLoader[torch.Tensor]
+    | DataLoader[list[dict[str, torch.Tensor]]]
+    | DataLoader[dict[str, torch.Tensor]]
+    | DataLoader[list["BatchFeature"]]
     | None,
     stats: dict[str, Any],
     log_dir: Path,

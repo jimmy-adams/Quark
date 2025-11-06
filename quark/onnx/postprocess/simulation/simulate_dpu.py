@@ -296,8 +296,6 @@ class SimulateDPU:
 
     def convert_clip_to_dpu_version(self) -> None:
         """Convert Clip to DPU version."""
-        nodes_to_remove: list[Any] = []
-        nodes_to_add: list[Any] = []
         for node in self.model.graph.node:
             if node.op_type == "Clip" and self.should_quantize_node(node):
                 min_value, max_value, para_type = get_clip_min_max(self.model, node)

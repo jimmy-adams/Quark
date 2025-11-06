@@ -18,7 +18,6 @@ def parse_args() -> Namespace:
 
 def export_yolov8m_to_onnx(input_model_path, output_model_path):
     model = YOLO(input_model_path)
-    onnx_file_path = output_model_path
     model.export(format="onnx", imgsz=640)
     print(f"Model has been exported to {output_model_path}")
 

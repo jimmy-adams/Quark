@@ -11,7 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from typing import Any, Union
+from typing import Any
 
 from packaging import version
 
@@ -21,7 +21,7 @@ if is_torch_available():  # pragma: no cover
     # Set env var CUDA_VISIBLE_DEVICES="" to force cpu-mode
     import torch
 
-    torch_device: Union[str, torch.device] | None = None
+    torch_device: str | torch.device | None = None
     if "QUARK_TEST_DEVICE" in os.environ:
         torch_device = os.environ["QUARK_TEST_DEVICE"]
 

@@ -88,11 +88,9 @@ ignore = [
     "C416", # unnecessary comprehension
     "C419", # unnecessary list comprehension
     "C901", # function is too complex
-    "E402", # Module level import not at top of file
     "E501",  # line too long
     "E721", # Use `is` and `is not` for type comparisons, or `isinstance()` for isinstance checks
     "E741", # Ambiguous variable name
-    "F841",  # unused variable
     "G003", # + in logging statements
     "G004", # f-strings in logging statements
     "SIM101", # Multiple `isinstance` calls, merge into a single call
@@ -103,8 +101,6 @@ ignore = [
     "SIM110", # use any(...)
     "SIM113", # Use `enumerate()` in `for` loop
     "SIM115", # use a context manager for files
-    "SIM117", # use `with` statement with multiple contexts instead of nesting
-    "SIM118", # don't use dict.keys()
     "SIM201", # Use !=
     "SIM210", # Remove unnecessary `True if ... else False`
     "SIM211", # use not ... instead of False if ... else True

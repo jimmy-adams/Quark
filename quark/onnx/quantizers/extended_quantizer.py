@@ -273,7 +273,7 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
             fn_name, fn_attrs = self.fn_name_w, self.fn_attrs_w
             zp_type = self.weight_qType
 
-        for key in fn_attrs.keys():
+        for key in fn_attrs:
             if key == "axis" and len(weight_proto.dims) == 1:
                 fn_attrs[key] = 0  # For scalar, the axis should always be 0
             if key == "convert_to_bfloat_before_bfp":

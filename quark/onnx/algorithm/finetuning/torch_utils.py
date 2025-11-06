@@ -4,7 +4,7 @@
 #
 
 import random
-from typing import Any, Union
+from typing import Any
 
 import numpy
 import onnx
@@ -148,9 +148,9 @@ class TrainDataset(Dataset[Any]):  # type: ignore
 
 def train_torch_module_api(
     quant_module: torch.nn.Module,
-    inp_data_quant: Union[NDArray[Any], list[Any]],
-    inp_data_float: Union[NDArray[Any], list[Any]],
-    out_data_float: Union[NDArray[Any], list[Any]],
+    inp_data_quant: NDArray[Any] | list[Any],
+    inp_data_float: NDArray[Any] | list[Any],
+    out_data_float: NDArray[Any] | list[Any],
     train_params: TrainParameters,
 ) -> Any:
     """
@@ -172,9 +172,9 @@ def optimize_module(
     quant_model: onnx.ModelProto,
     float_weight: NDArray[Any],
     float_bias: NDArray[Any] | None,
-    inp_data_quant: Union[NDArray[Any], list[Any]],
-    inp_data_float: Union[NDArray[Any], list[Any]],
-    out_data_float: Union[NDArray[Any], list[Any]],
+    inp_data_quant: NDArray[Any] | list[Any],
+    inp_data_float: NDArray[Any] | list[Any],
+    out_data_float: NDArray[Any] | list[Any],
     extra_options: Any,
 ) -> Any:
     """

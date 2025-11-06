@@ -83,7 +83,7 @@ def test_gpu_memory():
     if os.path.exists(path):
         model = get_model(path)
         with torch.no_grad():
-            quant_model = get_quark_model(model)
+            quant_model = get_quark_model(model)  # noqa
         peak_memory = torch.cuda.max_memory_reserved() / 1024**3
         std_memory = 10.583984375
     if peak_memory < (std_memory * 1.1):
@@ -96,7 +96,7 @@ def test_eager_mode():
     if os.path.exists(path):
         model = get_model(path)
         with torch.no_grad():
-            quant_model = get_quark_model(model, batch_size=1)
+            quant_model = get_quark_model(model, batch_size=1)  # noqa
             print("AWQ_Memory_Eager_Mode_Test_Passed")
 
 

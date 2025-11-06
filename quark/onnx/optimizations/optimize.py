@@ -4,7 +4,6 @@
 #
 import copy
 from math import sqrt
-from typing import Union
 
 import numpy as np
 import onnx
@@ -214,7 +213,6 @@ class Optimizer:
                     if input_info.name == input_name:
                         input_shape = [dim.dim_value for dim in input_info.type.tensor_type.shape.dim]
                         if len(input_shape) == 4:
-                            shape_to_check = True
                             kh = input_shape[2]
                             kw = input_shape[3]
                         break
@@ -398,7 +396,6 @@ class Optimizer:
                                 mul1_i0 = mul1_node.input[0]
                                 mul1_i1 = mul1_node.input[1]
                                 mul1_i0_node = tensor_to_producer_dict[mul1_i0]
-                                mul1_i1_node = tensor_to_producer_dict[mul1_i1]
                                 if mul1_i0_node.op_type == "Reciprocal":
                                     rec0_node = mul1_i0_node
                                     rec0_i0 = rec0_node.input[0]
@@ -424,7 +421,6 @@ class Optimizer:
                                                         sub1_node = mul2_i0_node
                                                         sub1_i0 = sub1_node.input[0]
                                                         sub1_i1 = sub1_node.input[1]
-                                                        sub1_i0_node = tensor_to_producer_dict[sub1_i0]
                                                         sub1_i1_node = tensor_to_producer_dict[sub1_i1]
                                                         if sub1_i1_node.op_type == "GlobalAveragePool":
                                                             # Remove nodes
@@ -556,7 +552,7 @@ class Optimizer:
         def _get_folded_weight_bias(
             target_type: str,
             target_weight: NDArray[np.float32],
-            target_bias: Union[NDArray[np.float32], NDArray[np.float64]],
+            target_bias: NDArray[np.float32] | NDArray[np.float64],
             bn_gamma: NDArray[np.float32] | None,
             bn_beta: NDArray[np.float32] | None,
             bn_mean: NDArray[np.float32],
@@ -763,9 +759,9 @@ class Optimizer:
         def _get_folded_weight_bias(
             target_type: str,
             target_weight: NDArray[np.float32],
-            target_bias: Union[NDArray[np.float32], NDArray[np.float64]],
-            bn_gamma: Union[NDArray[np.float32], None],
-            bn_beta: Union[NDArray[np.float32], None],
+            target_bias: NDArray[np.float32] | NDArray[np.float64],
+            bn_gamma: NDArray[np.float32] | None,
+            bn_beta: NDArray[np.float32] | None,
             bn_mean: NDArray[np.float32],
             bn_var: NDArray[np.float32],
             bn_epsilon: float,

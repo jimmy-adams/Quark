@@ -16,7 +16,6 @@ import logging
 import os
 import subprocess
 from datetime import datetime
-from typing import Union
 
 import json_parser
 
@@ -35,10 +34,10 @@ def build_docker_image(
     python_version: str,
     pytorch_version: str,
     onnxruntime_version: str,
-    quark_version: Union[str, None],
+    quark_version: str | None,
     quark_from_source: bool,
-    git_token: Union[str, None],
-    git_token_from_env: Union[str, None],
+    git_token: str | None,
+    git_token_from_env: str | None,
     no_cache: bool,
 ) -> str:
     dockerfile = json_parser.get_dockerfile(os_version, accelerator_version)

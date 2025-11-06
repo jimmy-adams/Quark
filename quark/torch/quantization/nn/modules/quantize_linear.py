@@ -144,7 +144,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         ]
         for param_name in params_names:
             # find all keys that both contains prefix string and param_name, param_name is a regex
-            keys = [key for key in destination.keys() if re.match(prefix + param_name, key)]
+            keys = [key for key in destination if re.match(prefix + param_name, key)]
             if len(keys) == 0:
                 continue
             param_name = keys[0].split(".")[-1]
@@ -195,7 +195,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         }
 
         for scale_key, quantizer_name in scale_quantizer_map.items():
-            keys = [key for key in state_dict.keys() if re.match(prefix + scale_key, key)]
+            keys = [key for key in state_dict if re.match(prefix + scale_key, key)]
             if len(keys) == 0:
                 continue
             # Sort: non-numbered keys first, then numbered keys by numerical order

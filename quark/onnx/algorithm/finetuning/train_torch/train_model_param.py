@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Union
+from typing import Any
 
 from torch.utils.data import DataLoader
 
@@ -23,9 +23,9 @@ class TrainParameters:
 
     def __init__(
         self,
-        data_loader: Union[DataLoader[Any], None] = None,
-        data_size: Union[int, None] = None,
-        fixed_seed: Union[int, None] = None,
+        data_loader: DataLoader[Any] | None = None,
+        data_size: int | None = None,
+        fixed_seed: int | None = None,
         num_batches: int = 1,
         num_iterations: int = 1000,
         batch_size: int = 1,
@@ -35,7 +35,7 @@ class TrainParameters:
         lr_adjust: Any = (),
         selective_update: bool = False,
         early_stop: bool = False,
-        log_period: Union[float, int] = 100,
+        log_period: float | int = 100,
         update_bias: bool = True,
         reg_param: float = 0.01,
         beta_range: tuple[int, int] = (20, 2),

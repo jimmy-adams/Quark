@@ -602,7 +602,6 @@ def _annotate_pool2d(
     filter_fn: Callable[[Node], bool] | None = None,
 ) -> list[list[Node]] | None:
     annotated_partitions = []
-    target_module = QUANT_ADAPTIVEAVGPOOL2D + QUANT_AVGPOOL2D
     for n in gm.graph.nodes:
         condition = _is_call_module_pool2d_node(gm, n) or _is_call_function_pool2d_node(n)
         if not condition:

@@ -421,13 +421,11 @@ def _check_type(*args: Any, zero_point_index: int = -1) -> Any:
             new_args.append(a)
         else:
             raise TypeError(f"arg {i} is not an array: {a}")
-        if i == zero_point_index:
-            v = new_args[-1]
     return tuple(new_args) if len(new_args) > 1 else new_args[0]
 
 
 @log_errors
-def get_tensor_type_from_qType(quant_type: Union[QuantType, ExtendedQuantType]) -> int:
+def get_tensor_type_from_qType(quant_type: QuantType | ExtendedQuantType) -> int:
     if quant_type == QuantType.QUInt8 or quant_type == ExtendedQuantType.QUInt8:
         return TensorProto.UINT8
     if quant_type == QuantType.QInt8 or quant_type == ExtendedQuantType.QInt8:
@@ -824,7 +822,7 @@ def compute_scale_zp(
     qmin: np.ndarray[Any, Any],
     qmax: np.ndarray[Any, Any],
     element_type: int,
-    method: Union[PowerOfTwoMethod, Int16Method, ExtendedCalibrationMethod] | None,
+    method: PowerOfTwoMethod | Int16Method | ExtendedCalibrationMethod | None,
     symmetric: bool = False,
     use_pof2s: bool = True,
 ) -> Any:
@@ -902,7 +900,7 @@ def compute_scale_zp(
         return [new_zero_point, pof2_scale]
     elif isinstance(method, Int16Method):
         M, N, diff = find_int16_scale(scale.item())
-        int16_scale: Union[np.ndarray[Any, Any], float] = np.array(M / 2**N, dtype=scale.dtype)
+        int16_scale: np.ndarray[Any, Any] | float = np.array(M / 2**N, dtype=scale.dtype)
         logger.debug(f"Find the {M} / 2 ** {N} that is closest to scale {scale}with the difference being {diff}")
         if int16_scale < np.finfo(np.float32).tiny:
             int16_scale = 1 / 2**14
@@ -1004,8 +1002,8 @@ def quantize_data(
     rmin_real_range: float | None = None,
     rmin_override: np.ndarray[Any, Any] | None = None,
     rmax_override: np.ndarray[Any, Any] | None = None,
-    method: Union[PowerOfTwoMethod, Int16Method, ExtendedCalibrationMethod] = PowerOfTwoMethod.NonOverflow,
-    weight_method: Union[CalibrationMethod, ExtendedCalibrationMethod] | None = None,
+    method: PowerOfTwoMethod | Int16Method | ExtendedCalibrationMethod = PowerOfTwoMethod.NonOverflow,
+    weight_method: CalibrationMethod | ExtendedCalibrationMethod | None = None,
     minmse_mode: str | None = "Percentile",
     pos_range: int = 5,
     use_pof2s: bool = True,
@@ -1108,9 +1106,9 @@ def quantize_data(
 
 
 def get_exclude_nodes(
-    input_model: Union[str, Path, onnx.ModelProto],
-    input_nodes: Union[list[str], None],
-    output_nodes: Union[list[str], None],
+    input_model: str | Path | onnx.ModelProto,
+    input_nodes: list[str] | None,
+    output_nodes: list[str] | None,
 ) -> list[str]:
     """
     Return the nodes to be excluded based on the given input and output nodes.
@@ -1194,7 +1192,7 @@ def get_exclude_nodes(
     return exclude_nodes
 
 
-def get_matmul_nodes_without_weights(input_model: Union[str, Path, onnx.ModelProto]) -> list[str]:
+def get_matmul_nodes_without_weights(input_model: str | Path | onnx.ModelProto) -> list[str]:
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
     onnx_model = ONNXModel(model)
     onnx_model.topological_sort()
@@ -1305,9 +1303,9 @@ def get_node_input_node_name(
     node_input_node_name = []
     node_weights_bias_node_name = []
     for var in inputs:
-        if var in model_output_name_dict.keys():
+        if var in model_output_name_dict:
             node_input_node_name.append(model_output_name_dict[var])
-        elif var in model_weight_name_dict.keys():
+        elif var in model_weight_name_dict:
             node_weights_bias_node_name.append(model_weight_name_dict[var])
         else:
             logger.debug(f"the node: {var} is input or output")
@@ -1491,7 +1489,7 @@ def remove_initializer_from_input(model: ModelProto) -> ModelProto:
     return model
 
 
-def fp32_nodes(model_input: Union[str, Path, ModelProto]) -> dict[str, int]:
+def fp32_nodes(model_input: str | Path | ModelProto) -> dict[str, int]:
     try:
         fp32_nodes_dict = {}
         fp32_model = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
@@ -1539,7 +1537,7 @@ def inference_sub_model_with_data(
         sub_model_path.cleanup()
     start_tensor_one_batch = {}
     end_tensor_list = []
-    for key in start_tensor_map.keys():
+    for key in start_tensor_map:
         values = start_tensor_map[key]
         for bs in range(len(values)):
             start_tensor_one_batch[key] = values[bs]
@@ -1549,7 +1547,7 @@ def inference_sub_model_with_data(
 
 
 def extract_sub_model(
-    input_model: Union[str, Path, ModelProto], start_tensors: list[str], end_tensors: list[str]
+    input_model: str | Path | ModelProto, start_tensors: list[str], end_tensors: list[str]
 ) -> onnx.ModelProto:
     if isinstance(input_model, ModelProto):
         model = input_model
@@ -1717,7 +1715,6 @@ def infer_custom_op_shape(model: onnx.ModelProto) -> onnx.ModelProto:
 def skip_node_with_inf_tensor(model: onnx.ModelProto) -> list[str]:
     tensor_to_node_dict = {}
     init_name_to_init_dict = {}
-    inf_list = [np.inf, -np.inf]
     node_with_inf_tensor_list = []
     onnx_model = ONNXModel(model)
     for node in onnx_model.model.graph.node:
@@ -1753,7 +1750,7 @@ def get_shape_from_tensor(tensor: onnx.TensorProto) -> list[int]:
     return shape
 
 
-def convert_fp16_scale_to_fp32(input_model: Union[str, Path, ModelProto]) -> ModelProto:
+def convert_fp16_scale_to_fp32(input_model: str | Path | ModelProto) -> ModelProto:
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
 
     for tensor in model.graph.initializer:
@@ -1783,7 +1780,6 @@ def convert_fp16_scale_to_fp32(input_model: Union[str, Path, ModelProto]) -> Mod
                     model.graph.initializer.append(new_tensor)
 
         for i, output_name in enumerate(node.output):
-            output_type = None
             for output in model.graph.value_info:
                 if output.name == output_name and output.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
                     logger.info(f"Converting output {output.name} of node {node.name} from FP16 to FP32.")
@@ -1796,7 +1792,6 @@ def convert_fp16_scale_to_fp32(input_model: Union[str, Path, ModelProto]) -> Mod
                 logger.info(f"Converting attributes of node {node.name} from FP16 to FP32.")
 
             if attr.name == "value" and attr.t.data_type == TensorProto.FLOAT16:
-                old_data = attr.t.raw_data
                 new_data = onnx.numpy_helper.to_array(attr.t).astype("float32")
                 attr.t.data_type = TensorProto.FLOAT
                 attr.t.raw_data = new_data.tobytes()
@@ -1824,8 +1819,6 @@ def convert_fp16_scale_to_fp32(input_model: Union[str, Path, ModelProto]) -> Mod
             )
             new_nodes.append(cast_node)
 
-            shape = get_shape_from_tensor(input_tensor)
-            new_input = onnx.helper.make_tensor_value_info(cast_node_name, onnx.TensorProto.FLOAT, shape)
             for after_input_node in input_to_node_map[input_tensor.name]:
                 after_input_node.input[0] = cast_node_name
 
@@ -1837,8 +1830,6 @@ def convert_fp16_scale_to_fp32(input_model: Union[str, Path, ModelProto]) -> Mod
             )
             new_nodes.append(cast_node)
 
-            shape = get_shape_from_tensor(output_tensor)
-            new_output = onnx.helper.make_tensor_value_info(cast_node_name, onnx.TensorProto.FLOAT16, shape)
             for before_output_node in output_to_node_map[output_tensor.name]:
                 before_output_node.output[0] = cast_node_name
 
@@ -1846,7 +1837,7 @@ def convert_fp16_scale_to_fp32(input_model: Union[str, Path, ModelProto]) -> Mod
     return model
 
 
-def get_eltwise_op(input_model: Union[str, Path, ModelProto]) -> list[str]:
+def get_eltwise_op(input_model: str | Path | ModelProto) -> list[str]:
     eltwise_op_types = ["Mul", "Add", "Sub", "Div", "Min", "Max"]
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
     eltwise_tensors = []
@@ -1968,7 +1959,7 @@ def convert_to_bf16(model: ModelProto, qType: Any, original_data_type: int = 1) 
     return model
 
 
-def match_subgraphs(input_model: Union[str, Path, ModelProto], subgraphs: list[tuple[list[str]]]) -> list[str]:
+def match_subgraphs(input_model: str | Path | ModelProto, subgraphs: list[tuple[list[str]]]) -> list[str]:
     def _dfs(
         node: NodeProto,
         exclude_nodes_list: list[str],
@@ -2032,7 +2023,7 @@ def match_subgraphs(input_model: Union[str, Path, ModelProto], subgraphs: list[t
     return exclude_nodes_list
 
 
-def check_model_is_fp16(input_model: Union[str, Path, ModelProto]) -> bool:
+def check_model_is_fp16(input_model: str | Path | ModelProto) -> bool:
     fp32_data_type = 1
     fp16_data_type = 10
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
@@ -2122,7 +2113,7 @@ def recursive_update(base: dict[str, Any], new: dict[str, Any]) -> None:
             base[k] = v
 
 
-def get_node_input_output(input_model: Union[str, Path, ModelProto], node_name_list: list[str]) -> list[str]:
+def get_node_input_output(input_model: str | Path | ModelProto, node_name_list: list[str]) -> list[str]:
     model = input_model if isinstance(input_model, ModelProto) else onnx.load(input_model)
 
     target_items: set[str] = set()

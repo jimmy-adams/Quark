@@ -7,7 +7,7 @@ import sys
 
 sys.path.append("..")
 import argparse
-from typing import Any, Union
+from typing import Any
 
 import numpy
 import torch
@@ -23,7 +23,7 @@ def post_process_top1(output: torch.tensor) -> float:
     return preds_top1
 
 
-def getAccuracy_top1(preds: Union[torch.tensor, list], targets: Union[torch.tensor, list]) -> float:
+def getAccuracy_top1(preds: torch.tensor | list, targets: torch.tensor | list) -> float:
     assert len(preds) == len(targets)
     assert len(preds) > 0
     count = 0
@@ -35,7 +35,7 @@ def getAccuracy_top1(preds: Union[torch.tensor, list], targets: Union[torch.tens
     return count / len(preds)
 
 
-def top1_acc(results: list[Union[torch.tensor, list[Any]]]) -> float:
+def top1_acc(results: list[torch.tensor | list[Any]]) -> float:
     """
     Calculate the top1 accuracy of the model.
     :param results: the result of the model

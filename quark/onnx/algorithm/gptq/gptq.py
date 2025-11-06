@@ -7,7 +7,7 @@ import copy
 import math
 import os
 from collections import OrderedDict
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -228,8 +228,8 @@ class GPTQ:
 class GptqProcessor:
     def __init__(
         self,
-        float_model: Union[ModelProto, str],
-        quant_model: Union[ModelProto, str],
+        float_model: ModelProto | str,
+        quant_model: ModelProto | str,
         dataloader: torch.utils.data.DataLoader,  # type: ignore
         extra_options: dict[str, Any],
         use_external_data_format: bool = False,

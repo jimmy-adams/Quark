@@ -4,12 +4,11 @@
 #
 
 from pathlib import Path
-from typing import Union
 
 from pydantic import BaseModel as PydanticBaseModel
 from pydantic import Field
 
 
 class EngineConfig(PydanticBaseModel):
-    output_dir: Union[Path, str] | None = Field(None, description="Path where final output get saved.")
+    output_dir: Path | str | None = Field(None, description="Path where final output get saved.")
     log_severity_level: None = None  # deprecated. TODO: remove.

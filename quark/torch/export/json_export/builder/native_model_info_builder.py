@@ -2,7 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Any, Union
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -35,7 +35,7 @@ class NativeModelInfoBuilder:
     @staticmethod
     def _build_quant_info(
         quantizer: ScaledFakeQuantize, param_dict: dict[str, torch.Tensor], tensor_type: str, node_name: str
-    ) -> dict[str, Union[str, int, float, None]]:
+    ) -> dict[str, str | int | float | None]:
         if isinstance(quantizer, (StaticScaledFakeQuantize, FrozenScaledFakeQuantize)):
             scale_name = f"{tensor_type}_scale"
             tensor_name = f"{node_name}.{scale_name}"

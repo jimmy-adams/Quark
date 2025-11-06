@@ -187,7 +187,7 @@ def _build_quantized_model(
     # Parse quantization configuration
     if custom_mode != "quark":
         # For AWQ and FP8 custom modes
-        is_bias_quantized = any("bias.scales" in key or "bias_scale" in key for key in model_state_dict.keys())
+        is_bias_quantized = any("bias.scales" in key or "bias_scale" in key for key in model_state_dict)
         quantization_config = QuantConfigParser.from_custom_config(
             model_config.quantization_config,
             is_bias_quantized=is_bias_quantized,
@@ -274,7 +274,7 @@ def _untie_parameters(model: nn.Module, model_state_dict: dict[str, Any]) -> Non
         missing_key: list[str] = []
         tied_param_value: torch.Tensor | None = None
         for tied_param_name in tied_param_groups[0]:
-            if tied_param_name in model_state_dict.keys():
+            if tied_param_name in model_state_dict:
                 tied_param_value = model_state_dict[tied_param_name]
             else:
                 missing_key.append(tied_param_name)
@@ -346,14 +346,14 @@ def _handle_multi_device_loading(model: nn.Module, checkpoint_weights: dict[str,
             # "weight_map" doesn't support increasing KV.
             prefix = hook.weights_map.prefix
             weight_keys = []
-            for weight_name in weight_modules.keys():
+            for weight_name in weight_modules:
                 full_name = prefix + weight_name
                 weight_keys.append(full_name)
                 hook.weights_map[weight_name].data = checkpoint_weights[full_name]
                 # can't del checkpoint_weights[full_name], should move to meta
                 checkpoint_weights[full_name] = checkpoint_weights[full_name].to("meta")
 
-            for checkpoint_weights_name in checkpoint_weights.keys():
+            for checkpoint_weights_name in checkpoint_weights:
                 if checkpoint_weights_name.startswith(prefix):
                     if checkpoint_weights_name not in weight_keys:  # is scale or zero
                         # how to add kv into weights_map? For OffloadedWeightsLoader and PrefixedDataset, it is not possible to add a k and v.

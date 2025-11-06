@@ -4,7 +4,7 @@
 #
 
 import re
-from typing import Any, Union, cast
+from typing import Any, cast
 
 import torch
 from torch import nn
@@ -48,10 +48,10 @@ def normalize_e4m3fn_to_e4m3fnuz(
 class QparamsOperator(torch.nn.Module):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.weight_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
-        self.bias_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
-        self.input_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
-        self.output_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer, None] = None
+        self.weight_quantizer: RealQuantizerBase | SequentialRealQuantizer | None = None
+        self.bias_quantizer: RealQuantizerBase | SequentialRealQuantizer | None = None
+        self.input_quantizer: RealQuantizerBase | SequentialRealQuantizer | None = None
+        self.output_quantizer: RealQuantizerBase | SequentialRealQuantizer | None = None
 
 
 class QParamsLinear(torch.nn.Linear, QparamsOperator):
@@ -174,7 +174,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
     def _init_weight_quantizer(
         self,
         linear: nn.Linear,
-        weight_spec: Union[QTensorConfig, list[QTensorConfig]],
+        weight_spec: QTensorConfig | list[QTensorConfig],
         reorder: bool,
         device: torch.device,
         float_dtype: torch.dtype,
@@ -215,13 +215,13 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
             torch.empty(weight_shape, device=device, dtype=quant_torch_dtype), requires_grad=False
         )
 
-        s_shape: Union[tuple[int, ...], list[tuple[int, ...]]] = (
+        s_shape: tuple[int, ...] | list[tuple[int, ...]] = (
             scale_shapes[0] if isinstance(weight_spec, QTensorConfig) else scale_shapes
         )
-        zp_shape: Union[tuple[int, ...], list[tuple[int, ...]]] = (
+        zp_shape: tuple[int, ...] | list[tuple[int, ...]] = (
             zero_point_shapes[0] if isinstance(weight_spec, QTensorConfig) else zero_point_shapes
         )
-        self.weight_quantizer: Union[RealQuantizerBase, SequentialRealQuantizer] = get_real_quantizer(
+        self.weight_quantizer: RealQuantizerBase | SequentialRealQuantizer = get_real_quantizer(
             qspec=weight_spec,
             quantizer=None,
             reorder=reorder,
@@ -244,7 +244,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
         for name, config in quantizer_specs.items():
             spec = config["spec"]
-            spec = cast(Union[QTensorConfig, list[QTensorConfig]] | None, spec)
+            spec = cast(QTensorConfig | list[QTensorConfig] | None, spec)
             if spec is not None:
                 # Validate quantization scheme
                 error_msg = (
@@ -329,7 +329,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         Dequantizes quantized weight/bias, runs a linear in high precision and apply QDQ on the (input)activation/output if required.
         """
         dtype = args[0].dtype
-        output: Union[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]
+        output: torch.Tensor | tuple[torch.Tensor, torch.Tensor]
         use_fp8_kernel = self.can_use_fp8_kernel()
         if use_fp8_kernel:
             input = args[0]
@@ -532,9 +532,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
         for scale_name_pattern in self.SCALE_PARAMETERS_NAMES:
             # Example: matching_internal_names = ['model.layers.0.self_attn.q_proj.weight_quantizer.scale', 'model.layers.0.self_attn.q_proj.input_quantizer.scale']
-            matching_internal_names = [
-                key for key in destination_local.keys() if re.match(prefix + scale_name_pattern, key)
-            ]
+            matching_internal_names = [key for key in destination_local if re.match(prefix + scale_name_pattern, key)]
             if len(matching_internal_names) == 0:
                 continue
 
@@ -635,7 +633,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
             "output_scale*": "output_quantizer",
         }
         for scale_key, quantizer_name in scale_quantizer_map.items():
-            keys = [key for key in state_dict.keys() if re.match(prefix + scale_key, key)]
+            keys = [key for key in state_dict if re.match(prefix + scale_key, key)]
             if len(keys) == 0:
                 continue
             # Sort: non-numbered keys first, then numbered keys by numerical order
@@ -672,7 +670,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         if self._custom_mode == "awq":
             for quark_name, awq_name in AWQ_LOAD_MAP.items():
                 if quark_name != awq_name:
-                    keys = [key for key in state_dict.keys() if (prefix + quark_name) == key]
+                    keys = [key for key in state_dict if (prefix + quark_name) == key]
                     for key in keys:
                         state_dict[prefix + awq_name] = state_dict[key]
                         del state_dict[key]

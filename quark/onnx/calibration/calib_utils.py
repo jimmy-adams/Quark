@@ -6,7 +6,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Sequence, Union
+from typing import Any, Sequence
 
 import numpy as np
 import onnx
@@ -62,13 +62,13 @@ def save_tensor_histogram(calibrator: HistogramCollector) -> str:
 
 
 def save_tensor_hist_fig(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     calib_data_reader: CalibrationDataReader,
     op_types_to_calibrate: Sequence[str] | None = None,
     activation_type: QuantType = QuantType.QInt8,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod] = CalibrationMethod.Percentile,
+    calibrate_method: CalibrationMethod | LayerWiseMethod = CalibrationMethod.Percentile,
     use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    execution_providers: list[str] | None = ["CPUExecutionProvider"],
     calib_extra_options: dict[str, Any] = {},
 ) -> None:
     """
@@ -111,10 +111,10 @@ def save_tensor_hist_fig(
         del calibrator
 
 
-def save_tensors_range(tensors_range: Any, tensors_range_file: Union[None, str]) -> None:
+def save_tensors_range(tensors_range: Any, tensors_range_file: None | str) -> None:
     if tensors_range_file is not None:
         tensors_range_dict = {}
-        for key in tensors_range.data.keys():
+        for key in tensors_range.data:
             temp_value = tensors_range.data[key].range_value
             tensors_range_dict[key] = (temp_value[0].tolist(), temp_value[1].tolist())
         with open(tensors_range_file, "w") as json_file:
@@ -123,14 +123,14 @@ def save_tensors_range(tensors_range: Any, tensors_range_file: Union[None, str])
         logger.error("Save the tensors range failed, because no file path provided.")
 
 
-def load_tensors_range(tensors_range_file: Union[None, str]) -> Union[TensorsData, None]:
+def load_tensors_range(tensors_range_file: None | str) -> TensorsData | None:
     tensors_range: TensorsData | None = None
     if tensors_range_file is not None:
         assert os.path.exists(tensors_range_file), "The tensors range file does not exist."
         with open(tensors_range_file) as json_file:
             loaded_dict = json.load(json_file)
         tensors_range_dict = {}
-        for key in loaded_dict.keys():
+        for key in loaded_dict:
             temp_value = loaded_dict[key]
             tensors_range_dict[key] = (
                 np.array(temp_value[0], dtype=np.float32),

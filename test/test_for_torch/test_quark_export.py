@@ -414,7 +414,7 @@ def test_scale_type(model_dtype: torch.dtype, scale_type: ScaleType):
 
         model_state_dict = {}
         with safe_open(Path(tmpdir) / "model.safetensors", framework="pt") as f:
-            for k in f.keys():
+            for k in f.keys():  # noqa
                 model_state_dict[k] = f.get_tensor(k)
 
         # Check that the serialized scales are of correct dtype.
@@ -438,7 +438,7 @@ def test_int8_per_group(tmpdir: str):
 
     model_state_dict = {}
     with safe_open(Path(tmpdir) / "model.safetensors", framework="pt") as f:
-        for k in f.keys():
+        for k in f.keys():  # noqa
             model_state_dict[k] = f.get_tensor(k)
 
     # Original gate_proj shape: [64, 16]
@@ -451,7 +451,7 @@ def test_int8_per_group(tmpdir: str):
 
 class Tiny_Conv_model(nn.Module):
     def __init__(self):
-        super(Tiny_Conv_model, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1, bias=True)
         self.relu = nn.ReLU(inplace=True)
         self.conv1 = nn.Conv2d(8, 16, kernel_size=3, stride=1, padding=1, bias=True)

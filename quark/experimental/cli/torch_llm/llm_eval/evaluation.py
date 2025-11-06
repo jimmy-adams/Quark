@@ -12,7 +12,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import evaluate
 import nltk
@@ -33,7 +33,7 @@ def eval_model(
     model: nn.Module,
     main_device,
     save_metrics_to_csv: bool = False,
-    output_dir: Union[Path, str] = "metrics_output_dir",
+    output_dir: Path | str = "metrics_output_dir",
     multimodal: bool = False,
 ):
     testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")

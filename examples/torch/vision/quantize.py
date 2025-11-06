@@ -611,7 +611,7 @@ def main():
     # Test the validation accuracy after PTQ
     print("Evaluate the validation accuracy after PTQ:")
     if not args.tqt:
-        acc1 = validate(val_loader, quantized_model, criterion, device)
+        validate(val_loader, quantized_model, criterion, device)
     # User can train the model (QAT) to further improve accuracy.
     if args.qat is True:
         train(quantized_model, train_loader, val_loader, criterion, device_ids)

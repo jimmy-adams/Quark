@@ -8,7 +8,7 @@ import functools
 from collections import OrderedDict
 from functools import partial
 from types import MethodType
-from typing import Any, Callable, Union, cast
+from typing import Any, Callable, cast
 
 import torch
 import torch.nn as nn
@@ -125,8 +125,8 @@ def prepare_for_attention_quant(
     model: nn.Module,
     config: QConfig,
     get_quantize: Callable[
-        [Union[QTensorConfig, list[QTensorConfig]]],
-        Union[FakeQuantizeBase, RealQuantizerBase, SequentialQuantize, SequentialRealQuantizer],
+        [QTensorConfig | list[QTensorConfig]],
+        FakeQuantizeBase | RealQuantizerBase | SequentialQuantize | SequentialRealQuantizer,
     ],
 ) -> None:
     if config.softmax_quant_spec is not None:
@@ -146,7 +146,7 @@ def prepare_for_attention_quant(
                     original_softmax = nn.functional.softmax
 
                     def q_softmax(
-                        prob_quantizer: Union[FakeQuantizeBase, RealQuantizerBase],
+                        prob_quantizer: FakeQuantizeBase | RealQuantizerBase,
                         input: torch.Tensor,
                         dim: int | None = None,
                         _stacklevel: int = 3,
@@ -157,9 +157,7 @@ def prepare_for_attention_quant(
                             output = prob_quantizer(output)
                         return output
 
-                    def patch_softmax(
-                        module: nn.Module, prob_quantizer: Union[FakeQuantizeBase, RealQuantizerBase]
-                    ) -> None:
+                    def patch_softmax(module: nn.Module, prob_quantizer: FakeQuantizeBase | RealQuantizerBase) -> None:
                         original_forward = module.forward
 
                         @functools.wraps(original_forward)
@@ -230,8 +228,8 @@ def in_place_replace_layer(
     """
     Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.
     """
-    replace_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP.keys()}
-    module_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP.keys()}
+    replace_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP}
+    module_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP}
 
     for name, module in tqdm(named_modules.items()):
         module_name = module.__class__.__name__

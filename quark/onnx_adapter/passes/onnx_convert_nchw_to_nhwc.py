@@ -2,7 +2,7 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Any, Union
+from typing import Any
 
 import onnx
 from onnx import ModelProto, NodeProto, TensorShapeProto
@@ -68,7 +68,7 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
 
         return model
 
-    def _get_shape_list(self, shape: TensorShapeProto) -> list[Union[int, str]]:
+    def _get_shape_list(self, shape: TensorShapeProto) -> list[int | str]:
         """
         Convert a TensorShapeProto object into a list of dimensions.
 
@@ -180,8 +180,8 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
                 "Transpose", [out.name], [transpose_name], name=transpose_name, perm=[0, 2, 3, 1]
             )
             onnx_model.add_node(out_transpose_node)
-            last_node: Union[NodeProto, Any] = None
-            penultimate_node: Union[NodeProto, Any] = None
+            last_node: NodeProto | Any = None
+            penultimate_node: NodeProto | Any = None
             for node in onnx_model.graph().node:
                 if node.output[0] == out.name:
                     last_node = node

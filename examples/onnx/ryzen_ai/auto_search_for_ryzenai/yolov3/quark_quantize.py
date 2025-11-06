@@ -358,9 +358,6 @@ def main(args: argparse.Namespace) -> None:
     # `input_model_path` is the path to the original, unquantized ONNX model.
     input_model_path = args.input_model_path
 
-    # `output_model_path` is the path where the quantized model will be saved.
-    output_model_path = args.output_model_path
-
     # `calibration_dataset_path` is the path to the dataset used for calibration during quantization.
     calibration_dataset_path = args.calibration_dataset_path
 

@@ -9,7 +9,7 @@
 # --------------------------------------------------------------------------
 import os
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
@@ -84,12 +84,12 @@ logger = ScreenLogger(__name__)
 
 @log_errors
 def quantize_static(
-    model_input: Union[str, Path, onnx.ModelProto],
-    model_output: Union[str, Path] | None = None,
+    model_input: str | Path | onnx.ModelProto,
+    model_output: str | Path | None = None,
     calibration_data_reader: CalibrationDataReader | None = None,
     calibration_data_path: str | None = None,
-    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
-    calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method] = CalibrationMethod.MinMax,
+    quant_format: QuantFormat | ExtendedQuantFormat = QuantFormat.QDQ,
+    calibrate_method: CalibrationMethod | PowerOfTwoMethod | Int16Method = CalibrationMethod.MinMax,
     input_nodes: list[str] | None = [],
     output_nodes: list[str] | None = [],
     op_types_to_quantize: list[str] | None = [],
@@ -458,9 +458,9 @@ def quantize_static(
 
 
 def quantize_dynamic(
-    model_input: Union[str, Path, onnx.ModelProto],
-    model_output: Union[str, Path] | None = None,
-    op_types_to_quantize: Union[list[str], None] = [],
+    model_input: str | Path | onnx.ModelProto,
+    model_output: str | Path | None = None,
+    op_types_to_quantize: list[str] | None = [],
     per_channel: bool = False,
     reduce_range: bool = False,
     weight_type: QuantType = QuantType.QInt8,

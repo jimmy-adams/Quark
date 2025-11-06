@@ -44,7 +44,7 @@ def get_device_map(model: nn.Module, is_accelerate: bool | None) -> dict[str, An
 
 
 def set_device_map(model: nn.Module, device_map: dict[str, Any]) -> nn.Module:
-    if len(device_map) == 1 and "" in device_map.keys():
+    if len(device_map) == 1 and "" in device_map:
         model = model.to(device_map[""])
     else:
         for name, module in model.named_modules(remove_duplicate=False):

@@ -13,7 +13,7 @@ import tempfile
 from abc import ABC, abstractmethod
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Union
+from typing import TYPE_CHECKING, Any
 
 import torch
 import torch.nn as nn
@@ -348,9 +348,7 @@ class OnnxExporter(BaseExporter):
 class GgufExporter(BaseExporter):
     """Exporter for GGUF format."""
 
-    def __init__(
-        self, model: torch.nn.Module, output_dir: Path, model_type: str, tokenizer_path: Union[str, Path]
-    ) -> None:
+    def __init__(self, model: torch.nn.Module, output_dir: Path, model_type: str, tokenizer_path: str | Path) -> None:
         super().__init__()
 
         self.model = model
@@ -426,7 +424,7 @@ class GgufExporter(BaseExporter):
 
 def export_safetensors(
     model: torch.nn.Module,
-    output_dir: Union[str, Path],
+    output_dir: str | Path,
     custom_mode: str = "quark",
     weight_format: str = "real_quantized",
     pack_method: str = "reorder",
@@ -494,7 +492,7 @@ def export_safetensors(
 
 def export_onnx(
     model: torch.nn.Module,
-    output_dir: Union[str, Path],
+    output_dir: str | Path,
     input_args: tuple[Any, ...],
     opset_version: int | None = None,
     input_names: list[str] = [],
@@ -552,9 +550,9 @@ def export_onnx(
 
 def export_gguf(
     model: torch.nn.Module,
-    output_dir: Union[str, Path],
+    output_dir: str | Path,
     model_type: str,
-    tokenizer_path: Union[str, Path],
+    tokenizer_path: str | Path,
 ) -> None:
     """
     Export the gguf file of the quantized PyTorch model.
@@ -711,7 +709,7 @@ def save_params(
     model_type: str,
     args: tuple[Any, ...] | None = None,
     kwargs: dict[str, Any] | None = None,
-    export_dir: Union[Path, str] = tempfile.gettempdir(),
+    export_dir: Path | str = tempfile.gettempdir(),
     quant_mode: QuantizationMode = QuantizationMode.eager_mode,
     compressed: bool = False,
     reorder: bool = True,

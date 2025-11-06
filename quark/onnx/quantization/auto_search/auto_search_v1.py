@@ -9,7 +9,7 @@ import random
 import shutil
 import time
 from functools import partial
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnxruntime as ort
@@ -256,8 +256,8 @@ def split_config_levels(input_config: dict[str, Any]) -> tuple[dict[str, Any], d
     temp_level2_space_config: dict[str, Any] = {}
     temp_level3_space_config: dict[str, Any] = {}
     #  search space split into 3 levels
-    if "extra_options" in raw_config.keys():
-        if "FastFinetune" in raw_config["extra_options"].keys():
+    if "extra_options" in raw_config:
+        if "FastFinetune" in raw_config["extra_options"]:
             temp_level3_space_config = copy.deepcopy(raw_config["extra_options"]["FastFinetune"])
             del raw_config["extra_options"]["FastFinetune"]
             if len(raw_config["extra_options"]) > 0:
@@ -418,7 +418,7 @@ class AssembleIdxs:
         """
         self.values_idxs = values_idxs
         self.values_length: int = len(values_idxs)
-        self.result: list[Union[int, list[int]]] = []
+        self.result: list[int | list[int]] = []
 
     def search_forward(self, item_forward: list[Any]) -> None:
         """
@@ -438,7 +438,7 @@ class AssembleIdxs:
 
     def run(
         self,
-    ) -> list[Union[int, list[int]]]:
+    ) -> list[int | list[int]]:
         """
         Excute the assemble process and return the result
         """
@@ -480,25 +480,25 @@ class SearchSpace:
 
         # validate the config
         if len(self.level1_space_config) > 0:
-            for level1_key in self.level1_space_config.keys():
+            for level1_key in self.level1_space_config:
                 if level1_key not in Level1_config_keys:
                     self.logger.info(
                         f"{level1_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
         if len(self.level2_space_config) > 0:
-            for level2_key in self.level2_space_config.keys():
+            for level2_key in self.level2_space_config:
                 if level2_key not in Level2_config_keys:
                     self.logger.info(
                         f"{level2_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
         if len(self.level3_space_config) > 0:
-            for level3_key in self.level3_space_config.keys():
+            for level3_key in self.level3_space_config:
                 if level3_key not in Level3_config_keys:
                     self.logger.info(
                         f"{level3_key} is not supported yet or your input config is wrong! Please check it! And this setting will be ignored!"
                     )
 
-    def build_search_space(self, space_dict: dict[str, Any]) -> list[Union[int, list[int]]]:
+    def build_search_space(self, space_dict: dict[str, Any]) -> list[int | list[int]]:
         values = space_dict.values()
         values_lengths = [[i for i in range(len(item))] for item in values]
         assemble_idxs_ins = AssembleIdxs(values_lengths)
@@ -617,11 +617,7 @@ class SearchSpace:
         self, verify_item: str, base_item: str, base_config: dict[str, Any], verify_standard: Any
     ) -> bool:
         valid_flag = True
-        if (
-            base_item not in base_config.keys()
-            or base_item in base_config.keys()
-            and base_config[base_item] != verify_standard
-        ):
+        if base_item not in base_config or base_item in base_config and base_config[base_item] != verify_standard:
             valid_flag = False
             self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
         return valid_flag
@@ -634,12 +630,8 @@ class SearchSpace:
         base_config: dict[str, Any],
         verify_standard: Any,
     ) -> dict[str, Any]:
-        if verify_item in verify_config.keys():
-            if (
-                base_item not in base_config.keys()
-                or base_item in base_config.keys()
-                and base_config[base_item] != verify_standard
-            ):
+        if verify_item in verify_config:
+            if base_item not in base_config or base_item in base_config and base_config[base_item] != verify_standard:
                 self.logger.info(f"Please set {base_item} to be {verify_standard}, when you use {verify_item}! ")
                 del verify_config[verify_item]
         return verify_config
@@ -793,7 +785,7 @@ class AutoSearch:
 
         if self.auto_search_config.search_evaluator is None:
             metric_str = self.auto_search_config.search_metric
-            if metric_str in METRICS.keys():
+            if metric_str in METRICS:
                 self.metric = METRICS[self.auto_search_config.search_metric]
             else:
                 self.metric = METRICS["L2"]
@@ -827,7 +819,7 @@ class AutoSearch:
 
     def build_all_configs(self, search_space_config: dict[str, Any]) -> list[Any]:
         # TODO support crypto_mode
-        if "crypto_mode" in search_space_config.keys():
+        if "crypto_mode" in search_space_config:
             self.logger.warning("crypto_mode has not been supported! Please set it False and try it again!")
             raise NotImplementedError("crypo_mode has not been suppoted in Auto search!")
         search_space = SearchSpace(search_space_config, self.logger)
@@ -862,7 +854,7 @@ class AutoSearch:
                 self.config.global_quant_config.extra_options[temp_level2_key] = temp_level2_config[temp_level2_key]
         # set level3 config
         if len(level3_keys) != 0:
-            if "FastFinetune" not in self.config.global_quant_config.extra_options.keys():
+            if "FastFinetune" not in self.config.global_quant_config.extra_options:
                 self.config.global_quant_config.extra_options["FastFinetune"] = {}
             for temp_level3_key in level3_keys:
                 self.config.global_quant_config.extra_options["FastFinetune"][temp_level3_key] = temp_level3_config[
@@ -1042,7 +1034,7 @@ class AutoSearch:
             # optuna can sample values logarithmically. log is a flag to sample the value from the log domain or not.
             lr = trial.suggest_float(advanced_fastfinetune_keys[1], self.min_lr, self.max_lr, log=True)
 
-        if stage_name not in self.config.global_quant_config.extra_options.keys():
+        if stage_name not in self.config.global_quant_config.extra_options:
             self.config.global_quant_config.extra_options[stage_name] = {}
 
         if self.min_num_iter is not None and self.max_num_iter is not None:
@@ -1168,7 +1160,7 @@ class AutoSearch:
         results = []
         for item_config in all_configs:
             _, _, l3_conf = split_config_levels(item_config)
-            if numiter_lr_key in l3_conf.keys():
+            if numiter_lr_key in l3_conf:
                 item_config["extra_options"]["FastFinetune"][numiter] = l3_conf[numiter_lr_key][0]
                 item_config["extra_options"]["FastFinetune"][lr] = l3_conf[numiter_lr_key][1]
                 del item_config["extra_options"]["FastFinetune"][numiter_lr_key]
@@ -1232,15 +1224,15 @@ class AutoSearch:
         stop_flag = False
 
         # stop condiation settings
-        if "find_n_candidates" in self.auto_search_config.search_stop_condition.keys():
+        if "find_n_candidates" in self.auto_search_config.search_stop_condition:
             find_n_candidates = self.auto_search_config.search_stop_condition["find_n_candidates"]
         else:
             find_n_candidates = -1
-        if "iteration_limit" in self.auto_search_config.search_stop_condition.keys():
+        if "iteration_limit" in self.auto_search_config.search_stop_condition:
             iteration_limit = self.auto_search_config.search_stop_condition["iteration_limit"]
         else:
             iteration_limit = -1
-        if "time_limit" in self.auto_search_config.search_stop_condition.keys():
+        if "time_limit" in self.auto_search_config.search_stop_condition:
             time_limit = self.auto_search_config.search_stop_condition["time_limit"]
 
         while not stop_flag:

@@ -603,7 +603,7 @@ class QronosProcessor(BaseAlgoProcessor):
             self.delete_original_weight_buffer(self.modules[i])
             clear_memory()
 
-            orig_layer_inputs, layer_inputs = orig_layer_outputs, layer_outputs
+            orig_layer_inputs, layer_inputs = orig_layer_outputs, layer_outputs  # noqa
             orig_layer_outputs, layer_outputs = [], []
 
         reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)

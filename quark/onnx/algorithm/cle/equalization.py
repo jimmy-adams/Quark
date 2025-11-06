@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import copy
+from enum import Enum
 from typing import Any
 
 import numpy as np
@@ -270,9 +271,6 @@ def _cle_set_with_depthwise_layers(
         model_weight_name_dict[conv_dw_w_b[1].name] = conv_dw_b_initializer
         model.initializer.remove(conv_dw_w_b[1])
         model.initializer.append(conv_dw_b_initializer)
-
-
-from enum import Enum
 
 
 class CLE_PAIR_TYPE(Enum):

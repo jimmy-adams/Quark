@@ -734,7 +734,7 @@ class AdjustShiftSwishQOPass(OptPassBase):
     def _followed_by_sigmoid(self, n: Node) -> bool:
         if len(n.users) > 2:
             return False
-        for each_user in n.users.keys():
+        for each_user in n.users:
             if is_hardsigmoid_node(each_user):
                 return True
         return False

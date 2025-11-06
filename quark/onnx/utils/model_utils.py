@@ -9,7 +9,7 @@ import copy
 import enum
 import os
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -46,7 +46,7 @@ class SharedNodesHelper:
         INPUT = 3
 
     @staticmethod
-    def _node_type(node: Union[NodeProto, TensorProto, ValueInfoProto]) -> NodeType:
+    def _node_type(node: NodeProto | TensorProto | ValueInfoProto) -> NodeType:
         """Returns whether the node is a node or initializer."""
         if isinstance(node, onnx.NodeProto):
             return SharedNodesHelper.NodeType.NODE
@@ -58,7 +58,7 @@ class SharedNodesHelper:
             raise ValueError(f"Unknown node type for node: {node}")
 
     @staticmethod
-    def _add_node_init(model: ModelProto, node_init_to_add: Union[NodeProto, TensorProto, ValueInfoProto]) -> None:
+    def _add_node_init(model: ModelProto, node_init_to_add: NodeProto | TensorProto | ValueInfoProto) -> None:
         """Add the node or initializer/input to the model."""
         if SharedNodesHelper._node_type(node_init_to_add) == SharedNodesHelper.NodeType.NODE:
             for node in model.graph.node:
@@ -174,8 +174,6 @@ def copy_shared_nodes(model: ModelProto) -> ModelProto:
     while modified_flag:
         modified_flag = False
         name_to_node_map: dict[str, onnx.NodeProto] = helper._map_name_to_node(model)
-        name_to_init_map: dict[str, onnx.TensorProto] = helper._map_name_to_init(model)
-        name_to_input_map: dict[str, onnx.ValueInfoProto] = helper._map_name_to_input(model)
         tensor_to_producer_map: dict[str, NodeProto] = helper._map_tensor_to_producer(model)
 
         tensor_to_consumer_map = {}
@@ -238,7 +236,7 @@ def clean_initializer_in_input(model: ModelProto) -> ModelProto:
     return model
 
 
-def get_shape_list(shape: TensorShapeProto) -> list[Union[int, str]]:
+def get_shape_list(shape: TensorShapeProto) -> list[int | str]:
     shape_list = []
     for d in shape.dim:
         if d.HasField("dim_value"):
@@ -324,8 +322,8 @@ def convert_nchw_to_nhwc(model: ModelProto) -> Any:
             "Transpose", [out.name], [transpose_name], name=transpose_name, perm=[0, 2, 3, 1]
         )
         onnx_model.add_node(out_transpose_node)
-        last_node: Union[NodeProto, Any] = None
-        penultimate_node: Union[NodeProto, Any] = None
+        last_node: NodeProto | Any = None
+        penultimate_node: NodeProto | Any = None
         for node in onnx_model.graph().node:
             if node.output[0] == out.name:
                 last_node = node
@@ -377,9 +375,7 @@ class ONNXQuantizedModel:
         self.in_name_to_nodes = self.onnx_model.input_name_to_nodes()
         self.out_name_to_node = self.onnx_model.output_name_to_node()
 
-    def _find_node_input_qdq(
-        self, node: NodeProto, tensor_name: str
-    ) -> tuple[Union[NodeProto, None], Union[NodeProto, None]]:
+    def _find_node_input_qdq(self, node: NodeProto, tensor_name: str) -> tuple[NodeProto | None, NodeProto | None]:
         """Find qdq nodes on input tensor, dq always exits but q may be folded"""
         if tensor_name not in self.out_name_to_node:
             logger.debug(f"input {tensor_name} of {node.name} came from initializer")
@@ -400,9 +396,7 @@ class ONNXQuantizedModel:
 
         return dq_candidate, q_candidate  # Note that DQ came first
 
-    def _find_node_output_qdq(
-        self, node: NodeProto, tensor_name: str
-    ) -> tuple[Union[NodeProto, None], Union[NodeProto, None]]:
+    def _find_node_output_qdq(self, node: NodeProto, tensor_name: str) -> tuple[NodeProto | None, NodeProto | None]:
         """Find qdq nodes on output tensor"""
         if tensor_name not in self.in_name_to_nodes:
             logger.debug(f"output {tensor_name} of {node.name} was a isolate node")
@@ -495,7 +489,7 @@ def save_model(model: ModelProto, path: str, as_text: bool = False) -> None:
 
 
 @log_errors
-def run_onnx_model(model_input: Union[str, Path, onnx.ModelProto], data_reader: Any) -> None:
+def run_onnx_model(model_input: str | Path | onnx.ModelProto, data_reader: Any) -> None:
     """
     Check if the input ONNX can run successfully
     :param model_input: the model path or a ModelProto
@@ -516,7 +510,7 @@ def run_onnx_model(model_input: Union[str, Path, onnx.ModelProto], data_reader: 
 
 
 @log_errors
-def check_onnx_model(model_input: Union[str, Path, onnx.ModelProto]) -> None:
+def check_onnx_model(model_input: str | Path | onnx.ModelProto) -> None:
     """
     Check if the input ONNX can create InferenceSession successfully
     :param model_input: the model path or a ModelProto
@@ -580,7 +574,7 @@ def decrypt_data(encrypted_data: bytes, iv: bytes, key: bytes) -> Any:
     return decrypted_data
 
 
-def onnx_save_model_with_encryption(model: ModelProto, path: Union[str, Path], secret_key: bytes) -> None:
+def onnx_save_model_with_encryption(model: ModelProto, path: str | Path, secret_key: bytes) -> None:
     """
     Encrypt model before saving to disk. Only supports <2GB models
     :param model: the onnx ModelProto to be decrypted
@@ -598,7 +592,7 @@ def onnx_save_model_with_encryption(model: ModelProto, path: Union[str, Path], s
         f.write(encrypted_data)
 
 
-def onnx_load_model_with_decryption(path: Union[str, Path], secret_key: bytes) -> ModelProto:
+def onnx_load_model_with_decryption(path: str | Path, secret_key: bytes) -> ModelProto:
     """
     Decrypt model before loading to memory. Only supports <2GB models
     :param path: the model path
@@ -625,8 +619,8 @@ def onnx_load_model_with_decryption(path: Union[str, Path], secret_key: bytes) -
 
 
 def cache_onnx_model_and_infer_shapes(
-    input_model: Union[str, Path, ModelProto],
-    path: Union[str, Path],
+    input_model: str | Path | ModelProto,
+    path: str | Path,
     save_as_external_data: bool = False,
     encrypt_algo: str | None = None,
     secret_key: bytes | None = None,
@@ -659,7 +653,7 @@ def cache_onnx_model_and_infer_shapes(
 
 
 def save_onnx_model_with_external_data(
-    model: ModelProto, path: Union[str, Path], save_as_external_data: bool = False
+    model: ModelProto, path: str | Path, save_as_external_data: bool = False
 ) -> None:
     """
     Save model to external data, the .data has same name as .onnx
@@ -683,7 +677,7 @@ def save_onnx_model_with_external_data(
 
 
 def create_infer_session_for_onnx_model(
-    model_input: Union[str, Path, ModelProto],
+    model_input: str | Path | ModelProto,
     sess_options: onnxruntime.SessionOptions | None = None,
     providers: list[str] | None = ["CPUExecutionProvider"],
     provider_options: list[dict[str, str]] | None = None,
@@ -695,7 +689,7 @@ def create_infer_session_for_onnx_model(
     :param session_options: session options
     """
 
-    def create_inference_session(model: Union[str, Path, ModelProto]) -> onnxruntime.InferenceSession:
+    def create_inference_session(model: str | Path | ModelProto) -> onnxruntime.InferenceSession:
         try:
             return onnxruntime.InferenceSession(
                 model, sess_options=sess_options, providers=providers, provider_options=provider_options

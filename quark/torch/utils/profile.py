@@ -4,7 +4,7 @@
 #
 
 import functools
-from typing import Any, Callable, TypeVar, Union, cast
+from typing import Any, Callable, TypeVar, cast
 
 import torch
 
@@ -94,7 +94,7 @@ class GPUMemoryProfiling:
                 logger.info("Using >80% of available GPU memory (total)")
 
 
-def gpu_memory_profiled(_func: F | None = None, *, tag: str = "") -> Union[F, Callable[[F], F]]:
+def gpu_memory_profiled(_func: F | None = None, *, tag: str = "") -> F | Callable[[F], F]:
     def decorator(func: F) -> F:
         @functools.wraps(func)
         def wrapper(*args: object, **kwargs: object) -> object:

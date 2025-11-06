@@ -74,7 +74,6 @@ class ConvQDQToQOPTransform(Transform):
 
         b_node = match_node.input_nodes[0].input_nodes[2].input_nodes[0]
         b_scale_node = match_node.input_nodes[0].input_nodes[2].input_nodes[1]
-        b_zero_point_node = match_node.input_nodes[0].input_nodes[2].input_nodes[2]
         conv_node = match_node.input_nodes[0]
         logger.info("Convert conv: ", conv_node.node.name)
         y_scale_node = match_node.input_nodes[1]

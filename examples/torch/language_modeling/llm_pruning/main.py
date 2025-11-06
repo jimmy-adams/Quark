@@ -53,10 +53,6 @@ def main(args: argparse.Namespace) -> None:
         args.model_dir, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
     )
 
-    from quark.shares.utils.log import ScreenLogger
-
-    logger = ScreenLogger(__name__)
-
     # 3. Define calibration dataloader.
     print("\n[INFO]: Loading dataset ...")
     # When the model is small, accelerate will place it on the last device

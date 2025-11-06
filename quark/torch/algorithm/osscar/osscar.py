@@ -327,6 +327,6 @@ class OsscarProcessor(BaseAlgoProcessor):
             del layer
             del osscar
             del layer_inputs
-            layer_inputs, layer_outputs = layer_outputs, []
+            layer_inputs, layer_outputs = layer_outputs, []  # noqa
             clear_memory()
         self.model.config.use_cache = forward_pass_use_cache

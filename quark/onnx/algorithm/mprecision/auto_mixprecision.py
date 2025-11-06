@@ -5,7 +5,7 @@
 import copy
 import time
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -53,8 +53,8 @@ ONNX_INT_TYPE_RANGE = {
 
 @log_errors
 def auto_mixprecision(
-    f_model: Union[str, Path, onnx.ModelProto],
-    q_model: Union[str, Path, onnx.ModelProto],
+    f_model: str | Path | onnx.ModelProto,
+    q_model: str | Path | onnx.ModelProto,
     use_external_data_format: bool,
     dr: Any,
     activation_type: Any,
@@ -573,7 +573,6 @@ def auto_mixprecision(
     quant_model = ONNXModel(quantized_model)
 
     input_name_to_nodes = quant_model.input_name_to_nodes()
-    output_name_to_node = quant_model.output_name_to_node()
 
     quant_type = get_tensor_type_from_qType(target_quant_type)
     act_quant_type = get_tensor_type_from_qType(act_target_quant_type)

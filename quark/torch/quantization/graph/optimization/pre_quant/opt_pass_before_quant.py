@@ -707,7 +707,6 @@ class ConvertDeleteRedundantSliceQOPass(OptPassBase):
             shape_equal = input_node.meta["val"].shape == slice_node.meta["val"].shape
 
         # check based on param
-        dim = slice_node.args[1] if len(slice_node.args) >= 2 else slice_node.target._schema.arguments[1].default_value
         start = (
             slice_node.args[2] if len(slice_node.args) >= 3 else slice_node.target._schema.arguments[2].default_value
         )

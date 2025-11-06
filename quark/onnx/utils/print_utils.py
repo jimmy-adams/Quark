@@ -6,7 +6,7 @@ import csv
 import platform
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import onnx
 import onnxruntime as ort
@@ -30,26 +30,26 @@ logger = ScreenLogger(__name__)
 
 
 def print_quantize_static_info(
-    model_input: Union[str, Path, onnx.ModelProto],
-    model_output: Union[str, Path, None],
+    model_input: str | Path | onnx.ModelProto,
+    model_output: str | Path | None,
     calibration_data_reader: CalibrationDataReader | None,
     calibration_data_path: str | None,
-    quant_format: Union[QuantFormat, ExtendedQuantFormat],
-    input_nodes: Union[list[str], None],
-    output_nodes: Union[list[str], None],
-    op_types_to_quantize: Union[list[str], None],
-    extra_op_types_to_quantize: Union[list[str], None],
+    quant_format: QuantFormat | ExtendedQuantFormat,
+    input_nodes: list[str] | None,
+    output_nodes: list[str] | None,
+    op_types_to_quantize: list[str] | None,
+    extra_op_types_to_quantize: list[str] | None,
     per_channel: bool,
     reduce_range: bool,
-    activation_type: Union[QuantType, ExtendedQuantType],
-    weight_type: Union[QuantType, ExtendedQuantType],
+    activation_type: QuantType | ExtendedQuantType,
+    weight_type: QuantType | ExtendedQuantType,
     nodes_to_quantize: list[str],
     nodes_to_exclude: list[str],
     subgraphs_to_exclude: list[tuple[list[str]]],
     optimize_model: bool,
     use_external_data_format: bool,
-    calibrate_method: Union[CalibrationMethod, Any],
-    execution_providers: Union[list[str], None],
+    calibrate_method: CalibrationMethod | Any,
+    execution_providers: list[str] | None,
     enable_npu_cnn: bool,
     enable_npu_transformer: bool,
     specific_tensor_precision: bool,
@@ -160,12 +160,12 @@ def print_quantize_static_info(
 
 
 def print_quantize_dynamic_info(
-    model_input: Union[str, Path, onnx.ModelProto],
-    model_output: Union[str, Path, None],
-    op_types_to_quantize: Union[list[str], None],
+    model_input: str | Path | onnx.ModelProto,
+    model_output: str | Path | None,
+    op_types_to_quantize: list[str] | None,
     per_channel: bool,
     reduce_range: bool,
-    weight_type: Union[QuantType, ExtendedQuantType],
+    weight_type: QuantType | ExtendedQuantType,
     nodes_to_quantize: list[str],
     nodes_to_exclude: list[str],
     subgraphs_to_exclude: list[tuple[list[str]]],
@@ -251,7 +251,7 @@ def print_quantize_dynamic_info(
         pass
 
 
-def print_fp32_nodes(fp32_nodes_dict: dict[str, int], output_model_path: Union[str, Path, None]) -> None:
+def print_fp32_nodes(fp32_nodes_dict: dict[str, int], output_model_path: str | Path | None) -> None:
     try:
         fp32_nodes_list = list(fp32_nodes_dict.keys())
 
@@ -291,7 +291,7 @@ def check_weights_in_node(model: onnx.ModelProto, node: onnx.NodeProto) -> bool:
 
 
 def print_quantized_info(
-    model_quant: Union[str, Path, onnx.ModelProto], debug_mode: bool, shared_init_optypes: list[str] | None
+    model_quant: str | Path | onnx.ModelProto, debug_mode: bool, shared_init_optypes: list[str] | None
 ) -> None:
     try:
         data_type_dict = {
@@ -596,21 +596,21 @@ def print_quantized_info(
         quantized_data.append([])
         quantized_data.append(["Op Type", "Activation", "Weights", "Bias"])
 
-        for op_type in op_types_dict.keys():
+        for op_type in op_types_dict:
             act_list = []
             weights_list = []
             bias_list = []
-            for data_type in op_types_dict[op_type]["act"].keys():
+            for data_type in op_types_dict[op_type]["act"]:
                 if data_type != "":
                     act_list.append(data_type + "(" + str(op_types_dict[op_type]["act"][data_type]) + ")")
             act_list.sort()
             act_str = " ".join(act_list)
-            for data_type in op_types_dict[op_type]["weights"].keys():
+            for data_type in op_types_dict[op_type]["weights"]:
                 if data_type != "":
                     weights_list.append(data_type + "(" + str(op_types_dict[op_type]["weights"][data_type]) + ")")
             weights_list.sort()
             weights_str = " ".join(weights_list)
-            for data_type in op_types_dict[op_type]["bias"].keys():
+            for data_type in op_types_dict[op_type]["bias"]:
                 if data_type != "":
                     bias_list.append(data_type + "(" + str(op_types_dict[op_type]["bias"][data_type]) + ")")
             bias_list.sort()

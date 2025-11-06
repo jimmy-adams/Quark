@@ -14,7 +14,6 @@ from torch.distributed._tensor import distribute_tensor, Replicate, DTensor
 
 
 def e4m3fn_to_e4m3fnuz(tensor: torch.Tensor, tensor_scale: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    ROCM_FP8_NAN_AS_INT = -128
     scale = 2.0
 
     if tensor is not None and torch.version.hip is not None:

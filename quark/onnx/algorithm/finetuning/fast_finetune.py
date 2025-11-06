@@ -5,7 +5,7 @@
 import os
 import time
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -21,8 +21,8 @@ logger = ScreenLogger(__name__)
 
 
 def fast_finetune(
-    float_model: Union[str, Path, onnx.ModelProto],
-    quant_model: Union[str, Path, onnx.ModelProto],
+    float_model: str | Path | onnx.ModelProto,
+    quant_model: str | Path | onnx.ModelProto,
     use_external_data_format: bool,
     data_reader: Any,
     extra_options: Any,

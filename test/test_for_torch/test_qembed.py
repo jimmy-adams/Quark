@@ -32,7 +32,7 @@ offsets = torch.tensor([0], dtype=torch.long)
 
 class SimpleDLRM(nn.Module):
     def __init__(self, padding_idx):
-        super(SimpleDLRM, self).__init__()
+        super().__init__()
         self.embedding_bag = nn.EmbeddingBag(4, 128, mode="sum", padding_idx=padding_idx)
         self.fc = nn.Sequential(
             nn.Linear(in_features=128, out_features=10), nn.ReLU(), nn.Linear(in_features=10, out_features=10)
@@ -46,7 +46,7 @@ class SimpleDLRM(nn.Module):
 
 class SimpleEmbed(nn.Module):
     def __init__(self, padding_idx):
-        super(SimpleEmbed, self).__init__()
+        super().__init__()
         self.embedding = nn.Embedding(4, 128, padding_idx=padding_idx)
         self.fc = nn.Sequential(
             nn.Linear(in_features=128, out_features=10), nn.ReLU(), nn.Linear(in_features=10, out_features=10)

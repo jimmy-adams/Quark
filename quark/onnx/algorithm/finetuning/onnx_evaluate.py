@@ -4,7 +4,7 @@
 #
 
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -17,7 +17,7 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 logger = ScreenLogger(__name__)
 
 
-def create_session(onnx_model: Union[str, Path, onnx.ModelProto]) -> onnxruntime.InferenceSession:
+def create_session(onnx_model: str | Path | onnx.ModelProto) -> onnxruntime.InferenceSession:
     """
     Create a inference session for the onnx model and register libraries for it.
     :param onnx_model: the proto or the path of the onnx model
@@ -45,10 +45,10 @@ def create_session(onnx_model: Union[str, Path, onnx.ModelProto]) -> onnxruntime
 
 
 def inference_model(
-    onnx_model: Union[str, Path, onnx.ModelProto],
+    onnx_model: str | Path | onnx.ModelProto,
     data_reader: CachedDataReader,
-    data_num: Union[int, None] = None,
-    output_index: Union[int, None] = None,
+    data_num: int | None = None,
+    output_index: int | None = None,
 ) -> list[list[np.ndarray[Any, Any]]]:
     """
     Run the onnx model and feeding it with the data from the cached data reader.

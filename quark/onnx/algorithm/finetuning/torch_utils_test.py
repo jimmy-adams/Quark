@@ -194,20 +194,20 @@ def main() -> None:
     onnx_out_data_float = run_onnx_model(args.model_path)
 
     torch_model = onnx_to_torch(args.model_path)
-    torch_out_data_float = run_torch_model(torch_model)
+    _ = run_torch_model(torch_model)
 
     print("-----------------------quant model-----------------------")
 
     quant_model_path = quantize_onnx_model(args.model_path)
-    onnx_out_data_quant = run_onnx_model(quant_model_path)
+    _ = run_onnx_model(quant_model_path)
 
     quant_torch_model = onnx_to_torch(quant_model_path)
-    torch_out_data_quant = run_torch_model(quant_torch_model)
+    _ = run_torch_model(quant_torch_model)
 
     print("-----------------------fintuning-----------------------")
 
     optimized_quant_torch_model = train_torch_model(quant_torch_model, onnx_out_data_float)
-    optimized_torch_out_data_quant = run_torch_model(optimized_quant_torch_model)
+    _ = run_torch_model(optimized_quant_torch_model)
 
 
 if __name__ == "__main__":

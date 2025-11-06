@@ -55,7 +55,7 @@ def tag_quant_nodes(m: GraphModule) -> None:
 
         visited.append(node)
         _mark_node_skip_quant(node, False)
-        for user_node in node.users.keys():
+        for user_node in node.users:
             if not isinstance(user_node, Node):
                 continue
             if user_node not in visited:

@@ -7,7 +7,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from typing import Any, Union
+from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import (
@@ -116,7 +116,7 @@ def create_matmul_nbits_quantizer(
     else:
         matmul_nbits_accuracy_level = 0
 
-    algo_config: Union[DefaultWeightOnlyQuantConfig, GPTQWeightOnlyQuantConfig, HQQWeightOnlyQuantConfig, None] = None
+    algo_config: DefaultWeightOnlyQuantConfig | GPTQWeightOnlyQuantConfig | HQQWeightOnlyQuantConfig | None = None
 
     if extra_options.get("MatMulNBitsParams", {}).get("Algorithm", "DEFAULT") == "GPTQ":
         algo_config = GPTQWeightOnlyQuantConfig(
@@ -181,7 +181,7 @@ def get_static_op_types(
     extra_op_types_to_quantize: list[str] = [],
     enable_npu_cnn: bool = False,
     enable_npu_transformer: bool = False,
-    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
+    quant_format: QuantFormat | ExtendedQuantFormat = QuantFormat.QDQ,
     extra_options: dict[str, Any] = {},
 ) -> list[str]:
     """
@@ -236,8 +236,8 @@ def create_static_quantizer(
     activation_type: QuantType = QuantType.QInt8,
     enable_npu_cnn: bool = False,
     enable_npu_transformer: bool = False,
-    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    quant_format: QuantFormat | ExtendedQuantFormat = QuantFormat.QDQ,
+    calibrate_method: CalibrationMethod | LayerWiseMethod | PowerOfTwoMethod = CalibrationMethod.MinMax,
     nodes_to_quantize: list[str] = [],
     nodes_to_exclude: list[str] = [],
     op_types_to_quantize: list[str] | None = None,
@@ -438,8 +438,8 @@ def run_static_quantization(
     activation_type: QuantType = QuantType.QInt8,
     enable_npu_cnn: bool = False,
     enable_npu_transformer: bool = False,
-    quant_format: Union[QuantFormat, ExtendedQuantFormat] = QuantFormat.QDQ,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    quant_format: QuantFormat | ExtendedQuantFormat = QuantFormat.QDQ,
+    calibrate_method: CalibrationMethod | LayerWiseMethod | PowerOfTwoMethod = CalibrationMethod.MinMax,
     nodes_to_quantize: list[str] = [],
     nodes_to_exclude: list[str] = [],
     op_types_to_quantize: list[str] | None = None,

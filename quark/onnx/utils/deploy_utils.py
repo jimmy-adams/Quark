@@ -5,7 +5,6 @@
 
 import os
 from pathlib import Path
-from typing import Union
 
 import numpy as np
 import onnx
@@ -21,7 +20,7 @@ logger = ScreenLogger(__name__)
 
 @log_errors
 def dump_model(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     dump_data_reader: object | None = None,
     random_data_reader_input_shape: dict[str, list[int]] = {},
     dump_float: bool = False,

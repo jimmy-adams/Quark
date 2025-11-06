@@ -4,8 +4,6 @@
 #
 """Quark ONNX Quantization Data Type Classes"""
 
-from typing import Union
-
 from onnx import TensorProto
 from onnxruntime.quantization.quant_utils import QuantType
 
@@ -35,7 +33,7 @@ class DataType(BaseDataType):
     onnx_proto_dtype: TensorProto
 
     # Mapping to ONNX Runtime quantization type.
-    map_onnx_format: Union[ExtendedQuantType, QuantType]
+    map_onnx_format: ExtendedQuantType | QuantType
 
 
 class Int4(BaseInt4):

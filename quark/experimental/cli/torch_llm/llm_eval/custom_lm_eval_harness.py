@@ -4,7 +4,6 @@
 #
 
 import json
-from typing import Union
 
 import numpy as np
 import torch
@@ -39,7 +38,7 @@ class LMEvalModelWrapper(HFLM):
         import_file_format: str | None = "hf_format",
         import_model_dir: str | None = "",
         model_reload: bool | None = False,
-        dtype: Union[str, torch.dtype] | None = "auto",
+        dtype: str | torch.dtype | None = "auto",
         trust_remote_code: bool | None = False,
         **kwargs,
     ) -> None:
@@ -55,17 +54,17 @@ class LMEvalModelWrapper(HFLM):
         self,
         pretrained: str,
         revision: str | None = "main",
-        dtype: Union[str, torch.dtype] | None = "auto",
+        dtype: str | torch.dtype | None = "auto",
         trust_remote_code: bool | None = False,
         parallelize: bool | None = False,
         gpus: int | None = None,
-        max_memory_per_gpu: Union[int, str] | None = None,
-        max_cpu_memory: Union[int, str] | None = None,
+        max_memory_per_gpu: int | str | None = None,
+        max_cpu_memory: int | str | None = None,
         offload_folder: str | None = "./offload",
         # PEFT, delta weights and quantization options
         peft: str | None = None,
         delta: str | None = None,
-        autogptq: Union[bool, str] | None = False,
+        autogptq: bool | str | None = False,
         gptqmodel: bool | None = False,
         **kwargs,
     ) -> None:
@@ -190,7 +189,6 @@ class LMEvalModelGenWrapper(LM):
         res = []
         for resp, tokens in zip(resps, until_tokens, strict=False):
             resp_candidates = []
-            s = ""
             for until_token in tokens:
                 resp_candidates.append(resp.split(until_token)[0])
             res.append(min(resp_candidates, key=len))

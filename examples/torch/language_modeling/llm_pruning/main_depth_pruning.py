@@ -54,12 +54,8 @@ def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     print("\n[INFO]: Loading model ...")
     set_seed(args.seed)
-    model, model_dtype = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
+    model, _ = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
     model_type = get_model_type(model)
-
-    from quark.shares.utils.log import ScreenLogger
-
-    logger = ScreenLogger(__name__)
 
     # 2. Define calibration dataloader.
     print("\n[INFO]: Loading dataset ...")

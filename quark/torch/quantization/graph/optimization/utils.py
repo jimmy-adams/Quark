@@ -2,7 +2,6 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Union
 
 import torch
 from torch import nn
@@ -92,7 +91,7 @@ def is_quantizer(module: nn.Module) -> bool:
     return isinstance(module, (FrozenScaledFakeQuantize, ScaledFakeQuantize))
 
 
-def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FrozenScaledFakeQuantize]) -> float:
+def get_quantizer_scale_pos(quantizer: ScaledFakeQuantize | FrozenScaledFakeQuantize) -> float:
     """
     For a quantizer(ScaledFakeQuantize, FrozenScaledFakeQuantize)
     examples:
@@ -105,7 +104,7 @@ def get_quantizer_scale_pos(quantizer: Union[ScaledFakeQuantize, FrozenScaledFak
     return pos
 
 
-def get_quantizer_powof2_scale_pos(quantizer: Union[ScaledFakeQuantize, FrozenScaledFakeQuantize]) -> int:
+def get_quantizer_powof2_scale_pos(quantizer: ScaledFakeQuantize | FrozenScaledFakeQuantize) -> int:
     """
     For a quantizer(ScaledFakeQuantize, FrozenScaledFakeQuantize)
     examples:

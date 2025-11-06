@@ -4,7 +4,6 @@
 #
 import os
 import random
-from typing import Union
 
 import numpy as np
 from transformers import (
@@ -302,7 +301,7 @@ def set_seed(seed):
     torch.backends.cudnn.deterministic = True
 
 
-def get_device_max_memory() -> dict[Union[int, str], Union[int, str]]:
+def get_device_max_memory() -> dict[int | str, int | str]:
     for i in range(torch.cuda.device_count()):
         _ = torch.tensor([0], device=i)
         cuda_avail_memory = {i: torch.cuda.mem_get_info(i)[0] for i in range(torch.cuda.device_count())}

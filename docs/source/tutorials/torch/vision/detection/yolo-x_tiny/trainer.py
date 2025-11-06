@@ -129,23 +129,7 @@ class Trainer:
             is_dynamic=False,
         )
 
-        INT8_PER_ACTIVTION_TENSOR_SPEC = QuantizationSpec(
-            dtype=Dtype.uint8,
-            qscheme=QSchemeType.per_tensor,
-            observer_cls=PerTensorPowOf2MinMSEObserver,
-            symmetric=True,
-            scale_type=ScaleType.float,
-            round_method=RoundType.half_even,
-            is_dynamic=False,
-        )
-
         # quant config
-        quant_config_0 = QuantizationConfig(
-            weight=INT8_PER_WEIGHT_TENSOR_SPEC,
-            input_tensors=INT8_PER_ACTIVTION_TENSOR_SPEC,
-            output_tensors=INT8_PER_ACTIVTION_TENSOR_SPEC,
-            bias=INT8_PER_WEIGHT_TENSOR_SPEC,
-        )
         quant_config_1 = QuantizationConfig(
             weight=INT8_PER_WEIGHT_TENSOR_SPEC,
             input_tensors=INT8_PER_WEIGHT_TENSOR_SPEC,

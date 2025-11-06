@@ -286,7 +286,7 @@ def tensor_quantize_bf16_with_cast(tmp_path):
     data_reader = prepare_data()
     quant_config = prepare_bf16_with_cast_config()
     quantizer = prepare_quantizer(quant_config)
-    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    _ = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
 
 
 def tensor_quantize(tmp_path):

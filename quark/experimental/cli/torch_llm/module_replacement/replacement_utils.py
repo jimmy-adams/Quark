@@ -40,7 +40,6 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
 
     num_experts = config.num_local_experts
     intermediate_size = config.intermediate_size
-    hidden_size = config.hidden_size
 
     print("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
     with init_empty_weights():

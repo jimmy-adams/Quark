@@ -13,7 +13,7 @@ import argparse
 import os
 import pathlib
 from pathlib import Path
-from typing import Any, Iterator, Union
+from typing import Any, Iterator
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -336,7 +336,7 @@ def save_figure(calibrator: CalibraterBase, saved_path: str | None = None) -> No
 # Collect all data then save tensors to picture
 # Reset the DataReader
 def save_tensor_hist_figure(
-    input_model: Union[str, onnx.ModelProto], dr: CalibrationDataReader, output_figure_path: str | None = None
+    input_model: str | onnx.ModelProto, dr: CalibrationDataReader, output_figure_path: str | None = None
 ) -> None:
     # Need to reload & save the file if the input_model_path does not have write permissions
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)

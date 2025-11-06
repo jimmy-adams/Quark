@@ -16,7 +16,7 @@ python fix_shapes.py --input_model_path $INPUT_MODEL_PATH --output_model_path $O
 import copy
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -30,7 +30,7 @@ logger = ScreenLogger(__name__)
 
 
 def create_infer_session_for_onnx_model(
-    model_input: Union[str, Path, ModelProto], sess_options: ort.SessionOptions | None = None
+    model_input: str | Path | ModelProto, sess_options: ort.SessionOptions | None = None
 ) -> ort.InferenceSession:
     if isinstance(model_input, onnx.ModelProto) and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
         temp_dir = create_tmp_dir(prefix="quark_onnx.tools.")
@@ -64,7 +64,7 @@ def parse_input_and_output_shapes(fix_shapes: str) -> dict[str, list[int]]:
     return shapes_dict
 
 
-def fix_input_and_output_shapes(model_input: Union[str, Path, ModelProto], fix_shapes: str) -> ModelProto:
+def fix_input_and_output_shapes(model_input: str | Path | ModelProto, fix_shapes: str) -> ModelProto:
     model = model_input if isinstance(model_input, ModelProto) else onnx.load(model_input)
     shapes_dict = parse_input_and_output_shapes(fix_shapes)
     for i in range(len(model.graph.input)):
@@ -82,7 +82,7 @@ def fix_input_and_output_shapes(model_input: Union[str, Path, ModelProto], fix_s
     return model
 
 
-def generate_random_data(model_input: Union[str, Path, ModelProto]) -> dict[str, np.ndarray[Any, Any]]:
+def generate_random_data(model_input: str | Path | ModelProto) -> dict[str, np.ndarray[Any, Any]]:
     np.random.seed(42)
     sess = create_infer_session_for_onnx_model(model_input)
     input_info = sess.get_inputs()
@@ -127,7 +127,7 @@ def generate_random_data(model_input: Union[str, Path, ModelProto]) -> dict[str,
 
 
 def infer_all_tensors_shape(
-    model_input: Union[str, Path, ModelProto], save_as_external_data: bool = False
+    model_input: str | Path | ModelProto, save_as_external_data: bool = False
 ) -> dict[str, tuple[int]]:
     model = copy.deepcopy(model_input) if isinstance(model_input, ModelProto) else onnx.load(model_input)
     output_list = []
@@ -150,7 +150,7 @@ def infer_all_tensors_shape(
 
 
 def save_all_tensors_shape(
-    model_input: Union[str, Path, ModelProto], tensor_name_shape_dict: dict[str, tuple[int]]
+    model_input: str | Path | ModelProto, tensor_name_shape_dict: dict[str, tuple[int]]
 ) -> ModelProto:
     model = model_input if isinstance(model_input, ModelProto) else onnx.load(model_input)
     for tensor_name, new_shape in tensor_name_shape_dict.items():

@@ -234,7 +234,7 @@ class CustomJsonDataset(torch.utils.data.IterableDataset):
         # Loop through the list of dictionaries
         for d in examples:
             # Loop through the keys in each dictionary
-            for key in d.keys():
+            for key in d:
                 # If the key is not already a key in the dict_of_lists, create a new list
                 if key not in concatenated_examples:
                     concatenated_examples[key] = []

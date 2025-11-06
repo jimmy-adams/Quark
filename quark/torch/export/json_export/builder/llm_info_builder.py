@@ -249,7 +249,6 @@ class LLMInfoBuilder:
         if not symmetric_quant_or_not:
             return
 
-        weight_quant_name = linear_group[0].weight_quant_info.name
         weight_scale_list = [linear_info.weight_quant_info.scale for linear_info in linear_group]
 
         group_weight_scale = (
@@ -276,7 +275,6 @@ class LLMInfoBuilder:
         if not symmetric_quant_or_not:
             return
 
-        output_quant_name = linear_group[0].output_quant_info.name
         output_scale_list = [linear_info.output_quant_info.scale for linear_info in linear_group]
 
         group_output_scale = (

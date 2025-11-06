@@ -620,7 +620,6 @@ def fake_quantize_with_dtype_convert(
 def fake_quantize_fp8_per_tensor_with_scale(
     inputs: torch.Tensor, scale: torch.Tensor, dtype: torch.dtype, max_value: Number
 ) -> torch.Tensor:
-    inputs_dtype = inputs.dtype
     inputs = inputs / scale
     inputs = torch.clamp(inputs, min=-max_value, max=max_value)
 

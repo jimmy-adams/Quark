@@ -4,7 +4,7 @@
 #
 
 import gc
-from typing import Any, Union
+from typing import Any
 
 import torch
 from torch.utils.data import DataLoader
@@ -30,7 +30,7 @@ def validate_qmin_qmax(quant_min: int, quant_max: int) -> None:
     assert quant_min < quant_max, "qmin must be less than qmax."
 
 
-def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, float]]:
+def calculate_qmin_qmax(dtype: Dtype) -> tuple[int | float, int | float]:
     # Fallback onto default 8-bit qmin and qmax calculation if dynamic range is not used.
     if dtype == Dtype.int8:
         return -128, 127
@@ -66,7 +66,7 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[Union[int, float], Union[int, flo
         raise ValueError("The qmin and qmax of {dtype} are not defined")
 
 
-def get_num_bits(dtype: Dtype) -> Union[int, tuple[int, int]] | None:
+def get_num_bits(dtype: Dtype) -> int | tuple[int, int] | None:
     if dtype in [Dtype.int4, Dtype.uint4]:
         return 4
     elif dtype in [Dtype.int8, Dtype.uint8]:
@@ -97,7 +97,7 @@ def deep_compare(dict1: dict[str, Any], dict2: dict[str, Any]) -> bool:
 _FORMAT_CACHE: dict[Dtype, tuple[int, int, int]] = {}
 
 
-def get_dtype_params(dtype: Union[str, Dtype]) -> tuple[int, int, int]:
+def get_dtype_params(dtype: str | Dtype) -> tuple[int, int, int]:
     if isinstance(dtype, str):
         dtype = Dtype.from_str(dtype)
 
@@ -202,7 +202,7 @@ def t_exponent(t: torch.Tensor) -> torch.Tensor:
         return t_exp
 
 
-def even_round(max_abs: torch.Tensor, dtype: Union[Dtype, str]) -> torch.Tensor:
+def even_round(max_abs: torch.Tensor, dtype: Dtype | str) -> torch.Tensor:
     f32_min_normal = 2 ** (-127 + 1)
     eps = f32_min_normal * (max_abs == 0).type(max_abs.dtype)
 
@@ -234,17 +234,15 @@ def even_round(max_abs: torch.Tensor, dtype: Union[Dtype, str]) -> torch.Tensor:
 
 
 def count_calibration_tokens(
-    dataloader: Union[
-        DataLoader[torch.Tensor],
-        DataLoader[list[dict[str, torch.Tensor]]],
-        DataLoader[dict[str, torch.Tensor]],
-        DataLoader[list["BatchFeature"]],
-    ],
+    dataloader: DataLoader[torch.Tensor]
+    | DataLoader[list[dict[str, torch.Tensor]]]
+    | DataLoader[dict[str, torch.Tensor]]
+    | DataLoader[list["BatchFeature"]],
 ) -> int:
     total_tokens = 0
     for data in dataloader:
         if isinstance(data, dict) or (is_transformers_available() and isinstance(data, BatchFeature)):
-            if "input_ids" in data.keys():
+            if "input_ids" in data:
                 if isinstance(data["input_ids"], torch.Tensor):
                     total_tokens += data["input_ids"].numel()
                 else:

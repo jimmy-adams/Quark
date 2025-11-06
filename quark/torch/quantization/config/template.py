@@ -4,7 +4,7 @@
 #
 from __future__ import annotations
 
-from typing import Any, Union
+from typing import Any
 
 import torch.nn as nn
 
@@ -460,7 +460,7 @@ class LLMTemplate:
     def get_config(
         self,
         scheme: str,
-        algorithm: Union[str, list[str]] | None = None,
+        algorithm: str | list[str] | None = None,
         kv_cache_scheme: str | None = None,
         min_kv_scale: float = 0.0,
         attention_scheme: str | None = None,
@@ -544,7 +544,7 @@ class LLMTemplate:
     def _create_global_config(self, scheme: str) -> QLayerConfig:
         return LLMTemplate._SCHEME_COLLECTION.get_scheme(scheme).config
 
-    def _set_algorithm(self, config: Config, algorithm: Union[str, list[str]]) -> Config:
+    def _set_algorithm(self, config: Config, algorithm: str | list[str]) -> Config:
         if isinstance(algorithm, str):
             algorithm = [algorithm]
         for algo in algorithm:

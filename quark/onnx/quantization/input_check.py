@@ -4,7 +4,7 @@
 #
 
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import onnx
 import onnxruntime
@@ -26,19 +26,19 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 logger = ScreenLogger(__name__)
 
 
-def check_ir_version(input_model: Union[str, Path, onnx.ModelProto]) -> bool:
+def check_ir_version(input_model: str | Path | onnx.ModelProto) -> bool:
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
     ir_version = model.ir_version
     return ir_version >= 4
 
 
-def check_opset_version(input_model: Union[str, Path, onnx.ModelProto]) -> bool:
+def check_opset_version(input_model: str | Path | onnx.ModelProto) -> bool:
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
     opset_version: int = model.opset_import[0].version
     return opset_version >= 10
 
 
-def check_qdq_model(input_model: Union[str, Path, onnx.ModelProto]) -> bool:
+def check_qdq_model(input_model: str | Path | onnx.ModelProto) -> bool:
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
     nodes = [node.op_type for node in model.graph.node]
     qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
@@ -48,11 +48,11 @@ def check_qdq_model(input_model: Union[str, Path, onnx.ModelProto]) -> bool:
 
 @log_errors
 def check_static_quant_arguments(
-    model_input: Union[str, Path, onnx.ModelProto],
-    quant_format: Union[QuantFormat, ExtendedQuantFormat],
-    activation_type: Union[QuantType, ExtendedQuantType],
-    weight_type: Union[QuantType, ExtendedQuantType],
-    calibrate_method: Union[CalibrationMethod, PowerOfTwoMethod, Int16Method, LayerWiseMethod],
+    model_input: str | Path | onnx.ModelProto,
+    quant_format: QuantFormat | ExtendedQuantFormat,
+    activation_type: QuantType | ExtendedQuantType,
+    weight_type: QuantType | ExtendedQuantType,
+    calibrate_method: CalibrationMethod | PowerOfTwoMethod | Int16Method | LayerWiseMethod,
 ) -> None:
     quark_qwb_types = [
         ExtendedQuantType.QInt32,
@@ -89,8 +89,8 @@ def check_static_quant_arguments(
 
 @log_errors
 def check_fast_fintune_arguments(
-    activation_type: Union[QuantType, ExtendedQuantType],
-    weight_type: Union[QuantType, ExtendedQuantType],
+    activation_type: QuantType | ExtendedQuantType,
+    weight_type: QuantType | ExtendedQuantType,
     extra_options: dict[str, Any],
 ) -> None:
     ort_int4_types = [] if is_version_below(onnxruntime, "1.19.0") else [QuantType.QInt4, QuantType.QUInt4]
@@ -109,7 +109,7 @@ def check_fast_fintune_arguments(
 
 @log_errors
 def check_crypto_mode_arguments(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     use_external_data_format: bool,
     extra_options: dict[str, Any],
 ) -> None:

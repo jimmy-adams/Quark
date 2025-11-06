@@ -655,28 +655,27 @@ def func_test_trained_rotation_correctness(
     model = quantizer.freeze(model)
 
     # Make sure the model generated with trained orthogonal rotations is reloadable and correct.
-    with torch.no_grad():
-        with TemporaryDirectory() as tmpdir:
-            export_safetensors(model=model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
+    with torch.no_grad(), TemporaryDirectory() as tmpdir:
+        export_safetensors(model=model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
 
-            config = AutoConfig.from_pretrained(model_id)
+        config = AutoConfig.from_pretrained(model_id)
 
-            original_model = AutoModelForCausalLM.from_config(config, attn_implementation="sdpa")
-            original_model = original_model.to(torch_device)
+        original_model = AutoModelForCausalLM.from_config(config, attn_implementation="sdpa")
+        original_model = original_model.to(torch_device)
 
-            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+        q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
-            q_model = q_model.eval()
-            q_model = q_model.to(torch_device)
+        q_model = q_model.eval()
+        q_model = q_model.to(torch_device)
 
-            with torch.no_grad():
-                output_trained_reloaded = q_model(**inp).logits
+        with torch.no_grad():
+            output_trained_reloaded = q_model(**inp).logits
 
-            train_loss_after_reload = compute_loss(output_trained_reloaded, inp)
+        train_loss_after_reload = compute_loss(output_trained_reloaded, inp)
 
-            assert torch.allclose(train_loss, train_loss_after_reload, atol=1e-2, rtol=1e-2)
+        assert torch.allclose(train_loss, train_loss_after_reload, atol=1e-2, rtol=1e-2)
 
-            assert torch.allclose(output_trained_transformed, output_trained_reloaded, atol=1e-3, rtol=1e-3)
+        assert torch.allclose(output_trained_transformed, output_trained_reloaded, atol=1e-3, rtol=1e-3)
 
 
 # TODO: remove slow_test decorator. For some reason it is very slow in the CI, but it should not be.
@@ -742,59 +741,56 @@ def test_serialization_and_reload(
         with torch.no_grad():
             ref_outputs = quant_model(**inp).logits
 
-        with torch.no_grad():
-            with TemporaryDirectory() as tmpdir:
-                export_safetensors(
-                    model=quant_model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder"
-                )
+        with torch.no_grad(), TemporaryDirectory() as tmpdir:
+            export_safetensors(model=quant_model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
 
-                found_online = False
-                with safe_open(Path(tmpdir, "model.safetensors"), framework="pt", device=torch_device.type) as f:
-                    for key in f.keys():
-                        if "input_rotation" in key:
-                            param = f.get_tensor(key)
-                            found_online = True
-                            assert param.dtype == torch.bool
+            found_online = False
+            with safe_open(Path(tmpdir, "model.safetensors"), framework="pt", device=torch_device.type) as f:
+                for key in f.keys():  # noqa
+                    if "input_rotation" in key:
+                        param = f.get_tensor(key)
+                        found_online = True
+                        assert param.dtype == torch.bool
 
-                if online_r1_rotation:
-                    assert found_online
+            if online_r1_rotation:
+                assert found_online
 
-                config = AutoConfig.from_pretrained(model_id)
-                with torch.device(device_test):
-                    original_model = AutoModelForCausalLM.from_config(config, attn_implementation="eager")
+            config = AutoConfig.from_pretrained(model_id)
+            with torch.device(device_test):
+                original_model = AutoModelForCausalLM.from_config(config, attn_implementation="eager")
 
-                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
-                q_model = q_model.eval()
-                q_model = q_model.to(device_test)
+            q_model = q_model.eval()
+            q_model = q_model.to(device_test)
 
-                with torch.no_grad():
-                    outputs = q_model(**inp).logits
+            with torch.no_grad():
+                outputs = q_model(**inp).logits
 
-                assert ref_outputs.ndim == 3
+            assert ref_outputs.ndim == 3
 
-                for token_id in range(ref_outputs.shape[1]):
-                    ref_argsort = torch.argsort(ref_outputs[0][token_id], descending=True)
-                    reload_argsort = torch.argsort(outputs[0][token_id], descending=True)
+            for token_id in range(ref_outputs.shape[1]):
+                ref_argsort = torch.argsort(ref_outputs[0][token_id], descending=True)
+                reload_argsort = torch.argsort(outputs[0][token_id], descending=True)
 
-                    absdiff = (ref_outputs[0][token_id] - outputs[0][token_id]).abs()
-                    print(f"token {token_id} mean absdiff", absdiff.mean())
+                absdiff = (ref_outputs[0][token_id] - outputs[0][token_id]).abs()
+                print(f"token {token_id} mean absdiff", absdiff.mean())
 
-                    # Make sure top token is consistently the same.
-                    assert torch.equal(ref_argsort[:1], reload_argsort[:1])
+                # Make sure top token is consistently the same.
+                assert torch.equal(ref_argsort[:1], reload_argsort[:1])
 
-                    # Make sure top-k is ~~~consistent.
-                    top_argsort = ref_argsort[:10].tolist()
-                    top_reload_argsort = reload_argsort[:10].tolist()
+                # Make sure top-k is ~~~consistent.
+                top_argsort = ref_argsort[:10].tolist()
+                top_reload_argsort = reload_argsort[:10].tolist()
 
-                    intersection = set(top_argsort).intersection(set(top_reload_argsort))
-                    assert len(intersection) >= 5
+                intersection = set(top_argsort).intersection(set(top_reload_argsort))
+                assert len(intersection) >= 5
 
-                # This assertion does not pass in some cases, for some prompts and some quantization schemes (OCP MXFP4 & MI300 only so far, seem to be fewer issues on CPU).
-                # The reason appear to stem from rounding issues with MX, where in the middle of the model a value gets rounded up instead of down (or convertly), and the eventual output logits are then vastly different.
-                # Small models as HuggingFaceTB/SmolLM-135M seem to be more sensitive as well.
+            # This assertion does not pass in some cases, for some prompts and some quantization schemes (OCP MXFP4 & MI300 only so far, seem to be fewer issues on CPU).
+            # The reason appear to stem from rounding issues with MX, where in the middle of the model a value gets rounded up instead of down (or convertly), and the eventual output logits are then vastly different.
+            # Small models as HuggingFaceTB/SmolLM-135M seem to be more sensitive as well.
 
-                assert torch.allclose(ref_outputs, outputs, atol=1e-3, rtol=1e-3)
+            assert torch.allclose(ref_outputs, outputs, atol=1e-3, rtol=1e-3)
 
 
 def test_scaling_layers():

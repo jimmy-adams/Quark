@@ -10,7 +10,7 @@
 # --------------------------------------------------------------------------
 
 from pathlib import Path
-from typing import Any, Sequence, Union
+from typing import Any, Sequence
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, TensorsData
@@ -28,13 +28,13 @@ logger = ScreenLogger(__name__)
 
 @log_errors
 def calibrate_model(
-    model_input: Union[str, Path, onnx.ModelProto],
+    model_input: str | Path | onnx.ModelProto,
     calib_data_reader: CalibrationDataReader,
     op_types_to_calibrate: Sequence[str] | None = None,
-    activation_type: Union[QuantType, ExtendedQuantType] = QuantType.QInt8,
-    calibrate_method: Union[CalibrationMethod, LayerWiseMethod, PowerOfTwoMethod] = CalibrationMethod.MinMax,
+    activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
+    calibrate_method: CalibrationMethod | LayerWiseMethod | PowerOfTwoMethod = CalibrationMethod.MinMax,
     use_external_data_format: bool = False,
-    execution_providers: Union[list[str], None] = ["CPUExecutionProvider"],
+    execution_providers: list[str] | None = ["CPUExecutionProvider"],
     quantized_tensor_type: dict[Any, Any] = {},
     calib_extra_options: dict[str, Any] = {},
 ) -> TensorsData:
