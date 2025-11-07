@@ -74,6 +74,9 @@ def replacement(
         extractor.graph.output.remove(extractor.graph.output[index])
         extractor.graph.output.insert(index, output_tvi)
 
+        # output tvis also need to be added to the extractor vimap
+        new_tvis.append(output_tvi)
+
         # in our current set of models, lmhead may be either directly connected
         # to the output or to one other node. If it's directly connected, then
         # updating the output tvi is sufficient. If not, we may need to create a

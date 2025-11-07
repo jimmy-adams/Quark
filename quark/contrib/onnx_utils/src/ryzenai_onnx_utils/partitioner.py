@@ -159,8 +159,10 @@ def get_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--external-data-threshold",
         # in ORT 1.23, internal tensors seem to not use our custom allocator so
-        # forcing everything to be external is the workaround
-        default=0,
+        # forcing everything to be external is the workaround. However, ORT shape
+        # inference does not use external data so we set an arbitrary non-zero
+        # threshold to allow nodes like Reshape to have internal tensors.
+        default=32,
         type=int,
         help="Size threshold for moving things to ONNX external data.",
     )

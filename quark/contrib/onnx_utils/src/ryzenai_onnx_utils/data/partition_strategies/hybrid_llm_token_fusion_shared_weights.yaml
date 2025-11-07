@@ -24,4 +24,5 @@ passes:
     - flatmha_external_bufs
     # - remove_io_casts
     - dd.llm_token_to_dd
+    - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]

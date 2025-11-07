@@ -143,10 +143,20 @@ if(NOT DEFINED SKBUILD)
 
   # DD doesn't install its DLL if it's not the top-level project
   if(ONNX_UTILS_ENABLE_DD AND BUILD_SHARED_LIBS)
-    install(IMPORTED_RUNTIME_ARTIFACTS ${DYNAMIC_DISPATCH_LIBS} DESTINATION bin)
+    if(WIN32)
+      set(SHARED_LIB_PATH bin)
+    else()
+      set(SHARED_LIB_PATH lib)
+    endif()
+    install(
+      IMPORTED_RUNTIME_ARTIFACTS
+        ${DYNAMIC_DISPATCH_LIBS}
+        DESTINATION
+        ${SHARED_LIB_PATH}
+    )
     if(WIN32)
       find_file(ZLIB_DLL NAMES zlib.dll REQUIRED)
-      install(FILES "${ZLIB_DLL}" DESTINATION bin)
+      install(FILES "${ZLIB_DLL}" DESTINATION ${SHARED_LIB_PATH})
     endif()
   endif()
 

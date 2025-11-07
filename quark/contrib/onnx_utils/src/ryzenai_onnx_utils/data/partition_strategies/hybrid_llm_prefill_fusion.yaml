@@ -37,4 +37,6 @@ passes:
     - remove_parallel_casts
     - simplify_casts
     - dd.llama_2
+    - hybrid_llm_swap_cast_slice
+    - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]

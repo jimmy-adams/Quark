@@ -31,6 +31,7 @@ if(MSVC)
   )
 endif()
 
+target_compile_definitions(${target} PRIVATE DD_USE_AVX512)
 if(DD_ENABLE_EAGER_PROFILING)
   target_compile_definitions(${target} PRIVATE EAGER_PROFILING)
 endif()

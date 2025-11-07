@@ -31,6 +31,7 @@ target_compile_options(
     ${ONNX_UTILS_DEFAULT_COMPILE_OPTIONS}
     ${ONNX_UTILS_USER_COMPILE_OPTIONS}
 )
+target_compile_definitions(${target} PRIVATE DD_USE_AVX512)
 if(DD_ENABLE_FUSION_PROFILING)
   target_compile_definitions(${target} PRIVATE FUSION_PROFILING)
 endif()

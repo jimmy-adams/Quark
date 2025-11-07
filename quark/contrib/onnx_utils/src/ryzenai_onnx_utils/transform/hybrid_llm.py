@@ -91,8 +91,8 @@ def preprocess_matmulnbits_weights(
             allow_weights_pad,
             verify,
         )
-    except RuntimeError:
-        _logger.warning(f"{node.name} failed to generate NPU prepacked weights")
+    except RuntimeError as e:
+        _logger.warning(f"{node.name} failed to generate NPU prepacked weights: " + str(e))
         raise
 
     suffix = ".preformat"
@@ -158,8 +158,8 @@ def preprocess_matmulnbits_packed_weights(
             lora,
             allow_weights_pad,
         )
-    except RuntimeError:
-        _logger.warning(f"{node.name} failed to generate NPU prepacked weights")
+    except RuntimeError as e:
+        _logger.warning(f"{node.name} failed to generate NPU prepacked weights: " + str(e))
         raise
 
     packed_weight_name = node.input[start_index] + ".packed"
@@ -314,8 +314,10 @@ def preprocess_qmoe_packed_weights(
                 packed_weight = pad_to_multiple(packed_weight, BO_ALIGNMENT_BYTES)
 
                 packed_weights.append(packed_weight)
-            except RuntimeError:
-                _logger.warning(f"{node.name} failed to generate NPU prepacked weights for expert {expert_idx}")
+            except RuntimeError as e:
+                _logger.warning(
+                    f"{node.name} failed to generate NPU prepacked weights for expert {expert_idx}: " + str(e)
+                )
                 raise
 
         flat_packed_weight = np.concatenate(packed_weights)

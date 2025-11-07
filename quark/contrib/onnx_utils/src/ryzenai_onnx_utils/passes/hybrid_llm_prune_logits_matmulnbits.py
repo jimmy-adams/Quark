@@ -52,6 +52,9 @@ def replacement(
         extractor.graph.output.remove(extractor.graph.output[index])
         extractor.graph.output.insert(index, output_tvi)
 
+        # output tvis also need to be added to the extractor vimap
+        new_tvis.append(output_tvi)
+
         if matmul.output[0] != output_tvi.name:
             new_tvi = pruned_tvi(matmul.output[0], extractor)
             new_tvis.append(new_tvi)
