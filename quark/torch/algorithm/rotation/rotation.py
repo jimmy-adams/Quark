@@ -153,6 +153,7 @@ class RotationProcessor(BaseAlgoProcessor):
         self.rotation_buffer = {}  # type: ignore
 
         self.trainable = rotation_config.trainable
+        self.shared_parallel = rotation_config.online_config.shared_parallel  # type: ignore[union-attr]
 
     def apply(self) -> None:
         # R1 needs to be applied on embed_tokens as:
@@ -328,6 +329,12 @@ class RotationProcessor(BaseAlgoProcessor):
         rotation_size: int,
         rotate_activation: bool = True,
     ) -> None:
+        if self.shared_parallel:
+            r1_rotation = get_rotation_matrix(rotation_size, random=self.random_r1)
+            r1_rotation = nn.Parameter(r1_rotation)
+        else:
+            r1_rotation = None
+
         for i, layer in enumerate(next_modules):
             full_layer_name = layers_pattern["next_modules"][i]
 
@@ -340,8 +347,9 @@ class RotationProcessor(BaseAlgoProcessor):
                 next_module_parent = getattr_recursive(self.model, next_module_parent_name)
             relative_layer_name = full_layer_name.split(".")[-1]
 
-            r1_rotation = get_rotation_matrix(rotation_size, random=self.random_r1)
-            r1_rotation = nn.Parameter(r1_rotation)
+            if not self.shared_parallel:
+                r1_rotation = get_rotation_matrix(rotation_size, random=self.random_r1)
+                r1_rotation = nn.Parameter(r1_rotation)
 
             assert not isinstance(layer, RotationLinear)
             rotation_linear = RotationLinear(
@@ -727,28 +735,27 @@ class RotationProcessor(BaseAlgoProcessor):
                 "RotationProcessor.get_trainable_parameters was called but rotation_config.trainable is False. Something is likely wrong."
             )
         trainable_parameters = []
+        trainable_parameters_pointers = set()
 
-        if rotation_config.r1:
-            if rotation_config.online_r1_rotation:
-                for name, submodule in model.named_modules():
-                    if (
-                        isinstance(submodule, RotationLinear)
-                        and submodule.rotation_in is not None
-                        and submodule.hint_in == "r1"
-                    ):
-                        trainable_parameters.append(submodule.rotation_in)
-            else:
-                trainable_parameters.append(model.shared_r1_rotation)
+        if hasattr(model, "shared_r1_rotation"):
+            trainable_parameters.append(model.shared_r1_rotation)
+            trainable_parameters_pointers.add(model.shared_r1_rotation.data_ptr())
 
-        if rotation_config.r2:
-            for name, param in model.named_parameters():
-                if "rotation_out" in name:
-                    trainable_parameters.append(param)
+        for _, submodule in model.named_modules():
+            if isinstance(submodule, RotationLinear):
+                if (
+                    submodule.rotation_in is not None
+                    and submodule.rotation_in.data_ptr() not in trainable_parameters_pointers
+                ):
+                    trainable_parameters.append(submodule.rotation_in)
+                    trainable_parameters_pointers.add(submodule.rotation_in.data_ptr())
 
-        if rotation_config.r4:
-            for name, param in model.named_parameters():
-                if "down_proj.rotation_in" in name:
-                    trainable_parameters.append(param)
+                if (
+                    submodule.rotation_out is not None
+                    and submodule.rotation_out.data_ptr() not in trainable_parameters_pointers
+                ):
+                    trainable_parameters.append(submodule.rotation_out)
+                    trainable_parameters_pointers.add(submodule.rotation_out.data_ptr())
 
         return trainable_parameters
 

@@ -2097,6 +2097,7 @@ class RotationConfig(AlgoConfig):
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
     :param bool online_r1_rotation: Whether the activation rotation ``R1`` should be kept online instead of being fused into the preceding layer weights. In case ``online_r1_rotation=False``, a single ``R1`` rotation is shared across all layers, whereas specialized rotations can be used per linear layer in case the activation rotation is done online. Defaults to ``False``, i.e. ``R1`` is fused offline.
     :param bool trainable: Whether to insert trainable rotations.
+    :param Optional[OnlineRotationConfig] online_config: Configuration specific to online rotations. Refer to :py:class:`.OnlineRotationConfig`. Defaults to ``OnlineRotationConfig(shared_parallel=False)`` for online trainable ``R1``, otherwise defaults to ``OnlineRotationConfig(shared_parallel=None)`` (no effect).
 
     Example for llama model:
 
@@ -2173,6 +2174,7 @@ class RotationConfig(AlgoConfig):
     self_attn: str = "self_attn"
     mlp: str = "mlp"
     online_r1_rotation: bool = False
+    online_config: OnlineRotationConfig | None = None
     trainable: bool = False
 
     def __post_init__(self) -> None:
@@ -2190,6 +2192,22 @@ class RotationConfig(AlgoConfig):
 
         if self.trainable and self.r3:
             raise NotImplementedError("trainable=True along `r3=True` is not implemented.")
+
+        if self.online_config is not None:
+            if not self.online_r1_rotation or not self.r1 or not self.trainable:
+                raise ValueError(
+                    f"Got online_config={self.online_config}, r1={self.r1}, trainable={self.trainable}, for which online_config={self.online_config} has no effect."
+                )
+        else:
+            if self.trainable and self.r1 and self.online_r1_rotation:
+                self.online_config = OnlineRotationConfig(shared_parallel=False)
+            else:
+                self.online_config = OnlineRotationConfig(shared_parallel=None)
+
+
+@dataclass
+class OnlineRotationConfig:
+    shared_parallel: bool | None
 
 
 @dataclass

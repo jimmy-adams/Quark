@@ -35,6 +35,7 @@ from quark.torch.quantization import (
     Int4PerChannelSpec,
     Int8PerChannelSpec,
     Int8PerTensorSpec,
+    OnlineRotationConfig,
     QConfig,
     QLayerConfig,
     RotationConfig,
@@ -363,21 +364,41 @@ def test_non_destructive_transform(
 
 
 # TODO: test rotation_size once supported.
+# We only test the case `r1=True, r2=True, r4=True` so as not to bloat the CI.
 @require_torch_cuda
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
-@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
-def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2: bool, r4: bool):
+@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [True]])
+@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [True]])
+@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [True]])
+@pytest.mark.parametrize("shared_parallel", [pytest.param(val, id=f"shared_parallel:{val}") for val in [False, True]])
+def test_trained_rotation_non_destructive(
+    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool
+):
+    func_test_trained_rotation_non_destructive(
+        online_r1_rotation=online_r1_rotation, r1=r1, r2=r2, r4=r4, shared_parallel=shared_parallel
+    )
+
+
+def func_test_trained_rotation_non_destructive(
+    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool
+):
     if not r1 and not r2 and not r4:
         pytest.skip("r1=False and r2=False and r4=False is not supported")
 
     if not r1 and online_r1_rotation:
         pytest.skip("r1=False and online_r1_rotation=True has no effect")
 
+    if (not r1 or not online_r1_rotation) and shared_parallel:
+        pytest.skip("r1=False + online_r1_rotation=False + shared_parallel=True has no effect")
+
     model_id = "HuggingFaceTB/SmolLM-135M"
+
+    if r1 and online_r1_rotation:
+        online_config = OnlineRotationConfig(shared_parallel=shared_parallel)
+    else:
+        online_config = None
 
     algo_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
@@ -388,6 +409,7 @@ def test_trained_rotation_non_destructive(online_r1_rotation: bool, r1: bool, r2
         r4=r4,
         online_r1_rotation=online_r1_rotation,
         trainable=True,
+        online_config=online_config,
     )
 
     # No quantization.
@@ -824,12 +846,26 @@ def test_scaling_layers():
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
-def test_get_trainable_parameters(r1: bool, r2: bool, r4: bool, online_r1_rotation: bool, rotation_size: int | None):
+@pytest.mark.parametrize("shared_parallel", [pytest.param(val, id=f"shared_parallel:{val}") for val in [False, True]])
+def test_get_trainable_parameters(
+    r1: bool, r2: bool, r4: bool, online_r1_rotation: bool, rotation_size: int | None, shared_parallel: bool
+):
     model_id = "HuggingFaceTB/SmolLM-135M"
+
+    if not online_r1_rotation and shared_parallel:
+        pytest.skip("shared_parallel=True has no effect with online_r1_rotation=False")
+
+    if not r1 and shared_parallel:
+        pytest.skip("r1=False and shared_parallel=True has no effect")
 
     model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="sdpa")
     model = model.eval()
     model = model.to(torch_device)
+
+    if r1 and online_r1_rotation:
+        online_config = OnlineRotationConfig(shared_parallel=shared_parallel)
+    else:
+        online_config = None
 
     rotation_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
@@ -840,6 +876,7 @@ def test_get_trainable_parameters(r1: bool, r2: bool, r4: bool, online_r1_rotati
         r4=r4,
         online_r1_rotation=online_r1_rotation,
         trainable=True,
+        online_config=online_config,
     )
 
     int4_per_channel_sym_spec = Int4PerChannelSpec(
@@ -872,12 +909,16 @@ def test_get_trainable_parameters(r1: bool, r2: bool, r4: bool, online_r1_rotati
             else:
                 expected_r1_trainable_numel = rotation_size * rotation_size
         else:
-            expected_r1_trainable = 5 * len(model.model.layers)
+            if shared_parallel:
+                factor = 2
+            else:
+                factor = 5
+            expected_r1_trainable = factor * len(model.model.layers)
 
             if rotation_size is None:
-                expected_r1_trainable_numel = 5 * len(model.model.layers) * hidden_size * hidden_size
+                expected_r1_trainable_numel = factor * len(model.model.layers) * hidden_size * hidden_size
             else:
-                expected_r1_trainable_numel = 5 * len(model.model.layers) * rotation_size * rotation_size
+                expected_r1_trainable_numel = factor * len(model.model.layers) * rotation_size * rotation_size
     else:
         expected_r1_trainable = 0
         expected_r1_trainable_numel = 0
