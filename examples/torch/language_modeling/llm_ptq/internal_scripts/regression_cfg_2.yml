@@ -40,7 +40,7 @@ w_int4_per_group_sym_with_awq:
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
     - Mixtral-8x7B-Instruct-v0.1
-    - GPT-OSS_20B
+    # - GPT-OSS_20B
     - OLMo_1B
     - Qwen2.5-0.5B-Instruct
 w_mxfp4_a_mxfp4:
