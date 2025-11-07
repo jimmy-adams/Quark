@@ -310,8 +310,8 @@ class Trainer:
         example_inputs = (torch.rand(1, 3, 416, 416).to(self.device),)
         export_onnx(model=self.model, output_dir=self.file_name, input_args=example_inputs[0])
         # For better visualization, user can use simplify tool
-        # from onnxsim import simplify
+        # from onnxslim import slim
         # import onnx
         # quant_model = onnx.load("./***/quark_model.onnx")
-        # model_simp, check = simplify(quant_model)
+        # model_simp = slim(quant_model)
         # onnx.save_model(model_simp, "./sample_quark_model.onnx")

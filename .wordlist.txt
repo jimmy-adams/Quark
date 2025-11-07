@@ -682,7 +682,7 @@ onnxruntime
 ONNXRuntime
 onnxruntime's
 ONNXRuntimeError
-onnxsim
+onnxslim
 onnxutils
 onnxUtilsTree
 OOM

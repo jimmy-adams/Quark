@@ -11,7 +11,7 @@ import onnx
 import onnxruntime as ort
 import torch
 from evalution import Trainer
-from onnxsim import simplify
+from onnxslim import slim
 from super_gradients.common.object_names import Models
 from super_gradients.training import models
 from super_gradients.training.dataloaders import coco2017_val_yolo_nas, coco2017_val_yolox
@@ -107,8 +107,7 @@ def export_onnx_model(model_name: str) -> tuple[str, str]:
     )
 
     model = onnx.load(input_model_path)
-    model_simp, check = simplify(model)
-    assert check, "Simplified ONNX model could not be validated"
+    model_simp = slim(model)
     onnx.save_model(model_simp, input_model_path)
     print(f"ONNX model has been exported successfully at {input_model_path}.")
     return input_model_path, quantize_model_path

@@ -407,9 +407,9 @@ After quantization, visualize the onnx model to check whether quantization meet 
 
 .. code-block:: python
 
-    from onnxsim import simplify
+    from onnxslim import slim
     quantized_model = onnx.load(exported_onnx_model)
-    model_simp, check = simplify(quantized_model)
+    model_simp = slim(quantized_model)
     onnx.save_model(model_simp, "./quant_result/sample_quark_model.onnx")
 
 
