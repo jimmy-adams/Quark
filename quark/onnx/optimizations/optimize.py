@@ -839,13 +839,6 @@ class Optimizer:
                     if transB == 0:
                         logger.debug(f"Target node f{target_node.name}'s transB=0 is not supported.")
                         is_foldable = False
-                        if len(target_node.input) > 1:
-                            target_weight_init = onnx_model.get_initializer(target_node.input[1])
-                            if (
-                                len(target_weight_init.dims) == 2
-                                and target_weight_init.dims[0] == target_weight_init.dims[1]
-                            ):
-                                is_foldable = True
                         break
                 if target_type == "ConvTranspose":
                     group = next((attr.i for attr in target_node.attribute if attr.name == "group"), 1)

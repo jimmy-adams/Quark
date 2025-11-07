@@ -36,13 +36,14 @@ We need to install a C++ compiler for ONNX, such as ``g++``. In an Ubuntu enviro
 
    sudo apt install build-essential
 
-Next we will install PyTorch and Quark itself.
+Next we will install PyTorch, CMake, and Quark itself.
 We've selected the CPU wheel of PyTorch here so that Quark will run on laptops without GPUs, which is slower, but fine for trying out Quark.
 We will install Quark from PyPI, which will pull in required dependencies.
 
 .. code-block:: bash
 
    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+   pip install "cmake<4.0" amd-quark
 
 That's it! You should now be able to move on to the *Getting started* guides in the side bar to try different workflows in Quark.
 You can return to this guide later when you'd like to try a more advanced set up, for example, a new conda environment with a PyTorch
@@ -164,6 +165,21 @@ Linux
 On Ubuntu the ``g++`` compiler is installed with the ``build-essential`` package.
 Note that while many versions of C++ compiler may work, we currently only confirm support for g++ version 13.3,
 which installs with the ``build-essential`` package on Ubuntu 24.04.
+
+
+Install CMake
+^^^^^^^^^^^^^
+
+You will need `CMake <https://cmake.org/>`__ installed on your ``PATH``.
+One option here is to install it into your Python environment with:
+
+.. note::
+
+   The AMD Quark package takes dependency on `ONNX Simplifier <https://github.com/daquexian/onnx-simplifier>`__ which is currently not supported on Python 3.12. Thus, a build from source is required with CMake 3.x.
+
+.. code-block:: bash
+
+   pip install "cmake<4.0"
 
 
 Install Quark

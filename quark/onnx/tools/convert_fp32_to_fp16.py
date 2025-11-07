@@ -39,8 +39,8 @@ It is recommended to use onnx-simplifier to remove these redundant nodes.
 from argparse import ArgumentParser, Namespace
 
 import onnx
+import onnxsim
 from onnxruntime.transformers import float16
-from onnxslim import slim
 
 
 def parse_args() -> Namespace:
@@ -65,7 +65,8 @@ def convert(args: Namespace) -> None:
         model_simp = model_fp16
     else:
         try:
-            model_simp = slim(model_fp16)
+            model_simp, check = onnxsim.simplify(model_fp16)
+            assert check, "Simplified ONNX model could not be validated"
         except Exception as e:
             print(f"Fail to Simplify ONNX model because of {e}.")
             model_simp = model_fp16

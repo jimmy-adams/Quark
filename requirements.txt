@@ -7,6 +7,7 @@ onnxruntime>=1.20.1,<=1.22.2
 onnxruntime_extensions>=0.4.2
 onnxruntime_genai
 onnxscript
+onnxsim==0.4.36
 onnxslim
 optuna
 pandas

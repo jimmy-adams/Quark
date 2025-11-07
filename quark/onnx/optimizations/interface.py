@@ -151,24 +151,23 @@ def optimize_model_using_onnxrt(inp_model: Path | onnx.ModelProto, opt_model_pat
 
 
 @log_errors
-def optimize_model_using_onnxslim(inp_model: onnx.ModelProto) -> onnx.ModelProto:
+def optimize_model_using_onnxsim(inp_model: onnx.ModelProto) -> onnx.ModelProto:
     """
-    Simplify the model using the third-party library ``onnxslim``.
+    Simplify the model using the third-party library ``onnxsim``.
+
+    This will be deprecated in future versions.
 
     :param onnx.ModelProto inp_model: the original onnx model to optimize.
 
     :return: The optimized ONNX model.
     """
 
-    if not _is_package_available("onnxslim")[0]:
-        raise ImportError("The 'onnxslim' is required but not installed. Please install it via 'pip install onnxslim'.")
+    if not _is_package_available("onnxsim")[0]:
+        raise ImportError("The 'onnxsim' is required but not installed. Please install it via 'pip install onnxsim'.")
 
-    from onnxslim import slim
+    from onnxsim import simplify
 
-    try:
-        opt_model = slim(inp_model)
-    except Exception as e:
-        logger.warning(f"Fail to Simplify ONNX model because of {e}.")
-        opt_model = inp_model
+    opt_model, check = simplify(inp_model)
+    assert check, "Simplified the input model but validated failed."
 
     return opt_model
