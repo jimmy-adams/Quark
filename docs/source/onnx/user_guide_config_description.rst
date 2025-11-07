@@ -35,9 +35,10 @@ AMD Quark for ONNX provides you with default configurations to quickly start mod
 AMD Quark for ONNX also provides more advanced default configurations to help you quantize models with more options.
 
 -  ``UINT8_DYNAMIC_QUANT``: Perform dynamic activation, uint8 weight quantization.
--  ``XINT8``: Perform uint8 activation, int8 weight, optimized for NPU quantization.
--  ``XINT8_ADAROUND``: Perform uint8 activation, int8 weight, optimized for NPU quantization. The adaround fast finetune applies to preserve quantized accuracy.
--  ``XINT8_ADAQUANT``: Perform uint8 activation, int8 weight, optimized for NPU quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``XINT8``: Perform int8 activation, int8 weight, optimized for NPU quantization.
+-  ``XINT8_ADAROUND``: Perform int8 activation, int8 weight, optimized for NPU quantization. The adaround fast finetune applies to preserve quantized accuracy.
+-  ``XINT8_ADAQUANT``: Perform int8 activation, int8 weight, optimized for NPU quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``VINT8``: Perform int8 activation, int8 weight, optimized for VAIML quantization.
 -  ``S8S8_AAWS``: Perform int8 asymmetric activation, int8 symmetric weight quantization.
 -  ``S8S8_AAWS_ADAROUND``: Perform int8 asymmetric activation, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
 -  ``S8S8_AAWS_ADAQUANT``: Perform int8 asymmetric activation, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.

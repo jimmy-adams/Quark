@@ -647,6 +647,7 @@ nhwc
 NhwcConv
 nn
 NodeProto
+NodesToQuantize
 nohup
 NoInputQDQShared
 NonOverflow
