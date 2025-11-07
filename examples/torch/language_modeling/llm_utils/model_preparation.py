@@ -6,6 +6,7 @@ import os
 import random
 
 import numpy as np
+from tqdm import tqdm
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -189,9 +190,12 @@ def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None)
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
     elif model.config.model_type == "gpt_oss":
         use_awq = True if quant_algo is not None and "awq" in quant_algo else False
-        for name, module in model.named_modules(remove_duplicate=False):
+        for name, module in tqdm(
+            model.named_modules(remove_duplicate=False),
+            desc="Replacing GptOssExperts implementation to use torch.nn.Linear for quantization",
+        ):
             if isinstance(module, GptOssExperts):
-                replace_gptoss_experts_with_linear(module, use_awq)
+                replace_gptoss_experts_with_linear(experts_module=module, use_awq=use_awq)
     elif model.config.model_type == "granitemoehybrid":
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GraniteMoeHybridMoE):

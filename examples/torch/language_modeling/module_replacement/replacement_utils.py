@@ -5,16 +5,20 @@
 from types import MethodType
 
 import torch
+import torch.nn as nn
 from accelerate import init_empty_weights
 from accelerate.hooks import AlignDevicesHook, add_hook_to_module
 from accelerate.utils import PrefixedDataset
 
 from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+from quark.shares.utils.log import ScreenLogger
 
 if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
 from transformers.models.llama4.modeling_llama4 import Llama4TextConfig, Llama4TextExperts, Llama4TextMoe
 from transformers.quantizers.base import SequentialLlama4TextExperts
+
+logger = ScreenLogger(__name__)
 
 
 @torch.no_grad()
@@ -142,7 +146,6 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq:
     Convert fused gate+up experts in `GptOssExperts` into three separate Linear layers
     per expert: `gate_proj`, `up_proj`, and `down_proj`.
     """
-    print("Converting GptOssExperts to use separate gate/up Linear layers...")
     experts_module._use_awq: bool = use_awq
 
     # ----- Resolve properties and device/dtype -----
@@ -153,13 +156,7 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq:
     original_dtype = experts_module.gate_up_proj.dtype
     is_meta: bool = getattr(experts_module.gate_up_proj, "is_meta", False) or original_device == torch.device("meta")
 
-    # ----- Clone/attach fused parameters -----
-    if not is_meta:
-        experts_module._fused_gate_up = experts_module.gate_up_proj.data.clone()
-        experts_module._fused_gate_up_bias = experts_module.gate_up_proj_bias.data.clone()
-        experts_module._fused_down = experts_module.down_proj.data.clone()
-        experts_module._fused_down_bias = experts_module.down_proj_bias.data.clone()
-    else:
+    if is_meta:
         experts_module._fused_gate_up = experts_module.gate_up_proj
         experts_module._fused_gate_up_bias = experts_module.gate_up_proj_bias
         experts_module._fused_down = experts_module.down_proj
@@ -185,39 +182,31 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq:
         )
         setattr(experts_module, str(expert_index), expert_module)
 
-    # ----- Bind helpers & replace forward (order-insensitive; helpers are module-level) -----
-    experts_module._weights_synced: bool = False
-    experts_module._sync_weights_to_linear = MethodType(_gptoss_sync_weights_to_linear, experts_module)
+    weights_synced = _gptoss_sync_weights_to_linear(experts_module)
+
     experts_module.forward = MethodType(_gptoss_forward, experts_module)
-    experts_module._cleanup_fused = MethodType(_gptoss_cleanup_fused, experts_module)
 
-    # ----- Try one sync now; only delete fused params if synced -----
-    synced_now = experts_module._sync_weights_to_linear()
-    experts_module._cleanup_fused(only_if_synced=True)
-
-    print(
-        f"Successfully prepared per-expert Linear × {num_experts}. "
-        f"{'Synced & removed fused params.' if synced_now else 'Waiting for materialization (meta).'}"
-    )
+    if weights_synced:
+        _gptoss_cleanup_fused(experts_module)
 
 
 @torch.no_grad()
-def _gptoss_sync_weights_to_linear(self) -> bool:
+def _gptoss_sync_weights_to_linear(module: nn.Module) -> bool:
     """
     Split fused weights (even → gate, odd → up) and copy into per-expert Linear layers.
     Returns True if synced; returns False if fused weights are still on 'meta' (not materialized).
     Reads fused tensors from:
-        self._fused_gate_up, self._fused_gate_up_bias, self._fused_down, self._fused_down_bias
-    Falls back to self.gate_up_proj / self.down_proj if _fused_* is absent.
+        module._fused_gate_up, module._fused_gate_up_bias, module._fused_down, module._fused_down_bias
+    Falls back to module.gate_up_proj / module.down_proj if _fused_* is absent.
     """
-    if getattr(self, "_weights_synced", False):
+    if getattr(module, "_weights_synced", False):
         return True
-    use_awq = getattr(self, "_use_awq", False)
-    # Resolve fused tensors (prefer _fused_* set by the main function)
-    W_gate_up = getattr(self, "_fused_gate_up", getattr(self, "gate_up_proj", None))
-    b_gate_up = getattr(self, "_fused_gate_up_bias", getattr(self, "gate_up_proj_bias", None))
-    W_down = getattr(self, "_fused_down", getattr(self, "down_proj", None))
-    b_down = getattr(self, "_fused_down_bias", getattr(self, "down_proj_bias", None))
+    use_awq = getattr(module, "_use_awq", False)
+
+    W_gate_up = getattr(module, "_fused_gate_up", getattr(module, "gate_up_proj", None))
+    b_gate_up = getattr(module, "_fused_gate_up_bias", getattr(module, "gate_up_proj_bias", None))
+    W_down = getattr(module, "_fused_down", getattr(module, "down_proj", None))
+    b_down = getattr(module, "_fused_down_bias", getattr(module, "down_proj_bias", None))
 
     if W_gate_up is None or W_down is None:
         return False
@@ -233,8 +222,8 @@ def _gptoss_sync_weights_to_linear(self) -> bool:
 
     try:
         with torch.no_grad():
-            for expert_index in range(self.num_experts):
-                expert_module = getattr(self, str(expert_index))
+            for expert_index in range(module.num_experts):
+                expert_module = getattr(module, str(expert_index))
                 if use_awq:
                     # Split along output channels: even → gate, odd → up
                     W_gate_current = W_gate_up[expert_index][:, ::2]  # [hidden_size, expert_dim]
@@ -257,7 +246,7 @@ def _gptoss_sync_weights_to_linear(self) -> bool:
                 if b_down is not None:
                     expert_module.down_proj.bias.data.copy_(b_down[expert_index].to(W_down.device))
 
-            self._weights_synced = True
+            module._weights_synced = True
             return True
     except Exception as e:
         print(f"Warning: Failed to sync weights: {e}")
@@ -271,7 +260,7 @@ def _gptoss_forward(
     routing_weights: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Forward using per-expert `gate_proj`, `up_proj`, `down_proj`."""
-    synced = self._sync_weights_to_linear()
+    synced = _gptoss_sync_weights_to_linear(self)
     if not synced:
         raise RuntimeError(
             "GptOssExperts weights are on 'meta' (not materialized). "
@@ -347,13 +336,12 @@ def _gptoss_forward(
 
 
 @torch.no_grad()
-def _gptoss_cleanup_fused(self, only_if_synced: bool = True) -> None:
+def _gptoss_cleanup_fused(module: nn.Module) -> None:
     """Remove fused params from the module if desired."""
-    if only_if_synced and not getattr(self, "_weights_synced", False):
-        return
     for name in ["gate_up_proj", "gate_up_proj_bias", "down_proj", "down_proj_bias"]:
-        if hasattr(self, name):
-            delattr(self, name)
+        if hasattr(module, name):
+            logger.debug(f"Removing {name} attribute from {type(module)}")
+            delattr(module, name)
 
 
 @torch.no_grad()
