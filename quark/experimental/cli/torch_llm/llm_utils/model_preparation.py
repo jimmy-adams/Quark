@@ -26,12 +26,12 @@ if is_transformers_version_higher_or_equal("4.55.1"):
 import psutil
 import torch
 import torch.nn as nn
-from module_replacement.dbrx_expert import DbrxExperts_
-from module_replacement.replacement_utils import (
+
+from quark.experimental.cli.torch_llm.module_replacement.dbrx_expert import DbrxExperts_
+from quark.experimental.cli.torch_llm.module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
     replace_llama4_experts_with_sequential,
 )
-
 from quark.torch.utils import setattr_recursive
 
 MODEL_NAME_KV_LAYERS_MAP = {

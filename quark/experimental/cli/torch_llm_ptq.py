@@ -24,7 +24,6 @@ except ImportError:
 try:
     from quark.experimental.cli import base_cli
     from quark.experimental.cli.torch_llm.llm_eval.evaluation import eval_model
-    from quark.experimental.cli.torch_llm.llm_ptq.configuration_preparation import get_config
     from quark.experimental.cli.torch_llm.llm_ptq.customized_configuration import SUPPORTED_QUANT_SCHEME
     from quark.experimental.cli.torch_llm.llm_utils.data_preparation import get_calib_dataloader
     from quark.experimental.cli.torch_llm.llm_utils.model_preparation import (
@@ -34,6 +33,7 @@ try:
         prepare_for_moe_quant,
     )
     from quark.torch import (
+        LLMTemplate,
         ModelQuantizer,
         export_gguf,
         export_onnx,
@@ -47,6 +47,33 @@ try:
 except ImportError:
     print("AMD Quark needs to be installed with e.g. `pip3 install amd-quark`.")
     exit(1)
+
+
+SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
+    "w_int4_per_group_sym": "int4_wo",
+    "w_uint4_per_group_asym": "uint4_wo",
+    "w_int8_a_int8_per_tensor_sym": "int8",
+    "w_fp8_a_fp8": "fp8",
+    "w_mxfp4_a_mxfp4": "mxfp4",
+    "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
+    "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
+    "w_bfp16_a_bfp16": "bfp16",
+    "w_mx6_a_mx6": "mx6",
+}
+
+SUPPORT_GROUP_SIZE = [32, 64, 128]
+
+
+def map_quant_scheme_to_template_scheme(quant_scheme: str, group_size: int) -> str:
+    # Map quant_scheme to template_scheme
+    if quant_scheme not in SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES:
+        raise ValueError(f"Unsupported quant_scheme: {quant_scheme}")
+    if quant_scheme in ["w_int4_per_group_sym", "w_uint4_per_group_asym"]:
+        if group_size in SUPPORT_GROUP_SIZE:
+            return f"{SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]}_{group_size}"
+        else:
+            raise ValueError(f"Unsupported group_size: {group_size} for quant_scheme: {quant_scheme}")
+    return SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]
 
 
 class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
@@ -421,8 +448,38 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
 
         # 4. Quantization
         if not args.skip_quantization:
-            # 4-1. Set quantization configuration
-            quant_config = get_config(args, model_type)
+            # 4-1. Set quantization configuration using LLMTemplate
+
+            # For backward compatibility, we need to map the quant_scheme to the template_scheme
+            template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
+
+            model_config_type = (
+                model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
+            )
+            template = LLMTemplate.get(model_config_type)
+            # add layer_quant_config
+            layer_config = {}
+            if args.group_size_per_layer is not None:
+                for layer_info in args.group_size_per_layer:
+                    try:
+                        layer_name = layer_info[0]
+                        layer_group_size = int(layer_info[1])
+                    except ValueError:
+                        raise ValueError(
+                            f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
+                        )
+                    layer_quant_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, layer_group_size)
+                    layer_config[layer_name] = layer_quant_scheme
+            quant_config = template.get_config(
+                scheme=template_scheme,
+                algorithm=args.quant_algo,
+                kv_cache_scheme=args.kv_cache_dtype,
+                min_kv_scale=args.min_kv_scale,
+                layer_config=layer_config,
+                attention_scheme=args.attention_dtype,
+                exclude_layers=args.exclude_layers,
+            )
+
             # 4-2. In-place replacement of model modules with quantized versions.
             quantizer = ModelQuantizer(quant_config, args.multi_device)
             model = quantizer.quantize_model(model, calib_dataloader)
