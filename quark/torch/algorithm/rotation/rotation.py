@@ -262,7 +262,9 @@ class RotationProcessor(BaseAlgoProcessor):
         else:
             r1_rotation_size = self.model.config.hidden_size
 
-        r1_rotation = get_rotation_matrix(r1_rotation_size, random=self.random_r1)
+        device = next(self.model.parameters()).device
+
+        r1_rotation = get_rotation_matrix(r1_rotation_size, random=self.random_r1, device=device)
 
         if self.trainable and not self.online_r1_rotation:
             r1_rotation = nn.Parameter(r1_rotation)
@@ -330,7 +332,9 @@ class RotationProcessor(BaseAlgoProcessor):
         rotate_activation: bool = True,
     ) -> None:
         if self.shared_parallel:
-            r1_rotation = get_rotation_matrix(rotation_size, random=self.random_r1)
+            r1_rotation = get_rotation_matrix(
+                rotation_size, random=self.random_r1, device=next_modules[0].weight.device
+            )
             r1_rotation = nn.Parameter(r1_rotation)
         else:
             r1_rotation = None
@@ -348,7 +352,7 @@ class RotationProcessor(BaseAlgoProcessor):
             relative_layer_name = full_layer_name.split(".")[-1]
 
             if not self.shared_parallel:
-                r1_rotation = get_rotation_matrix(rotation_size, random=self.random_r1)
+                r1_rotation = get_rotation_matrix(rotation_size, random=self.random_r1, device=layer.weight.device)
                 r1_rotation = nn.Parameter(r1_rotation)
 
             assert not isinstance(layer, RotationLinear)
@@ -518,7 +522,8 @@ class RotationProcessor(BaseAlgoProcessor):
             )
 
         if not self.trainable:
-            rotation2 = get_rotation_matrix(r2_rotation_size, random=self.random_r2)
+            device = next(self.model.parameters()).device
+            rotation2 = get_rotation_matrix(r2_rotation_size, random=self.random_r2, device=device)
 
         for i, layer in tqdm(enumerate(self.layers), desc="R2 Rotation", total=self.model.config.num_hidden_layers):
             layer_proj_v = get_model_layers(layer, self.rotation_config.v_proj)
@@ -533,8 +538,12 @@ class RotationProcessor(BaseAlgoProcessor):
 
                 clear_memory()
             else:
-                rotation2 = get_rotation_matrix(r2_rotation_size, random=self.random_r2)
+                if isinstance(layer_proj_v, RotationLinear):
+                    device = layer_proj_v.linear.weight.device
+                else:
+                    device = layer_proj_v.weight.device
 
+                rotation2 = get_rotation_matrix(r2_rotation_size, random=self.random_r2, device=device)
                 rotation2 = torch.nn.Parameter(rotation2)
 
                 if self.rotation_config.r1:
@@ -585,9 +594,10 @@ class RotationProcessor(BaseAlgoProcessor):
 
             if not self.trainable:
                 dtype = mlp.down_proj.weight.dtype
+                device = mlp.down_proj.weight.device
 
                 if custom_rotation_size:
-                    rotation4 = get_rotation_matrix(self.rotation_size, random=False)  # type: ignore[arg-type]
+                    rotation4 = get_rotation_matrix(self.rotation_size, random=False, device=device)  # type: ignore[arg-type]
 
                     rotate_in_channels_(mlp.down_proj, rotation=rotation4)
                 else:
@@ -596,8 +606,12 @@ class RotationProcessor(BaseAlgoProcessor):
 
                 mlp.down_proj = InputRotationWrapperHadamard(mlp.down_proj, self.rotation_size)
             else:
-                rotation4 = get_rotation_matrix(r4_rotation_size, random=False)
+                if isinstance(mlp.down_proj, RotationLinear):
+                    device = mlp.down_proj.linear.weight.device
+                else:
+                    device = mlp.down_proj.weight.device
 
+                rotation4 = get_rotation_matrix(r4_rotation_size, random=False, device=device)
                 rotation4 = torch.nn.Parameter(rotation4)
 
                 if isinstance(mlp.down_proj, RotationLinear):

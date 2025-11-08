@@ -131,7 +131,7 @@ def apply_QuaRot(
     try:
         from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix
 
-        r1_matrix = get_rotation_matrix(num_channels=hidden_size, random=random_had)
+        r1_matrix = get_rotation_matrix(num_channels=hidden_size, random=random_had, device="cpu")
     except Exception as e:
         raise AssertionError(f"Error! The dim of the target R1 matrix is not support due to {e}.")
     r_mat = {"R1": r1_matrix.numpy()}

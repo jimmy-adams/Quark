@@ -93,7 +93,9 @@ def rotate_with_size(
         x = x.reshape(*x.shape[:-1], -1, rotation_size)
 
     if rotation_matrix.device != x.device:
-        logger.info(f"Device mismatch! rotation_matrix device: {rotation_matrix.device}, x device: {x.device}")
+        logger.warning(
+            f"Device mismatch! rotation_matrix device: {rotation_matrix.device}, x device: {x.device}. This is likely causing unnecessary slowness. please open an issue."
+        )
         rotation_matrix = rotation_matrix.to(x.device)
 
     # TODO: fix type mismatch?
@@ -122,10 +124,10 @@ def rotate_out_channels_(module: nn.Module, rotation: torch.Tensor) -> None:
         module.bias.data = rotate_with_size(module.bias.data, rotation_matrix=rotation)
 
 
-def get_rotation_matrix(num_channels: int, random: bool = True) -> torch.Tensor:
+def get_rotation_matrix(num_channels: int, device: torch.device | str, random: bool = True) -> torch.Tensor:
     """Get a random rotation matrix for the given number of channels."""
     if random:
-        return random_hadamard_matrix(num_channels)
+        rotation = random_hadamard_matrix(num_channels)
     else:
         hadamard_1, hadamard_K, K = get_hadamard_matrices(num_channels)
         hadamard_1 = hadamard_1.to(dtype=torch.float64)
@@ -135,7 +137,9 @@ def get_rotation_matrix(num_channels: int, random: bool = True) -> torch.Tensor:
             assert hadamard_K is not None
             hadamard_K = hadamard_K.to(dtype=torch.float64)
             rotation = torch.kron(hadamard_K, hadamard_1)
-        return rotation.mul_(1.0 / torch.tensor(num_channels, dtype=torch.float64).sqrt())
+        rotation = rotation.mul_(1.0 / torch.tensor(num_channels, dtype=torch.float64).sqrt())
+
+    return rotation.to(device)
 
 
 def transform_norm_and_linear(

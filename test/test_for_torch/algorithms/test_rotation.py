@@ -255,9 +255,8 @@ def test_hadamard(n: int, shapes: tuple[int], inverse: bool):
 
     res_custom = matmul_hadU(inp.clone(), inverse=inverse)
 
-    rotation_matrix = get_rotation_matrix(n, random=False)
+    rotation_matrix = get_rotation_matrix(n, random=False, device=torch_device)
     rotation_matrix = rotation_matrix.to(inp.dtype)
-    rotation_matrix = rotation_matrix.to(inp.device)
 
     identity = torch.eye(n).to(torch_device)
     assert torch.allclose(rotation_matrix @ rotation_matrix.T, identity, atol=1e-5, rtol=1e-4)
@@ -278,7 +277,7 @@ def test_rotate_in_channels(n: int, inverse: bool):
 
     res_custom = matmul_hadU(inp.clone(), inverse=inverse)
 
-    rotation_matrix = get_rotation_matrix(n, random=False)
+    rotation_matrix = get_rotation_matrix(n, random=False, device=torch_device)
 
     if inverse:
         rotation_matrix = rotation_matrix.T
