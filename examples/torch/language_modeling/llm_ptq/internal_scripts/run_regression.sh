@@ -71,12 +71,6 @@ pip install -r ../llm_eval/requirements.txt
 # Generate CSV configuration files for both config files
 python internal_scripts/generate_cfg_csv.py --yaml internal_scripts/regression_cfg_1.yml internal_scripts/regression_cfg_2.yml --csv ${WORKSPACE_ROOT_DIR}/logs_regression_test/llm_config.csv
 
-# Run AWQ memory test
-SECONDS=0
-python ./internal_scripts/awq_memory_test.py >> "${log_dir}/awq_memory_test.log" 2>&1
-duration=$SECONDS
-date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${log_dir}/awq_memory_test.log"
-
 # ------------------------------
 # Group Configuration
 # ------------------------------

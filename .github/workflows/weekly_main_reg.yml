@@ -16,6 +16,7 @@ on:
           - vllm_test
           - timm_examples
           - llm_ptq
+          - llm_awq_memory
           - llm_eval
           - llm_qat
 
@@ -218,6 +219,64 @@ jobs:
       with:
         name: weekly_regression_logs_ptq
         path: ${{ github.workspace }}/logs_regression_test/*
+  llm_awq_memory:
+    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_awq_memory' }}
+    runs-on: [ROCm]
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Set python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          check-latest: true
+          token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+      - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+        id: select_cuda_gpus
+        run: |
+          ids=$(.github/scripts/select_gpus.py --required-gpus 4  --action generate_gpu_ids)
+          echo "Selected GPU IDs: ${ids}"
+          echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+      - name: Run LLM AWQ MEMORY Tests
+        env:
+          CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+          PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
+          LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+          HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+          LOCAL_MODEL_CACHE: /scratch/local_model_cache/
+        run: |
+          echo "Running LLM PTQ Test"
+          echo "Branch: ${{ github.ref_name }}"
+          docker run \
+          --rm \
+          --network=host \
+          --device=/dev/kfd \
+          --device=/dev/dri \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+          -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+          -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
+          bash -c "${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_ptq/internal_scripts/run_awq_regression.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
+      - name: Upload logs
+        uses: actions/upload-artifact@v3
+        with:
+          name: weekly_regression_logs_awq
+          path: ${{ github.workspace }}/logs_regression_test/*
   llm_eval:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_eval' }}
     runs-on: [ROCm]
