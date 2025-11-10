@@ -6,6 +6,7 @@
 from .onnx_convert_fp16_to_fp32 import ONNXConvertFP16ToFP32Pass
 from .onnx_convert_nchw_to_nhwc import ONNXConvertNCHWToNHWCPass
 from .onnx_convert_opset_version import ONNXConvertOpsetVersionPass
+from .onnx_copy_bias_init import ONNXCopyBiasInitPass
 from .onnx_copy_shared_init import ONNXCopySharedInitPass
 from .onnx_remove_input_init import ONNXRemoveInputInitPass
 from .onnx_simplify import ONNXSimplifyPass
@@ -17,4 +18,5 @@ __all__ = [
     "ONNXConvertFP16ToFP32Pass",
     "ONNXRemoveInputInitPass",
     "ONNXCopySharedInitPass",
+    "ONNXCopyBiasInitPass",
 ]
