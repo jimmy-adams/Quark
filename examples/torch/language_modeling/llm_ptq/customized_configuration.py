@@ -111,6 +111,7 @@ SUPPORTED_QUANT_SCHEME = (
         "w_int8_per_tensor_sym",
         "w_uint4_a_bfloat16_per_group_asym",
         "w_uint4_a_uint4_per_channel",
+        "w_uint4_per_token_a_uint4_per_channel",
         "w_uint4_per_channel_a_int8_per_tensor",
         "w_uint4_per_channel_asym",
         "w_uint4_per_channel_sym",
@@ -232,6 +233,10 @@ UINT4_PER_CHANNEL_SYM_SPEC = Uint4PerChannelSpec(
 
 UINT4_PER_CHANNEL_ASYM_SPEC = Uint4PerChannelSpec(
     symmetric=False, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
+).to_quantization_spec()
+
+UINT4_PER_TOKEN_ASYM_DYNAMIC_SPEC = Uint4PerChannelSpec(
+    symmetric=False, scale_type="float", round_method="half_even", ch_axis=1, is_dynamic=True
 ).to_quantization_spec()
 
 UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC = Uint4PerChannelSpec(
@@ -445,6 +450,9 @@ W_MX6_A_MX6_CONFIG = QLayerConfig(input_tensors=A_MX6_SPEC, weight=W_MX6_SPEC)
 W_UINT4_A_UINT4_PER_CHANNEL = QLayerConfig(
     input_tensors=UINT4_PER_CHANNEL_ASYM_SPEC, weight=UINT4_PER_CHANNEL_ASYM_SPEC
 )
+W_UINT4_PER_TOKEN_A_UINT4_PER_CHANNEL = QLayerConfig(
+    input_tensors=UINT4_PER_TOKEN_ASYM_DYNAMIC_SPEC, weight=UINT4_PER_CHANNEL_ASYM_SPEC
+)
 W_UINT4_PER_TOKEN_A_INT8_PER_CHANNEL = QLayerConfig(
     input_tensors=INT8_PER_TOKEN_DYNAMIC_SPEC, weight=UINT4_PER_CHANNEL_ASYM_SPEC
 )
@@ -590,6 +598,7 @@ QUANT_SCHEME_TO_CONFIG = {
     "w_mxfp8_a_mxfp8": W_MXFP8_A_MXFP8_CONFIG,
     "w_mxint8": W_MXINT8_CONFIG,
     "w_uint4_a_uint4_per_channel": W_UINT4_A_UINT4_PER_CHANNEL,
+    "w_uint4_per_token_a_uint4_per_channel": W_UINT4_PER_TOKEN_A_UINT4_PER_CHANNEL,
     "w_uint4_per_channel_a_int8_per_tensor": W_UINT4_PER_CHANNEL_A_INT8_PER_TENSOR_CONFIG,
     "w_uint4_per_channel_asym": W_UINT4_PER_CHANNEL_ASYM_CONFIG,
     "w_uint4_per_channel_sym": W_UINT4_PER_CHANNEL_SYM_CONFIG,
