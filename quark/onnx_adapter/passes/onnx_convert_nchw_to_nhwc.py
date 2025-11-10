@@ -36,7 +36,7 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether convert the input model from NCHW to NHWC.",
+                description="Whether to convert the input model from NCHW to NHWC.",
             )
         }
         config.update(self.config)
