@@ -351,9 +351,6 @@ def quantize_static(
         topo_model.model, cache_path, use_external_data_format, encrypt_algo, secret_key
     )
 
-    run_onnx_model(float_model, cached_data_reader)
-    cached_data_reader.reset_iter()
-
     tensors_range_file = extra_options.get("TensorsRangeFile")
     skip_calibration = False
     if (
@@ -366,6 +363,13 @@ def quantize_static(
         or (tensors_range_file is not None and os.path.exists(tensors_range_file) and (not crypto_mode))
     ):
         skip_calibration = True
+    else:
+        try:
+            run_onnx_model(float_model, cached_data_reader)
+            cached_data_reader.reset_iter()
+        except Exception as e:
+            logger.error(f"Run the float model failed due to an error: {e}, please check your model and data reader.")
+            return None
 
     if not skip_calibration:
         tensors_range = run_calibration(
