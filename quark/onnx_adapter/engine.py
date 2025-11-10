@@ -13,6 +13,7 @@ from .passes import (
     ONNXConvertFP16ToFP32Pass,
     ONNXConvertNCHWToNHWCPass,
     ONNXConvertOpsetVersionPass,
+    ONNXCopySharedInitPass,
     ONNXRemoveInputInitPass,
     ONNXSimplifyPass,
 )
@@ -39,6 +40,7 @@ class Engine:
         self.register("onnx_simplify", ONNXSimplifyPass)
         self.register("onnx_convert_fp16_to_fp32", ONNXConvertFP16ToFP32Pass)
         self.register("onnx_remove_input_init", ONNXRemoveInputInitPass)
+        self.register("onnx_copy_shared_init", ONNXCopySharedInitPass)
 
         self._initialized = True
 

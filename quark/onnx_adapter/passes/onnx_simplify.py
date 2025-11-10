@@ -35,7 +35,7 @@ class ONNXSimplifyPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether simplify the input model.",
+                description="Whether to simplify the input model.",
             )
         }
         config.update(self.config)
