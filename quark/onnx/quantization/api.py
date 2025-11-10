@@ -56,27 +56,28 @@ class ModelQuantizer:
         if isinstance(config, Config):
             logger.warning("Config has been replaced by QConfig. The old API will be removed in the next release.")
             self.config = config.global_quant_config
-            self.set_logging_level()
+
+            if self.config.debug_mode:
+                ScreenLogger.set_shared_level(logging.DEBUG)
+            elif self.config.crypto_mode:
+                ScreenLogger.set_shared_level(logging.CRITICAL)
 
             if self.config.ignore_warnings:
                 warnings.simplefilter("ignore", ResourceWarning)
                 warnings.simplefilter("ignore", UserWarning)
         elif isinstance(config, QConfig):
             self.config = config  # type: ignore
-            self.set_logging_level()
+
+            if "DebugMode" in self.config.extra_options and self.config.extra_options["DebugMode"]:
+                ScreenLogger.set_shared_level(logging.DEBUG)
+            elif "CryptoMode" in self.config.extra_options and self.config.extra_options["CryptoMode"]:
+                ScreenLogger.set_shared_level(logging.CRITICAL)
 
             if "IgnoreWarnings" in self.config.extra_options and self.config.extra_options["IgnoreWarnings"]:
                 warnings.simplefilter("ignore", ResourceWarning)
                 warnings.simplefilter("ignore", UserWarning)
         else:
             raise ValueError("quantization config must be one of Config and QConfig.")
-
-    def set_logging_level(self) -> None:
-        if isinstance(self.config, QuantizationConfig):
-            if self.config.debug_mode:
-                ScreenLogger.set_shared_level(logging.DEBUG)
-            elif self.config.crypto_mode:
-                ScreenLogger.set_shared_level(logging.CRITICAL)
 
     @log_errors
     def quantize_model(

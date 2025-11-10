@@ -14,6 +14,7 @@ from onnxruntime.quantization import CalibrationDataReader
 
 from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quantization.config.custom_config import XINT8_CONFIG
+from quark.shares.utils.log import ScreenLogger
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_data = np.array(
@@ -170,12 +171,14 @@ def infer_quantized_model(input_data, quantized_model_path):
 
 
 def tensor_quantize(input_data, betweenops, output_dir):
+    original_log_level = ScreenLogger._shared_level
     data_reader = prepare_data(input_data)
     input_model_path, output_model_path = prepare_model(output_dir)
     quant_config = prepare_config(XINT8_CONFIG, betweenops)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(input_data, quantized_model_path)
+    ScreenLogger.set_shared_level(original_log_level)  # Restore the original log level
     return output, quantized_model_path
 
 
