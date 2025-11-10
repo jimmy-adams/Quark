@@ -12,18 +12,22 @@ namespace ryzenai::onnx_utils {
 #define GQO_GRAPH
 
 namespace DML_Ops {
-std::weak_ptr<DMLOps> DMLOps::m_instance;
-
 std::shared_ptr<DMLOps> DMLOps::getInstance(
-  std::optional<CComPtr<ID3D12Device3>> d3d12Device,
-  const std::optional<std::unordered_map<std::string, std::string>>
-    session_config
+  const std::unordered_map<std::string, std::string>& session_config,
+  std::optional<CComPtr<ID3D12Device3>> d3d12Device
 ) {
-  auto strong = m_instance.lock();
+  static std::unordered_map<std::string, std::weak_ptr<DMLOps>>
+    weak_per_session;
+  static std::mutex weak_per_session_mutex;
+
+  std::unique_lock<std::mutex> lock(weak_per_session_mutex);
+
+  auto& weak = weak_per_session[session_config.at("session_id")];
+  auto strong = weak.lock();
 
   if (!strong) {
     strong.reset(new DMLOps(true, d3d12Device.value(), session_config));
-    m_instance = strong;
+    weak = strong;
   }
 
   return strong;

@@ -32,8 +32,9 @@ SSMLPBase<T>::SSMLPBase(
   bool is_ssgmlp
 )
   : JitNode<T>(op_inter, session_configs),
-    NpuOp(k_info),
-    is_ssgmlp_(is_ssgmlp) {
+    NpuOp(k_info, session_configs),
+    is_ssgmlp_(is_ssgmlp),
+    ss_(session_configs) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -51,9 +52,9 @@ SSMLPBase<T>::SSMLPBase(
   shared_weights_.setWeightKey(1, info, "up_wts_hash");
   shared_weights_.setWeightKey(2, info, "down_wts_hash");
 
-  this->initializeSharedBuffers(bo_data_gate_);
-  this->initializeSharedBuffers(bo_data_up_);
-  this->initializeSharedBuffers(bo_data_down_);
+  this->initializeSharedBuffers(ss_->bo_data_gate_);
+  this->initializeSharedBuffers(ss_->bo_data_up_);
+  this->initializeSharedBuffers(ss_->bo_data_down_);
 
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_fp16_to_bf16_.construct(info);
@@ -87,7 +88,8 @@ SSMLPBase<T>::SSMLPBase(
     wts_data_.push_back(wts_data_ort[i].ToFloat());
   }
 
-  wts_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts_data_, allocator_);
+  wts_ =
+    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
   num_el_bo = wts_.size();
 
   is_constant = 0;
@@ -109,7 +111,8 @@ SSMLPBase<T>::SSMLPBase(
     wts2_data_.push_back(wts2_data_ort[i].ToFloat());
   }
 
-  wts2_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts2_data_, allocator_);
+  wts2_ =
+    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts2_data_, allocator_);
   num_el_bo2 = wts2_.size();
 
   if (is_ssgmlp_) {
@@ -125,7 +128,8 @@ SSMLPBase<T>::SSMLPBase(
     for (int i = 0; i < num_el3; i++) {
       wts3_data_.push_back(wts3_data_ort[i].ToFloat());
     }
-    wts3_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts3_data_, allocator_);
+    wts3_ =
+      init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts3_data_, allocator_);
     num_el_bo3 = wts3_.size();
     // ssgmlp gemma ssmlp second additional simplified layer norm
     is_constant = 0;
@@ -138,7 +142,8 @@ SSMLPBase<T>::SSMLPBase(
     for (int i = 0; i < num_el4; i++) {
       wts4_data_.push_back(wts4_data_ort[i].ToFloat());
     }
-    wts4_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts4_data_, allocator_);
+    wts4_ =
+      init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts4_data_, allocator_);
     num_el_bo4 = wts4_.size();
   }
   // MY_LOG(2) << "initialization for SSLRN done." << std::endl;
@@ -181,38 +186,38 @@ SSMLPBase<T>::SSMLPBase(
   updateAttrsForLora(attrs);
   updateAttrsForSharedWeights(attrs);
 
-  if (instances__ == 0) {
+  if (ss_->instances__ == 0) {
     // Create qlinear-2 handle
-    gate_proj_ = std::make_shared<
+    ss_->gate_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, attrs
     );
   }
   auto gp_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      gate_proj_.get();
+      ss_->gate_proj_.get();
 
-  if (instances__ == 0) {
+  if (ss_->instances__ == 0) {
     // Create qlinear-2 handle
-    up_proj_ = std::make_shared<
+    ss_->up_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, attrs
     );
   }
   auto up_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      up_proj_.get();
+      ss_->up_proj_.get();
 
-  if (instances__ == 0) {
+  if (ss_->instances__ == 0) {
     // Create qlinear-2 handle
-    down_proj_ = std::make_shared<
+    ss_->down_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, attrs
     );
   }
   auto dp_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      down_proj_.get();
+      ss_->down_proj_.get();
 
   int total_input_num = info.GetInputCount();
   auto expected_packed_input_num = is_ssgmlp_ ? 18 : 16;
@@ -363,7 +368,7 @@ SSMLPBase<T>::SSMLPBase(
       } else {
         if (!shared_weights_.isEnabled()) {
           jit_tensor_gate_ = getExternalTensorInfo(header, name(), -3);
-          jit_max_bo_size_gate_ = proto::getNpuMaxSize(header, op_type_);
+          ss_->jit_max_bo_size_gate_ = proto::getNpuMaxSize(header, op_type_);
         }
       }
     }
@@ -381,7 +386,7 @@ SSMLPBase<T>::SSMLPBase(
       } else {
         if (!shared_weights_.isEnabled()) {
           jit_tensor_up_ = getExternalTensorInfo(header, name(), -2);
-          jit_max_bo_size_up_ = proto::getNpuMaxSize(header, op_type_);
+          ss_->jit_max_bo_size_up_ = proto::getNpuMaxSize(header, op_type_);
         }
       }
     }
@@ -399,7 +404,7 @@ SSMLPBase<T>::SSMLPBase(
       } else {
         if (!shared_weights_.isEnabled()) {
           jit_tensor_down_ = getExternalTensorInfo(header, name(), -1);
-          jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);
+          ss_->jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);
 
           // load weights after all BO sizes set
           this->loadFirstData();
@@ -408,18 +413,19 @@ SSMLPBase<T>::SSMLPBase(
     }
   }
 
-  if (instances__ == 0) {
+  if (ss_->instances__ == 0) {
     auto attr_mul = getCommonAttrs();
     attr_mul.insert({{"skip_create_input", 1}, {"skip_create_output", 1}});
     // ElwMul
-    ewmul_ = std::make_shared<ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>>(
-      "bfloat16", true, attr_mul
-    );
+    ss_->ewmul_ =
+      std::make_shared<ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>>(
+        "bfloat16", true, attr_mul
+      );
     if (is_ssgmlp_) {
       attr_mul["op_name"] = std::string("gelu");
     }
     // Silu
-    silu_ = std::make_shared<ryzenai::silu<uint16_t, uint16_t>>(
+    ss_->silu_ = std::make_shared<ryzenai::silu<uint16_t, uint16_t>>(
       "bfloat16", true, attr_mul
     );
   }
@@ -429,7 +435,7 @@ SSMLPBase<T>::SSMLPBase(
   );
   initializeLora();
 
-  cnt_ = instances__++;
+  cnt_ = ss_->instances__++;
   // MY_LOG(2) << "SSMLP- Init MLP done";
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
@@ -457,19 +463,19 @@ SSMLPBase<T>::~SSMLPBase() {
   std::cout << os.str() << std::flush;
 #endif
 
-  instances__--;
-  if (instances__ == 0) {
+  ss_->instances__--;
+  if (ss_->instances__ == 0) {
     for (int i = 0; i < this->readAhead(); i++) {
-      bo_data_down_[i] = {};
-      bo_data_gate_[i] = {};
-      bo_data_up_[i] = {};
+      ss_->bo_data_down_[i] = {};
+      ss_->bo_data_gate_[i] = {};
+      ss_->bo_data_up_[i] = {};
     }
     // free some mem
-    ewmul_.reset();
-    silu_.reset();
-    gate_proj_.reset();
-    up_proj_.reset();
-    down_proj_.reset();
+    ss_->ewmul_.reset();
+    ss_->silu_.reset();
+    ss_->gate_proj_.reset();
+    ss_->up_proj_.reset();
+    ss_->down_proj_.reset();
   }
 }
 
@@ -554,7 +560,7 @@ void SSMLPBase<T>::initializeKernels() {
               << std::endl;
   }
 
-  if (!rms_norm_) {
+  if (!ss_->rms_norm_) {
     auto attr_rmsnorm_1 = getCommonAttrs();
     attr_rmsnorm_1.insert(
       {{"skip_create_input_a", 1}, {"skip_create_output", 1}}
@@ -564,14 +570,15 @@ void SSMLPBase<T>::initializeKernels() {
     attr_add_1.insert({{"skip_create_output", 1}, {"skip_create_input", 1}});
 
     // SSLRN1
-    rms_norm_ =
+    ss_->rms_norm_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", true, attr_rmsnorm_1
       );
-    add_ = std::make_unique<ryzenai::mladf_add<uint16_t, uint16_t, uint16_t>>(
-      "bfloat16", true, attr_add_1
-    );
-    seq_len_ = 0;
+    ss_->add_ =
+      std::make_unique<ryzenai::mladf_add<uint16_t, uint16_t, uint16_t>>(
+        "bfloat16", true, attr_add_1
+      );
+    ss_->seq_len_ = 0;
 
     // SSLRN2
     auto attr_rmsnorm_2 = getCommonAttrs();
@@ -579,7 +586,7 @@ void SSMLPBase<T>::initializeKernels() {
       {{"skip_create_input_a", 1}, {"skip_create_output", 1}}
     );
 
-    rms_norm2_ =
+    ss_->rms_norm2_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", true, attr_rmsnorm_2
       );
@@ -591,26 +598,26 @@ void SSMLPBase<T>::initializeKernels() {
       std::map<std::string, std::any> attr_rmsnorm_3 = {
         {"op_version", mladfVersion()}
       };
-      rms_norm3_ =
+      ss_->rms_norm3_ =
         std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
           "bfloat16", true, attr_rmsnorm_3
         );
 
       std::vector<Tensor> const_Tensor3;
-      rms_norm3_->initialize_const_params(const_Tensor3);
+      ss_->rms_norm3_->initialize_const_params(const_Tensor3);
 
       // ssgmlp gemma ssmlp second additional simplified layer norm
       // for Gemma2, need to use eps6 to fix accuracy issue
       std::map<std::string, std::any> attr_rmsnorm_4 = {
         {"op_version", mladfVersion()}
       };
-      rms_norm4_ =
+      ss_->rms_norm4_ =
         std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
           "bfloat16", true, attr_rmsnorm_4
         );
 
       std::vector<Tensor> const_Tensor4;
-      rms_norm4_->initialize_const_params(const_Tensor4);
+      ss_->rms_norm4_->initialize_const_params(const_Tensor4);
     }
   }
 }
@@ -714,12 +721,13 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
   // TODO pad rmsnorm input
   // Get operator pointers
   auto gp_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-               gate_proj_.get();
+               ss_->gate_proj_.get();
   auto up_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-               up_proj_.get();
+               ss_->up_proj_.get();
   auto dp_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-               down_proj_.get();
-  auto elwmul = (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ewmul_.get();
+               ss_->down_proj_.get();
+  auto elwmul =
+    (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ss_->ewmul_.get();
 
   // Define tensor shapes
   std::vector<size_t> a_shape_g = {1, kernel_size, static_cast<size_t>(gp_k)};
@@ -823,7 +831,7 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
   }
 
   auto size_map_add = get_NPU_tensor_size(
-    add_->get_buffer_reqs(inputs_add, outputs_add), mladfVersion()
+    ss_->add_->get_buffer_reqs(inputs_add, outputs_add), mladfVersion()
   );
   auto size_map_mul = get_NPU_tensor_size(
     elwmul->get_buffer_reqs(inputs_mul, outputs_mul), mladfVersion()
@@ -848,9 +856,9 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
 template <typename T>
 void SSMLPBase<T>::initializeLora() {
   if (lora_.isEnabled()) {
-    lora_buffers_.addBo(gp_k, gp_n, gate_proj_.get(), allocator_);
-    lora_buffers_.addBo(up_k, up_n, up_proj_.get(), allocator_);
-    lora_buffers_.addBo(dp_k, dp_n, down_proj_.get(), allocator_);
+    lora_buffers_.addBo(gp_k, gp_n, ss_->gate_proj_.get(), allocator_);
+    lora_buffers_.addBo(up_k, up_n, ss_->up_proj_.get(), allocator_);
+    lora_buffers_.addBo(dp_k, dp_n, ss_->down_proj_.get(), allocator_);
     lora_buffers_.syncLora();
   }
 }
@@ -884,28 +892,28 @@ template <typename T>
 void SSMLPBase<T>::readDataImpl(int idx) {
   if (shared_weights_.isEnabled()) return;
   updateJitBuffer(
-    dynamicJitFactor(), bo_data_gate_[idx], jit_tensor_gate_.size,
-    jit_max_bo_size_gate_
+    dynamicJitFactor(), ss_->bo_data_gate_[idx], jit_tensor_gate_.size,
+    ss_->jit_max_bo_size_gate_
   );
   updateJitBuffer(
-    dynamicJitFactor(), bo_data_up_[idx], jit_tensor_up_.size,
-    jit_max_bo_size_up_
+    dynamicJitFactor(), ss_->bo_data_up_[idx], jit_tensor_up_.size,
+    ss_->jit_max_bo_size_up_
   );
   updateJitBuffer(
-    dynamicJitFactor(), bo_data_down_[idx], jit_tensor_down_.size,
-    jit_max_bo_size_down_
+    dynamicJitFactor(), ss_->bo_data_down_[idx], jit_tensor_down_.size,
+    ss_->jit_max_bo_size_down_
   );
   const auto external_data = externalData().string();
   loadBin(
-    bo_data_gate_[idx].Data(), external_data, jit_tensor_gate_.size,
+    ss_->bo_data_gate_[idx].Data(), external_data, jit_tensor_gate_.size,
     jit_tensor_gate_.offset
   );
   loadBin(
-    bo_data_up_[idx].Data(), external_data, jit_tensor_up_.size,
+    ss_->bo_data_up_[idx].Data(), external_data, jit_tensor_up_.size,
     jit_tensor_up_.offset
   );
   loadBin(
-    bo_data_down_[idx].Data(), external_data, jit_tensor_down_.size,
+    ss_->bo_data_down_[idx].Data(), external_data, jit_tensor_down_.size,
     jit_tensor_down_.offset
   );
 }
@@ -917,28 +925,29 @@ void SSMLPBase<T>::loadDataImpl(int idx) {
 
   auto gate_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      gate_proj_.get();
+      ss_->gate_proj_.get();
   initialize(
-    (const uint8_t*)bo_data_gate_[idx].Data(), jit_tensor_gate_.size,
-    gp_block_size, gate_ptr, gp_k, gp_n, bo_data_gate_[idx].Size(), true,
+    (const uint8_t*)ss_->bo_data_gate_[idx].Data(), jit_tensor_gate_.size,
+    gp_block_size, gate_ptr, gp_k, gp_n, ss_->bo_data_gate_[idx].Size(), true,
     use_shared_buffer
   );
 
   auto up_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      up_proj_.get();
+      ss_->up_proj_.get();
 
   initialize(
-    (const uint8_t*)bo_data_up_[idx].Data(), jit_tensor_up_.size, up_block_size,
-    up_ptr, up_k, up_n, bo_data_up_[idx].Size(), true, use_shared_buffer
+    (const uint8_t*)ss_->bo_data_up_[idx].Data(), jit_tensor_up_.size,
+    up_block_size, up_ptr, up_k, up_n, ss_->bo_data_up_[idx].Size(), true,
+    use_shared_buffer
   );
 
   auto down_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      down_proj_.get();
+      ss_->down_proj_.get();
   initialize(
-    (const uint8_t*)bo_data_down_[idx].Data(), jit_tensor_down_.size,
-    dp_block_size, down_ptr, dp_k, dp_n, bo_data_down_[idx].Size(), true,
+    (const uint8_t*)ss_->bo_data_down_[idx].Data(), jit_tensor_down_.size,
+    dp_block_size, down_ptr, dp_k, dp_n, ss_->bo_data_down_[idx].Size(), true,
     use_shared_buffer
   );
 }
@@ -1127,18 +1136,18 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     for (int i = 0; i < input_cast_indices_.size(); i++) input_cast[i] = true;
   }
 
-  if (auto rebind = shared_buffer_.Validate("add", add_->get_inputs()[0]))
-    add_->create_bo(rebind->ptr, rebind->len, 0);
+  if (auto rebind = shared_buffer_.Validate("add", ss_->add_->get_inputs()[0]))
+    ss_->add_->create_bo(rebind->ptr, rebind->len, 0);
 
-  if (auto rebind = shared_buffer_.Validate("add1", add_->get_inputs()[1]))
-    add_->create_bo(rebind->ptr, rebind->len, 1);
+  if (auto rebind = shared_buffer_.Validate("add1", ss_->add_->get_inputs()[1]))
+    ss_->add_->create_bo(rebind->ptr, rebind->len, 1);
 
   bool need_op0_copy = true;
   // Create NPU input tensor
   auto input_count = input.GetTensorTypeAndShapeInfo().GetElementCount();
   if (input_cast[0]) {
     RecordDuration(Metric::Casting, [&]() {
-      auto add_op0 = add_->get_inputs()[0];
+      auto add_op0 = ss_->add_->get_inputs()[0];
 
       uint16_t* add_input_0_map = add_op0.map<uint16_t*>();
 
@@ -1184,10 +1193,10 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   std::vector<xrt::bo> rms_norm3_outputs;
   if (is_ssgmlp_) {
-    if (seq_len_ != M) {
+    if (ss_->seq_len_ != M) {
       tryContinueOnException([&]() {
         RecordDuration(Metric::Tiling, [&]() {
-          rms_norm3_->set_kernel_shape(a_shape);
+          ss_->rms_norm3_->set_kernel_shape(a_shape);
         });
       });
     }
@@ -1195,11 +1204,11 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     // ssgmlp - gemma ssmlp first additional simplified layer norm
     //  SLN
     static bool sln_cpu = false;  // true;
-    rms_norm3_outputs = {rms_norm3_->get_outputs()[0]};
+    rms_norm3_outputs = {ss_->rms_norm3_->get_outputs()[0]};
     if (!sln_cpu) {
       const auto rms_norm_operand_size_in_bytes =
         a_shape[0] * a_shape[1] * sizeof(uint16_t);
-      auto rms_norm3_inputs = rms_norm3_->get_inputs();
+      auto rms_norm3_inputs = ss_->rms_norm3_->get_inputs();
       uint16_t* rms_norm3_input_0_map = rms_norm3_inputs[0].map<uint16_t*>();
       MemCpy(
         (void*)rms_norm3_input_0_map, (uint16_t*)skip_ptr,
@@ -1215,7 +1224,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         );
       });
 
-      auto rms_norm3_wt_inputs = rms_norm3_->get_inputs()[1];
+      auto rms_norm3_wt_inputs = ss_->rms_norm3_->get_inputs()[1];
       uint16_t* rms_wt3_map = rms_norm3_wt_inputs.map<uint16_t*>();
       MemCpy((void*)rms_wt3_map, wts3_.data(), num_el_bo3);
 
@@ -1230,7 +1239,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          rms_norm3_->execute(rms_in3, rms_norm3_outputs, execute_sync);
+          ss_->rms_norm3_->execute(rms_in3, rms_norm3_outputs, execute_sync);
         });
       });
       RecordDuration(Metric::XRTBOSync, [&]() {
@@ -1267,7 +1276,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   if (supported_shapes) {
     std::vector<xrt::bo> add_inputs;
-    add_inputs = add_->get_inputs();
+    add_inputs = ss_->add_->get_inputs();
 
     std::vector<xrt::bo> add0_in;
     if (is_ssgmlp_) {
@@ -1277,20 +1286,20 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     // do add in-place
     add1_outputs_ = {add_inputs[0]};
 
-    auto rms_norm_wt_inputs = rms_norm_->get_inputs()[1];
+    auto rms_norm_wt_inputs = ss_->rms_norm_->get_inputs()[1];
     rms_norm1_outputs_ = {add_inputs[1]};
-    if (seq_len_ != M) {
+    if (ss_->seq_len_ != M) {
       tryContinueOnException([&]() {
         RecordDuration(Metric::Tiling, [&]() {
-          add_->set_kernel_shape(a_shape);
+          ss_->add_->set_kernel_shape(a_shape);
         });
       });
       tryContinueOnException([&]() {
         RecordDuration(Metric::Tiling, [&]() {
-          rms_norm_->set_kernel_shape(a_shape);
+          ss_->rms_norm_->set_kernel_shape(a_shape);
         });
       });
-      seq_len_ = M;
+      ss_->seq_len_ = M;
     }
     const auto add_operand_size_in_bytes =
       a_shape[0] * a_shape[1] * sizeof(uint16_t);
@@ -1334,7 +1343,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     if (is_ssgmlp_) {
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          add_->execute(
+          ss_->add_->execute(
             add0_in, add1_outputs_, rmsnorm_cpu_en || execute_async
           );
         });
@@ -1342,7 +1351,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     } else {
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          add_->execute(
+          ss_->add_->execute(
             add_inputs, add1_outputs_, rmsnorm_cpu_en || execute_async
           );
         });
@@ -1369,7 +1378,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       __TIC__(execute_rmsnorm)
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          rms_norm_->execute(rms_in, rms_norm1_outputs_, execute_async);
+          ss_->rms_norm_->execute(rms_in, rms_norm1_outputs_, execute_async);
         });
       });
       __TOC__(execute_rmsnorm, false, name().c_str())
@@ -1449,13 +1458,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   // Gate projection
   auto gp_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-               gate_proj_.get();
+               ss_->gate_proj_.get();
   // Up projection
   auto up_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-               up_proj_.get();
+               ss_->up_proj_.get();
   // Down projection
   auto dp_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-               down_proj_.get();
+               ss_->down_proj_.get();
 
   if (wait_for_data) {
     auto ready = this->weightsReady();
@@ -1470,10 +1479,11 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   }
 
   // ElwMul
-  auto ewmul = (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ewmul_.get();
+  auto ewmul =
+    (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ss_->ewmul_.get();
 
   // Silu
-  auto silu = (ryzenai::silu<uint16_t, uint16_t>*)silu_.get();
+  auto silu = (ryzenai::silu<uint16_t, uint16_t>*)ss_->silu_.get();
   // Ryzen-AI implementation
   int gp_M = input_shape[0] * input_shape[1];
   std::vector<size_t> gp_a_shape = {
@@ -1529,18 +1539,18 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   if (mladfVersion() == "v2") {
     if (auto rebind = shared_buffer_.Validate(
-          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+          "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
       gp_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
       up_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
       dp_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
-      gemm_last_scratch_ptr_ = rebind->ptr;
-      gemm_last_scratch_len_ = rebind->len;
+      ss_->gemm_last_scratch_ptr_ = rebind->ptr;
+      ss_->gemm_last_scratch_len_ = rebind->len;
     }
   }
 
-  std::vector<xrt::bo> gate_inputs = {add_->get_inputs()[1]};
+  std::vector<xrt::bo> gate_inputs = {ss_->add_->get_inputs()[1]};
   auto gate_outputs = gp_->get_outputs(kGemmBOsSelector);
   auto up_outputs = up_->get_outputs(kGemmBOsSelector);
   auto dp_outputs = dp_->get_outputs(kGemmBOsSelector);
@@ -1858,10 +1868,10 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     if (!sln2_cpu) {
       // ssgmlp - gemma ssmlp second additional simplified layer norm
       RecordDuration(Metric::Tiling, [&]() {
-        rms_norm4_->set_kernel_shape(a_shape);
+        ss_->rms_norm4_->set_kernel_shape(a_shape);
       });
-      rms_norm4_outputs = {rms_norm4_->get_outputs()[0]};
-      auto rms_norm4_wt_inputs = rms_norm4_->get_inputs()[1];
+      rms_norm4_outputs = {ss_->rms_norm4_->get_outputs()[0]};
+      auto rms_norm4_wt_inputs = ss_->rms_norm4_->get_inputs()[1];
       uint16_t* rms_wt4_map = rms_norm4_wt_inputs.map<uint16_t*>();
       MemCpy((void*)rms_wt4_map, wts4_.data(), num_el_bo4);
 
@@ -1880,7 +1890,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          rms_norm4_
+          ss_->rms_norm4_
             ->execute(rms_in4, rms_norm4_outputs, true /* execute_sync*/);
         });
       });
@@ -1895,10 +1905,10 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   if (supported_shapes) {
     // MY_LOG(2) << "- AMD SSLRN 2 AIE...";
-    std::vector<xrt::bo> add2_outputs = {add_->get_inputs()[0]};
-    auto rms_norm2_wt_inputs = rms_norm2_->get_inputs()[1];
+    std::vector<xrt::bo> add2_outputs = {ss_->add_->get_inputs()[0]};
+    auto rms_norm2_wt_inputs = ss_->rms_norm2_->get_inputs()[1];
     std::vector<xrt::bo> rms_norm2_outputs;
-    rms_norm2_outputs = {add_->get_inputs()[1]};
+    rms_norm2_outputs = {ss_->add_->get_inputs()[1]};
 
     auto output = ctx.GetOutput(0, dimensions_input);  // Output activation
     auto ssmlp_out_data = output.GetTensorMutableData<uint16_t>();
@@ -1917,7 +1927,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       }
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          add_->execute(add_in, add2_outputs, rmsnorm_cpu_en || execute_async);
+          ss_->add_->execute(
+            add_in, add2_outputs, rmsnorm_cpu_en || execute_async
+          );
         });
       });
       __TOC__(execute_add, false, name().c_str())
@@ -1948,7 +1960,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       if constexpr (!rmsnorm_cpu_en) {
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
-            rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
+            ss_->rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
           });
         });
         __TOC__(execute_rmsnorm, false, name().c_str())
@@ -1997,7 +2009,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       std::vector<xrt::bo> add_in = {add1_outputs_[0], dp_outputs[0]};
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          add_->execute(add_in, add2_outputs, rmsnorm_cpu_en || execute_async);
+          ss_->add_->execute(
+            add_in, add2_outputs, rmsnorm_cpu_en || execute_async
+          );
         });
       });
       __TOC__(execute_add, false, name().c_str())
@@ -2018,7 +2032,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         std::vector<xrt::bo> rms_in = {add2_outputs[0], rms_norm2_wt_inputs};
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
-            rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
+            ss_->rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
           });
         });
         __TOC__(execute_rmsnorm, false, name().c_str())
@@ -2163,9 +2177,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   }
 
   if (freeAfterPrefill(name())) {
-    rms_norm_.reset();
-    add_.reset();
-    rms_norm2_.reset();
+    ss_->rms_norm_.reset();
+    ss_->add_.reset();
+    ss_->rms_norm2_.reset();
     if (lastNode(name()) && getPrefillBufferRelease(npu_kernel_size)) {
       shared_buffer_.Reset();
     }

@@ -85,16 +85,8 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   Ort::ConstValue m_weights;
   std::vector<float> wts_data_;
 
-  static int run_instances__;
-  static int seq_len_;
-  static std::once_flag initFlag_;
-
   OrtSimplifiedLayerNorm ort_slrn_;
   std::vector<int64_t> shape_in_;
-
-  // aie kernels from DD
-  inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
-    rms_norm_{nullptr};
 
   std::vector<size_t> supported_lengths{32768, 16384, 8192, 4096, 3072, 2048,
                                         1920,  1792,  1664, 1536, 1408, 1280,
@@ -114,6 +106,18 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
 #endif
 
   RyzenMM::NPUAllocator<'SLRN'> allocator_;
+
+  struct State {
+    int run_instances__{0};
+    int seq_len_{0};
+    std::once_flag initFlag_;
+    // aie kernels from DD
+    std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>> rms_norm_{
+      nullptr
+    };
+  };
+
+  SessionState<State> ss_;
 };
 
 extern template class JitNode<AMDSLRNKernel>;

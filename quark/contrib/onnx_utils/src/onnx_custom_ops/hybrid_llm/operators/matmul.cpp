@@ -43,7 +43,7 @@ MatMulKernel::MatMulKernel(
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   std::cout << "GPU Path: MatMulKernel custom op\n";
-  auto dml_instance = DML_Ops::DMLOps::getInstance();
+  auto dml_instance = DML_Ops::DMLOps::getInstance(session_configs);
   const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
   size_t input_count = kernel_info.GetInputCount();

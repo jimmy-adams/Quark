@@ -73,11 +73,14 @@ class AttnMaskLut {
 
 class AttnMaskProvider {
  public:
-  AttnMaskProvider(const GqaKernelInfo* aie_kernel_info)
+  AttnMaskProvider(
+    const GqaKernelInfo* aie_kernel_info,
+    std::weak_ptr<const AttnMaskLut>& attn_mask_lut_weak
+  )
     : aie_kernel_info_(aie_kernel_info) {
-    if (!(attn_mask_lut_ = attn_mask_lut_weak_.lock())) {
+    if (!(attn_mask_lut_ = attn_mask_lut_weak.lock())) {
       attn_mask_lut_ = std::make_shared<AttnMaskLut>();
-      attn_mask_lut_weak_ = attn_mask_lut_;
+      attn_mask_lut_weak = attn_mask_lut_;
     }
   }
 
@@ -91,7 +94,6 @@ class AttnMaskProvider {
  private:
   bool use_lut(int32_t seq_len) const;
   const GqaKernelInfo* aie_kernel_info_{nullptr};
-  static inline std::weak_ptr<const AttnMaskLut> attn_mask_lut_weak_;
   std::shared_ptr<const AttnMaskLut> attn_mask_lut_;
 };
 
@@ -269,54 +271,17 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void* shared_k_cache_{nullptr};
   void* shared_v_cache_{nullptr};
 
-  // aie kernels from DD
-  inline static std::unique_ptr<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>
-    bmm1_{nullptr};
-  inline static std::unique_ptr<
-    ryzenai::masked_softmax<uint16_t, uint16_t, uint16_t>>
-    softmax_{nullptr};
-  inline static std::unique_ptr<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>
-    bmm2_{nullptr};
-  inline static std::unique_ptr<ryzenai::mha_rope<uint16_t, uint16_t, uint16_t>>
-    rope_{nullptr};
-  inline static std::unique_ptr<ryzenai::dynamic_dispatch::transformer::
-                                  flash_mha<uint16_t, uint16_t, uint16_t>>
-    flash_mha_{nullptr};
-  // aie kernel bos
-  inline static std::vector<xrt::bo> rope_inbos_{};
-  inline static std::vector<xrt::bo> rope_outbos_{};
-  inline static std::vector<xrt::bo> bmm1_inputs_{};
-  inline static std::vector<xrt::bo> bmm1_outputs_{};
-  inline static std::vector<xrt::bo> bmm2_inputs_{};
-  inline static std::vector<xrt::bo> bmm2_outputs_{};
-  inline static xrt::bo flash_in_;
-  inline static xrt::bo flash_out_;
   std::vector<xrt::bo> mm_outputs_{};
-  inline static xrt::bo softmax_mask_{};
   /// RoPE
   uint16_t* sin_ = nullptr;
   uint16_t* cos_ = nullptr;
-  inline static RyzenMM::BufferRef cos_sin_cache_;
   uint16_t* trig_max_len_ = nullptr;
-  inline static std::vector<int64_t> cos_shape_;
   Ort::ConstValue const_cos_, const_sin_;
   // mha aie kernel info
   GqaKernelInfo mha_aie_kernel_info_;
-  static int seq_len_;
-  static int rewind_pos_;
-  static int curr_local_window_size_;
-  static int64_t jit_max_bo_size_;
   // this matches the bit width in external_data.proto
   ExternalTensorInfo jit_tensor_info_;
-  inline static std::vector<RyzenMM::BufferRef> bo_data_{};
-  // Matmul Nbits  variables for output projection
-  inline static std::unique_ptr<
-    ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
-    gemm_{nullptr};
-  inline static void* gemm_last_scratch_ptr_{nullptr};
-  inline static size_t gemm_last_scratch_len_{0};
 
-  inline static int instances_ = 0;
   int requantize_in_scale_;
   int requantize_out_scale_;
   MatMulNBitsAttributes matmulnbits_attrs_;
@@ -338,8 +303,6 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   bool wait_for_data_;
   int cnt_;
-  inline static std::vector<float> cos_cache_fp32_, sin_cache_fp32_;
-  inline static Ort::Value cos_cache_fp32_tensor_, sin_cache_fp32_tensor_;
 
   // attention provider
   std::unique_ptr<AttnMaskProvider> atten_mask_provider_;
@@ -367,6 +330,50 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 #endif
 
   RyzenMM::NPUAllocator<'GQO1'> allocator_;
+
+  struct State {
+    std::weak_ptr<const AttnMaskLut> attn_mask_lut_weak_;
+
+    // aie kernels from DD
+    std::unique_ptr<ryzenai::bmm<uint16_t, uint16_t, uint16_t>> bmm1_{nullptr};
+    std::unique_ptr<ryzenai::masked_softmax<uint16_t, uint16_t, uint16_t>>
+      softmax_{nullptr};
+    std::unique_ptr<ryzenai::bmm<uint16_t, uint16_t, uint16_t>> bmm2_{nullptr};
+    std::unique_ptr<ryzenai::mha_rope<uint16_t, uint16_t, uint16_t>> rope_{
+      nullptr
+    };
+    std::unique_ptr<ryzenai::dynamic_dispatch::transformer::flash_mha<
+      uint16_t, uint16_t, uint16_t>>
+      flash_mha_{nullptr};
+    // aie kernel bos
+    std::vector<xrt::bo> rope_inbos_{};
+    std::vector<xrt::bo> rope_outbos_{};
+    std::vector<xrt::bo> bmm1_inputs_{};
+    std::vector<xrt::bo> bmm1_outputs_{};
+    std::vector<xrt::bo> bmm2_inputs_{};
+    std::vector<xrt::bo> bmm2_outputs_{};
+    xrt::bo flash_in_;
+    xrt::bo flash_out_;
+    xrt::bo softmax_mask_{};
+    RyzenMM::BufferRef cos_sin_cache_;
+    std::vector<int64_t> cos_shape_;
+    int seq_len_{0};
+    int rewind_pos_{0};
+    int curr_local_window_size_{0};
+    int64_t jit_max_bo_size_{0};
+    std::vector<RyzenMM::BufferRef> bo_data_{};
+    // Matmul Nbits  variables for output projection
+    std::unique_ptr<
+      ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
+      gemm_{nullptr};
+    void* gemm_last_scratch_ptr_{nullptr};
+    size_t gemm_last_scratch_len_{0};
+    int instances_ = 0;
+    std::vector<float> cos_cache_fp32_, sin_cache_fp32_;
+    Ort::Value cos_cache_fp32_tensor_, sin_cache_fp32_tensor_;
+  };
+
+  SessionState<State> ss_;
 };
 
 extern template class JitNode<AMDGQOKernel>;

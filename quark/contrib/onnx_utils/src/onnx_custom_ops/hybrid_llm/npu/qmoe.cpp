@@ -150,15 +150,15 @@ void AMDQMoEKernel::initializeKernels() {
   mm_attrs["skip_create_token"] = 1;
 
   // Create operator instance
-  if (!gate_up_gemm_) {
-    gate_up_gemm_ = std::make_unique<
+  if (!ss_->gate_up_gemm_) {
+    ss_->gate_up_gemm_ = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
     );
   }
 
-  if (!down_gemm_) {
-    down_gemm_ = std::make_unique<
+  if (!ss_->down_gemm_) {
+    ss_->down_gemm_ = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
     );
@@ -170,12 +170,12 @@ AMDQMoEKernel::AMDQMoEKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : NpuOp(k_info) {
+  : NpuOp(k_info, session_configs), ss_(session_configs) {
 #ifdef NPU_QMOE_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
 #endif
-  layer_id = instances_++;
+  layer_id = ss_->instances_++;
   // Get constant info for the node
   Ort::ConstKernelInfo kernel_info{k_info};
 
@@ -386,11 +386,11 @@ AMDQMoEKernel::AMDQMoEKernel(
 
   bind_experts(
     num_experts_, default_expert_ids_, gate_up_experts_, packed_fc_ptrs_,
-    kFC1Idx, expert_attributes_[kFC1Idx].packed_expert_sz_fc, gate_up_gemm_
+    kFC1Idx, expert_attributes_[kFC1Idx].packed_expert_sz_fc, ss_->gate_up_gemm_
   );
   bind_experts(
     num_experts_, default_expert_ids_, down_experts_, packed_fc_ptrs_, kFC2Idx,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, down_gemm_
+    expert_attributes_[kFC2Idx].packed_expert_sz_fc, ss_->down_gemm_
   );
 
   UpdateSharedBuffer(getNPUKernelGranularity(
@@ -678,7 +678,7 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
     attrs["group_size"] = grp_size;
     attrs["mem_opt"] = 1;
     std::vector<OpArgMap> arg_map =
-      gate_up_gemm_->get_buffer_reqs(inputs, outputs, attrs);
+      ss_->gate_up_gemm_->get_buffer_reqs(inputs, outputs, attrs);
     auto size_map = get_NPU_tensor_size(arg_map, mladfVersion());
 
     // input for gate_up
@@ -723,7 +723,7 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
     attrs["group_size"] = grp_size;
     attrs["mem_opt"] = 1;
     std::vector<OpArgMap> arg_map =
-      down_gemm_->get_buffer_reqs(inputs, outputs, attrs);
+      ss_->down_gemm_->get_buffer_reqs(inputs, outputs, attrs);
     auto size_map = get_NPU_tensor_size(arg_map, mladfVersion());
 
     // a_bo -> gate_up -> c_bo -> general_activation -> a_bo -> down -> c_bo
@@ -933,35 +933,35 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 
   if (auto res = shared_buffer_.Validate(
         "gate_up_in+general_act_out+down_in",
-        gate_up_gemm_->get_inputs(kGemmBOsSelector)[0]
+        ss_->gate_up_gemm_->get_inputs(kGemmBOsSelector)[0]
       )) {
-    gate_up_gemm_->create_bo(res->ptr, res->len, 0, kGemmBOsSelector);
+    ss_->gate_up_gemm_->create_bo(res->ptr, res->len, 0, kGemmBOsSelector);
   }
 
   if (auto res = shared_buffer_.Validate(
         "gate_up_out+general_act_in+down_out",
-        gate_up_gemm_->get_outputs(kGemmBOsSelector)[0]
+        ss_->gate_up_gemm_->get_outputs(kGemmBOsSelector)[0]
       )) {
-    gate_up_gemm_->create_bo(res->ptr, res->len, 1, kGemmBOsSelector);
+    ss_->gate_up_gemm_->create_bo(res->ptr, res->len, 1, kGemmBOsSelector);
   }
 
   if (mladfVersion() == "v2") {
     if (auto res = shared_buffer_.Validate(
-          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+          "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
       // NOTE: current matmul execute will use internal BO for scratch
       //       to reduce memory we will bind to host buffer
       //       need to do this for both gate_up and down matmuls
-      gate_up_gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
-      down_gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
+      ss_->gate_up_gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
+      ss_->down_gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
 
-      gemm_last_scratch_ptr_ = res->ptr;
-      gemm_last_scratch_len_ = res->len;
+      ss_->gemm_last_scratch_ptr_ = res->ptr;
+      ss_->gemm_last_scratch_len_ = res->len;
     }
   }
 
-  auto gate_input_bo = gate_up_gemm_->get_inputs(kGemmBOsSelector)[0];
-  auto gate_output_bo = gate_up_gemm_->get_outputs(kGemmBOsSelector)[0];
+  auto gate_input_bo = ss_->gate_up_gemm_->get_inputs(kGemmBOsSelector)[0];
+  auto gate_output_bo = ss_->gate_up_gemm_->get_outputs(kGemmBOsSelector)[0];
 
   std::uint16_t* input_gate_up_ptr = gate_input_bo.map<std::uint16_t*>();
 
@@ -1006,12 +1006,12 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 
   bind_experts(
     num_experts_, load_expert_ids, gate_up_experts_, packed_fc_ptrs_, kFC1Idx,
-    expert_attributes_[kFC1Idx].packed_expert_sz_fc, gate_up_gemm_
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc, ss_->gate_up_gemm_
   );
 
   execute_batched_matmul(
     gate_input_bo, gate_output_bo, gate_up_experts_, expert_to_seq_ids,
-    expert_to_offset, gate_up_gemm_, expert_attributes_[kFC1Idx].K_fc,
+    expert_to_offset, ss_->gate_up_gemm_, expert_attributes_[kFC1Idx].K_fc,
     expert_attributes_[kFC1Idx].N_fc, expert_attributes_[kFC1Idx].block_size_fc
   );
 
@@ -1055,7 +1055,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 #endif
   bind_experts(
     num_experts_, load_expert_ids, down_experts_, packed_fc_ptrs_, kFC2Idx,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, down_gemm_
+    expert_attributes_[kFC2Idx].packed_expert_sz_fc, ss_->down_gemm_
   );
 
   std::uint16_t* output_down_ptr = output_gate_up_ptr;
@@ -1065,7 +1065,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 
   execute_batched_matmul(
     gate_input_bo, gate_output_bo, down_experts_, expert_to_seq_ids,
-    expert_to_offset, down_gemm_, expert_attributes_[kFC2Idx].K_fc,
+    expert_to_offset, ss_->down_gemm_, expert_attributes_[kFC2Idx].K_fc,
     expert_attributes_[kFC2Idx].N_fc, expert_attributes_[kFC2Idx].block_size_fc
   );
 
@@ -1136,7 +1136,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 }
 
 AMDQMoEKernel::~AMDQMoEKernel() {
-  --instances_;
+  --ss_->instances_;
 
 #ifdef _WIN32
   if (mapped_fc_) {

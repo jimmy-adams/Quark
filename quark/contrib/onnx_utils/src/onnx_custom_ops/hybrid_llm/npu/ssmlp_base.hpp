@@ -111,42 +111,12 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
    */
   void UpdateSharedBuffer(size_t kernel_size) override final;
 
-  // Shared static members
-  inline static int instances__ = 0;
-  inline static int seq_len_ = 0;
-  inline static int run_instances__ = 0;
-  inline static std::shared_ptr<void> ewmul_ = nullptr;
-  inline static std::shared_ptr<void> silu_ = nullptr;
-  inline static MatmulKernelPtr gate_proj_{nullptr};
-  inline static MatmulKernelPtr up_proj_{nullptr};
-  inline static MatmulKernelPtr down_proj_{nullptr};
-  inline static std::once_flag initFlag;
-
-  inline static void* gemm_last_scratch_ptr_{nullptr};
-  inline static size_t gemm_last_scratch_len_{0};
-
   // Instance members
   bool sslrn_cpu_out = false;
   int cnt_;
   size_t buffer_size_ = 0;
   bool is_ssgmlp_;
 
-  // RMS norm and add operators
-  inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
-    rms_norm_;
-  inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
-    rms_norm2_;
-  inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
-    rms_norm3_{nullptr};
-  inline static std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>
-    rms_norm4_{nullptr};
-  inline static std::unique_ptr<
-    ryzenai::mladf_add<uint16_t, uint16_t, uint16_t>>
-    add_;
-
-  inline static int64_t jit_max_bo_size_up_ = 0;
-  inline static int64_t jit_max_bo_size_gate_ = 0;
-  inline static int64_t jit_max_bo_size_down_ = 0;
   ExternalTensorInfo jit_tensor_gate_;
   ExternalTensorInfo jit_tensor_up_;
   ExternalTensorInfo jit_tensor_down_;
@@ -158,9 +128,6 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
   int64_t gp_k, gp_n, gp_bits, gp_block_size;
   int64_t up_k, up_n, up_bits, up_block_size;
   int64_t dp_k, dp_n, dp_bits, dp_block_size;
-  inline static std::vector<RyzenMM::BufferRef> bo_data_gate_{};
-  inline static std::vector<RyzenMM::BufferRef> bo_data_up_{};
-  inline static std::vector<RyzenMM::BufferRef> bo_data_down_{};
 
   // Weight data
   size_t num_el, num_el2, num_el3, num_el4;
@@ -201,6 +168,42 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
 #ifdef NPU_SS_MLP_PROFILE_EN
   std::vector<Duration> measurements_;
 #endif
+
+  struct State {
+    int instances__ = 0;
+    int seq_len_ = 0;
+    int run_instances__ = 0;
+    std::shared_ptr<void> ewmul_ = nullptr;
+    std::shared_ptr<void> silu_ = nullptr;
+    MatmulKernelPtr gate_proj_{nullptr};
+    MatmulKernelPtr up_proj_{nullptr};
+    MatmulKernelPtr down_proj_{nullptr};
+    std::once_flag initFlag;
+
+    void* gemm_last_scratch_ptr_{nullptr};
+    size_t gemm_last_scratch_len_{0};
+
+    // RMS norm and add operators
+    std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>> rms_norm_;
+    std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>> rms_norm2_;
+    std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>> rms_norm3_{
+      nullptr
+    };
+    std::unique_ptr<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>> rms_norm4_{
+      nullptr
+    };
+    std::unique_ptr<ryzenai::mladf_add<uint16_t, uint16_t, uint16_t>> add_;
+
+    int64_t jit_max_bo_size_up_ = 0;
+    int64_t jit_max_bo_size_gate_ = 0;
+    int64_t jit_max_bo_size_down_ = 0;
+
+    std::vector<RyzenMM::BufferRef> bo_data_gate_{};
+    std::vector<RyzenMM::BufferRef> bo_data_up_{};
+    std::vector<RyzenMM::BufferRef> bo_data_down_{};
+  };
+
+  SessionState<State> ss_;
 };
 
 }  // namespace ryzenai::onnx_utils

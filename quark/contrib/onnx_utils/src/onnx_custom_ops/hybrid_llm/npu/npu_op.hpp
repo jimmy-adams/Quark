@@ -12,6 +12,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "../session_state.hpp"
 #include "custom_ops.hpp"
 #include "execution_provider.hpp"
 #include "lora.hpp"
@@ -69,7 +70,10 @@ struct OrtTensor {
 
 class NpuOp : public ExecutionProviderExtensions {
  public:
-  explicit NpuOp(const OrtKernelInfo* kernel_info);
+  explicit NpuOp(
+    const OrtKernelInfo* kernel_info,
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
   virtual ~NpuOp();
 
   inline static Lora lora_;
@@ -182,7 +186,6 @@ class NpuOp : public ExecutionProviderExtensions {
   const std::string& mladfVersion() const;
 
   bool hybrid_opt_enable_dynamic_dpm_ = false;
-  inline static bool g_performance_mode_set = false;
   Ort::Logger logger_{nullptr};
 
   void setPreemption(
@@ -223,6 +226,16 @@ class NpuOp : public ExecutionProviderExtensions {
   float dynamic_jit_ = 1.0;
   bool already_init_dynamic_dpm_ = false;
   std::string mladf_version_;
+
+  struct State {
+    bool performance_mode_set = false;
+    bool performance_mode_is_reset = false;
+  };
+
+  SessionState<State> ss_;
+
+ protected:
+  const std::string session_id_;
 };
 
 /**

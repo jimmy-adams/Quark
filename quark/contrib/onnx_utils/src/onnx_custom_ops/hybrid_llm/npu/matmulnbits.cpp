@@ -27,33 +27,22 @@ constexpr size_t kKernelComputeMinM = 1;
 
 template class JitNode<AMDMatMulNBitsKernel>;
 
-int AMDMatMulNBitsKernel::instances__ = 0;
-int64_t AMDMatMulNBitsKernel::jit_max_bo_size_ = 0;
-int AMDMatMulNBitsKernel::run_instances__ = 0;
-int AMDMatMulNBitsKernel::seq_len_ = 0;
-int AMDMatMulNBitsKernel::past_n_ = 0;
-int AMDMatMulNBitsKernel::past_k_ = 0;
-int AMDMatMulNBitsKernel::past_grp_size_ = 0;
-
-std::vector<int> grp_sizes_;
-std::vector<std::vector<int>> n_sizes_;
-
 /// @brief Create mladfmatmulbias operator handle
 void AMDMatMulNBitsKernel::initializeKernels() {
-  if (!gemm_) {
+  if (!ss_->gemm) {
     auto mm_attrs = getCommonAttrs();
     updateAttrsForLora(mm_attrs);
     updateAttrsForSharedWeights(mm_attrs);
 
     // Create operator instance
-    gemm_ = std::make_unique<
+    ss_->gemm = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
     );
-    seq_len_ = 0;
-    past_n_ = 0;
-    past_k_ = 0;
-    past_grp_size_ = 0;
+    ss_->seq_len = 0;
+    ss_->past_n = 0;
+    ss_->past_k = 0;
+    ss_->past_grp_size = 0;
   }
 }
 
@@ -85,7 +74,7 @@ void AMDMatMulNBitsKernel::initialize(
   attrs["skip_create_output"] = 1;
   updateAttrsForSharedWeights(attrs);
 
-  gemm_->initialize_const_params(constant_tensors, attrs);
+  ss_->gemm->initialize_const_params(constant_tensors, attrs);
 }
 
 void AMDMatMulNBitsKernel::initialize(
@@ -116,7 +105,7 @@ void AMDMatMulNBitsKernel::initialize(
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
   updateAttrsForSharedWeights(attrs);
-  gemm_->initialize_const_params(constant_tensors, attrs);
+  ss_->gemm->initialize_const_params(constant_tensors, attrs);
 }
 /*
 void AMDMatMulNBitsKernel::execute(const float* input_data, float* out,
@@ -187,16 +176,16 @@ void AMDMatMulNBitsKernel::execute(
   std::vector<size_t> wts_shape_dd = {
     static_cast<size_t>(wts_shape[0]), static_cast<size_t>(wts_shape[1])
   };
-  if ((seq_len_ != M) || (past_n_ != wts_shape[1]) ||
-      (past_k_ != wts_shape[0]) || (past_grp_size_ != grp_size)) {
-    gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
-    seq_len_ = M;
-    past_n_ = wts_shape[1];
-    past_k_ = wts_shape[0];
-    past_grp_size_ = grp_size;
+  if ((ss_->seq_len != M) || (ss_->past_n != wts_shape[1]) ||
+      (ss_->past_k != wts_shape[0]) || (ss_->past_grp_size != grp_size)) {
+    ss_->gemm->set_shape(a_shape, wts_shape_dd, grp_size);
+    ss_->seq_len = M;
+    ss_->past_n = wts_shape[1];
+    ss_->past_k = wts_shape[0];
+    ss_->past_grp_size = grp_size;
   }
-  std::vector<xrt::bo> input_bos = {input_};
-  std::vector<xrt::bo> output_bos = {output_};
+  std::vector<xrt::bo> input_bos = {ss_->gemm_input};
+  std::vector<xrt::bo> output_bos = {ss_->gemm_output};
   uint16_t* mm_in = input_bos[0].map<uint16_t*>();
   auto output_M = output_shape[1];
   auto offset = (M - output_M) * wts_shape[1];
@@ -233,14 +222,14 @@ void AMDMatMulNBitsKernel::execute(
       std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(0), 0};
       std::vector<uint64_t> out_addrs;
       RecordDuration(Metric::KernelExecution, [&]() {
-        gemm_->execute(inputs, input_addrs, output_bos, out_addrs, true);
+        ss_->gemm->execute(inputs, input_addrs, output_bos, out_addrs, true);
       });
     } else {
-      auto const_bos = gemm_->get_const();
+      auto const_bos = ss_->gemm->get_const();
       std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
       if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
       RecordDuration(Metric::KernelExecution, [&]() {
-        gemm_->execute(inputs, output_bos);
+        ss_->gemm->execute(inputs, output_bos);
       });
     }
 
@@ -267,7 +256,9 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs),
+    NpuOp(k_info, session_configs),
+    ss_(session_configs) {
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -318,16 +309,16 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   if constexpr (gpu_cast_en_) {
-    dml_instance_ = DML_Ops::DMLOps::getInstance();
+    dml_instance_ = DML_Ops::DMLOps::getInstance(session_configs);
     if (!output_cast_indices_.empty()) {
-      vocab_size = m_N;
+      ss_->vocab_size = m_N;
     }
   }
 #endif
 
   initializeDynamicDpm(session_configs);
 
-  initializeSharedBuffers(bo_data_);
+  initializeSharedBuffers(ss_->bo_data);
 
   ort_cast_fp16_to_bf16_.construct(info);
   ort_cast_bf16_to_fp16_.construct(info);
@@ -335,8 +326,8 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   // get packed consts
   const bool packed_consts = (6 == info.GetInputCount());
 
-  n_sizes_.push_back({static_cast<int>(m_K), static_cast<int>(m_N)});
-  grp_sizes_.push_back(m_block_size);
+  ss_->n_sizes.push_back({static_cast<int>(m_K), static_cast<int>(m_N)});
+  ss_->grp_sizes.push_back(m_block_size);
 
   if (!packed_consts) {
     // Get weights
@@ -471,7 +462,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 
         if (!shared_weights_.isEnabled()) {
           jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
-          jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
+          ss_->jit_max_bo_size = proto::getNpuMaxSize(header, op_type_);
           loadFirstData();
         }
       }
@@ -479,7 +470,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   }
 
   initializeLora();
-  cnt = instances__++;
+  cnt = ss_->instances++;
   auto seq_len =
     info.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()[1];
   prune_logits_ = seq_len == 1 && lastNode(name());
@@ -499,29 +490,30 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 
 void AMDMatMulNBitsKernel::initializeLora() {
   if (lora_.isEnabled()) {
-    lora_buffers_.addBo(m_K, m_N, gemm_.get(), allocator_);
+    lora_buffers_.addBo(m_K, m_N, ss_->gemm.get(), allocator_);
     lora_buffers_.syncLora();
   }
 }
 
 void AMDMatMulNBitsKernel::loadDataImpl(int idx) {
-  auto value = (uint8_t*)bo_data_[idx].Data();
+  auto value = (uint8_t*)ss_->bo_data[idx].Data();
 
   // if we're reading everything, we don't need to use a shared buffer
   const bool use_shared_buffer = isJitEnabled();
 
-  initialize(value, bo_data_[idx].Size(), use_shared_buffer);
+  initialize(value, ss_->bo_data[idx].Size(), use_shared_buffer);
 }
 
 void AMDMatMulNBitsKernel::readDataImpl(int idx) {
   if (shared_weights_.isEnabled()) return;
   updateJitBuffer(
-    dynamicJitFactor(), bo_data_[idx], jit_tensor_info_.size, jit_max_bo_size_
+    dynamicJitFactor(), ss_->bo_data[idx], jit_tensor_info_.size,
+    ss_->jit_max_bo_size
   );
-  run_instances__++;
+  ss_->run_instances++;
   // std::cout << "readDataImpl idx: " << idx << std::endl;
   loadBin(
-    bo_data_[idx].Data(), externalData().string(), jit_tensor_info_.size,
+    ss_->bo_data[idx].Data(), externalData().string(), jit_tensor_info_.size,
     jit_tensor_info_.offset
   );
 }
@@ -553,7 +545,7 @@ void AMDMatMulNBitsKernel::UpdateSharedBuffer(size_t kernel_size) {
   attrs["group_size"] = grp_size;
   attrs["mem_opt"] = 1;
   std::vector<OpArgMap> arg_map =
-    gemm_->get_buffer_reqs(inputs, outputs, attrs);
+    ss_->gemm->get_buffer_reqs(inputs, outputs, attrs);
   auto size_map = get_NPU_tensor_size(arg_map, mladfVersion());
   size_t c_bo_size = size_map["out"];
   size_t a_bo_size = size_map["in0"];
@@ -720,11 +712,11 @@ void AMDMatMulNBitsKernel::Compute(
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   if constexpr (gpu_cast_en_) {
-    if (init_cast_op) {
-      init_cast_op = false;
-      size_t size = vocab_size * input_shape[1];
+    if (ss_->init_cast_op) {
+      ss_->init_cast_op = false;
+      size_t size = ss_->vocab_size * input_shape[1];
       auto cast_shader = dml_instance_->getCastShader();
-      async_cast_exe =
+      ss_->async_cast_exe =
         std::async(&BF16ToFP16Shader::CreateBuffers, cast_shader, size);
     }
   }
@@ -755,28 +747,28 @@ void AMDMatMulNBitsKernel::Compute(
 #endif
 
   __TIC__(execute_matmul)
-  if (auto res = shared_buffer_.Validate("in", input_)) {
-    input_ = gemm_->bind_bo(res->ptr, res->len);
+  if (auto res = shared_buffer_.Validate("in", ss_->gemm_input)) {
+    ss_->gemm_input = ss_->gemm->bind_bo(res->ptr, res->len);
   }
 
-  if (auto res = shared_buffer_.Validate("out", output_)) {
-    output_ = gemm_->bind_bo(res->ptr, res->len);
+  if (auto res = shared_buffer_.Validate("out", ss_->gemm_output)) {
+    ss_->gemm_output = ss_->gemm->bind_bo(res->ptr, res->len);
   }
 
   if (mladfVersion() == "v2") {
     if (auto res = shared_buffer_.Validate(
-          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+          "scratch", ss_->gemm_last_scratch_ptr, ss_->gemm_last_scratch_len
         )) {
-      gemm_->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
-      gemm_last_scratch_ptr_ = res->ptr;
-      gemm_last_scratch_len_ = res->len;
+      ss_->gemm->create_bo(res->ptr, res->len, 2, kGemmBOsSelector);
+      ss_->gemm_last_scratch_ptr = res->ptr;
+      ss_->gemm_last_scratch_len = res->len;
     }
   }
 
   std::vector<int64_t> out_shape;
   for (unsigned i = 0; i < (input_shape.size() - 1); i++)
     out_shape.push_back(input_shape[i]);
-  out_shape.push_back(n_sizes_[cnt][1]);
+  out_shape.push_back(ss_->n_sizes[cnt][1]);
   if (prune_logits_) {
     out_shape[1] = 1;
   }
@@ -812,13 +804,13 @@ void AMDMatMulNBitsKernel::Compute(
       input_shape[0], kernel_compute_min_M, input_shape[2]
     };
     execute(
-      exec_in_data, exec_in_shape, out_data_ptr, out_shape, n_sizes_[cnt],
-      grp_sizes_[cnt], cnt_wts, sync_input, dst_row_idx
+      exec_in_data, exec_in_shape, out_data_ptr, out_shape, ss_->n_sizes[cnt],
+      ss_->grp_sizes[cnt], cnt_wts, sync_input, dst_row_idx
     );
   } else {
     execute(
-      in_data_ptr, input_shape, out_data_ptr, out_shape, n_sizes_[cnt],
-      grp_sizes_[cnt], cnt_wts, sync_input, 0
+      in_data_ptr, input_shape, out_data_ptr, out_shape, ss_->n_sizes[cnt],
+      ss_->grp_sizes[cnt], cnt_wts, sync_input, 0
     );
   }
   in_data_ptr = nullptr;
@@ -840,8 +832,8 @@ void AMDMatMulNBitsKernel::Compute(
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
     if (gpu_cast_en_ && RyzenMM::IsKnown(out_data_ptr)) {
       RecordDuration(Metric::Casting, [&]() {
-        async_cast_exe.wait();
-        init_cast_op = true;
+        ss_->async_cast_exe.wait();
+        ss_->init_cast_op = true;
 
         try {
           const auto d3dres =
@@ -923,10 +915,10 @@ AMDMatMulNBitsKernel::~AMDMatMulNBitsKernel() {
 
   std::cout << os.str() << std::flush;
 #endif
-  instances__--;
-  if (instances__ == 0) {
+  ss_->instances--;
+  if (ss_->instances == 0) {
     for (auto i = 0; i < readAhead(); ++i) {
-      bo_data_[i] = {};
+      ss_->bo_data[i] = {};
       shared_buffer_.Reset();
     }
   }

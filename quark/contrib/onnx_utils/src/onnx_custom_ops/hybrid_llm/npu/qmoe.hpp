@@ -88,7 +88,6 @@ struct AMDQMoEKernel : public NpuOp {
   static inline constexpr size_t kMaxFC = 3;
 
   // TODO: get this from graph info?
-  inline static int instances_ = 0;
   int layer_id = -1;
 
   QmoeExpertAttributes expert_attributes_[kMaxFC];
@@ -114,17 +113,6 @@ struct AMDQMoEKernel : public NpuOp {
   int hybrid_opt_qmoe_dynamic_experts_ = 0;
 
   inline static const char* op_type_ = "QMoEBf";
-
-  inline static std::unique_ptr<
-    ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
-    gate_up_gemm_{nullptr};
-  inline static std::unique_ptr<
-    ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
-    down_gemm_{nullptr};
-
-  inline static void* gemm_last_scratch_ptr_{nullptr};
-  inline static size_t gemm_last_scratch_len_{0};
-
   inline static const std::vector<size_t> granularity_options = {
     128, 256, 512, 1024, 2048, 3072, 4096
   };
@@ -135,6 +123,21 @@ struct AMDQMoEKernel : public NpuOp {
 
   size_t seq_len_ = 0;
   size_t num_active_experts_ = 4;
+
+  struct State {
+    int instances_ = 0;
+    std::unique_ptr<
+      ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
+      gate_up_gemm_{nullptr};
+    std::unique_ptr<
+      ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
+      down_gemm_{nullptr};
+
+    void* gemm_last_scratch_ptr_{nullptr};
+    size_t gemm_last_scratch_len_{0};
+  };
+
+  SessionState<State> ss_;
 };
 
 }  // namespace ryzenai::onnx_utils

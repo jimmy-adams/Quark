@@ -16,7 +16,11 @@ namespace fs = std::filesystem;
 
 namespace ryzenai::onnx_utils {
 
-NpuOp::NpuOp(const OrtKernelInfo* kernel_info) {
+NpuOp::NpuOp(
+  const OrtKernelInfo* kernel_info,
+  const std::unordered_map<std::string, std::string>& session_configs
+)
+  : ss_(session_configs), session_id_(session_configs.at("session_id")) {
   Ort::ConstKernelInfo info{kernel_info};
   node_name_ = info.GetNodeName();
   logger_ = info.GetLogger();
@@ -29,7 +33,7 @@ proto::Header NpuOp::initializeNpuOp(
   const std::unordered_map<std::string, std::string>& session_configs,
   Ort::ConstKernelInfo& info
 ) {
-  shared_buffer_ = SharedBuffer::Client(op_type, name());
+  shared_buffer_ = SharedBuffer::Client(op_type, session_id_, name());
 
   initializeDynamicDpm(session_configs);
   setMaxSeqLength(session_configs);
@@ -226,29 +230,28 @@ void NpuOp::manageDynamicDpmState() {
     return;
   }
 
-  if (!g_performance_mode_set) {
+  if (!ss_->performance_mode_set) {
     runCommandSilently(
       "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode performance",
       this->logger_
     );
-    g_performance_mode_set = true;
+    ss_->performance_mode_set = true;
   } else if (lastNode(node_name_)) {
     runCommandSilently(
       "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode default",
       this->logger_
     );
-    g_performance_mode_set = false;
+    ss_->performance_mode_set = false;
   }
 }
 
 void NpuOp::resetDpmToDefault() {
-  static bool is_reset = false;
-  if (!is_reset && hybrid_opt_enable_dynamic_dpm_) {
+  if (!ss_->performance_mode_is_reset && hybrid_opt_enable_dynamic_dpm_) {
     runCommandSilently(
       "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode default",
       this->logger_
     );
-    is_reset = true;
+    ss_->performance_mode_is_reset = true;
   }
 }
 

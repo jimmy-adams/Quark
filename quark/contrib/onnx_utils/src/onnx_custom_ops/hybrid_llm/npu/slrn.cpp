@@ -59,28 +59,22 @@ namespace ryzenai::onnx_utils {
 template class JitNode<AMDSLRNKernel>;
 using NPUTensor = ::Tensor;
 
-int AMDSLRNKernel::run_instances__ = 0;
-int AMDSLRNKernel::seq_len_ = 0;
-
-// Custom Op Domain
-std::once_flag AMDSLRNKernel::initFlag_;
-
 void AMDSLRNKernel::initializeKernels() {
   if (mladfVersion() != "v1" && mladfVersion() != "v2") {
     std::cerr << "Invalid version: " << mladfVersion() << std::endl;
   }
 
-  if (!rms_norm_) {
+  if (!ss_->rms_norm_) {
     std::map<std::string, std::any> attr_rmsnorm = {
       {"op_version", mladfVersion()}
     };
 
-    rms_norm_ =
+    ss_->rms_norm_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", true, attr_rmsnorm
       );
 
-    seq_len_ = 0;
+    ss_->seq_len_ = 0;
   }
 }
 
@@ -88,7 +82,9 @@ AMDSLRNKernel::AMDSLRNKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs),
+    NpuOp(k_info, session_configs),
+    ss_(session_configs) {
 #ifdef NPU_SLRN_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -150,7 +146,8 @@ AMDSLRNKernel::AMDSLRNKernel(
     wts_data_.push_back(wts_data_ort[i].ToFloat());
   }
 
-  wts_ = init_rmsnorm_wts(rms_norm_.get(), epsilon_, wts_data_, allocator_);
+  wts_ =
+    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
   num_el_bo = wts_.size();
 
   //  packed_consts=true load weights after all BO sizes set
@@ -184,7 +181,7 @@ AMDSLRNKernel::~AMDSLRNKernel() {
 
   std::cout << os.str() << std::flush;
 #endif
-  rms_norm_.reset();
+  ss_->rms_norm_.reset();
 }
 
 static void rmsnorm_cpu(
@@ -283,7 +280,7 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   bool need_op0_copy = true;
 
   if (input_cast[0]) {
-    auto rms_norm_ip0 = rms_norm_->get_inputs()[0];
+    auto rms_norm_ip0 = ss_->rms_norm_->get_inputs()[0];
     uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
     RecordDuration(Metric::Casting, [&]() {
       ort_cast_fp16_to_bf16_.execute(
@@ -311,8 +308,8 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
       (std::find(supported_lengths.begin(), supported_lengths.end(), M) !=
        supported_lengths.end())) {
     // auto output = ctx.GetOutput(0, input_shape);  // Output activation
-    std::vector<xrt::bo> rms_norm_inputs = rms_norm_->get_inputs();
-    std::vector<xrt::bo> rms_norm_outputs = rms_norm_->get_outputs();
+    std::vector<xrt::bo> rms_norm_inputs = ss_->rms_norm_->get_inputs();
+    std::vector<xrt::bo> rms_norm_outputs = ss_->rms_norm_->get_outputs();
     const auto add_operand_size_in_bytes =
       a_shape[0] * a_shape[1] * sizeof(uint16_t);
 
@@ -329,7 +326,7 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
       });
     }
 
-    auto rms_norm_wt_inputs = rms_norm_->get_inputs()[1];
+    auto rms_norm_wt_inputs = ss_->rms_norm_->get_inputs()[1];
 
     uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
     MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
@@ -348,16 +345,18 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
 
     if constexpr (!rmsnorm_cpu_en) {
-      if (seq_len_ != M) {
-        tryContinueOnException([&]() { rms_norm_->set_kernel_shape(a_shape); });
-        seq_len_ = M;
+      if (ss_->seq_len_ != M) {
+        tryContinueOnException([&]() {
+          ss_->rms_norm_->set_kernel_shape(a_shape);
+        });
+        ss_->seq_len_ = M;
       }
       std::vector<xrt::bo> rms_in = {rms_norm_inputs[0], rms_norm_wt_inputs};
 
       // Execute RMS Norm
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          rms_norm_->execute(rms_in, rms_norm_outputs, true);
+          ss_->rms_norm_->execute(rms_in, rms_norm_outputs, true);
         });
       });
 

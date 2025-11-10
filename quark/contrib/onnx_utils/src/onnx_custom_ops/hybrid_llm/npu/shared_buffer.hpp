@@ -29,7 +29,10 @@ struct Span {
 //
 struct Client {
   Client() = default;
-  Client(const std::string& group_name, const std::string& node_name);
+  Client(
+    const std::string& group_name, const std::string& session_id,
+    const std::string& node_name
+  );
   ~Client() = default;
 
   // The way to inform shared buffer system about buffer sizes required.

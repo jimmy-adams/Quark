@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "../session_state.hpp"
 #include "external_data.hpp"
 #include "hybrid_llm/ort/cast.hpp"
 #include "jit_node.hpp"
@@ -83,16 +84,37 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
  private:
   void initializeKernels() final;
 
-  inline static std::unique_ptr<
-    ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
-    gemm_{nullptr};
+  struct State {
+    std::unique_ptr<
+      ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>
+      gemm{nullptr};
 
-  inline static void* gemm_last_scratch_ptr_{nullptr};
-  inline static size_t gemm_last_scratch_len_{0};
-  static int instances__;
-  static int run_instances__;
-  static int64_t jit_max_bo_size_;
-  inline static std::vector<RyzenMM::BufferRef> bo_data_{};
+    xrt::bo gemm_input;
+    xrt::bo gemm_output;
+    void* gemm_last_scratch_ptr{nullptr};
+    size_t gemm_last_scratch_len{0};
+    int64_t jit_max_bo_size{0};
+    std::vector<RyzenMM::BufferRef> bo_data{};
+
+    std::vector<int> grp_sizes;
+    std::vector<std::vector<int>> n_sizes;
+
+    int instances{0};
+    int run_instances{0};
+
+    int seq_len{0};
+    int past_n{0};
+    int past_k{0};
+    int past_grp_size{0};
+
+#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
+    bool init_cast_op = true;
+    size_t vocab_size = 0;
+    std::future<void> async_cast_exe{};
+#endif
+  };
+
+  SessionState<State> ss_;
 
   LoraBuffer lora_buffers_;
 
@@ -112,16 +134,9 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
 
   std::vector<int64_t> input_cast_indices_;
   std::vector<int64_t> output_cast_indices_;
-  static int seq_len_;
-  static int past_n_;
-  static int past_k_;
-  static int past_grp_size_;
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
   // Async Cast initialization.
   std::shared_ptr<DML_Ops::DMLOps> dml_instance_;
-  inline static bool init_cast_op = true;
-  inline static size_t vocab_size = 0;
-  inline static std::future<void> async_cast_exe{};
   static constexpr bool gpu_cast_en_ = true;
 #else
   static constexpr bool gpu_cast_en_ = false;
@@ -135,8 +150,6 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
 
   RyzenMM::NPUAllocator<'MMNB'> allocator_;
 };
-static xrt::bo input_;
-static xrt::bo output_;
 extern template class JitNode<AMDMatMulNBitsKernel>;
 
 }  // namespace ryzenai::onnx_utils

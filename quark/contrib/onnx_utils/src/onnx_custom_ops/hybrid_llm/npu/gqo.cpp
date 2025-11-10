@@ -157,11 +157,6 @@ void AttnMaskLut::fill(
   }
 }
 
-// Custom Op Domain
-int64_t AMDGQOKernel::jit_max_bo_size_ = 0;
-int AMDGQOKernel::seq_len_ = 0;
-int AMDGQOKernel::rewind_pos_ = 0;
-int AMDGQOKernel::curr_local_window_size_ = 0;
 // kernel expands cos as cos,cos,cos_diff,cos_diff, so K dim should be
 // 4*shape_cs_1, sin is the same as cos.
 static const int ROPE_WTS_EXPAND_FACTOR = 4;
@@ -433,7 +428,7 @@ void AMDGQOKernel::set_params_bmm(size_t index) {
     std::vector<size_t> w_shape_1 = {
       (size_t)kv_num_heads_, (size_t)head_size_, maxSeqLength()
     };
-    bmm1_->set_params("BMM", a_shape_1, w_shape_1, attr);
+    ss_->bmm1_->set_params("BMM", a_shape_1, w_shape_1, attr);
   } else {
     std::vector<size_t> a_shape_2 = {
       (size_t)num_heads_, maxSeqLength(), maxSeqLength()
@@ -442,13 +437,13 @@ void AMDGQOKernel::set_params_bmm(size_t index) {
       (size_t)kv_num_heads_, maxSeqLength(), (size_t)head_size_
     };
 
-    bmm2_->set_params("BMM", a_shape_2, w_shape_2, attr);
+    ss_->bmm2_->set_params("BMM", a_shape_2, w_shape_2, attr);
   }
 }
 
 void AMDGQOKernel::initializeKernels() {
   if (use_aie_rope_) {
-    if (!rope_) {
+    if (!ss_->rope_) {
       std::string transpose_type = "input";
       auto rope_attr = getCommonAttrs();
       rope_attr["transpose"] = transpose_type;
@@ -458,20 +453,21 @@ void AMDGQOKernel::initializeKernels() {
       }
       rope_attr["head_dim"] = static_cast<int>(head_size_);
 
-      rope_ = std::make_unique<ryzenai::mha_rope<uint16_t, uint16_t, uint16_t>>(
-        "bfloat16", true, rope_attr
-      );
+      ss_->rope_ =
+        std::make_unique<ryzenai::mha_rope<uint16_t, uint16_t, uint16_t>>(
+          "bfloat16", true, rope_attr
+        );
     }
   }
 
   bool reinit = false;
 
   if (!use_flash_mha_) {
-    if (!bmm1_) {
+    if (!ss_->bmm1_) {
       auto attr = getCommonAttrs();
       attr["head_dim"] = static_cast<int>(head_size_);
 
-      bmm1_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
+      ss_->bmm1_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", "bfloat16", "bfloat16", true, true, attr
       );
 
@@ -481,17 +477,17 @@ void AMDGQOKernel::initializeKernels() {
 
       set_params_bmm(kBMM1Idx);
 
-      bmm1_->debug(false);
+      ss_->bmm1_->debug(false);
 
-      bmm1_inputs_ = bmm1_->get_inputs();
-      bmm1_outputs_ = bmm1_->get_outputs();
+      ss_->bmm1_inputs_ = ss_->bmm1_->get_inputs();
+      ss_->bmm1_outputs_ = ss_->bmm1_->get_outputs();
     }
 
-    if (!bmm2_) {
+    if (!ss_->bmm2_) {
       auto attr = getCommonAttrs();
       attr["head_dim"] = static_cast<int>(head_size_);
 
-      bmm2_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
+      ss_->bmm2_ = std::make_unique<ryzenai::bmm<uint16_t, uint16_t, uint16_t>>(
         "bfloat16", "bfloat16", "bfloat16", true, false, attr
       );
 
@@ -501,18 +497,18 @@ void AMDGQOKernel::initializeKernels() {
 
       set_params_bmm(kBMM2Idx);
 
-      bmm2_->debug(false);
+      ss_->bmm2_->debug(false);
 
-      bmm2_inputs_ = bmm2_->get_inputs();
-      bmm2_outputs_ = bmm2_->get_outputs();
+      ss_->bmm2_inputs_ = ss_->bmm2_->get_inputs();
+      ss_->bmm2_outputs_ = ss_->bmm2_->get_outputs();
     }
 
     // this stage either indicates BMM1 and/or BMM2 got reset
     if (reinit) {
-      bmm2_inputs_[0] = bmm1_outputs_[0];
+      ss_->bmm2_inputs_[0] = ss_->bmm1_outputs_[0];
     }
 
-    if (!softmax_) {
+    if (!ss_->softmax_) {
       auto attr_softmax = getCommonAttrs();
       attr_softmax.insert(
         {{"skip_create_input", 1},
@@ -520,14 +516,14 @@ void AMDGQOKernel::initializeKernels() {
          {"headsize", static_cast<int>(head_size_)}}
       );
 
-      softmax_ =
+      ss_->softmax_ =
         std::make_unique<ryzenai::masked_softmax<uint16_t, uint16_t, uint16_t>>(
           "bfloat16", true, attr_softmax
         );
 
       reinit = true;
 
-      softmax_->debug(false);
+      ss_->softmax_->debug(false);
 
       // clang-format off
       /*
@@ -539,16 +535,16 @@ void AMDGQOKernel::initializeKernels() {
       */
       // clang-format on
 
-      softmax_mask_ = softmax_->get_inputs()[1];
+      ss_->softmax_mask_ = ss_->softmax_->get_inputs()[1];
     }
 
     if (reinit) {
-      seq_len_ = 0;
-      rewind_pos_ = -1;
-      curr_local_window_size_ = -1;
+      ss_->seq_len_ = 0;
+      ss_->rewind_pos_ = -1;
+      ss_->curr_local_window_size_ = -1;
     }
   } else {
-    if (!flash_mha_) {
+    if (!ss_->flash_mha_) {
       auto attr = getCommonAttrs();
       attr["disable_gm"] = true;
       // normal flash mha use DPU_3, sliding window mha use DPU_8
@@ -557,25 +553,25 @@ void AMDGQOKernel::initializeKernels() {
       if (local_window_size_ > 0) {
         attr["window_size"] = local_window_size_;
       }
-      flash_mha_ =
+      ss_->flash_mha_ =
         std::make_unique<ryzenai::dynamic_dispatch::transformer::flash_mha<
           uint16_t, uint16_t, uint16_t>>(
           "bfloat16", "bfloat16", "bfloat16", true, attr
         );
-      seq_len_ = 0;
-      rewind_pos_ = -1;
-      curr_local_window_size_ = -1;
+      ss_->seq_len_ = 0;
+      ss_->rewind_pos_ = -1;
+      ss_->curr_local_window_size_ = -1;
     }
   }
 }
 
 void AMDGQOKernel::initializeMatMulNBitsKernel() {
-  if (!gemm_) {
+  if (!ss_->gemm_) {
     auto mm_attrs = getCommonAttrs();
     updateAttrsForLora(mm_attrs);
     updateAttrsForSharedWeights(mm_attrs);
 
-    gemm_ = std::make_unique<
+    ss_->gemm_ = std::make_unique<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
       "bfloat16", "int4", "bfloat16", true, mm_attrs
     );
@@ -616,7 +612,7 @@ void AMDGQOKernel::initializeMatMulNBits(
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
   updateAttrsForSharedWeights(attrs);
-  gemm_->initialize_const_params(constant_tensors, attrs);
+  ss_->gemm_->initialize_const_params(constant_tensors, attrs);
 }
 
 void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
@@ -725,14 +721,16 @@ void AMDGQOKernel::initializeMatMulNBits(
   attrs["skip_create_input"] = 1;
   attrs["skip_create_output"] = 1;
   updateAttrsForSharedWeights(attrs);
-  gemm_->initialize_const_params(constant_tensors, attrs);
+  ss_->gemm_->initialize_const_params(constant_tensors, attrs);
 }
 
 AMDGQOKernel::AMDGQOKernel(
   const OrtKernelInfo* k_info, const OrtApi& api,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : JitNode(this, session_configs), NpuOp(k_info) {
+  : JitNode(this, session_configs),
+    NpuOp(k_info, session_configs),
+    ss_(session_configs) {
 #ifdef NPU_GQO_PROFILE_EN
   measurements_.resize(EventID::MAX_EVENTS);
   const Clock::time_point config_start = Clock::now();
@@ -775,7 +773,7 @@ AMDGQOKernel::AMDGQOKernel(
   setUseAieGqa(session_configs);
   setUseFlashMHA(session_configs);
 
-  initializeSharedBuffers(bo_data_);
+  initializeSharedBuffers(ss_->bo_data_);
 
   // transpose [0, 1, 2, 3] to [0, 2, 1, 3]
   ort_transpose_.construct(info, {0, 2, 1, 3});
@@ -801,10 +799,11 @@ AMDGQOKernel::AMDGQOKernel(
   initializeKernels();
 
   // initialize the atten_provider
-  atten_mask_provider_ =
-    std::make_unique<AttnMaskProvider>(&mha_aie_kernel_info_);
-  if (use_aie_rope_ && is_const_cache && !cos_sin_cache_) {
-    std::tie(cos_sin_cache_, cos_shape_) =
+  atten_mask_provider_ = std::make_unique<AttnMaskProvider>(
+    &mha_aie_kernel_info_, ss_->attn_mask_lut_weak_
+  );
+  if (use_aie_rope_ && is_const_cache && !ss_->cos_sin_cache_) {
+    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) =
       getRopeCache(&allocator_, const_cos_, const_sin_, rotary_interleaved_);
   }
 
@@ -838,7 +837,7 @@ AMDGQOKernel::AMDGQOKernel(
       initializeMatMulNBitsKernel();
       if (!shared_weights_.isEnabled()) {
         jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
-        jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
+        ss_->jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
         loadFirstData();
       }
     }
@@ -847,7 +846,7 @@ AMDGQOKernel::AMDGQOKernel(
   }
 
   initializeLora();
-  cnt_ = instances_++;
+  cnt_ = ss_->instances_++;
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
@@ -858,13 +857,13 @@ AMDGQOKernel::AMDGQOKernel(
 
 void AMDGQOKernel::initializeLora() {
   if (lora_.isEnabled()) {
-    if (!gemm_) {
+    if (!ss_->gemm_) {
       throw std::runtime_error(
         "Gemm is not initialized before loading LoRA data"
       );
     }
     lora_buffers_.addBo(
-      matmulnbits_attrs_.k, matmulnbits_attrs_.n, gemm_.get(), allocator_
+      matmulnbits_attrs_.k, matmulnbits_attrs_.n, ss_->gemm_.get(), allocator_
     );
   }
 }
@@ -888,21 +887,22 @@ void AMDGQOKernel::loadLoraData(const proto::Header& header) {
 void AMDGQOKernel::readDataImpl(int idx) {
   if (shared_weights_.isEnabled()) return;
   updateJitBuffer(
-    dynamicJitFactor(), bo_data_[idx], jit_tensor_info_.size, jit_max_bo_size_
+    dynamicJitFactor(), ss_->bo_data_[idx], jit_tensor_info_.size,
+    ss_->jit_max_bo_size_
   );
   loadBin(
-    bo_data_[idx].Data(), externalData().string(), jit_tensor_info_.size,
+    ss_->bo_data_[idx].Data(), externalData().string(), jit_tensor_info_.size,
     jit_tensor_info_.offset
   );
 }
 
 void AMDGQOKernel::loadDataImpl(int idx) {
-  auto value = (uint8_t*)bo_data_[idx].Data();
+  auto value = (uint8_t*)ss_->bo_data_[idx].Data();
 
   // if we're reading everything, we don't need to use a shared buffer
   const bool use_shared_buffer = isJitEnabled();
 
-  initializeMatMulNBits(value, bo_data_[idx].Size(), use_shared_buffer);
+  initializeMatMulNBits(value, ss_->bo_data_[idx].Size(), use_shared_buffer);
 }
 
 AMDGQOKernel::~AMDGQOKernel() {
@@ -930,13 +930,13 @@ AMDGQOKernel::~AMDGQOKernel() {
   std::cout << os.str() << std::flush;
 #endif
 
-  instances_--;
-  if (instances_ == 0) {
+  ss_->instances_--;
+  if (ss_->instances_ == 0) {
     for (auto i = 0; i < readAhead(); ++i) {
-      bo_data_[i] = {};
+      ss_->bo_data_[i] = {};
       shared_buffer_.Reset();
     }
-    AMDGQOKernel::cos_sin_cache_ = {};
+    ss_->cos_sin_cache_ = {};
   }
 }
 
@@ -945,11 +945,11 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
   bool b_isK, int rewind_pos
 ) {
   std::vector<size_t> in_shape{(size_t)N, (size_t)pad_S, (size_t)H};
-  rope_->set_params("rope", in_shape);
-  rope_inbos_ = rope_->get_inputs();
-  rope_outbos_ = rope_->get_outputs();
+  ss_->rope_->set_params("rope", in_shape);
+  ss_->rope_inbos_ = ss_->rope_->get_inputs();
+  ss_->rope_outbos_ = ss_->rope_->get_outputs();
   // uint16_t* rope_out = rope_outbos_[0].map<uint16_t*>();
-  uint16_t* a_bo_map = rope_inbos_[0].map<uint16_t*>();
+  uint16_t* a_bo_map = ss_->rope_inbos_[0].map<uint16_t*>();
   MemCpy((void*)a_bo_map, (void*)input, N * S * H * sizeof(uint16_t));
 
   const size_t in_bo_size = N * S * H * sizeof(uint16_t);
@@ -958,26 +958,27 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
   RecordDuration(Metric::XRTBOSync, [&]() {
     // partial sync makes llama3-8B get incorrect result if prompt=1800, so
     // sync whole bo.
-    rope_inbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    ss_->rope_inbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   });
 
-  uint16_t* b_bo_map = rope_inbos_[1].map<uint16_t*>();
+  uint16_t* b_bo_map = ss_->rope_inbos_[1].map<uint16_t*>();
 
   auto trig_max_len_offset =
-    cos_shape_[0] * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
+    ss_->cos_shape_[0] * ss_->cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
 
-  int b_rewindpos = rewind_pos * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
+  int b_rewindpos = rewind_pos * ss_->cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
   if (S == pad_S) {
-    auto b_bo_map_offset = S * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
+    auto b_bo_map_offset = S * ss_->cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
     MemCpy(
       (void*)b_bo_map,
-      (void*)(reinterpret_cast<uint16_t*>(cos_sin_cache_.Data()) + b_rewindpos),
+      (void*)(reinterpret_cast<uint16_t*>(ss_->cos_sin_cache_.Data()) +
+              b_rewindpos),
       b_bo_map_offset * sizeof(uint16_t)
     );
     MemCpy(
       (void*)(b_bo_map + b_bo_map_offset),
-      (void*)(reinterpret_cast<uint16_t*>(cos_sin_cache_.Data()) + b_rewindpos +
-              trig_max_len_offset),
+      (void*)(reinterpret_cast<uint16_t*>(ss_->cos_sin_cache_.Data()) +
+              b_rewindpos + trig_max_len_offset),
       b_bo_map_offset * sizeof(uint16_t)
     );
 
@@ -985,22 +986,23 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
     const size_t rope_cache_bo_offset = 0;
 
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rope_inbos_[1].sync(
+      ss_->rope_inbos_[1].sync(
         XCL_BO_SYNC_BO_TO_DEVICE, rope_cache_bo_size, rope_cache_bo_offset
       );
     });
   } else {
-    auto b_bo_size = S * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
-    auto b_bo_map_offset = pad_S * cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
+    auto b_bo_size = S * ss_->cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
+    auto b_bo_map_offset = pad_S * ss_->cos_shape_[1] * ROPE_WTS_EXPAND_FACTOR;
     MemCpy(
       (void*)b_bo_map,
-      (void*)(reinterpret_cast<uint16_t*>(cos_sin_cache_.Data()) + b_rewindpos),
+      (void*)(reinterpret_cast<uint16_t*>(ss_->cos_sin_cache_.Data()) +
+              b_rewindpos),
       b_bo_size * sizeof(uint16_t)
     );
     MemCpy(
       (void*)(b_bo_map + b_bo_map_offset),
-      (void*)(reinterpret_cast<uint16_t*>(cos_sin_cache_.Data()) + b_rewindpos +
-              trig_max_len_offset),
+      (void*)(reinterpret_cast<uint16_t*>(ss_->cos_sin_cache_.Data()) +
+              b_rewindpos + trig_max_len_offset),
       b_bo_size * sizeof(uint16_t)
     );
 
@@ -1008,43 +1010,45 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
     const size_t rope_cache_bo_offset = 0;
 
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rope_inbos_[1].sync(
+      ss_->rope_inbos_[1].sync(
         XCL_BO_SYNC_BO_TO_DEVICE, rope_cache_bo_size, rope_cache_bo_offset
       );
     });
   }
 
   if (b_isK) {
-    rope_outbos_[0] = bmm1_inputs_[1];
+    ss_->rope_outbos_[0] = ss_->bmm1_inputs_[1];
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
-        rope_->execute(rope_inbos_, rope_outbos_, !continueOnException());
+        ss_->rope_->execute(
+          ss_->rope_inbos_, ss_->rope_outbos_, !continueOnException()
+        );
       });
     });
     RecordDuration(Metric::XRTBOSync, [&]() {
-      rope_outbos_[0].sync(
+      ss_->rope_outbos_[0].sync(
         XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, in_bo_offset
       );
     });
   } else {  // this is Q
-    rope_outbos_[0] = bmm1_inputs_[0];
+    ss_->rope_outbos_[0] = ss_->bmm1_inputs_[0];
     conditionalTry(
       [&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          rope_->execute(rope_inbos_, rope_outbos_, true);
+          ss_->rope_->execute(ss_->rope_inbos_, ss_->rope_outbos_, true);
         });
       },  // false->true! Q need sync now because it need re_pad!
       continueOnException(), name()
     );
     if (rewind_pos) {
       RecordDuration(Metric::XRTBOSync, [&]() {
-        rope_outbos_[0].sync(
+        ss_->rope_outbos_[0].sync(
           XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, in_bo_offset
         );
       });
     }
   }
-  uint16_t* rope_out = rope_outbos_[0].map<uint16_t*>();
+  uint16_t* rope_out = ss_->rope_outbos_[0].map<uint16_t*>();
 
   return rope_out;
 }
@@ -1498,30 +1502,30 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 
   std::vector<size_t> c_shape = {static_cast<size_t>(M), wts_shape.second};
   std::vector<size_t> wts_shape_dd = {wts_shape.first, wts_shape.second};
-  gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
+  ss_->gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
   Tensor output_tensor = {out, c_shape, "bfloat16"};
   std::vector<Tensor> output_tensors = {output_tensor};
 
   if (auto rebind = shared_buffer_.Validate(
-        "bmm2_out", gemm_->get_inputs(kGemmBOsSelector)[0]
+        "bmm2_out", ss_->gemm_->get_inputs(kGemmBOsSelector)[0]
       )) {
-    gemm_->create_bo(rebind->ptr, rebind->len, 0, kGemmBOsSelector);
+    ss_->gemm_->create_bo(rebind->ptr, rebind->len, 0, kGemmBOsSelector);
   }
 
   if (auto rebind = shared_buffer_.Validate(
-        "gemm_out", gemm_->get_outputs(kGemmBOsSelector)[0]
+        "gemm_out", ss_->gemm_->get_outputs(kGemmBOsSelector)[0]
       )) {
-    gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+    ss_->gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
   }
 
   if (mladfVersion() == "v2") {
     if (auto rebind = shared_buffer_.Validate(
-          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+          "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
-      gemm_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
+      ss_->gemm_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
-      gemm_last_scratch_ptr_ = rebind->ptr;
-      gemm_last_scratch_len_ = rebind->len;
+      ss_->gemm_last_scratch_ptr_ = rebind->ptr;
+      ss_->gemm_last_scratch_len_ = rebind->len;
     }
   }
 
@@ -1538,7 +1542,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     }
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
-        gemm_->execute_internal(input_tensors, output_tensors, cnt_wts);
+        ss_->gemm_->execute_internal(input_tensors, output_tensors, cnt_wts);
       });
     });
   } else {
@@ -1551,7 +1555,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     }
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
-        gemm_->execute_internal(input_tensors, output_tensors, cnt_wts);
+        ss_->gemm_->execute_internal(input_tensors, output_tensors, cnt_wts);
       });
     });
   }
@@ -1565,19 +1569,19 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   int M = output_shape[0] * output_shape[1];
 
   if (auto rebind = shared_buffer_.Validate(
-        "gemm_out", gemm_->get_outputs(kGemmBOsSelector)[0]
+        "gemm_out", ss_->gemm_->get_outputs(kGemmBOsSelector)[0]
       )) {
-    gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+    ss_->gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
   }
 
   if (mladfVersion() == "v2") {
     if (auto rebind = shared_buffer_.Validate(
-          "scratch", gemm_last_scratch_ptr_, gemm_last_scratch_len_
+          "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
-      gemm_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
+      ss_->gemm_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
-      gemm_last_scratch_ptr_ = rebind->ptr;
-      gemm_last_scratch_len_ = rebind->len;
+      ss_->gemm_last_scratch_ptr_ = rebind->ptr;
+      ss_->gemm_last_scratch_len_ = rebind->len;
     }
   }
 
@@ -1602,10 +1606,10 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     wait_for_data_ = false;
   }
 
-  gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
+  ss_->gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
 
-  auto o_wts = gemm_->get_const();
-  mm_outputs_ = gemm_->get_outputs(kGemmBOsSelector);
+  auto o_wts = ss_->gemm_->get_const();
+  mm_outputs_ = ss_->gemm_->get_outputs(kGemmBOsSelector);
   // inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   // mm_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
   tryContinueOnException([&]() {
@@ -1620,13 +1624,13 @@ void AMDGQOKernel::executeMatMulNBitsAie(
           0, shared_weights_.weightAddr(0), 0
         };
         std::vector<uint64_t> out_addrs;
-        gemm_->execute(
+        ss_->gemm_->execute(
           o_in, input_addrs, mm_outputs_, out_addrs, !continueOnException()
         );
       } else {
         std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
         if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
-        gemm_->execute(o_in, mm_outputs_, !continueOnException());
+        ss_->gemm_->execute(o_in, mm_outputs_, !continueOnException());
       }
     });
   });
@@ -1667,59 +1671,63 @@ void AMDGQOKernel::rebind_flashmha_params() {
   }
 #endif
 
-  flash_in_ = flash_mha_->bind_bo(flash_in_data_ptr_, flash_in_data_size);
-  flash_out_ = flash_mha_->bind_bo(flash_out_data_ptr_, flash_out_data_size);
+  ss_->flash_in_ =
+    ss_->flash_mha_->bind_bo(flash_in_data_ptr_, flash_in_data_size);
+  ss_->flash_out_ =
+    ss_->flash_mha_->bind_bo(flash_out_data_ptr_, flash_out_data_size);
 
-  auto bmm1_in0 = xrt::bo(flash_in_, qkv_out_size_.at(0), 0);
-  auto bmm1_in1 = xrt::bo(flash_in_, qkv_out_size_.at(1), qkv_out_size_.at(0));
+  auto bmm1_in0 = xrt::bo(ss_->flash_in_, qkv_out_size_.at(0), 0);
+  auto bmm1_in1 =
+    xrt::bo(ss_->flash_in_, qkv_out_size_.at(1), qkv_out_size_.at(0));
   auto bmm2_in1 = xrt::bo(
-    flash_in_, qkv_out_size_.at(2), qkv_out_size_.at(0) + qkv_out_size_.at(1)
+    ss_->flash_in_, qkv_out_size_.at(2),
+    qkv_out_size_.at(0) + qkv_out_size_.at(1)
   );
-  flash_in_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
-  flash_out_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  ss_->flash_in_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  ss_->flash_out_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
 
-  bmm1_inputs_ = {bmm1_in0, bmm1_in1};
-  bmm2_inputs_ = {bmm1_in1, bmm2_in1};
-  bmm2_outputs_ = {flash_out_};
+  ss_->bmm1_inputs_ = {bmm1_in0, bmm1_in1};
+  ss_->bmm2_inputs_ = {bmm1_in1, bmm2_in1};
+  ss_->bmm2_outputs_ = {ss_->flash_out_};
 }
 
 void AMDGQOKernel::rebind_bmm_params() {
   auto rebound = false;
 
   if (auto rebind =
-        shared_buffer_.Validate("bmm1_in1", bmm1_->get_inputs()[1])) {
-    bmm1_->create_bo(rebind->ptr, rebind->len, 1);
+        shared_buffer_.Validate("bmm1_in1", ss_->bmm1_->get_inputs()[1])) {
+    ss_->bmm1_->create_bo(rebind->ptr, rebind->len, 1);
     rebound = true;
   }
 
   if (auto rebind =
-        shared_buffer_.Validate("bmm1_out", bmm1_->get_outputs()[0])) {
-    bmm1_->create_bo(rebind->ptr, rebind->len, 2);
+        shared_buffer_.Validate("bmm1_out", ss_->bmm1_->get_outputs()[0])) {
+    ss_->bmm1_->create_bo(rebind->ptr, rebind->len, 2);
     rebound = true;
   }
 
   if (auto rebind =
-        shared_buffer_.Validate("bmm2_in1", bmm2_->get_inputs()[1])) {
-    bmm2_->create_bo(rebind->ptr, rebind->len, 1);
+        shared_buffer_.Validate("bmm2_in1", ss_->bmm2_->get_inputs()[1])) {
+    ss_->bmm2_->create_bo(rebind->ptr, rebind->len, 1);
     rebound = true;
   }
 
   if (auto rebind =
-        shared_buffer_.Validate("bmm2_out", bmm2_->get_outputs()[0])) {
-    bmm2_->create_bo(rebind->ptr, rebind->len, 2);
+        shared_buffer_.Validate("bmm2_out", ss_->bmm2_->get_outputs()[0])) {
+    ss_->bmm2_->create_bo(rebind->ptr, rebind->len, 2);
     rebound = true;
   }
 
   if (rebound) {
-    bmm1_outputs_ = bmm1_->get_outputs();
+    ss_->bmm1_outputs_ = ss_->bmm1_->get_outputs();
 
-    bmm2_inputs_ = bmm2_->get_inputs();
-    bmm2_inputs_[0] = bmm1_outputs_[0];
-    bmm2_outputs_ = bmm2_->get_outputs();
+    ss_->bmm2_inputs_ = ss_->bmm2_->get_inputs();
+    ss_->bmm2_inputs_[0] = ss_->bmm1_outputs_[0];
+    ss_->bmm2_outputs_ = ss_->bmm2_->get_outputs();
     // Get data pointers
-    bmm1_inputs_ = {bmm2_outputs_[0], bmm1_->get_inputs()[1]};
+    ss_->bmm1_inputs_ = {ss_->bmm2_outputs_[0], ss_->bmm1_->get_inputs()[1]};
   }
-  bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
 }
 
 void AMDGQOKernel::aie_execute(
@@ -1753,9 +1761,9 @@ void AMDGQOKernel::aie_execute(
       (size_t)kv_num_heads_, (size_t)S_q, (size_t)H
     };
 
-    bmm1_->set_execute_kernel_shape(bmm1_shape, bmm1_trans_weight_shape);
-    bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
-    softmax_->set_params("softmax", softmax_shape);
+    ss_->bmm1_->set_execute_kernel_shape(bmm1_shape, bmm1_trans_weight_shape);
+    ss_->bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
+    ss_->softmax_->set_params("softmax", softmax_shape);
 
     // on Linux, cannot execute in async mode: xrt::run objects go out of scope
     // in DD eager execute. Windows makes a copy unlike Linux
@@ -1775,34 +1783,37 @@ void AMDGQOKernel::aie_execute(
 
     __TIC__(execute_bmm1)
     execute_bmm1(
-      bmm1_cpu_en, bmm1_.get(), *this, bmm1_inputs_, bmm1_outputs_, xCasted,
-      yCasted, B, N, S_q, H, kv_num_heads_, S_k, bmm1_wait,
-      continueOnException(), name(), use_aie_rope_, rewind_pos
+      bmm1_cpu_en, ss_->bmm1_.get(), *this, ss_->bmm1_inputs_,
+      ss_->bmm1_outputs_, xCasted, yCasted, B, N, S_q, H, kv_num_heads_, S_k,
+      bmm1_wait, continueOnException(), name(), use_aie_rope_, rewind_pos
     );
     __TOC__(execute_bmm1, false, name().c_str())
 
     __TIC__(execute_softmax)
-    bool update_mask = (seq_len_ != S_q) || (rewind_pos_ != rewind_pos) ||
-                       (curr_local_window_size_ != local_window_size);
+    bool update_mask = (ss_->seq_len_ != S_q) ||
+                       (ss_->rewind_pos_ != rewind_pos) ||
+                       (ss_->curr_local_window_size_ != local_window_size);
     ;
     execute_softmax(
-      softmax_cpu_en, softmax_.get(), *this, bmm1_outputs_, softmax_mask_,
-      bmm2_inputs_, mCasted, S_q, S_k, scale_, N, softmax_wait,
-      continueOnException(), name(), update_mask, local_window_size
+      softmax_cpu_en, ss_->softmax_.get(), *this, ss_->bmm1_outputs_,
+      ss_->softmax_mask_, ss_->bmm2_inputs_, mCasted, S_q, S_k, scale_, N,
+      softmax_wait, continueOnException(), name(), update_mask,
+      local_window_size
     );
     __TOC__(execute_softmax, false, name().c_str())
 
     // next time check again, to skip uselss mask bo update
     if (update_mask) {
-      seq_len_ = S_q;
-      rewind_pos_ = rewind_pos;
-      curr_local_window_size_ = local_window_size;
+      ss_->seq_len_ = S_q;
+      ss_->rewind_pos_ = rewind_pos;
+      ss_->curr_local_window_size_ = local_window_size;
     }
 
     __TIC__(execute_bmm2)
     execute_bmm2(
-      bmm2_cpu_en, bmm2_.get(), *this, bmm2_inputs_, bmm2_outputs_, y2Casted, B,
-      N, S_q, H, kv_num_heads_, S_k, bmm2_wait, continueOnException(), name()
+      bmm2_cpu_en, ss_->bmm2_.get(), *this, ss_->bmm2_inputs_,
+      ss_->bmm2_outputs_, y2Casted, B, N, S_q, H, kv_num_heads_, S_k, bmm2_wait,
+      continueOnException(), name()
     );
     __TOC__(execute_bmm2, false, name().c_str())
   } else {
@@ -1824,10 +1835,10 @@ void AMDGQOKernel::aie_execute(
     NPUTensor input_tensor_1 = {nullptr, b_shape, "bfloat16"};
     std::vector<NPUTensor> inputs = {input_tensor_0, input_tensor_1};
     std::vector<NPUTensor> outputs;
-    flash_mha_->set_tensor_shape(inputs, outputs);
+    ss_->flash_mha_->set_tensor_shape(inputs, outputs);
     execute_mha(
-      flash_mha_.get(), flash_in_, kernel_shape, gqa_attrs.seq_len,
-      total_seq_len, npu_kernel_size_, bmm2_outputs_, xCasted, yCasted,
+      ss_->flash_mha_.get(), ss_->flash_in_, kernel_shape, gqa_attrs.seq_len,
+      total_seq_len, npu_kernel_size_, ss_->bmm2_outputs_, xCasted, yCasted,
       y2Casted, qkv_out_size_, true, continueOnException(), name(),
       use_aie_rope_, rewind_pos
     );
@@ -2009,7 +2020,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   size_t gemm_kernel_size = kernel_size;
   if (!use_flash_mha_) {
     std::vector<OpArgMap> arg_map =
-      bmm2_->get_buffer_reqs(inputs, outputs, attrs);
+      ss_->bmm2_->get_buffer_reqs(inputs, outputs, attrs);
     auto size_map = get_NPU_tensor_size(arg_map, mladfVersion());
     bmm2_output = size_map["out"];
     bmm1_out_size = size_map["in0"];
@@ -2034,9 +2045,9 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     //   (size_t)num_heads_, (size_t)kv_num_heads_, 128,
     //   (size_t)kernel_size, (size_t)head_size_
     // };
-    flash_mha_->set_tensor_shape(inputs_mha, outputs_mha);
+    ss_->flash_mha_->set_tensor_shape(inputs_mha, outputs_mha);
     std::vector<OpArgMap> arg_map =
-      flash_mha_->get_buffer_reqs(inputs_mha, outputs_mha, attrs);
+      ss_->flash_mha_->get_buffer_reqs(inputs_mha, outputs_mha, attrs);
     auto size_map = get_NPU_tensor_size(arg_map, mladfVersion());
     bmm2_output = size_map["out"];
     bmm1_in0 = size_map["in0"];
@@ -2075,7 +2086,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   attrs_gemm["group_size"] = grp_size;
   attrs_gemm["mem_opt"] = 1;
   std::vector<OpArgMap> arg_map_gemm =
-    gemm_->get_buffer_reqs(inputs_gemm, outputs_gemm, attrs_gemm);
+    ss_->gemm_->get_buffer_reqs(inputs_gemm, outputs_gemm, attrs_gemm);
   auto size_map_gemm = get_NPU_tensor_size(arg_map_gemm, mladfVersion());
   // the order of shared buffers matters
   SharedBuffer::Requirements shared_buffer_reqs;
@@ -2226,7 +2237,7 @@ void AMDGQOKernel::Compute(
 #endif
   __TIC__(Compute)
   __TIC__(setup)
-  if (bmm1_inputs_.empty()) {
+  if (ss_->bmm1_inputs_.empty()) {
     initializeKernels();
   }
   shared_weights_.setWeightAddr(0);
@@ -2270,12 +2281,12 @@ void AMDGQOKernel::Compute(
   const uint16_t* mm_inp = nullptr;
   RyzenMM::BufferRef output_ptr1;
 
-  if (use_aie_rope_ && !cos_sin_cache_) {
-    std::tie(cos_sin_cache_, cos_shape_) = getRopeCache(
+  if (use_aie_rope_ && !ss_->cos_sin_cache_) {
+    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) = getRopeCache(
       &allocator_, cos_cache_fp16, sin_cache_fp16, rotary_interleaved_
     );
-  } else if (cos_shape_.empty()) {
-    cos_shape_ = cos_cache_fp16.GetTensorTypeAndShapeInfo().GetShape();
+  } else if (ss_->cos_shape_.empty()) {
+    ss_->cos_shape_ = cos_cache_fp16.GetTensorTypeAndShapeInfo().GetShape();
   }
   // Query data / shape
   auto qkv_shape = packed_qkv.GetTensorTypeAndShapeInfo().GetShape();
@@ -2326,44 +2337,44 @@ void AMDGQOKernel::Compute(
   bool is_prefill = seq_len != 1;
 
   if (!(use_aie_rope_ && is_prefill && use_aie_gqo_) &&
-      cos_cache_fp32_.empty()) {
+      ss_->cos_cache_fp32_.empty()) {
     size_t cos_cache_elm = std::accumulate(
-      cos_shape_.begin(), cos_shape_.end(), 1ULL, std::multiplies<>()
+      ss_->cos_shape_.begin(), ss_->cos_shape_.end(), 1ULL, std::multiplies<>()
     );
 
-    sin_cache_fp32_.resize(cos_cache_elm);
-    cos_cache_fp32_.resize(cos_cache_elm);
+    ss_->sin_cache_fp32_.resize(cos_cache_elm);
+    ss_->cos_cache_fp32_.resize(cos_cache_elm);
 
-    sin_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
-      memory_info, sin_cache_fp32_.data(), sin_cache_fp32_.size(),
-      cos_shape_.data(), cos_shape_.size()
+    ss_->sin_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+      memory_info, ss_->sin_cache_fp32_.data(), ss_->sin_cache_fp32_.size(),
+      ss_->cos_shape_.data(), ss_->cos_shape_.size()
     );
 
-    cos_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
-      memory_info, cos_cache_fp32_.data(), cos_cache_fp32_.size(),
-      cos_shape_.data(), cos_shape_.size()
+    ss_->cos_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+      memory_info, ss_->cos_cache_fp32_.data(), ss_->cos_cache_fp32_.size(),
+      ss_->cos_shape_.data(), ss_->cos_shape_.size()
     );
 
     RecordDuration(Metric::Casting, [&]() {
       ort_cast_fp16_to_fp32_.execute(
-        sin_cache_fp32_.data(),
+        ss_->sin_cache_fp32_.data(),
         const_cast<Ort::Float16_t*>(
           sin_cache_fp16.GetTensorData<Ort::Float16_t>()
         ),
-        cos_shape_, context
+        ss_->cos_shape_, context
       );
       ort_cast_fp16_to_fp32_.execute(
-        cos_cache_fp32_.data(),
+        ss_->cos_cache_fp32_.data(),
         const_cast<Ort::Float16_t*>(
           cos_cache_fp16.GetTensorData<Ort::Float16_t>()
         ),
-        cos_shape_, context
+        ss_->cos_shape_, context
       );
     });
   }
 
-  Ort::ConstValue sin_cache = sin_cache_fp32_tensor_.GetConst();
-  Ort::ConstValue cos_cache = cos_cache_fp32_tensor_.GetConst();
+  Ort::ConstValue sin_cache = ss_->sin_cache_fp32_tensor_.GetConst();
+  Ort::ConstValue cos_cache = ss_->cos_cache_fp32_tensor_.GetConst();
 
   bool aie_supp_seq_flag = mha_aie_kernel_info_.isSeqSupported(seq_len);
 
@@ -2476,7 +2487,7 @@ void AMDGQOKernel::Compute(
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point gqo_compute_start = Clock::now();
 #endif
-  if (seq_len >= cos_shape_[0]) {
+  if (seq_len >= ss_->cos_shape_[0]) {
     throw std::invalid_argument(
       "Input is larger than model rope cache shape[0]"
     );
@@ -2558,16 +2569,16 @@ void AMDGQOKernel::Compute(
     flash_out_data_ptr_ = nullptr;
   }
   if (freeAfterPrefill(name())) {
-    rope_inbos_.clear();
-    rope_outbos_.clear();
-    bmm1_inputs_.clear();
-    bmm1_outputs_.clear();
-    bmm2_inputs_.clear();
-    bmm2_outputs_.clear();
-    rope_.reset();
-    bmm1_.reset();
-    bmm2_.reset();
-    softmax_.reset();
+    ss_->rope_inbos_.clear();
+    ss_->rope_outbos_.clear();
+    ss_->bmm1_inputs_.clear();
+    ss_->bmm1_outputs_.clear();
+    ss_->bmm2_inputs_.clear();
+    ss_->bmm2_outputs_.clear();
+    ss_->rope_.reset();
+    ss_->bmm1_.reset();
+    ss_->bmm2_.reset();
+    ss_->softmax_.reset();
     if (lastNode(name()) && getPrefillBufferRelease(npu_kernel_size_)) {
       shared_buffer_.Reset();
     }
@@ -2607,7 +2618,7 @@ bool AMDGQOKernel::executeMatMulNBits(
   };
   if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
     executeMatMulNBitsAie(
-      bmm2_outputs_, out_ptr, output_shape1, weights_shape,
+      ss_->bmm2_outputs_, out_ptr, output_shape1, weights_shape,
       static_cast<int>(matmulnbits_attrs_.block_size), cnt_
     );
   } else {
@@ -2807,8 +2818,8 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     cos_cache, sin_cache, context
   );
   if (!use_aie_rope_) {
-    sin_cache_fp32_ = {};
-    cos_cache_fp32_ = {};
+    ss_->sin_cache_fp32_ = {};
+    ss_->cos_cache_fp32_ = {};
   }
 
   /// convert float32 output to bfloat16
@@ -3283,8 +3294,8 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
       reinterpret_cast<uint16_t*>(bf16_k_rope_data)
     );
   });
-  sin_cache_fp32_ = {};
-  cos_cache_fp32_ = {};
+  ss_->sin_cache_fp32_ = {};
+  ss_->cos_cache_fp32_ = {};
 
   return fp32_q_rope_buffer;
 }

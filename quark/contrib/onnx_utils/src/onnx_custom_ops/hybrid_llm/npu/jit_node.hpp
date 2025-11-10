@@ -37,6 +37,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../session_state.hpp"
+
 namespace ryzenai {
 
 namespace RyzenMM {
@@ -97,13 +99,19 @@ class JitNode {
  private:
   int idx_;
   int bo_idx_;
-  inline static std::vector<JitNode<T>*> topo_order_ = {};
-  inline static std::vector<JitState> jit_state_ = {};
-  inline static std::vector<std::future<void>> jit_futures_ = {};
-  inline static int load_offset_ = 0;
-  inline static int read_offset_ = 0;
-  inline static int read_ahead_ = kJitReadAhead;
-  inline static bool jit_enable_ = true;
+
+  struct State {
+    int offset = 0;
+    std::vector<JitNode<T>*> topo_order = {};
+    std::vector<JitState> jit_state = {};
+    std::vector<std::future<void>> jit_futures = {};
+    int load_offset = 0;
+    int read_offset = 0;
+    int read_ahead = kJitReadAhead;
+    bool jit_enable = true;
+  };
+
+  SessionState<State> ss_;
 
   void setReadAhead(
     const std::unordered_map<std::string, std::string>& session_configs

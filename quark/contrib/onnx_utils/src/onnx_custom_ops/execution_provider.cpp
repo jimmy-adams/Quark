@@ -329,6 +329,8 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
 
   // ryzenai::IExecutionProvider impl
 
+  const std::string& GetSessionID() const override { return session_id_; }
+
   CPUGate::Interface& GetCPUGate() override {
     std::lock_guard<std::mutex> lock(cpu_gate_guard_);
 
@@ -385,6 +387,9 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
   const OrtEpApi* ep_api_{nullptr};
 
   const Ort::ConstSessionOptions session_options_;
+
+  inline static std::atomic<unsigned> next_session_id_{0};
+  const std::string session_id_{std::to_string(next_session_id_++)};
 
   std::shared_ptr<CPUGate::Interface> cpu_gate_;
   std::mutex cpu_gate_guard_;

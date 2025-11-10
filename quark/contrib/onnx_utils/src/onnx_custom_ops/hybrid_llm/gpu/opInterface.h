@@ -237,9 +237,8 @@ class DMLOps {
                                    std::vector<void*>& mappedInputTensors,
                                    std::vector<void*>& mappedOutputTensors);*/
   static std::shared_ptr<DMLOps> getInstance(
-    std::optional<CComPtr<ID3D12Device3>> d3d12Device = std::nullopt,
-    const std::optional<std::unordered_map<std::string, std::string>>
-      session_config = std::nullopt
+    const std::unordered_map<std::string, std::string>& session_config,
+    std::optional<CComPtr<ID3D12Device3>> d3d12Device = std::nullopt
   );
 
   const Context* getContext() const;
@@ -382,8 +381,6 @@ class DMLOps {
     const std::optional<std::unordered_map<std::string, std::string>>
       session_config = std::nullopt
   );
-  // Static instance pointer
-  static std::weak_ptr<DMLOps> m_instance;
   std::shared_ptr<Context> m_Context;
   // BF16ToFP16Shader* bf16_ptr;
   std::unique_ptr<BF16ToFP16Shader> bf16_ptr;

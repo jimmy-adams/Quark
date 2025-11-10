@@ -34,7 +34,7 @@ HybridKernel::HybridKernel(
     // RMM uncoditionally
     d3d_device.Attach(RyzenMM::Platform::DX::GetCurrentD3D12Device3());
 
-    dml_instance_ = DML_Ops::DMLOps::getInstance(d3d_device, session_configs);
+    dml_instance_ = DML_Ops::DMLOps::getInstance(session_configs, d3d_device);
   } catch (const std::exception& e) {
     std::cerr << "Exception caught in DML Instance constructor: " << e.what()
               << std::endl;

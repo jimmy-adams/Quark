@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <mutex>
 
+#include "execution_provider.hpp"
 #include "onnxruntime_lite_custom_op.h"
 
 namespace ryzenai::onnx_utils {
@@ -99,6 +100,19 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
       };
 
       make_path_model_relative("external_data_file");
+    }
+
+    {  // "session_id" must be set because SessionState relies on it
+      auto session_id = std::string{"default"};
+
+      if (session_options_.HasConfigEntry("session_id"))
+        // if provided from outside, let's use it
+        session_id = session_options_.GetConfigEntry("session_id");
+      else if (const auto ep = GetCurrentExecutionProvider())
+        // EP must have on if EP flow is available
+        session_id = ep->GetSessionID();
+
+      session_configs["session_id"] = std::move(session_id);
     }
 
     // this is not working for some reason

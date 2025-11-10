@@ -292,8 +292,13 @@ struct Client::Impl {
   std::shared_ptr<Core> core_;
 };
 
-Client::Client(const std::string& group_name, const std::string& node_name)
-  : impl_(std::make_shared<Client::Impl>(group_name, node_name)) {}
+Client::Client(
+  const std::string& group_name, const std::string& session_id,
+  const std::string& node_name
+)
+  : impl_(
+      std::make_shared<Client::Impl>(group_name, session_id + "/" + node_name)
+    ) {}
 
 void Client::Update(Requirements reqs) { impl_->Update(std::move(reqs)); }
 

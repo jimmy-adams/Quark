@@ -70,6 +70,8 @@ struct IExecutionProvider {
 
   using Clock = std::chrono::high_resolution_clock;
 
+  virtual const std::string& GetSessionID() const = 0;
+
   virtual ryzenai::CPUGate::Interface& GetCPUGate() = 0;
 
   virtual bool IsPerformanceCountersEnabled() = 0;

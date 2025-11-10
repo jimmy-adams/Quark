@@ -10,7 +10,7 @@ AMDConvKernel::AMDConvKernel(
   const OrtKernelInfo* info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
-  : NpuOp(info) {
+  : NpuOp(info, session_configs) {
   dd_op_ = std::make_unique<
     ryzenai::liquidai::conv1d<std::uint16_t, std::uint16_t, std::uint16_t>>(
     "bfloat16", "bfloat16", "bfloat16", false,
@@ -29,8 +29,9 @@ AMDConvKernel::AMDConvKernel(
   cast_to_fp_.construct(info2);
   cast_to_bf_.construct(info2);
 
-  shared_buffer_ = SharedBuffer::Client("Conv", name());
-  shared_buffer_token_ = SharedBuffer::Client("Conv_Token", name());
+  shared_buffer_ = SharedBuffer::Client("Conv", session_id_, name());
+  shared_buffer_token_ =
+    SharedBuffer::Client("Conv_Token", session_id_, name());
 }
 
 AMDConvKernel::~AMDConvKernel() {}
