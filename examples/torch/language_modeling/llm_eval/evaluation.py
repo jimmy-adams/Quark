@@ -421,19 +421,24 @@ def rouge_meteor_generations(
         else:
             return dataset
 
+    # For datasets >= 4.0, the dataset no longer supports the legacy .py builder. We use the preprocessed Parquet/Arrow data.
     # 1. load dataset, 2. retrieve a subsample of the dataset, if provided (for quicker evals) 3. generate preds
     if dataset == "xsum":
-        dataset = load_dataset("xsum", split="test", trust_remote_code=True)
+        dataset = load_dataset("knkarthick/xsum", split="test")
         dataset = get_dataset_sample(dataset)
         print("Generating predictions for XSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="document"))
+        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
     elif dataset == "cnn_dm":
-        dataset = load_dataset("cnn_dailymail", "3.0.0", split="test", trust_remote_code=True)
+        dataset = load_dataset(
+            "abisee/cnn_dailymail",
+            "3.0.0",
+            split="test",
+        )
         dataset = get_dataset_sample(dataset)
         print("Generating predictions for CNN_DM Dataset")
         dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="article"))
     elif dataset == "samsum":
-        dataset = load_dataset("samsum", split="test", trust_remote_code=True)
+        dataset = load_dataset("knkarthick/samsum", split="test")
         dataset = get_dataset_sample(dataset)
         print("Generating predictions for SAMSUM Dataset")
         dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
