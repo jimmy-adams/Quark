@@ -2004,6 +2004,8 @@ def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoC
         return cast(AlgoConfig, AWQConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "gptq":  # pragma: no cover
         return cast(AlgoConfig, GPTQConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "gptaq":  # pragma: no cover
+        return cast(AlgoConfig, GPTAQConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "autosmoothquant":  # pragma: no cover:
         return cast(AlgoConfig, AutoSmoothQuantConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "qronos":  # pragma: no cover
@@ -2390,6 +2392,56 @@ class GPTQConfig(AlgoConfig):
         if self.desc_act and not self.static_groups:
             raise ValueError(
                 "AMD Quark does not support using GPTQ with `desc_act=True` and `static_groups=False`. Please use `static_groups=True`, or disable `desc_act`."
+            )
+
+
+@dataclass
+class GPTAQConfig(AlgoConfig):
+    """
+    A data class that defines the specifications for Accurate Post-Training Quantization for Generative Pre-trained Transformers (GPTQ).
+
+    :param str name: The configuration name. Default is ``"gptaq"``.
+    :param int block_size: GPTAQ divides the columns into blocks of size block_size and quantizes each block separately. Default is ``128``.
+    :param float damp_percent: The percentage used to dampen the quantization effect, aiding in the maintenance of accuracy post-quantization. Default is ``0.01``.
+    :param bool desc_act: Indicates whether descending activation is used, typically to enhance model performance with quantization. Default is ``True``.
+    :param bool static_groups: Specifies whether the order of groups for quantization are static or can be dynamically adjusted. Default is ``True``. Quark export only support static_groups as True.
+    :param List[str] inside_layer_modules: Lists the names of internal layer modules within the model that require specific quantization handling. Default is ``None``.
+    :param str model_decoder_layers: Specifies custom settings for quantization on specific decoder layers of the model. Default is ``None``.
+
+    Example:
+
+    .. code-block:: python
+
+        from quark.torch.quantization.config.config import GPTAQConfig
+
+        gptq_config = GPTAQConfig(
+            inside_layer_modules=[
+                "self_attn.k_proj",
+                "self_attn.v_proj",
+                "self_attn.q_proj",
+                "self_attn.o_proj",
+                "mlp.up_proj",
+                "mlp.gate_proj",
+                "mlp.down_proj"
+            ],
+            model_decoder_layers="model.layers"
+        )
+
+    """
+
+    name: str = "gptaq"
+    block_size: int = 128
+    damp_percent: float = 0.01
+    alpha: float = 0.25
+    desc_act: bool = True
+    static_groups: bool = True
+    inside_layer_modules: list[str] = field(default_factory=list)
+    model_decoder_layers: str = field(default_factory=str)
+
+    def __post_init__(self) -> None:
+        if self.desc_act and not self.static_groups:
+            raise ValueError(
+                "AMD Quark does not support using GPTAQ with `desc_act=True` and `static_groups=False`. Please use `static_groups=True`, or disable `desc_act`."
             )
 
 

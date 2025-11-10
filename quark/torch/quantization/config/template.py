@@ -16,6 +16,7 @@ from quark.torch.quantization.config.config import (
     BFP16Spec,
     Config,
     FP8E4M3PerTensorSpec,
+    GPTAQConfig,
     GPTQConfig,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
@@ -283,7 +284,7 @@ class LLMTemplate:
     _templates: dict[str, LLMTemplate] = {}
     _SCHEME_COLLECTION = QuantizationSchemeCollection()
     _SUPPORTED_SCHEMES = _SCHEME_COLLECTION.get_supported_schemes()
-    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "smoothquant", "autosmoothquant", "qronos", "rotation"]
+    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "gptaq", "smoothquant", "autosmoothquant", "qronos", "rotation"]
     _SUPPORTED_KV_CACHE_SCHEMES = ["fp8"]
     _SUPPORTED_ATTENTION_SCHEMES = ["fp8"]
 
@@ -295,6 +296,7 @@ class LLMTemplate:
         exclude_layers_name: list[str] = [],
         awq_config: AWQConfig | None = None,
         gptq_config: GPTQConfig | None = None,
+        gptaq_config: GPTAQConfig | None = None,
         qronos_config: QronosConfig | None = None,
         smoothquant_config: SmoothQuantConfig | None = None,
         autosmoothquant_config: AutoSmoothQuantConfig | None = None,
@@ -308,6 +310,7 @@ class LLMTemplate:
         # Algorithm-specific configuration fields
         self.awq_config = awq_config
         self.gptq_config = gptq_config
+        self.gptaq_config = gptaq_config
         self.qronos_config = qronos_config
         self.smoothquant_config = smoothquant_config
         self.autosmoothquant_config = autosmoothquant_config
@@ -572,6 +575,15 @@ class LLMTemplate:
                     )
                     # Fallback to default GPTQ config
                     config.algo_config.append(GPTQConfig())
+            elif algo.lower() == "gptaq":
+                if self.gptaq_config:
+                    config.algo_config.append(self.gptaq_config)
+                else:
+                    raise ValueError(
+                        f"No GPTAQ config provided for {self.model_type}. "
+                        "Please provide a GPTAQ config and pass it to the LLMTemplate constructor, "
+                        "or use a model type that has GPTAQ configuration defined."
+                    )
             elif algo.lower() == "qronos":
                 if self.qronos_config:
                     config.algo_config.append(self.qronos_config)
@@ -684,6 +696,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "llama",
         "gptq_config": "llama",
+        "gptaq_config": "llama",
         "qronos_config": "llama",
         "smoothquant_config": "llama",
         "autosmoothquant_config": "llama",
@@ -695,6 +708,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
         "awq_config": "mllama",
         "gptq_config": "mllama",
+        "gptaq_config": "mllama",
         "qronos_config": "mllama",
         "smoothquant_config": "mllama",
         "autosmoothquant_config": "mllama",
@@ -711,6 +725,7 @@ DEFAULT_TEMPLATES = {
         ],
         "awq_config": "llama4",
         "gptq_config": "llama4",
+        "gptaq_config": "llama4",
         "qronos_config": "llama4",
         "smoothquant_config": "llama4",
         "autosmoothquant_config": "llama4",
@@ -722,6 +737,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "opt",
         "gptq_config": "opt",
+        "gptaq_config": "opt",
         "qronos_config": "opt",
         "smoothquant_config": "opt",
         "autosmoothquant_config": "opt",
@@ -733,6 +749,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*.gate", "*.shared_expert_gate"],
         "awq_config": "qwen2_moe",
         "gptq_config": "qwen2_moe",
+        "gptaq_config": "qwen2_moe",
         "qronos_config": "qwen2_moe",
         "smoothquant_config": "qwen2_moe",
         "autosmoothquant_config": "qwen2_moe",
@@ -744,6 +761,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*.gate"],
         "awq_config": "qwen3_moe",
         "gptq_config": "qwen3_moe",
+        "gptaq_config": "qwen3_moe",
         "qronos_config": "qwen3_moe",
         "smoothquant_config": "qwen3_moe",
         "autosmoothquant_config": "qwen3_moe",
@@ -755,6 +773,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "qwen2",
         "gptq_config": "qwen2",
+        "gptaq_config": "qwen2",
         "qronos_config": "qwen2",
         "smoothquant_config": "qwen2",
         "autosmoothquant_config": "qwen2",
@@ -766,6 +785,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "qwen",
         "gptq_config": "qwen",
+        "gptaq_config": "qwen",
         "qronos_config": "qwen",
         "smoothquant_config": "qwen",
         "autosmoothquant_config": "qwen",
@@ -777,6 +797,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["transformer.output_layer"],
         "awq_config": "chatglm",
         "gptq_config": "chatglm",
+        "gptaq_config": "chatglm",
         "qronos_config": "chatglm",
         "smoothquant_config": "chatglm",
         "autosmoothquant_config": "chatglm",
@@ -788,6 +809,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "phi3",
         "gptq_config": "phi3",
+        "gptaq_config": "phi3",
         "qronos_config": "phi3",
         "smoothquant_config": "phi3",
         "autosmoothquant_config": "phi3",
@@ -799,6 +821,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "phi",
         "gptq_config": "phi",
+        "gptaq_config": "phi",
         "qronos_config": "phi",
         "smoothquant_config": "phi",
         "autosmoothquant_config": "phi",
@@ -810,6 +833,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "mistral",
         "gptq_config": "mistral",
+        "gptaq_config": "mistral",
         "qronos_config": "mistral",
         "smoothquant_config": "mistral",
         "autosmoothquant_config": "mistral",
@@ -821,6 +845,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*.gate"],
         "awq_config": "mixtral",
         "gptq_config": "mixtral",
+        "gptaq_config": "mixtral",
         "qronos_config": "mixtral",
         "smoothquant_config": "mixtral",
         "autosmoothquant_config": "mixtral",
@@ -832,6 +857,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "gptj",
         "gptq_config": "gptj",
+        "gptaq_config": "gptj",
         "qronos_config": "gptj",
         "smoothquant_config": "gptj",
         "autosmoothquant_config": "gptj",
@@ -843,6 +869,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*.gate"],
         "awq_config": "grok-1",
         "gptq_config": "grok-1",
+        "gptaq_config": "grok-1",
         "qronos_config": "grok-1",
         "smoothquant_config": "grok-1",
         "autosmoothquant_config": "grok-1",
@@ -854,6 +881,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "cohere",
         "gptq_config": "cohere",
+        "gptaq_config": "cohere",
         "qronos_config": "cohere",
         "smoothquant_config": "cohere",
         "autosmoothquant_config": "cohere",
@@ -865,6 +893,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*router.layer"],
         "awq_config": "dbrx",
         "gptq_config": "dbrx",
+        "gptaq_config": "dbrx",
         "qronos_config": "dbrx",
         "smoothquant_config": "dbrx",
         "autosmoothquant_config": "dbrx",
@@ -876,6 +905,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
         "awq_config": "deepseek_v2",
         "gptq_config": "deepseek_v2",
+        "gptaq_config": "deepseek_v2",
         "qronos_config": "deepseek_v2",
         "smoothquant_config": "deepseek_v2",
         "autosmoothquant_config": "deepseek_v2",
@@ -887,6 +917,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
         "awq_config": "deepseek_v3",
         "gptq_config": "deepseek_v3",
+        "gptaq_config": "deepseek_v3",
         "qronos_config": "deepseek_v3",
         "smoothquant_config": "deepseek_v3",
         "autosmoothquant_config": "deepseek_v3",
@@ -898,6 +929,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*.gate"],
         "awq_config": "deepseek",
         "gptq_config": "deepseek",
+        "gptaq_config": "deepseek",
         "qronos_config": "deepseek",
         "smoothquant_config": "deepseek",
         "autosmoothquant_config": "deepseek",
@@ -909,6 +941,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "olmo",
         "gptq_config": "olmo",
+        "gptaq_config": "olmo",
         "qronos_config": "olmo",
         "smoothquant_config": "olmo",
         "autosmoothquant_config": "olmo",
@@ -920,6 +953,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "hf_olmo",
         "gptq_config": "hf_olmo",
+        "gptaq_config": "hf_olmo",
         "qronos_config": "hf_olmo",
         "smoothquant_config": "hf_olmo",
         "autosmoothquant_config": "hf_olmo",
@@ -931,6 +965,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "gemma2",
         "gptq_config": "gemma2",
+        "gptaq_config": "gemma2",
         "qronos_config": "gemma2",
         "smoothquant_config": "gemma2",
         "autosmoothquant_config": "gemma2",
@@ -942,6 +977,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["*lm_head"],
         "awq_config": "gemma3_text",
         "gptq_config": "gemma3_text",
+        "gptaq_config": "gemma3_text",
         "qronos_config": "gemma3_text",
         "smoothquant_config": "gemma3_text",
         "autosmoothquant_config": "gemma3_text",
@@ -953,6 +989,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
         "awq_config": "gemma3",
         "gptq_config": "gemma3",
+        "gptaq_config": "gemma3",
         "qronos_config": "gemma3",
         "smoothquant_config": "gemma3",
         "autosmoothquant_config": "gemma3",
@@ -964,6 +1001,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "instella",
         "gptq_config": "instella",
+        "gptaq_config": "instella",
         "qronos_config": "instella",
         "smoothquant_config": "instella",
         "autosmoothquant_config": "instella",
@@ -975,6 +1013,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head"],
         "awq_config": "gpt_oss",
         "gptq_config": "gpt_oss",
+        "gptaq_config": "gpt_oss",
         "qronos_config": "gpt_oss",
         "smoothquant_config": "gpt_oss",
         "autosmoothquant_config": "gpt_oss",
@@ -986,6 +1025,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": ["lm_head", "*router*"],
         "awq_config": "granitemoehybrid",
         "gptq_config": "granitemoehybrid",
+        "gptaq_config": "granitemoehybrid",
         "qronos_config": "granitemoehybrid",
         "smoothquant_config": "granitemoehybrid",
         "autosmoothquant_config": "granitemoehybrid",
@@ -1003,6 +1043,7 @@ def _create_template_from_config(model_type: str, config: dict[str, Any]) -> LLM
         exclude_layers_name=config["exclude_layers_name"],
         awq_config=get_algo_config("awq", config["awq_config"]),  # type: ignore
         gptq_config=get_algo_config("gptq", config["gptq_config"]),  # type: ignore
+        gptaq_config=get_algo_config("gptaq", config["gptaq_config"]),  # type: ignore
         qronos_config=get_algo_config("qronos", config["qronos_config"]),  # type: ignore
         smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]),  # type: ignore
         autosmoothquant_config=get_algo_config("autosmoothquant", config["autosmoothquant_config"]),

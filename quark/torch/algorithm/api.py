@@ -16,6 +16,7 @@ from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
 from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportancePrunerProcessor
+from quark.torch.algorithm.gptaq.gptaq import GptaqProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
 from quark.torch.algorithm.qronos.qronos import QronosProcessor
@@ -40,6 +41,7 @@ PROCESSOR_MAP = {
     "autosmoothquant": AutoSmoothQuantProcessor,
     "awq": AwqProcessor,
     "gptq": GptqProcessor,
+    "gptaq": GptaqProcessor,
     "qronos": QronosProcessor,
     "osscar": OsscarProcessor,
     "blockwise_tuning": BlockwiseTuningProcessor,
