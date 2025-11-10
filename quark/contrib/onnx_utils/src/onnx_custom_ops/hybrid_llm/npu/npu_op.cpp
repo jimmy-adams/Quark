@@ -28,7 +28,7 @@ NpuOp::NpuOp(
 
 NpuOp::~NpuOp() { resetDpmToDefault(); }
 
-proto::Header NpuOp::initializeNpuOp(
+std::shared_ptr<proto::Header> NpuOp::initializeNpuOp(
   const char* op_type,
   const std::unordered_map<std::string, std::string>& session_configs,
   Ort::ConstKernelInfo& info
@@ -45,10 +45,10 @@ proto::Header NpuOp::initializeNpuOp(
   setMladfVersion(info);
 
   auto header = setExternalData(session_configs);
-  setFreeAfterPrefill(session_configs, header, op_type);
-  setLastNode(header);
+  setFreeAfterPrefill(session_configs, header.get(), op_type);
+  setLastNode(header.get());
 
-  lora_.enableLora(session_configs);
+  Lora::enableLora(session_configs);
 
   auto model_key = getAttribute<std::string>(info, "model_hash", "");
   shared_weights_.setModelKey(model_key);
@@ -60,19 +60,19 @@ const std::string& NpuOp::name() const { return node_name_; }
 
 void NpuOp::setFreeAfterPrefill(
   const std::unordered_map<std::string, std::string>& session_configs,
-  const proto::Header& header, std::string_view op_type
+  const proto::Header* header, std::string_view op_type
 ) {
   free_after_prefill_ =
     session_configs.at("hybrid_opt_free_after_prefill") == "1";
-  last_node_name_ = header.op_metadata().at(op_type).last();
+  last_node_name_ = header->op_metadata().at(op_type).last();
 }
 
 bool NpuOp::freeAfterPrefill(std::string_view node_name) const {
   return free_after_prefill_ && node_name == last_node_name_;
 }
 
-void NpuOp::setLastNode(const proto::Header& header) {
-  auto& last_operators = (header.layers().rbegin())->operators();
+void NpuOp::setLastNode(const proto::Header* header) {
+  auto& last_operators = (header->layers().rbegin())->operators();
   auto it = last_operators.rbegin();
   global_last_node_name_ = it != last_operators.rend() ? *it : "";
 }
@@ -99,15 +99,15 @@ void NpuOp::setDynamicJitFactor(
 }
 float NpuOp::dynamicJitFactor() const { return dynamic_jit_; }
 
-proto::Header NpuOp::setExternalData(
+std::shared_ptr<proto::Header> NpuOp::setExternalData(
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
   auto header = proto::getHeader(session_configs);
 
   const auto& external_data_file = session_configs.at("external_data_file");
-  if (header.external_data().npu()) {
+  if (header->external_data().npu()) {
     external_data_ = fs::path(external_data_file).parent_path() /
-                     header.external_data().filename();
+                     header->external_data().filename();
   }
 
   return header;
@@ -332,7 +332,7 @@ std::map<std::string, std::any> NpuOp::getCommonAttrs() const {
     {"op_version", mladfVersion()},
     {"pdi_name", pdiName()},
     {"preemption", preemption()},
-    {"lora", lora_.isEnabled()},
+    {"lora", Lora::isEnabled()},
     {"qos", qos()}
   };
 }
@@ -346,7 +346,7 @@ void NpuOp::updateAttrsForSharedWeights(
 }
 
 void NpuOp::updateAttrsForLora(std::map<std::string, std::any>& attrs) const {
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     attrs["pdi_name"] = std::string{"DPU_4"};
   }
 }

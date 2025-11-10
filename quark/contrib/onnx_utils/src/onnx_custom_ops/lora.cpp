@@ -29,7 +29,7 @@ void Lora::enableLora(
   }
 }
 
-bool Lora::isEnabled() const { return enable_; }
+bool Lora::isEnabled() { return enable_; }
 
 void Lora::setLoraAdapter(const std::string& lora_name) {
   if (lora_name == "base") {
@@ -59,16 +59,27 @@ void Lora::setLoraAdapter(const std::string& lora_name) {
               << std::endl;
     lora_name_ = lora_name;
   }
+
+  prefill_header_ = proto::getHeader(header_file.string());
+  token_header_ = proto::getHeader(header("token").string());
 }
 
-const std::string& Lora::getLoraName() const { return lora_name_; }
+const proto::Header* Lora::prefillHeader() { return prefill_header_.get(); }
 
-std::filesystem::path Lora::header(const std::string& type) const {
+const proto::Header* Lora::tokenHeader() { return token_header_.get(); }
+
+void Lora::releasePrefillHeader() { prefill_header_.reset(); }
+
+void Lora::releaseTokenHeader() { token_header_.reset(); }
+
+const std::string& Lora::getLoraName() { return lora_name_; }
+
+std::filesystem::path Lora::header(const std::string& type) {
   auto header_path = model_dir_ / (lora_name_ + "_" + type + ".pb.bin");
   return header_path;
 }
 
-std::filesystem::path Lora::data(const std::string& type) const {
+std::filesystem::path Lora::data(const std::string& type) {
   auto data_path = model_dir_ / (lora_name_ + "_" + type + ".bin");
   return data_path;
 }

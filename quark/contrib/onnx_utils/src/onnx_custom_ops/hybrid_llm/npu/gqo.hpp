@@ -159,7 +159,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void UpdateSharedBuffer(size_t kernel_size) override final;
 
   void initializeLora();
-  void loadLoraData(const proto::Header& header);
+  void loadLoraData();
 
  private:
   void initializeKernels() final;

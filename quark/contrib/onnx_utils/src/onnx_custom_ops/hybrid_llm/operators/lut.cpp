@@ -35,10 +35,10 @@ LutKernel::LutKernel(
 
   auto header = proto::getHeader(session_configs);
 
-  if (header.external_data().embedding()) {
+  if (header->external_data().embedding()) {
     use_external_data_ = true;
     external_data_path_ = (fs::path(external_data_file).parent_path() /
-                           header.external_data().filename())
+                           header->external_data().filename())
                             .string();
   }
 
@@ -65,7 +65,7 @@ LutKernel::LutKernel(
     }
 
     // should be read from protobuf
-    const auto& tensor = header.operators().at(nodeName()).data().at(0);
+    const auto& tensor = header->operators().at(nodeName()).data().at(0);
     auto tensor_offset = tensor.offset();
     auto tensor_size = tensor.size();
 

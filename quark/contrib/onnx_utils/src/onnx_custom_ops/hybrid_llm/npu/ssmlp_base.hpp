@@ -53,12 +53,12 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
   void Compute(OrtKernelContext* context);
 
   void initializeLora();
-  void loadOneLoraData(const proto::Header& header, int idx);
+  void loadOneLoraData(int idx);
 
   void readDataImpl(int idx) override;
   void loadDataImpl(int idx) override;
   void unloadDataImpl(int idx) override {};
-  void loadLoraData(const proto::Header& header);
+  void loadLoraData();
 
  protected:
   /**

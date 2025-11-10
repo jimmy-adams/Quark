@@ -6,6 +6,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "external_data.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
 
 namespace ryzenai::RyzenMM {
@@ -17,20 +18,27 @@ namespace ryzenai::onnx_utils {
 
 class Lora {
  public:
-  void enableLora(
+  static void enableLora(
     const std::unordered_map<std::string, std::string>& session_configs
   );
-  bool isEnabled() const;
-  std::filesystem::path header(const std::string& type = "prefill") const;
-  std::filesystem::path data(const std::string& type = "prefill") const;
+  static bool isEnabled();
+  static std::filesystem::path header(const std::string& type = "prefill");
+  static std::filesystem::path data(const std::string& type = "prefill");
+
+  static const proto::Header* prefillHeader();
+  static const proto::Header* tokenHeader();
+  static void releasePrefillHeader();
+  static void releaseTokenHeader();
 
   static void setLoraAdapter(const std::string& lora_name);
-  const std::string& getLoraName() const;
+  static const std::string& getLoraName();
 
  private:
-  bool enable_ = false;
+  inline static bool enable_ = false;
   inline static std::string lora_name_ = "base";
   inline static std::filesystem::path model_dir_;
+  inline static std::shared_ptr<proto::Header> prefill_header_{nullptr};
+  inline static std::shared_ptr<proto::Header> token_header_{nullptr};
 };
 
 class LoraInterface {

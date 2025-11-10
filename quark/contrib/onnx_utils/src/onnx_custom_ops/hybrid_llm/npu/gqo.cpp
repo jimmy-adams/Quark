@@ -836,8 +836,8 @@ AMDGQOKernel::AMDGQOKernel(
     } else {  // with JIT
       initializeMatMulNBitsKernel();
       if (!shared_weights_.isEnabled()) {
-        jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
-        ss_->jit_max_bo_size_ = proto::getNpuMaxSize(header, op_type_);
+        jit_tensor_info_ = getExternalTensorInfo(header.get(), name(), -1);
+        ss_->jit_max_bo_size_ = proto::getNpuMaxSize(header.get(), op_type_);
         loadFirstData();
       }
     }
@@ -856,7 +856,7 @@ AMDGQOKernel::AMDGQOKernel(
 }
 
 void AMDGQOKernel::initializeLora() {
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     if (!ss_->gemm_) {
       throw std::runtime_error(
         "Gemm is not initialized before loading LoRA data"
@@ -868,12 +868,12 @@ void AMDGQOKernel::initializeLora() {
   }
 }
 
-void AMDGQOKernel::loadLoraData(const proto::Header& header) {
+void AMDGQOKernel::loadLoraData() {
   ExternalTensorInfo jit_tensor_info =
-    getExternalTensorInfo(header, name(), -1);
+    getExternalTensorInfo(Lora::prefillHeader(), name(), -1);
   if (jit_tensor_info.size > 0) {
     loadBin(
-      lora_buffers_.data(0), lora_.data().string(), jit_tensor_info.size,
+      lora_buffers_.data(0), Lora::data().string(), jit_tensor_info.size,
       jit_tensor_info.offset
     );
   } else {
@@ -1535,7 +1535,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 
     Tensor input_tensor = {(int16_t*)input_data, a_shape, "bfloat16"};
     std::vector<Tensor> input_tensors = {input_tensor};
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       std::vector<size_t> shape = {lora_buffers_.getBoSize(0)};
       Tensor lora_tensor = {(int8_t*)lora_buffers_.data(0), shape, "int8"};
       input_tensors.push_back(lora_tensor);
@@ -1548,7 +1548,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
   } else {
     Tensor input_tensor = {(int16_t*)input_data, a_shape, "bfloat16"};
     std::vector<Tensor> input_tensors = {input_tensor};
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       std::vector<size_t> shape = {lora_buffers_.getBoSize(0)};
       Tensor lora_tensor = {(int8_t*)lora_buffers_.data(0), shape, "int8"};
       input_tensors.push_back(lora_tensor);
@@ -1616,7 +1616,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     RecordDuration(Metric::KernelExecution, [&]() {
       if (shared_weights_.ready()) {
         std::vector<xrt::bo> o_in = {inputs[0]};
-        if (lora_.isEnabled()) {
+        if (Lora::isEnabled()) {
           o_in.push_back(xrt::bo());  // dummy BO to fix input schema
           o_in.push_back(lora_buffers_.getBo(0));
         }
@@ -1629,7 +1629,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
         );
       } else {
         std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
-        if (lora_.isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
+        if (Lora::isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
         ss_->gemm_->execute(o_in, mm_outputs_, !continueOnException());
       }
     });
@@ -2076,7 +2076,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   std::vector<NPUTensor> inputs_gemm = {input_tensor, wts_tensor,  placeholder,
                                         placeholder,  placeholder, out_tensor};
   // to keep tensor index same with fusion for get_buffer_reqs()
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     inputs_gemm.insert(inputs_gemm.begin() + 1, placeholder);
   }
 
@@ -2248,13 +2248,12 @@ void AMDGQOKernel::Compute(
     wait_for_data_ = true;
   }
 
-  if (lora_.isEnabled()) {
-    const auto& lora_name = lora_.getLoraName();
+  if (Lora::isEnabled()) {
+    const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
       lora_buffers_.setLora(lora_name);
       if (lora_name != "base") {
-        auto header = proto::getHeader(lora_.header().string());
-        loadLoraData(header);
+        loadLoraData();
       } else {
         lora_buffers_.zeroesLoraData(0);
         lora_buffers_.syncLora();

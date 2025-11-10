@@ -367,8 +367,9 @@ SSMLPBase<T>::SSMLPBase(
         );
       } else {
         if (!shared_weights_.isEnabled()) {
-          jit_tensor_gate_ = getExternalTensorInfo(header, name(), -3);
-          ss_->jit_max_bo_size_gate_ = proto::getNpuMaxSize(header, op_type_);
+          jit_tensor_gate_ = getExternalTensorInfo(header.get(), name(), -3);
+          ss_->jit_max_bo_size_gate_ =
+            proto::getNpuMaxSize(header.get(), op_type_);
         }
       }
     }
@@ -385,8 +386,9 @@ SSMLPBase<T>::SSMLPBase(
         );
       } else {
         if (!shared_weights_.isEnabled()) {
-          jit_tensor_up_ = getExternalTensorInfo(header, name(), -2);
-          ss_->jit_max_bo_size_up_ = proto::getNpuMaxSize(header, op_type_);
+          jit_tensor_up_ = getExternalTensorInfo(header.get(), name(), -2);
+          ss_->jit_max_bo_size_up_ =
+            proto::getNpuMaxSize(header.get(), op_type_);
         }
       }
     }
@@ -403,8 +405,9 @@ SSMLPBase<T>::SSMLPBase(
         );
       } else {
         if (!shared_weights_.isEnabled()) {
-          jit_tensor_down_ = getExternalTensorInfo(header, name(), -1);
-          ss_->jit_max_bo_size_down_ = proto::getNpuMaxSize(header, op_type_);
+          jit_tensor_down_ = getExternalTensorInfo(header.get(), name(), -1);
+          ss_->jit_max_bo_size_down_ =
+            proto::getNpuMaxSize(header.get(), op_type_);
 
           // load weights after all BO sizes set
           this->loadFirstData();
@@ -766,7 +769,7 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
                                      placeholder,    out_tensor_d};
 
   // to keep tensor index same with fusion for get_buffer_reqs()
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     std::vector<size_t> lora_shape_gp = {
       (gp_k + gp_n) * LoraBuffer::getMaxRank()
     };
@@ -855,7 +858,7 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
 
 template <typename T>
 void SSMLPBase<T>::initializeLora() {
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     lora_buffers_.addBo(gp_k, gp_n, ss_->gate_proj_.get(), allocator_);
     lora_buffers_.addBo(up_k, up_n, ss_->up_proj_.get(), allocator_);
     lora_buffers_.addBo(dp_k, dp_n, ss_->down_proj_.get(), allocator_);
@@ -864,12 +867,12 @@ void SSMLPBase<T>::initializeLora() {
 }
 
 template <typename T>
-void SSMLPBase<T>::loadOneLoraData(const proto::Header& header, int idx) {
+void SSMLPBase<T>::loadOneLoraData(int idx) {
   ExternalTensorInfo jit_tensor_info =
-    getExternalTensorInfo(header, name(), idx);
+    getExternalTensorInfo(Lora::prefillHeader(), name(), idx);
   if (jit_tensor_info.size > 0) {
     loadBin(
-      lora_buffers_.data(idx), lora_.data().string(), jit_tensor_info.size,
+      lora_buffers_.data(idx), Lora::data().string(), jit_tensor_info.size,
       jit_tensor_info.offset
     );
   } else {
@@ -880,10 +883,10 @@ void SSMLPBase<T>::loadOneLoraData(const proto::Header& header, int idx) {
 }
 
 template <typename T>
-void SSMLPBase<T>::loadLoraData(const proto::Header& header) {
-  loadOneLoraData(header, 0);  // gate proj
-  loadOneLoraData(header, 1);  // up proj
-  loadOneLoraData(header, 2);  // down proj
+void SSMLPBase<T>::loadLoraData() {
+  loadOneLoraData(0);  // gate proj
+  loadOneLoraData(1);  // up proj
+  loadOneLoraData(2);  // down proj
 
   lora_buffers_.syncLora();
 }
@@ -1075,13 +1078,12 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     wait_for_data = true;
   }
 
-  if (lora_.isEnabled()) {
-    const auto& lora_name = lora_.getLoraName();
+  if (Lora::isEnabled()) {
+    const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
       lora_buffers_.setLora(lora_name);
       if (lora_name != "base") {
-        auto header = proto::getHeader(lora_.header().string());
-        loadLoraData(header);
+        loadLoraData();
       } else {
         lora_buffers_.zeroesAllLoraData();
         lora_buffers_.syncLora();
@@ -1097,7 +1099,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // passing true to execute causes it to wait
   const bool execute_sync = !continueOnException();
 #ifdef _WIN32
-  const bool execute_async = lora_.isEnabled();
+  const bool execute_async = Lora::isEnabled();
 #else
   // on Linux, cannot execute in async mode: xrt::run objects go out of scope
   // in DD eager execute. Windows makes a copy unlike Linux
@@ -1592,13 +1594,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     bool silu_cpu_en = false;
     bool wait = silu_cpu_en || execute_async;
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       wait = true;
     }
     __TIC__(execute_matmul_gp)
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {gate_in[0]};
-      if (lora_.isEnabled()) {
+      if (Lora::isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
         inputs.push_back(lora_buffers_.getBo(0));
       }
@@ -1610,7 +1612,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     } else {
       gate_const = gp_->get_const();
       gate_in.push_back(gate_const[cnt]);
-      if (lora_.isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
+      if (Lora::isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           gp_->execute(gate_in, gate_outputs, wait);
@@ -1624,7 +1626,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     __TIC__(execute_matmul_up)
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {up_in[0]};
-      if (lora_.isEnabled()) {
+      if (Lora::isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
         inputs.push_back(lora_buffers_.getBo(1));
       }
@@ -1636,7 +1638,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     } else {
       up_const = up_->get_const();
       up_in.push_back(up_const[cnt]);
-      if (lora_.isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
+      if (Lora::isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           up_->execute(up_in, up_outputs, wait);
@@ -1715,7 +1717,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     // will go next to CPU sslrn, so must wait
     wait = !supported_shapes && !continueOnException();
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       wait = true;
     }
     // MY_LOG(2) << "exec gp...";
@@ -1723,7 +1725,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     __TIC__(execute_matmul_dp)
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {dp_inputs[0]};
-      if (lora_.isEnabled()) {
+      if (Lora::isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
         inputs.push_back(lora_buffers_.getBo(2));
       }
@@ -1735,7 +1737,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     } else {
       down_const = dp_->get_const();
       dp_inputs.push_back(down_const[cnt]);
-      if (lora_.isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
+      if (Lora::isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
       // Don't wait if M=supported shape; i.e. NPU sslrn2
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -1774,13 +1776,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       up_in = {rms_norm1_outputs_[0], up_const[cnt]};
     }
 
-    if (lora_.isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
-    if (lora_.isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
+    if (Lora::isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
+    if (Lora::isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
 
     // Exec
 
     bool wait = execute_async;
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       wait = true;
     }
 
@@ -1837,10 +1839,10 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     __TOC__(execute_ewmul, false, name().c_str())
 
     std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0], down_const[cnt]};
-    if (lora_.isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
+    if (Lora::isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
 
     wait = execute_sync;
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       wait = true;
     }
 

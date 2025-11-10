@@ -76,14 +76,12 @@ class NpuOp : public ExecutionProviderExtensions {
   );
   virtual ~NpuOp();
 
-  inline static Lora lora_;
-
  protected:
   /**
    * @brief Perform common initialization for all child classes
    *
    */
-  proto::Header initializeNpuOp(
+  std::shared_ptr<proto::Header> initializeNpuOp(
     const char* op_type,
     const std::unordered_map<std::string, std::string>& session_configs,
     Ort::ConstKernelInfo& info
@@ -96,7 +94,7 @@ class NpuOp : public ExecutionProviderExtensions {
    */
   const std::string& name() const;
 
-  proto::Header setExternalData(
+  std::shared_ptr<proto::Header> setExternalData(
     const std::unordered_map<std::string, std::string>& session_configs
   );
   const std::filesystem::path& externalData() const;
@@ -104,11 +102,11 @@ class NpuOp : public ExecutionProviderExtensions {
 
   void setFreeAfterPrefill(
     const std::unordered_map<std::string, std::string>& session_configs,
-    const proto::Header& header, std::string_view op_type
+    const proto::Header* header, std::string_view op_type
   );
   bool freeAfterPrefill(std::string_view node_name) const;
 
-  void setLastNode(const proto::Header& header);
+  void setLastNode(const proto::Header* header);
   bool lastNode(std::string_view node_name);
   void setDynamicJitFactor(
     const std::unordered_map<std::string, std::string>& session_configs

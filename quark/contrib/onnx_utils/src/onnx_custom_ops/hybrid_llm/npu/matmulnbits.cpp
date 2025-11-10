@@ -215,7 +215,7 @@ void AMDMatMulNBitsKernel::execute(
 
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {input_bos[0]};
-      if (lora_.isEnabled()) {
+      if (Lora::isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
         inputs.push_back(lora_buffers_.getBo(0));
       }
@@ -227,7 +227,7 @@ void AMDMatMulNBitsKernel::execute(
     } else {
       auto const_bos = ss_->gemm->get_const();
       std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
-      if (lora_.isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
+      if (Lora::isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
       RecordDuration(Metric::KernelExecution, [&]() {
         ss_->gemm->execute(inputs, output_bos);
       });
@@ -461,8 +461,8 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
         initializeKernels();
 
         if (!shared_weights_.isEnabled()) {
-          jit_tensor_info_ = getExternalTensorInfo(header, name(), -1);
-          ss_->jit_max_bo_size = proto::getNpuMaxSize(header, op_type_);
+          jit_tensor_info_ = getExternalTensorInfo(header.get(), name(), -1);
+          ss_->jit_max_bo_size = proto::getNpuMaxSize(header.get(), op_type_);
           loadFirstData();
         }
       }
@@ -489,7 +489,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 }
 
 void AMDMatMulNBitsKernel::initializeLora() {
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     lora_buffers_.addBo(m_K, m_N, ss_->gemm.get(), allocator_);
     lora_buffers_.syncLora();
   }
@@ -533,7 +533,7 @@ void AMDMatMulNBitsKernel::UpdateSharedBuffer(size_t kernel_size) {
                                    placeholder,  placeholder, out_tensor};
 
   // to keep tensor index same with fusion for get_buffer_reqs()
-  if (lora_.isEnabled()) {
+  if (Lora::isEnabled()) {
     std::vector<size_t> lora_shape = {(m_K + m_N) * LoraBuffer::getMaxRank()};
     NPUTensor lora_tensor = {nullptr, lora_shape, "bfloat16"};
     inputs.insert(inputs.begin() + 1, lora_tensor);
@@ -567,12 +567,12 @@ void AMDMatMulNBitsKernel::UpdateSharedBuffer(size_t kernel_size) {
   shared_buffer_.Update(std::move(shared_buffer_reqs));
 }
 
-void AMDMatMulNBitsKernel::loadLoraData(const proto::Header& header) {
+void AMDMatMulNBitsKernel::loadLoraData() {
   ExternalTensorInfo jit_tensor_info =
-    getExternalTensorInfo(header, name(), -1);
+    getExternalTensorInfo(Lora::prefillHeader(), name(), -1);
   if (jit_tensor_info.size > 0) {
     loadBin(
-      lora_buffers_.data(0), lora_.data().string(), jit_tensor_info.size,
+      lora_buffers_.data(0), Lora::data().string(), jit_tensor_info.size,
       jit_tensor_info.offset
     );
   } else {
@@ -655,19 +655,23 @@ void AMDMatMulNBitsKernel::Compute(
     wait_for_data = true;
   }
 
-  if (lora_.isEnabled()) {
-    const auto& lora_name = lora_.getLoraName();
+  __TIC__(loadLora);
+  if (Lora::isEnabled()) {
+    const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
       lora_buffers_.setLora(lora_name);
       if (lora_name != "base") {
-        auto header = proto::getHeader(lora_.header().string());
-        loadLoraData(header);
+        //__TIC__(loadLoraHeader)
+        // auto header = proto::getHeader(Lora::header().string());
+        //_TOC__(loadLoraHeader, false, name().c_str())
+        loadLoraData();
       } else {
         lora_buffers_.zeroesAllLoraData();
         lora_buffers_.syncLora();
       }
     }
   }
+  __TOC__(loadLora, false, name().c_str())
   __TOC__(setup, false, name().c_str())
   __TIC__(input_format)
 
@@ -747,6 +751,7 @@ void AMDMatMulNBitsKernel::Compute(
 #endif
 
   __TIC__(execute_matmul)
+  __TIC__(create_bo)
   if (auto res = shared_buffer_.Validate("in", ss_->gemm_input)) {
     ss_->gemm_input = ss_->gemm->bind_bo(res->ptr, res->len);
   }
@@ -764,6 +769,7 @@ void AMDMatMulNBitsKernel::Compute(
       ss_->gemm_last_scratch_len = res->len;
     }
   }
+  __TOC__(create_bo, false, name().c_str())
 
   std::vector<int64_t> out_shape;
   for (unsigned i = 0; i < (input_shape.size() - 1); i++)
@@ -815,11 +821,11 @@ void AMDMatMulNBitsKernel::Compute(
   }
   in_data_ptr = nullptr;
   in_data_buffer = {};
-
+  __TIC__(JIRLoadWts)
   if (useExternalData()) {
     loadData();
   }
-
+  __TOC__(JIRLoadWts, false, name().c_str())
   __TOC__(execute_matmul, false, name().c_str())
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point execute_end = Clock::now();

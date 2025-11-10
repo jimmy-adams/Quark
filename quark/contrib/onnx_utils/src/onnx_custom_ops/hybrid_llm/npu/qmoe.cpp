@@ -257,11 +257,11 @@ AMDQMoEKernel::AMDQMoEKernel(
   if (use_external_data_) {
     const auto& external_data_file = session_configs.at("external_data_file");
 
-    if (!header.external_data().qmoe()) {
+    if (!header->external_data().qmoe()) {
       throw std::runtime_error("Missing packed const in external data file!");
     }
     external_data_path_ = (fs::path(external_data_file).parent_path() /
-                           header.external_data().filename())
+                           header->external_data().filename())
                             .string();
   }
 
@@ -326,7 +326,7 @@ AMDQMoEKernel::AMDQMoEKernel(
 
     // should be read from protobuf
     for (size_t fc_index = 0; fc_index < num_fc_; fc_index++) {
-      const auto& tensor = header.operators().at(name()).data().at(fc_index);
+      const auto& tensor = header->operators().at(name()).data().at(fc_index);
       auto tensor_offset = tensor.offset();
       auto tensor_size = tensor.size();
 

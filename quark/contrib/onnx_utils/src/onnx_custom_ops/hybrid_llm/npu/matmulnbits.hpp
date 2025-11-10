@@ -79,7 +79,7 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   void unloadDataImpl(int idx) override {};
   void UpdateSharedBuffer(size_t kernel_size) final;
 
-  void loadLoraData(const proto::Header& header);
+  void loadLoraData();
 
  private:
   void initializeKernels() final;

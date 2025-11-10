@@ -166,11 +166,11 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   node_name_ = info_ptr.GetNodeName();
   cache_directory_ = getCacheDirectory(session_configs);
   read_attributes(info_ptr);
-  lora_.enableLora(session_configs);
+  Lora::enableLora(session_configs);
 
   try {
     initialize_fusion_rt(info_ptr, session_configs);
-    if (lora_.isEnabled()) {
+    if (Lora::isEnabled()) {
       external_buffers_.zeroesAllLoraData();
     }
   } catch (const std::exception& e) {
@@ -501,7 +501,7 @@ void DynamicDispatchConvPadded::Compute(OrtKernelContext* context) {
 
 #endif  // DD_COMPUTEX
 
-void DynamicDispatchKernelBase::loadLoraData(const proto::Header& header) {
+void DynamicDispatchKernelBase::loadLoraData() {
   static const std::map<std::string, int> lora_tensor_map = {
     {"q_proj_lora", -1},    {"k_proj_lora", -1},    {"v_proj_lora", -1},
     {"o_proj_lora", -1},    {"gate_proj_lora", -1}, {"up_proj_lora", -1},
@@ -517,11 +517,11 @@ void DynamicDispatchKernelBase::loadLoraData(const proto::Header& header) {
 
       if (lora_tensor_map.count(lora_key)) {
         ExternalTensorInfo tensor_info = getExternalTensorInfo(
-          header, input_name, lora_tensor_map.at(lora_key)
+          Lora::tokenHeader(), input_name, lora_tensor_map.at(lora_key)
         );
         if (tensor_info.size > 0) {
           external_buffers_.loadLoraBin(
-            input_name, lora_.data("token").string(), tensor_info.offset,
+            input_name, Lora::data("token").string(), tensor_info.offset,
             tensor_info.size, meta_
           );
         }
@@ -593,16 +593,17 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     }
   }
 
-  if (lora_.isEnabled()) {
-    const auto& lora_name = lora_.getLoraName();
+  if (Lora::isEnabled()) {
+    const auto& lora_name = Lora::getLoraName();
     if (lora_name != external_buffers_.getLoraName()) {
+      Lora::releasePrefillHeader();
       external_buffers_.setLora(lora_name);
       external_buffers_.zeroesAllLoraData();
       if (lora_name != "base") {
-        auto header = proto::getHeader(lora_.header("token").string());
-        loadLoraData(header);
+        loadLoraData();
       }
       external_buffers_.syncLora((void*)rt_.get());
+      Lora::releaseTokenHeader();
     }
   }
 

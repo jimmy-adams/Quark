@@ -26,7 +26,7 @@ struct ExternalTensorInfo {
 };
 
 ExternalTensorInfo getExternalTensorInfo(
-  const proto::Header& header, const std::string& node_name, int tensor_index
+  const proto::Header* header, const std::string& node_name, int tensor_index
 );
 
 void loadBin(
@@ -41,7 +41,7 @@ namespace proto {
  * @param external_data_path path to the header.pb.bin file
  * @return Header
  */
-Header getHeader(std::string_view external_data_path);
+std::shared_ptr<Header> getHeader(std::string_view external_data_path);
 /**
  * @brief Get the proto header from in-memory
  *
@@ -49,7 +49,7 @@ Header getHeader(std::string_view external_data_path);
  * @param header_size size of the header in bytes
  * @return Header
  */
-Header getHeader(const void* header, size_t header_size);
+std::shared_ptr<Header> getHeader(const void* header, size_t header_size);
 /**
  * @brief Auto read the header from the session_config options either from file
  * or from in-memory.
@@ -57,13 +57,13 @@ Header getHeader(const void* header, size_t header_size);
  * @param session_configs the inference session's config object
  * @return Header
  */
-Header getHeader(
+std::shared_ptr<Header> getHeader(
   const std::unordered_map<std::string, std::string>& session_configs
 );
 
-void saveHeader(const proto::Header& header, std::string_view path);
+void saveHeader(const proto::Header* header, std::string_view path);
 
-uint64_t getNpuMaxSize(const proto::Header& header, std::string_view op_type);
+uint64_t getNpuMaxSize(const proto::Header* header, std::string_view op_type);
 
 }  // namespace proto
 
