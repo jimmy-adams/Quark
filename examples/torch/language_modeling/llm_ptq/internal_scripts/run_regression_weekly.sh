@@ -267,7 +267,7 @@ for CFG_NAME in $(yq eval '. | keys | .[]' "$CONFIG_FILE"); do
                 run_model "$export_cmd" "$model" "$CFG_NAME" "export_hf"
 
                 # HF Import
-                import_cmd="python3 $script_path --model_dir $model_dir --model_reload --import_file_format hf_format --import_model_dir $output_dir $import_extra_params"
+                import_cmd="python3 $script_path --model_dir $model_dir --model_reload --import_model_dir $output_dir $import_extra_params"
                 run_model "$import_cmd" "$model" "$CFG_NAME" "import_hf"
             done
         fi
