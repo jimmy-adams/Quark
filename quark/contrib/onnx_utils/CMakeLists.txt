@@ -142,21 +142,34 @@ if(NOT DEFINED SKBUILD)
   install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}-targets)
 
   # DD doesn't install its DLL if it's not the top-level project
-  if(ONNX_UTILS_ENABLE_DD AND BUILD_SHARED_LIBS)
+  if(ONNX_UTILS_ENABLE_DD)
     if(WIN32)
       set(SHARED_LIB_PATH bin)
     else()
       set(SHARED_LIB_PATH lib)
     endif()
-    install(
-      IMPORTED_RUNTIME_ARTIFACTS
-        ${DYNAMIC_DISPATCH_LIBS}
-        DESTINATION
-        ${SHARED_LIB_PATH}
-    )
+    if(BUILD_SHARED_LIBS)
+      install(
+        IMPORTED_RUNTIME_ARTIFACTS
+          ${DYNAMIC_DISPATCH_LIBS}
+          DESTINATION
+          ${SHARED_LIB_PATH}
+      )
+    endif()
+    # even without building as a shared lib, if ZLIB is in the env, it may be
+    # dynamic, which adds a dynamic dependency from DD to the custom ops lib.
     if(WIN32)
-      find_file(ZLIB_DLL NAMES zlib.dll REQUIRED)
-      install(FILES "${ZLIB_DLL}" DESTINATION ${SHARED_LIB_PATH})
+      # with zlib in conda on windows, ZLIB::ZLIB doesn't exist as a target here
+      # assume it's dynamic in this case
+      if(NOT TARGET ZLIB::ZLIB)
+        set(ZLIB_TYPE "")
+      else()
+        get_target_property(ZLIB_TYPE ZLIB::ZLIB TYPE)
+      endif()
+      if(NOT ZLIB_TYPE STREQUAL "STATIC_LIBRARY")
+        find_file(ZLIB_DLL NAMES zlib.dll REQUIRED)
+        install(FILES "${ZLIB_DLL}" DESTINATION ${SHARED_LIB_PATH})
+      endif()
     endif()
   endif()
 
