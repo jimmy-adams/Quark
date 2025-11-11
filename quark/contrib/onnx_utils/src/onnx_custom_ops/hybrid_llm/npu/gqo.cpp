@@ -915,9 +915,8 @@ AMDGQOKernel::~AMDGQOKernel() {
     _aligned_free(trig_max_len_);
 #else
     free(trig_max_len_);
-  gemm_.reset();
+  ss_->gemm_.reset();
   ryzenai::dynamic_dispatch::xrt_context::destroy_ctx_map();
-
 #endif
 
 #ifdef NPU_GQO_PROFILE_EN

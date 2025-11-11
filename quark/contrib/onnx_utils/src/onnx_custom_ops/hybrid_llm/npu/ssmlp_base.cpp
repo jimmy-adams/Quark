@@ -1151,7 +1151,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     RecordDuration(Metric::Casting, [&]() {
       auto add_op0 = ss_->add_->get_inputs()[0];
 
-      uint16_t* add_input_0_map = add_op0.map<uint16_t*>();
+      uint16_t* add_input_0_map = add_op0.template map<uint16_t*>();
 
       ort_cast_fp16_to_bf16_.execute(
         (Ort::BFloat16_t*)add_input_0_map, input, context
@@ -1211,7 +1211,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       const auto rms_norm_operand_size_in_bytes =
         a_shape[0] * a_shape[1] * sizeof(uint16_t);
       auto rms_norm3_inputs = ss_->rms_norm3_->get_inputs();
-      uint16_t* rms_norm3_input_0_map = rms_norm3_inputs[0].map<uint16_t*>();
+      uint16_t* rms_norm3_input_0_map =
+        rms_norm3_inputs[0].template map<uint16_t*>();
       MemCpy(
         (void*)rms_norm3_input_0_map, (uint16_t*)skip_ptr,
         rms_norm_operand_size_in_bytes
@@ -1227,7 +1228,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
 
       auto rms_norm3_wt_inputs = ss_->rms_norm3_->get_inputs()[1];
-      uint16_t* rms_wt3_map = rms_norm3_wt_inputs.map<uint16_t*>();
+      uint16_t* rms_wt3_map = rms_norm3_wt_inputs.template map<uint16_t*>();
       MemCpy((void*)rms_wt3_map, wts3_.data(), num_el_bo3);
 
       const auto rmsnorm3_wts_size = num_el_bo3;
@@ -1361,7 +1362,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     }
     __TOC__(execute_add, false, name().c_str())
 
-    uint16_t* rms_wt_map = rms_norm_wt_inputs.map<uint16_t*>();
+    uint16_t* rms_wt_map = rms_norm_wt_inputs.template map<uint16_t*>();
     MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
 
     const auto rmsnorm_wts_size = num_el_bo;
@@ -1874,7 +1875,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
       rms_norm4_outputs = {ss_->rms_norm4_->get_outputs()[0]};
       auto rms_norm4_wt_inputs = ss_->rms_norm4_->get_inputs()[1];
-      uint16_t* rms_wt4_map = rms_norm4_wt_inputs.map<uint16_t*>();
+      uint16_t* rms_wt4_map = rms_norm4_wt_inputs.template map<uint16_t*>();
       MemCpy((void*)rms_wt4_map, wts4_.data(), num_el_bo4);
 
       const auto rmsnorm4_wts_size = num_el_bo4;
@@ -1946,7 +1947,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         skip_input_bias_add_output.GetTensorTypeAndShapeInfo()
           .GetElementCount();
 
-      uint16_t* rms_wt2_map = rms_norm2_wt_inputs.map<uint16_t*>();
+      uint16_t* rms_wt2_map = rms_norm2_wt_inputs.template map<uint16_t*>();
       MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo2);
 
       const auto rmsnorm2_wts_size = num_el_bo2;
@@ -2017,7 +2018,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
       __TOC__(execute_add, false, name().c_str())
-      uint16_t* rms_wt2_map = rms_norm2_wt_inputs.map<uint16_t*>();
+      uint16_t* rms_wt2_map = rms_norm2_wt_inputs.template map<uint16_t*>();
       MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo2);
 
       const auto rmsnorm2_wts_size = num_el_bo2;
