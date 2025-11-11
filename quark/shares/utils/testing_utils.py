@@ -11,8 +11,9 @@ import shutil
 import sys
 import tempfile
 import unittest
-from typing import Any
+from typing import Any, Callable
 
+import pytest
 from packaging import version
 
 from .import_utils import is_accelerate_available, is_torch_available
@@ -52,12 +53,19 @@ def require_torch_cuda(test_case: Any) -> Any:  # pragma: no cover
     )(test_case)
 
 
-def require_torch_multi_gpu(test_case: Any) -> Any:  # pragma: no cover
+def require_torch_multi_gpu(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Decorator marking a test that requires CUDA with at least two GPUs and PyTorch."""
-    return unittest.skipUnless(
-        isinstance(torch_device, torch.device) and torch_device.type == "cuda" and torch.cuda.device_count() >= 2,
-        "test requires CUDA multi-gpu",
-    )(test_case)
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            if not (torch.cuda.is_available() and torch.cuda.device_count() >= 2):
+                pytest.skip("Test requires CUDA with at least two GPUs; skipping.")
+            return fn(*args, **kwargs)
+        except ImportError:
+            pytest.skip("PyTorch not available; skipping test.")
+
+    return wrapper
 
 
 def require_torch_hip(test_case: Any) -> Any:  # pragma: no cover
@@ -75,24 +83,36 @@ def require_linux(test_case: Any) -> Any:  # pragma: no cover
     return unittest.skipUnless(platform.system() == "Linux", "test requires Linux")(test_case)
 
 
-def require_torch_higher_or_equal(min_version: str) -> Any:  # pragma: no cover
-    """Decorator marking a test that requires the package `torch` with a version higher or equal than `version`."""
+def require_torch_higher_or_equal(min_version: str) -> Callable[[Any], Any]:
+    """Decorator marking a test that requires torch >= min_version."""
+    from functools import wraps
 
-    def decorator(test_case: Any) -> Any:
-        return unittest.skipUnless(
-            version.parse(torch.__version__) >= version.parse(min_version), f"test requires torch>={min_version}"
-        )(test_case)
+    def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        @wraps(fn)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            torch_version = version.parse(torch.__version__.split("+")[0])
+            if torch_version < version.parse(min_version):
+                pytest.skip(f"Test requires torch >= {min_version}, current is {torch.__version__}")
+            return fn(*args, **kwargs)
+
+        return wrapper
 
     return decorator
 
 
-def require_torch_lower_or_equal(max_version: str) -> Any:  # pragma: no cover
-    """Decorator marking a test that requires the package `torch` with a version lower or equal than `version`."""
+def require_torch_lower_or_equal(max_version: str) -> Callable[[Any], Any]:
+    """Decorator marking a test that requires torch <= max_version."""
+    from functools import wraps
 
-    def decorator(test_case: Any) -> Any:
-        return unittest.skipUnless(
-            version.parse(torch.__version__) <= version.parse(max_version), f"test requires torch<={max_version}"
-        )(test_case)
+    def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        @wraps(fn)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            torch_version = version.parse(torch.__version__.split("+")[0])
+            if torch_version > version.parse(max_version):
+                pytest.skip(f"Test requires torch <= {max_version}, current is {torch.__version__}")
+            return fn(*args, **kwargs)
+
+        return wrapper
 
     return decorator
 
@@ -210,12 +230,18 @@ class PatchEverywhere:
                 setattr(module, self.attribute_name, self.originals[key])
 
 
-def slow(test_case):  # type: ignore[no-untyped-def]
+def slow(fn: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator marking a test as slow.
 
-    Slow tests are skipped by default. Set the RUN_SLOW environment variable to a truthy value to run them.
-
+    Slow tests are skipped by default. Set RUN_SLOW=1 to run them.
     """
     run_slow = os.environ.get("RUN_SLOW", "0") == "1"
-    return unittest.skipUnless(run_slow, "test is slow")(test_case)
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if not run_slow:
+            pytest.skip("Skipping slow test; set RUN_SLOW=1 to enable.")
+        return fn(*args, **kwargs)
+
+    return wrapper
