@@ -4,6 +4,7 @@
 #
 
 import argparse
+import copy
 import os
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from transformers.integrations.integration_utils import TensorBoardCallback
 from quark.torch import ModelQuantizer, export_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor
+from quark.torch.quantization.config.config import RotationConfig
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -31,7 +33,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import transformers
 from llm_eval.evaluation import eval_model
-from llm_utils.data_preparation import get_wikitext2
+from llm_utils.data_preparation import get_calib_dataloader, get_wikitext2
 from llm_utils.model_preparation import get_model, get_tokenizer, prepare_for_moe_quant
 from transformers import TrainingArguments, default_data_collator
 from transformers.loss.loss_utils import fixed_cross_entropy
@@ -107,13 +109,11 @@ class MyTrainer(transformers.Trainer):
 
 
 class OrthogonalTrainingCallback(TrainerCallback):
-    def __init__(self, tensorboard_callback: TensorBoardCallback, model, quant_config):
+    def __init__(self, tensorboard_callback: TensorBoardCallback, model, rotation_config: RotationConfig):
         self.model = model
         self.tensorboard_callback = tensorboard_callback
 
         start_rotations = {}
-
-        rotation_config = quant_config.algo_config[0]
 
         with torch.no_grad():
             if rotation_config.r1:
@@ -302,12 +302,21 @@ def main(args: argparse.Namespace) -> None:
     assert not args.multi_device
     assert args.kv_cache_dtype is None
 
-    args.quant_algo = ["rotation"]
-    assert len(args.quant_algo_config_file) == 1
+    if args.quant_algo is None:
+        args.quant_algo = ["rotation"]
+        args.quant_algo_config_file = [args.rotation_algo_config_file]
+    else:
+        # TODO: relax.
+        assert len(args.quant_algo) == 1
+        assert len(args.quant_algo_config_file) == 1
+        assert args.quant_algo[0] == "gptq"
+
+        args.quant_algo = ["rotation"] + args.quant_algo
+        args.quant_algo_config_file = [args.rotation_algo_config_file] + args.quant_algo_config_file
 
     tokenizer = get_tokenizer(args.model_dir, model_type=model_type, trust_remote_code=False)
 
-    # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
+    # Define the training and validation datasets.
     print("\n[INFO]: Loading dataset ...")
 
     DATASET_TO_PARAMS = {
@@ -315,7 +324,7 @@ def main(args: argparse.Namespace) -> None:
         "wikitext": {"path": "wikitext", "name": "wikitext-2-raw-v1", "split": "train"},
     }
 
-    dataset = datasets.load_dataset(**DATASET_TO_PARAMS[args.dataset])
+    dataset = datasets.load_dataset(**DATASET_TO_PARAMS[args.training_dataset])
     dataset = dataset.shuffle(seed=42)
     dataset = dataset["text"]
     dataset = dataset[: args.num_samples]
@@ -333,19 +342,31 @@ def main(args: argparse.Namespace) -> None:
 
     quant_config = get_config(args, model_type)
 
-    original_dynamic_input_tensors = None
-    if quant_config.global_quant_config.input_tensors is not None:
-        original_dynamic_input_tensors = quant_config.global_quant_config.input_tensors.is_dynamic
-        quant_config.global_quant_config.input_tensors.is_dynamic = True
+    algo_config = copy.deepcopy(quant_config.algo_config)
 
-    if quant_config.global_quant_config.weight is not None:
-        quant_config.global_quant_config.weight.is_dynamic = True
+    # Prepare the quantization config used for learning rotations only.
+    quant_config_rotation = copy.deepcopy(quant_config)
+    quant_config_rotation.algo_config = quant_config_rotation.algo_config[:1]
+
+    input_tensors_dynamic = False
+    if quant_config_rotation.global_quant_config.input_tensors is not None:
+        input_tensors_dynamic = True
+        quant_config_rotation.global_quant_config.input_tensors.is_dynamic = True
+
+    if quant_config_rotation.global_quant_config.weight is not None:
+        quant_config_rotation.global_quant_config.weight.is_dynamic = True
 
     # TODO: relax this.
     assert quant_config.global_quant_config.bias is None
     assert quant_config.global_quant_config.output_tensors is None
 
-    quantizer = ModelQuantizer(quant_config, args.multi_device)
+    # Prepare the quantization config used for actual quantization.
+    quant_config_no_rotation = quant_config
+    quant_config_no_rotation.algo_config = quant_config_no_rotation.algo_config[1:]
+
+    requires_calibration_data = input_tensors_dynamic or len(quant_config.algo_config) > 1
+
+    quantizer = ModelQuantizer(quant_config_rotation, args.multi_device)
 
     with torch.no_grad():
         model = quantizer.quantize_model(model)
@@ -356,7 +377,7 @@ def main(args: argparse.Namespace) -> None:
     if hasattr(model, "enable_input_require_grads"):
         model.enable_input_require_grads()
 
-    rotation_config = quant_config.algo_config[0]
+    rotation_config = quant_config_rotation.algo_config[0]
 
     trainable_parameters = RotationProcessor.get_trainable_parameters(model, rotation_config=rotation_config)
 
@@ -428,7 +449,7 @@ def main(args: argparse.Namespace) -> None:
             f"Could not find a TensorBoardCallback among {trainer.callback_handler.callbacks}. Please install tensorboard with `pip install tensorboard`."
         )
 
-    custom_callback = OrthogonalTrainingCallback(tensorboard_callback, trainer.model, quant_config)
+    custom_callback = OrthogonalTrainingCallback(tensorboard_callback, trainer.model, rotation_config)
 
     trainer.add_callback(custom_callback)
 
@@ -455,12 +476,29 @@ def main(args: argparse.Namespace) -> None:
         safetensors.torch.save_file(rotations, Path(args.output_dir, "rotations.safetensors"))
 
     model = model.eval()
+    model = RotationProcessor.post_process_trained_rotation(model, quantization_config=quant_config_no_rotation)
 
-    model = RotationProcessor.post_process_trained_rotation(model, quantizer, original_dynamic_input_tensors)
+    # Quantize the pre-processed (rotated) model.
+    calibration_dataloader = None
+    if requires_calibration_data:
+        calibration_dataloader = get_calib_dataloader(
+            dataset_name=args.dataset,
+            tokenizer=tokenizer,
+            batch_size=args.batch_size,
+            num_calib_data=args.num_calib_data,
+            seqlen=args.seq_len,
+            device=device,
+        )
+
+    quantizer = ModelQuantizer(quant_config_no_rotation, args.multi_device)
+
+    with torch.no_grad():
+        model = quantizer.quantize_model(model, calibration_dataloader)
+        model.quant_config.algo_config = algo_config
 
     model = quantizer.freeze(model)
 
-    # (Optional) Model exporting
+    # Export the model.
     if args.model_export is not None:
         print("\n[INFO]: Exporting hugging face format safetensors...")
         with torch.no_grad():
@@ -472,7 +510,7 @@ def main(args: argparse.Namespace) -> None:
             )
             tokenizer.save_pretrained(args.output_dir)
 
-    # 9. (Optional) Model Evaluation
+    # Evaluate the model.
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
         args.use_ppl_eval_model = True
@@ -515,10 +553,10 @@ if __name__ == "__main__":
         "now it only supports thr common quantization without algorithms, please note that this can lead to very slow quantization.",
     )
 
-    # Argument for calibration dataset
+    # Argument for training & calibration datasets.
     parser.add_argument(
-        "--dataset",
-        help="Dataset for calibration",
+        "--training_dataset",
+        help="Dataset for training.",
         default="pileval",
         choices=[
             "pileval",
@@ -526,11 +564,24 @@ if __name__ == "__main__":
         ],
     )
     parser.add_argument(
+        "--dataset",
+        help="Dataset for calibration (optional).",
+        default="pileval_for_awq_benchmark",
+        choices=[
+            "pileval",
+            "wikitext",
+            "pileval_for_awq_benchmark",
+            "wikitext_for_gptq_benchmark",
+        ],
+    )
+    parser.add_argument(
         "--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"]
     )
-    parser.add_argument("--seq_len", type=int, help="Sequence length of training data.", default=512)
-    parser.add_argument("--batch_size", help="Batch size for training.", type=int, default=1)
+    parser.add_argument("--seq_len", type=int, help="Sequence length of training  and calibration data.", default=512)
+    parser.add_argument("--batch_size", help="Batch size for training and calibration.", type=int, default=1)
     parser.add_argument("--num_samples", help="Number of samples for training.", type=int, default=1000)
+    parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
+
     parser.add_argument(
         "--add_special_tokens",
         help="Whether to add special tokens (BOS, etc.) in the training data.",
@@ -566,8 +617,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--quant_scheme",
         help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
-        default=None,
         choices=SUPPORTED_QUANT_SCHEME,
+        required=True,
     )
     parser.add_argument(
         "--kv_cache_dtype",
@@ -592,11 +643,21 @@ if __name__ == "__main__":
     )
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
     parser.add_argument(
+        "--rotation_algo_config_file", type=str, help="The JSON file path for the rotation algo.", required=True
+    )
+    parser.add_argument(
+        "--quant_algo",
+        default=None,
+        type=lambda s: s.split(","),
+        metavar="alg1,alg2",
+        help="Comma-separated list of algorithms. These are algorithms to apply **ON TOP** of rotation.",
+    )
+    parser.add_argument(
         "--quant_algo_config_file",
         default=None,
         type=lambda s: s.split(","),
         metavar="file1,file2",
-        help="The JSON file path for the corresponding quant_alg.",
+        help="The JSON file path for the corresponding `--quant_algo`.",
     )
     parser.add_argument(
         "--exclude_layers",

@@ -13,6 +13,7 @@ import torch.nn as nn
 from safetensors import safe_open
 from testing_algorithms_utils import assert_non_destructive_transform
 from torch.nn.attention import SDPBackend, sdpa_kernel
+from torch.utils.data import DataLoader
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -32,6 +33,7 @@ from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProc
 from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.quantization import (
+    GPTQConfig,
     Int4PerChannelSpec,
     Int8PerChannelSpec,
     Int8PerTensorSpec,
@@ -413,22 +415,28 @@ def func_test_trained_rotation_non_destructive(
 
     # No quantization.
     layer_quant_config = QLayerConfig()
-    original_dynamic_input_tensors = True
 
-    quant_config = QConfig(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
+    quant_config_rotation = QConfig(
+        global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"]
+    )
 
     # NOTE: it is not certain bf16 is stable.
     model, _, quantizer, inp, reference_output, _, _ = run_rotation_training(
-        quant_config, learning_rate=1e4, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
+        quant_config_rotation, learning_rate=1e4, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
     )
 
     model = model.eval()
     with torch.no_grad():
         reference_output_posttrain = model(**inp).logits
 
-    model = RotationProcessor.post_process_trained_rotation(
-        model=model, quantizer=quantizer, original_dynamic_input_tensors=original_dynamic_input_tensors
-    )
+    quant_config_quantization = copy.deepcopy(quant_config_rotation)
+    quant_config_quantization.algo_config = []
+
+    model = RotationProcessor.post_process_trained_rotation(model=model, quantization_config=quant_config_quantization)
+
+    quantizer = ModelQuantizer(quant_config_quantization)
+    with torch.no_grad():
+        model = quantizer.quantize_model(model)
 
     model = model.eval()
     with torch.no_grad():
@@ -497,6 +505,30 @@ def test_trained_rotation_correctness_fast(online_r1_rotation: bool, weight_form
     )
 
 
+# TODO: remove slow_test decorator. For some reason it is very slow in the CI, but it should not be.
+@slow_test
+@require_torch_cuda
+@pytest.mark.parametrize(
+    "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
+)
+@pytest.mark.parametrize(
+    "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
+)
+@pytest.mark.parametrize("train_act_only", [pytest.param(val, id=f"train_act_only:{val}") for val in [True, False]])
+def test_trained_rotation_gptq(online_r1_rotation: bool, weight_format: str, train_act_only: bool):
+    func_test_trained_rotation_correctness(
+        online_r1_rotation=online_r1_rotation,
+        r1=True,
+        r2=True,
+        r4=False,
+        rotation_size=96,
+        weight_format=weight_format,
+        act_only=False,
+        quant_algo="gptq",
+        train_act_only=train_act_only,
+    )
+
+
 def func_test_trained_rotation_correctness(
     online_r1_rotation: bool,
     r1: bool,
@@ -505,16 +537,44 @@ def func_test_trained_rotation_correctness(
     act_only: bool,
     weight_format: str,
     rotation_size: int | None,
+    quant_algo: str | None = None,
+    train_act_only: bool = False,
 ):
+    """
+    train_act_only: Whether to do QDQ on activations only during rotation training.
+    """
     if not r1 and not r2 and not r4:
         pytest.skip("r1=False and r2=False and r4=False is not supported")
 
     if not r1 and online_r1_rotation:
         pytest.skip("r1=False and online_r1_rotation=True has no effect")
 
+    algo_config = []
+    if quant_algo is not None:
+        assert quant_algo == "gptq"
+        model_decoder_layers = "model.layers"
+        inside_layer_modules = [
+            "self_attn.k_proj",
+            "self_attn.v_proj",
+            "self_attn.q_proj",
+            "self_attn.o_proj",
+            "mlp.up_proj",
+            "mlp.gate_proj",
+            "mlp.down_proj",
+        ]
+
+        gptq_config = GPTQConfig(
+            model_decoder_layers=model_decoder_layers,
+            inside_layer_modules=inside_layer_modules,
+            block_size=64,
+        )
+        algo_config = [gptq_config]
+
     model_id = "HuggingFaceTB/SmolLM-135M"
 
-    algo_config = RotationConfig(
+    tokenizer = AutoTokenizer.from_pretrained(model_id)
+
+    rotation_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
         rotation_size=rotation_size,
         r1=r1,
@@ -524,6 +584,8 @@ def func_test_trained_rotation_correctness(
         online_r1_rotation=online_r1_rotation,
         trainable=True,
     )
+
+    all_algo_config = [rotation_config] + algo_config
 
     int4_per_channel_sym_spec = Int4PerChannelSpec(
         symmetric=True, scale_type="float", round_method="half_even", ch_axis=0, is_dynamic=False
@@ -538,13 +600,24 @@ def func_test_trained_rotation_correctness(
     else:
         layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config = QConfig(global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"])
+    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head"])
 
-    original_dynamic_input_tensors = layer_quant_config.input_tensors.is_dynamic
-    layer_quant_config.input_tensors.is_dynamic = True
+    quant_config_rotation = copy.deepcopy(quant_config_base)
+    quant_config_rotation.algo_config = [rotation_config]
+
+    if train_act_only:
+        quant_config_rotation.global_quant_config.weight = None
+
+    quant_config_quantization = copy.deepcopy(quant_config_base)
+    quant_config_quantization.algo_config = algo_config
+
+    quant_config_rotation.global_quant_config.input_tensors.is_dynamic = True
+
+    if quant_config_rotation.global_quant_config.weight is not None:
+        quant_config_rotation.global_quant_config.weight.is_dynamic = True
 
     model, start_rotations, quantizer, inp, reference_output, output_notrain, original_weights = run_rotation_training(
-        quant_config, learning_rate=0.5, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
+        quant_config_rotation, learning_rate=1.5, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
     )
 
     # TODO: we should somehow test that correct STE is applied during training (weight QDQ, activation QDQ).
@@ -561,11 +634,11 @@ def func_test_trained_rotation_correctness(
     train_loss = compute_loss(output_trained, inp)
 
     # TODO: remove controlflow, not sure why. This is sensitive to `symmetric=False/True` for activations as well.
-    if not act_only:
+    if not act_only and not train_act_only:
         assert noquant_loss.item() < notrain_loss.item()
 
         if r1:
-            assert train_loss.item() < notrain_loss.item() * 0.95
+            assert train_loss.item() < notrain_loss.item() * 0.94
         else:
             assert train_loss.item() < notrain_loss.item()
 
@@ -634,9 +707,19 @@ def func_test_trained_rotation_correctness(
             ):
                 end_rotations[name] = submodule.rotation_in.data.clone()
 
-    model = RotationProcessor.post_process_trained_rotation(
-        model=model, quantizer=quantizer, original_dynamic_input_tensors=original_dynamic_input_tensors
-    )
+    model = RotationProcessor.post_process_trained_rotation(model=model, quantization_config=quant_config_quantization)
+
+    calibration_dataloader = None
+    if quant_algo == "gptq":
+        text = "Hello, how are you?"
+        tokenized_inputs = tokenizer(text, return_tensors="pt").to(torch_device)
+        calibration_dataloader = DataLoader(tokenized_inputs["input_ids"])
+
+    quantizer = ModelQuantizer(quant_config_quantization)
+    with torch.no_grad():
+        model = quantizer.quantize_model(model, calibration_dataloader)
+
+    model.quant_config.algo_config = all_algo_config
 
     maxabsdiff = 0
     for name, end_rotation in end_rotations.items():
@@ -655,7 +738,7 @@ def func_test_trained_rotation_correctness(
         assert torch.allclose(end_rotation @ end_rotation.T, reference_eye, atol=tol, rtol=tol)
 
     # Make sure something was learned.
-    if not act_only:
+    if not act_only and not train_act_only:
         assert maxabsdiff > 1e-3
     else:
         assert maxabsdiff > 1e-5
@@ -671,7 +754,9 @@ def func_test_trained_rotation_correctness(
     train_loss_after_transform = compute_loss(output_trained_transformed, inp)
 
     # NOTE: In case the rotation matrices are casted to different dtype than training, this can sensibly change. TODO: Verify it is okay to apply rotations in fp16/bf16.
-    assert torch.allclose(train_loss, train_loss_after_transform, atol=1e-2, rtol=1e-2)
+    # This is true only in case RTN (no algo) is used to run quantization.
+    if quant_algo is None:
+        assert torch.allclose(train_loss, train_loss_after_transform, atol=1e-2, rtol=1e-2)
 
     model = quantizer.freeze(model)
 
@@ -694,7 +779,7 @@ def func_test_trained_rotation_correctness(
 
         train_loss_after_reload = compute_loss(output_trained_reloaded, inp)
 
-        assert torch.allclose(train_loss, train_loss_after_reload, atol=1e-2, rtol=1e-2)
+        assert torch.allclose(train_loss_after_transform, train_loss_after_reload, atol=1e-2, rtol=1e-2)
 
         assert torch.allclose(output_trained_transformed, output_trained_reloaded, atol=1e-3, rtol=1e-3)
 

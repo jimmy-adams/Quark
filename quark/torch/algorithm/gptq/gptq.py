@@ -653,16 +653,21 @@ class GptqProcessor(BaseAlgoProcessor):
             inside_layer_modules: list[str] = self.inside_layer_modules
 
             # inside_layer_modules: ['self_attn.k_proj', 'down_proj', ...]
-            for names in inside_layer_modules:
-                # support both dense and moe layers
-                matched_names = fnmatch.filter(
-                    full.keys(), "*" + names
-                )  # e.g., 'self_attn.k_proj' <- '*self_attn.k_proj', 'feed_forward.experts.0.down_proj' <- '*down_proj'
+            for layer_name in inside_layer_modules:
+                # This supports both dense and MOE layers.
+                # Match e.g. `mlp.down_proj.original_module` or `mlp.down_proj` or `feed_forward.experts.0.down_proj`.
+                matched_names = fnmatch.filter(full.keys(), "*" + layer_name + "*")
                 subset = {
                     name: full[name]
                     for name in matched_names
                     if getattr(full[name], "_weight_quantizer", None) is not None
                 }
+
+                if len(subset) == 0:
+                    logger.warning(
+                        f"Did not find layers matching the pattern `*{layer_name}*`. GPTQ is not applied for this pattern. This can be e.g. because the quantization of these layers pattern has been disabled/excluded, and/or because the provided `GPTQConfig` is wrong."
+                    )
+                    continue
 
                 gptq = {}
                 for name in subset:

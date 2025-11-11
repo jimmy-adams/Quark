@@ -480,13 +480,20 @@ class QronosProcessor(BaseAlgoProcessor):
 
             # inner_layer_module_names: ['self_attn.k_proj', 'mlp.down_proj', ...]
             for layer_name in inner_layer_module_names:
-                # handle both dense and moe layers, e.g. feed_forward.experts.*.down_proj are grouped into mlp.down_proj
-                matched_names = fnmatch.filter(all_inner_layer_modules.keys(), "*" + layer_name)
+                # This supports both dense and MOE layers.
+                # Match e.g. `mlp.down_proj.original_module` or `mlp.down_proj` or `feed_forward.experts.0.down_proj`.
+                matched_names = fnmatch.filter(all_inner_layer_modules.keys(), "*" + layer_name + "*")
                 grouped_inner_layers = {
                     inner_layer: all_inner_layer_modules[inner_layer]
                     for inner_layer in matched_names
                     if getattr(all_inner_layer_modules[inner_layer], "_weight_quantizer", None) is not None
                 }
+
+                if len(grouped_inner_layers) == 0:
+                    logger.warning(
+                        f"Did not find layers matching the pattern `*{layer_name}*`. Qronos is not applied for this pattern. This can be e.g. because the quantization of these layers pattern has been disabled/excluded, and/or because the provided `QronosConfig` is wrong."
+                    )
+                    continue
 
                 qronos = {}
                 for inner_layer in grouped_inner_layers:

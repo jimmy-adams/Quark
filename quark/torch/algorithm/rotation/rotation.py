@@ -26,14 +26,13 @@ from quark.torch.algorithm.rotation.rotation_utils import (
 )
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils import getattr_recursive, setattr_recursive
 from quark.torch.utils.accelerate_helper import untie_parameters
 
 if TYPE_CHECKING:
-    from quark.torch import ModelQuantizer
-    from quark.torch.quantization.config.config import QConfig, RotationConfig
+    from quark.torch.quantization.config.config import RotationConfig
 
 
 __all__ = ["RotationProcessor"]
@@ -659,14 +658,12 @@ class RotationProcessor(BaseAlgoProcessor):
         return layers_online_rotation
 
     @staticmethod
-    def post_process_trained_rotation(
-        model: nn.Module, quantizer: ModelQuantizer, original_dynamic_input_tensors: bool | None
-    ) -> nn.Module:
+    def post_process_trained_rotation(model: nn.Module, quantization_config: QConfig) -> nn.Module:
         """
         This method removes trainable rotations, fuse the weight rotations, and if necessary inserts ``InputRotationWrapperOrthogonal`` for online activation rotation.
-
-        Moreover, this method runs round-to-nearest quantization for weights.
         """
+        model = model.eval()
+
         for name, submodule in model.named_modules():
             if isinstance(submodule, RotationLinear):
                 original_linear = submodule.linear
@@ -676,6 +673,17 @@ class RotationProcessor(BaseAlgoProcessor):
 
                 if submodule.rotation_out is not None:
                     rotate_out_channels_(original_linear, submodule.rotation_out)
+
+                # TODO: Support layer_quant_config here.
+                # We need to re-initialize quantizers, as `weight.is_dynamic` is set to
+                # `True` during rotation training, and thus its `scale`, `zero_point`, etc.
+                # are set as non-persistent buffers.
+                # Moreover, we allow to train with QDQ only for activations, and may want
+                # to re-insert QDQ for weights here (e.g. SpinQuant + GPTQ).
+                if isinstance(original_linear, QuantLinear):
+                    original_linear.init_quantizer(
+                        quantization_config.global_quant_config, device=original_linear.device
+                    )
 
                 if not submodule.rotate_activation:
                     # Offline activation rotation.
@@ -690,6 +698,9 @@ class RotationProcessor(BaseAlgoProcessor):
                     )
 
                     setattr_recursive(model, name, layer_with_input_rotation)
+            elif isinstance(submodule, QuantLinear):
+                # See the comment above.
+                submodule.init_quantizer(quantization_config.global_quant_config, device=submodule.device)
 
         for name, submodule in model.named_modules():
             if isinstance(submodule, OutputRotationWrapper):
@@ -705,35 +716,6 @@ class RotationProcessor(BaseAlgoProcessor):
         if hasattr(model, "shared_r1_rotation"):
             delattr(model, "shared_r1_rotation")
             torch.cuda.empty_cache()
-
-        quant_config = quantizer.config
-
-        # Quantize weights if they were quantized.
-        if quant_config.global_quant_config.input_tensors is not None:
-            assert original_dynamic_input_tensors is not None
-            if isinstance(quant_config.global_quant_config.input_tensors, list):
-                raise ValueError(
-                    f"Trainable rotations are not tested with hierarchical quantization. Got quant_config.global_quant_config.input_tensors={quant_config.global_quant_config.input_tensors}."
-                )
-
-            quant_config.global_quant_config.input_tensors.is_dynamic = original_dynamic_input_tensors
-
-        if quant_config.global_quant_config.weight is not None:
-            if isinstance(quant_config.global_quant_config.weight, list):
-                raise ValueError(
-                    f"Trainable rotations are not tested with hierarchical quantization. Got quant_config.global_quant_config.input_tensors={quant_config.global_quant_config.weight}."
-                )
-
-            quant_config.global_quant_config.weight.is_dynamic = False
-
-        # Re-init correct values
-        quantizer.init_config()
-
-        assert quantizer.is_weight_only or (quantizer.is_act_dynamic and not quantizer.is_act_contain_scale_per_tensor)
-        assert quantizer.config.quant_mode is QuantizationMode.eager_mode
-
-        # Quantize weights.
-        quantizer._do_calibration(model)
 
         return model
 

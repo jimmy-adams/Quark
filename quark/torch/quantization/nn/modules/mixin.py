@@ -16,6 +16,7 @@ class QuantMixin(torch.nn.Module):
         self._output_qspec = quant_config.output_tensors
         self._weight_qspec = quant_config.weight
         self._bias_qspec = quant_config.bias
+        self.device = device
         self._input_quantizer = (
             FakeQuantizeBase.get_fake_quantize(self._input_qspec, device, **kwargs)
             if self._input_qspec is not None
