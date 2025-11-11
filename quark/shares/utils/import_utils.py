@@ -90,6 +90,10 @@ def is_transformers_version_higher_or_equal(target_version: str) -> bool:
     return version.parse(_transformers_version) >= version.parse(target_version)
 
 
+def is_transformers_version_lower(target_version: str) -> bool:
+    return version.parse(_transformers_version) <= version.parse(target_version)
+
+
 def is_accelerate_available() -> bool:  # pragma: no cover
     return _accelerate_available
 

@@ -18,6 +18,7 @@ from quark.shares.utils.testing_utils import (
 )
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
+from quark.torch.export.utils import _fix_loaded_weights_key_mismatch
 from quark.torch.quantization.config.config import GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
@@ -25,6 +26,7 @@ from quark.torch.quantization.observer.observer import (
     PerGroupMinMaxObserver,
     PerTensorMinMaxObserver,
 )
+from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 
 MODEL_DIR = "facebook/opt-125m"
 torch.manual_seed(42)
@@ -188,7 +190,11 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         original_model = get_multi_device_model(model_id)
 
         # Used for later comparison.
-        model_state_dict = _load_weights_from_safetensors(tmpdir)
+        weight_dict = _load_weights_from_safetensors(tmpdir)
+        if not QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+            weight_dict = _fix_loaded_weights_key_mismatch(
+                weight_dict, weight_format=weight_format, custom_mode="quark"
+            )
 
         q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=True)
         q_model = q_model.eval()
@@ -196,9 +202,9 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
         q_model_state_dict = q_model.state_dict()
 
         if weight_format == "real_quantized":
-            for key in model_state_dict:
-                assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
-                assert model_state_dict[key].shape == q_model_state_dict[key].shape
+            for key in weight_dict:
+                assert weight_dict[key].dtype == q_model_state_dict[key].dtype
+                assert weight_dict[key].shape == q_model_state_dict[key].shape
 
         with torch.no_grad():
             outputs = q_model(INPUT_IDS).to_tuple()
@@ -259,7 +265,12 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         original_model = get_multi_device_model(model_id)
 
         # Used for later comparison.
-        model_state_dict = _load_weights_from_safetensors(tmpdir)
+        weight_dict = _load_weights_from_safetensors(tmpdir)
+
+        if not QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+            weight_dict = _fix_loaded_weights_key_mismatch(
+                weight_dict, weight_format=weight_format, custom_mode="quark"
+            )
 
         q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=True)
         q_model = q_model.eval()
@@ -267,9 +278,9 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
         q_model_state_dict = q_model.state_dict()
 
         if weight_format == "real_quantized":
-            for key in model_state_dict:
-                assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
-                assert model_state_dict[key].shape == q_model_state_dict[key].shape
+            for key in weight_dict:
+                assert weight_dict[key].dtype == q_model_state_dict[key].dtype
+                assert weight_dict[key].shape == q_model_state_dict[key].shape
 
         with torch.no_grad():
             outputs = q_model(INPUT_IDS).to_tuple()

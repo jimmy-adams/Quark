@@ -6,9 +6,14 @@ import os
 
 import torch
 
+from quark.shares.utils.import_utils import is_transformers_available, is_transformers_version_lower
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+
+# Backward compatibility.
+# TODO: Remove once we drop transformers<=4.56 support.
+QPARAMSLINEAR_OVERRIDES_STATE_DICT = is_transformers_available() and is_transformers_version_lower("4.57")
 
 # Allows to disable `torch.cuda.CUDAGraph` throughout AMD Quark. It is currently
 # used by default for GPTQ algorithm.

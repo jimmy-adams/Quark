@@ -33,7 +33,7 @@ from quark.torch import ModelQuantizer, export_safetensors, import_model_from_sa
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.safetensors import _load_weights_from_safetensors
-from quark.torch.export.utils import _build_quantized_model
+from quark.torch.export.utils import _build_quantized_model, _fix_loaded_weights_key_mismatch
 from quark.torch.quantization import (
     FP4PerGroupSpec,
     FP6E2M3PerGroupSpec,
@@ -52,6 +52,7 @@ from quark.torch.quantization.observer.observer import (
     PerTensorMinMaxObserver,
 )
 from quark.torch.utils import setattr_recursive
+from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 
 MODEL_DIR = "facebook/opt-125m"
 torch.manual_seed(42)
@@ -242,7 +243,12 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
                 original_model = AutoModelForCausalLM.from_config(config)
 
             # Used for later comparison.
-            model_state_dict = _load_weights_from_safetensors(tmpdir)
+            weight_dict = _load_weights_from_safetensors(tmpdir)
+
+            if not QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+                weight_dict = _fix_loaded_weights_key_mismatch(
+                    weight_dict, weight_format=weight_format, custom_mode="quark"
+                )
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
             q_model = q_model.eval()
@@ -250,9 +256,9 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
             q_model_state_dict = q_model.state_dict()
 
             if weight_format == "real_quantized":
-                for key in model_state_dict:
-                    assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
-                    assert model_state_dict[key].shape == q_model_state_dict[key].shape
+                for key in weight_dict:
+                    assert weight_dict[key].dtype == q_model_state_dict[key].dtype
+                    assert weight_dict[key].shape == q_model_state_dict[key].shape
 
             for _, param in q_model.named_parameters():
                 assert param.device != "meta"
@@ -328,7 +334,12 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
                 original_model = AutoModelForCausalLM.from_config(config)
 
             # Used for later comparison.
-            model_state_dict = _load_weights_from_safetensors(tmpdir)
+            weight_dict = _load_weights_from_safetensors(tmpdir)
+
+            if not QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+                weight_dict = _fix_loaded_weights_key_mismatch(
+                    weight_dict, weight_format=weight_format, custom_mode="quark"
+                )
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
             q_model = q_model.eval()
@@ -336,9 +347,9 @@ def test_int4_import_export(qscheme: QSchemeType, weight_format: str):
             q_model_state_dict = q_model.state_dict()
 
             if weight_format == "real_quantized":
-                for key in model_state_dict:
-                    assert model_state_dict[key].dtype == q_model_state_dict[key].dtype
-                    assert model_state_dict[key].shape == q_model_state_dict[key].shape
+                for key in weight_dict:
+                    assert weight_dict[key].dtype == q_model_state_dict[key].dtype
+                    assert weight_dict[key].shape == q_model_state_dict[key].shape
 
             for _, param in q_model.named_parameters():
                 assert param.device != "meta"

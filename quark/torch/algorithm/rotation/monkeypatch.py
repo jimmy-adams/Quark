@@ -46,6 +46,18 @@ def add_wrapper_after_function_call_in_method(
     """
 
     original_method = getattr(module, method_name).__func__
+
+    # The `method_name` method (e.g. forward) may be decorated.
+    # See e.g. https://github.com/huggingface/transformers/blob/v4.57.1/src/transformers/models/llama/modeling_llama.py#L223.
+    # Here we retried the actual `module.method_name` to access later on its globals.
+    if original_method.__closure__ is not None:
+        for cell in original_method.__closure__:
+            if isinstance(cell.cell_contents, types.FunctionType) and cell.cell_contents.__name__ == method_name:
+                original_method = cell.cell_contents
+                break
+        else:
+            raise ValueError(f"Method {method_name} not found in {module}. Please open an issue.")
+
     method_globals = dict(original_method.__globals__)
     wrapper = wrapper_fn(method_globals[function_name])
     method_globals[function_name] = wrapper

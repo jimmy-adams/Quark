@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import re
 from typing import Any, cast
 
 import torch
@@ -16,9 +15,11 @@ from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K
 from quark.torch.algorithm.rotation.rotation_utils import HadamardTransform, OrthogonalTransform
 from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer, get_real_quantizer
+from quark.torch.export.utils import _fix_loaded_weights_key_mismatch, _fix_state_dict_key_on_save
 from quark.torch.quantization.config.config import AlgoConfig, QLayerConfig, QTensorConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
 from quark.torch.utils.pack import create_pack_method
 
@@ -55,13 +56,6 @@ class QparamsOperator(torch.nn.Module):
 
 
 class QParamsLinear(torch.nn.Linear, QparamsOperator):
-    SCALE_PARAMETERS_NAMES = [
-        "weight_quantizer.*scale",
-        "bias_quantizer.*scale",
-        "input_quantizer.*scale",
-        "output_quantizer.*scale",
-    ]
-
     def __init__(
         self,
         linear: nn.Linear,
@@ -520,9 +514,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
     def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
         """
         We consider state_dict keys to be `weight_scale`, `weight_zero_point` as in the serialized checkpoint / external user-facing keys, instead of `weight_quantizer.scale`, etc. that are used only internally.
-
         Thus the logic below does the mapping from keys as:
-
         - `weight_quantizer.scale` to `weight_scale`.
         - `weight_quantizer.0.scale` to `weight_scale`.
         - `weight_quantizer.1.scale` to `weight_scale_2`.
@@ -530,68 +522,21 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         """
         destination_local = super().state_dict(*args, prefix=prefix, keep_vars=keep_vars)
 
-        for scale_name_pattern in self.SCALE_PARAMETERS_NAMES:
-            # Example: matching_internal_names = ['model.layers.0.self_attn.q_proj.weight_quantizer.scale', 'model.layers.0.self_attn.q_proj.input_quantizer.scale']
-            matching_internal_names = [key for key in destination_local if re.match(prefix + scale_name_pattern, key)]
-            if len(matching_internal_names) == 0:
-                continue
+        # Following a change in Transformers 4.57, we move to avoid overriding the state_dict method here.
+        # See context in #3665.
+        # TODO: Remove once we drop transformers<=4.56 support.
+        if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+            for key in list(destination_local.keys()):
+                new_key = _fix_state_dict_key_on_save(key)[0]
+                if key != new_key:
+                    destination_local[new_key] = destination_local.pop(key)
 
-            index_keys = [key.split(".")[-2] for key in matching_internal_names]
-
-            # We have two layouts:
-            # - `weight_quantizer.scale` (historical).
-            # - and e.g.`weight_quantizer.0.scale`, `weight_quantizer.1.scale` for multi-stage quantization.
-            # TODO: Simplify that and use a single layout.
-            if len(matching_internal_names) == 1 and not index_keys[0].isdigit():
-                # Handle `weight_quantizer.scale` layout case.
-
-                # `tensor_name` is e.g. "weight", "bias", "input", "output".
-                tensor_name = index_keys[0].split("_")[-2]
-
-                internal_scale_name = matching_internal_names[0]
-                external_scale_name = prefix + tensor_name + "_scale"
-
-                destination_local[external_scale_name] = destination_local.pop(internal_scale_name)
-
-                # replace the last "scale" in keys[0] with "zero_point".
-                zero_point_key = internal_scale_name.rsplit(".", 1)[0] + ".zero_point"
-                if zero_point_key in destination_local:
-                    zero_point_external_name = prefix + tensor_name + "_" + "zero_point"
-                    destination_local[zero_point_external_name] = destination_local.pop(zero_point_key)
-            elif all(index_key.isdigit() for index_key in index_keys):
-                # Handle `weight_quantizer.0.scale`, `weight_quantizer.1.scale` layout case.
-
-                # sort keys by index_keys from small to large
-                matching_internal_names = [
-                    x
-                    for _, x in sorted(zip(index_keys, matching_internal_names, strict=False), key=lambda pair: pair[0])
-                ]
-
-                # `tensor_name` is e.g. "weight", "bias", "input", "output".
-                tensor_name = matching_internal_names[0].split(".")[-3].split("_")[-2]
-
-                for i, key in enumerate(matching_internal_names):
-                    if i == 0:
-                        suffix = ""
-                    else:
-                        suffix = "_" + str(i + 1)
-                    destination_local[prefix + tensor_name + "_" + "scale" + suffix] = destination_local[key]
-
-                    # replace the last "scale" in key with "zero_point".
-                    zero_point_key = key.rsplit(".", 1)[0] + ".zero_point"
-                    if zero_point_key in destination_local:
-                        destination_local[prefix + tensor_name + "_" + "zero_point" + suffix] = destination_local[
-                            zero_point_key
-                        ]
-                        del destination_local[zero_point_key]
-                    del destination_local[key]
-
-        if self._custom_mode == "awq":
-            for quark_name, awq_name in AWQ_SAVE_MAP.items():
-                for key in list(destination_local.keys()):
-                    if (prefix + quark_name) == key:
-                        destination_local[prefix + awq_name] = destination_local[key]
-                        del destination_local[key]
+            if self._custom_mode == "awq":
+                for quark_name, awq_name in AWQ_SAVE_MAP.items():
+                    for key in list(destination_local.keys()):
+                        if (prefix + quark_name) == key:
+                            destination_local[prefix + awq_name] = destination_local[key]
+                            del destination_local[key]
 
         is_mx_export = (
             self.weight_quantizer is not None
@@ -626,54 +571,19 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         unexpected_keys: list[str],
         error_msgs: list[str],
     ) -> None:
-        scale_quantizer_map = {
-            "weight_scale*": "weight_quantizer",
-            "bias_scale*": "bias_quantizer",
-            "input_scale*": "input_quantizer",
-            "output_scale*": "output_quantizer",
-        }
-        for scale_key, quantizer_name in scale_quantizer_map.items():
-            keys = [key for key in state_dict if re.match(prefix + scale_key, key)]
-            if len(keys) == 0:
-                continue
-            # Sort: non-numbered keys first, then numbered keys by numerical order
-            # for example, if keys is ["weight_scale_1", "weight_scale_2", "weight_scale"],
-            # the sorted keys should be ["weight_scale", "weight_scale_1", "weight_scale_2"]
-            sorted_keys = sorted(keys, key=lambda x: int(x.split("_")[-1]) if x.split("_")[-1].isdigit() else 0)
-            quantizer = getattr(self, quantizer_name, None)
-            if quantizer is not None:
-                if isinstance(quantizer, RealQuantizerBase):
-                    real_key = prefix + quantizer_name + ".scale"
-                    state_dict[real_key] = state_dict[sorted_keys[0]]
-                    del state_dict[sorted_keys[0]]
-                    zero_point_key = prefix + sorted_keys[0].split(".")[-1].replace("scale", "zero_point")
-                    if zero_point_key in state_dict and getattr(quantizer, "zero_point", None) is not None:
-                        real_zero_point_key = prefix + quantizer_name + ".zero_point"
-                        state_dict[real_zero_point_key] = state_dict[zero_point_key]
-                        del state_dict[zero_point_key]
-                elif isinstance(quantizer, SequentialRealQuantizer):
-                    key_index = 0
-                    for i, module in enumerate(quantizer):
-                        real_key = prefix + quantizer_name + "." + str(i) + ".scale"
-                        if getattr(module, "scale", None) is not None and module.has_static_scale():
-                            state_dict[real_key] = state_dict[sorted_keys[key_index]]
-                            del state_dict[sorted_keys[key_index]]
-                            zero_point_key = prefix + sorted_keys[key_index].split(".")[-1].replace(
-                                "scale", "zero_point"
-                            )
-                            if zero_point_key in state_dict and getattr(module, "zero_point", None) is not None:
-                                real_zero_point_key = prefix + quantizer_name + "." + str(i) + ".zero_point"
-                                state_dict[real_zero_point_key] = state_dict[zero_point_key]
-                                del state_dict[zero_point_key]
-                            key_index += 1
+        # TODO: Remove once we drop transformers<=4.56 support.
+        if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+            state_dict = _fix_loaded_weights_key_mismatch(
+                state_dict, weight_format="real_quantized", custom_mode=self._custom_mode
+            )
 
-        if self._custom_mode == "awq":
-            for quark_name, awq_name in AWQ_LOAD_MAP.items():
-                if quark_name != awq_name:
-                    keys = [key for key in state_dict if (prefix + quark_name) == key]
-                    for key in keys:
-                        state_dict[prefix + awq_name] = state_dict[key]
-                        del state_dict[key]
+            if self._custom_mode == "awq":
+                for quark_name, awq_name in AWQ_LOAD_MAP.items():
+                    if quark_name != awq_name:
+                        keys = [key for key in state_dict if (prefix + quark_name) == key]
+                        for key in keys:
+                            state_dict[prefix + awq_name] = state_dict[key]
+                            del state_dict[key]
 
         super()._load_from_state_dict(
             state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs

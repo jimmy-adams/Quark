@@ -41,12 +41,15 @@ from quark.torch.export.safetensors import _load_weights_from_safetensors, expor
 from quark.torch.export.utils import (
     _build_quantized_model,
     _convert_quantized_model,
+    _fix_loaded_weights_key_mismatch,
+    _fix_state_dict_key_on_save,
     _handle_multi_device_loading,
     _untie_parameters,
 )
 from quark.torch.quantization.config.type import QuantizationMode
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import setattr_recursive
+from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 
 if is_gguf_available_and_version_0_6_0():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
@@ -169,6 +172,10 @@ class SafetensorsExporter(BaseExporter):
         )
         processor.merge_scale()
         processed_model = processor.get_processed_model()
+
+        if self.weight_format == "real_quantized":
+            # Useful only for Transformers models, see the comment below regarding the serialization keys.
+            processed_model._fix_state_dict_key_on_save = staticmethod(_fix_state_dict_key_on_save)
 
         # Export using HF format
         export_hf_model(model=processed_model, export_dir=str(self.output_dir))
@@ -662,6 +669,16 @@ class SafetensorsImporter(BaseImporter):
 
         # Get current model state dict
         model_state_dict = model.state_dict()
+
+        # There is a mismatch between serialized checkpoints and `QParamsLinear` parameters/buffers keys.
+        # See context in #3665.
+        # TODO: Remove condition once we drop transformers<=4.56 support.
+        if not QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+            checkpoint_weights = _fix_loaded_weights_key_mismatch(
+                checkpoint_weights,
+                weight_format=model_config.weight_format,
+                custom_mode=model_config.quantization_config["quant_method"],
+            )
 
         # In case we are loading the quantized weights into a model that is not on meta device,
         # we re-use the original device the weights were placed on, as `assign=True` is used later.
