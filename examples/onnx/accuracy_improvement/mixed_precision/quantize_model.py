@@ -18,12 +18,12 @@ from utils.onnx_validate import load_loader
 from quark.onnx import AutoMixprecisionConfig, Int8, Int8Spec, Int16Spec, ModelQuantizer, QConfig, QLayerConfig
 
 
-def post_process_top1(output: torch.tensor) -> float:
+def post_process_top1(output: torch.Tensor) -> float:
     _, preds_top1 = torch.max(output, 1)
     return preds_top1
 
 
-def getAccuracy_top1(preds: torch.tensor | list, targets: torch.tensor | list) -> float:
+def getAccuracy_top1(preds: torch.Tensor | list, targets: torch.Tensor | list) -> float:
     assert len(preds) == len(targets)
     assert len(preds) > 0
     count = 0
@@ -35,7 +35,7 @@ def getAccuracy_top1(preds: torch.tensor | list, targets: torch.tensor | list) -
     return count / len(preds)
 
 
-def top1_acc(results: list[torch.tensor | list[Any]]) -> float:
+def top1_acc(results: list[torch.Tensor | list[Any]]) -> float:
     """
     Calculate the top1 accuracy of the model.
     :param results: the result of the model
