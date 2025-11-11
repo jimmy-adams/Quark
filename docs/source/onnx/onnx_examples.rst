@@ -36,7 +36,7 @@ ONNX Examples in AMD Quark for This Release
    Fast Finetune AdaQuant <example_quark_onnx_adaquant>
    Cross-Layer Equalization (CLE) <example_quark_onnx_cle>
    Layer-wise Percentile <example_quark_onnx_layerwise_percentile>
-   GPTQ <example_quark_onnx_gptq>
+   GPTQ <../tutorials/onnx/accuracy_improvement/gptq/onnx_gptq_tutorial>
    Mixed Precision <example_quark_onnx_mixed_precision>
    Smooth Quant <../tutorials/onnx/accuracy_improvement/smooth_quant/onnx_smooth_quant_tutorial>
    QuaRot <example_quark_onnx_quarot>
