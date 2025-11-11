@@ -38,7 +38,7 @@ ONNX Examples in AMD Quark for This Release
    Layer-wise Percentile <example_quark_onnx_layerwise_percentile>
    GPTQ <example_quark_onnx_gptq>
    Mixed Precision <example_quark_onnx_mixed_precision>
-   Smooth Quant <example_quark_onnx_smoothquant>
+   Smooth Quant <../tutorials/onnx/accuracy_improvement/smooth_quant/onnx_smooth_quant_tutorial>
    QuaRot <example_quark_onnx_quarot>
    Auto-Search for Ryzen AI Yolo-nas ONNX Model Quantization <example_quark_onnx_ryzenai_yolonas>
    Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization <example_ryzenai_autosearch_resnet50>

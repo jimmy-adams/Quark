@@ -37,6 +37,6 @@ Example
 .. note::
 
    For information on accessing AMD Quark ONNX examples, refer to :doc:`Accessing ONNX Examples <../onnx_examples>`.
-   This example and the relevant files are available at ``/onnx/accuracy_improvement/smooth_quant``
+   This example and the relevant files are available at ``tutorials/onnx/accuracy_improvement/smooth_quant``
 
-This :doc:`example <../example_quark_onnx_smoothquant>` demonstrates quantizing an opt-125m model using the AMD Quark ONNX quantizer. It also shows how to use the Smooth Quant algorithm.
+This :doc:`example <../../tutorials/onnx/accuracy_improvement/smooth_quant/onnx_smooth_quant_tutorial>` demonstrates quantizing an opt-125m model using the AMD Quark ONNX quantizer. It also shows how to use the Smooth Quant algorithm.
