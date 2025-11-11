@@ -235,6 +235,7 @@ run_group() {
                     # HF Import
                     import_cmd="python3 $script_path --model_dir $model_dir --model_reload --import_model_dir $output_dir $import_extra_params"
                     run_model_with_gpu "$import_cmd" "$model" "$CFG_NAME" "import_hf" "gpu" "$gpus" "$group_name"
+                    [ -d "$output_dir" ] && rm -rf "$output_dir"
                 done
             fi
 
@@ -255,6 +256,7 @@ run_group() {
 
                     export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export onnx --output_dir $output_dir $extra_params"
                     run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_onnx" "gpu" "$gpus" "$group_name"
+                    [ -d "$output_dir" ] && rm -rf "$output_dir"
                 done
             fi
 
@@ -275,6 +277,7 @@ run_group() {
 
                     export_cmd="python3 $script_path --model_dir $model_dir $base_params --model_export gguf --output_dir $output_dir $extra_params"
                     run_model_with_gpu "$export_cmd" "$model" "$CFG_NAME" "export_gguf" "gpu" "$gpus" "$group_name"
+                    [ -d "$output_dir" ] && rm -rf "$output_dir"
                 done
             fi
 
@@ -297,19 +300,13 @@ run_group() {
 
                     cmd="python3 $script_path --model_dir $model_dir $base_params --output_dir $output_dir $extra_params"
                     run_model_with_gpu "$cmd" "$model" "$CFG_NAME" "quant" "gpu" "$gpus" "$group_name"
+                    [ -d "$output_dir" ] && rm -rf "$output_dir"
                 done
             else
                 echo "ERROR: export is false but no quant_models found for cfg $CFG_NAME"
                 exit 1
             fi
         fi
-
-        # ------------------------------
-        # Clean up output directories
-        # ------------------------------
-        for dir in export_hf_format_${group_name} export_onnx_format_${group_name} export_gguf_format_${group_name} outputdir_${group_name}; do
-            [ -d "$dir" ] && rm -rf "$dir"
-        done
     done
 
     echo "=== Completed $group_name ==="
