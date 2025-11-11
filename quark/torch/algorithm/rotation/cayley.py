@@ -16,6 +16,10 @@ from typing import Any, Callable
 import torch
 from torch.optim.optimizer import Iterable, Optimizer
 
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 
 def unit(v: torch.Tensor, dim: int = 1, eps: float = 1e-8) -> tuple[torch.Tensor, Any]:
     vnorm = norm(v, dim)
@@ -125,6 +129,8 @@ class SGDG(Optimizer):
         for group in self.param_groups:
             momentum = group["momentum"]
             stiefel = group["stiefel"]
+
+            logger.debug(f"lr in SGDG: {group['lr']}")
 
             for p in group["params"]:
                 if p.grad is None:

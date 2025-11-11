@@ -11,17 +11,16 @@ from pathlib import Path
 from typing import Any
 
 import datasets
-import numpy as np
 import safetensors
 import torch
 from datasets import Dataset
-from transformers import TrainerCallback
 from transformers.integrations.integration_utils import TensorBoardCallback
 
+from quark.shares.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer, export_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor
-from quark.torch.quantization.config.config import RotationConfig
+from quark.torch.algorithm.rotation.training import AdamAndSGDGOptimizer, OrthogonalTrainingCallback, RotationTrainer
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -29,168 +28,15 @@ from configuration_preparation import get_config
 from customized_configuration import SUPPORTED_QUANT_SCHEME
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-import torch.nn as nn
-import torch.nn.functional as F
 import transformers
 from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader, get_wikitext2
 from llm_utils.model_preparation import get_model, get_tokenizer, prepare_for_moe_quant
 from transformers import TrainingArguments, default_data_collator
-from transformers.loss.loss_utils import fixed_cross_entropy
+
+logger = ScreenLogger(__name__)
 
 transformers.logging.set_verbosity_info()
-
-
-class MyTrainer(transformers.Trainer):
-    def __init__(self, *args, **kwargs):
-        if "original_model" not in kwargs:
-            raise ValueError("Expected original_model")
-
-        if "loss_type" not in kwargs:
-            raise ValueError("Expected loss_type")
-
-        self.loss_type = kwargs["loss_type"]
-        kwargs.pop("loss_type")
-
-        self.original_model = kwargs["original_model"]
-        kwargs.pop("original_model")
-
-        super().__init__(*args, **kwargs)
-
-    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
-        if self.loss_type == "origin":
-            return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
-        elif "r_kl_top" in self.loss_type:
-            _ = inputs.pop("labels", None)
-            if self.loss_type == "k_top":
-                k = 1000
-            else:
-                k = int(self.loss_type.split("_")[-1])
-
-            with torch.no_grad():
-                ori_logits = self.original_model(**inputs).logits
-
-            outputs = model(**inputs)
-            logits = outputs.logits
-            top_logits, indices = logits.topk(k, dim=-1, sorted=False)
-            top_ori_logits = ori_logits.gather(-1, indices)
-            loss = F.kl_div(
-                F.log_softmax(top_ori_logits.flatten(0, -2), dim=-1),
-                F.softmax(top_logits.flatten(0, -2), dim=-1),
-                reduction="batchmean",
-            )
-            return (loss, outputs) if return_outputs else loss
-
-        elif "kl_top" in self.loss_type:
-            _ = inputs.pop("labels", None)
-            if self.loss_type == "kl_top":
-                k = 1000
-            else:
-                k = int(self.loss_type.split("_")[-1])
-
-            with torch.no_grad():
-                ori_logits = self.original_model(**inputs).logits
-
-            outputs = model(**inputs)
-            logits = outputs.logits
-            top_ori_logits, indices = ori_logits.topk(k, dim=-1, sorted=False)
-
-            # TODO: add post_attn case from OSTQuant repo.
-            top_logits = logits.gather(-1, indices)
-            loss = F.kl_div(
-                F.log_softmax(top_logits, dim=-1).flatten(0, -2),
-                F.softmax(top_ori_logits, dim=-1).flatten(0, -2),
-                reduction="batchmean",
-            )
-
-            return (loss, outputs) if return_outputs else loss
-        else:
-            raise ValueError("wrong loss")
-
-
-class OrthogonalTrainingCallback(TrainerCallback):
-    def __init__(self, tensorboard_callback: TensorBoardCallback, model, rotation_config: RotationConfig):
-        self.model = model
-        self.tensorboard_callback = tensorboard_callback
-
-        start_rotations = {}
-
-        with torch.no_grad():
-            if rotation_config.r1:
-                if not rotation_config.online_r1_rotation:
-                    start_rotations["shared_r1_rotation"] = model.shared_r1_rotation.data.clone()
-                else:
-                    for name, submodule in model.named_modules():
-                        if isinstance(submodule, RotationLinear) and submodule.hint_in == "r1":
-                            start_rotations[name + ".rotation_in"] = submodule.rotation_in.data.clone()
-
-            if rotation_config.r2:
-                for name, submodule in model.named_modules():
-                    if isinstance(submodule, RotationLinear) and submodule.hint_out == "r2":
-                        start_rotations[name + ".rotation_out"] = submodule.rotation_out.data.clone()
-
-        self.start_rotations = start_rotations
-
-    def on_step_begin(self, args, state, control, **kwargs):
-        print("", flush=True)  # For some reason HF's trainer does not always flush.
-
-        tb_writer = self.tensorboard_callback.tb_writer
-        assert tb_writer is not None
-
-        global_maxdiff_from_start = 0
-        mean_absdiffs_from_start = []
-        params_dict = dict(self.model.named_parameters())
-        for name, start_param in self.start_rotations.items():
-            param = params_dict[name]
-            absdiff = (param - start_param).abs()
-
-            maxabsdiff = absdiff.max().item()
-            global_maxdiff_from_start = max(global_maxdiff_from_start, maxabsdiff)
-
-            meanabsdiff = absdiff.mean().item()
-            mean_absdiffs_from_start.append(meanabsdiff)
-
-            tb_writer.add_scalar(f"{name}_maxdiff_from_start", maxabsdiff, state.global_step)
-
-        global_mean_absdiff_from_start = np.mean(mean_absdiffs_from_start)
-
-        tb_writer.add_scalar("global_maxdiff_from_start", global_maxdiff_from_start, state.global_step)
-        tb_writer.add_scalar("global_mean_absdiff_from_start", global_mean_absdiff_from_start, state.global_step)
-
-        global_maxdiff_from_eye = 0
-        mean_absdiffs_from_eye = []
-        for name, param in self.model.named_parameters():
-            if param.requires_grad:
-                with torch.no_grad():
-                    reference_eye = torch.eye(param.shape[-1], device=param.device, dtype=param.dtype)
-                    absdiff = (param @ param.T - reference_eye).abs()
-
-                    absdiff_mean = absdiff.mean().item()
-                    mean_absdiffs_from_eye.append(absdiff_mean)
-                    absdiff_max = absdiff.max().item()
-
-                    global_maxdiff_from_eye = max(global_maxdiff_from_eye, absdiff_max)
-
-        global_mean_absdiff_from_eye = np.mean(mean_absdiffs_from_eye)
-
-        tb_writer.add_scalar("global_maxdiff_from_eye", global_maxdiff_from_eye, state.global_step)
-        tb_writer.add_scalar("global_mean_absdiff_from_eye", global_mean_absdiff_from_eye, state.global_step)
-
-        tb_writer.flush()
-
-
-def compute_loss(logits, inp):
-    labels = inp["input_ids"].clone()
-    labels = nn.functional.pad(labels, (0, 1), value=-100)
-    labels = labels[..., 1:].contiguous()
-    labels = labels.view(-1)
-
-    logits = logits.view(-1, logits.shape[-1])
-
-    logits = logits.float()
-    loss = fixed_cross_entropy(logits, labels, num_items_in_batch=labels.numel())
-
-    return loss
 
 
 class CustomJsonDataset(torch.utils.data.IterableDataset):
@@ -379,12 +225,30 @@ def main(args: argparse.Namespace) -> None:
 
     rotation_config = quant_config_rotation.algo_config[0]
 
-    trainable_parameters = RotationProcessor.get_trainable_parameters(model, rotation_config=rotation_config)
+    trainable_parameters_ortho, trainable_parameters_adam = RotationProcessor.get_trainable_parameters(
+        model, rotation_config=rotation_config
+    )
+
+    for param in trainable_parameters_ortho:
+        print("trainable param ortho", param.shape)
+
+    for param in trainable_parameters_adam:
+        print("trainable param adam", param.shape)
 
     # TODO: stiefel=False is not stable.
     # Other options are geoopt.optim.RiemannianSGD and geoopt.optim.RiemannianAdam
     # as used in OSTQuant, but they seem to be not very stable on the orthogonal group.
-    optimizer = SGDG(trainable_parameters, lr=args.learning_rate, stiefel=True)
+    if len(trainable_parameters_adam) == 0:
+        optimizer = SGDG(trainable_parameters_ortho, lr=args.learning_rate, stiefel=True)
+    elif len(trainable_parameters_ortho) == 0:
+        optimizer = torch.optim.Adam(trainable_parameters_adam, lr=args.smooth_learning_rate)
+    else:
+        optimizer = AdamAndSGDGOptimizer(
+            sgdg_params=trainable_parameters_ortho,
+            adam_params=trainable_parameters_adam,
+            learning_rate=args.learning_rate,
+            smooth_learning_rate=args.smooth_learning_rate,
+        )
 
     # TODO: why is meta-llama/Llama-2-7b-hf using dtype="fp16" in its config.json?
     fp16 = False
@@ -428,7 +292,7 @@ def main(args: argparse.Namespace) -> None:
 
     print("Model:", model)
 
-    trainer = MyTrainer(
+    trainer = RotationTrainer(
         model=model,
         processing_class=tokenizer,
         args=training_args,
@@ -590,6 +454,7 @@ if __name__ == "__main__":
 
     parser.add_argument("--skip_training", action="store_true")
     parser.add_argument("--learning_rate", type=float, default=1.5)
+    parser.add_argument("--smooth_learning_rate", type=float, default=1e-2)
 
     parser.add_argument("--loss_type", type=str, default="origin")
     parser.add_argument("--gradient_accumulation_steps", type=int, default=1)

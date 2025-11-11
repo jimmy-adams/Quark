@@ -31,6 +31,7 @@ from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.hadamard import KNOWN_HADAMARD_MATRICES, matmul_hadU
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor
 from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
+from quark.torch.algorithm.rotation.training import AdamAndSGDGOptimizer
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.quantization import (
     GPTQConfig,
@@ -134,7 +135,7 @@ def run_rotation_training(
     if hasattr(model, "enable_input_require_grads"):
         model.enable_input_require_grads()
 
-    trainable_parameters = RotationProcessor.get_trainable_parameters(
+    trainable_parameters_orthogonal, trainable_parameters_adam = RotationProcessor.get_trainable_parameters(
         model, rotation_config=quant_config.algo_config[0]
     )
 
@@ -170,7 +171,17 @@ def run_rotation_training(
             ):
                 start_rotations[name] = submodule.rotation_in.data.clone()
 
-    optimizer = SGDG(trainable_parameters, lr=learning_rate, stiefel=True)
+    if len(trainable_parameters_adam) == 0:
+        optimizer = SGDG(trainable_parameters_orthogonal, lr=learning_rate, stiefel=True)
+    elif len(trainable_parameters_orthogonal) == 0:
+        optimizer = torch.optim.Adam(trainable_parameters_adam, lr=1e-2)
+    else:
+        optimizer = AdamAndSGDGOptimizer(
+            sgdg_params=trainable_parameters_orthogonal,
+            adam_params=trainable_parameters_adam,
+            learning_rate=learning_rate,
+            smooth_learning_rate=1e-2,
+        )
 
     fp16 = False
     bf16 = False
@@ -357,7 +368,7 @@ def test_non_destructive_transform(
         r2=r2,
         r3=r3,
         r4=r4,
-        online_r1_rotation=online_r1_rotation,
+        online_r1_rotation=None if not r1 else online_r1_rotation,
         trainable=trainable,
     )
 
@@ -374,16 +385,22 @@ def test_non_destructive_transform(
 @pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [True]])
 @pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [True]])
 @pytest.mark.parametrize("shared_parallel", [pytest.param(val, id=f"shared_parallel:{val}") for val in [False, True]])
+@pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
 def test_trained_rotation_non_destructive(
-    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool
+    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool, train_smooth: bool
 ):
     func_test_trained_rotation_non_destructive(
-        online_r1_rotation=online_r1_rotation, r1=r1, r2=r2, r4=r4, shared_parallel=shared_parallel
+        online_r1_rotation=online_r1_rotation,
+        r1=r1,
+        r2=r2,
+        r4=r4,
+        shared_parallel=shared_parallel,
+        train_smooth=train_smooth,
     )
 
 
 def func_test_trained_rotation_non_destructive(
-    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool
+    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool, train_smooth: bool
 ):
     if not r1 and not r2 and not r4:
         pytest.skip("r1=False and r2=False and r4=False is not supported")
@@ -401,6 +418,11 @@ def func_test_trained_rotation_non_destructive(
     else:
         online_config = None
 
+    if train_smooth:
+        smooth_positions = ["r1", "r2", "r4"]
+    else:
+        smooth_positions = None
+
     algo_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
         rotation_size=None,
@@ -408,9 +430,11 @@ def func_test_trained_rotation_non_destructive(
         r2=r2,
         r3=False,
         r4=r4,
-        online_r1_rotation=online_r1_rotation,
+        online_r1_rotation=None if not r1 else online_r1_rotation,
         trainable=True,
         online_config=online_config,
+        train_smooth=train_smooth,
+        smooth_positions=smooth_positions,
     )
 
     # No quantization.
@@ -462,6 +486,7 @@ def func_test_trained_rotation_non_destructive(
 @pytest.mark.parametrize(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
+@pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
 def test_trained_rotation_correctness_complete(
     online_r1_rotation: bool,
     r1: bool,
@@ -470,6 +495,7 @@ def test_trained_rotation_correctness_complete(
     act_only: bool,
     weight_format: str,
     rotation_size: int | None,
+    train_smooth: bool,
 ):
     func_test_trained_rotation_correctness(
         online_r1_rotation=online_r1_rotation,
@@ -479,6 +505,7 @@ def test_trained_rotation_correctness_complete(
         act_only=act_only,
         weight_format=weight_format,
         rotation_size=rotation_size,
+        train_smooth=train_smooth,
     )
 
 
@@ -492,7 +519,10 @@ def test_trained_rotation_correctness_complete(
 @pytest.mark.parametrize(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
-def test_trained_rotation_correctness_fast(online_r1_rotation: bool, weight_format: str, rotation_size: int | None):
+@pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
+def test_trained_rotation_correctness_fast(
+    online_r1_rotation: bool, weight_format: str, rotation_size: int | None, train_smooth: bool
+):
     # TODO: maybe skip a few here.
     func_test_trained_rotation_correctness(
         online_r1_rotation=online_r1_rotation,
@@ -502,6 +532,7 @@ def test_trained_rotation_correctness_fast(online_r1_rotation: bool, weight_form
         act_only=True,
         weight_format=weight_format,
         rotation_size=rotation_size,
+        train_smooth=train_smooth,
     )
 
 
@@ -526,6 +557,7 @@ def test_trained_rotation_gptq(online_r1_rotation: bool, weight_format: str, tra
         act_only=False,
         quant_algo="gptq",
         train_act_only=train_act_only,
+        train_smooth=False,
     )
 
 
@@ -539,6 +571,7 @@ def func_test_trained_rotation_correctness(
     rotation_size: int | None,
     quant_algo: str | None = None,
     train_act_only: bool = False,
+    train_smooth: bool = False,
 ):
     """
     train_act_only: Whether to do QDQ on activations only during rotation training.
@@ -572,6 +605,11 @@ def func_test_trained_rotation_correctness(
 
     model_id = "HuggingFaceTB/SmolLM-135M"
 
+    if train_smooth:
+        smooth_positions = ["r1", "r2", "r4"]
+    else:
+        smooth_positions = None
+
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 
     rotation_config = RotationConfig(
@@ -581,8 +619,10 @@ def func_test_trained_rotation_correctness(
         r2=r2,
         r3=False,
         r4=r4,
-        online_r1_rotation=online_r1_rotation,
+        online_r1_rotation=None if not r1 else online_r1_rotation,
         trainable=True,
+        train_smooth=train_smooth,
+        smooth_positions=smooth_positions,
     )
 
     all_algo_config = [rotation_config] + algo_config
@@ -666,7 +706,8 @@ def func_test_trained_rotation_correctness(
                 assert submodule.hint_in == "r4"
 
     # In case training is done for offline rotation, LayerNorm weight is fused into linear weights prior to training, so skipping this test.
-    if r1 and online_r1_rotation:
+    # In case `train_smooth=True`, we skip this test as well as the normalization is fused into preceding layer.
+    if r1 and online_r1_rotation and not train_smooth:
         for name, param in original_weights.items():
             try:
                 assert torch.equal(param, trained_params[name])
@@ -931,8 +972,15 @@ def test_scaling_layers():
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
 @pytest.mark.parametrize("shared_parallel", [pytest.param(val, id=f"shared_parallel:{val}") for val in [False, True]])
+@pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
 def test_get_trainable_parameters(
-    r1: bool, r2: bool, r4: bool, online_r1_rotation: bool, rotation_size: int | None, shared_parallel: bool
+    r1: bool,
+    r2: bool,
+    r4: bool,
+    online_r1_rotation: bool,
+    rotation_size: int | None,
+    shared_parallel: bool,
+    train_smooth: bool,
 ):
     model_id = "HuggingFaceTB/SmolLM-135M"
 
@@ -951,6 +999,11 @@ def test_get_trainable_parameters(
     else:
         online_config = None
 
+    if train_smooth:
+        smooth_positions = ["r1", "r2", "r4"]
+    else:
+        smooth_positions = None
+
     rotation_config = RotationConfig(
         scaling_layers=SCALING_LAYERS,
         rotation_size=rotation_size,
@@ -958,9 +1011,11 @@ def test_get_trainable_parameters(
         r2=r2,
         r3=False,
         r4=r4,
-        online_r1_rotation=online_r1_rotation,
+        online_r1_rotation=None if not r1 else online_r1_rotation,
         trainable=True,
         online_config=online_config,
+        train_smooth=train_smooth,
+        smooth_positions=smooth_positions,
     )
 
     int4_per_channel_sym_spec = Int4PerChannelSpec(
@@ -979,11 +1034,29 @@ def test_get_trainable_parameters(
     quantizer = ModelQuantizer(quant_config)
     model = quantizer.quantize_model(model)
 
-    trainable_parameters = RotationProcessor.get_trainable_parameters(model, rotation_config)
+    trainable_parameters_orthogonal, trainable_parameters_adam = RotationProcessor.get_trainable_parameters(
+        model, rotation_config
+    )
 
     hidden_size = model.config.hidden_size
     head_dim = hidden_size // model.config.num_attention_heads
     intermediate_size = model.config.intermediate_size
+    num_key_value_heads = model.config.num_key_value_heads
+
+    if train_smooth:
+        # Normalization for: qkv, gate_up, o_proj, down_proj.
+        expected_norm_trainable = len(model.model.layers) * 4
+        expected_norm_params_numel = len(model.model.layers) * (
+            hidden_size * 2 + num_key_value_heads * head_dim + intermediate_size
+        )
+
+        assert len(trainable_parameters_adam) == expected_norm_trainable
+
+        total_trainable_norm_numel = 0
+        for param in trainable_parameters_adam:
+            total_trainable_norm_numel += param.numel()
+
+        assert total_trainable_norm_numel == expected_norm_params_numel
 
     if r1:
         if not online_r1_rotation:
@@ -1030,10 +1103,10 @@ def test_get_trainable_parameters(
 
     expected_trainable_total = expected_r1_trainable + expected_r2_trainable + expected_r4_trainable
 
-    assert len(trainable_parameters) == expected_trainable_total
+    assert len(trainable_parameters_orthogonal) == expected_trainable_total
 
     total_trainable_numel = 0
-    for param in trainable_parameters:
+    for param in trainable_parameters_orthogonal:
         total_trainable_numel += param.numel()
 
     expected_trainable_total_numel = (
@@ -1062,7 +1135,7 @@ def test_get_online_rotation_layers(r1: bool, r2: bool, r4: bool, online_r1_rota
         r2=r2,
         r3=False,
         r4=r4,
-        online_r1_rotation=online_r1_rotation,
+        online_r1_rotation=None if not r1 else online_r1_rotation,
         trainable=False,
     )
 

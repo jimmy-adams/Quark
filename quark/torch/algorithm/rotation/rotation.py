@@ -12,6 +12,7 @@ import torch
 import torch.nn as nn
 from tqdm import tqdm
 
+from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K, matmul_hadU
 from quark.torch.algorithm.rotation.rotation_utils import (
@@ -34,8 +35,9 @@ from quark.torch.utils.accelerate_helper import untie_parameters
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import RotationConfig
 
-
 __all__ = ["RotationProcessor"]
+
+logger = ScreenLogger(__name__)
 
 
 class OutputRotationWrapper(nn.Module):
@@ -59,6 +61,42 @@ class OutputRotationWrapper(nn.Module):
         return x
 
 
+class TrainableRMSNorm(nn.Module):
+    """
+    Adapted from Transformers' LlamaRMSNorm.
+    https://github.com/huggingface/transformers/blob/v4.57.1/src/transformers/models/llama/modeling_llama.py#L53
+
+    This class adds a trainable `smooth_values` parameter.
+
+    Beware that other models architectures (e.g. gpt-oss) may have a slightly different normalization layer implementation.
+    """
+
+    def __init__(
+        self,
+        normalization: nn.Module,
+        smooth_values: nn.Parameter,
+        norm_layer_name: str | None = None,
+    ) -> None:
+        super().__init__()
+
+        self.original_normalization = normalization
+        self.smooth_values = smooth_values
+        self.norm_layer_name = norm_layer_name
+
+        if not isinstance(self.smooth_values, nn.Parameter):
+            raise ValueError(f"Expected smooth_values to be nn.Parameter, got {type(smooth_values)}.")
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        weight = self.original_normalization.weight
+        weight = weight * self.smooth_values
+
+        input_dtype = x.dtype
+        x = x.to(torch.float32)
+        variance = x.pow(2).mean(-1, keepdim=True)
+        x = x * torch.rsqrt(variance + self.original_normalization.variance_epsilon)
+        return weight * x.to(input_dtype)
+
+
 class RotationLinear(nn.Module):
     def __init__(
         self,
@@ -67,7 +105,10 @@ class RotationLinear(nn.Module):
         hint_out: str | None = None,
         rotation_in: nn.Parameter | None = None,
         rotation_out: nn.Parameter | None = None,
-        rotate_activation: bool = False,
+        rotate_activation: bool | None = None,
+        smooth_values_in: nn.Parameter | None = None,
+        smooth_values_out: nn.Parameter | None = None,
+        smooth_first: bool | None = None,
     ) -> None:
         """
         Wrapper around a `nn.Linear` handling activation input and weight rotation for training.
@@ -75,9 +116,12 @@ class RotationLinear(nn.Module):
         :param torch.nn.Linear linear: The original nn.Linear to wrap rotations around.
         :param Optional[str] hint_in: The class of rotations the input rotation belongs to. Example: ``"r1"``. Defaults to ``None``.
         :param Optional[str] hint_out: The class of rotations the weight rotation on output feature dimension belongs to. Example: ``"r4"``. Defaults to ``None``.
-        :param torch.nn.Parameter rotation_in: The optional learnable input rotation. Example: ``"r4"``. Defaults to ``None``.
-        :param torch.nn.Parameter rotation_out: The optional learnable weight rotation on its output feature dimension. Example: ``"r4"``. Defaults to ``None``.
-        :param bool rotate_activation: Whether activations should be rotated (on top of weight) when using ``rotation_in``. Defaults to ``False``.
+        :param Optional[torch.nn.Parameter] rotation_in: The optional learnable input rotation. Example: ``"r4"``. Defaults to ``None``.
+        :param Optional[torch.nn.Parameter] rotation_out: The optional learnable weight rotation on its output feature dimension. Example: ``"r4"``. Defaults to ``None``.
+        :param Optional[bool] rotate_activation: Whether activations should be rotated (on top of weight) when using ``rotation_in``. Defaults to ``None``.
+        :param Optional[torch.nn.Parameter] smooth_values_in: The optional learnable normalization (SmoothQuant) scales, applied on the weight input features dimension. Defaults to ``None``.
+        :param Optional[torch.nn.Parameter] smooth_values_out: The optional learnable normalization (SmoothQuant) scales, applied on the weight output features dimension. Defaults to ``None``.
+        :param Optional[bool] smooth_first: When using learnable normalization SmoothQuant scales, whether to apply ``T = D @ R`` or ``T = R @ D``, with the rotation ``R`` and the SmoothQuant scales ``D`` (seen as a 1D vector, or a diagonal matrix). This parameter is similar to the approach in `OSTQuant <https://arxiv.org/abs/2501.13987>`__ paper, and is set automatically. Defaults to ``None``.
         """
         super().__init__()
 
@@ -87,18 +131,75 @@ class RotationLinear(nn.Module):
         if linear.bias is not None:
             raise NotImplementedError("bias is currently not supported with trainable rotations. Please open an issue.")
 
+        if rotation_in is not None:
+            if not isinstance(rotation_in, nn.Parameter):
+                raise ValueError(
+                    f"rotation_in is not None, expected a torch.nn.Parameter, but got {type(rotation_in)}."
+                )
+
+            if rotate_activation is None:
+                raise ValueError(
+                    "`rotation_in` is not None, but `rotate_activation` is None. This is not expected. Please open an issue."
+                )
+
+        if rotation_out is not None and not isinstance(rotation_out, nn.Parameter):
+            raise ValueError(f"rotation_out is not None, expected a torch.nn.Parameter, but got {type(rotation_out)}.")
+
+        if smooth_values_in is not None:
+            assert smooth_values_in.ndim == 1
+
+            # Not equal for GQA.
+            assert linear.in_features % smooth_values_in.shape[0] == 0
+
+            if not isinstance(smooth_values_in, nn.Parameter):
+                raise ValueError(
+                    f"smooth_values_in is not None, expected a torch.nn.Parameter, but got {type(smooth_values_in)}."
+                )
+
+            if smooth_first is None:
+                raise ValueError(
+                    "`smooth_values_in` is not None, but `smooth_first` is None. This is not expected. Please open an issue."
+                )
+
+        if smooth_values_out is not None:
+            assert isinstance(smooth_values_out, nn.Parameter)
+            assert smooth_values_out.ndim == 1
+            assert linear.weight.shape[0] == smooth_values_out.shape[0]
+
         self.linear = linear
+
+        self.in_features = self.linear.in_features
+        self.out_features = self.linear.out_features
+
         self.rotation_in = rotation_in
         self.rotation_out = rotation_out
+
+        self.smooth_values_in = smooth_values_in
+        self.smooth_first = smooth_first
+
+        self.smooth_values_out = smooth_values_out
 
         self.hint_in = hint_in
         self.hint_out = hint_out
 
         self.rotate_activation = rotate_activation
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # NOTE: self.linear.weight is never modified in the training.
-        weight = self.linear.weight
+    def apply_in_normalization_weight(self, weight: torch.Tensor) -> torch.Tensor:
+        smooth_values_in = self.smooth_values_in  # type: ignore[union-attr]
+
+        if smooth_values_in.shape[0] != self.in_features:  # type: ignore[union-attr]
+            # Grouped-Query-Attention (GQA) case for v_proj/o_proj.
+            weight = weight.view(weight.shape[0], -1, smooth_values_in.shape[0])  # type: ignore[union-attr]
+            weight = weight * (1 / smooth_values_in[None, None])
+            weight = weight.view(weight.shape[0], -1)
+        else:
+            weight = weight * (1 / smooth_values_in[None])
+
+        return weight
+
+    def apply_in_transform(self, x: torch.Tensor, weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        if self.smooth_values_in is not None and self.smooth_first:
+            weight = self.apply_in_normalization_weight(weight)
 
         if self.rotation_in is not None:
             weight = rotate_with_size(weight, rotation_matrix=self.rotation_in)
@@ -106,10 +207,34 @@ class RotationLinear(nn.Module):
             if self.rotate_activation:
                 x = rotate_with_size(x, rotation_matrix=self.rotation_in)
 
+        if self.smooth_values_in is not None and not self.smooth_first:
+            weight = self.apply_in_normalization_weight(weight)
+
+        return x, weight
+
+    def apply_out_transform(self, weight: torch.Tensor) -> torch.Tensor:
+        if self.smooth_values_out is not None and self.smooth_first:
+            weight = weight * self.smooth_values_out[:, None]
+
         if self.rotation_out is not None:
             # Assume the inverse rotation is applied on activations elsewhere.
             weight = rotate_with_size(weight.T, rotation_matrix=self.rotation_out)
             weight = weight.T.contiguous()
+
+        if self.smooth_values_out is not None and not self.smooth_first:
+            weight = weight * self.smooth_values_out[:, None]
+
+        return weight
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # NOTE: self.linear.weight is never modified in the training.
+        weight = self.linear.weight
+
+        # Apply transformations on weights, activations. For the weight, transformations may be applied on both
+        # its in_features and out_features dimensions.
+        x, weight = self.apply_in_transform(x, weight)
+
+        weight = self.apply_out_transform(weight)
 
         dtype = x.dtype
         device = x.device
@@ -141,18 +266,36 @@ class RotationProcessor(BaseAlgoProcessor):
         self.random_r2 = rotation_config.random_r2
         self.online_r1_rotation = rotation_config.online_r1_rotation
 
-        if self.rotation_config.r1:
-            self.scaling_layers = RotationProcessor.get_scaling_layers(
-                self.layers, rotation_config.scaling_layers, skip_last=self.online_r1_rotation
-            )
-            assert self.scaling_layers is not None
-        else:
-            self.scaling_layers = None  # type: ignore
+        # `scaling_layers` is used only for r1 rotation, or trainable r1 normalization.
+        self.scaling_layers = RotationProcessor.get_scaling_layers(
+            self.layers, rotation_config.scaling_layers, skip_last=self.online_r1_rotation
+        )
+        assert self.scaling_layers is not None
 
         self.rotation_buffer = {}  # type: ignore
 
         self.trainable = rotation_config.trainable
-        self.shared_parallel = rotation_config.online_config.shared_parallel  # type: ignore[union-attr]
+
+        self.shared_parallel = None
+        if rotation_config.online_config:
+            self.shared_parallel = rotation_config.online_config.shared_parallel  # type: ignore[union-attr]
+
+        self.train_smooth = rotation_config.train_smooth
+
+        # List of "r1", "r2", "r4" where to apply normalization training.
+        self.smooth_positions = rotation_config.smooth_positions
+
+        # Chooses between `T = R @ D` or `T = D @ R` transform.
+        # This has no effect in case `train_smooth=False`.
+        # We use:
+        # - In case of online rotation: `T = D @ R`
+        # - In case of offline rotation: `T = R @ D`
+        if not rotation_config.r1:
+            self.smooth_first = True
+        else:
+            self.smooth_first = self.online_r1_rotation  # type: ignore[assignment]
+
+        logger.debug(f"Using smooth_first={self.smooth_first}")
 
     def apply(self) -> None:
         # R1 needs to be applied on embed_tokens as:
@@ -179,12 +322,190 @@ class RotationProcessor(BaseAlgoProcessor):
         if self.rotation_config.r4:
             self.r4()
 
+        if self.trainable and self.train_smooth:
+            self.apply_train_smooth()
+
         if self.trainable:
             for name, param in self.model.named_parameters():
-                if any([substring in name for substring in ["shared_r1_rotation", "rotation_out", "rotation_in"]]):
+                if any(
+                    [
+                        substring in name
+                        for substring in [
+                            "shared_r1_rotation",
+                            "rotation_out",
+                            "rotation_in",
+                            "smooth_values_in",
+                            "smooth_values_out",
+                        ]
+                    ]
+                ):
                     param.requires_grad = True
                 else:
                     param.requires_grad = False
+
+    @staticmethod
+    def initialize_smooth_values(
+        in_features: int, dtype: torch.dtype, device: torch.device, layers_pattern: dict[str, Any] | None
+    ) -> tuple[torch.nn.Parameter, str | None]:
+        # NOTE: It is useful to add
+        # `+ torch.rand(in_features, dtype=dtype, device=device) * 0.5 + 0.5`
+        # to verify the transform equivalence. Although transforms are mathematically equivalent,
+        # there can be significant numerical differences, depending on the model.
+        smooth_values = torch.ones(in_features, dtype=dtype, device=device)
+        smooth_values = torch.nn.Parameter(smooth_values)
+
+        norm_layer_name = None
+        if layers_pattern is not None:
+            norm_layer_name = layers_pattern["norm_module"]
+
+        return smooth_values, norm_layer_name
+
+    def apply_train_smooth(self) -> None:
+        if "r1" in self.smooth_positions:  # type: ignore[operator]
+            for layers_pattern in tqdm(self.scaling_layers, desc="Applying trainable smoothquant on R1"):
+                next_modules = [
+                    getattr_recursive(self.model, layer_name) for layer_name in layers_pattern["next_modules"]
+                ]
+
+                if isinstance(next_modules[0], RotationLinear):
+                    dtype = next_modules[0].linear.weight.dtype
+                    device = next_modules[0].linear.weight.device
+                else:
+                    dtype = next_modules[0].weight.dtype
+                    device = next_modules[0].weight.device
+
+                smooth_values, norm_layer_name = RotationProcessor.initialize_smooth_values(
+                    in_features=next_modules[0].in_features,
+                    dtype=dtype,
+                    device=device,
+                    layers_pattern=layers_pattern,
+                )
+
+                # TODO: cleanup hard-coded model.norm
+                if "model.norm" not in layers_pattern["norm_module"]:
+                    norm_layer = getattr_recursive(self.model, layers_pattern["norm_module"])
+                    trainable_norm_layer = TrainableRMSNorm(norm_layer, smooth_values, norm_layer_name)
+                    setattr_recursive(self.model, layers_pattern["norm_module"], trainable_norm_layer)
+
+                for i, layer in enumerate(next_modules):
+                    full_layer_name = layers_pattern["next_modules"][i]
+
+                    # TODO: cleanup
+                    if "lm_head" in full_layer_name:
+                        logger.info("skip lm_head for trainable normalization!")
+                        continue
+
+                    # e.g. `"model.layers.10.mlp"`.
+                    next_module_parent_name = ".".join(full_layer_name.split(".")[:-1])
+
+                    if next_module_parent_name == "":
+                        next_module_parent = self.model
+                    else:
+                        next_module_parent = getattr_recursive(self.model, next_module_parent_name)
+                    relative_layer_name = full_layer_name.split(".")[-1]
+
+                    if isinstance(layer, RotationLinear):
+                        assert layer.smooth_values_in is None
+                        layer.smooth_values_in = smooth_values
+                        layer.smooth_first = self.smooth_first
+                    else:
+                        rotation_linear = RotationLinear(
+                            layer, smooth_values_in=smooth_values, smooth_first=self.smooth_first
+                        )
+
+                        setattr(next_module_parent, relative_layer_name, rotation_linear)
+
+        if "r2" in self.smooth_positions:  # type: ignore[operator]
+            for i, layer in tqdm(
+                enumerate(self.layers),
+                desc="Applying trainable smoothquant on R2",
+                total=self.model.config.num_hidden_layers,
+            ):
+                layer_proj_v = get_model_layers(layer, self.rotation_config.v_proj)
+                layer_proj_o = get_model_layers(layer, self.rotation_config.o_proj)
+
+                if isinstance(layer_proj_v, RotationLinear):
+                    dtype = layer_proj_v.linear.weight.dtype
+                    device = layer_proj_v.linear.weight.device
+                else:
+                    dtype = layer_proj_o.weight.dtype
+                    device = layer_proj_o.weight.device
+
+                # layer_proj_v.weight.shape: [out, in] = [num_key_value_heads * head_dim, hidden_size]
+                # layer_proj_o.weight.shape: [out, in] = [hidden_size, num_attention_heads * head_dim]
+                # with potentially num_key_value_heads < num_attention_heads.
+                smooth_values, _ = RotationProcessor.initialize_smooth_values(
+                    in_features=layer_proj_v.out_features,
+                    dtype=dtype,
+                    device=device,
+                    layers_pattern=None,
+                )
+
+                if isinstance(layer_proj_v, RotationLinear):
+                    layer_proj_v.smooth_values_out = smooth_values
+                    layer_proj_v.smooth_first = self.smooth_first
+                else:
+                    rotation_linear_v_proj = RotationLinear(
+                        layer_proj_v, smooth_values_out=smooth_values, smooth_first=self.smooth_first
+                    )
+                    setattr_recursive(layer, self.rotation_config.v_proj, rotation_linear_v_proj)
+
+                if isinstance(layer_proj_o, RotationLinear):
+                    layer_proj_o.smooth_values_in = smooth_values
+                    layer_proj_o.smooth_first = self.smooth_first
+                else:
+                    rotation_linear_o_proj = RotationLinear(
+                        layer_proj_o, smooth_values_in=smooth_values, smooth_first=self.smooth_first
+                    )
+                    setattr_recursive(layer, self.rotation_config.o_proj, rotation_linear_o_proj)
+
+        if "r4" in self.smooth_positions:  # type: ignore[operator]
+            for layer in tqdm(self.layers, desc="Applying trainable smoothquant on down_proj (R4)"):
+                mlp = get_model_layers(layer, self.rotation_config.mlp)
+
+                if isinstance(layer_proj_v, RotationLinear):
+                    dtype = mlp.up_proj.linear.weight.dtype
+                    device = mlp.up_proj.linear.weight.device
+                else:
+                    dtype = mlp.up_proj.weight.dtype
+                    device = mlp.up_proj.weight.device
+
+                smooth_values, _ = RotationProcessor.initialize_smooth_values(
+                    in_features=mlp.down_proj.in_features,
+                    dtype=dtype,
+                    device=device,
+                    layers_pattern=None,
+                )
+
+                # Fuse normalization into up_proj weight.
+                if isinstance(mlp.up_proj, RotationLinear):
+                    assert mlp.up_proj.smooth_values_out is None
+                    mlp.up_proj.smooth_values_out = smooth_values
+                    mlp.up_proj.smooth_first = self.smooth_first
+                else:
+                    rotation_linear_up_proj = RotationLinear(
+                        mlp.up_proj, smooth_values_out=smooth_values, smooth_first=self.smooth_first
+                    )
+
+                    # TODO: avoid llama specialization.
+                    up_proj_name = f"{self.rotation_config.mlp}.up_proj"
+
+                    setattr_recursive(layer, up_proj_name, rotation_linear_up_proj)
+
+                # Fuse normalization inverse into down_proj weight.
+                if isinstance(mlp.down_proj, RotationLinear):
+                    assert mlp.down_proj.smooth_values_in is None
+                    mlp.down_proj.smooth_values_in = smooth_values
+                    mlp.down_proj.smooth_first = self.smooth_first
+                else:
+                    rotation_linear_down_proj = RotationLinear(
+                        mlp.down_proj, smooth_values_in=smooth_values, smooth_first=self.smooth_first
+                    )
+
+                    # TODO: avoid llama specialization.
+                    down_proj_name = f"{self.rotation_config.mlp}.down_proj"
+
+                    setattr_recursive(layer, down_proj_name, rotation_linear_down_proj)
 
     def get_prev_out_channels_dims(self, prev_modules: list[nn.Module]) -> list[int]:
         prev_out_channels_dims = []
@@ -328,7 +649,6 @@ class RotationProcessor(BaseAlgoProcessor):
         layers_pattern: dict[str, Any],
         next_modules: list[nn.Module],
         rotation_size: int,
-        rotate_activation: bool = True,
     ) -> None:
         if self.shared_parallel:
             r1_rotation = get_rotation_matrix(
@@ -355,9 +675,7 @@ class RotationProcessor(BaseAlgoProcessor):
                 r1_rotation = nn.Parameter(r1_rotation)
 
             assert not isinstance(layer, RotationLinear)
-            rotation_linear = RotationLinear(
-                layer, rotation_in=r1_rotation, hint_in="r1", rotate_activation=rotate_activation
-            )
+            rotation_linear = RotationLinear(layer, rotation_in=r1_rotation, hint_in="r1", rotate_activation=True)
 
             setattr(next_module_parent, relative_layer_name, rotation_linear)
 
@@ -665,14 +983,37 @@ class RotationProcessor(BaseAlgoProcessor):
         model = model.eval()
 
         for name, submodule in model.named_modules():
+            if isinstance(submodule, TrainableRMSNorm):
+                logger.debug(f"Converting TrainableRMSNorm: {name}")
+                weight = submodule.original_normalization.weight.data * submodule.smooth_values.data
+                submodule.original_normalization.weight.data = weight
+                setattr_recursive(model, submodule.norm_layer_name, submodule.original_normalization)
+
             if isinstance(submodule, RotationLinear):
+                logger.debug(f"Converting RotationLinear: {name}")
                 original_linear = submodule.linear
+
+                # Handle weight transformations on the input dimension.
+                if submodule.smooth_values_in is not None and submodule.smooth_first:
+                    weight = submodule.apply_in_normalization_weight(original_linear.weight.data)
+                    original_linear.weight.data = weight
 
                 if submodule.rotation_in is not None:
                     rotate_in_channels_(original_linear, submodule.rotation_in)
 
+                if submodule.smooth_values_in is not None and not submodule.smooth_first:
+                    weight = submodule.apply_in_normalization_weight(original_linear.weight.data)
+                    original_linear.weight.data = weight
+
+                # Handle weight transformations on the output dimension.
+                if submodule.smooth_values_out is not None and submodule.smooth_first:
+                    original_linear.weight.data = original_linear.weight.data * submodule.smooth_values_out[:, None]
+
                 if submodule.rotation_out is not None:
                     rotate_out_channels_(original_linear, submodule.rotation_out)
+
+                if submodule.smooth_values_out is not None and not submodule.smooth_first:
+                    original_linear.weight.data = original_linear.weight.data * submodule.smooth_values_out[:, None]
 
                 # TODO: Support layer_quant_config here.
                 # We need to re-initialize quantizers, as `weight.is_dynamic` is set to
@@ -720,7 +1061,9 @@ class RotationProcessor(BaseAlgoProcessor):
         return model
 
     @staticmethod
-    def get_trainable_parameters(model: nn.Module, rotation_config: RotationConfig) -> list[nn.Parameter]:
+    def get_trainable_parameters(
+        model: nn.Module, rotation_config: RotationConfig
+    ) -> tuple[list[nn.Parameter], list[nn.Parameter]]:
         """
         Gets a list of trainable parameters to train orthogonal transforms.
 
@@ -733,27 +1076,35 @@ class RotationProcessor(BaseAlgoProcessor):
         trainable_parameters = []
         trainable_parameters_pointers = set()
 
-        if hasattr(model, "shared_r1_rotation"):
-            trainable_parameters.append(model.shared_r1_rotation)
-            trainable_parameters_pointers.add(model.shared_r1_rotation.data_ptr())
+        trainable_parameters_adam = []
 
-        for _, submodule in model.named_modules():
-            if isinstance(submodule, RotationLinear):
-                if (
-                    submodule.rotation_in is not None
-                    and submodule.rotation_in.data_ptr() not in trainable_parameters_pointers
-                ):
-                    trainable_parameters.append(submodule.rotation_in)
-                    trainable_parameters_pointers.add(submodule.rotation_in.data_ptr())
+        for name, param in model.named_parameters():
+            if param.data_ptr() not in trainable_parameters_pointers and (
+                "rotation_in" in name or "rotation_out" in name or "shared_r1_rotation" in name
+            ):
+                trainable_parameters.append(param)
+                trainable_parameters_pointers.add(param.data_ptr())
 
-                if (
-                    submodule.rotation_out is not None
-                    and submodule.rotation_out.data_ptr() not in trainable_parameters_pointers
-                ):
-                    trainable_parameters.append(submodule.rotation_out)
-                    trainable_parameters_pointers.add(submodule.rotation_out.data_ptr())
+        if rotation_config.train_smooth:
+            for name, submodule in model.named_modules():
+                if isinstance(submodule, RotationLinear):
+                    if submodule.smooth_values_in is not None:
+                        assert submodule.smooth_values_in.requires_grad
 
-        return trainable_parameters
+                        # Avoids /root/miniforge3/lib/python3.12/site-packages/torch/_compile.py:53: UserWarning: optimizer contains a parameter group with duplicate parameters; in future, this will cause an error; see github.com/pytorch/pytorch/issues/40967 for more information
+                        if submodule.smooth_values_in.data_ptr() not in trainable_parameters_pointers:
+                            trainable_parameters_adam.append(submodule.smooth_values_in)
+                            trainable_parameters_pointers.add(submodule.smooth_values_in.data_ptr())
+
+                    if submodule.smooth_values_out is not None:
+                        assert submodule.smooth_values_out.requires_grad
+
+                        # Avoids /root/miniforge3/lib/python3.12/site-packages/torch/_compile.py:53: UserWarning: optimizer contains a parameter group with duplicate parameters; in future, this will cause an error; see github.com/pytorch/pytorch/issues/40967 for more information
+                        if submodule.smooth_values_out.data_ptr() not in trainable_parameters_pointers:
+                            trainable_parameters_adam.append(submodule.smooth_values_out)
+                            trainable_parameters_pointers.add(submodule.smooth_values_out.data_ptr())
+
+        return trainable_parameters, trainable_parameters_adam
 
     @staticmethod
     def prepare_model_for_reloading_fake(model: nn.Module, quantization_config: QConfig) -> None:

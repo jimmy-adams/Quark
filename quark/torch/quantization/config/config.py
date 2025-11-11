@@ -2097,9 +2097,11 @@ class RotationConfig(AlgoConfig):
     :param str o_proj: A string indicating the path to the o projection layer, starting from the decoder layer it is in.
     :param str self_attn: A string indicating the path to the self attention block, starting from the decoder layer it is in.
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
-    :param bool online_r1_rotation: Whether the activation rotation ``R1`` should be kept online instead of being fused into the preceding layer weights. In case ``online_r1_rotation=False``, a single ``R1`` rotation is shared across all layers, whereas specialized rotations can be used per linear layer in case the activation rotation is done online. Defaults to ``False``, i.e. ``R1`` is fused offline.
+    :param Optional[bool] online_r1_rotation: Whether the activation rotation ``R1`` should be kept online instead of being fused into the preceding layer weights. In case ``online_r1_rotation=False``, a single ``R1`` rotation is shared across all layers, whereas specialized rotations can be used per linear layer in case the activation rotation is done online. Defaults to ``False``, i.e. ``R1`` is fused offline. If `R1` is not used, defaults to ``None``.
     :param bool trainable: Whether to insert trainable rotations.
     :param Optional[OnlineRotationConfig] online_config: Configuration specific to online rotations. Refer to :py:class:`.OnlineRotationConfig`. Defaults to ``OnlineRotationConfig(shared_parallel=False)`` for online trainable ``R1``, otherwise defaults to ``OnlineRotationConfig(shared_parallel=None)`` (no effect).
+    :param Optional[bool] train_smooth: Whether to train SmoothQuant scales. The trainable transform is then ``T = D @ R`` (or ``T = R @ D``) with the rotation ``R`` and the SmoothQuant scales ``D`` (seen as a 1D vector, or a diagonal matrix). This parameter is similar to the approach in `OSTQuant <https://arxiv.org/abs/2501.13987>`__ paper. Defaults to ``None``. In case ``trainable=True``, defaults to ``False``.
+    :param Optional[List[str]] smooth_positions: A list of rotation positions to train smoothing scales for. Acceptable list values are ``"r1"``, ``"r2"``, ``"r4"``. Defaults to ``None``. In case ``trainable=True``, defaults to ``[]``.
 
     Example for llama model:
 
@@ -2175,9 +2177,11 @@ class RotationConfig(AlgoConfig):
     o_proj: str = "self_attn.o_proj"
     self_attn: str = "self_attn"
     mlp: str = "mlp"
-    online_r1_rotation: bool = False
+    online_r1_rotation: bool | None = None
     online_config: OnlineRotationConfig | None = None
     trainable: bool = False
+    train_smooth: bool | None = None
+    smooth_positions: list[str] | None = None
 
     def __post_init__(self) -> None:
         if self.random is not None:
@@ -2192,6 +2196,15 @@ class RotationConfig(AlgoConfig):
                 f"random_r1=True or random_r2=True along with a custom rotation_size={self.rotation_size} is not supported at the moment in RotationConfig. Please open an issue."
             )
 
+        if self.r1:
+            if self.online_r1_rotation is None:
+                self.online_r1_rotation = False
+        else:
+            if self.online_r1_rotation is not None:
+                raise ValueError(
+                    f"The configuration online_r1_rotation={self.online_r1_rotation} has no effect along r1={self.r1}."
+                )
+
         if self.trainable and self.r3:
             raise NotImplementedError("trainable=True along `r3=True` is not implemented.")
 
@@ -2203,8 +2216,18 @@ class RotationConfig(AlgoConfig):
         else:
             if self.trainable and self.r1 and self.online_r1_rotation:
                 self.online_config = OnlineRotationConfig(shared_parallel=False)
-            else:
-                self.online_config = OnlineRotationConfig(shared_parallel=None)
+
+        if self.trainable and self.train_smooth is None:
+            self.train_smooth = False
+            self.smooth_positions = []
+
+        if self.train_smooth and not self.trainable:
+            raise ValueError(f"train_smooth={self.train_smooth} along trainable={self.trainable} is not supported.")
+
+        if self.train_smooth and self.smooth_positions is None:
+            raise ValueError(
+                "RotationConfig.smooth_positions needs to be set in case RotationConfig.train_smooth=True, got None."
+            )
 
 
 @dataclass
