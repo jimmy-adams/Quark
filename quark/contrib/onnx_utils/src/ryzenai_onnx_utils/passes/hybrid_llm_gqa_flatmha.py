@@ -20,7 +20,7 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype_auto,
     add_cast_dtype_to_bfloat16_auto,
 )
-from ryzenai_onnx_utils.typing import PassOutputArgs, is_static_shape
+from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType
 
 
 def concatenate_initializers(
@@ -61,7 +61,7 @@ def get_qk_attribute(matmuls: Sequence[onnx.NodeProto], attr_name: str, check_eq
     return onnx.helper.make_attribute(attr_name, attr_value)
 
 
-def replace_output_shape(graph: onnx.GraphProto, output_name: str, dtype: int, new_shape: Sequence[int]) -> None:
+def replace_output_shape(graph: onnx.GraphProto, output_name: str, dtype: int, new_shape: ShapeType) -> None:
     index = next(i for i, v in enumerate(graph.output) if v.name == output_name)
     graph.output.pop(index)
     new_tvi = onnx.helper.make_tensor_value_info(output_name, dtype, new_shape)
@@ -235,25 +235,23 @@ def replacement(
     new_nodes.append(v_matmul)
 
     v_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(v_matmul.output[0], extractor)
-    past_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
-    past_v_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[4], extractor)
-    assert is_static_shape(past_k_shape) and is_static_shape(past_v_shape)
+    present_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.output[1], extractor)
+    present_v_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.output[2], extractor)
 
     replace_output_shape(
         extractor.graph,
         gqa.output[1],
         ryzenai_onnx_utils.matcher.get_dtype(gqa.output[1], extractor),
-        past_k_shape,
+        present_k_shape,
     )
     replace_output_shape(
         extractor.graph,
         gqa.output[2],
         ryzenai_onnx_utils.matcher.get_dtype(gqa.output[2], extractor),
-        past_v_shape,
+        present_v_shape,
     )
 
-    present_v_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.output[2], extractor)
-    assert is_static_shape(present_v_shape)
+    assert isinstance(present_v_shape[1], int) and isinstance(present_v_shape[3], int)
     assert present_v_shape[0] == v_matmul_shape[0]
     assert present_v_shape[1] * present_v_shape[3] == v_matmul_shape[2]
     reshaped_shape = [present_v_shape[0], present_v_shape[1], 1, present_v_shape[3]]
@@ -275,7 +273,8 @@ def replacement(
         "pad_tensor",
         onnx.TensorProto.INT64,
         [8],
-        [0, 0, 0, 0, 0, 0, present_v_shape[2] - 1, 0],
+        # this is a placeholder that should get removed when the op is replaced
+        [0, 0, 0, 0, 0, 0, 4096 - 1, 0],
     )
     new_initializers.append(pad_tensor)
     pad = onnx.helper.make_node(
@@ -348,7 +347,22 @@ def replacement(
             "sin_cos_cache_token",
         ]
     )
-
+    past_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
+    kv_num_heads = past_k_shape[1]
+    num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
+    seq_len = output_shape[1]
+    total_seq_len = past_k_shape[2]
+    token_len = total_seq_len
+    head_size = past_k_shape[3]
+    is_dyn = False
+    if (
+        "dynamic_shape_list" in params.attributes
+        and "attention_mask_padded" in params.attributes["dynamic_shape_list"][0]
+    ):
+        new_inputs.append("attention_mask_padded")
+        mask_shape = ryzenai_onnx_utils.matcher.get_shape("attention_mask_padded", extractor)
+        token_len = mask_shape[1]
+        is_dyn = True
     post_cast_output, post_cast_output_tvi = add_cast_bfloat16_to_dtype_auto(gqa.output[0], pass_id, domain, extractor)
     new_nodes.extend(post_cast_output)
     new_tvis.extend(post_cast_output_tvi)
@@ -380,7 +394,10 @@ def replacement(
     seq_len = output_shape[1]
     total_seq_len = past_k_shape[2]
     head_size = past_k_shape[3]
-    input_shapes = [kv_num_heads, num_heads, seq_len, total_seq_len, head_size]
+    if is_dyn:
+        input_shapes = [kv_num_heads, num_heads, seq_len, token_len, head_size, total_seq_len]
+    else:
+        input_shapes = [kv_num_heads, num_heads, seq_len, total_seq_len, head_size]
     if ryzenai_onnx_utils.matcher.has_attribute(q_rotary, "rotary_embedding_dim"):
         rope_dim = onnx.helper.get_node_attr_value(q_rotary, "rotary_embedding_dim")
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "rotary_embedding_dim", rope_dim)

@@ -9,6 +9,7 @@ attributes:
     is_bfp16: "flat"
     is_llm: true
     enable_ctrl_pkt: false
+
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:

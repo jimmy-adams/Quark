@@ -27,6 +27,9 @@ def replacement(
     if ryzenai_onnx_utils.matcher.has_attribute(mha, "external_buffers"):
         return subgraph, [], None
 
+    has_dynamic_attention_mask = any(x == "attention_mask_padded" for x in mha.input)
+    attention_mask_offset = 1 if has_dynamic_attention_mask else 0
+
     external_buffers = []
     ort_offset = 0
     fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
@@ -41,7 +44,9 @@ def replacement(
     external_buffers.extend([4 + ort_offset, 1, 0, 0])  # sin/cos cache
     external_buffers.extend([1 + ort_offset, 0, buffer_offset + 0, alias_offset + 0])  # past k
     external_buffers.extend([2 + ort_offset, 0, buffer_offset + 1, alias_offset + 1])  # past v
-    external_buffers.extend([6 + ort_offset, 0, buffer_offset + 2, alias_offset + 0])  # present k
+    external_buffers.extend(
+        [6 + ort_offset + attention_mask_offset, 0, buffer_offset + 2, alias_offset + 0]
+    )  # present k
     ryzenai_onnx_utils.matcher.add_attribute(mha, "external_buffers", external_buffers)
     # [onnx_arg_index, state_table_idx, function, function_arg]
     # for LLMs, there's only one state table so set it to zero here
@@ -54,7 +59,7 @@ def replacement(
     # present_k
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(mha.output[1], extractor)
     ryzenai_onnx_utils.matcher.append_value_in_attribute(
-        mha, "update_tensor_offsets", [6 + ort_offset, 0, mul_func, present_k_shape[-1] * 2]
+        mha, "update_tensor_offsets", [6 + ort_offset + attention_mask_offset, 0, mul_func, present_k_shape[-1] * 2]
     )
 
     return subgraph, [], None

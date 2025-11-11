@@ -93,58 +93,6 @@ def make_shape_gather_nodes(
     return new_nodes, initializers, new_tvis, outputs
 
 
-def make_slice_nodes(
-    input_tensor_name: str,
-    dims: list[tuple[str, int, int]],  # [("h", 0, 2), ("w", 0, 3)]
-    slice_ends: dict[str, str],
-    dtype: int,
-) -> tuple[list[onnx.NodeProto], list[onnx.TensorProto], list[onnx.ValueInfoProto], str]:
-    """
-    Build chained Slice nodes with starts + axes.
-
-    Args:
-      input_tensor_name: input to slice.
-      dims: list of (label, start_value, axis_value).
-      slice_ends: {label: slice end input name}.
-      final_output_name: final output tensor name.
-
-    Returns:
-      nodes: Slice nodes.
-      initializers: starts and axes tensors.
-      tvis: starts and axes TVIs.
-    """
-    nodes = []
-    initializers = []
-    tvis = []
-
-    prev_output = input_tensor_name
-    for i, (label, start_val, axis_val) in enumerate(dims):
-        start_name = f"{input_tensor_name}_start_{label}"
-        axis_name = f"{input_tensor_name}_axis_{label}"
-
-        start_tensor = numpy_helper.from_array(np.array([start_val], dtype=np.int64), name=start_name)
-        axis_tensor = numpy_helper.from_array(np.array([axis_val], dtype=np.int64), name=axis_name)
-        initializers.extend([start_tensor, axis_tensor])
-
-        tvi_start = helper.make_tensor_value_info(start_name, onnx.TensorProto.INT64, start_tensor.dims)
-        tvi_axis = helper.make_tensor_value_info(axis_name, onnx.TensorProto.INT64, axis_tensor.dims)
-        tvis.extend([tvi_start, tvi_axis])
-
-        out_name = f"{input_tensor_name}_" + "_".join([label for label, _, _ in dims[: i + 1]]) + "_slice"
-        slice_node = helper.make_node(
-            "Slice",
-            inputs=[prev_output, start_name, slice_ends[label], axis_name],
-            outputs=[out_name],
-            name=f"{input_tensor_name}_Slice_{label.upper()}",
-        )
-        tvi_slice = helper.make_tensor_value_info(out_name, dtype, None)
-        tvis.append(tvi_slice)
-        nodes.append(slice_node)
-        prev_output = out_name
-
-    return nodes, initializers, tvis, prev_output
-
-
 def make_arith_node(
     input_name: str,
     op_type: str = "Mul",  # "Mul" or "Div"
@@ -238,7 +186,7 @@ def replacement(
                     if out == original_output_name:
                         node.output[idx] = internal_output_name
 
-            slice_nodes, slice_inits, slice_tvis, _ = make_slice_nodes(
+            slice_nodes, slice_inits, slice_tvis, _ = ryzenai_onnx_utils.matcher.make_slice_nodes(
                 input_tensor_name=internal_output_name,
                 dims=[("h", 0, 2), ("w", 0, 3)],
                 slice_ends=gather_outputs,

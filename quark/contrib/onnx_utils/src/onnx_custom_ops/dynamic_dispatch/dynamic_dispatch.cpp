@@ -613,6 +613,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   std::vector<std::vector<int64_t>> runtime_input_shapes;
   runtime_input_shapes.reserve(input_indices.size());
   OpsFusion::DynamicShapeInfo dynamic_dim_map;
+  size_t tensor_idx = 0;
   for (const auto& index : input_indices) {
     ::Tensor input_tensor;
     runtime_input_shapes.push_back(
@@ -621,7 +622,8 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     if (input_shapes_[index].size() != 0) {
       input_tensor = getInputTensor(ctx, index, input_shapes_[index]);
     } else {
-      input_tensor = getInputTensor(ctx, index, runtime_input_shapes.at(index));
+      input_tensor =
+        getInputTensor(ctx, index, runtime_input_shapes.at(tensor_idx));
       for (auto dim_i = 0; dim_i < is_inputs_dims_dynamic_[index].size();
            dim_i++) {
         if (is_inputs_dims_dynamic_[index][dim_i] == false) {
@@ -630,7 +632,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         dynamic_dim_map.dyn_shapes.insert(
           std::make_pair(
             dynamic_input_shapes_[index][dim_i],
-            runtime_input_shapes[index][dim_i]
+            runtime_input_shapes[tensor_idx][dim_i]
           )
         );
       }
@@ -646,6 +648,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     }
 #endif  // DD_COMPUTEX
     input_Tensor.push_back(input_tensor);
+    tensor_idx++;
   }
 
   int64_t symbolic_dims_indice = find_dynamic_shape_list(dynamic_dim_map);

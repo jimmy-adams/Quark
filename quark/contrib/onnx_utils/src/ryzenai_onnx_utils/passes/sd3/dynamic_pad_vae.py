@@ -15,7 +15,6 @@ from ryzenai_onnx_utils.passes.sd3.dynamic_pad_mmdit import (
     make_arith_node,
     make_dynamic_pad_node,
     make_shape_gather_nodes,
-    make_slice_nodes,
 )
 
 
@@ -78,7 +77,7 @@ def replacement(
         initializers.extend([arith_h_init, arith_w_init])
         new_tvis.extend([arith_h_tvi, arith_w_tvi])
 
-        slice_nodes, slice_inits, slice_tvis, _ = make_slice_nodes(
+        slice_nodes, slice_inits, slice_tvis, _ = ryzenai_onnx_utils.matcher.make_slice_nodes(
             input_tensor_name=internal_output_name,
             dims=[("h", 0, 2), ("w", 0, 3)],
             slice_ends={"h": arith_h_out_name, "w": arith_w_out_name},

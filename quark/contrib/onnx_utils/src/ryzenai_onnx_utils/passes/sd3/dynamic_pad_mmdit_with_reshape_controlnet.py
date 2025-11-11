@@ -14,7 +14,7 @@ from ryzenai_onnx_utils.matcher import (
 )
 from ryzenai_onnx_utils.passes import global_pass
 
-from .dynamic_pad_mmdit import make_arith_node, make_dynamic_pad_node, make_shape_gather_nodes, make_slice_nodes
+from .dynamic_pad_mmdit import make_arith_node, make_dynamic_pad_node, make_shape_gather_nodes
 
 # def make_concat_reshape_nodes(
 #     input_tensor_name: str,
@@ -393,7 +393,7 @@ def replacement(
             initializers.extend(controlner_output_shape_inits)
             new_tvis.extend(controlnet_output_shape_tvis)
 
-            slice_nodes, slice_inits, slice_tvis, slice_output_name = make_slice_nodes(
+            slice_nodes, slice_inits, slice_tvis, slice_output_name = ryzenai_onnx_utils.matcher.make_slice_nodes(
                 input_tensor_name=reshape_output_name,
                 dims=[("h", 0, 1), ("w", 0, 2)],
                 slice_ends={"h": final_arith_h_out_name, "w": final_arith_w_out_name},
@@ -452,7 +452,7 @@ def replacement(
                 if out == original_output_name:
                     node.output[idx] = internal_output_name
 
-        slice_nodes, slice_inits, slice_tvis, _ = make_slice_nodes(
+        slice_nodes, slice_inits, slice_tvis, _ = ryzenai_onnx_utils.matcher.make_slice_nodes(
             input_tensor_name=internal_output_name,
             dims=[("h", 0, 2), ("w", 0, 3)],
             slice_ends=gather_outputs,

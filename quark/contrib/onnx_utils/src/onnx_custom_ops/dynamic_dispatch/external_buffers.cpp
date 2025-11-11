@@ -110,7 +110,7 @@ void ExternalBuffers::construct(
       external_input_indices_.try_emplace(i, name);
     }
 
-    if (name.find("attention_mask") != std::string::npos) {
+    if (name.find("attention_mask_const_uint") != std::string::npos) {
       attention_mask_index_ = i;
     }
   }

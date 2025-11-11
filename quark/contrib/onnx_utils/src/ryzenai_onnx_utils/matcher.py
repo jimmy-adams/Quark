@@ -923,6 +923,67 @@ def build_tvi(
     return onnx.helper.make_tensor_value_info(new_name, new_dtype, new_shape)
 
 
+def make_slice_nodes(
+    input_tensor_name: str,
+    dims: list[tuple[str, int, int]],  # e.g. [("h", 0, 2), ("w", 0, 3)]
+    slice_ends: dict[str, str],
+    dtype: int,
+    output_shape: ShapeType | None = None,
+) -> tuple[list[onnx.NodeProto], list[onnx.TensorProto], list[onnx.ValueInfoProto], str]:
+    """
+    Build chained Slice nodes with starts + axes.
+    Args:
+      input_tensor_name: input to slice.
+      dims: list of (label, start_value, axis_value).
+      slice_ends: {label: slice end input name}.
+      dtype: dtype of the output tensor.
+      output_shape: shape of the output tensor, if known.
+    Returns:
+      nodes: Slice nodes.
+      initializers: starts and axes tensors.
+      tvis: starts and axes TVIs.
+    """
+    nodes = []
+    initializers = []
+    tvis = []
+
+    prev_output = input_tensor_name
+    for i, (label, start_val, axis_val) in enumerate(dims):
+        start_name = f"{input_tensor_name}_start"
+        axis_name = f"{input_tensor_name}_axis"
+        if label:
+            start_name += f"_{label}"
+            axis_name += f"_{label}"
+
+        start_tensor = onnx.numpy_helper.from_array(np.array([start_val], dtype=np.int64), name=start_name)
+        axis_tensor = onnx.numpy_helper.from_array(np.array([axis_val], dtype=np.int64), name=axis_name)
+        initializers.extend([start_tensor, axis_tensor])
+
+        tvi_start = onnx.helper.make_tensor_value_info(start_name, onnx.TensorProto.INT64, start_tensor.dims)
+        tvi_axis = onnx.helper.make_tensor_value_info(axis_name, onnx.TensorProto.INT64, axis_tensor.dims)
+        tvis.extend([tvi_start, tvi_axis])
+
+        if label:
+            out_name = f"{input_tensor_name}_" + "_".join([label for label, _, _ in dims[: i + 1]]) + "_slice"
+        else:
+            out_name = f"{input_tensor_name}_slice"
+        slice_name = f"{input_tensor_name}_Slice"
+        if label:
+            slice_name += f"_{label.upper()}"
+        slice_node = onnx.helper.make_node(
+            "Slice",
+            inputs=[prev_output, start_name, slice_ends[label], axis_name],
+            outputs=[out_name],
+            name=slice_name,
+        )
+        tvi_slice = onnx.helper.make_tensor_value_info(out_name, dtype, output_shape)
+        tvis.append(tvi_slice)
+        nodes.append(slice_node)
+        prev_output = out_name
+
+    return nodes, initializers, tvis, prev_output
+
+
 def set_opset(model: onnx.ModelProto, domain: str, version: int) -> None:
     found = False
     opsets = model.opset_import
