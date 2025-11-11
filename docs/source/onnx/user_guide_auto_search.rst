@@ -236,6 +236,7 @@ Conclusion
 ----------
 
 The Automatic Search for model quantization provides a systematic approach to explore different quantization configurations in search of the best-performing model. By leveraging intelligent search algorithms and efficient evaluation processes, this approach can significantly improve the accuracy and efficiency of model quantization, making it easier to deploy optimized models in real-world applications.
+Please refer to the Quark Auto Search Tutorial `example <../tutorials/onnx/auto_search/onnx_auto_search_tutorial>`.
 
 FAQ
 ---
