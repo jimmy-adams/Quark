@@ -22,6 +22,7 @@ passes:
     # - initializers_to_bfloat16
     - normalize_gqa
     - normalize_matmulnbits
+    - hybrid_llm_skipsimplifiedlayernorm
     - hybrid_llm_ssmlp
     - hybrid_llm_gqa
     - hybrid_llm_qkv_matmul

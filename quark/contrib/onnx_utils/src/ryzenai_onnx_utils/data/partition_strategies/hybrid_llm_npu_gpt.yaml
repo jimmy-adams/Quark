@@ -40,7 +40,7 @@ passes:
     - hybrid_llm_matmulnbits
     - hybrid_llm_qmoe
     # TODO: need custom op support for this
-    # - hybrid_llm_skipsimplifiedlayernorm
+    # - hybrid_llm_sslrn
     # to remove castavx insertions
     - hybrid_llm_reshape_bfloat16
     #- hybrid_llm_gqa_rotary_dim
