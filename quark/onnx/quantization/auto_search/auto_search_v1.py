@@ -314,17 +314,14 @@ def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = "", sav
 
 def logger_config(log_path: str = "./auto_search.log", logging_name: str = "auto search") -> logging.Logger:
     logger = logging.getLogger(logging_name)
-
-    logger.setLevel(level=logging.INFO)
-
-    handler = logging.FileHandler(log_path, encoding="UTF-8")
-    handler.setLevel(logging.INFO)
-
-    console = logging.StreamHandler()
-    console.setLevel(logging.DEBUG)
-
-    logger.addHandler(handler)
-    logger.addHandler(console)
+    if not logger.handlers:
+        logger.setLevel(level=logging.INFO)
+        handler = logging.FileHandler(log_path, encoding="UTF-8")
+        handler.setLevel(logging.INFO)
+        console = logging.StreamHandler()
+        console.setLevel(logging.DEBUG)
+        logger.addHandler(handler)
+        logger.addHandler(console)
     return logger
 
 
@@ -789,7 +786,7 @@ class AutoSearch:
                 self.metric = METRICS[self.auto_search_config.search_metric]
             else:
                 self.metric = METRICS["L2"]
-                self.logger.error(
+                self.logger.warning(
                     f"search metric:{metric_str} is not supported yet! you can change your metric setting or set it in user defined evaluator!"
                 )
 

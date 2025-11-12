@@ -319,7 +319,13 @@ def prepare_model_with_conv_depthwiseconv_conv(output_dir):
         output_dir, f"conv_depthwiseconv_conv_model_quantized_{np.random.randint(0, 10000)}.onnx"
     ).as_posix()
     torch.onnx.export(
-        model, dummy_input, onnx_model_path, input_names=["input"], output_names=["output"], opset_version=17
+        model,
+        dummy_input,
+        onnx_model_path,
+        input_names=["input"],
+        output_names=["output"],
+        opset_version=17,
+        dynamo=False,
     )
     print(f"Model has been saved to {onnx_model_path}")
     return onnx_model_path, onnx_quantized_model_path
