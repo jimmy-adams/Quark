@@ -22,20 +22,21 @@ def _get_matmul_params(
     matmul: onnx.NodeProto,
     extractor: onnx.utils.Extractor,
     params: ryzenai_onnx_utils.ReplaceParams,
-) -> TupleInts4:
+) -> list[TupleInts4]:
     input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[0], extractor)
-    if any(isinstance(x, str) for x in input_shape):
-        input_shape_candidates = get_dynamic_shape_candidate([tuple(x for x in input_shape)], params.attributes)
-        assert all(tuple(input_shape_candidates[0][0]) == tuple(candidate[0]) for candidate in input_shape_candidates)
-        input_shape = input_shape_candidates[0][0]
-
     weight_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[1], extractor)
     output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.output[0], extractor)
-    if any(isinstance(x, str) for x in output_shape):
-        output_shape_candidates = get_dynamic_shape_candidate([tuple(x for x in output_shape)], params.attributes)
-        assert all(tuple(output_shape_candidates[0][0]) == tuple(candidate[0]) for candidate in output_shape_candidates)
-        output_shape = output_shape_candidates[0][0]
-    return get_matmul_params(input_shape, weight_shape, output_shape)
+    if any(isinstance(x, str) for x in input_shape):
+        input_output_shape_lists = get_dynamic_shape_candidate(
+            [tuple(x for x in input_shape), tuple(x for x in output_shape)], params.attributes
+        )
+        BMKNS = [
+            get_matmul_params(input_output_shape[0], weight_shape, input_output_shape[1])
+            for input_output_shape in input_output_shape_lists
+        ]
+        return list(set(BMKNS))
+    else:
+        return [get_matmul_params(input_shape, weight_shape, output_shape)]
 
 
 def is_dittbib_supported(
@@ -53,6 +54,7 @@ def is_dittbib_supported(
     supported_shapes = {
         "sd15": {},
         "sd3": {
+            ((1, 160, 1536), (1, 160, 1536)),
             ((2, 160, 1536), (2, 160, 1536)),
             ((2, 1024, 1536), (2, 1024, 1536)),
             ((2, 4096, 1536), (2, 4096, 1536)),
@@ -61,6 +63,7 @@ def is_dittbib_supported(
     supported_shapes_dyn = {
         "sd15": {},
         "sd3": {
+            ((1, 160, 1536), (1, 160, 1536)),
             ((2, 160, 1536), (2, 160, 1536)),
         },
     }
@@ -89,7 +92,7 @@ def weights_shuffle_dittbib(
     if meant2be == "SDGemm" or meant2be == "SDGemm_bfp":
         # gemm
         matmul = nodes[1]
-        B, M, K, N = _get_matmul_params(matmul, extractor, params)
+        BMKNS = _get_matmul_params(matmul, extractor, params)
         add = nodes[2]
         nonlinear = ""
         if len(nodes) == 4:
@@ -102,18 +105,36 @@ def weights_shuffle_dittbib(
             b_name = add.input[1]
         weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(w_name, extractor)
         bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(b_name, extractor)
-        weight_bfp: np.ndarray = sd.dit_fusion_gemm_to_bfp16(
+        B0, M0, K0, N0 = BMKNS[0]
+        weight_bfp_0 = sd.dit_fusion_gemm_to_bfp16(
             weight.astype(np.float32),
             bias.astype(np.float32),
             meant2be,
-            np.array([B, M, K], dtype=np.int32),
+            np.array([B0, M0, K0], dtype=np.int32),
             True,
             nonlinear,
             sd_dit_type,
             True,
             preemption,
         )
-        return weight_bfp
+        if len(BMKNS) > 1:
+            for B, M, K, _N in BMKNS:
+                weight_bfp: np.ndarray = sd.dit_fusion_gemm_to_bfp16(
+                    weight.astype(np.float32),
+                    bias.astype(np.float32),
+                    meant2be,
+                    np.array([B, M, K], dtype=np.int32),
+                    True,
+                    nonlinear,
+                    sd_dit_type,
+                    True,
+                    preemption,
+                )
+                if np.any(weight_bfp != weight_bfp_0):
+                    raise ValueError("Weight mismatch, between different BMKNS")
+            return weight_bfp_0
+        else:
+            return weight_bfp_0
 
     if meant2be == "SDLayerNorm":
         # ln
@@ -159,10 +180,6 @@ def replacement(
     if any(isinstance(x, str) for x in matmul0_input_shape):
         matmul0_input_shape_candidates = get_dynamic_shape_candidate(
             [tuple(x for x in matmul0_input_shape)], params.attributes
-        )
-        assert all(
-            tuple(matmul0_input_shape_candidates[0][0]) == tuple(candidate[0])
-            for candidate in matmul0_input_shape_candidates
         )
         mid_dim = matmul0_input_shape_candidates[0][0][1]
     else:
