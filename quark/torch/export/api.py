@@ -47,6 +47,10 @@ from quark.torch.export.utils import (
     _untie_parameters,
 )
 from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.model_transformation import (
+    export_cache_state_dict_from_model,
+    import_model_with_cache_from_safetensors,
+)
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import setattr_recursive
 from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
@@ -69,6 +73,21 @@ __all__ = [
 ]
 
 logger = ScreenLogger(__name__)
+
+
+def _get_submodule_or_none(model: nn.Module, module_path: str) -> nn.Module | None:
+    """Resolve a dotted submodule path without raising exceptions.
+
+    Works with nested modules and ModuleList entries (numeric names).
+    Returns None if any segment is missing.
+    """
+    cur: nn.Module = model
+    for part in module_path.split("."):
+        modules = getattr(cur, "_modules", None)
+        if not isinstance(modules, dict) or part not in modules:
+            return None
+        cur = modules[part]
+    return cur
 
 
 class BaseExporter(ABC):
@@ -145,6 +164,13 @@ class SafetensorsExporter(BaseExporter):
         # Create a copy of the model to avoid modifying the original
         original_config = self.model.config.__dict__.copy()
 
+        # Prepare cache for export if present
+        cache_prepared = False
+        if quant_config is not None:
+            from quark.torch.quantization.model_transformation import prepare_model_for_cache_export
+
+            cache_prepared = prepare_model_for_cache_export(self.model, quant_config)
+
         # Create temporary config objects for processing
         temp_json_config = JsonExporterConfig(
             weight_format=self.weight_format,
@@ -173,12 +199,59 @@ class SafetensorsExporter(BaseExporter):
         processor.merge_scale()
         processed_model = processor.get_processed_model()
 
+        # Export cache state dict if present
+        cache_state_dict = {}
+        if cache_prepared and quant_config is not None:
+            cache_state_dict = export_cache_state_dict_from_model(self.model, quant_config)
+            if cache_state_dict:
+                logger.info(f"Including cache quantization state dict with {len(cache_state_dict)} entries")
+
+        # Export using HF format (single call), optionally attach alias-only output scales
+        alias_only_cache: dict[str, torch.Tensor] = (
+            {k: v for k, v in cache_state_dict.items() if k.endswith(".output_scale")} if cache_state_dict else {}
+        )
+
+        inserted_buffers: list[tuple[nn.Module, str]] = []
+        if alias_only_cache:
+            for full_key, tensor in alias_only_cache.items():
+                module_path = full_key.rsplit(".", 1)[0]
+                target_module = _get_submodule_or_none(processed_model, module_path)
+                if target_module is None:
+                    logger.debug(
+                        "[CACHE EXPORT] Skipping alias %s because module path %s was not found",
+                        full_key,
+                        module_path,
+                    )
+                    continue
+
+                existing_attr = getattr(target_module, "output_scale", None)
+                if isinstance(existing_attr, torch.Tensor):
+                    with torch.no_grad():
+                        existing_attr.copy_(tensor)
+                elif existing_attr is None:
+                    target_module.register_buffer("output_scale", tensor.clone())
+                    inserted_buffers.append((target_module, "output_scale"))
+                else:
+                    logger.debug(
+                        "[CACHE EXPORT] Unable to attach output_scale to %s because attribute already exists",
+                        module_path,
+                    )
+                    continue
+
         if self.weight_format == "real_quantized":
             # Useful only for Transformers models, see the comment below regarding the serialization keys.
             processed_model._fix_state_dict_key_on_save = staticmethod(_fix_state_dict_key_on_save)
 
         # Export using HF format
         export_hf_model(model=processed_model, export_dir=str(self.output_dir))
+
+        # Clean up any temporary buffers we inserted
+        for module, buffer_name in inserted_buffers:
+            buffers = getattr(module, "_buffers", None)
+            if isinstance(buffers, dict) and buffer_name in buffers:
+                del buffers[buffer_name]
+            if hasattr(module, buffer_name):
+                delattr(module, buffer_name)
 
         # Reset model config to original state
         self.model.config.__dict__.clear()
@@ -700,6 +773,10 @@ class SafetensorsImporter(BaseImporter):
 
         # Convert model
         model = _convert_quantized_model(model, model_config)
+
+        config_from_model = getattr(model, "quant_config", None)
+        if config_from_model is not None:
+            import_model_with_cache_from_safetensors(model, checkpoint_weights, config_from_model)
 
         logger.info("safetensors quantized model imported successfully.")
         return model

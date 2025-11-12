@@ -69,6 +69,8 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
 
         reorder = True if pack_method == "reorder" else False
         self._custom_mode: str = custom_mode
+        self._quant_config: QLayerConfig | None = quant_config  # Store for cache quantization check
+
         self._init_qparamlinear(linear, reorder, quant_config)
         self._quant_dict = None
 

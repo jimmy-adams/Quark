@@ -156,6 +156,10 @@ class QConfig(BaseConfigImpl, BaseQConfig):
     # The minimum scale of kv_cache quantization.
     min_kv_scale: float = 0.0
 
+    # Control whether KV-cache quantization is applied post-RoPE (inside HF Cache.update).
+    # When False (default), legacy pre-RoPE behaviour applies (module-level K/V output quantizers).
+    kv_cache_post_rope: bool = False
+
     # A quantization specifications of nn.functional.softmax output.
     softmax_quant_spec: QTensorConfig | None = None
 
@@ -185,6 +189,10 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         for name, config in self.kv_cache_quant_config.items():
             kv_cache_quant_config_dict[name] = config.to_dict()
         config_dict["kv_cache_quant_config"] = kv_cache_quant_config_dict
+
+        # Only serialize kv_cache_post_rope - it's needed to determine cache integration behavior during import
+        # kv_cache_group and min_kv_scale are export-time processing parameters and not needed for import
+        config_dict["kv_cache_post_rope"] = self.kv_cache_post_rope
 
         config_dict["quant_mode"] = self.quant_mode.name
 
@@ -267,11 +275,14 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         # get version from config_dict, if not found (e.g. models exported with amd-quark<=0.8), set it to `None`.
         version = config_dict["version"] if "version" in config_dict else None
 
+        kv_cache_post_rope = config_dict.get("kv_cache_post_rope", False)
+
         return cls(
             global_quant_config=global_quant_config,
             layer_type_quant_config=layer_type_quant_config,
             layer_quant_config=layer_quant_config,
             kv_cache_quant_config=kv_cache_quant_config,
+            kv_cache_post_rope=kv_cache_post_rope,
             exclude=exclude,
             algo_config=algo_config,
             softmax_quant_spec=softmax_quant_spec,

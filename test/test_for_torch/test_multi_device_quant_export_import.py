@@ -295,12 +295,16 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str):
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize(
-    "kv_cache_group",
-    [pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]],
+    "kv_cache_group,kv_cache_post_rope",
+    [
+        pytest.param([], False, id="no-kv"),
+        pytest.param(["*k_proj", "*v_proj"], False, id="kv-pre-rope"),
+        pytest.param(["*k_proj", "*v_proj"], True, id="kv-post-rope"),
+    ],
 )
 @pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
 @retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU.
-def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
+def test_fp8_kv_cache_import(kv_cache_group: list[str], kv_cache_post_rope: bool, weight_format: str):
     """
     Test Features:
         Import Format:            Json-safetensors
@@ -335,6 +339,8 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
         kv_cache_group=kv_cache_group,
         exclude=EXCLUDE_LAYERS,
     )
+    if len(kv_cache_group) > 0:
+        quant_config.kv_cache_post_rope = kv_cache_post_rope  # type: ignore[attr-defined]
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
         with tempfile.TemporaryDirectory() as tmpdir:

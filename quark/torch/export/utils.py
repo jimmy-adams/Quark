@@ -267,6 +267,11 @@ def _build_quantized_model(
             RotationProcessor.prepare_model_for_reloading_fake(model, quantization_config)
 
     logger.info("Converting quantized ops end")
+
+    # Attach quantization config to model for later use (e.g., cache import)
+    model.quant_config = quantization_config  # type: ignore[attr-defined]
+    model.quark_quantized = True  # type: ignore[attr-defined]
+
     return model
 
 

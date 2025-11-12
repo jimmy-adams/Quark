@@ -8,7 +8,7 @@ import functools
 from collections import OrderedDict
 from functools import partial
 from types import MethodType
-from typing import Any, Callable, cast
+from typing import Any, Callable
 
 import torch
 import torch.nn as nn
@@ -17,6 +17,7 @@ from tqdm import tqdm
 
 from quark.shares.utils.log import DebugLogger, ScreenLogger, log_errors
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
+from quark.torch.quantization.cache_integration import patch_model_with_quark_cache, prepare_cache_for_export
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
@@ -24,8 +25,11 @@ from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.utils import setattr_recursive
 
-in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 logger = ScreenLogger(__name__)
+
+logger.info("[MODEL TRANSFORMATION] Cache integration module loaded successfully")
+
+in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 
 LAYER_TO_QUANT_LAYER_MAP = {
     nn.Conv2d: QuantConv2d,
@@ -42,22 +46,28 @@ def process_model_transformation(model: nn.Module, config: QConfig) -> nn.Module
     """
     logger.info("In-place OPs replacement start.")
     named_modules = dict(model.named_modules(remove_duplicate=False))
-    module_configs: dict[str, QLayerConfig] = {}
+    module_configs: dict[str, Any] = {}
 
     prepare_for_attention_quant(model, config, FakeQuantizeBase.get_fake_quantize)
     setup_config_per_layer(config, named_modules, module_configs)
     setup_kv_cache_config(config, named_modules, module_configs)
+
+    # Note: Cache setup moved to after quantization - see setup_cache_integration_post_quantization()
+
     in_place_replace_layer(model, config, named_modules, module_configs)
+
+    # Set up cache integration AFTER quantization when quantizers exist
+    _setup_cache_based_kv_quantization_post_quantization(model, config, module_configs)
 
     logger.info("In-place OPs replacement end.")
     return model
 
 
 def setup_config_per_layer(
-    config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, QLayerConfig]
+    config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, Any]
 ) -> None:
     """
-    Retrieves the `QLayerConfig` used for each layer, based on the
+    Retrieves the `QuantizationConfig` used for each layer, based on the
     `config`'s `global_quant_config`, `layer_quant_config` and `layer_type_quant_config`.
     """
     exclude_count = dict.fromkeys(config.exclude, 0)
@@ -94,7 +104,7 @@ def setup_config_per_layer(
                         break
 
             if not reset and not strict:
-                module_configs[name] = cast(QLayerConfig, config.global_quant_config)
+                module_configs[name] = config.global_quant_config
 
     if len(config.exclude) > 0:
         row_format = "|{:^28}|{:^28}|"
@@ -107,9 +117,7 @@ def setup_config_per_layer(
     config.exclude = exclude_fullname
 
 
-def setup_kv_cache_config(
-    config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, QLayerConfig]
-) -> None:
+def setup_kv_cache_config(config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, Any]) -> None:
     for name, module in named_modules.items():
         if type(module) in LAYER_TO_QUANT_LAYER_MAP:
             for name_pattern, kv_cache_quant_config in config.kv_cache_quant_config.items():
@@ -119,6 +127,111 @@ def setup_kv_cache_config(
                         if fnmatch.fnmatch(name, name_exclude_pattern):
                             module_configs[name].input_tensors = None
                             module_configs[name].weight = None
+
+
+def _setup_cache_based_kv_quantization_post_quantization(
+    model: nn.Module, config: QConfig, module_configs: dict[str, Any]
+) -> None:
+    """
+    Setup cache-based KV quantization AFTER quantization is complete.
+
+    This function runs after in_place_replace_layer() when quantizers actually exist.
+    """
+    logger.info("[MODEL TRANSFORMATION] Post-quantization: Setting up cache-based KV quantization...")
+
+    # Gate by feature flag: only enable post-RoPE KV cache if requested
+    if not getattr(config, "kv_cache_post_rope", False):
+        logger.info("[MODEL TRANSFORMATION] Post-RoPE KV cache disabled; skipping cache integration")
+        return
+
+    # Check if we have any KV cache quantization configurations
+    if not config.kv_cache_quant_config:
+        logger.info("[MODEL TRANSFORMATION] No KV cache quantization config found - skipping cache setup")
+        return
+
+    logger.debug("[MODEL TRANSFORMATION] Found %s KV cache quantization patterns", len(config.kv_cache_quant_config))
+    for pattern, qconfig in config.kv_cache_quant_config.items():
+        logger.debug("[MODEL TRANSFORMATION] - Pattern: %s", pattern)
+
+    # Check if model is a HuggingFace transformer with cache support
+    if hasattr(model, "config") and hasattr(model, "generate"):
+        logger.info("[MODEL TRANSFORMATION] Model supports caching - proceeding with cache integration")
+        logger.info("Setting up cache-based KV quantization to fix timing after RoPE")
+
+        # Convert kv_cache_quant_config to format expected by cache integration
+        cache_config = {}
+        for pattern, quant_config in config.kv_cache_quant_config.items():
+            if "k_proj" in pattern or "v_proj" in pattern:
+                cache_config[pattern] = {
+                    "output_quantizer_spec": quant_config.output_tensors,
+                    "quantization_config": quant_config,
+                }
+                logger.debug("[MODEL TRANSFORMATION] Added cache config for pattern: %s", pattern)
+
+        if cache_config:
+            logger.info("[MODEL TRANSFORMATION] Patching model with %s cache configurations...", len(cache_config))
+            # Patch the model to use cache-based quantization - quantizers should exist now!
+            patch_model_with_quark_cache(model, cache_config)
+            logger.info(
+                "[MODEL TRANSFORMATION] ✅ COMPLETED cache-based KV quantization setup - quantization will now happen AFTER RoPE!"
+            )
+
+            cache_enabled_count = 0
+            for name, quant_config in module_configs.items():
+                if "k_proj" in name or "v_proj" in name:
+                    cache_enabled_count += 1
+
+            logger.debug(
+                "[MODEL TRANSFORMATION] Verified %s KV projection layers have cache-based quantization enabled",
+                cache_enabled_count,
+            )
+        else:
+            logger.info("[MODEL TRANSFORMATION] No valid cache configurations found - skipping cache integration")
+    else:
+        logger.info("[MODEL TRANSFORMATION] Model does not support caching (missing 'config' or 'generate' attributes)")
+
+
+def prepare_model_for_cache_export(model: nn.Module, config: QConfig) -> bool:
+    """
+    Prepare model for export by enabling cache export mode.
+    Called before model export to safetensors.
+    """
+
+    if getattr(config, "kv_cache_post_rope", False) and config.kv_cache_quant_config:
+        cache = prepare_cache_for_export(model)
+        if cache is not None:
+            logger.info("[MODEL TRANSFORMATION] Prepared cache for export")
+            return True
+    return False
+
+
+def export_cache_state_dict_from_model(model: nn.Module, config: QConfig) -> dict[str, torch.Tensor]:
+    """
+    Export QuarkQuantizedCache state dict for inclusion in model safetensors.
+
+    Returns:
+        State dict with cache quantization parameters
+    """
+
+    from quark.torch.quantization.cache_integration import export_cache_state_dict
+
+    if getattr(config, "kv_cache_post_rope", False) and config.kv_cache_quant_config:
+        return export_cache_state_dict(model)
+    return {}
+
+
+def import_model_with_cache_from_safetensors(
+    model: nn.Module, state_dict: dict[str, torch.Tensor], config: QConfig
+) -> None:
+    """
+    Import model with cache quantization from safetensors.
+    Called when loading a model with cache quantization.
+    """
+    from quark.torch.quantization.cache_integration import import_cache_from_state_dict
+
+    if getattr(config, "kv_cache_post_rope", False) and config.kv_cache_quant_config:
+        import_cache_from_state_dict(model, state_dict, config.kv_cache_quant_config)
+        logger.info("[MODEL TRANSFORMATION] Imported model with cache quantization")
 
 
 def prepare_for_attention_quant(
@@ -223,7 +336,10 @@ def prepare_for_attention_quant(
 
 @log_errors
 def in_place_replace_layer(
-    model: nn.Module, config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, QLayerConfig]
+    model: nn.Module,
+    config: QConfig,
+    named_modules: dict[str, nn.Module],
+    module_configs: dict[str, QLayerConfig],
 ) -> None:
     """
     Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.

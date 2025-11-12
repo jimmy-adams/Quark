@@ -588,12 +588,16 @@ def test_fp8_inp_weight_out_import(weight_format: str):
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
 @pytest.mark.parametrize(
-    "kv_cache_group",
-    [pytest.param(kv_cache_group, id=str(kv_cache_group)) for kv_cache_group in [[], ["*k_proj", "*v_proj"]]],
+    "kv_cache_group,kv_cache_post_rope",
+    [
+        pytest.param([], False, id="no-kv"),
+        pytest.param(["*k_proj", "*v_proj"], False, id="kv-pre-rope"),
+        pytest.param(["*k_proj", "*v_proj"], True, id="kv-post-rope"),
+    ],
 )
 @pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
 @retry_flaky_test()  # Test is flaky (~1/50 fail on MI250) on GPU.
-def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
+def test_fp8_kv_cache_import(kv_cache_group: list[str], kv_cache_post_rope: bool, weight_format: str):
     """
     Test Features:
         Import Format:            Json-safetensors
@@ -628,6 +632,9 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
         kv_cache_group=kv_cache_group,
         exclude=EXCLUDE_LAYERS,
     )
+    # Toggle post-RoPE path only when kv cache is enabled
+    if len(kv_cache_group) > 0:
+        quant_config.kv_cache_post_rope = kv_cache_post_rope  # type: ignore[attr-defined]
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
 
@@ -677,6 +684,167 @@ def test_fp8_kv_cache_import(kv_cache_group: list[str], weight_format: str):
                                     assert torch.allclose(
                                         output, ref_output, atol=1e-4
                                     )  # This one appears not to be flaky.
+
+
+# For torch requirement, refer to /pull/2529#issuecomment-235620
+@require_torch_higher_or_equal("2.6")
+@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+@retry_flaky_test()
+def test_kv_cache_post_rope_integration(weight_format: str):
+    """
+    Test Features:
+        Specifically verify post-RoPE KV cache quantization integration.
+        This test validates that:
+        1. QuarkQuantizedCache is properly attached when kv_cache_post_rope=True
+        2. Output quantizers are moved from k_proj/v_proj to cache level
+        3. Cache quantization state is properly exported/imported
+        4. Cache works correctly during inference with use_cache=True
+    """
+    from pathlib import Path
+
+    from safetensors import safe_open
+
+    from quark.torch.quantization.cache_integration import QuarkQuantizedCache
+
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
+        dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
+    )
+
+    EXCLUDE_LAYERS = ["lm_head"]
+
+    W_FP8_A_FP8_PER_TENSOR_CONFIG = QLayerConfig(input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC)
+    layer_quant_config = {
+        "*v_proj": QLayerConfig(
+            input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
+        ),
+        "*k_proj": QLayerConfig(
+            input_tensors=FP8_PER_TENSOR_SPEC, weight=FP8_PER_TENSOR_SPEC, output_tensors=FP8_PER_TENSOR_SPEC
+        ),
+    }
+    kv_cache_quant_config = layer_quant_config.copy()
+    kv_cache_group = ["*k_proj", "*v_proj"]
+
+    quant_config = QConfig(
+        global_quant_config=W_FP8_A_FP8_PER_TENSOR_CONFIG,
+        layer_quant_config=layer_quant_config,
+        kv_cache_quant_config=kv_cache_quant_config,
+        kv_cache_group=kv_cache_group,
+        exclude=EXCLUDE_LAYERS,
+    )
+    # Enable post-RoPE quantization
+    quant_config.kv_cache_post_rope = True  # type: ignore[attr-defined]
+
+    with torch.inference_mode():
+        quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+
+        # ✅ VERIFY 1: QuarkQuantizedCache is attached
+        assert hasattr(quant_model, "_quark_cache"), (
+            "Model should have _quark_cache attribute when kv_cache_post_rope=True"
+        )
+        assert isinstance(quant_model._quark_cache, QuarkQuantizedCache), "Cache should be QuarkQuantizedCache instance"
+        assert len(quant_model._quark_cache.quantized_layers) > 0, "Cache should have quantized layers configured"
+
+        # ✅ VERIFY 2: k_proj/v_proj output quantizers are disabled (moved to cache)
+        disabled_count = 0
+        preserved_count = 0
+        for name, module in quant_model.named_modules():
+            if ("k_proj" in name or "v_proj" in name) and hasattr(module, "_output_quantizer"):
+                # Output quantizer should be disabled
+                assert module._output_quantizer is None, (
+                    f"{name} output_quantizer should be None (disabled) with post-RoPE, "
+                    "as quantization now happens in cache"
+                )
+                disabled_count += 1
+
+                # But quantizer should be preserved for cache use
+                if hasattr(module, "_quark_cache_output_quantizer"):
+                    preserved_count += 1
+
+        assert disabled_count > 0, "Should have found and disabled k_proj/v_proj output quantizers"
+        assert preserved_count > 0, "Should have preserved quantizers for cache use"
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            export_safetensors(
+                model=quant_model,
+                output_dir=tmpdir,
+                custom_mode="quark",
+                weight_format=weight_format,
+                pack_method="reorder",
+            )
+
+            # ✅ VERIFY 3: Cache quantization scales are exported to safetensors
+            with safe_open(Path(tmpdir, "model.safetensors"), framework="pt") as f:
+                checkpoint_keys = list(f.keys())
+
+                # Look for output_scale keys (these are the cache quantization scales)
+                output_scale_keys = [
+                    k for k in checkpoint_keys if ".output_scale" in k and ("k_proj" in k or "v_proj" in k)
+                ]
+
+                assert len(output_scale_keys) > 0, (
+                    f"Cache quantization scales should be exported with post-RoPE. "
+                    f"Found keys: {[k for k in checkpoint_keys if 'output_scale' in k]}"
+                )
+
+            # Get reference outputs before import
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+            # ✅ VERIFY 4: Test with use_cache=True
+            with torch.no_grad():
+                cached_output = quant_model(INPUT_IDS, use_cache=True)
+                assert cached_output.past_key_values is not None, "Should return past_key_values when use_cache=True"
+                # Verify it's our QuarkQuantizedCache
+                assert isinstance(cached_output.past_key_values, QuarkQuantizedCache), (
+                    "past_key_values should be QuarkQuantizedCache instance"
+                )
+                # Verify cache has layers populated after inference
+                assert len(cached_output.past_key_values.layers) > 0, (
+                    "Cache should have layers populated after inference"
+                )
+
+            # ✅ VERIFY 5: Import and verify cache integration is restored
+            for device in ["meta", torch_device]:
+                config = AutoConfig.from_pretrained(MODEL_DIR)
+                with torch.device(device):
+                    original_model = AutoModelForCausalLM.from_config(config)
+
+                original_model.eval()
+
+                q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+
+                # Verify imported model has cache attached
+                assert hasattr(q_model, "_quark_cache"), "Imported model should have _quark_cache attribute restored"
+                assert isinstance(q_model._quark_cache, QuarkQuantizedCache), (
+                    "Imported cache should be QuarkQuantizedCache instance"
+                )
+
+                with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
+                    for _, param in q_model.named_parameters():
+                        assert param.device != "meta"
+                    for _, param in q_model.named_buffers():
+                        assert param.device != "meta"
+
+                    if device == "meta":
+                        q_model = q_model.to(torch_device)
+
+                    # Test basic inference
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                    # Verify outputs are valid (may differ slightly from ref due to export/import)
+                    for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
+                        assert output.shape == ref_output.shape, "Output shapes should match"
+                        assert not torch.isnan(output).any(), "Outputs should not contain NaN"
+                        assert not torch.isinf(output).any(), "Outputs should not contain Inf"
+
+                    # ✅ VERIFY 6: Test use_cache=True on imported model
+                    with torch.no_grad():
+                        cached_output_imported = q_model(INPUT_IDS, use_cache=True)
+                        assert cached_output_imported.past_key_values is not None, (
+                            "Imported model should support use_cache=True"
+                        )
+                        assert isinstance(cached_output_imported.past_key_values, QuarkQuantizedCache), (
+                            "Imported model should use QuarkQuantizedCache"
+                        )
 
 
 @slow_test
@@ -1071,7 +1239,8 @@ def test_wfp4_afp8_import(weight_format: str):
 
 
 @require_torch_higher_or_equal("2.6")
-def test_kv_layers_exclude_import():
+@pytest.mark.parametrize("kv_cache_post_rope", [False, True])
+def test_kv_layers_exclude_import(kv_cache_post_rope: bool):
     """
     Test Features:
         Import Format:            Json-safetensors
@@ -1100,6 +1269,7 @@ def test_kv_layers_exclude_import():
         kv_cache_quant_config=kv_cache_quant_config,
         exclude=EXCLUDE_LAYERS,
     )
+    quant_config.kv_cache_post_rope = kv_cache_post_rope  # type: ignore[attr-defined]
     with torch.inference_mode():
         quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
 

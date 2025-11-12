@@ -174,6 +174,16 @@ def main(args: argparse.Namespace) -> None:
             exclude_layers=args.exclude_layers,
         )
 
+        # Optionally enable post-RoPE KV cache quantization
+        if getattr(args, "kv_cache_post_rope", False):
+            if hasattr(quant_config, "kv_cache_post_rope"):
+                quant_config.kv_cache_post_rope = True
+            else:
+                warnings.warn(
+                    "--kv_cache_post_rope specified but quant_config has no 'kv_cache_post_rope' field; flag ignored.",
+                    RuntimeWarning,
+                )
+
         # 4-2. In-place replacement of model modules with quantized versions.
         quantizer = ModelQuantizer(quant_config, args.multi_device)
         model = quantizer.quantize_model(model, calib_dataloader)
@@ -318,6 +328,11 @@ if __name__ == "__main__":
         "--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", None]
     )
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
+    parser.add_argument(
+        "--kv_cache_post_rope",
+        action="store_true",
+        help="If set, quantize KV cache after RoPE (inside cache) instead of at k_proj/v_proj outputs.",
+    )
     parser.add_argument(
         "--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"]
     )
