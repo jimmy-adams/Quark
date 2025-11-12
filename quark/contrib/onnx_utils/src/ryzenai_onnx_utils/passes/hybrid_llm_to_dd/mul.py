@@ -45,8 +45,12 @@ def replacement(
     lora = params.get_bool_attr("lora", False)
     if lora:
         op_version = "flat"
+        ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "lora", lora)
 
     ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "op_version", op_version)
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "enable_ctrl_pkt", enable_ctrl_pkt)
     new_nodes.append(elw_mul)
 
     return new_nodes, [], new_tvis
