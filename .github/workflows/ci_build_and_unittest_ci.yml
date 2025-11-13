@@ -5,6 +5,7 @@ name: Quark CI Test
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     branches:
       - 'release/**'
       - 'main'
@@ -35,6 +36,7 @@ permissions:
 
 jobs:
   test-quark-ci:
+    if: github.event.action != 'labeled' || github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'
     strategy:
       fail-fast: true
       matrix:
@@ -51,8 +53,8 @@ jobs:
       test-quark-component: 'ci'
       with-code-coverage: true
       branch-name: ${{ github.head_ref || github.ref_name }}
-      required-cuda-devices: 0
-      include-slow-tests: "0"
+      required-cuda-devices: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-dual-gpu-tests') && 2 || 0 }}
+      include-slow-tests: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-slow-tests') && '1' || '0' }}
       runs-on: Ubuntu
       docker-image: ubuntu:24.04
       hardware-type: cpu

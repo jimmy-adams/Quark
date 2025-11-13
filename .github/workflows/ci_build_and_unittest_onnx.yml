@@ -5,6 +5,7 @@ name: Quark ONNX - Build and Test
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     branches:
       - 'release/**'
       - 'main'
@@ -36,6 +37,7 @@ permissions:
   pages: write
 jobs:
   test-quark-onnx:
+    if: github.event.action != 'labeled' || github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'
     strategy:
       fail-fast: true
       matrix:
@@ -52,8 +54,8 @@ jobs:
       test-quark-component: 'onnx'
       with-code-coverage: true
       branch-name: ${{ github.head_ref || github.ref_name }}
-      required-cuda-devices: 1
-      include-slow-tests: "0"
+      required-cuda-devices: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-dual-gpu-tests') && 2 || 1 }}
+      include-slow-tests: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-slow-tests') && '1' || '0' }}
       runs-on: ROCm
       docker-image: rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1
       hardware-type: rocm
