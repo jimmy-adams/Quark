@@ -13,6 +13,8 @@ attributes:
     # flag to enable logits prune
     prune_logits: "lmhead"
     enable_model_hash: true
+    offload_embedding: true
+
     npu_only: true
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order

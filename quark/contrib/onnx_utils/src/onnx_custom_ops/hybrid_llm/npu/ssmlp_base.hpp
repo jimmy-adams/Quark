@@ -20,6 +20,7 @@
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
 #include "ops/mladfrmsnorm/mladfrmsnorm.hpp"
 #include "ops/silu/silu.hpp"
+#include "ops/transformer/general_activation.hpp"
 #include "profile.h"
 
 #if defined(ONNX_UTILS_ENABLE_CUSTOM_OP_PROFILING) && \
@@ -59,6 +60,12 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
   void loadDataImpl(int idx) override;
   void unloadDataImpl(int idx) override {};
   void loadLoraData();
+
+  void activation_execute(
+    size_t gp_M, std::vector<xrt::bo> gate_outputs,
+    std::vector<xrt::bo> ewmul_outputs, bool wait
+  );
+  void get_fused_size(size_t kernel_size);
 
  protected:
   /**
@@ -132,6 +139,8 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
   // Weight data
   size_t num_el, num_el2, num_el3, num_el4;
   size_t num_el_bo, num_el_bo2, num_el_bo3, num_el_bo4;
+  bool gate_up_fused_ = false;
+
   // wts3_data_ is for ssgmlp first additional SLRN
   // wts4_data_ is for ssgmlp second additional SLRN
   std::vector<float> wts_data_, wts2_data_, wts3_data_, wts4_data_;

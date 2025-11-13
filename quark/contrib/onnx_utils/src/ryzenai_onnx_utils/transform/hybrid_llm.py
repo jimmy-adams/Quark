@@ -127,6 +127,65 @@ def buffer_md5sum(data: bytes) -> str:
     return md5.hexdigest()
 
 
+def preprocess_matmulnbits_packed_weights_interleaved(
+    node: onnx.NodeProto,
+    gate_start_index: int,
+    up_start_index: int,
+    extractor: onnx.utils.Extractor,
+    k: int,
+    n: int,
+    block_size: int,
+    bias_offset: int | None,
+    lora: bool = False,
+) -> onnx.TensorProto:
+    (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
+        node, gate_start_index, extractor, n, bias_offset
+    )
+    (weight2, scales2, zero_point2, bias2, asymmetric_quant, mladf_version) = _extract_arrays(
+        node, up_start_index, extractor, n, bias_offset
+    )
+    bias_enable = bias_offset is not None
+    N = n * 2
+
+    weight = np.concatenate([weight, weight2])
+    scales = np.concatenate([scales, scales2])
+    zero_point = np.concatenate([zero_point, zero_point2])
+    bias = np.concatenate([bias, bias2])
+    mladf_version = mladf_version + "_wts_interleaved"
+    allow_weights_pad = False
+
+    try:
+        packed_weight: npt.NDArray[Any] = matmulnbits.matmulnbits_pack_const_float32(
+            weight.astype(np.uint8),
+            bias.astype(np.float32),
+            scales.astype(np.float32),
+            zero_point.astype(np.uint8),
+            k,
+            N,
+            block_size,
+            bias_enable,
+            asymmetric_quant,
+            mladf_version,
+            lora,
+            allow_weights_pad,
+        )
+    except RuntimeError:
+        print(f"{node.name} failed to generate NPU prepacked weights")
+        raise
+
+    packed_weight_name = node.input[gate_start_index] + ".packed"
+    packed_weight_tensor = onnx.helper.make_tensor(
+        packed_weight_name,
+        onnx.TensorProto.INT8,
+        packed_weight.shape,
+        packed_weight.tobytes(),
+        True,
+    )
+    has_val = buffer_md5sum(packed_weight.tobytes())
+
+    return packed_weight_tensor, has_val
+
+
 def preprocess_matmulnbits_packed_weights(
     node: onnx.NodeProto,
     start_index: int,

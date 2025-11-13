@@ -12,6 +12,7 @@ attributes:
     # flag to enable logits prune
     prune_logits: "lmhead"
     enable_model_hash: true
+    offload_embedding: true
 
     # delete unpacked NPU weights
     npu_only: true
@@ -40,8 +41,8 @@ passes:
     # convert any new ops
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
-    - hybrid_llm_add_npu_weights
     - hybrid_llm_prune_logits_matmulnbits
+    - hybrid_llm_add_npu_weights
     - simplify_casts
     # - hybrid_llm_add_cast_attributes
     - hybrid_llm_add_empty_cast_attributes

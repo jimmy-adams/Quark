@@ -116,7 +116,7 @@ std::shared_ptr<proto::Header> NpuOp::setExternalData(
 const fs::path& NpuOp::externalData() const { return external_data_; }
 
 bool NpuOp::useExternalData() const {
-  return !external_data_.empty() && !shared_weights_.isEnabled();
+  return !external_data_.empty() && !shared_weights_.ready();
 }
 
 size_t NpuOp::getInitPromptSize(
@@ -340,7 +340,7 @@ std::map<std::string, std::any> NpuOp::getCommonAttrs() const {
 void NpuOp::updateAttrsForSharedWeights(
   std::map<std::string, std::any>& attrs
 ) const {
-  if (shared_weights_.isEnabled()) {
+  if (shared_weights_.ready()) {
     attrs["skip_create_weights"] = 1;
   }
 }

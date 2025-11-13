@@ -10,10 +10,13 @@ attributes:
     is_llm: true
     fuse_qk_mha: false
     enable_model_hash: true
+    offload_embedding: true
+
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:
     - normalize_matmulnbits
+    - hybrid_llm_embedding
     - hybrid_llm_kv_cache_to_bf16
     - hybrid_llm_gqa_flatmha
     - hybrid_llm_flatmlp
@@ -21,8 +24,10 @@ passes:
     - hybrid_llm_to_dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs
+    - flatmha_external_bufs_split_qk
     # - remove_io_casts
     - dd.llm_token_to_dd
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
+postprocess:
+    - hybrid_llm_jit

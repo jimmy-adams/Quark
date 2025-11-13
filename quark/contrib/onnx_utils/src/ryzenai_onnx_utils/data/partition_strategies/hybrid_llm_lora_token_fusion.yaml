@@ -24,7 +24,7 @@ passes:
     - hybrid_llm_to_dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs_lora
+    - flatmha_external_bufs_split_qk
     - dd.llm_token_to_dd
     - remove_obsolete_lora_inputs
     - hybrid_llm_cast_logits

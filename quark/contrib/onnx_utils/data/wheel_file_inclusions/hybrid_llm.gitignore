@@ -15,7 +15,7 @@ src/ryzenai_onnx_utils
 !src/ryzenai_onnx_utils/passes/dd/llm_*.py
 !src/ryzenai_onnx_utils/passes/dd/llama_*.py
 !src/ryzenai_onnx_utils/passes/fastgelu_to_gelu.py
-!src/ryzenai_onnx_utils/passes/flatmha_external_bufs.py
+!src/ryzenai_onnx_utils/passes/flatmha_external_bufs*.py
 !src/ryzenai_onnx_utils/passes/hybrid_llm_*
 !src/ryzenai_onnx_utils/passes/initializers_to_bfloat16/*
 !src/ryzenai_onnx_utils/passes/initializers_to_float16/*

@@ -46,15 +46,25 @@ SSMLPBase<T>::SSMLPBase(
   Ort::ConstKernelInfo info{k_info};
 
   auto header = initializeNpuOp(op_type_, session_configs, info);
+  auto num_inputs = info.GetInputCount();
+  auto up_wts_tensor = info.GetInputName(num_inputs - 2);
+  gate_up_fused_ = up_wts_tensor == "";
   // info.GetInputName(9) + ".bin";
-  shared_weights_.setWeightsCount(3);
-  shared_weights_.setWeightKey(0, info, "gate_wts_hash");
-  shared_weights_.setWeightKey(1, info, "up_wts_hash");
-  shared_weights_.setWeightKey(2, info, "down_wts_hash");
-
-  this->initializeSharedBuffers(ss_->bo_data_gate_);
-  this->initializeSharedBuffers(ss_->bo_data_up_);
-  this->initializeSharedBuffers(ss_->bo_data_down_);
+  if (!gate_up_fused_) {
+    shared_weights_.setWeightsCount(3);
+    shared_weights_.setWeightKey(0, info, "gate_wts_hash");
+    shared_weights_.setWeightKey(1, info, "up_wts_hash");
+    shared_weights_.setWeightKey(2, info, "down_wts_hash");
+    this->initializeSharedBuffers(ss_->bo_data_gate_);
+    this->initializeSharedBuffers(ss_->bo_data_up_);
+    this->initializeSharedBuffers(ss_->bo_data_down_);
+  } else {
+    shared_weights_.setWeightsCount(2);
+    shared_weights_.setWeightKey(0, info, "gate_up_wts_hash");
+    shared_weights_.setWeightKey(1, info, "down_wts_hash");
+    this->initializeSharedBuffers(ss_->bo_data_gate_);
+    this->initializeSharedBuffers(ss_->bo_data_down_);
+  }
 
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_fp16_to_bf16_.construct(info);
@@ -187,10 +197,12 @@ SSMLPBase<T>::SSMLPBase(
   updateAttrsForSharedWeights(attrs);
 
   if (ss_->instances__ == 0) {
+    auto attr_gate = attrs;
+    if (gate_up_fused_) attr_gate["wts_interleaved"] = true;
     // Create qlinear-2 handle
     ss_->gate_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, attrs
+      "bfloat16", "int4", "bfloat16", true, attr_gate
     );
   }
   auto gp_ptr =
@@ -222,7 +234,6 @@ SSMLPBase<T>::SSMLPBase(
   int total_input_num = info.GetInputCount();
   auto expected_packed_input_num = is_ssgmlp_ ? 18 : 16;
   const bool packed_consts = (expected_packed_input_num == total_input_num);
-
   if (!packed_consts) {
     is_constant = 0;
     int base_idx = 3;
@@ -356,6 +367,7 @@ SSMLPBase<T>::SSMLPBase(
   } else {
     // packed_consts = true
     is_constant = 0;
+    int tensor_offset = gate_up_fused_ ? -2 : -3;
     Ort::ConstValue gp_packed_consts =
       info.GetTensorConstantInput(total_input_num - 3, &is_constant);
     if (is_constant) {
@@ -366,33 +378,37 @@ SSMLPBase<T>::SSMLPBase(
           gp_block_size, gp_ptr, gp_k, gp_n, 0, true
         );
       } else {
-        if (!shared_weights_.isEnabled()) {
-          jit_tensor_gate_ = getExternalTensorInfo(header.get(), name(), -3);
+        if (!shared_weights_.ready()) {
+          jit_tensor_gate_ =
+            getExternalTensorInfo(header.get(), name(), tensor_offset);
           ss_->jit_max_bo_size_gate_ =
             proto::getNpuMaxSize(header.get(), op_type_);
         }
       }
     }
 
-    is_constant = 0;
-    Ort::ConstValue up_packed_consts =
-      info.GetTensorConstantInput(total_input_num - 2, &is_constant);
-    if (is_constant) {
-      if (up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() > 1) {
-        const uint8_t* value = up_packed_consts.GetTensorData<uint8_t>();
-        initialize(
-          value, up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-          up_block_size, up_ptr, up_k, up_n, 0, true
-        );
-      } else {
-        if (!shared_weights_.isEnabled()) {
-          jit_tensor_up_ = getExternalTensorInfo(header.get(), name(), -2);
-          ss_->jit_max_bo_size_up_ =
-            proto::getNpuMaxSize(header.get(), op_type_);
+    if (!gate_up_fused_) {
+      is_constant = 0;
+      Ort::ConstValue up_packed_consts =
+        info.GetTensorConstantInput(total_input_num - 2, &is_constant);
+      if (is_constant) {
+        if (up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() >
+            1) {
+          const uint8_t* value = up_packed_consts.GetTensorData<uint8_t>();
+          initialize(
+            value,
+            up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
+            up_block_size, up_ptr, up_k, up_n, 0, true
+          );
+        } else {
+          if (!shared_weights_.ready()) {
+            jit_tensor_up_ = getExternalTensorInfo(header.get(), name(), -2);
+            ss_->jit_max_bo_size_up_ =
+              proto::getNpuMaxSize(header.get(), op_type_);
+          }
         }
       }
     }
-
     is_constant = 0;
     Ort::ConstValue dp_packed_consts =
       info.GetTensorConstantInput(total_input_num - 1, &is_constant);
@@ -404,8 +420,9 @@ SSMLPBase<T>::SSMLPBase(
           dp_block_size, dp_ptr, dp_k, dp_n, 0, true
         );
       } else {
-        if (!shared_weights_.isEnabled()) {
+        if (!shared_weights_.ready()) {
           jit_tensor_down_ = getExternalTensorInfo(header.get(), name(), -1);
+
           ss_->jit_max_bo_size_down_ =
             proto::getNpuMaxSize(header.get(), op_type_);
 
@@ -428,14 +445,30 @@ SSMLPBase<T>::SSMLPBase(
       attr_mul["op_name"] = std::string("gelu");
     }
     // Silu
-    ss_->silu_ = std::make_shared<ryzenai::silu<uint16_t, uint16_t>>(
-      "bfloat16", true, attr_mul
-    );
-  }
+    if (!gate_up_fused_) {
+      // Silu
+      ss_->silu_ = std::make_shared<ryzenai::silu<uint16_t, uint16_t>>(
+        "bfloat16", true, attr_mul
+      );
+    } else {
+      // Silu
 
+      attr_mul["activation_type"] = std::string("silu");
+      ss_->silu_ = std::make_shared<ryzenai::dynamic_dispatch::transformer::
+                                      general_activation<uint16_t, uint16_t>>(
+        true, attr_mul
+      );
+      std::map<std::string, std::any> attr;
+      std::vector<Tensor> const_params;
+      auto silu = (ryzenai::dynamic_dispatch::transformer::general_activation<
+                   uint16_t, uint16_t>*)ss_->silu_.get();
+      silu->initialize_const_params(const_params, attr);
+    }
+  }
   UpdateSharedBuffer(
     getNPUKernelGranularity(getInitPromptSize(session_configs))
   );
+
   initializeLora();
 
   cnt_ = ss_->instances__++;
@@ -714,9 +747,109 @@ void SSMLPBase<T>::initializeProjection(
   updateAttrsForSharedWeights(attrs);
   ptr->initialize_const_params(const_tensors, attrs);
 }
+template <typename T>
+void SSMLPBase<T>::get_fused_size(size_t kernel_size) {
+  auto gp_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
+               ss_->gate_proj_.get();
+  // Down projection
+  auto dp_ = (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
+               ss_->down_proj_.get();
 
+  auto elwmul =
+    (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ss_->ewmul_.get();
+  std::vector<size_t> a_shape_g = {1, kernel_size, static_cast<size_t>(gp_k)};
+  std::vector<size_t> b_shape_g = {
+    static_cast<size_t>(gp_k), static_cast<size_t>(gp_n * 2)
+  };
+  std::vector<size_t> c_shape_g = {
+    1, kernel_size, static_cast<size_t>(gp_n * 2)
+  };
+
+  std::vector<size_t> a_shape_d = {1, kernel_size, static_cast<size_t>(dp_k)};
+  std::vector<size_t> b_shape_d = {
+    static_cast<size_t>(dp_k), static_cast<size_t>(dp_n)
+  };
+  std::vector<size_t> c_shape_d = {1, kernel_size, static_cast<size_t>(dp_n)};
+  NPUTensor input_tensor_g = {nullptr, a_shape_g, "bfloat16"};
+  NPUTensor wts_tensor_g = {nullptr, b_shape_g, "bfloat16"};
+  NPUTensor out_tensor_g = {nullptr, c_shape_g, "bfloat16"};
+
+  NPUTensor input_tensor_d = {nullptr, a_shape_d, "bfloat16"};
+  NPUTensor wts_tensor_d = {nullptr, b_shape_d, "bfloat16"};
+  NPUTensor out_tensor_d = {nullptr, c_shape_d, "bfloat16"};
+  NPUTensor placeholder;
+
+  std::vector<NPUTensor> inputs_g = {input_tensor_g, wts_tensor_g,
+                                     placeholder,    placeholder,
+                                     placeholder,    out_tensor_g};
+
+  std::vector<NPUTensor> inputs_d = {input_tensor_d, wts_tensor_d,
+                                     placeholder,    placeholder,
+                                     placeholder,    out_tensor_d};
+
+  std::vector<NPUTensor> inputs_add = {input_tensor_g, input_tensor_g};
+  std::vector<NPUTensor> outputs_add = {input_tensor_g};
+
+  std::vector<NPUTensor> inputs_mul = {input_tensor_d, input_tensor_d};
+  std::vector<NPUTensor> outputs_mul = {input_tensor_d};
+
+  std::vector<NPUTensor> outputs;
+  std::map<std::string, std::any> attrs;
+  std::vector<int> grp_size = {static_cast<int>(gp_block_size)};
+  attrs["group_size"] = grp_size;
+  attrs["mem_opt"] = 1;
+
+  std::vector<OpArgMap> arg_map_g =
+    gp_->get_buffer_reqs(inputs_g, outputs, attrs);
+  grp_size = {static_cast<int>(up_block_size)};
+  attrs["group_size"] = grp_size;
+
+  std::vector<OpArgMap> arg_map_d =
+    dp_->get_buffer_reqs(inputs_d, outputs, attrs);
+  auto size_map = get_NPU_tensor_size(arg_map_d, mladfVersion());
+  size_t d_bo_in_size = size_map["in0"];
+  size_t d_bo_size = size_map["out"];
+  size_t scratch0_bo_size = 0;
+  buffer_size_ = 0;
+
+  if (mladfVersion() == "v2") {
+    scratch0_bo_size = size_map["scratch"];
+  }
+
+  size_map = get_NPU_tensor_size(arg_map_g, mladfVersion());
+  size_t g_bo_size = size_map["out"];
+  if (mladfVersion() == "v2") {
+    if (scratch0_bo_size < size_map["scratch"])
+      scratch0_bo_size = size_map["scratch"];
+  }
+
+  auto size_map_add = get_NPU_tensor_size(
+    ss_->add_->get_buffer_reqs(inputs_add, outputs_add), mladfVersion()
+  );
+  auto size_map_mul = get_NPU_tensor_size(
+    elwmul->get_buffer_reqs(inputs_mul, outputs_mul), mladfVersion()
+  );
+
+  SharedBuffer::Requirements shared_buffer_reqs{
+    {"add", alignTo4096(size_map_add["in0"])},
+    {"add1", alignTo4096(size_map_add["in0"])},
+    {"gp", alignTo4096(g_bo_size)},
+    {"elwmul_out", alignTo4096(std::max(d_bo_in_size, size_map_mul["out"]))},
+    {"dp", alignTo4096(d_bo_size)},
+  };
+
+  if (mladfVersion() == "v2") {
+    shared_buffer_reqs.emplace_back("scratch", alignTo4096(scratch0_bo_size));
+  }
+
+  shared_buffer_.Update(std::move(shared_buffer_reqs));
+}
 template <typename T>
 void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
+  if (gate_up_fused_) {
+    get_fused_size(kernel_size);
+    return;
+  }
   // clang-format off
   // memory layout
   // |[--down output--][--down in/elwmul out--][--up output--][--gate output--][--add in0--][--add in1--]
@@ -893,15 +1026,17 @@ void SSMLPBase<T>::loadLoraData() {
 
 template <typename T>
 void SSMLPBase<T>::readDataImpl(int idx) {
-  if (shared_weights_.isEnabled()) return;
+  if (shared_weights_.ready()) return;
   updateJitBuffer(
     dynamicJitFactor(), ss_->bo_data_gate_[idx], jit_tensor_gate_.size,
     ss_->jit_max_bo_size_gate_
   );
-  updateJitBuffer(
-    dynamicJitFactor(), ss_->bo_data_up_[idx], jit_tensor_up_.size,
-    ss_->jit_max_bo_size_up_
-  );
+  if (!gate_up_fused_) {
+    updateJitBuffer(
+      dynamicJitFactor(), ss_->bo_data_up_[idx], jit_tensor_up_.size,
+      ss_->jit_max_bo_size_up_
+    );
+  }
   updateJitBuffer(
     dynamicJitFactor(), ss_->bo_data_down_[idx], jit_tensor_down_.size,
     ss_->jit_max_bo_size_down_
@@ -911,10 +1046,12 @@ void SSMLPBase<T>::readDataImpl(int idx) {
     ss_->bo_data_gate_[idx].Data(), external_data, jit_tensor_gate_.size,
     jit_tensor_gate_.offset
   );
-  loadBin(
-    ss_->bo_data_up_[idx].Data(), external_data, jit_tensor_up_.size,
-    jit_tensor_up_.offset
-  );
+  if (!gate_up_fused_) {
+    loadBin(
+      ss_->bo_data_up_[idx].Data(), external_data, jit_tensor_up_.size,
+      jit_tensor_up_.offset
+    );
+  }
   loadBin(
     ss_->bo_data_down_[idx].Data(), external_data, jit_tensor_down_.size,
     jit_tensor_down_.offset
@@ -934,16 +1071,17 @@ void SSMLPBase<T>::loadDataImpl(int idx) {
     gp_block_size, gate_ptr, gp_k, gp_n, ss_->bo_data_gate_[idx].Size(), true,
     use_shared_buffer
   );
+  if (!gate_up_fused_) {
+    auto up_ptr =
+      (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
+        ss_->up_proj_.get();
 
-  auto up_ptr =
-    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      ss_->up_proj_.get();
-
-  initialize(
-    (const uint8_t*)ss_->bo_data_up_[idx].Data(), jit_tensor_up_.size,
-    up_block_size, up_ptr, up_k, up_n, ss_->bo_data_up_[idx].Size(), true,
-    use_shared_buffer
-  );
+    initialize(
+      (const uint8_t*)ss_->bo_data_up_[idx].Data(), jit_tensor_up_.size,
+      up_block_size, up_ptr, up_k, up_n, ss_->bo_data_up_[idx].Size(), true,
+      use_shared_buffer
+    );
+  }
 
   auto down_ptr =
     (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
@@ -1053,7 +1191,53 @@ static void gelu_cpu(
     out_ptr[i] = static_cast<float>(y);
   }
 }
+template <typename T>
+void SSMLPBase<T>::activation_execute(
+  size_t gp_M, std::vector<xrt::bo> gate_outputs,
+  std::vector<xrt::bo> ewmul_outputs, bool wait
+) {
+  // Silu
+  auto silu = (ryzenai::dynamic_dispatch::transformer::general_activation<
+               uint16_t, uint16_t>*)ss_->silu_.get();
+  std::vector<size_t> a_shape_silu = {
+    static_cast<size_t>(gp_M), static_cast<size_t>(gp_n * 2)
+  };
+  std::vector<size_t> b_shape_silu = {
+    static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+  };
+  std::map<std::string, std::any> attr = {};
 
+  NPUTensor input_tensor = {nullptr, a_shape_silu, "bfloat16"};
+  NPUTensor output_tensor = {nullptr, b_shape_silu, "bfloat16"};
+
+  std::vector<NPUTensor> inputs_tmp = {input_tensor};
+  std::vector<NPUTensor> outputs_tmp = {output_tensor};
+
+  // if constexpr (!silu_cpu_en) {
+  tryContinueOnException([&]() {
+    RecordDuration(Metric::Tiling, [&]() {
+      silu->set_tensor_shape(inputs_tmp, outputs_tmp, attr);
+    });
+  });
+  auto const_bos = silu->get_const();
+  std::vector<NPUBufferSpan> inputs = {
+    {gate_outputs[0], 0, gate_outputs[0].size()},
+    {const_bos[0], 0, const_bos[0].size()}
+  };
+  std::vector<NPUBufferSpan> outputs = {
+    {ewmul_outputs[0], 0, ewmul_outputs[0].size()}
+  };
+  tryContinueOnException([&]() {
+    RecordDuration(Metric::KernelExecution, [&]() {
+      auto run = silu->create_run(inputs, outputs);
+
+      run.value().start();
+
+      // if (wait)
+      run.value().wait2();
+    });
+  });
+}
 template <typename T>
 void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // to dump to file
@@ -1064,9 +1248,14 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   const Clock::time_point compute_start = Clock::now();
 #endif
 
-  shared_weights_.setWeightAddr(0);
-  shared_weights_.setWeightAddr(1);
-  shared_weights_.setWeightAddr(2);
+  if (gate_up_fused_) {
+    shared_weights_.setWeightAddr(0);
+    shared_weights_.setWeightAddr(1);
+  } else {
+    shared_weights_.setWeightAddr(0);
+    shared_weights_.setWeightAddr(1);
+    shared_weights_.setWeightAddr(2);
+  }
 
   int cnt = cnt_;
   bool wait_for_data = false;
@@ -1484,9 +1673,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // ElwMul
   auto ewmul =
     (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ss_->ewmul_.get();
+  size_t gate_n_mul = gate_up_fused_ ? 2 : 1;
 
-  // Silu
-  auto silu = (ryzenai::silu<uint16_t, uint16_t>*)ss_->silu_.get();
   // Ryzen-AI implementation
   int gp_M = input_shape[0] * input_shape[1];
   std::vector<size_t> gp_a_shape = {
@@ -1494,11 +1682,11 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   };
 
   std::vector<size_t> gp_c_shape = {
-    static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+    static_cast<size_t>(gp_M), static_cast<size_t>(gp_n * gate_n_mul)
   };
 
   std::vector<size_t> gp_wts_shape = {
-    static_cast<size_t>(gp_k), static_cast<size_t>(gp_n)
+    static_cast<size_t>(gp_k), static_cast<size_t>(gp_n * gate_n_mul)
   };
 
   std::vector<size_t> up_wts_shape = {
@@ -1525,9 +1713,12 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     gp_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
   }
 
-  if (auto rebind =
-        shared_buffer_.Validate("up", up_->get_outputs(kGemmBOsSelector)[0])) {
-    up_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+  if (!gate_up_fused_) {
+    if (auto rebind = shared_buffer_.Validate(
+          "up", up_->get_outputs(kGemmBOsSelector)[0]
+        )) {
+      up_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
+    }
   }
 
   if (auto rebind =
@@ -1545,7 +1736,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
       gp_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
-      up_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
+      if (!gate_up_fused_)
+        up_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
       dp_->create_bo(rebind->ptr, rebind->len, 2, kGemmBOsSelector);
 
       ss_->gemm_last_scratch_ptr_ = rebind->ptr;
@@ -1555,11 +1747,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   std::vector<xrt::bo> gate_inputs = {ss_->add_->get_inputs()[1]};
   auto gate_outputs = gp_->get_outputs(kGemmBOsSelector);
-  auto up_outputs = up_->get_outputs(kGemmBOsSelector);
   auto dp_outputs = dp_->get_outputs(kGemmBOsSelector);
-
+  std::vector<xrt::bo> ewmul_outputs = ewmul->get_outputs();
   gp_->set_shape(gp_a_shape, gp_wts_shape, gp_block_size);
-  up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
   dp_->set_shape(dp_a_shape, dp_wts_shape, dp_block_size);
 
   std::vector<xrt::bo> gate_const;
@@ -1625,94 +1815,104 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     __TIC__(execute_matmul_up)
-    if (shared_weights_.ready()) {
-      std::vector<xrt::bo> inputs = {up_in[0]};
-      if (Lora::isEnabled()) {
-        inputs.push_back(xrt::bo());  // dummy BO to fix input schema
-        inputs.push_back(lora_buffers_.getBo(1));
-      }
-      std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(1), 0};
-      std::vector<uint64_t> out_addrs;
-      RecordDuration(Metric::KernelExecution, [&]() {
-        up_->execute(inputs, input_addrs, up_outputs, out_addrs, wait);
-      });
-    } else {
-      up_const = up_->get_const();
-      up_in.push_back(up_const[cnt]);
-      if (Lora::isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
-      tryContinueOnException([&]() {
+    if (!gate_up_fused_) {
+      up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
+      auto up_outputs = up_->get_outputs(gp_M);
+      if (shared_weights_.ready()) {
+        std::vector<xrt::bo> inputs = {up_in[0]};
+        if (Lora::isEnabled()) {
+          inputs.push_back(xrt::bo());  // dummy BO to fix input schema
+          inputs.push_back(lora_buffers_.getBo(1));
+        }
+        std::vector<uint64_t> input_addrs = {
+          0, shared_weights_.weightAddr(1), 0
+        };
+        std::vector<uint64_t> out_addrs;
         RecordDuration(Metric::KernelExecution, [&]() {
-          up_->execute(up_in, up_outputs, wait);
-        });
-      });
-    }
-    __TOC__(execute_matmul_up, false, name().c_str())
-
-    // Silu
-    // MY_LOG(2) << "exec up...";
-    // TODO: Fixed M size for Silu for prefill phase
-    std::vector<size_t> a_shape_silu = {
-      static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
-    };
-
-    if (!silu_cpu_en) {
-      // if ssgmlp, the silu executes a "GELU" since the "gelu" attr is set
-      tryContinueOnException([&]() {
-        RecordDuration(Metric::Tiling, [&]() {
-          silu->set_kernel_shape(a_shape_silu);
-        });
-      });
-      __TIC__(execute_silu)
-      tryContinueOnException([&]() {
-        RecordDuration(Metric::KernelExecution, [&]() {
-          silu->execute(gate_outputs, gate_outputs, execute_async);
-        });
-      });
-      __TOC__(execute_silu, false, name().c_str())
-    } else {
-      // std::cout << "running silu on cpu M = " << gp_M << ", K = " << gp_n <<
-      // "\n";
-      RecordDuration(Metric::XRTBOSync, [&]() {
-        gate_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
-      });
-      std::uint16_t* in_ptr = gate_outputs[0].map<std::uint16_t*>();
-      std::uint16_t* out_ptr = gate_outputs[0].map<std::uint16_t*>();
-
-      if (is_ssgmlp_) {
-        auto output = allocator_.AllocateBuffer(gp_M * gp_n * sizeof(float));
-        gelu_cpu(in_ptr, output.Data<float>(), gp_M, gp_n);
-        RecordDuration(Metric::Casting, [&]() {
-          ryzenai::float_buffer_to_bfloat16(
-            output.Data<float>(), gp_M * gp_n, out_ptr
-          );
+          up_->execute(inputs, input_addrs, up_outputs, out_addrs, wait);
         });
       } else {
-        constexpr bool accurate = true;
-        silu_cpu<accurate>(in_ptr, out_ptr, gp_M, gp_n);
+        up_const = up_->get_const();
+        up_in.push_back(up_const[cnt]);
+        if (Lora::isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
+        tryContinueOnException([&]() {
+          RecordDuration(Metric::KernelExecution, [&]() {
+            up_->execute(up_in, up_outputs, wait);
+          });
+        });
+      }
+      __TOC__(execute_matmul_up, false, name().c_str())
+
+      // Silu
+      // MY_LOG(2) << "exec up...";
+      // TODO: Fixed M size for Silu for prefill phase
+      std::vector<size_t> a_shape_silu = {
+        static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+      };
+      auto silu = (ryzenai::silu<uint16_t, uint16_t>*)ss_->silu_.get();
+
+      if (!silu_cpu_en) {
+        // if ssgmlp, the silu executes a "GELU" since the "gelu" attr is set
+        tryContinueOnException([&]() {
+          RecordDuration(Metric::Tiling, [&]() {
+            silu->set_kernel_shape(a_shape_silu);
+          });
+        });
+        __TIC__(execute_silu)
+        tryContinueOnException([&]() {
+          RecordDuration(Metric::KernelExecution, [&]() {
+            silu->execute(gate_outputs, gate_outputs, execute_async);
+          });
+        });
+        __TOC__(execute_silu, false, name().c_str())
+      } else {
+        // std::cout << "running silu on cpu M = " << gp_M << ", K = " << gp_n
+        // <<
+        // "\n";
+        RecordDuration(Metric::XRTBOSync, [&]() {
+          gate_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        });
+        std::uint16_t* in_ptr = gate_outputs[0].map<std::uint16_t*>();
+        std::uint16_t* out_ptr = gate_outputs[0].map<std::uint16_t*>();
+
+        if (is_ssgmlp_) {
+          auto output = allocator_.AllocateBuffer(gp_M * gp_n * sizeof(float));
+          gelu_cpu(in_ptr, output.Data<float>(), gp_M, gp_n);
+          RecordDuration(Metric::Casting, [&]() {
+            ryzenai::float_buffer_to_bfloat16(
+              output.Data<float>(), gp_M * gp_n, out_ptr
+            );
+          });
+        } else {
+          constexpr bool accurate = true;
+          silu_cpu<accurate>(in_ptr, out_ptr, gp_M, gp_n);
+        }
+
+        RecordDuration(Metric::XRTBOSync, [&]() {
+          gate_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        });
       }
 
-      RecordDuration(Metric::XRTBOSync, [&]() {
-        gate_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      // MY_LOG(2) << "execute silu...";
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::Tiling, [&]() {
+          ewmul->set_kernel_shape(a_shape_silu);
+        });
       });
+
+      std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
+
+      __TIC__(execute_ewmul)
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
+        });
+      });
+      __TOC__(execute_ewmul, false, name().c_str())
+    } else {
+      // Silu + mul
+      activation_execute(gp_M, gate_outputs, ewmul_outputs, wait);
     }
-
-    // MY_LOG(2) << "execute silu...";
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::Tiling, [&]() {
-        ewmul->set_kernel_shape(a_shape_silu);
-      });
-    });
-    std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
-    std::vector<xrt::bo> ewmul_outputs = ewmul->get_outputs();
-
-    __TIC__(execute_ewmul)
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution, [&]() {
-        ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
-      });
-    });
-    __TOC__(execute_ewmul, false, name().c_str())
-
     // MY_LOG(2) << "exec mul...";
     std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0]};
 
@@ -1724,13 +1924,16 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     __TIC__(execute_matmul_dp)
+    int dp_share_buf_index = gate_up_fused_ ? 1 : 2;
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {dp_inputs[0]};
       if (Lora::isEnabled()) {
         inputs.push_back(xrt::bo());  // dummy BO to fix input schema
         inputs.push_back(lora_buffers_.getBo(2));
       }
-      std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(2), 0};
+      std::vector<uint64_t> input_addrs = {
+        0, shared_weights_.weightAddr(dp_share_buf_index), 0
+      };
       std::vector<uint64_t> out_addrs;
       RecordDuration(Metric::KernelExecution, [&]() {
         dp_->execute(inputs, input_addrs, dp_outputs, out_addrs, wait);
@@ -1754,7 +1957,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     down_const = dp_->get_const();
     std::vector<xrt::bo> gate_in;
     std::vector<xrt::bo> up_in;
-
+    auto up_outputs = up_->get_outputs(gp_M);
     if (sslrn_cpu_out) {
       // Input BO
       uint16_t* in_map = gate_inputs.at(0).map<uint16_t*>();
@@ -1771,14 +1974,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         );
       });
       gate_in = {gate_inputs.at(0), gate_const[cnt]};
-      up_in = {gate_inputs.at(0), up_const[cnt]};
+      up_in = {gate_inputs.at(0)};
     } else {
       gate_in = {rms_norm1_outputs_[0], gate_const[cnt]};
-      up_in = {rms_norm1_outputs_[0], up_const[cnt]};
+      up_in = {rms_norm1_outputs_[0]};
     }
 
     if (Lora::isEnabled()) gate_in.push_back(lora_buffers_.getBo(0));
-    if (Lora::isEnabled()) up_in.push_back(lora_buffers_.getBo(1));
 
     // Exec
 
@@ -1797,48 +1999,55 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     __TOC__(execute_matmul_gp, false, name().c_str())
 
     // Up proj
-    __TIC__(execute_matmul_up)
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution, [&]() {
-        up_->execute(up_in, up_outputs, wait);
+    if (!gate_up_fused_) {
+      up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
+      up_const = up_->get_const();
+      up_in.push_back(up_const[cnt]);
+      __TIC__(execute_matmul_up)
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          up_->execute(up_in, up_outputs, wait);
+        });
       });
-    });
-    __TOC__(execute_matmul_up, false, name().c_str())
+      __TOC__(execute_matmul_up, false, name().c_str())
 
-    // Silu
-    std::vector<size_t> a_shape_silu = {
-      static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
-    };
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::Tiling, [&]() {
-        silu->set_kernel_shape(a_shape_silu);
+      // Silu
+      auto silu = (ryzenai::silu<uint16_t, uint16_t>*)ss_->silu_.get();
+
+      std::vector<size_t> a_shape_silu = {
+        static_cast<size_t>(gp_M), static_cast<size_t>(gp_n)
+      };
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::Tiling, [&]() {
+          silu->set_kernel_shape(a_shape_silu);
+        });
       });
-    });
 
-    __TIC__(execute_silu)
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution, [&]() {
-        silu->execute(gate_outputs, gate_outputs, execute_async);
+      __TIC__(execute_silu)
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          silu->execute(gate_outputs, gate_outputs, execute_async);
+        });
       });
-    });
-    __TOC__(execute_silu, false, name().c_str())
+      __TOC__(execute_silu, false, name().c_str())
 
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::Tiling, [&]() {
-        ewmul->set_kernel_shape(a_shape_silu);
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::Tiling, [&]() {
+          ewmul->set_kernel_shape(a_shape_silu);
+        });
       });
-    });
-    std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
-    std::vector<xrt::bo> ewmul_outputs = ewmul->get_outputs();
+      std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
 
-    __TIC__(execute_ewmul)
-    tryContinueOnException([&]() {
-      RecordDuration(Metric::KernelExecution, [&]() {
-        ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
+      __TIC__(execute_ewmul)
+      tryContinueOnException([&]() {
+        RecordDuration(Metric::KernelExecution, [&]() {
+          ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
+        });
       });
-    });
-    __TOC__(execute_ewmul, false, name().c_str())
-
+      __TOC__(execute_ewmul, false, name().c_str())
+    } else {
+      activation_execute(gp_M, gate_outputs, ewmul_outputs, wait);
+    }
     std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0], down_const[cnt]};
     if (Lora::isEnabled()) dp_inputs.push_back(lora_buffers_.getBo(2));
 

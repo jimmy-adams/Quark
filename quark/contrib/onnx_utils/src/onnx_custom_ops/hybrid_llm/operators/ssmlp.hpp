@@ -48,6 +48,16 @@ static const char kSSMlp[] = "SSMLP";
 struct SSMlp : HybridOperator<SSMlpKernel, kSSMlp> {
   explicit SSMlp(const Ort::ConstSessionOptions& session_options)
     : HybridOperator(session_options, GetSessionConfigKeys()) {}
+  OrtCustomOpInputOutputCharacteristic GetInputCharacteristic(
+    size_t index
+  ) const noexcept override {
+    // if gate/up is fused, up becomes optional
+    if (index == 14)
+      return OrtCustomOpInputOutputCharacteristic::INPUT_OUTPUT_OPTIONAL;
+    else
+      return INPUT_OUTPUT_REQUIRED;
+  }
+  virtual size_t GetInputTypeCount() const noexcept { return 16; }
 
   std::unordered_set<std::string> GetSessionConfigKeys() const {
     return {"hybrid_opt_execution_mode"};
