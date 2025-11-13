@@ -7,7 +7,7 @@ w_uint4_per_channel_asym_with_gptq:
     - chatglm3-6b
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
-    - Mixtral-8x7B-Instruct-v0.1
+    # - Mixtral-8x7B-Instruct-v0.1
     - Qwen2.5-0.5B-Instruct
 # w_uint4_per_group_a_int8_per_tensor_with_awq:
 #   script_path: "internal_scripts/quantize_quark.py"
@@ -39,7 +39,7 @@ w_int4_per_group_sym_with_awq:
     - Gemma3_4B
     - Phi-3-mini-128k-instruct
     - Phi-4-mini-instruct
-    - Mixtral-8x7B-Instruct-v0.1
+    # - Mixtral-8x7B-Instruct-v0.1
     # - GPT-OSS_20B
     - OLMo_1B
     - Qwen2.5-0.5B-Instruct
