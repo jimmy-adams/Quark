@@ -163,7 +163,7 @@ jobs:
         path: ${{ github.workspace }}/logs_regression_test/*
   llm_ptq:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_ptq' }}
-    runs-on: [ROCm]
+    runs-on: [MI300]
     timeout-minutes: 720  # default is 360
     steps:
     - name: Check out source code
