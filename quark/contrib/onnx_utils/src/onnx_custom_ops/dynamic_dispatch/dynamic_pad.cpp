@@ -259,11 +259,19 @@ DynamicPadKernel::DynamicPadKernel(
 }
 
 void DynamicPadKernel::read_attributes(const Ort::ConstKernelInfo& info_ptr) {
+  // if there are multiple meta files, we need a way to find the right one. In
+  // this case, we use dd_name attribute. Otherwise, we just pick the first one.
+  std::string dd_name;
+  try {
+    dd_name = info_ptr.GetAttribute<std::string>("dd_name");
+  } catch (const std::exception& e) {
+    // continue with empty value
+  }
+
   // find meta.json
   std::filesystem::path path;
   for (const auto& entry : std::filesystem::directory_iterator(dd_cache_dir_)) {
-    // this will just get the first one it finds
-    if (endsWith(entry.path().string(), "_meta.json")) {
+    if (endsWith(entry.path().string(), dd_name + "_meta.json")) {
       path = entry.path();
       break;
     }

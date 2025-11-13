@@ -39,3 +39,5 @@ passes:
     - hybrid_llm_swap_cast_slice
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
+postprocess:
+    - hybrid_llm_dynamic_pad_update

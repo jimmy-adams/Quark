@@ -26,3 +26,5 @@ passes:
     - dd.llm_token_to_dd
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
+postprocess:
+    - hybrid_llm_dynamic_pad_update
