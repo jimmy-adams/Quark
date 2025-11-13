@@ -92,7 +92,7 @@ def replacement(
         name=f"{new_net}_{matmul.output[0]}",
         domain=domain,
     )
-
+    ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_matmul)
     old_tvi = update_output_tvi(matmul.output[0], extractor)
     old_dtype = old_tvi.type.tensor_type.elem_type
     old_shape = ryzenai_onnx_utils.matcher.get_shape(old_tvi, extractor)

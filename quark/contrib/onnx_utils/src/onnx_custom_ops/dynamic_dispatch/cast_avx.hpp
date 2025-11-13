@@ -89,6 +89,13 @@ struct CastAvxKernel : ExecutionProviderExtensions {
           (uint16_t*)input_data, elements, (uint16_t*)output_data
         );
       });
+    } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 &&
+               to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+      RecordDuration(Metric::Casting, [&]() {
+        ryzenai::float16_buffer_to_float(
+          (uint16_t*)input_data, elements, (float*)output_data
+        );
+      });
 #endif
     } else {
       throw std::invalid_argument(
