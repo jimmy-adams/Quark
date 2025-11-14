@@ -847,18 +847,6 @@ DEFAULT_TEMPLATES = {
         "autosmoothquant_config": "grok-1",
         "rotation_config": "grok-1",
     },
-    "hf_olmo": {
-        "kv_layers_name": ["*k_proj", "*v_proj"],
-        "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head"],
-        "awq_config": "hf_olmo",
-        "gptq_config": "hf_olmo",
-        "gptaq_config": "hf_olmo",
-        "qronos_config": "hf_olmo",
-        "smoothquant_config": "hf_olmo",
-        "autosmoothquant_config": "hf_olmo",
-        "rotation_config": "hf_olmo",
-    },
     "instella": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",

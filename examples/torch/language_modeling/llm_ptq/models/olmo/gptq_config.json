@@ -6,5 +6,5 @@
     "mlp.up_proj",
     "mlp.down_proj"
   ],
-  "model_decoder_layers": "model.transformer.blocks"
+  "model_decoder_layers": "model.layers"
 }

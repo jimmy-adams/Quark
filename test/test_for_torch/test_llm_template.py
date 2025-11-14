@@ -571,7 +571,6 @@ def test_builtin_templates_exist():
         "gpt_oss",
         "granitemoehybrid",
         "grok-1",
-        "hf_olmo",
         "instella",
         "llama",
         "llama4",

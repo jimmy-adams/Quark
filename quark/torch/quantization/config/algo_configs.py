@@ -164,13 +164,6 @@ AWQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
-    "hf_olmo": AWQConfig(
-        scaling_layers=[
-            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
-            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
-        ],
-        model_decoder_layers="model.transformer.blocks",
-    ),
     "mixtral": AWQConfig(
         scaling_layers=[
             {
@@ -582,9 +575,9 @@ GPTQ_MAP = {
         ],
         model_decoder_layers="model.layers",
     ),
-    "hf_olmo": GPTQConfig(
+    "olmo": GPTQConfig(
         inside_layer_modules=["self_attn.v_proj", "self_attn.o_proj", "mlp.up_proj", "mlp.down_proj"],
-        model_decoder_layers="model.transformer.blocks",
+        model_decoder_layers="model.layers",
     ),
 }
 
@@ -1049,13 +1042,6 @@ SQ_MAP = {
             {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
         ],
         model_decoder_layers="model.layers",
-    ),
-    "hf_olmo": SmoothQuantConfig(
-        scaling_layers=[
-            {"prev_op": "self_attn.v_proj", "layers": ["self_attn.o_proj"], "inp": "self_attn.o_proj"},
-            {"prev_op": "mlp.up_proj", "layers": ["mlp.down_proj"], "inp": "mlp.down_proj"},
-        ],
-        model_decoder_layers="model.transformer.blocks",
     ),
     "grok-1": SmoothQuantConfig(
         scaling_layers=[
