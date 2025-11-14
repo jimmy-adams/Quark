@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 """
-Script to get commits from the last 24 hours and generate HTML table rows.
+Script to get commits from the last <since_hours> hours and generate HTML table rows.
 """
 
 import argparse
@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from html import escape
 
 
-def get_commits_since(since_hours=24, branch="main"):
+def get_commits_since(since_hours=36, branch="main"):
     """
     Get commits from the last N hours on the specified branch.
 
@@ -62,14 +62,18 @@ def get_commits_since(since_hours=24, branch="main"):
     return []
 
 
-def generate_html_table_rows(commits):
+def generate_html_table_rows(commits, since_hours):
     """
     Generate HTML table rows for commits.
+
+    Args:
+        commits: List of tuples (commit_id, commit_subject, author_email)
+        since_hours: Number of hours to display in the "no commits" message
 
     Returns HTML string with table rows (without <tbody> tags).
     """
     if not commits:
-        return '<tr><td colspan="4" style="font-size: 14px; border: 1px solid #ddd; background-color: #fff; text-align: center; padding: 10px;">No commits found in the last 24 hours</td></tr>'
+        return f'<tr><td colspan="4" style="font-size: 14px; border: 1px solid #ddd; background-color: #fff; text-align: center; padding: 10px;">No commits found in the last {since_hours} hours</td></tr>'
 
     rows = []
     for idx, (commit_id, subject, author_email) in enumerate(commits, start=1):
@@ -91,9 +95,14 @@ def generate_html_table_rows(commits):
 
 def main():
     parser = argparse.ArgumentParser(description="Get commits from the last N hours and generate HTML table rows.")
-    parser.add_argument("--hours", type=int, default=24, help="Number of hours to look back (default: 24)")
+    parser.add_argument("--hours", type=int, default=36, help="Number of hours to look back (default: 36)")
     parser.add_argument("--branch", type=str, default="main", help="Branch to check (default: main)")
     parser.add_argument("--output", type=str, help="Output file path. If not specified, prints to stdout.")
+    parser.add_argument(
+        "--authors-output",
+        type=str,
+        help="Output file path for author emails (comma-separated). If not specified, prints to stdout.",
+    )
 
     args = parser.parse_args()
 
@@ -101,15 +110,28 @@ def main():
     commits = get_commits_since(args.hours, args.branch)
 
     # Generate HTML table rows
-    html_rows = generate_html_table_rows(commits)
+    html_rows = generate_html_table_rows(commits, args.hours)
 
-    # Output
+    # Extract unique author emails (convert to lowercase for deduplication)
+    author_emails = sorted(set(email.lower() for _, _, email in commits if email))
+
+    # Output HTML table rows
     if args.output:
         with open(args.output, "w") as f:
             f.write(html_rows)
         print(f"HTML table rows written to {args.output}")
     else:
         print(html_rows)
+
+    # Output author emails
+    authors_str = ",".join(author_emails)
+    if args.authors_output:
+        with open(args.authors_output, "w") as f:
+            f.write(authors_str)
+        print(f"Author emails written to {args.authors_output}")
+    else:
+        if authors_str:
+            print(f"Author emails: {authors_str}", file=sys.stderr)
 
     return 0
 

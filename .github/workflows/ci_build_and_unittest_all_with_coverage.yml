@@ -73,7 +73,28 @@ jobs:
       - name: Get recent commits
         id: get_commits
         run: |
-          python .github/scripts/get_recent_commits.py --hours ${{ env.COMMITS_HOURS_LOOKBACK }} --branch main --output ${{ github.workspace }}/commits_table.html
+          python .github/scripts/get_recent_commits.py --hours ${{ env.COMMITS_HOURS_LOOKBACK }} --branch main --output ${{ github.workspace }}/commits_table.html --authors-output ${{ github.workspace }}/author_emails.txt
+
+      - name: Generate email recipients
+        id: generate_recipients
+        run: |
+          # Process base recipients: convert to lowercase, normalize, and deduplicate
+          base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+          processed_base=$(echo "${base_recipients}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+
+          # Process author emails: convert to lowercase, normalize, and deduplicate
+          if [ -f "${{ github.workspace }}/author_emails.txt" ] && [ -s "${{ github.workspace }}/author_emails.txt" ]; then
+            author_emails=$(cat "${{ github.workspace }}/author_emails.txt")
+            processed_authors=$(echo "${author_emails}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+          else
+            processed_authors=""
+          fi
+
+          # Combine both lists and deduplicate
+          all_recipients=$(printf "%s\n%s" "${processed_base}" "${processed_authors}" | awk 'NF' | sort -u | tr '\n' ',' | sed 's/,$//')
+
+          echo "Combined recipients: ${all_recipients}"
+          echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
 
       - name: Generate email HTML
         run: |
@@ -107,7 +128,7 @@ jobs:
           username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
           password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
           subject: "🚨 CRITICAL ALERT: QUARK MAIN BRANCH BROKEN"
-          to: ${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}
+          to: ${{ steps.generate_recipients.outputs.recipients }}
           from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
           html_body: file://${{ github.workspace }}/email_body.html
           secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
