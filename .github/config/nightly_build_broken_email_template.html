@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRITICAL ALERT: QUARK MAIN BRANCH BROKEN</title>
+</head>
+<body style="font-family: Arial, sans-serif; background-color: #f4f4f4; margin: 0; padding: 0;">
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f4f4f4;">
+        <tr>
+            <td align="center" style="padding: 20px 0;">
+                <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="background-color: #ffffff; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+
+                    <tr>
+                        <td align="center" style="background-color: #d9534f; color: #ffffff; padding: 20px; border-top-left-radius: 8px; border-top-right-radius: 8px;">
+                            <h1 style="margin: 0; font-size: 24px;">
+                                🚨 URGENT: QUARK MAIN BRANCH IS BROKEN! 🚨
+                            </h1>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding: 30px;">
+                            <h3 style="color: #cc0000; font-size: 18px; margin-top: 0;">
+                                IMMEDIATE ACTION REQUIRED
+                            </h3>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                Team,
+                            </p>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                This is a <strong style="color: #cc0000;">CRITICAL ALERT</strong>. Our <code>main</code> branch is currently <strong style="color: #cc0000; background-color: #ffe0e0; padding: 2px 4px; border-radius: 3px;">BROKEN</strong> and failing continuous integration (CI/CD) checks. This is a <strong style="color: #cc0000;">blocking issue</strong> that requires <strong style="text-decoration: underline;">immediate attention</strong>.
+                            </p>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                <strong style="color: #d9534f;">We are currently unable to deploy new features or critical fixes until this is resolved.</strong>
+                            </p>
+
+                            <hr style="border: 0; height: 1px; background: #eee; margin: 20px 0;">
+
+                            <h3 style="color: #333333; font-size: 18px;">
+                                🔥 IMPACT & PRIORITY
+                            </h3>
+                            <ul style="font-size: 16px; line-height: 1.6; padding-left: 20px;">
+                                <li>This issue is being treated as <strong style="color: #cc0000;">P0 (Highest Priority)</strong>.</li>
+                                <li><strong style="color: #cc0000;">Impact:</strong>Zero-confidence deploys, blocked production releases, and significant risk to stability.</li>
+                                <li><strong style="color: #cc0000;">Action:</strong> The entire team must shift <strong style="color: #000000;">immediately</strong> to diagnosing and resolving the main branch health.</li>
+                            </ul>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding: 0 30px 30px 30px;">
+                            <h3 style="color: #333333; font-size: 18px;">
+                                🧐 RECENT PULL REQUESTS: CANDIDATES FOR THE BREAK
+                            </h3>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                These are the <strong style="color: #000000;">primary suspects</strong> and should be the first targets for investigation and potential rollback:
+                            </p>
+
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="10" border="0" style="border-collapse: collapse; margin-top: 15px; border: 1px solid #ddd;">
+                                <thead style="background-color: #f8d7da; color: #721c24;">
+                                    <tr>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd;">ID</th>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd;">Commit Hash (Partial)</th>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd;">Commit Subject</th>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd;">Author Email</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- COMMITS_TABLE_ROWS_MARKER -->
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding: 0 30px 30px 30px;">
+                            <h3 style="color: #333333; font-size: 18px;">
+                                ✅ NEXT STEPS: HOW TO FIX THIS
+                            </h3>
+                            <ol style="font-size: 16px; line-height: 1.6; padding-left: 20px;">
+                                <li><strong style="color: #cc0000;">Stop Merging:</strong> <strong style="color: #000000;">DO NOT</strong> merge any further pull requests into <code>main</code> until the branch is green.</li>
+                                <li><strong style="color: #cc0000;">Investigate:</strong> The authors of the commits above should **immediately** review their changes and the CI/CD logs.</li>
+                                <li><strong style="color: #cc0000;">Resolve:</strong>
+                                    <ul style="list-style-type: none; padding-left: 0;">
+                                        <li style="margin-bottom: 5px;">&bull; <strong style="color: #155724;">Best Option (Fastest):</strong> <strong style="color: #000000;">REVERT</strong> the offending commit(s).</li>
+                                        <li>&bull; <strong style="color: #856404;">Alternative:</strong> If a simple fix is known, apply it in a <strong style="color: #000000;">HOT FIX PR</strong> immediately.</li>
+                                    </ul>
+                                </li>
+                            </ol>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                Please communicate your findings and proposed solution on the <a href="https://teams.microsoft.com/l/channel/19%3Aabcdfac3468048b596669175230b1646%40thread.tacv2/Quark%20Infra?groupId=d10165dc-310a-4a4a-8979-e9dce09e16bc&tenantId=3dd8961f-e488-4e60-8e11-a82d994e183d" style="color: #007bff; text-decoration: underline;">Quark Infra Teams Channel</a>
+                            </p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td align="center" style="background-color: #e9ecef; padding: 20px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;">
+                            <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold; color: #333;">
+                                Quark DevOps Team
+                            </p>
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+
+</body>
+</html>

@@ -5,8 +5,17 @@ name: Quark Torch + ONNX - Build and Test with Code Coverage
 
 on:
   schedule:
-    - cron: '0 3 * * *'  # Every day at 3 AM UTC
+    - cron: '0 10 * * *'  # Every day at 10 AM UTC
   workflow_dispatch:
+    inputs:
+      commits_hours_lookback:
+        description: 'Number of hours to look back for recent commits'
+        required: false
+        default: '36'
+        type: string
+
+env:
+  COMMITS_HOURS_LOOKBACK: ${{ github.event.inputs.commits_hours_lookback || '36' }}
 
 permissions:
   actions: read
@@ -45,3 +54,63 @@ jobs:
         hardware-type: rocm
     secrets:
       GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}
+
+  notify-on-failure:
+    needs: build-and-test-with-coverage
+    if: failure()
+    runs-on: [Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history to get commits from last N hours
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Get recent commits
+        id: get_commits
+        run: |
+          python .github/scripts/get_recent_commits.py --hours ${{ env.COMMITS_HOURS_LOOKBACK }} --branch main --output ${{ github.workspace }}/commits_table.html
+
+      - name: Generate email HTML
+        run: |
+          python << 'EOF'
+          import sys
+
+          # Read the template
+          with open('.github/config/nightly_build_broken_email_template.html', 'r') as f:
+              template = f.read()
+
+          # Read commits HTML
+          with open('${{ github.workspace }}/commits_table.html', 'r') as f:
+              commits_html = f.read()
+
+          # Replace the marker in the template
+          email_html = template.replace('<!-- COMMITS_TABLE_ROWS_MARKER -->', commits_html)
+
+          # Write the final email HTML
+          with open('${{ github.workspace }}/email_body.html', 'w') as f:
+              f.write(email_html)
+
+          print("Email HTML generated successfully")
+          EOF
+          cat ${{ github.workspace }}/email_body.html
+
+      - name: Send email notification
+        uses: actions-ext/dawidd6-action-send-mail@v6
+        with:
+          server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+          username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+          password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+          subject: "🚨 CRITICAL ALERT: QUARK MAIN BRANCH BROKEN"
+          to: ${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}
+          from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+          html_body: file://${{ github.workspace }}/email_body.html
+          secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
+          # Set to true when debugging server errors
+          # nodemailerlog: true
+          # nodemailerdebug: true
