@@ -25,7 +25,7 @@ def replacement(
 
     dd_node = build_dd_node(
         extractor,
-        subgraph[1:],
+        subgraph,
         params,
         extra_outputs=extra_outputs,
         extra_inputs=["sequence_length"],
@@ -41,7 +41,7 @@ def replacement(
 
 REPLACEMENT = replacement
 PATTERN = [
-    "CastAvx(?,a8)",
+    "MLADFRMSNORM(?,a8)",
     "MladfMatMul([a8,?,?,?,?],a15)",
     "MladfMatMul([a8,?,?,?,?],a20)",
     "MladfMatMul([a8,?,?,?,?],a25)",
