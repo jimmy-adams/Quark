@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PR Merged with Failed Checks</title>
+</head>
+<body style="font-family: Arial, sans-serif; background-color: #f4f4f4; margin: 0; padding: 0;">
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f4f4f4;">
+        <tr>
+            <td align="center" style="padding: 20px 0;">
+                <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="background-color: #ffffff; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+
+                    <tr>
+                        <td align="center" style="background-color: #f0ad4e; color: #ffffff; padding: 20px; border-top-left-radius: 8px; border-top-right-radius: 8px;">
+                            <h1 style="margin: 0; font-size: 24px;">
+                                ⚠️ PR Merged with Failed Checks
+                            </h1>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding: 30px;">
+                            <h3 style="color: #f0ad4e; font-size: 18px; margin-top: 0;">
+                                Pull Request Information
+                            </h3>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                A pull request has been merged despite having <strong style="color: #cc0000;"><!-- FAILED_CHECKS_COUNT --></strong> failed check(s).
+                            </p>
+
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="10" border="0" style="border-collapse: collapse; margin-top: 15px; margin-bottom: 20px; background-color: #f9f9f9; border-radius: 5px;">
+                                <tr>
+                                    <td style="font-size: 14px; font-weight: bold; color: #333; padding: 8px; width: 150px;">PR Number:</td>
+                                    <td style="font-size: 14px; color: #333; padding: 8px;">
+                                        <a href="https://github.com/<!-- REPOSITORY -->/pull/<!-- PR_NUMBER -->" style="color: #007bff; text-decoration: none; font-weight: bold;">#<!-- PR_NUMBER --></a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="font-size: 14px; font-weight: bold; color: #333; padding: 8px;">PR Title:</td>
+                                    <td style="font-size: 14px; color: #333; padding: 8px;"><!-- PR_TITLE --></td>
+                                </tr>
+                                <tr>
+                                    <td style="font-size: 14px; font-weight: bold; color: #333; padding: 8px;">Merged By:</td>
+                                    <td style="font-size: 14px; color: #333; padding: 8px;">
+                                        <strong><!-- MERGED_BY_NAME --></strong> (<a href="mailto:<!-- MERGED_BY_EMAIL -->" style="color: #007bff; text-decoration: none;"><!-- MERGED_BY_EMAIL --></a>)
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <hr style="border: 0; height: 1px; background: #eee; margin: 20px 0;">
+
+                            <h3 style="color: #333333; font-size: 18px;">
+                                ❌ Failed Checks
+                            </h3>
+                            <p style="font-size: 16px; line-height: 1.6;">
+                                The following check(s) failed when this PR was merged:
+                            </p>
+
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="10" border="0" style="border-collapse: collapse; margin-top: 15px; border: 1px solid #ddd;">
+                                <thead style="background-color: #f8d7da; color: #721c24;">
+                                    <tr>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd; padding: 10px;">Check Name</th>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd; padding: 10px;">Status</th>
+                                        <th align="left" style="font-size: 14px; border: 1px solid #ddd; padding: 10px;">Started At</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- FAILED_CHECKS_TABLE_ROWS_MARKER -->
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding: 0 30px 30px 30px;">
+                            <h3 style="color: #333333; font-size: 18px;">
+                                📋 Next Steps
+                            </h3>
+                            <ul style="font-size: 16px; line-height: 1.6; padding-left: 20px;">
+                                <li>Review the failed checks by clicking on the check names above</li>
+                                <li>Investigate the root cause of the failures</li>
+                                <li>Consider reverting the PR if the failures are critical</li>
+                                <li>Create a follow-up PR to fix any issues introduced</li>
+                            </ul>
+                            <p style="font-size: 16px; line-height: 1.6; margin-top: 15px;">
+                                <a href="https://github.com/<!-- REPOSITORY -->/pull/<!-- PR_NUMBER -->" style="color: #007bff; text-decoration: underline; font-weight: bold;">View PR #<!-- PR_NUMBER --> on GitHub</a>
+                            </p>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td align="center" style="background-color: #e9ecef; padding: 20px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;">
+                            <p style="margin: 5px 0 0 0; font-size: 16px; font-weight: bold; color: #333;">
+                                Quark CI/CD System
+                            </p>
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+
+</body>
+</html>

@@ -1,0 +1,223 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: PR Merge Failed Checks Notification
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull Request number to check'
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  check-and-notify:
+    runs-on: [Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Get PR information and failed checks
+        id: get_pr_info
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            // Determine PR number from event or input
+            let prNumber;
+            let prData;
+
+            if (context.eventName === 'workflow_dispatch') {
+              // Manual trigger: get PR number from input
+              prNumber = parseInt(context.payload.inputs.pr_number);
+              if (isNaN(prNumber) || prNumber <= 0) {
+                core.setFailed(`Invalid PR number: ${context.payload.inputs.pr_number}`);
+                return;
+              }
+
+              // Fetch PR details from API
+              try {
+                const { data: pr } = await github.rest.pulls.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: prNumber
+                });
+                prData = pr;
+              } catch (error) {
+                if (error.status === 404) {
+                  core.setFailed(`PR #${prNumber} not found`);
+                } else {
+                  core.setFailed(`Error fetching PR #${prNumber}: ${error.message}`);
+                }
+                return;
+              }
+
+              // Validate PR is merged
+              if (!prData.merged) {
+                core.setFailed(`PR #${prNumber} is not merged. Current state: ${prData.state}`);
+                return;
+              }
+            } else {
+              // Pull request event: use payload data
+              if (!context.payload.pull_request.merged) {
+                core.setFailed('PR is not merged');
+                return;
+              }
+              prNumber = context.payload.pull_request.number;
+              prData = context.payload.pull_request;
+            }
+
+            // Extract PR information
+            const prTitle = prData.title;
+            const mergedBy = prData.merged_by;
+            const mergedByName = mergedBy ? mergedBy.login : 'Unknown';
+            const mergedByEmail = mergedBy ? mergedBy.email || `${mergedBy.login}@users.noreply.github.com` : 'Unknown';
+            const headSha = prData.head.sha;
+
+            console.log(`Processing PR #${prNumber}: "${prTitle}"`);
+            console.log(`Merged by: ${mergedByName} (${mergedByEmail})`);
+            console.log(`Head SHA: ${headSha}`);
+
+            // Get check runs for the PR (handle pagination)
+            let allCheckRuns = [];
+            try {
+              allCheckRuns = await github.paginate(
+                github.rest.checks.listForRef,
+                {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: headSha,
+                  per_page: 100
+                },
+                response => response.data
+              );
+            } catch (error) {
+              console.warn(`Warning: Could not fetch check runs: ${error.message}`);
+              allCheckRuns = [];
+            }
+
+            // Filter failed checks
+            const failedChecks = allCheckRuns.filter(check =>
+              check.conclusion === 'failure' || check.conclusion === 'cancelled'
+            );
+
+            // Format failed checks as HTML table rows
+            let failedChecksHtml = '';
+            if (failedChecks.length > 0) {
+              failedChecksHtml = failedChecks.map(check => {
+                const conclusion = check.conclusion === 'cancelled' ? 'Cancelled' : 'Failed';
+                const htmlUrl = check.html_url || check.details_url || '#';
+                return `
+                  <tr>
+                    <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px;">
+                      <a href="${htmlUrl}" style="color: #007bff; text-decoration: none;">${check.name}</a>
+                    </td>
+                    <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px; color: #cc0000;">
+                      ${conclusion}
+                    </td>
+                    <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px;">
+                      ${check.started_at ? new Date(check.started_at).toLocaleString() : 'N/A'}
+                    </td>
+                  </tr>
+                `;
+              }).join('');
+            } else {
+              failedChecksHtml = `
+                <tr>
+                  <td colspan="3" style="font-size: 14px; border: 1px solid #ddd; padding: 8px; text-align: center; color: #666;">
+                    No failed checks found
+                  </td>
+                </tr>
+              `;
+            }
+
+            // Set outputs
+            core.setOutput('pr_number', prNumber.toString());
+            core.setOutput('pr_title', prTitle);
+            core.setOutput('merged_by_name', mergedByName);
+            core.setOutput('merged_by_email', mergedByEmail);
+            core.setOutput('failed_checks_count', failedChecks.length.toString());
+            core.setOutput('failed_checks_html', failedChecksHtml);
+            core.setOutput('repository', `${context.repo.owner}/${context.repo.repo}`);
+
+            console.log(`PR #${prNumber} merged by ${mergedByName} (${mergedByEmail})`);
+            console.log(`Found ${failedChecks.length} failed checks`);
+
+      - name: Generate email HTML
+        if: steps.get_pr_info.outputs.failed_checks_count != '0'
+        run: |
+          python << 'EOF'
+          import sys
+          import os
+          import html as html_escape
+
+          # Get workspace path from environment
+          workspace = os.environ.get('GITHUB_WORKSPACE', '')
+
+          # Read the template using absolute path
+          template_path = os.path.join(workspace, '.github/config/pr_merge_failed_checks_email_template.html')
+          with open(template_path, 'r') as f:
+              template = f.read()
+
+          # Get values from environment (set by GitHub Actions outputs)
+          pr_number = os.environ.get('PR_NUMBER', 'Unknown')
+          pr_title = html_escape.escape(os.environ.get('PR_TITLE', 'Unknown'))
+          merged_by_name = html_escape.escape(os.environ.get('MERGED_BY_NAME', 'Unknown'))
+          merged_by_email = html_escape.escape(os.environ.get('MERGED_BY_EMAIL', 'Unknown'))
+          failed_checks_html = os.environ.get('FAILED_CHECKS_HTML', '')
+          failed_checks_count = os.environ.get('FAILED_CHECKS_COUNT', '0')
+          repository = os.environ.get('REPOSITORY', 'Unknown')
+
+          # Replace placeholders in template
+          email_html = template.replace('<!-- PR_NUMBER -->', pr_number)
+          email_html = email_html.replace('<!-- PR_TITLE -->', pr_title)
+          email_html = email_html.replace('<!-- MERGED_BY_NAME -->', merged_by_name)
+          email_html = email_html.replace('<!-- MERGED_BY_EMAIL -->', merged_by_email)
+          email_html = email_html.replace('<!-- FAILED_CHECKS_COUNT -->', failed_checks_count)
+          email_html = email_html.replace('<!-- REPOSITORY -->', repository)
+          email_html = email_html.replace('<!-- FAILED_CHECKS_TABLE_ROWS_MARKER -->', failed_checks_html)
+
+          # Write the final email HTML using absolute path
+          email_body_path = os.path.join(workspace, 'email_body.html')
+          with open(email_body_path, 'w') as f:
+              f.write(email_html)
+
+          print("Email HTML generated successfully")
+          EOF
+        env:
+          PR_NUMBER: ${{ steps.get_pr_info.outputs.pr_number }}
+          PR_TITLE: ${{ steps.get_pr_info.outputs.pr_title }}
+          MERGED_BY_NAME: ${{ steps.get_pr_info.outputs.merged_by_name }}
+          MERGED_BY_EMAIL: ${{ steps.get_pr_info.outputs.merged_by_email }}
+          FAILED_CHECKS_HTML: ${{ steps.get_pr_info.outputs.failed_checks_html }}
+          FAILED_CHECKS_COUNT: ${{ steps.get_pr_info.outputs.failed_checks_count }}
+          REPOSITORY: ${{ steps.get_pr_info.outputs.repository }}
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+
+      - name: Send email notification
+        if: steps.get_pr_info.outputs.failed_checks_count != '0'
+        uses: actions-ext/dawidd6-action-send-mail@v6
+        with:
+          server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+          username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+          password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+          subject: "⚠️ PR #${{ steps.get_pr_info.outputs.pr_number }} Merged with Failed Checks"
+          to: tfernand@amd.com
+          from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+          html_body: file://${{ github.workspace }}/email_body.html
+          secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
