@@ -15,6 +15,7 @@ from .passes import (
     ONNXConvertOpsetVersionPass,
     ONNXCopyBiasInitPass,
     ONNXCopySharedInitPass,
+    ONNXFixShapesPass,
     ONNXRemoveInputInitPass,
     ONNXSimplifyPass,
 )
@@ -43,6 +44,7 @@ class Engine:
         self.register("onnx_remove_input_init", ONNXRemoveInputInitPass)
         self.register("onnx_copy_shared_init", ONNXCopySharedInitPass)
         self.register("onnx_copy_bias_init", ONNXCopyBiasInitPass)
+        self.register("onnx_fix_shapes", ONNXFixShapesPass)
 
         self._initialized = True
 

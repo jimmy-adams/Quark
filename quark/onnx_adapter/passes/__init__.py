@@ -8,6 +8,7 @@ from .onnx_convert_nchw_to_nhwc import ONNXConvertNCHWToNHWCPass
 from .onnx_convert_opset_version import ONNXConvertOpsetVersionPass
 from .onnx_copy_bias_init import ONNXCopyBiasInitPass
 from .onnx_copy_shared_init import ONNXCopySharedInitPass
+from .onnx_fix_shapes import ONNXFixShapesPass
 from .onnx_remove_input_init import ONNXRemoveInputInitPass
 from .onnx_simplify import ONNXSimplifyPass
 
@@ -19,4 +20,5 @@ __all__ = [
     "ONNXRemoveInputInitPass",
     "ONNXCopySharedInitPass",
     "ONNXCopyBiasInitPass",
+    "ONNXFixShapesPass",
 ]
