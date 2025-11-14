@@ -24,7 +24,7 @@ w_uint4_per_channel_asym_with_gptq:
 #     - Phi-4-mini-instruct
 #     - Mixtral-8x7B-Instruct-v0.1
 #     - GPT-OSS_20B
-#     - OLMo_1B
+#     - OLMo_1B-hf
 #     - Qwen2.5-0.5B-Instruct
 w_int4_per_group_sym_with_awq:
   script_path: "quantize_quark.py"
@@ -41,7 +41,7 @@ w_int4_per_group_sym_with_awq:
     - Phi-4-mini-instruct
     # - Mixtral-8x7B-Instruct-v0.1
     # - GPT-OSS_20B
-    - OLMo_1B
+    - OLMo_1B-hf
     - Qwen2.5-0.5B-Instruct
 w_mxfp4_a_mxfp4:
   script_path: "quantize_quark.py"
@@ -111,7 +111,7 @@ w_mxfp4_awq:
     - Phi-4-mini-instruct
     # - Mixtral-8x7B-Instruct-v0.1
     # - GPT-OSS_20B
-    - OLMo_1B
+    - OLMo_1B-hf
     - Qwen2.5-0.5B-Instruct
 w_mxfp8_a_mxfp8:
   script_path: "internal_scripts/quantize_quark.py"

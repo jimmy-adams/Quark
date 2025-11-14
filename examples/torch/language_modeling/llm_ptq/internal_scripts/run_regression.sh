@@ -38,7 +38,7 @@ if [ -n "$PRETRAINED_MODEL_DIR" ]; then
         ['Phi-4-mini-instruct']="${PRETRAINED_MODEL_DIR}microsoft/Phi-4-mini-instruct"
         ['Mixtral-8x7B-Instruct-v0.1']="${PRETRAINED_MODEL_DIR}/mistralai/Mixtral-8x7B-Instruct-v0.1"
         ['GPT-OSS_20B']="${PRETRAINED_MODEL_DIR}openai/gpt-oss-20b"
-        ['OLMo_1B']="${PRETRAINED_MODEL_DIR}allenai/OLMo-1B"
+        ['OLMo_1B-hf']="${PRETRAINED_MODEL_DIR}allenai/OLMo-1B-hf"
         ['Qwen2.5-0.5B-Instruct']="${PRETRAINED_MODEL_DIR}Qwen/Qwen2.5-0.5B-Instruct"
     )
 else
