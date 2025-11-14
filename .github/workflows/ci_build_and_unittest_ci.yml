@@ -5,21 +5,11 @@ name: Quark CI Test
 
 on:
   pull_request:
+    # Default types + 'labeled' to enable label-based triggering of slow/dual-GPU tests
     types: [opened, synchronize, reopened, labeled]
     branches:
       - 'release/**'
       - 'main'
-    paths:
-      - '.github/workflows/_ci_build_and_unittest.yml'
-      - '.github/workflows/ci_build_and_unittest_ci.yml'
-      - 'test/requirements.txt'
-      - 'test/test_for_ci/**'
-      - 'test/unit_test.sh'
-      - 'tools/ci/**'
-      - '.github/scripts'
-      - 'pyproject.toml'
-      - 'requirements.txt'
-      - 'setup.py'
   workflow_dispatch:
 
 concurrency:
@@ -35,8 +25,31 @@ permissions:
   pages: write
 
 jobs:
+  check-paths:
+    runs-on: [Ubuntu]
+    outputs:
+      should-run: ${{ steps.filter.outputs.ci }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - uses: actions-ext/dorny-paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            ci:
+              - '.github/workflows/_ci_build_and_unittest.yml'
+              - '.github/workflows/ci_build_and_unittest_ci.yml'
+              - 'test/requirements.txt'
+              - 'test/test_for_ci/**'
+              - 'test/unit_test.sh'
+              - 'tools/ci/**'
+              - '.github/scripts'
+              - 'pyproject.toml'
+              - 'requirements.txt'
+              - 'setup.py'
   test-quark-ci:
-    if: github.event.action != 'labeled' || github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'
+    needs: check-paths
+    if: (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch') || (github.event.action == 'labeled' && (github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'))
     strategy:
       fail-fast: true
       matrix:

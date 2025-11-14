@@ -8,16 +8,6 @@ on:
     branches:
       - 'release/**'
       - 'main'
-    paths:
-      - 'quark/onnx/**'
-      - 'quark/shares/**'
-      - 'quark/__init__.py'
-      - 'test/**'
-      - '!test/test_for_torch/**'
-      - '!test/test_for_cli/**'
-      - 'pyproject.toml'
-      - 'requirements.txt'
-      - 'setup.py'
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check-paths:
+    runs-on: [Ubuntu]
+    outputs:
+      should-run: ${{ steps.filter.outputs.onnx }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - uses: actions-ext/dorny-paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            onnx:
+              - 'quark/onnx/**'
+              - 'quark/shares/**'
+              - 'quark/__init__.py'
+              - 'test/**'
+              - '!test/test_for_torch/**'
+              - '!test/test_for_cli/**'
+              - 'pyproject.toml'
+              - 'requirements.txt'
+              - 'setup.py'
   test-quark-onnx:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:

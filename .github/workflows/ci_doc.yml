@@ -8,21 +8,10 @@ on:
     branches:
       - 'release/**'
       - 'main'
-    paths:
-      - '.github/workflows/ci_doc.yml'
-      - 'quark/**'
-      - 'docs/**'
-      - '**.rst'
-      - '**.ipynb'
   pull_request:
     branches:
       - 'release/**'
       - 'main'
-    paths:
-      - 'quark/**'
-      - 'docs/**'
-      - '**.rst'
-      - '**.ipynb'
     types: [opened, ready_for_review, reopened, synchronize]
 
   workflow_dispatch:
@@ -52,11 +41,29 @@ env:
   HARDWARE_TYPE: rocm-6.4
 
 jobs:
+  check-paths:
+    runs-on: [Ubuntu]
+    outputs:
+      should-run: ${{ steps.filter.outputs.docs }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - uses: actions-ext/dorny-paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            docs:
+              - '.github/workflows/ci_doc.yml'
+              - 'quark/**'
+              - 'docs/**'
+              - '**.rst'
+              - '**.ipynb'
   parse_workflow_inputs:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     outputs:
       must_force_jupyter_notebook_build: ${{ steps.get_force_jupyter_notebook_build.outputs.must_force_jupyter_notebook_build }}
     runs-on: [Ubuntu]
-    if: github.event.pull_request.draft == false
     steps:
     - name: Select whether to force Jupyter Notebook build
       id: get_force_jupyter_notebook_build
@@ -65,8 +72,9 @@ jobs:
         echo "Setting must_force_jupyter_notebook_build=$(grep 'must_force_jupyter_notebook_build' ${GITHUB_OUTPUT})"
   lint-md-with-markdownlint:
     name: "Markdown"
+    needs: check-paths
     runs-on: [Ubuntu]
-    if: github.event.pull_request.draft == false
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -80,8 +88,9 @@ jobs:
           globs: "**/*.md"
   spelling-with-spellcheck:
     name: "Spelling"
+    needs: check-paths
     runs-on: [Ubuntu]
-    if: github.event.pull_request.draft == false
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout code
         uses: actions/checkout@v3
@@ -103,7 +112,9 @@ jobs:
   build-docs:
     timeout-minutes: 1440  # 24 hours
     needs:
+      - check-paths
       - parse_workflow_inputs
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:

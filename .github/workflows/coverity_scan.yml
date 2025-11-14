@@ -10,16 +10,33 @@ on:
     branches:
       - 'release/**'
       - 'main'
-    paths:
-      - '.github/workflows/coverity_scan.yml'
  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.schedule }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
+permissions:
+  contents: read       # Needed by actions/checkout
+  pull-requests: read  # Needed by actions-ext/dorny-paths-filter
+
 jobs:
+  check-paths:
+    runs-on: [Ubuntu]
+    outputs:
+      should-run: ${{ steps.filter.outputs.coverity }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - uses: actions-ext/dorny-paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            coverity:
+              - '.github/workflows/coverity_scan.yml'
   coverity:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     name: Coverity for Quark
     runs-on: [ROCm,xco]
     steps:
@@ -91,8 +108,8 @@ jobs:
   NotifyTeams:
     name: Notify Teams
     runs-on: [ROCm]
-    needs: coverity
-    if: always()  # Ensures notification is sent even if Coverity fails
+    needs: [check-paths, coverity]
+    if: always() && (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')  # Ensures notification is sent even if Coverity fails
     steps:
       - name: Send Teams Notification
         uses: actions-ext/neonidian-teams-notify-build-status@v4

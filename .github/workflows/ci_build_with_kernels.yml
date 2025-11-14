@@ -5,13 +5,6 @@ name: Build and test Quark kernel compilation
 
 on:
   pull_request:
-    paths:
-      - 'pyproject.toml'
-      - 'requirements.txt'
-      - 'setup.py'
-      - 'quark/version.txt'
-      - 'quark/onnx/operators/custom_ops/**'
-      - 'quark/torch/kernel/**'
     branches:
       - 'release/**'
       - 'main'
@@ -21,8 +14,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
+permissions:
+  contents: read       # Needed by actions/checkout
+  pull-requests: read  # Needed by actions-ext/dorny-paths-filter
+
 jobs:
+  check-paths:
+    runs-on: [Ubuntu]
+    outputs:
+      should-run: ${{ steps.filter.outputs.kernels }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      - uses: actions-ext/dorny-paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            kernels:
+              - 'pyproject.toml'
+              - 'requirements.txt'
+              - 'setup.py'
+              - 'quark/version.txt'
+              - 'quark/onnx/operators/custom_ops/**'
+              - 'quark/torch/kernel/**'
   install-quark-and-compile-kernels-ubuntu:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
@@ -73,6 +90,8 @@ jobs:
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} ${conda_env_name} ${{ matrix.python-version }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} py${python_version//./}_cpu ${{ matrix.transformers-version }}"
   install-quark-and-compile-kernels-windows:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
