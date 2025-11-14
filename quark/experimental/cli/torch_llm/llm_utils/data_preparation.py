@@ -5,15 +5,12 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 from typing import Any
 
-import requests
 import torch
 from datasets import load_dataset
-from PIL import Image
-from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
-from transformers import AutoProcessor, AutoTokenizer, PreTrainedTokenizer, default_data_collator
+from torch.utils.data import DataLoader, TensorDataset
+from transformers import AutoProcessor, AutoTokenizer, PreTrainedTokenizer
 
 
 def get_pileval(
@@ -126,63 +123,6 @@ def get_calib_dataloader_to_tensor(
     return calib_dataloader
 
 
-def get_calib_dataloader_to_dict(
-    dataset_name: str = "cnn_dailymail",
-    tokenizer: AutoTokenizer = None,
-    batch_size: int = 1,
-    num_calib_data: int = 512,
-    seqlen: int = 512,
-    device: str | None = None,
-) -> DataLoader[dict[str, torch.Tensor]]:
-    def make_data_block(
-        examples: dict[str, list[str]],
-        tokenizer: AutoTokenizer = None,
-        prompt_col_name: str = "",
-        max_length: int = 512,
-    ) -> dict[str, list[list[torch.Tensor]]]:
-        res: dict[str, list[list[torch.Tensor]]] = tokenizer(
-            examples[prompt_col_name], padding=True, truncation=True, max_length=max_length
-        )
-        return res
-
-    def my_collate_fn(blocks: list[dict[str, list[list[str]]]]) -> dict[str, torch.Tensor]:
-        data_batch = {}
-        data_batch["input_ids"] = torch.Tensor([block["input_ids"] for block in blocks])
-        if device:
-            data_batch["input_ids"] = data_batch["input_ids"].to(device)
-        return data_batch
-
-    if dataset_name == "pileval":
-        dataset = load_dataset("mit-han-lab/pile-val-backup", split="validation")
-        prompt_col_name = "text"
-    elif dataset_name == "cnn_dailymail":
-        dataset = load_dataset("cnn_dailymail", name="3.0.0", split="train")
-        prompt_col_name = "article"
-    elif dataset_name == "wikitext":
-        dataset = load_dataset("wikitext", "wikitext-2-raw-v1", split="train")
-        prompt_col_name = "text"
-    else:
-        raise NotImplementedError
-
-    dataset = dataset.select(
-        indices=[i for i in range(min(len(dataset), num_calib_data))],
-        keep_in_memory=True,
-    )
-    tokenized_datasets = dataset.map(
-        make_data_block,
-        batched=True,
-        batch_size=len(dataset),
-        num_proc=1,
-        remove_columns=dataset.column_names,
-        keep_in_memory=True,
-        fn_kwargs={"tokenizer": tokenizer, "prompt_col_name": prompt_col_name, "max_length": seqlen},
-    )
-
-    calib_dataloader = DataLoader(tokenized_datasets, batch_size=batch_size, collate_fn=my_collate_fn)
-
-    return calib_dataloader
-
-
 def get_ultrachat(
     dataset_name: str = "HuggingFaceH4/ultrachat_200k",
     tokenizer: AutoTokenizer = None,
@@ -242,67 +182,6 @@ def get_calib_dataloader(
         raise NotImplementedError
 
 
-class ConcatDataset(Dataset):
-    def __init__(self, dataset, max_length=4096):
-        self.dataset = dataset
-        self.samples = []
-        buffer = {"input_ids": [], "attention_mask": [], "labels": []}
-        for sample in self.dataset:
-            buffer = {k: v + sample[k] for k, v in buffer.items()}
-            while len(next(iter(buffer.values()))) > max_length:
-                self.samples.append({k: v[:max_length] for k, v in buffer.items()})
-                buffer = {k: v[max_length:] for k, v in buffer.items()}
-
-    def __getitem__(self, idx):
-        return self.samples[idx]
-
-    def __len__(self):
-        return len(self.samples)
-
-
-def get_trainer_dataset(path, subset, tokenizer, max_train_samples, max_eval_samples, seqlen=1024):
-    def tokenize_add_label(sample):
-        if path in ["wikitext"]:
-            input_text = sample["text"]
-
-        elif path in ["shibing624/AdvertiseGen"]:
-            input_text = sample["content"] + sample["summary"]
-
-        input_ids = tokenizer.encode(tokenizer.bos_token + input_text + tokenizer.eos_token, add_special_tokens=False)
-
-        sample = {
-            "input_ids": input_ids,
-            "attention_mask": [1] * len(input_ids),
-            "labels": input_ids,
-        }
-        return sample
-
-    if path in ["wikitext"]:
-        train_dataset = load_dataset(path=path, name="wikitext-2-raw-v1", split=subset, trust_remote_code=True)
-    elif path in ["shibing624/AdvertiseGen"]:
-        train_dataset = load_dataset(path=path, split=subset, trust_remote_code=True)
-
-    # Using wikitext as default eval_dataset
-    eval_dataset = load_dataset("wikitext", "wikitext-2-raw-v1", split="test", trust_remote_code=True)
-
-    if max_train_samples:
-        max_train_samples = min(len(train_dataset), max_train_samples)
-        train_dataset = train_dataset.select(range(max_train_samples))
-        print(f"select {max_train_samples} from training data to build train dataset ...")
-
-    if max_eval_samples:
-        max_eval_samples = min(len(eval_dataset), max_eval_samples)
-        eval_dataset = eval_dataset.select(range(max_eval_samples))
-        print(f"select {max_eval_samples} from test data to build eval dataset ...")
-
-    train_dataset = train_dataset.map(tokenize_add_label, remove_columns=list(train_dataset.features))
-    train_dataset = ConcatDataset(train_dataset, seqlen)
-
-    eval_dataset = eval_dataset.map(tokenize_add_label, remove_columns=list(eval_dataset.features))
-    eval_dataset = ConcatDataset(eval_dataset, seqlen)
-    return dict(train_dataset=train_dataset, data_collator=default_data_collator, eval_dataset=eval_dataset)
-
-
 def get_dataset(path, subset, tokenizer, seqlen):
     if path in ["wikitext"]:
         text = load_dataset(path=path, name="wikitext-2-raw-v1", split=subset)
@@ -322,39 +201,3 @@ def get_dataset(path, subset, tokenizer, seqlen):
 
     dataset = TensorDataset(sample)
     return dataset
-
-
-def get_loader(path, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1, shuffle=False):
-    dataset = get_dataset(path, subset, tokenizer, seqlen)
-    data_size = len(dataset)
-
-    if num_batch != -1:  # num_batch == -1 using the whole dataset
-        sample_size = min(data_size, num_batch * batch_size)
-        subset_indices = torch.randperm(data_size)[:sample_size]
-        dataset = Subset(dataset, subset_indices)
-
-    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=shuffle)
-    return data_loader
-
-
-# for VLM
-def image_parser(image_file, sep=","):
-    out = image_file.split(sep)
-    return out
-
-
-def load_image(image_file):
-    if image_file.startswith("http") or image_file.startswith("https"):
-        response = requests.get(image_file)
-        image = Image.open(BytesIO(response.content)).convert("RGB")
-    else:
-        image = Image.open(image_file).convert("RGB")
-    return image
-
-
-def load_images(image_files):
-    out = []
-    for image_file in image_files:
-        image = load_image(image_file)
-        out.append(image)
-    return out

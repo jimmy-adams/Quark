@@ -2,10 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import os
-import random
 
-import numpy as np
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -33,120 +30,6 @@ from quark.experimental.cli.torch_llm.module_replacement.replacement_utils impor
     replace_llama4_experts_with_sequential,
 )
 from quark.torch.utils import setattr_recursive
-
-MODEL_NAME_KV_LAYERS_MAP = {
-    "mllama": ["*language_model.*k_proj", "*language_model.*v_proj"],
-    "llama4": ["*language_model.*.k_proj", "*language_model.*.v_proj"],
-    "llama": ["*k_proj", "*v_proj"],
-    "opt": ["*k_proj", "*v_proj"],
-    "qwen2moe": ["*k_proj", "*v_proj"],
-    "qwen2": ["*k_proj", "*v_proj"],
-    "qwen": ["*c_attn"],
-    "chatglm": ["*query_key_value"],
-    "phi3": ["*qkv_proj"],
-    "phi": ["*k_proj", "*v_proj"],
-    "mistral": ["*k_proj", "*v_proj"],
-    "mixtral": ["*k_proj", "*v_proj"],
-    "gptj": ["*k_proj", "*v_proj"],
-    "grok": ["*k_proj", "*v_proj"],
-    "cohere": ["*k_proj", "*v_proj"],
-    "dbrx": ["*Wqkv"],
-    "deepseekv2v3": ["*kv_b_proj"],
-    "deepseek": ["*k_proj", "*v_proj"],
-    "gemma2": ["*k_proj", "*v_proj"],
-    "gemma3_text": ["*k_proj", "*v_proj"],
-    "gemma3": ["*language_model.*k_proj", "*language_model.*v_proj"],
-    "gptoss": ["*k_proj", "*v_proj"],
-}
-
-MODEL_NAME_Q_LAYERS_MAP = {
-    "mllama": "*self_attn.q_proj",
-    "llama4": "*language_model.*.q_proj",
-    "llama": "*q_proj",
-    "opt": "*q_proj",
-    "qwen2moe": "*q_proj",
-    "qwen2": "*q_proj",
-    "chatglm": "*query_key_value",
-    "phi3": "*qkv_proj",
-    "phi": "*q_proj",
-    "mistral": "*q_proj",
-    "mixtral": "*q_proj",
-    "gptj": "*q_proj",
-    "grok": "*q_proj",
-    "cohere": "*q_proj",
-    "dbrx": ["*Wqkv"],
-    "deepseek": "*q_proj",
-    "deepseekv2v3": ["*q_a_proj", "*q_b_proj"],
-    "gemma3_text": "*q_proj",
-    "gemma3": "*language_model.*q_proj",
-}
-
-MODEL_NAME_EXCLUDE_LAYERS_MAP = {
-    "mllama": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
-    "llama4": [
-        "multi_modal_projector*",
-        "*feed_forward.router*",
-        "*feed_forward.router*",
-        "vision_model*",
-        "*lm_head",
-    ],  # quant language only, excluding vision part
-    "llama": ["lm_head"],
-    "opt": ["lm_head"],
-    "qwen2moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
-    "qwen2": ["lm_head"],
-    "qwen": ["lm_head"],
-    "qwq": ["lm_head"],
-    "chatglm": ["transformer.output_layer"],
-    "phi3": ["lm_head"],
-    "phi": ["lm_head"],
-    "mistral": ["lm_head"],
-    "mixtral": ["lm_head", "*.gate"],
-    "gptj": ["lm_head"],
-    "grok": ["lm_head", "*.gate"],
-    "cohere": ["lm_head"],
-    "dbrx": ["lm_head", "*router.layer"],
-    "deepseek": ["lm_head", "*.gate"],
-    "deepseekv2v3": ["lm_head", "*self_attn*", "*mlp.gate"],  # quant mlp and moe, excluding attn
-    "olmo": ["lm_head"],
-    "gemma2": ["lm_head"],
-    "gemma3_text": ["*lm_head"],
-    "gemma3": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
-    "instella": ["lm_head"],
-    "gptoss": ["*lm_head"],
-}
-
-MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
-    "llama4": ["*feed_forward.experts*", "*feed_forward.shared_expert*"],
-    "deepseek": ["*.mlp.experts.*"],
-    "grok": ["*.moe_block.experts.*"],
-}
-
-MODEL_NAME_PATTERN_MAP = {
-    "Mllama": "mllama",
-    "Llama4": "llama4",
-    "Llama": "llama",
-    "OPT": "opt",
-    "Qwen2Moe": "qwen2moe",
-    "QWen2": "qwen2",
-    "QWen": "qwen",
-    "ChatGLM": "chatglm",
-    "Phi3": "phi3",
-    "Phi": "phi",
-    "Mistral": "mistral",
-    "Mixtral": "mixtral",
-    "GPTJ": "gptj",
-    "Grok": "grok",
-    "Cohere": "cohere",
-    "dbrx": "dbrx",
-    "DeepseekV": "deepseekv2v3",
-    "Deepseek": "deepseek",
-    "olmo": "olmo",
-    "gemma2": "gemma2",
-    "Gemma3ForCausalLM": "gemma3_text",
-    "Gemma3ForConditionalGeneration": "gemma3",
-    "instella": "instella",
-    "gptoss": "gptoss",
-}
 
 
 def get_tokenizer(
@@ -265,40 +148,6 @@ def get_model(
     model_dtype = next(model.parameters()).dtype
 
     return model, model_dtype
-
-
-def get_model_type(model: nn.Module) -> str:
-    for k, v in MODEL_NAME_PATTERN_MAP.items():
-        if k.lower() in type(model).__name__.lower():
-            return v
-    print(f"\n[INFO]: This model: {type(model).__name__.lower()} has not been tested with the example provided!")
-    print("        There may be risks associated with model loading, algorithm configuration, and exporting.")
-    print("        However, this does not mean that Quark definitively does not support this model.")
-    print(
-        "        If you choose to run this model, please add the model information to the `get_model_type` function in utils/model_preparation.py."
-    )
-    exit(2)
-
-
-def save_model(model: nn.Module, tokenizer: AutoTokenizer, save_dir: str) -> None:
-    model.save_pretrained(save_dir, safe_serialization=True)
-    if tokenizer is None and getattr(model.config, "_name_or_path", None):
-        try:
-            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)
-            print(f"Save the tokenizer from pretrained: {model.config._name_or_path}")
-        except Exception as e:
-            print(f"An error occurred when loading tokenizer: {e}")
-    if tokenizer is not None:
-        tokenizer.save_pretrained(save_dir)
-
-
-def set_seed(seed):
-    random.seed(seed)
-    os.environ["PYTHONHASHSEED"] = str(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed(seed)
-    torch.backends.cudnn.deterministic = True
 
 
 def get_device_max_memory() -> dict[int | str, int | str]:

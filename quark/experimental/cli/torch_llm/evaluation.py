@@ -14,30 +14,30 @@ import time
 from pathlib import Path
 from typing import Any
 
-import evaluate
-import nltk
+import evaluate  # type: ignore[import-untyped]
+import nltk  # type: ignore
 import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
 from datasets import Dataset, load_dataset
-from lm_eval.__main__ import cli_evaluate, setup_parser
-from lm_eval.api.model import T
-from lm_eval.models.huggingface import HFLM
+from lm_eval.__main__ import cli_evaluate, setup_parser  # type: ignore[import-not-found]
+from lm_eval.api.model import T  # type: ignore[import-not-found]
+from lm_eval.models.huggingface import HFLM  # type: ignore[import-not-found]
 from tqdm import tqdm
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer, PreTrainedTokenizerFast
 
 
 def eval_model(
     args: argparse.Namespace,
     model: nn.Module,
-    main_device,
+    main_device: Any,
     save_metrics_to_csv: bool = False,
     output_dir: Path | str = "metrics_output_dir",
     multimodal: bool = False,
-):
+) -> None:
     testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-    tokenizer = AutoTokenizer.from_pretrained(
+    tokenizer = AutoTokenizer.from_pretrained(  # type: ignore[no-untyped-call]
         args.model_dir,
         trust_remote_code=True,
     )
@@ -97,19 +97,19 @@ def eval_model(
 
 
 @torch.no_grad()
-def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: str = "hf_format") -> None:
+def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_format") -> torch.Tensor:
     if file_format != "onnx_format":
         model.eval()
     # Set sequence length as 2048 for wikitext dataset evaluation
     seqlen_for_eval = 2048
-    testenc = testenc.input_ids
+    testenc = testenc.input_ids  # type: ignore[attr-defined]
     nsamples = testenc.numel() // seqlen_for_eval
 
     testenc = testenc.to(dev)
     nlls = []
 
     if file_format == "onnx_format":
-        import onnxruntime_genai as og
+        import onnxruntime_genai as og  # type: ignore[import-untyped]
 
         params = og.GeneratorParams(model)
         params.try_graph_capture_with_max_batch_size(1)
@@ -150,7 +150,9 @@ def task_eval(
     multimodal: bool = False,
     output_path: str | None = None,
 ) -> None:
-    def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | None = None) -> T:
+    def create_from_arg_obj(
+        cls: type[T], arg_dict: dict[str, Any], additional_config: dict[str, Any] | None = None
+    ) -> T:
         arg_dict_keys = set(arg_dict.keys())
         dropped_keys = arg_dict_keys - {"pretrained", "tokenizer"}
 
@@ -158,11 +160,12 @@ def task_eval(
         # and contains `batch_size` and `max_batch_size` information.
         # As the `pretrained` argument contains the model already initialized,
         # we drop the `device` argument here.
-        additional_config.pop("device")
-        dropped_keys.add("device")
+        if additional_config is not None:
+            additional_config.pop("device")
+            dropped_keys.add("device")
 
-        assert additional_config["max_batch_size"] == max_batch_size
-        assert additional_config["batch_size"] == batch_size
+            assert additional_config["max_batch_size"] == max_batch_size
+            assert additional_config["batch_size"] == batch_size
 
         if len(dropped_keys) > 0:
             print(
@@ -202,7 +205,7 @@ def task_eval(
 
 # use_ppl_eval_for_kv_cache
 def update_model_kwargs_for_generation(
-    outputs,
+    outputs: Any,
     model_kwargs: dict[str, Any],
     is_encoder_decoder: bool = False,
 ) -> dict[str, Any]:
@@ -229,9 +232,7 @@ def update_model_kwargs_for_generation(
 
 
 @torch.no_grad()
-def get_cumulative_logprob(
-    model: AutoModelForCausalLM, input_tokens: torch.Tensor, future_context: list, dev: str
-) -> float:
+def get_cumulative_logprob(model: Any, input_tokens: torch.Tensor, future_context: list[int], dev: str) -> float:
     """
     Calculate the cumulative logprob of the given future context.
     Parameters:
@@ -247,15 +248,15 @@ def get_cumulative_logprob(
     """
     # init
     input_tokens = input_tokens.to(dev)
-    model_kwargs = {
+    model_kwargs: dict[str, Any] = {
         "use_cache": True,
         "attention_mask": torch.ones(input_tokens.shape, dtype=int).to(dev),
     }
 
-    cumulative_logpro = 0
+    cumulative_logpro: float = 0
     for next_token in future_context:
-        model_inputs = model.prepare_inputs_for_generation(input_tokens, **model_kwargs)
-        outputs = model(
+        model_inputs = model.prepare_inputs_for_generation(input_tokens, **model_kwargs)  # type: ignore[attr-defined]
+        outputs = model(  # type: ignore[operator]
             **model_inputs,
             return_dict=True,
             output_hidden_states=True,
@@ -266,7 +267,7 @@ def get_cumulative_logprob(
 
         # get logits
         selected_token_indices = torch.Tensor([(model_inputs["input_ids"].numel() - 1)]).to(int).to(dev)
-        logits = model.lm_head(hidden_states[0, :, :].index_select(0, selected_token_indices))
+        logits = model.lm_head(hidden_states[0, :, :].index_select(0, selected_token_indices))  # type: ignore[attr-defined]
         logprobs = torch.log_softmax(logits, dim=-1, dtype=torch.float)
 
         # get the specific token's logprob and accumulate
@@ -287,9 +288,11 @@ def get_cumulative_logprob(
             dim=-1,
         )
         model_kwargs = update_model_kwargs_for_generation(
-            outputs, model_kwargs, is_encoder_decoder=model.config.is_encoder_decoder
+            outputs,
+            model_kwargs,
+            is_encoder_decoder=model.config.is_encoder_decoder,  # type: ignore[attr-defined]
         )
-    return cumulative_logpro.item()
+    return cumulative_logpro
 
 
 @torch.no_grad()
@@ -361,9 +364,9 @@ def ppl_eval_for_kv_cache(
 
 
 def rouge_meteor_generations(
-    args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: AutoTokenizer
-) -> dict[str, str]:
-    def get_generation(args, sample, input_field):
+    args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: PreTrainedTokenizer | PreTrainedTokenizerFast
+) -> Dataset:
+    def get_generation(args: argparse.Namespace, sample: dict[str, Any], input_field: str) -> dict[str, Any]:
         inputs = tokenizer(
             sample[input_field],
             return_tensors="pt",
@@ -415,7 +418,7 @@ def rouge_meteor_generations(
         sample["predicted"] = tokenizer.decode(output_ids[0], skip_special_tokens=True)
         return sample
 
-    def get_dataset_sample(dataset):
+    def get_dataset_sample(dataset: Dataset) -> Dataset:
         if args.num_eval_data != -1:
             return Dataset.from_dict(dataset[: args.num_eval_data])
         else:
@@ -423,25 +426,25 @@ def rouge_meteor_generations(
 
     # 1. load dataset, 2. retrieve a subsample of the dataset, if provided (for quicker evals) 3. generate preds
     if dataset == "xsum":
-        dataset = load_dataset("xsum", split="test", trust_remote_code=True)
-        dataset = get_dataset_sample(dataset)
+        loaded_dataset = load_dataset("xsum", split="test", trust_remote_code=True)
+        loaded_dataset = get_dataset_sample(loaded_dataset)
         print("Generating predictions for XSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="document"))
+        dataset_generations = loaded_dataset.map(lambda x: get_generation(args, x, input_field="document"))
     elif dataset == "cnn_dm":
-        dataset = load_dataset("cnn_dailymail", "3.0.0", split="test", trust_remote_code=True)
-        dataset = get_dataset_sample(dataset)
+        loaded_dataset = load_dataset("cnn_dailymail", "3.0.0", split="test", trust_remote_code=True)
+        loaded_dataset = get_dataset_sample(loaded_dataset)
         print("Generating predictions for CNN_DM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="article"))
+        dataset_generations = loaded_dataset.map(lambda x: get_generation(args, x, input_field="article"))
     elif dataset == "samsum":
-        dataset = load_dataset("samsum", split="test", trust_remote_code=True)
-        dataset = get_dataset_sample(dataset)
+        loaded_dataset = load_dataset("samsum", split="test", trust_remote_code=True)
+        loaded_dataset = get_dataset_sample(loaded_dataset)
         print("Generating predictions for SAMSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
+        dataset_generations = loaded_dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
 
     return dataset_generations
 
 
-def rouge_eval(dataset, generations) -> dict[str, float]:
+def rouge_eval(dataset: str, generations: Dataset) -> dict[str, float]:
     rouge = evaluate.load("rouge")
     if dataset == "xsum":
         print("Calculating Rouge on XSUM Dataset")
@@ -458,7 +461,7 @@ def rouge_eval(dataset, generations) -> dict[str, float]:
     return rouge_preds
 
 
-def meteor_eval(dataset, generations) -> dict[str, float]:
+def meteor_eval(dataset: str, generations: Dataset) -> dict[str, float]:
     meteor = evaluate.load("meteor")
     if dataset == "xsum":
         print("Calculating Rouge on XSUM Dataset")
@@ -476,7 +479,7 @@ def meteor_eval(dataset, generations) -> dict[str, float]:
     return meteor_preds
 
 
-def calculate_rouge_score(model_outputs, ref_outputs) -> dict[str, float]:
+def calculate_rouge_score(model_outputs: list[str], ref_outputs: list[str]) -> dict[str, float]:
     metric = evaluate.load("rouge")
 
     m_preds = [pred.strip() for pred in model_outputs]
@@ -491,7 +494,7 @@ def calculate_rouge_score(model_outputs, ref_outputs) -> dict[str, float]:
     return m_rouge_result
 
 
-def evaluate_openorca(df: pd.DataFrame, result_keys: dict) -> str:
+def evaluate_openorca(df: pd.DataFrame, result_keys: dict[str, str]) -> dict[str, float]:
     print("Evaluating OpenOrca score...")
     gen_output = df[f"{result_keys['result']}"].tolist()
     gt_output = df.output.tolist()
@@ -510,7 +513,7 @@ def mlperf_rouge_infer(
 
     df = pd.read_pickle(args.eval_data_dir)
 
-    tokenizer = AutoTokenizer.from_pretrained(
+    tokenizer = AutoTokenizer.from_pretrained(  # type: ignore[no-untyped-call]
         model_dir,
         padding_side="left",
         trust_remote_code=True,

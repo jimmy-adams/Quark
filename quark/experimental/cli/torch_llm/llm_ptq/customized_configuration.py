@@ -12,9 +12,7 @@ from quark.torch.quantization import (
     FP6E2M3PerGroupSpec,
     FP6E3M2PerGroupSpec,
     FP8E4M3PerChannelSpec,
-    FP8E4M3PerGroupSpec,
     FP8E4M3PerTensorSpec,
-    FP8E5M2PerGroupSpec,
     Int2PerGroupSpec,
     Int3PerChannelSpec,
     Int3PerGroupSpec,
@@ -30,7 +28,6 @@ from quark.torch.quantization import (
     OCP_MXFP6E2M3Spec,
     OCP_MXFP6E3M2Spec,
     OCP_MXFP8E4M3Spec,
-    OCP_MXFP8E5M2Spec,
     OCP_MXINT8Spec,
     QLayerConfig,
     ScaleQuantSpec,
@@ -283,36 +280,9 @@ def OCP_MXFP8_E4M3_SPEC(scale_calculation_mode="even", is_dynamic=True):
     ).to_quantization_spec()
 
 
-def OCP_MXFP8_E5M2_SPEC(scale_calculation_mode="even", is_dynamic=True):
-    return OCP_MXFP8E5M2Spec(
-        ch_axis=-1, scale_calculation_mode=scale_calculation_mode, is_dynamic=is_dynamic
-    ).to_quantization_spec()
-
-
 def OCP_MXINT8_SPEC(scale_calculation_mode="even", is_dynamic=True):
     return OCP_MXINT8Spec(
         ch_axis=-1, scale_calculation_mode=scale_calculation_mode, is_dynamic=is_dynamic
-    ).to_quantization_spec()
-
-
-# FP per-group config
-def FP8_E4M3_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True):
-    return FP8E4M3PerGroupSpec(
-        ch_axis=-1,
-        group_size=group_size,
-        scale_format=scale_format,
-        scale_calculation_mode=scale_calculation_mode,
-        is_dynamic=is_dynamic,
-    ).to_quantization_spec()
-
-
-def FP8_E5M2_PER_GROUP_SYM_SPEC(group_size, scale_format="e8m0", scale_calculation_mode="even", is_dynamic=True):
-    return FP8E5M2PerGroupSpec(
-        ch_axis=-1,
-        group_size=group_size,
-        scale_format=scale_format,
-        scale_calculation_mode=scale_calculation_mode,
-        is_dynamic=is_dynamic,
     ).to_quantization_spec()
 
 

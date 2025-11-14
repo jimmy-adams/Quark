@@ -23,12 +23,11 @@ except ImportError:
 # Gracefully handle imports, as user may not have Quark installed.
 try:
     from quark.experimental.cli import base_cli
-    from quark.experimental.cli.torch_llm.llm_eval.evaluation import eval_model
+    from quark.experimental.cli.torch_llm.evaluation import eval_model
     from quark.experimental.cli.torch_llm.llm_ptq.customized_configuration import SUPPORTED_QUANT_SCHEME
     from quark.experimental.cli.torch_llm.llm_utils.data_preparation import get_calib_dataloader
     from quark.experimental.cli.torch_llm.llm_utils.model_preparation import (
         get_model,
-        get_model_type,
         get_tokenizer,
         prepare_for_moe_quant,
     )
@@ -391,7 +390,8 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         )
         prepare_for_moe_quant(model)
 
-        model_type = get_model_type(model)
+        model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
+
         tokenizer = get_tokenizer(args.model_dir, max_seq_len=args.seq_len, model_type=model_type)
         multimodal = True if model_type in ["mllama", "llama4"] else False
         if multimodal:
@@ -452,11 +452,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
 
             # For backward compatibility, we need to map the quant_scheme to the template_scheme
             template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
-
-            model_config_type = (
-                model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
-            )
-            template = LLMTemplate.get(model_config_type)
+            template = LLMTemplate.get(model_type)
             # add layer_quant_config
             layer_config = {}
             if args.group_size_per_layer is not None:
