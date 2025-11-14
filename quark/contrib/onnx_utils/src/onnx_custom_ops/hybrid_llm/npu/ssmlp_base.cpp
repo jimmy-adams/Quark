@@ -1267,6 +1267,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     wait_for_data = true;
   }
 
+  __TIC__(LoadLoraData)
   if (Lora::isEnabled()) {
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
@@ -1279,6 +1280,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       }
     }
   }
+  __TOC__(LoadLoraData, false, name().c_str())
+
   Ort::KernelContext ctx(context);
   auto num_inputs = ctx.GetInputCount();
   auto num_outputs = ctx.GetOutputCount();
@@ -1288,7 +1291,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // passing true to execute causes it to wait
   const bool execute_sync = !continueOnException();
 #ifdef _WIN32
-  const bool execute_async = Lora::isEnabled();
+  const bool execute_async = false;
 #else
   // on Linux, cannot execute in async mode: xrt::run objects go out of scope
   // in DD eager execute. Windows makes a copy unlike Linux
@@ -1708,6 +1711,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // NOT: this assumes buffer layout is
   //[add_op0|add_op1|gate|up|down]
 
+  __TIC__(create_bo)
   if (auto rebind =
         shared_buffer_.Validate("gp", gp_->get_outputs(kGemmBOsSelector)[0])) {
     gp_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
@@ -1744,6 +1748,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       ss_->gemm_last_scratch_len_ = rebind->len;
     }
   }
+  __TOC__(create_bo, false, name().c_str())
 
   std::vector<xrt::bo> gate_inputs = {ss_->add_->get_inputs()[1]};
   auto gate_outputs = gp_->get_outputs(kGemmBOsSelector);

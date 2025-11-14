@@ -1028,17 +1028,12 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
         );
       });
     });
-    RecordDuration(Metric::XRTBOSync, [&]() {
-      ss_->rope_outbos_[0].sync(
-        XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, in_bo_offset
-      );
-    });
   } else {  // this is Q
     ss_->rope_outbos_[0] = ss_->bmm1_inputs_[0];
-    conditionalTry(
+    conditionalTry( // async with rope k output bo sync and copy.
       [&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          ss_->rope_->execute(ss_->rope_inbos_, ss_->rope_outbos_, true);
+          ss_->rope_->execute(ss_->rope_inbos_, ss_->rope_outbos_, false);
         });
       },  // false->true! Q need sync now because it need re_pad!
       continueOnException(), name()
@@ -2241,6 +2236,7 @@ void AMDGQOKernel::Compute(
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
+
   __TIC__(Compute)
   __TIC__(setup)
   if (ss_->bmm1_inputs_.empty()) {
@@ -2254,6 +2250,7 @@ void AMDGQOKernel::Compute(
     wait_for_data_ = true;
   }
 
+  __TIC__(LoadLoraData)
   if (Lora::isEnabled()) {
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
@@ -2266,6 +2263,7 @@ void AMDGQOKernel::Compute(
       }
     }
   }
+  __TOC__(LoadLoraData, false, name().c_str())
 
   Ort::KernelContext ctx(context);
   auto num_inputs = ctx.GetInputCount();
@@ -3309,15 +3307,17 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
   const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
   int64_t S_padded, int64_t rewind_pos, Ort::BFloat16_t* bf16_k_rope_data
 ) {
+  __TIC__(runAieRope)
+
   uint16_t* bf16_k_rope_map_ptr = nullptr;
   if (rotary_interleaved_ ||
       mha_aie_kernel_info_.isNumHeadsSupported(kv_num_heads_)) {
-    __TIC__(execute_mharope1)
+    __TIC__(execute_mharopeK)
     bf16_k_rope_map_ptr = rope_aie_execute(
       k_data_ptr, kv_num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
       S_padded, true, rewind_pos
     );
-    __TOC__(execute_mharope1, false, name().c_str())
+    __TOC__(execute_mharopeK, false, name().c_str())
   } else {
     // need to pad and tile for not supported num_head
     // since the supported num_head is enough, just maintain this branch
@@ -3333,6 +3333,21 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
       gqa_attrs.head_size, S_padded, true, rewind_pos
     );
   }
+
+  __TIC__(execute_mharopeQ)
+  auto bf16_q_rope = rope_aie_execute(
+    (uint16_t*)q_data_ptr, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
+    S_padded, false, rewind_pos
+  );
+  __TOC__(execute_mharopeQ, false, name().c_str())
+
+  __TIC__(sync_cp_ropeK_out)
+  const size_t in_bo_size =
+    kv_num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size * sizeof(uint16_t);
+  RecordDuration(Metric::XRTBOSync, [&]() {
+    ss_->bmm1_inputs_[1].sync(XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, 0);
+  });
+  bf16_k_rope_map_ptr = ss_->bmm1_inputs_[1].map<uint16_t*>();
 
   // maybe copy k data
   bool aie_supp_seq_flag =
@@ -3354,13 +3369,8 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
       );
     }
   }
-
-  __TIC__(execute_mharope2)
-  auto bf16_q_rope = rope_aie_execute(
-    (uint16_t*)q_data_ptr, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
-    S_padded, false, rewind_pos
-  );
-  __TOC__(execute_mharope2, false, name().c_str())
+  __TOC__(sync_cp_ropeK_out, false, name().c_str())
+  __TOC__(runAieRope, false, name().c_str())
 
   return {bf16_k_rope_padded, bf16_q_rope};
 }
