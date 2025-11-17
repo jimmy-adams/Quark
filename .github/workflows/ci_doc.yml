@@ -222,7 +222,8 @@ jobs:
   # Deployment job
   deploy-docs:
     runs-on: [Ubuntu]
-    needs: build-docs
+    needs: [check-paths, build-docs]
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       # using the actions in "./.github/actions" from current branch
       - name: Checkout
