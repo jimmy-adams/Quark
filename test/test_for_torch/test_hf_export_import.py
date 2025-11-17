@@ -818,33 +818,33 @@ def test_kv_cache_post_rope_integration(weight_format: str):
                     "Imported cache should be QuarkQuantizedCache instance"
                 )
 
-                with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
-                    for _, param in q_model.named_parameters():
-                        assert param.device != "meta"
-                    for _, param in q_model.named_buffers():
-                        assert param.device != "meta"
+            with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
+                for _, param in q_model.named_parameters():
+                    assert param.device != "meta"
+                for _, param in q_model.named_buffers():
+                    assert param.device != "meta"
 
-                    if device == "meta":
-                        q_model = q_model.to(torch_device)
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
 
-                    # Test basic inference
-                    outputs = q_model(INPUT_IDS).to_tuple()
+                # Test basic inference
+                outputs = q_model(INPUT_IDS).to_tuple()
 
-                    # Verify outputs are valid (may differ slightly from ref due to export/import)
-                    for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
-                        assert output.shape == ref_output.shape, "Output shapes should match"
-                        assert not torch.isnan(output).any(), "Outputs should not contain NaN"
-                        assert not torch.isinf(output).any(), "Outputs should not contain Inf"
+                # Verify outputs are valid (may differ slightly from ref due to export/import)
+                for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
+                    assert output.shape == ref_output.shape, "Output shapes should match"
+                    assert not torch.isnan(output).any(), "Outputs should not contain NaN"
+                    assert not torch.isinf(output).any(), "Outputs should not contain Inf"
 
-                    # ✅ VERIFY 6: Test use_cache=True on imported model
-                    with torch.no_grad():
-                        cached_output_imported = q_model(INPUT_IDS, use_cache=True)
-                        assert cached_output_imported.past_key_values is not None, (
-                            "Imported model should support use_cache=True"
-                        )
-                        assert isinstance(cached_output_imported.past_key_values, QuarkQuantizedCache), (
-                            "Imported model should use QuarkQuantizedCache"
-                        )
+                # ✅ VERIFY 6: Test use_cache=True on imported model
+                with torch.no_grad():
+                    cached_output_imported = q_model(INPUT_IDS, use_cache=True)
+                    assert cached_output_imported.past_key_values is not None, (
+                        "Imported model should support use_cache=True"
+                    )
+                    assert isinstance(cached_output_imported.past_key_values, QuarkQuantizedCache), (
+                        "Imported model should use QuarkQuantizedCache"
+                    )
 
 
 @slow_test

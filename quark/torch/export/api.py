@@ -740,6 +740,16 @@ class SafetensorsImporter(BaseImporter):
         if is_accelerate_available():
             _untie_parameters(model, checkpoint_weights)
 
+        # Save cache-related keys BEFORE any filtering or state_dict operations
+        # (needed for real_quantized mode where these keys are not in model's state_dict)
+        cache_state_dict = {
+            k: v for k, v in checkpoint_weights.items() if ".output_scale" in k and ("k_proj" in k or "v_proj" in k)
+        }
+
+        logger.info(f"[IMPORT] Saved {len(cache_state_dict)} cache keys before filtering")
+        if cache_state_dict:
+            logger.info(f"[IMPORT] Sample cache keys: {list(cache_state_dict.keys())[:3]}")
+
         # Get current model state dict
         model_state_dict = model.state_dict()
 
@@ -776,7 +786,8 @@ class SafetensorsImporter(BaseImporter):
 
         config_from_model = getattr(model, "quant_config", None)
         if config_from_model is not None:
-            import_model_with_cache_from_safetensors(model, checkpoint_weights, config_from_model)
+            # Use the saved cache state dict for import
+            import_model_with_cache_from_safetensors(model, cache_state_dict, config_from_model)
 
         logger.info("safetensors quantized model imported successfully.")
         return model

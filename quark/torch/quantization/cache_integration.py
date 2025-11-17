@@ -26,24 +26,39 @@ import torch
 import torch.nn as nn
 from torch import Tensor
 
-from quark.shares.utils.import_utils import is_transformers_available
+from quark.shares.utils.import_utils import is_transformers_available, is_transformers_version_higher_or_equal
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-if is_transformers_available():
+# KV cache quantization requires transformers >= 4.49.0 due to Cache infrastructure changes
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.49.0"):
+    # Full KV cache support available
     from transformers.cache_utils import Cache, CacheLayerMixin  # pragma: no cover
+
 else:
+    # Stub classes that prevent ImportError but raise clear errors when used
+    class CacheLayerMixin:  # type: ignore[no-redef]
+        """Stub base class for compatibility when transformers < 4.49.0 or not installed."""
+
+        pass
 
     class Cache:  # type: ignore[no-redef]
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            raise ImportError(
-                "transformers is required for Quark KV-cache integration. "
-                "Install transformers or disable cache quantization features."
-            )
+        """Stub Cache class that raises clear error when instantiated."""
 
-    class CacheLayerMixin:  # type: ignore
-        pass
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            if not is_transformers_available():
+                raise ImportError(
+                    "KV cache quantization requires transformers >= 4.49.0. "
+                    "Please install: pip install 'transformers>=4.49.0'"
+                )
+            else:
+                raise RuntimeError(
+                    "KV cache quantization requires transformers >= 4.49.0 due to changes in "
+                    "HuggingFace's Cache infrastructure. "
+                    f"Current version: {__import__('transformers').__version__}. "
+                    "Please upgrade: pip install --upgrade 'transformers>=4.49.0'"
+                )
 
 
 class QuarkCacheLayer(CacheLayerMixin):

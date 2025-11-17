@@ -229,7 +229,12 @@ def import_model_with_cache_from_safetensors(
     """
     from quark.torch.quantization.cache_integration import import_cache_from_state_dict
 
+    logger.info("[MODEL TRANSFORMATION] import_model_with_cache_from_safetensors called")
+    logger.info(f"[MODEL TRANSFORMATION] kv_cache_post_rope={getattr(config, 'kv_cache_post_rope', False)}")
+    logger.info(f"[MODEL TRANSFORMATION] kv_cache_quant_config={bool(config.kv_cache_quant_config)}")
+
     if getattr(config, "kv_cache_post_rope", False) and config.kv_cache_quant_config:
+        logger.info("[MODEL TRANSFORMATION] Calling import_cache_from_state_dict...")
         import_cache_from_state_dict(model, state_dict, config.kv_cache_quant_config)
         logger.info("[MODEL TRANSFORMATION] Imported model with cache quantization")
 
