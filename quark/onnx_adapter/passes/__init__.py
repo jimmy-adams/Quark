@@ -9,6 +9,7 @@ from .onnx_convert_opset_version import ONNXConvertOpsetVersionPass
 from .onnx_copy_bias_init import ONNXCopyBiasInitPass
 from .onnx_copy_shared_init import ONNXCopySharedInitPass
 from .onnx_fix_shapes import ONNXFixShapesPass
+from .onnx_fold_batch_norm import ONNXFoldBatchNormPass
 from .onnx_remove_input_init import ONNXRemoveInputInitPass
 from .onnx_simplify import ONNXSimplifyPass
 
@@ -21,4 +22,5 @@ __all__ = [
     "ONNXCopySharedInitPass",
     "ONNXCopyBiasInitPass",
     "ONNXFixShapesPass",
+    "ONNXFoldBatchNormPass",
 ]
