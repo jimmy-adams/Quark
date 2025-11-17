@@ -2063,7 +2063,7 @@ def get_all_target_nodes(model: ModelProto, target_node_list: list[str | tuple[l
     subgraphs = []
     for node_or_graph in target_node_list:
         if isinstance(node_or_graph, str):
-            if "^" in node_or_graph:
+            if node_or_graph.startswith("^"):
                 patterns.append(node_or_graph)
             else:
                 single_nodes.append(node_or_graph)
@@ -2073,35 +2073,30 @@ def get_all_target_nodes(model: ModelProto, target_node_list: list[str | tuple[l
             raise TypeError(
                 f"Only str and tuple are supported. This {node_or_graph} item with type {type(node_or_graph)} is not supported."
             )
+    if subgraphs != []:
+        single_nodes.extend(match_subgraphs(model, subgraphs))
 
-    single_nodes.extend(match_subgraphs(model, subgraphs))
+    for pattern in patterns:
+        if ".*" not in pattern:
+            logger.warning(
+                f"Your regular expression pattern {pattern} is invalid. Only support the regular expression pattern starting with ^ and contain the .* characters."
+            )
+            patterns.remove(pattern)
 
-    specific_nodes = []
     pattern_match_nodes = []
     for node in model.graph.node:
         node_name = node.name
-        if node_name in single_nodes:
-            specific_nodes.append(node_name)
-            single_nodes.remove(node_name)
-            continue
         for pattern in patterns:
-            if ".*" not in pattern:
-                logger.warning(
-                    f"Your regular expression pattern {pattern} is valid. Only support the regular expression pattern with .*"
-                )
-                patterns.remove(pattern)
-                continue
-            else:
-                if re.search(pattern, node_name):
-                    pattern_match_nodes.append(node_name)
-                    logger.info(f"Have matched node {node_name} with the regular expression pattern {pattern}.")
+            if re.search(pattern, node_name):
+                pattern_match_nodes.append(node_name)
+                logger.info(f"Have matched node {node_name} with the regular expression pattern {pattern}.")
 
     if len(patterns) > 0 and len(pattern_match_nodes) == 0:
         raise ValueError(
             f"Your regular expression pattern {pattern} is wrong, please check and input the correct re pattern with .*"
         )
 
-    all_nodes = set(specific_nodes + pattern_match_nodes)
+    all_nodes = set(single_nodes + pattern_match_nodes)
     return list(all_nodes)
 
 
