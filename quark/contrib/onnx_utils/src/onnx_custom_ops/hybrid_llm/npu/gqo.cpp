@@ -772,6 +772,7 @@ AMDGQOKernel::AMDGQOKernel(
     setUseAieRope(info, rotary_embedding_dim, session_configs);
   setUseAieGqa(session_configs);
   setUseFlashMHA(session_configs);
+  setEnableContextChunk(session_configs);
 
   initializeSharedBuffers(ss_->bo_data_);
 
@@ -1730,6 +1731,679 @@ void AMDGQOKernel::rebind_bmm_params() {
   ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
 }
 
+void static inline fill_values16b(
+  std::uint16_t* start_ptr, uint16_t val, size_t count
+) {
+#if defined(_MSC_VER)
+  __stosw(start_ptr, val, count);
+#else
+  std::fill_n(start_ptr, count, val);
+#endif
+}
+
+struct row_mask_info {
+  size_t start_index;
+  size_t end_index;
+};
+
+void static inline populate_mask(
+  std::vector<row_mask_info>& softmax_mask_info, const int query_start_pos_id,
+  const int key_start_pos_id, const int context_chunk_size,
+  const int num_datums, const int num_key_datums, const int local_window_size
+) {
+  const auto key_end_pos_id = key_start_pos_id + num_key_datums - 1;
+
+  for (int i = 0; i < num_datums; i++) {
+    const auto query_pos_id = query_start_pos_id + i;
+    const auto last_pos_id = std::min(query_pos_id, key_end_pos_id);
+    auto window_size =
+      std::min(std::max(last_pos_id - key_start_pos_id + 1, 0), num_key_datums);
+
+    // region needed for compute - half open [start, end)
+    softmax_mask_info.at(i).start_index = 0;
+    softmax_mask_info.at(i).end_index = window_size;
+
+    bool local_window_en =
+      (-1 != local_window_size) && (window_size > local_window_size);
+
+    if (local_window_en) {
+      softmax_mask_info.at(i).start_index = window_size - local_window_size;
+      softmax_mask_info.at(i).end_index =
+        softmax_mask_info.at(i).start_index + local_window_size;
+    }
+  }
+}
+
+// align to 64 byte/cache line size to avoid false sharing
+struct alignas(64) softmax_row_state {
+  float curr_max = -std::numeric_limits<float>::max();
+  float curr_norm = 0.0f;
+  float new_max = -std::numeric_limits<float>::max();
+  float new_norm = 0.0f;
+  std::uint8_t state = 0;
+};
+
+struct softmax_info {
+  const uint16_t* base_input_ptr;
+  uint16_t* base_output_ptr;
+  const row_mask_info* softmax_mask_info;
+  int num_heads;
+  int M;
+  int K;
+  int context_chunk_size;
+  float attention_scale;
+
+  softmax_row_state* base_softmax_state_p;
+};
+
+static void calc_row_softmax_state(void* data, size_t index) {
+  const softmax_info* payload = (softmax_info*)data;
+
+  const auto num_heads = payload->num_heads;
+  const auto M = payload->M;
+
+  const auto attention_scale = payload->attention_scale;
+
+  // layout in memory is [num_heads, context_chunk_size, context_chunk_size]
+  // within each head only need to do compute on [M, K] chunk, rest is padding
+  const auto context_chunk_size = payload->context_chunk_size;
+
+  auto m_index = index % M;
+  auto head_index = index / M;
+
+  const uint16_t* base_input_ptr = payload->base_input_ptr;
+  auto base_output_ptr = payload->base_output_ptr;
+
+  // mask gives [start, end) interval that softmax should be calculated on
+  const row_mask_info& info = payload->softmax_mask_info[m_index];
+
+  auto start_index = info.start_index;
+  auto end_index = info.end_index;
+
+  const auto K = end_index - start_index;
+
+  const uint16_t* input_ptr =
+    &base_input_ptr
+      [head_index * context_chunk_size * context_chunk_size +
+       m_index * context_chunk_size];
+  uint16_t* output_ptr =
+    &base_output_ptr
+      [head_index * context_chunk_size * context_chunk_size +
+       m_index * context_chunk_size];
+
+  // if local_window_size is enabled, zero out beginning and skip compute
+  memset(output_ptr, 0, start_index * sizeof(std::uint16_t));
+
+  input_ptr = &input_ptr[start_index];
+  output_ptr = &output_ptr[start_index];
+
+  // state layout is [num_heads, context_chunk_size]
+  auto state_idx = head_index * context_chunk_size + m_index;
+
+  softmax_row_state* softmax_state_p =
+    &payload->base_softmax_state_p[state_idx];
+  auto state = softmax_state_p->state;  // 0 means curr is curr, new is new
+                                        // 1 means curr is new, new is curr
+
+  auto& curr_max =
+    (0 == state) ? softmax_state_p->curr_max : softmax_state_p->new_max;
+  auto& new_max =
+    (0 == state) ? softmax_state_p->new_max : softmax_state_p->curr_max;
+  auto& curr_norm =
+    (0 == state) ? softmax_state_p->curr_norm : softmax_state_p->new_norm;
+  auto& new_norm =
+    (0 == state) ? softmax_state_p->new_norm : softmax_state_p->curr_norm;
+
+  std::vector<float> intermediate(K);
+
+  constexpr size_t BLOCK_SIZE = 16;
+  const auto num_blocks = K / BLOCK_SIZE;
+
+  const auto offset = num_blocks * BLOCK_SIZE;
+  // update max
+  __m512 max_vals = _mm512_set1_ps(curr_max);
+  __m512 attention_scales = _mm512_set1_ps(attention_scale);
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    const std::uint16_t* curr_src_ptr = &input_ptr[BLOCK_SIZE * block_idx];
+
+    float* curr_dest_ptr = &intermediate[BLOCK_SIZE * block_idx];
+
+    // read 16 bfloat16 - 8 in each 128-bit
+    // [src_0, src_1 | src_2, src_3]
+    __m256i src_packed16_i =
+      _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+
+    // cast from bloat16 to float32
+    __m512 src = _mm512_cvtpbh_ps(src_packed16_i);
+
+    // apply scale 1/sqrt(head_dim)
+    // val = val*attention_scale
+    // causal mask handled by loop bounds
+    src = _mm512_mul_ps(src, attention_scales);
+
+    // new_max = std::max(val, new_max);
+    max_vals = _mm512_max_ps(max_vals, src);
+
+    // intermediate[j] = val;
+    _mm512_storeu_ps(curr_dest_ptr, src);
+  }
+
+  new_max = _mm512_reduce_max_ps(max_vals);
+
+  for (auto j = offset; j < K; j++) {
+    uint32_t val_u = input_ptr[j] << 16;
+
+    float val = *reinterpret_cast<float*>(&val_u);
+
+    // apply scale 1/sqrt(head_dim)
+    // causal mask is handled by loop bounds
+    val = val * attention_scale;
+
+    new_max = std::max(val, new_max);
+
+    intermediate[j] = val;
+  }
+
+  // subtract by max and calculate exp
+  // also calculate sum of exp for final norm
+  // use avx-512 which can process 16 32-bit floats
+
+  max_vals = _mm512_set1_ps(new_max);
+  __m512 sum_exp_vec = _mm512_setzero_ps();
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    float* curr_src_ptr = &intermediate[BLOCK_SIZE * block_idx];
+
+    __m512 vals = _mm512_loadu_ps(curr_src_ptr);
+    vals = _mm512_sub_ps(vals, max_vals);
+    vals = _mm512_exp_ps(vals);
+    sum_exp_vec = _mm512_add_ps(sum_exp_vec, vals);
+
+    _mm512_storeu_ps(reinterpret_cast<__m512*>(curr_src_ptr), vals);
+  }
+
+  float sum_exp = _mm512_reduce_add_ps(sum_exp_vec);
+
+  for (auto j = offset; j < K; j++) {
+    float val = intermediate[j];
+
+    val -= new_max;
+    val = std::expf(val);
+
+    sum_exp += val;
+
+    intermediate[j] = val;
+  }
+
+  // update softmax norm with older running sum
+  new_norm = std::expf(curr_max - new_max) * curr_norm + sum_exp;
+
+  // calculate reciprocal of sum of exp
+  __m128 x = _mm_set_ss(new_norm);
+  x = _mm_rcp_ss(x);
+
+  float recip_sum_exp = 0.0f;
+  _mm_store_ss(&recip_sum_exp, x);
+
+  // apply softmax norm
+  __m512 norm_scales = _mm512_set1_ps(recip_sum_exp);
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    float* curr_src_ptr = &intermediate[BLOCK_SIZE * block_idx];
+    std::uint16_t* curr_dest_ptr = &output_ptr[BLOCK_SIZE * block_idx];
+
+    __m512 vals = _mm512_loadu_ps(curr_src_ptr);
+
+    vals = _mm512_mul_ps(vals, norm_scales);
+
+    // cast from float32 to bfloat16
+    __m256bh val_bf16 = _mm512_cvtneps_pbh(vals);
+
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(curr_dest_ptr), val_bf16);
+  }
+
+  for (auto j = offset; j < K; j++) {
+    float val = intermediate[j];
+    val *= recip_sum_exp;
+
+    output_ptr[j] = float_to_bfloat16(val);
+  }
+
+  // zero out padded region in [num_heads, 0:M, K:context_chunk_size]
+  memset(&output_ptr[K], 0, (context_chunk_size - K) * sizeof(std::uint16_t));
+}
+
+static void calc_softmax_state(
+  std::vector<xrt::bo>& inputs, std::vector<xrt::bo>& outputs,
+  const uint16_t* base_mask_ptr, int num_heads, int M, int K,
+  int context_chunk_size, float attention_scale,
+  const std::vector<float>& curr_max,
+  const std::vector<float>& curr_softmax_norm, std::vector<float>& new_max,
+  std::vector<float>& new_softmax_norm
+) {
+  // layout in memory is [num_heads, context_chunk_size, context_chunk_size]
+  // within each head only need to do compute on [M, K] chunk, rest is padding
+  uint16_t* base_input_ptr = inputs.at(0).map<uint16_t*>();
+  uint16_t* base_output_ptr = outputs.at(0).map<uint16_t*>();
+
+  for (auto head_idx = 0; head_idx < num_heads; head_idx++) {
+    for (auto i = 0; i < M; i++) {
+      uint16_t* input_ptr =
+        &base_input_ptr
+          [head_idx * context_chunk_size * context_chunk_size +
+           i * context_chunk_size];
+      uint16_t* output_ptr =
+        &base_output_ptr
+          [head_idx * context_chunk_size * context_chunk_size +
+           i * context_chunk_size];
+
+      const uint16_t* mask_ptr = &base_mask_ptr[i * context_chunk_size];
+
+      auto state_idx = head_idx * context_chunk_size + i;
+
+      // update max
+      new_max.at(state_idx) = curr_max.at(state_idx);
+      for (auto j = 0; j < K; j++) {
+        uint32_t val_u = input_ptr[j] << 16;
+        uint32_t mask_val_u = mask_ptr[j] << 16;
+
+        float val = *reinterpret_cast<float*>(&val_u);
+        float mask_val = *reinterpret_cast<float*>(&mask_val_u);
+
+        // apply scale 1/sqrt(head_dim) and causal mask
+        val = val * attention_scale + mask_val;
+
+        new_max.at(state_idx) = std::max(val, new_max.at(state_idx));
+
+        output_ptr[j] = float_to_bfloat16(val);
+      }
+
+      float sum_exp = 0.0f;
+
+      // subtract by max and calculate exp
+      // also calculate sum of exp for final norm
+      for (auto j = 0; j < K; j++) {
+        uint32_t val_u = output_ptr[j] << 16;
+        float val = *reinterpret_cast<float*>(&val_u);
+
+        val -= new_max.at(state_idx);
+        val = std::expf(val);
+
+        sum_exp += val;
+
+        output_ptr[j] = float_to_bfloat16(val);
+      }
+
+      // update softmax norm with older running sum
+      new_softmax_norm.at(state_idx) =
+        std::expf(curr_max.at(state_idx) - new_max.at(state_idx)) *
+          curr_softmax_norm.at(state_idx) +
+        sum_exp;
+
+      // calculate reciprocal of sum of exp
+      __m128 x = _mm_set_ss(new_softmax_norm.at(state_idx));
+      x = _mm_rcp_ss(x);
+
+      float recip_sum_exp = 0.0f;
+      _mm_store_ss(&recip_sum_exp, x);
+
+      // apply softmax norm
+      for (auto j = 0; j < K; j++) {
+        uint32_t val_u = output_ptr[j] << 16;
+        float val = *reinterpret_cast<float*>(&val_u);
+        val *= recip_sum_exp;
+
+        output_ptr[j] = float_to_bfloat16(val);
+      }
+
+      // zero out padded region in [num_heads, 0:M, N:context_chunk_size]
+      memset(
+        &output_ptr[K], 0, (context_chunk_size - K) * sizeof(std::uint16_t)
+      );
+    }
+  }
+}
+
+static void accumulate_attention_scores(
+  std::vector<float>& cpu_attention_score_acc, uint16_t* partial_attention_ptr,
+  std::vector<softmax_row_state>& softmax_state, const int M,
+  const int num_heads, const int head_dim, const int context_chunk_size
+) {
+  // layout is [M, num_heads, head_dim]
+  uint16_t* base_input_ptr = partial_attention_ptr;
+  float* base_accum_ptr = cpu_attention_score_acc.data();
+
+  // layout for state vectors is [num_heads, context_chunk_size]
+  // update rule is exp(curr_max - new_max) * (curr_softmax_norm /
+  // new_softmax_norm) * prev_acc + partial_attention_output
+
+  for (auto i = 0; i < M; i++) {
+    for (auto j = 0; j < num_heads; j++) {
+      uint16_t* input_ptr =
+        &base_input_ptr[i * num_heads * head_dim + j * head_dim];
+      float* accum_ptr =
+        &base_accum_ptr[i * num_heads * head_dim + j * head_dim];
+
+      auto state_index = j * context_chunk_size + i;
+      auto& row_state = softmax_state.at(state_index);
+
+      auto& curr_max =
+        (0 == row_state.state) ? row_state.curr_max : row_state.new_max;
+      auto& new_max =
+        (0 == row_state.state) ? row_state.new_max : row_state.curr_max;
+      auto& curr_norm =
+        (0 == row_state.state) ? row_state.curr_norm : row_state.new_norm;
+      auto& new_norm =
+        (0 == row_state.state) ? row_state.new_norm : row_state.curr_norm;
+
+      auto scale = std::expf(curr_max - new_max) * curr_norm / new_norm;
+
+      for (auto k = 0; k < head_dim; k++) {
+        std::uint32_t val_u = input_ptr[k] << 16;
+        float val = *reinterpret_cast<float*>(&val_u);
+        accum_ptr[k] = scale * accum_ptr[k] + val;
+      }
+
+      // swap state
+      row_state.state = 1 - row_state.state;
+    }
+  }
+}
+
+static inline void update_bmm2_output(
+  uint16_t* bmm2_out_ptr, std::vector<float>& cpu_attention_score_acc,
+  const int M, const int num_heads, const int head_dim
+) {
+  float_buffer_to_bfloat16(
+    cpu_attention_score_acc.data(), M * num_heads * head_dim, bmm2_out_ptr
+  );
+}
+
+void AMDGQOKernel::chunked_mha_aie(
+  const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
+  OrtTensor& value_states, OrtTensor& attention_mask, const int rewind_pos,
+  const int64_t total_seq_len, const int64_t local_window_size,
+  const int32_t context_chunk_size, const bool use_aie_rope
+) {
+  Ort::KernelContext ctx{context_p_};
+
+  const int B = query_states.shape[0];    // Batch
+  const int N = query_states.shape[1];    // Number of heads
+  const int S_q = query_states.shape[2];  // Sequence length of query
+  const int H = query_states.shape[3];    // Head_size
+  const int S_k = key_states.shape[2];    // Sequence length of key
+
+  auto xCasted = static_cast<uint16_t*>(query_states.data);
+  auto yCasted = static_cast<uint16_t*>(key_states.data);
+  auto mCasted = static_cast<uint16_t*>(attention_mask.data);
+  auto y2Casted = static_cast<uint16_t*>(value_states.data);
+
+  const bool local_window_en = local_window_size != -1;
+
+  float attention_scale = scale_;
+
+  const auto y_elements = B * kv_num_heads_ * S_k * H;
+
+  std::vector<size_t> bmm1_shape{
+    (size_t)N, (size_t)context_chunk_size, (size_t)H
+  };
+  std::vector<size_t> bmm1_trans_weight_shape{
+    (size_t)kv_num_heads_, (size_t)H, (size_t)context_chunk_size
+  };
+  std::vector<size_t> softmax_shape{
+    (size_t)N, (size_t)context_chunk_size, (size_t)context_chunk_size
+  };
+  std::vector<size_t> bmm2_shape{
+    (size_t)N, (size_t)context_chunk_size, (size_t)context_chunk_size
+  };
+  std::vector<size_t> bmm2_weight_shape{
+    (size_t)kv_num_heads_, (size_t)context_chunk_size, (size_t)H
+  };
+
+  ss_->bmm1_->set_execute_kernel_shape(bmm1_shape, bmm1_trans_weight_shape);
+  ss_->bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
+  ss_->softmax_->set_params("softmax", softmax_shape);
+
+  constexpr bool sync = true;
+
+  std::vector<std::uint16_t> Q_tmp;
+
+  if (use_aie_rope && (0 == rewind_pos)) {
+    // Q and K are in bmm inputs already
+    //  note: assumption is there is already sync on xrt::run
+    //        currently in code K is run first, followed by Q with a sync
+    //        Q will be in bmm1_inputs[0] and K in bmm1_inputs[1]
+
+    // sync inputs back to cpu
+    ss_->bmm1_inputs_[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+    ss_->bmm1_inputs_[1].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+
+    // slice of final attention outputs will be written to bmm2_outputs[0]
+    // which right now is the same buffer as bmm1_inputs_[0]
+    // to avoid clobbering this make copy of Q
+
+    Q_tmp.resize(N * S_q * H);
+    xCasted = ss_->bmm1_inputs_[0].map<uint16_t*>();
+
+    memcpy(Q_tmp.data(), xCasted, Q_tmp.size() * sizeof(std::uint16_t));
+
+    xCasted = Q_tmp.data();
+    yCasted = ss_->bmm1_inputs_[1].map<uint16_t*>();
+  }
+
+  {
+    // need to copy from x/y casted to bmm1 inputs
+    // layout for x/Query is [num_heads, seq_query, hidden_dim]
+    // layout for y/Key is [num_kv_heads, total_seq_key, hidden_dim]
+    // layout for y2/Value is [num_kv_heads, total_seq_val == total_seq_key,
+    // hidden_dim] tile on dim 1
+
+    // get sub bo, layout is [bmm_1_chunk_out | Q_chunk | K_chunk ==
+    // bmm_2_chunk_out]
+    xrt::bo bmm1_scratch_input0 = xrt::bo(
+      ss_->bmm1_outputs_[0], bmm1_input0_scratch_size_,
+      bmm1_input0_scratch_offset_
+    );
+    xrt::bo bmm1_scratch_input = xrt::bo(
+      ss_->bmm1_outputs_[0], bmm1_input_scratch_size_,
+      bmm1_input_scratch_offset_
+    );
+
+    // layout is [bmm2_final_out | V_chunk]
+    xrt::bo bmm2_scratch_input = xrt::bo(
+      ss_->bmm2_outputs_[0], bmm2_input_scratch_size_,
+      bmm2_input_scratch_offset_
+    );
+
+    // reuse bmm2 scratch output as scratch input for bmm1 input 0 - Q
+    // this is needed right now bmm1 input 0 just re-uses output of bmm2
+    // however we will use bmm2 to store final accumulate result
+    uint16_t* q_bo_map = bmm1_scratch_input0.map<uint16_t*>();  // Q
+    uint16_t* k_bo_map = bmm1_scratch_input.map<uint16_t*>();   // K
+    uint16_t* v_bo_map = bmm2_scratch_input.map<uint16_t*>();   // V
+
+    std::vector<row_mask_info> softmax_mask_info(context_chunk_size);
+
+    const auto q_chunk_size =
+      N * context_chunk_size * H * sizeof(std::uint16_t);
+    const auto kv_chunk_size =
+      kv_num_heads_ * context_chunk_size * H * sizeof(std::uint16_t);
+    const auto mask_size =
+      context_chunk_size * context_chunk_size * sizeof(std::uint16_t);
+    const auto bmm1_out_chunk_size =
+      N * context_chunk_size * context_chunk_size * sizeof(std::uint16_t);
+
+    const auto num_query_chunks =
+      (q_seq_len_ + context_chunk_size - 1) / context_chunk_size;
+    const auto num_key_chunks =
+      (total_seq_len_ + context_chunk_size - 1) / context_chunk_size;
+
+    std::int32_t remaining_seq = q_seq_len_;
+
+    auto bmm2_output_slice_offset = 0;
+
+    // vertically chunk Q (sequence length)
+    for (auto i = 0; i < num_query_chunks; i++) {
+      // state for doing online softmax
+
+      std::vector<softmax_row_state> softmax_state(N * context_chunk_size);
+
+      // copy over chunks of query for each head - Q_i
+      auto num_datums = std::min(context_chunk_size, remaining_seq);
+      remaining_seq -= num_datums;
+
+      std::vector<float> cpu_attention_score_acc(num_datums * N * H, 0.0f);
+
+      const auto bmm2_out_chunk_size =
+        num_datums * N * H * sizeof(std::uint16_t);
+
+      for (auto head_idx = 0; head_idx < N; head_idx++) {
+        memcpy(
+          &q_bo_map[head_idx * context_chunk_size * H],
+          &xCasted[head_idx * S_q * H + i * context_chunk_size * H],
+          num_datums * H * sizeof(uint16_t)
+        );
+      }
+
+      bmm1_scratch_input0.sync(XCL_BO_SYNC_BO_TO_DEVICE, q_chunk_size, 0);
+
+      // vertically chunk K/V (total sequence length) and compute partial_j =
+      // maskedsoftmax(Q_i x K_j^T) x V_j
+
+      std::int32_t remaining_key_seq = total_seq_len_;
+
+      for (auto j = 0; j < num_key_chunks; j++) {
+        auto num_key_datums = std::min(context_chunk_size, remaining_key_seq);
+        remaining_key_seq -= num_key_datums;
+
+        // rewind_pos is absolute starting position_id of query
+        // for key and value we assume they start from position_id 0
+        // local_window_size can allow us to skip processing unnecessary chunked
+        // tiles will be of size context_chunk_size x context_chunk_size
+
+        int query_start_pos_id = rewind_pos + i * context_chunk_size;
+        int query_end_pos_id = query_start_pos_id + num_datums - 1;
+        int key_start_pos_id = j * context_chunk_size;
+        int key_end_pos_id = key_start_pos_id + num_key_datums - 1;
+
+        // outside of causal region
+        if (query_end_pos_id < key_start_pos_id) {
+          break;
+        }
+
+        // outside of banded region
+        if (local_window_en &&
+            (key_end_pos_id + local_window_size <= query_start_pos_id)) {
+          continue;
+        }
+
+        // copy over chunks for each kv head - K_j, V_j
+        for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_; kv_head_idx++) {
+          memcpy(
+            &k_bo_map[kv_head_idx * context_chunk_size * H],
+            &yCasted[kv_head_idx * S_k * H + j * context_chunk_size * H],
+            num_key_datums * H * sizeof(uint16_t)
+          );
+          memcpy(
+            &v_bo_map[kv_head_idx * context_chunk_size * H],
+            &y2Casted[kv_head_idx * S_k * H + j * context_chunk_size * H],
+            num_key_datums * H * sizeof(uint16_t)
+          );
+        }
+
+        bmm1_scratch_input.sync(XCL_BO_SYNC_BO_TO_DEVICE, kv_chunk_size, 0);
+        bmm2_scratch_input.sync(XCL_BO_SYNC_BO_TO_DEVICE, kv_chunk_size, 0);
+
+        std::vector<xrt::bo> chunk_bmm1_inputs = {
+          bmm1_scratch_input0, bmm1_scratch_input
+        };
+
+        // Q_i x K_j ^ T
+        ss_->bmm1_->execute(chunk_bmm1_inputs, ss_->bmm1_outputs_, sync);
+
+        ss_->bmm1_outputs_[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, bmm1_out_chunk_size, 0
+        );
+
+        // create mask for Q_i * K_j
+        populate_mask(
+          softmax_mask_info, query_start_pos_id, key_start_pos_id,
+          context_chunk_size, num_datums, num_key_datums, local_window_size
+        );
+        // running softmax on cpu, so sync is not needed
+        // softmax_mask_.sync(XCL_BO_SYNC_BO_TO_DEVICE, mask_size, 0);
+
+        // maskedsoftmax(Q_i x K_j^T) - do on cpu since we need to update norm
+        // and max serial implementation for reference
+        // std::vector<xrt::bo> softmax_inputs = {bmm1_outputs_[0]};
+        // std::vector<xrt::bo> softmax_outputs = {bmm2_inputs_[0]};
+        // calc_softmax_state(softmax_inputs, softmax_outputs,
+        // softmax_mask_bo_map,
+        //                    N, num_datums, num_key_datums, context_chunk_size,
+        //                    attention_scale, curr_max, curr_softmax_norm,
+        //                    new_max, new_softmax_norm);
+
+        softmax_info payload_softmax = {
+          ss_->bmm1_outputs_[0].map<uint16_t*>(),
+          ss_->bmm2_inputs_[0].map<uint16_t*>(),
+          softmax_mask_info.data(),
+          N,
+          num_datums,
+          num_key_datums,
+          context_chunk_size,
+          attention_scale,
+          softmax_state.data()
+        };
+
+        ctx.ParallelFor(
+          calc_row_softmax_state, static_cast<size_t>(N * num_datums), 0,
+          &payload_softmax
+        );
+
+        // run bmm2 on NPU - need to sync back cpu softmax output
+        ss_->bmm2_inputs_[0].sync(
+          XCL_BO_SYNC_BO_TO_DEVICE, bmm1_out_chunk_size, 0
+        );
+
+        // calculate maskedsoftmax(Q_i x K_j^T) x V_j
+        std::vector<xrt::bo> partial_bmm2_inputs = {
+          ss_->bmm2_inputs_[0], bmm2_scratch_input
+        };
+        std::vector<xrt::bo> partial_bmm2_outputs = {bmm1_scratch_input};
+
+        ss_->bmm2_->execute(partial_bmm2_inputs, partial_bmm2_outputs, sync);
+
+        bmm1_scratch_input.sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE, bmm2_out_chunk_size, 0
+        );
+
+        // need to accumulate partial attention score
+        // note that there has been a transpose on output of bmm2
+        // this also does final update of state for next iteration
+        uint16_t* partial_attention_score = bmm1_scratch_input.map<uint16_t*>();
+        accumulate_attention_scores(
+          cpu_attention_score_acc, partial_attention_score, softmax_state,
+          num_datums, N, H, context_chunk_size
+        );
+      }
+
+      // copy to bmm2 output that will feed o_proj matmul
+      uint16_t* bmm2_out_ptr = ss_->bmm2_outputs_[0].map<uint16_t*>();
+      update_bmm2_output(
+        &bmm2_out_ptr[bmm2_output_slice_offset], cpu_attention_score_acc,
+        num_datums, N, H
+      );
+
+      bmm2_output_slice_offset += num_datums * N * H;
+    }
+  }
+
+  ss_->bmm2_outputs_[0].sync(
+    XCL_BO_SYNC_BO_TO_DEVICE, S_q * N * H * sizeof(std::uint16_t), 0
+  );
+}
+
 void AMDGQOKernel::aie_execute(
   const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
   OrtTensor& value_states, OrtTensor& attention_mask, int rewind_pos,
@@ -1751,71 +2425,81 @@ void AMDGQOKernel::aie_execute(
   auto y2Casted = static_cast<uint16_t*>(value_states.data);
 
   if (!use_flash_mha_) {
-    std::vector<size_t> bmm1_shape{(size_t)N, (size_t)S_q, (size_t)H};
-    std::vector<size_t> bmm1_trans_weight_shape{
-      (size_t)kv_num_heads_, (size_t)H, (size_t)S_q
-    };
-    std::vector<size_t> softmax_shape{(size_t)N, (size_t)S_q, (size_t)S_q};
-    std::vector<size_t> bmm2_shape{(size_t)N, (size_t)S_q, (size_t)S_q};
-    std::vector<size_t> bmm2_weight_shape{
-      (size_t)kv_num_heads_, (size_t)S_q, (size_t)H
-    };
+    if (run_context_chunk(S_k)) {
+      chunked_mha_aie(
+        gqa_attrs, query_states, key_states, value_states, attention_mask,
+        rewind_pos, total_seq_len, local_window_size, CONTEXT_SIZE_THRESHOLD,
+        use_aie_rope_
+      );
 
-    ss_->bmm1_->set_execute_kernel_shape(bmm1_shape, bmm1_trans_weight_shape);
-    ss_->bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
-    ss_->softmax_->set_params("softmax", softmax_shape);
+    } else {
+      std::vector<size_t> bmm1_shape{(size_t)N, (size_t)S_q, (size_t)H};
+      std::vector<size_t> bmm1_trans_weight_shape{
+        (size_t)kv_num_heads_, (size_t)H, (size_t)S_q
+      };
+      std::vector<size_t> softmax_shape{(size_t)N, (size_t)S_q, (size_t)S_q};
+      std::vector<size_t> bmm2_shape{(size_t)N, (size_t)S_q, (size_t)S_q};
+      std::vector<size_t> bmm2_weight_shape{
+        (size_t)kv_num_heads_, (size_t)S_q, (size_t)H
+      };
 
-    // on Linux, cannot execute in async mode: xrt::run objects go out of scope
-    // in DD eager execute. Windows makes a copy unlike Linux
+      ss_->bmm1_->set_execute_kernel_shape(bmm1_shape, bmm1_trans_weight_shape);
+      ss_->bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
+      ss_->softmax_->set_params("softmax", softmax_shape);
+
+      // on Linux, cannot execute in async mode: xrt::run objects go out of
+      // scope in DD eager execute. Windows makes a copy unlike Linux
 #ifdef _WIN32
-    const bool wait = false;
+      const bool wait = false;
 #else
-    const bool wait = true;
+      const bool wait = true;
 #endif  // _WIN32
 
-    const bool bmm1_cpu_en = false;
-    const bool softmax_cpu_en = false;
-    const bool bmm2_cpu_en = false;
+      const bool bmm1_cpu_en = false;
+      const bool softmax_cpu_en = false;
+      const bool bmm2_cpu_en = false;
 
-    const bool bmm1_wait = softmax_cpu_en || wait;
-    const bool softmax_wait = bmm2_cpu_en || wait;
-    const bool bmm2_wait = continueOnException() || wait;
+      const bool bmm1_wait = softmax_cpu_en || wait;
+      const bool softmax_wait = bmm2_cpu_en || wait;
+      const bool bmm2_wait = continueOnException() || wait;
 
-    __TIC__(execute_bmm1)
-    execute_bmm1(
-      bmm1_cpu_en, ss_->bmm1_.get(), *this, ss_->bmm1_inputs_,
-      ss_->bmm1_outputs_, xCasted, yCasted, B, N, S_q, H, kv_num_heads_, S_k,
-      bmm1_wait, continueOnException(), name(), use_aie_rope_, rewind_pos
-    );
-    __TOC__(execute_bmm1, false, name().c_str())
+      __TIC__(execute_bmm1)
+      execute_bmm1(
+        bmm1_cpu_en, ss_->bmm1_.get(), *this, ss_->bmm1_inputs_,
+        ss_->bmm1_outputs_, xCasted, yCasted, B, N, S_q, H, kv_num_heads_, S_k,
+        bmm1_wait, continueOnException(), name(), use_aie_rope_, rewind_pos
+      );
+      __TOC__(execute_bmm1, false, name().c_str())
 
-    __TIC__(execute_softmax)
-    bool update_mask = (ss_->seq_len_ != S_q) ||
-                       (ss_->rewind_pos_ != rewind_pos) ||
-                       (ss_->curr_local_window_size_ != local_window_size);
-    ;
-    execute_softmax(
-      softmax_cpu_en, ss_->softmax_.get(), *this, ss_->bmm1_outputs_,
-      ss_->softmax_mask_, ss_->bmm2_inputs_, mCasted, S_q, S_k, scale_, N,
-      softmax_wait, continueOnException(), name(), update_mask,
-      local_window_size
-    );
-    __TOC__(execute_softmax, false, name().c_str())
+      __TIC__(execute_softmax)
+      bool update_mask = (ss_->seq_len_ != S_q) ||
+                         (ss_->rewind_pos_ != rewind_pos) ||
+                         (ss_->curr_local_window_size_ != local_window_size);
+      ;
+      execute_softmax(
+        softmax_cpu_en, ss_->softmax_.get(), *this, ss_->bmm1_outputs_,
+        ss_->softmax_mask_, ss_->bmm2_inputs_, mCasted, S_q, S_k, scale_, N,
+        softmax_wait, continueOnException(), name(), update_mask,
+        local_window_size
+      );
+      __TOC__(execute_softmax, false, name().c_str())
 
-    // next time check again, to skip uselss mask bo update
-    if (update_mask) {
-      ss_->seq_len_ = S_q;
-      ss_->rewind_pos_ = rewind_pos;
-      ss_->curr_local_window_size_ = local_window_size;
+      // next time check again, to skip uselss mask bo update
+      if (update_mask) {
+        ss_->seq_len_ = S_q;
+        ss_->rewind_pos_ = rewind_pos;
+        ss_->curr_local_window_size_ = local_window_size;
+      }
+
+      __TIC__(execute_bmm2)
+      execute_bmm2(
+        bmm2_cpu_en, ss_->bmm2_.get(), *this, ss_->bmm2_inputs_,
+        ss_->bmm2_outputs_, y2Casted, B, N, S_q, H, kv_num_heads_, S_k,
+        bmm2_wait, continueOnException(), name()
+      );
+      __TOC__(execute_bmm2, false, name().c_str())
     }
 
-    __TIC__(execute_bmm2)
-    execute_bmm2(
-      bmm2_cpu_en, ss_->bmm2_.get(), *this, ss_->bmm2_inputs_,
-      ss_->bmm2_outputs_, y2Casted, B, N, S_q, H, kv_num_heads_, S_k, bmm2_wait,
-      continueOnException(), name()
-    );
-    __TOC__(execute_bmm2, false, name().c_str())
   } else {
     auto seq_mha = mha_aie_kernel_info_.tryPadSeq(S_q, maxSeqLength());
     // TODO: prefill chunk second seq_mha -> total_seq_len
@@ -2025,6 +2709,48 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     bmm2_output = size_map["out"];
     bmm1_out_size = size_map["in0"];
     bmm2_input_1 = size_map["in1"];
+
+    if (run_context_chunk(kernel_size)) {
+      std::vector<size_t> a_chunk_shape{
+        (size_t)num_heads_, (size_t)CONTEXT_SIZE_THRESHOLD, (size_t)head_size_
+      };
+      std::vector<size_t> b_chunk_shape{
+        (size_t)kv_num_heads_, (size_t)head_size_,
+        (size_t)CONTEXT_SIZE_THRESHOLD
+      };
+
+      NPUTensor chunk_input_tensor_0 = {nullptr, a_chunk_shape, "bfloat16"};
+      NPUTensor chunk_input_tensor_1 = {nullptr, b_chunk_shape, "bfloat16"};
+      std::vector<NPUTensor> chunk_inputs = {
+        chunk_input_tensor_0, chunk_input_tensor_1
+      };
+
+      std::vector<OpArgMap> chunk_arg_map =
+        ss_->bmm1_->get_buffer_reqs(chunk_inputs, outputs, attrs);
+      auto chunk_size_map = get_NPU_tensor_size(chunk_arg_map, mladfVersion());
+
+      // bmm1 output is largest tensor by far, will have dims [num_heads,
+      // seq_len, seq_len] reduce size to whats only needed for chunked
+      // computation within GQA
+      bmm1_out_size = chunk_size_map["out"];
+
+      // have "scratch" buffer at end of bmm1 output - used to hold slices of Q
+      // and K
+      bmm1_input0_scratch_offset_ = bmm1_out_size;
+      bmm1_input0_scratch_size_ = chunk_size_map["in0"];
+      bmm1_out_size += bmm1_input0_scratch_size_;
+
+      // re-use K for scratch output of bmm2
+      bmm1_input_scratch_offset_ = bmm1_out_size;
+      bmm1_input_scratch_size_ =
+        std::max(chunk_size_map["in0"], chunk_size_map["in1"]);
+      bmm1_out_size += bmm1_input_scratch_size_;
+
+      // have "scratch" buffer at end of bmm2 output - used for slices of V
+      bmm2_input_scratch_offset_ = bmm2_output;
+      bmm2_input_scratch_size_ = chunk_size_map["in1"];
+      bmm2_output += bmm2_input_scratch_size_;
+    }
   } else {
     gemm_kernel_size = q_seq_len_;
     std::vector<size_t> a_shape_mha = {
@@ -2264,6 +2990,8 @@ void AMDGQOKernel::Compute(
     }
   }
   __TOC__(LoadLoraData, false, name().c_str())
+
+  context_p_ = context;
 
   Ort::KernelContext ctx(context);
   auto num_inputs = ctx.GetInputCount();
@@ -2701,6 +3429,19 @@ void AMDGQOKernel::setUseAieGqa(
   if (!value.empty()) {
     use_aie_gqo_ = value == "1";
   }
+}
+
+void AMDGQOKernel::setEnableContextChunk(
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
+  const auto& value = session_configs.at("hybrid_opt_chunk_context");
+  if (!value.empty()) {
+    context_chunk_en_ = value == "1";
+  }
+}
+
+bool AMDGQOKernel::run_context_chunk(size_t total_seq_len) {
+  return (total_seq_len > CONTEXT_SIZE_THRESHOLD) && context_chunk_en_;
 }
 
 void AMDGQOKernel::setUseFlashMHA(

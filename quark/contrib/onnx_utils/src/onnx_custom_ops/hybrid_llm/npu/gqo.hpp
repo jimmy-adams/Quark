@@ -174,6 +174,11 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void setUseFlashMHA(
     const std::unordered_map<std::string, std::string>& session_configs
   );
+  void setEnableContextChunk(
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
+
+  bool run_context_chunk(size_t total_seq_len);
 
   void parseUnpackedWeights(const Ort::ConstKernelInfo& info);
   void initializeMatMulNBits(
@@ -257,6 +262,13 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     uint16_t* bf16_k_rope_padded, int64_t S_padded
   );
 
+  void chunked_mha_aie(
+    const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
+    OrtTensor& value_states, OrtTensor& attention_mask, const int rewind_pos,
+    const int64_t total_seq_len, const int64_t local_window_size,
+    const int32_t context_chunk_size, const bool use_aie_rope
+  );
+
   int64_t q_seq_len_ = 0;
   int64_t total_seq_len_ = 0;
   int64_t kv_num_heads_ = 0;
@@ -268,8 +280,22 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   Ort::Logger m_logger{nullptr};
   std::vector<size_t> flash_mha_granularity_ = {128, 256, 512, 768, 1024, 2048};
 
+  // threshold over which we will calculate attention in chunks
+  // for now chosen based on npu kernel performance scaling
+  // smaller shapes are currently not as efficient
+  // which would lead to unnecessary overhead if tiled with those shapes
+  static inline constexpr std::int32_t CONTEXT_SIZE_THRESHOLD = 2048;
+  size_t bmm1_input0_scratch_offset_ = 0;
+  size_t bmm1_input0_scratch_size_ = 0;
+  size_t bmm1_input_scratch_offset_ = 0;
+  size_t bmm1_input_scratch_size_ = 0;
+  size_t bmm2_input_scratch_offset_ = 0;
+  size_t bmm2_input_scratch_size_ = 0;
+
   void* shared_k_cache_{nullptr};
   void* shared_v_cache_{nullptr};
+
+  OrtKernelContext* context_p_;
 
   std::vector<xrt::bo> mm_outputs_{};
   /// RoPE
@@ -299,6 +325,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   bool use_flash_mha_ = false;
   bool use_aie_rope_ = true;
   bool use_aie_gqo_ = true;
+  bool context_chunk_en_ = false;
   size_t npu_kernel_size_ = 0;
 
   bool wait_for_data_;
