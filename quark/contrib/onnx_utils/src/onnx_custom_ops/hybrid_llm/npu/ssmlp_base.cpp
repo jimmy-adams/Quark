@@ -193,7 +193,6 @@ SSMLPBase<T>::SSMLPBase(
   // mladfmatmulbias operator handles
 
   auto attrs = getCommonAttrs();
-  updateAttrsForLora(attrs);
   updateAttrsForSharedWeights(attrs);
 
   if (ss_->instances__ == 0) {

@@ -345,10 +345,4 @@ void NpuOp::updateAttrsForSharedWeights(
   }
 }
 
-void NpuOp::updateAttrsForLora(std::map<std::string, std::any>& attrs) const {
-  if (Lora::isEnabled()) {
-    attrs["pdi_name"] = std::string{"DPU_4"};
-  }
-}
-
 }  // namespace ryzenai::onnx_utils

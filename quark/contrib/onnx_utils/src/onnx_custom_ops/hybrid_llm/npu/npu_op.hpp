@@ -205,7 +205,6 @@ class NpuOp : public ExecutionProviderExtensions {
   SharedWeights shared_weights_;
   SharedBuffer::Client shared_buffer_;
 
-  void updateAttrsForLora(std::map<std::string, std::any>& attrs) const;
   void updateAttrsForSharedWeights(
     std::map<std::string, std::any>& attrs
   ) const;

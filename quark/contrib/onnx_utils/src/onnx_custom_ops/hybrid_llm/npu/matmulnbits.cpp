@@ -31,7 +31,6 @@ template class JitNode<AMDMatMulNBitsKernel>;
 void AMDMatMulNBitsKernel::initializeKernels() {
   if (!ss_->gemm) {
     auto mm_attrs = getCommonAttrs();
-    updateAttrsForLora(mm_attrs);
     updateAttrsForSharedWeights(mm_attrs);
 
     // Create operator instance

@@ -568,7 +568,6 @@ void AMDGQOKernel::initializeKernels() {
 void AMDGQOKernel::initializeMatMulNBitsKernel() {
   if (!ss_->gemm_) {
     auto mm_attrs = getCommonAttrs();
-    updateAttrsForLora(mm_attrs);
     updateAttrsForSharedWeights(mm_attrs);
 
     ss_->gemm_ = std::make_unique<
