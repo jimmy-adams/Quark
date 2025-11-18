@@ -1408,7 +1408,6 @@ jobs:
       with:
         name: logs_regression_test
         path: logs_regression_test
-        steps:
     - name: Restore matrix.yaml
       run: |
         echo "${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}" > matrix.yml
@@ -1463,12 +1462,6 @@ jobs:
       with:
         upload_path: ./tools/ci/_docs_build/html
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-    # - name: Send email notification of regression result
-    #   uses: ./.github/actions/send_email
-    #   with:
-    #     subject: "Regression Result of Quark ${{ inputs.branch }} branch on ${{ github.job }}"
-    #     type: regression
-    #     attachment: ${GITHUB_WORKSPACE}/logs_regression_test/torch_reg_results.xlsx
     - name: Get recent commits
       id: get_commits
       run: |

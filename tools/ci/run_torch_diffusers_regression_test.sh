@@ -30,7 +30,7 @@ conda_env_name="quark_reg_py${PYTHON_VERSION//./}_onnxruntime${ONNXRUNTIME_VERSI
 
 # Define the minimum and maximum sleep duration in seconds
 MIN_SLEEP=1
-MAX_SLEEP=360
+MAX_SLEEP=600
 
 # Generate a random number within the desired range
 # (RANDOM % (MAX - MIN + 1)) + MIN

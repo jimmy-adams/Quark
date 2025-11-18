@@ -20,7 +20,7 @@ env:
   ONNXRUNTIME_VERSION: 1.22.2
   TORCH_VERSION: 2.9.0
   TRANSFORMERS_VERSION: 4.55.4
-  HARDWARE_TYPE: 6.4
+  HARDWARE_TYPE: rocm-6.4
 
 jobs:
   # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
