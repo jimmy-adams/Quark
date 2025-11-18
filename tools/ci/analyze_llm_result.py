@@ -162,8 +162,8 @@ def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, ove
             # -----------------------------
             # HF models
             for model in hf_models:
-                export_log = os.path.join(log_dir, f"{model}_{config_name}_export_hf.log")
-                import_log = os.path.join(log_dir, f"{model}_{config_name}_import_hf.log")
+                export_log = os.path.join(log_dir, f"{model}_{config_name}_export_hf_format.log")
+                import_log = os.path.join(log_dir, f"{model}_{config_name}_import_hf_format.log")
                 export_ppl, export_time = extract_ppl_and_time(export_log)
                 import_ppl, import_time = extract_ppl_and_time(import_log)
                 ppl_cell = f"{export_ppl};{import_ppl}"
