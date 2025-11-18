@@ -5,6 +5,7 @@
 """Quark Quantization API for PyTorch."""
 
 import json
+import time
 from dataclasses import fields
 from typing import Any, Iterable
 
@@ -46,6 +47,7 @@ from quark.torch.quantization.tensor_quantize import (
 )
 from quark.torch.quantization.utils import count_calibration_tokens, deep_compare
 from quark.torch.utils import getattr_recursive, setattr_recursive
+from quark.torch.utils.constants import QUARK_TOKENS_DISTRIBUTION_PATH
 from quark.torch.utils.pack import create_pack_method
 from quark.torch.utils.profile import gpu_memory_profiled
 
@@ -383,6 +385,23 @@ class ModelQuantizer:
                     f"received {token_count} tokens less than {threshold * 100:.1f}% "
                     f"of all {total_token_count} calibration tokens."
                 )
+
+        # Output the tokens distribution if enabled.
+        if QUARK_TOKENS_DISTRIBUTION_PATH:
+            token_stats = {
+                "total_token_count": total_token_count,
+                "token_counts": dict(token_counts),
+                "threshold": threshold,
+            }
+
+            timestamp = int(time.time())
+            filename = f"tokens_distribution_{timestamp}.json"
+            try:
+                with open(os.path.join(QUARK_TOKENS_DISTRIBUTION_PATH, filename), "w", encoding="utf-8") as f:
+                    json.dump(token_stats, f, indent=2, ensure_ascii=False)
+                logger.info(f"Token distribution statistics saved to {filename}")
+            except Exception as e:
+                logger.error(f"Failed to save token distribution statistics: {e}")
 
     # when using multi_device, you must add it here or offload will fail.
     # The gpu memory used for gradients cannot be cleaned up by torch.cuda.empty_cache()

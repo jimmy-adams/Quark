@@ -81,9 +81,21 @@ class ObserverBase(BaseObserverBase, nn.Module):
             # initialize the count
             self._num_observed_tokens = 0
 
-        # batch_tensor (batch_size * sequence_length, num_features)
-        # or (batch_size, sequence_length, num_features).
-        self._num_observed_tokens += batch_tensor.numel() // batch_tensor.shape[-1]
+        # For some models with MoE (e.g., Llama4), the MoE computation is performed by matrix multiplication
+        # between the input and the weights of experts. In these models, the routing mechanism selectively assigns
+        # tokens to different experts. When the input corresponding to a particular expert is all zeros, it indicates
+        # that the token was not routed to that expert, and therefore should not be counted as a valid token for that expert.
+        # The code below filters out tokens that were not assigned to the current expert by checking whether each row
+        # (corresponding to a token) contains any non-zero elements, thus accurately counting the number of tokens actually
+        # processed by this expert.
+        tensor_shape = batch_tensor.shape
+        batch_tensor = batch_tensor.reshape(-1, tensor_shape[-1])
+        row_mask = (batch_tensor != 0).any(dim=1)
+        valid_rows = torch.nonzero(row_mask, as_tuple=True)[0]
+        observed_tokens = valid_rows.numel()
+        self._num_observed_tokens += observed_tokens
+
+        batch_tensor = batch_tensor.reshape(tensor_shape)
 
 
 class PlaceholderObserver(ObserverBase):

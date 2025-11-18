@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import os
+from pathlib import Path
 
 import torch
 
@@ -63,3 +64,11 @@ if torch.version.cuda is not None or (
     TRITON_GPU_SUPPORTS_FP8 = True
 else:
     TRITON_GPU_SUPPORTS_FP8 = False
+
+# Enables outputting the tokens number of each layer during the calibration process to a directory.
+# Default is disabled, use `QUARK_TOKENS_DISTRIBUTION_PATH=<path>` to enable.
+QUARK_TOKENS_DISTRIBUTION_PATH = os.environ.get("QUARK_TOKENS_DISTRIBUTION_PATH", None)
+
+if QUARK_TOKENS_DISTRIBUTION_PATH:
+    Path(QUARK_TOKENS_DISTRIBUTION_PATH).mkdir(parents=True, exist_ok=True)
+    logger.info(f"Enabled tokens distribution output to directory {QUARK_TOKENS_DISTRIBUTION_PATH} in AMD Quark.")
