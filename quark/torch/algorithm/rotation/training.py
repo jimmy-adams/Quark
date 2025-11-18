@@ -32,7 +32,7 @@ logger = ScreenLogger(__name__)
 class VerboseAdam(torch.optim.Adam):
     def step(self, closure=None):  # type: ignore
         for group in self.param_groups:
-            logger.debug("LR in Adam:", group["lr"], flush=True)
+            logger.debug(f"LR in Adam: {group['lr']}")
         super().step(closure)
 
 
