@@ -69,7 +69,12 @@ template class JitNode<AMDGQOKernel>;
 using NPUTensor = ::Tensor;
 
 int64_t GqaKernelInfo::tryPadSeq(int64_t S, size_t max_seq_len) const {
-  assert(S >= 0 && S <= max_seq_len);
+  if (S < 0 || S > max_seq_len) {
+    std::string msg = "S = " + std::to_string(S) +
+                      ", max_seq_len = " + std::to_string(max_seq_len) +
+                      " is unsupported";
+    throw std::runtime_error(msg);
+  }
 
   auto it = supported_seqlen_.lower_bound(S);
   return (it != supported_seqlen_.end()) ? *it : max_seq_len;
@@ -247,13 +252,42 @@ std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
   RyzenMM::Allocator* allocator, Ort::ConstValue& cos_tensor,
   Ort::ConstValue& sin_tensor, bool rotary_interleaved
 ) {
-  const Ort::Float16_t* cos_data = cos_tensor.GetTensorData<Ort::Float16_t>();
   auto cos_shape = cos_tensor.GetTensorTypeAndShapeInfo().GetShape();
+  const auto cache_dtype =
+    cos_tensor.GetTensorTypeAndShapeInfo().GetElementType();
   int shape_cs_0 = cos_shape[0];
   int shape_cs_1 = cos_shape[1];
 
-  const Ort::Float16_t* sin_data =
-    sin_tensor.GetTensorData<Ort::Float16_t>();  // 4096x64
+  const Ort::Float16_t* cos_data_fp16 =
+    cos_tensor.GetTensorData<Ort::Float16_t>();
+  const Ort::Float16_t* sin_data_fp16 =
+    sin_tensor.GetTensorData<Ort::Float16_t>();
+
+  const Ort::BFloat16_t* cos_data_bf16 =
+    cos_tensor.GetTensorData<Ort::BFloat16_t>();
+  const Ort::BFloat16_t* sin_data_bf16 =
+    sin_tensor.GetTensorData<Ort::BFloat16_t>();
+
+  const float* cos_data_fp32 = cos_tensor.GetTensorData<float>();
+  const float* sin_data_fp32 = sin_tensor.GetTensorData<float>();
+
+  auto convert_cos_sin_data = [&](int i, int j) {
+    float cos_val = 0.0f;
+    float sin_val = 0.0f;
+
+    if (ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT == cache_dtype) {
+      cos_val = cos_data_fp32[i * shape_cs_1 + j];
+      sin_val = sin_data_fp32[i * shape_cs_1 + j];
+    } else if (ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 == cache_dtype) {
+      cos_val = cos_data_bf16[i * shape_cs_1 + j].ToFloat();
+      sin_val = sin_data_bf16[i * shape_cs_1 + j].ToFloat();
+    } else {
+      cos_val = cos_data_fp16[i * shape_cs_1 + j].ToFloat();
+      sin_val = sin_data_fp16[i * shape_cs_1 + j].ToFloat();
+    }
+
+    return std::make_pair(cos_val, sin_val);
+  };
 
   auto max_seq_length = shape_cs_0;
   // cs_1 = shape_cs_1;
@@ -276,8 +310,8 @@ std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
   for (int i = 0; i < shape_cs_0; ++i) {
     auto offset = i * M_stride;
     for (int j = 0; j < shape_cs_1; ++j) {
-      float cos_val = cos_data[i * shape_cs_1 + j].ToFloat();
-      float sin_val = sin_data[i * shape_cs_1 + j].ToFloat();
+      const auto [cos_val, sin_val] = convert_cos_sin_data(i, j);
+
       std::uint16_t cos_val_bfloat16 = float_to_bfloat16_2(cos_val);
       std::uint16_t sin_val_bfloat16 = float_to_bfloat16_2(sin_val);
       float trig_cos = bfloat16_to_float_single(cos_val_bfloat16);
@@ -802,6 +836,8 @@ AMDGQOKernel::AMDGQOKernel(
   atten_mask_provider_ = std::make_unique<AttnMaskProvider>(
     &mha_aie_kernel_info_, ss_->attn_mask_lut_weak_
   );
+
+  // requires setUseAieRope to have been called
   if (use_aie_rope_ && is_const_cache && !ss_->cos_sin_cache_) {
     std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) =
       getRopeCache(&allocator_, const_cos_, const_sin_, rotary_interleaved_);
@@ -3006,17 +3042,16 @@ void AMDGQOKernel::Compute(
   auto past_v = ctx.GetInput(4);
   auto seqlens_k = ctx.GetInput(5);
   auto total_seqlen = ctx.GetInput(6);
-  auto cos_cache_fp16 = ctx.GetInput(kCosIdx);
-  auto sin_cache_fp16 = ctx.GetInput(kSinIdx);
+  auto cos_cache = ctx.GetInput(kCosIdx);
+  auto sin_cache = ctx.GetInput(kSinIdx);
   const uint16_t* mm_inp = nullptr;
   RyzenMM::BufferRef output_ptr1;
 
   if (use_aie_rope_ && !ss_->cos_sin_cache_) {
-    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) = getRopeCache(
-      &allocator_, cos_cache_fp16, sin_cache_fp16, rotary_interleaved_
-    );
+    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) =
+      getRopeCache(&allocator_, cos_cache, sin_cache, rotary_interleaved_);
   } else if (ss_->cos_shape_.empty()) {
-    ss_->cos_shape_ = cos_cache_fp16.GetTensorTypeAndShapeInfo().GetShape();
+    ss_->cos_shape_ = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
   }
   // Query data / shape
   auto qkv_shape = packed_qkv.GetTensorTypeAndShapeInfo().GetShape();
@@ -3066,45 +3101,92 @@ void AMDGQOKernel::Compute(
   uint16_t* k_data_ptr = nullptr;
   bool is_prefill = seq_len != 1;
 
-  if (!(use_aie_rope_ && is_prefill && use_aie_gqo_) &&
-      ss_->cos_cache_fp32_.empty()) {
+  bool create_fp32_cache = ss_->cos_cache_fp32_.empty();
+  // AIE RoPE is disabled, AIE MHA is disabled, context chunking flow
+  bool use_cpu_rope =
+    (!use_aie_rope_) || (!use_aie_gqo_) || run_context_chunk(npu_kernel_size_);
+  // use CPU during token phase
+  use_cpu_rope = use_cpu_rope || (!is_prefill);
+
+  if (use_cpu_rope && create_fp32_cache) {
     size_t cos_cache_elm = std::accumulate(
       ss_->cos_shape_.begin(), ss_->cos_shape_.end(), 1ULL, std::multiplies<>()
     );
 
-    ss_->sin_cache_fp32_.resize(cos_cache_elm);
-    ss_->cos_cache_fp32_.resize(cos_cache_elm);
+    const auto cache_dtype =
+      cos_cache.GetTensorTypeAndShapeInfo().GetElementType();
 
-    ss_->sin_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
-      memory_info, ss_->sin_cache_fp32_.data(), ss_->sin_cache_fp32_.size(),
-      ss_->cos_shape_.data(), ss_->cos_shape_.size()
-    );
+    // expect bfloat16/float16/float32
+    if (ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT == cache_dtype) {
+      // resize to non-empty
+      ss_->sin_cache_fp32_.resize(1);
+      ss_->cos_cache_fp32_.resize(1);
 
-    ss_->cos_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
-      memory_info, ss_->cos_cache_fp32_.data(), ss_->cos_cache_fp32_.size(),
-      ss_->cos_shape_.data(), ss_->cos_shape_.size()
-    );
-
-    RecordDuration(Metric::Casting, [&]() {
-      ort_cast_fp16_to_fp32_.execute(
-        ss_->sin_cache_fp32_.data(),
-        const_cast<Ort::Float16_t*>(
-          sin_cache_fp16.GetTensorData<Ort::Float16_t>()
-        ),
-        ss_->cos_shape_, context
+      // no need to do any casting
+      ss_->sin_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+        memory_info, const_cast<float*>(sin_cache.GetTensorData<float>()),
+        cos_cache_elm, ss_->cos_shape_.data(), ss_->cos_shape_.size()
       );
-      ort_cast_fp16_to_fp32_.execute(
-        ss_->cos_cache_fp32_.data(),
-        const_cast<Ort::Float16_t*>(
-          cos_cache_fp16.GetTensorData<Ort::Float16_t>()
-        ),
-        ss_->cos_shape_, context
+
+      ss_->cos_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+        memory_info, const_cast<float*>(cos_cache.GetTensorData<float>()),
+        cos_cache_elm, ss_->cos_shape_.data(), ss_->cos_shape_.size()
       );
-    });
+
+    } else {
+      ss_->sin_cache_fp32_.resize(cos_cache_elm);
+      ss_->cos_cache_fp32_.resize(cos_cache_elm);
+
+      ss_->sin_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+        memory_info, ss_->sin_cache_fp32_.data(), ss_->sin_cache_fp32_.size(),
+        ss_->cos_shape_.data(), ss_->cos_shape_.size()
+      );
+
+      ss_->cos_cache_fp32_tensor_ = Ort::Value::CreateTensor<float>(
+        memory_info, ss_->cos_cache_fp32_.data(), ss_->cos_cache_fp32_.size(),
+        ss_->cos_shape_.data(), ss_->cos_shape_.size()
+      );
+
+      if (ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 == cache_dtype) {
+        RecordDuration(Metric::Casting, [&]() {
+          ort_cast_bf16_to_fp32_.execute(
+            ss_->sin_cache_fp32_.data(),
+            const_cast<Ort::BFloat16_t*>(
+              sin_cache.GetTensorData<Ort::BFloat16_t>()
+            ),
+            ss_->cos_shape_, context
+          );
+          ort_cast_bf16_to_fp32_.execute(
+            ss_->cos_cache_fp32_.data(),
+            const_cast<Ort::BFloat16_t*>(
+              cos_cache.GetTensorData<Ort::BFloat16_t>()
+            ),
+            ss_->cos_shape_, context
+          );
+        });
+      } else if (ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 == cache_dtype) {
+        RecordDuration(Metric::Casting, [&]() {
+          ort_cast_fp16_to_fp32_.execute(
+            ss_->sin_cache_fp32_.data(),
+            const_cast<Ort::Float16_t*>(
+              sin_cache.GetTensorData<Ort::Float16_t>()
+            ),
+            ss_->cos_shape_, context
+          );
+          ort_cast_fp16_to_fp32_.execute(
+            ss_->cos_cache_fp32_.data(),
+            const_cast<Ort::Float16_t*>(
+              cos_cache.GetTensorData<Ort::Float16_t>()
+            ),
+            ss_->cos_shape_, context
+          );
+        });
+      }
+    }
   }
 
-  Ort::ConstValue sin_cache = ss_->sin_cache_fp32_tensor_.GetConst();
-  Ort::ConstValue cos_cache = ss_->cos_cache_fp32_tensor_.GetConst();
+  Ort::ConstValue sin_cache_fp32 = ss_->sin_cache_fp32_tensor_.GetConst();
+  Ort::ConstValue cos_cache_fp32 = ss_->cos_cache_fp32_tensor_.GetConst();
 
   bool aie_supp_seq_flag = mha_aie_kernel_info_.isSeqSupported(seq_len);
 
@@ -3226,14 +3308,14 @@ void AMDGQOKernel::Compute(
   if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
     kv_cache_update = runAieGqa(
       gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data,
-      past_v_data, present_k_data, present_v_data, cos_cache, sin_cache,
-      past_sequence_length, seq_len_k, past_present_share_buffer,
-      with_custom_allocator, context
+      past_v_data, present_k_data, present_v_data, cos_cache_fp32,
+      sin_cache_fp32, past_sequence_length, seq_len_k,
+      past_present_share_buffer, with_custom_allocator, context
     );
   } else {
     output_ptr1 = runCpuGqa(
       gqa_attrs, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data, past_v_data,
-      present_k_data, present_v_data, cos_cache, sin_cache,
+      present_k_data, present_v_data, cos_cache_fp32, sin_cache_fp32,
       past_sequence_length, seq_len_k[0], total_seq_len,
       past_present_share_buffer, context
     );
@@ -3560,10 +3642,6 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     gqa_attrs.present_k_shape, gqa_attrs.present_v_shape, gqa_attrs.seq_len,
     cos_cache, sin_cache, context
   );
-  if (!use_aie_rope_) {
-    ss_->sin_cache_fp32_ = {};
-    ss_->cos_cache_fp32_ = {};
-  }
 
   /// convert float32 output to bfloat16
   auto output_ptr1 = allocator_.AllocateBuffer(output_size * sizeof(uint16_t));
@@ -4037,8 +4115,6 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
       reinterpret_cast<uint16_t*>(bf16_k_rope_data)
     );
   });
-  ss_->sin_cache_fp32_ = {};
-  ss_->cos_cache_fp32_ = {};
 
   return fp32_q_rope_buffer;
 }
