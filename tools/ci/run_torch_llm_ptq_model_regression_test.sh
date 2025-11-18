@@ -1,0 +1,136 @@
+#!/bin/bash
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+set -eo pipefail
+
+if [ "$#" -lt 12 ]; then
+    echo "Usage: $0 <cfg_name> <model_name> <model_path> <script_path> <base_params> [export_flag] [export_format] [python_version] [onnxruntime_version] [pytorch_version] [hardware_type] [transformers_version]"
+    exit 1
+fi
+
+CFG_NAME="$1"
+MODEL_NAME="$2"
+MODEL_PATH="$3"
+SCRIPT_PATH="$4"
+BASE_PARAMS="$5"
+EXPORT_FLAG="$6"
+EXPORT_FORMAT="$7"
+PYTHON_VERSION="$8"
+ONNXRUNTIME_VERSION="$9"
+PYTORCH_VERSION="${10}"
+HARDWARE_TYPE="${11}"
+TRANSFORMERS_VERSION="${12}"
+path_or_url_to_quark_wheel=${13:-""}
+
+
+LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
+mkdir -p "$LOG_DIR"
+
+source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
+source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
+conda_env_name="quark_reg_py${python_version//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}"
+
+# Define the minimum and maximum sleep duration in seconds
+MIN_SLEEP=1
+MAX_SLEEP=360
+
+# Generate a random number within the desired range
+# (RANDOM % (MAX - MIN + 1)) + MIN
+RANDOM_SLEEP=$(( ( RANDOM % (MAX_SLEEP - MIN_SLEEP + 1) ) + MIN_SLEEP ))
+
+echo "Sleeping for $RANDOM_SLEEP seconds..."
+sleep "$RANDOM_SLEEP"
+echo "Awake!"
+
+set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION}
+if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+    echo "Installing Quark from local wheel without code-coverage analysis..."
+    if ! is_path "${path_or_url_to_quark_wheel}"; then
+        echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
+        exit 1
+    fi
+    install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
+else
+    echo "Installing Quark from source without code-coverage analysis..."
+    install_quark_from_current_src "false" ${WORKSPACE_ROOT_DIR}
+fi
+
+verify_quark_basic_import
+clean_quark_torch_extensions_cache
+# Need to precompile torch cpp ext to enable parallel testing
+# Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
+verify_quark_import_with_kernel_build
+
+# TODO: Use conda setup similar to tools/ci/unit_test.sh
+cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
+pip install -r requirements.txt
+pip install -r ../llm_eval/requirements.txt
+
+OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_${EXPORT_FORMAT}"
+LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}.log"
+
+NO_TRUST_MODELS=("Phi-3-mini-128k-instruct" "Phi-4-mini-instruct")
+needs_no_trust_remote_code() {
+    local model="$1"
+    for m in "${NO_TRUST_MODELS[@]}"; do
+        if [[ "$m" == "$model" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Models that require multi-GPU support
+MULTI_GPU_MODELS=("Mixtral-8x7B-Instruct-v0.1" "GPT-OSS_20B")
+needs_multi_gpu() {
+    local model="$1"
+    for m in "${MULTI_GPU_MODELS[@]}"; do
+        if [[ "$m" == "$model" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+EXTRA_PARAMS=""
+IMPORT_EXTRA_PARAMS=""
+if [ "$EXPORT_FLAG" == "true" ]; then
+    # Run export
+    if needs_no_trust_remote_code "$MODEL_NAME"; then
+        EXTRA_PARAMS="$EXTRA_PARAMS --no_trust_remote_code"
+        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --no_trust_remote_code"
+    fi
+    if needs_multi_gpu "$MODEL_NAME"; then
+        EXTRA_PARAMS="$EXTRA_PARAMS --multi_gpu"
+        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_gpu"
+    fi
+    LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_export_${EXPORT_FORMAT}.log"
+    CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --model_export ${EXPORT_FORMAT} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+    echo ">>> Running Export: ${CMD}"
+    eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
+
+    if [ "$EXPORT_FORMAT" == "hf_format" ]; then
+        # Run import/reload test
+        LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
+        IMPORT_CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
+        echo ">>> Running Import: ${IMPORT_CMD}"
+        eval "${IMPORT_CMD}" 2>&1 | tee -a "$LOG_FILE_IMPORT"
+    fi
+else
+    # Run quantization
+    if needs_no_trust_remote_code "$MODEL_NAME"; then
+        EXTRA_PARAMS="$EXTRA_PARAMS --no_trust_remote_code"
+    fi
+    if needs_multi_gpu "$MODEL_NAME"; then
+        EXTRA_PARAMS="$EXTRA_PARAMS --multi_gpu"
+        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_gpu"
+    fi
+    CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+    echo ">>> Running Quantization: ${CMD}"
+    eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
+fi
+
+echo "Test finished."
+[ -d "$OUTPUT_DIR" ] && rm -rf "$OUTPUT_DIR"
+echo "Cleaned up ${OUTPUT_DIR}"

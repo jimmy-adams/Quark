@@ -45,6 +45,19 @@ def get_vision_result(model_list, quant_type_list, log_dir):
     return df
 
 
+def is_valid_number(value):
+    """
+    Check if a value can be converted to decimal.
+    """
+    if value in ["N/A", ""]:
+        return False
+    try:
+        decimal.Decimal(str(value))
+        return True
+    except (decimal.InvalidOperation, ValueError):
+        return False
+
+
 def compare_single_vision(base_val, current_val):
     """
     Compare current value with base value and return difference description.
@@ -107,14 +120,20 @@ def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
             elif qtype == "qat":
                 ptq_curr_val = df_curr.at[model, "ptq"]
 
-                if model == "mobilenetv2":
-                    base_val = decimal.Decimal(str(ptq_curr_val)) + decimal.Decimal("3")
-                    comp_val = curr_val
+                if not is_valid_number(ptq_curr_val):
+                    comp = "ERROR"
                 else:
-                    base_val = ptq_curr_val
-                    comp_val = curr_val
+                    try:
+                        if model == "mobilenetv2":
+                            base_val = decimal.Decimal(str(ptq_curr_val)) + decimal.Decimal("3")
+                            comp_val = curr_val
+                        else:
+                            base_val = ptq_curr_val
+                            comp_val = curr_val
 
-                comp = compare_single_vision(str(base_val), comp_val)
+                        comp = compare_single_vision(str(base_val), comp_val)
+                    except (decimal.InvalidOperation, ValueError):
+                        comp = "ERROR"
                 row = {"model": model, "type": qtype, "golden": ptq_curr_val, "current": curr_val, "diff": comp}
                 result_rows.append(row)
 

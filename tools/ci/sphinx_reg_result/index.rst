@@ -24,12 +24,6 @@ The detailed consolidated results are available in the attached Excel file (torc
 - Diffusers Results (clip_score & fid)
 - Error cases and differences for each module
 
-Regression environment:
-
-.. include::
-   quant_env.md
-   :literal:
-
 .. toctree::
    :maxdepth: 1
    :caption: LogFiles:

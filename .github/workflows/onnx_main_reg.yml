@@ -1,0 +1,82 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: ONNX Regression test
+
+on:
+  workflow_run:
+    workflows: ["Publish amd-quark-nightly wheel package at xcoartifactory.xilinx.com (Cron)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: 3.12
+  ONNXRUNTIME_VERSION: 1.22.2
+  TORCH_VERSION: 2.9.0
+  TRANSFORMERS_VERSION: 4.55.4
+  HARDWARE_TYPE: 6.4
+
+jobs:
+  # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
+  CPU:
+    runs-on: [MI210]
+    timeout-minutes: 960
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ github.ref }}
+        fetch-depth: 50
+    - name: Run CPU Regression Tests
+      env:
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
+      run: |
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+        -e FREQUENCY=nightly \
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
+    - name: Check and upload testreports
+      id: check_and_upload_testreports
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./tools/ci/_docs_build/html
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+    - name: Send email notification of regression result
+      uses: ./.github/actions/send_email
+      with:
+        subject: "Regression Result of Quark ${{ inputs.branch }} branch on ${{ github.job }}"
+        type: regression
+    - name: Deploy testreports
+      if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
+      uses: ./.github/actions/download_and_deploy
+      with:
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+        source_branch: ${{ inputs.branch }}
+        deploy_type: testreports
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        testinfo: nightly_onnx_linux_cpu_amd

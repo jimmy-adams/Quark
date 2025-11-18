@@ -1,6 +1,8 @@
-#!/bin/bash
+#
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
+#
+#!/bin/bash
 
 set -e
 set -x
@@ -19,7 +21,7 @@ source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
 source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
 conda_env_name="quark_reg_py${python_version//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${torch_version//./}"
 
-set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION}
+set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${onnxruntime_version} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION}
 if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
     echo "Installing Quark from local wheel without code-coverage analysis..."
     if ! is_path "${path_or_url_to_quark_wheel}"; then
@@ -37,13 +39,3 @@ clean_quark_torch_extensions_cache
 # Need to precompile torch cpp ext to enable parallel testing
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
-
-# TODO: Use conda setup similar to tools/ci/unit_test.sh
-cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
-pip install -r requirements.txt
-pip install -r ../llm_eval/requirements.txt
-
-SECONDS=0
-python ./internal_scripts/awq_memory_test.py >> "${LOG_DIR}/awq_memory_test.log" 2>&1
-duration=$SECONDS
-date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${LOG_DIR}/awq_memory_test.log"

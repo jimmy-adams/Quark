@@ -1,0 +1,140 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: (Reusable) Vision Regression test
+
+on:
+  workflow_call:
+    inputs:
+      caller_name:
+        required: true
+        type: string
+        description: Name of caller workflow.
+      matrix_yaml:
+        required: true
+        type: string
+        description: Yaml string of the matrix for the regression tests.
+      python_version:
+        required: true
+        type: string
+        default: "3.12"
+        description: Python version for the environment
+      onnxruntime_version:
+        required: true
+        type: string
+        default: "1.22.2"
+        description: ONNXRuntime version
+      torch_version:
+        required: true
+        type: string
+        default: "2.8.0"
+        description: PyTorch version
+      hardware_type:
+        required: true
+        type: string
+        default: "rocm-6.4"
+        description: Hardware type for the test environment
+      transformers_version:
+        required: true
+        type: string
+        default: "4.55.4"
+        description: Transformers version for the test environment
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  convert-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_json: ${{ steps.convert.outputs.matrix-json }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Convert YAML matrix to JSON
+        id: convert
+        run: |
+          cat << 'EOF' > matrix.yaml
+          ${{ inputs.matrix_yaml }}
+          EOF
+          echo "==== matrix.yaml ===="
+          cat matrix.yaml
+          echo "====================="
+
+          matrix_json=$(python3 -c "import yaml, json; print(json.dumps(yaml.safe_load(open('matrix.yaml'))))")
+          echo "matrix-json=$matrix_json" >> $GITHUB_OUTPUT
+
+          echo "==== matrix_json ===="
+          echo "$matrix_json"
+          echo "====================="
+  Run-vision-regression:
+    runs-on: [ROCm]
+    needs: convert-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ github.sha }}
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python_version }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Run Vision Regression Test
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
+      run: |
+        # This single command now runs inside the docker container
+        TEST_CMD="${GITHUB_WORKSPACE}/tools/ci/run_torch_vision_regression_test.sh \
+          '${{ matrix.model_name }}' \
+          '${{ matrix.weights_Url }}' \
+          '${{ inputs.python_version }}' \
+          '${{ inputs.onnxruntime_version }}' \
+          '${{ inputs.torch_version }}' \
+          '${{ inputs.hardware_type }}' \
+          '${{ inputs.transformers_version }}'"
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${TEST_CMD}"
+    - name: Upload logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: logs_regression_test
+        path: ${{ github.workspace }}/logs_regression_test/*
