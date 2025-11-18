@@ -35,7 +35,9 @@ on:
 jobs:
   update_copyright:
     name: Update copyright headers and disclaimers
-    runs-on: [Ubuntu]
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
     strategy:
       fail-fast: false
       matrix:
