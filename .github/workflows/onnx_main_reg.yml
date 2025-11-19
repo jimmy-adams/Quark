@@ -69,14 +69,14 @@ jobs:
     - name: Send email notification of regression result
       uses: ./.github/actions/send_email
       with:
-        subject: "Regression Result of Quark ${{ inputs.branch }} branch on ${{ github.job }}"
+        subject: "Regression Result of Quark ${{ github.ref }} branch on ${{ github.job }}"
         type: regression
     - name: Deploy testreports
       if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
       uses: ./.github/actions/download_and_deploy
       with:
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-        source_branch: ${{ inputs.branch }}
+        source_branch: ${{ github.ref }}
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
         testinfo: nightly_onnx_linux_cpu_amd
