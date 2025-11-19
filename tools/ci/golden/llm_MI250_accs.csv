@@ -51,3 +51,6 @@ w_uint4_per_group_asym_with_smoothquant,,N/A,59.22366714477539,46.33684921264648
 w_uint8_per_tensor_mse,,,,,,1357302.5,,,,,,,
 w_uint8_per_tensor_percentile,,,,,,1358506.875,,,,,,,
 without_quantization,,,,,,6.242582321166992,,,,,,,
+w_uint4_per_group_asym_with_autosmoothquant,,,,,,6.665106773376465,4.296282768249512,,,
+w_mxfp4_autosmoothquant,,,,,,6.785088539123535,4.353598117828369,,,
+w_int8_a_int8_per_token_dynamic_autosmooth,,,,,,6.348271369934082,4.151744365692139,
