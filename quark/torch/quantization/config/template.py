@@ -395,6 +395,7 @@ class LLMTemplate:
             - qwen2_moe
             - qwen3
             - qwen3_moe
+            - qwen3_vl_moe
 
         :return: The template object.
         :rtype: LLMTemplate
@@ -1031,6 +1032,18 @@ DEFAULT_TEMPLATES = {
         "smoothquant_config": "qwen3_moe",
         "autosmoothquant_config": "qwen3_moe",
         "rotation_config": "qwen3_moe",
+    },
+    "qwen3_vl_moe": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": ["lm_head", "*mlp.gate", "*.visual.*"],
+        "awq_config": "qwen3_vl_moe",
+        "gptq_config": "qwen3_vl_moe",
+        "gptaq_config": "qwen3_vl_moe",
+        "qronos_config": "qwen3_vl_moe",
+        "smoothquant_config": "qwen3_vl_moe",
+        "autosmoothquant_config": "qwen3_vl_moe",
+        "rotation_config": "qwen3_vl_moe",
     },
 }
 

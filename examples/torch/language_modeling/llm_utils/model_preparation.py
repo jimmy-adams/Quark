@@ -24,6 +24,9 @@ if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
     from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
+if is_transformers_version_higher_or_equal("4.57.0"):
+    from transformers import Qwen3VLMoeForConditionalGeneration
+    from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
 import psutil
 import torch
@@ -33,6 +36,7 @@ from module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
     replace_granite_moe_experts_with_linear,
     replace_llama4_experts_with_sequential,
+    replace_qwen3vlmoe_experts_with_linear,
 )
 
 from quark.torch.utils import setattr_recursive
@@ -64,6 +68,7 @@ MODEL_NAME_KV_LAYERS_MAP = {
     "qwen2_moe": ["*k_proj", "*v_proj"],
     "qwen3": ["*k_proj", "*v_proj"],
     "qwen3_moe": ["*k_proj", "*v_proj"],
+    "qwen3_vl_moe": ["*k_proj", "*v_proj"],
 }
 
 # Attention, please keep this constant in the alphabetic order of model names.
@@ -90,6 +95,7 @@ MODEL_NAME_Q_LAYERS_MAP = {
     "qwen2_moe": "*q_proj",
     "qwen3": "*q_proj",
     "qwen3_moe": "*q_proj",
+    "qwen3_vl_moe": "*q_proj",
 }
 
 # Attention, please keep this constant in the alphabetic order of model names.
@@ -126,6 +132,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
     "qwen2_moe": ["lm_head", "*.gate", "*.shared_expert_gate"],
     "qwen3": ["lm_head"],
     "qwen3_moe": ["lm_head", "*.gate"],
+    "qwen3_vl_moe": ["lm_head", "*mlp.gate", "*.visual.*"],
 }
 
 # Attention, please keep this constant in the alphabetic order of model names.
@@ -135,6 +142,7 @@ MOE_MODEL_NAME_EXPERTS_LAYERS_MAP = {
     "llama4": ["*feed_forward.experts*", "*feed_forward.shared_expert*"],
     "qwen2_moe": ["*mlp.experts*", "*mlp.shared_expert*"],
     "qwen3_moe": ["*mlp.experts*"],
+    "qwen3_vl_moe": ["*mlp.experts*"],
 }
 
 MODEL_NAME_PATTERN_MAP = {
@@ -194,6 +202,8 @@ MODEL_NAME_PATTERN_MAP = {
     "Qwen3ForCausalLM": "qwen3",
     # example model: Qwen/Qwen3-30B-A3B-Thinking-2507
     "Qwen3MoeForCausalLM": "qwen3_moe",
+    # example model: Qwen/Qwen3-VL-30B-A3B-Instruct
+    "Qwen3VLMoeForConditionalGeneration": "qwen3_vl_moe",
 }
 
 
@@ -237,6 +247,10 @@ def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None)
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GraniteMoeHybridMoE):
                 replace_granite_moe_experts_with_linear(module)
+    elif model.config.model_type == "qwen3_vl_moe":
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, Qwen3VLMoeTextExperts):
+                replace_qwen3vlmoe_experts_with_linear(module)
 
 
 def get_model(
@@ -293,6 +307,15 @@ def get_model(
             trust_remote_code=trust_remote_code,
             attn_implementation=attn_implementation,
             quantization_config=quantization_config,
+        )
+    elif config.model_type == "qwen3_vl_moe":
+        model = Qwen3VLMoeForConditionalGeneration.from_pretrained(
+            ckpt_path,
+            device_map=device,
+            torch_dtype=model_dtype,
+            max_memory=max_memory,
+            trust_remote_code=trust_remote_code,
+            attn_implementation=attn_implementation,
         )
     else:
         try:

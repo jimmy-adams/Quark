@@ -15,6 +15,8 @@ from quark.shares.utils.log import ScreenLogger
 
 if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+if is_transformers_version_higher_or_equal("4.57.0"):
+    from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 from transformers.models.llama4.modeling_llama4 import Llama4TextConfig, Llama4TextExperts, Llama4TextMoe
 from transformers.quantizers.base import SequentialLlama4TextExperts
 
@@ -552,3 +554,171 @@ def _granite_moe_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tenso
     output_hidden_states = final_hidden_states.view(batch_size, sequence_length, input_dim)
 
     return output_hidden_states, router_logits
+
+
+def replace_qwen3vlmoe_experts_with_linear(experts_module: "Qwen3VLMoeTextExperts") -> None:
+    """
+    Convert fused gate+up experts in `Qwen3VLMoeTextExperts` into three separate Linear layers
+    per expert: `gate_proj`, `up_proj`, and `down_proj`.
+    """
+    print("Converting Qwen3VLMoeTextExperts to use separate gate up down Linear layers...")
+
+    # ----- Resolve properties and device/dtype -----
+    num_experts: int = experts_module.num_experts
+    hidden_size: int = experts_module.hidden_size
+    expert_dim: int = experts_module.expert_dim
+    original_device = experts_module.gate_up_proj.device
+    original_dtype = experts_module.gate_up_proj.dtype
+    is_meta: bool = getattr(experts_module.gate_up_proj, "is_meta", False) or original_device == torch.device("meta")
+    # ----- Create per-expert modules (construct directly on target device) -----
+    target_device_for_new = original_device if not is_meta else torch.device("meta")
+    for expert_index in range(num_experts):
+        expert_module = torch.nn.Module()
+        expert_module.gate_proj = torch.nn.Linear(
+            hidden_size, expert_dim, bias=False, device=target_device_for_new, dtype=original_dtype
+        )
+        expert_module.up_proj = torch.nn.Linear(
+            hidden_size, expert_dim, bias=False, device=target_device_for_new, dtype=original_dtype
+        )
+        expert_module.down_proj = torch.nn.Linear(
+            expert_dim, hidden_size, bias=False, device=target_device_for_new, dtype=original_dtype
+        )
+
+        setattr(experts_module, str(expert_index), expert_module)
+
+    weights_synced = _qwen3vlmoe_sync_weights_to_linear(experts_module)
+    experts_module.forward = MethodType(_qwen3vlmoe_forward, experts_module)
+    if weights_synced:
+        _qwen3vlmoe_cleanup_fused(experts_module)
+
+
+@torch.no_grad()
+def _qwen3vlmoe_sync_weights_to_linear(module: nn.Module) -> bool:
+    """
+    Split fused weights and copy into per-expert Linear layers.
+    Returns True if synced; returns False if fused weights are still on 'meta' (not materialized).
+    Reads fused tensors from:
+        module.gate_up_proj, module.down_proj
+    """
+    if getattr(module, "_weights_synced", False):
+        return True
+    W_gate_up = getattr(module, "gate_up_proj", None)
+    W_down = getattr(module, "down_proj", None)
+
+    if W_gate_up is None or W_down is None:
+        return False
+
+    is_offload = getattr(W_gate_up, "is_meta", False)
+    if is_offload:
+        W_gate_up = module._hf_hook.weights_map["gate_up_proj"]
+        W_down = module._hf_hook.weights_map["down_proj"]
+    try:
+        with torch.no_grad():
+            for expert_index in range(module.num_experts):
+                expert_module = getattr(module, str(expert_index))
+                W_gate_current = W_gate_up[expert_index][:, : module.intermediate_size].t()
+                W_up_current = W_gate_up[expert_index][:, module.intermediate_size :].t()
+                W_down_current = W_down[expert_index].t()
+                # copy from weight_map on cpu by hook in forward function
+                if is_offload:
+                    # keep meta weight, and add hook for linears
+                    hook = module._hf_hook
+                    dataset = hook.weights_map.dataset
+                    layer_value = [W_gate_current, W_up_current, W_down_current]
+                    for index, layer_name in enumerate(["gate_proj", "up_proj", "down_proj"]):
+                        # hook.weights_map.dataset.state_dict[]
+                        # 1.add hook
+                        # 2.add kv to weights_map.dataset.state_dict
+                        # at cpu, so the direct assignment
+                        prefix = f"{hook.weights_map.prefix}{expert_index}.{layer_name}."
+                        prefixed_weights_map = PrefixedDataset(dataset, prefix)
+                        full_name = f"{prefix}weight"
+                        dataset.all_keys.append(full_name)
+                        dataset.state_dict[full_name] = layer_value[index]
+
+                        quark_hook = AlignDevicesHook(
+                            execution_device=hook.execution_device,
+                            offload=hook.offload,
+                            io_same_device=hook.io_same_device,
+                            weights_map=prefixed_weights_map,
+                            offload_buffers=hook.offload_buffers,
+                            place_submodules=hook.place_submodules,
+                            skip_keys=hook.skip_keys,
+                            tied_params_map=hook.tied_params_map,
+                        )
+                        linear_module = getattr(expert_module, layer_name)
+                        add_hook_to_module(linear_module, quark_hook)
+                        pass
+
+                # copy from weights
+                else:
+                    expert_module.gate_proj.weight.data.copy_(W_gate_current.to(W_gate_up.device))
+                    expert_module.up_proj.weight.data.copy_(W_up_current.to(W_gate_up.device))
+                    expert_module.down_proj.weight.data.copy_(W_down_current.to(W_down.device))
+
+            if is_offload:  # del original merged data in cpu
+                prefix = module._hf_hook.weights_map.prefix
+                del module._hf_hook.weights_map.dataset.state_dict[f"{prefix}gate_up_proj"]
+                del module._hf_hook.weights_map.dataset.state_dict[f"{prefix}down_proj"]
+                module._hf_hook.weights_map.dataset.all_keys.remove(f"{prefix}gate_up_proj")
+                module._hf_hook.weights_map.dataset.all_keys.remove(f"{prefix}down_proj")
+            module._weights_synced = True
+            return True
+    except Exception as e:
+        print(f"Warning: Failed to sync weights: {e}")
+        return False
+
+
+@torch.no_grad()
+def _qwen3vlmoe_forward(
+    self,
+    hidden_states: torch.Tensor,
+    routing_weights: torch.Tensor,
+    router_indices: torch.Tensor,
+) -> torch.Tensor:
+    """
+    Args:
+        hidden_states (torch.Tensor): (batch_size * token_num, hidden_size)
+        routing_weights (torch.Tensor): (batch_size * token_num, num_experts)
+        router_indices (torch.Tensor): (batch_size * token_num, top_k)
+    Returns:
+        torch.Tensor
+    Forward using per-expert `gate_proj`, `up_proj`, `down_proj`.
+    """
+    synced = _qwen3vlmoe_sync_weights_to_linear(self)
+    if not synced:
+        raise RuntimeError(
+            "Qwen3VLMoeTextExperts weights are on 'meta' (not materialized). "
+            "Move fused parameters to a real device first, then call forward."
+        )
+    batch_size = hidden_states.shape[0]
+    hidden_states = hidden_states.reshape(-1, self.hidden_size)  # (num_tokens, hidden_size)
+    if self.training:
+        raise RuntimeError("Training mode is not supported yet. Please switch to eval mode.")
+    else:
+        token_states_repeated = hidden_states.repeat(self.num_experts, 1).view(self.num_experts, -1, self.hidden_size)
+        gate_outputs = [getattr(self, str(i)).gate_proj(token_states_repeated[i]) for i in range(self.num_experts)]
+        up_outputs = [getattr(self, str(i)).up_proj(token_states_repeated[i]) for i in range(self.num_experts)]
+        gate_output = torch.stack(gate_outputs, dim=0)
+        up_output = torch.stack(up_outputs, dim=0)
+        gated_input = up_output * self.act_fn(gate_output)
+        next_states = torch.stack(
+            [getattr(self, str(i)).down_proj(gated_input[i]) for i in range(self.num_experts)], dim=0
+        )
+        next_states = next_states.reshape(self.num_experts, batch_size, -1, self.hidden_size)
+        routing_weights_expanded = routing_weights.transpose(0, 1).view(self.num_experts, batch_size, -1)[..., None]
+        next_states = next_states * routing_weights_expanded
+        next_states = next_states.sum(dim=0)
+    return next_states
+
+
+@torch.no_grad()
+def _qwen3vlmoe_cleanup_fused(module: nn.Module) -> None:
+    """Remove fused params from the module if desired."""
+    # The `down_Proj` linear has a prefix number, so it won't be deleted.
+    # What's being deleted here is the `nn.parameter` of the original model.
+    for name in ["gate_up_proj", "down_proj"]:
+        if hasattr(module, name):
+            logger.debug(f"Removing {name} attribute from {type(module)}")
+            delattr(module, name)
+            torch.cuda.empty_cache()
