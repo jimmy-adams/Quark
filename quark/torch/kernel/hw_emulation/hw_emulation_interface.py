@@ -786,6 +786,9 @@ def fake_quantize_per_channel_affine(
 
     # PyTorch uses an aten::mul operation to divide by the scale in its implementation: https://github.com/pytorch/pytorch/blob/v2.7.1/aten/src/ATen/native/quantized/cuda/FakeQuantizeCore.cu#L186.
     # In order to have matching logits compared to `torch.fake_quantize_per_channel_affine`, we use an aten::div followed by an aten::mul op as well here.
+    # Check for bounds of scale to avoid NaN/Inf in the output.
+    scale_min = torch.finfo(scale.dtype).tiny
+    scale = torch.clamp(scale, min=scale_min)
     inv_scale = 1.0 / scale
 
     # PyTorch uses `std::nearbyint(input_val * inv_scale) + zero_point`. This may yield different results than `std::nearbyint(input_val * inv_scale + zero_point)`, one needs to be extra careful here.
