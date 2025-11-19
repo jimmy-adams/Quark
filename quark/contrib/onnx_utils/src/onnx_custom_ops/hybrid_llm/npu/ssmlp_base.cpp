@@ -1789,9 +1789,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     bool silu_cpu_en = false;
     bool wait = silu_cpu_en || execute_async;
-    if (Lora::isEnabled()) {
-      wait = true;
-    }
+
     __TIC__(execute_matmul_gp)
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {gate_in[0]};
@@ -1922,9 +1920,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     // will go next to CPU sslrn, so must wait
     wait = !supported_shapes && !continueOnException();
-    if (Lora::isEnabled()) {
-      wait = true;
-    }
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     __TIC__(execute_matmul_dp)
