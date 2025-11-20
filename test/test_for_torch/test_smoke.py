@@ -13,7 +13,12 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.shares.utils.testing_utils import require_torch_higher_or_equal, torch_device, use_temporary_directory
+from quark.shares.utils.testing_utils import (
+    require_torch_higher_or_equal,
+    require_torch_lower_or_equal,
+    torch_device,
+    use_temporary_directory,
+)
 from quark.testing import slow_test
 from quark.torch import ModelQuantizer, export_onnx, export_safetensors, load_params, save_params
 from quark.torch.quantization import (
@@ -657,6 +662,8 @@ def test_smoke_autosmoothquant_quantization():
     # quantize_model(quant_config, multi_gpu=True)# TODO: uncomment after ROCM support multi-GPU
 
 
+# TODO: This case may cause a core dump under specific versions (2.8.0, 2.9.0)
+@require_torch_lower_or_equal("2.7.0")
 @slow_test
 def test_smoke_smooth_quant_and_awq_quantization():
     """
