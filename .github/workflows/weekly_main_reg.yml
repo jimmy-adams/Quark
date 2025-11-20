@@ -35,7 +35,7 @@ env:
 jobs:
   vllm_test:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'vllm_test' }}
-    runs-on: [MI300]
+    runs-on: [MI325]
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -61,7 +61,7 @@ jobs:
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
-        echo "Running Quantize tests on MI300 GPU..."
+        echo "Running Quantize tests on MI325 GPU..."
         echo "Branch:${{ github.ref_name }}"
         echo "Start quantizing......"
         docker run \
@@ -163,7 +163,7 @@ jobs:
         path: ${{ github.workspace }}/logs_regression_test/*
   llm_ptq:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_ptq' }}
-    runs-on: [MI300]
+    runs-on: [MI325]
     timeout-minutes: 720  # default is 360
     steps:
     - name: Check out source code
