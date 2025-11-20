@@ -1439,7 +1439,8 @@ def test_wfp6_e3m2_afp6_e3m2_import(weight_format: str):
 # Before PyTorch 2.9.0, FP8 operations on AMD GPUs exhibited numerical instability,
 # causing slightly different outputs for the same inputs. PyTorch 2.9.0 has fixed
 # these issues, and FP8 computation is now deterministic.
-@require_torch_higher_or_equal("2.9")
+# Using `2.8.99` so that this test runs as well on e.g. 2.9.0a0+git1c57644.
+@require_torch_higher_or_equal("2.8.99")
 @pytest.mark.parametrize(
     "weight_format",
     [pytest.param(weight_format, id=str(weight_format)) for weight_format in ["real_quantized", "fake_quantized"]],
