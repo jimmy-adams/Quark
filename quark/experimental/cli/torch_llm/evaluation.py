@@ -128,7 +128,10 @@ def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_fo
             lm_logits = model(batch)["logits"]
             shift_logits = lm_logits[:, :-1, :].contiguous()
 
-        shift_labels = testenc[:, (i * seqlen_for_eval) : ((i + 1) * seqlen_for_eval)][:, 1:]
+        # for some models like deepseek-r1 with mtp layer, the second dimension of shift_logits may longer than
+        # seqlen_for_eval-1, so we need to change the batch_step_size of shift_labels to shift_logits.size(1)+1
+        batch_step_size = shift_logits.size(1) + 1
+        shift_labels = testenc[:, (i * batch_step_size) : ((i + 1) * batch_step_size)][:, 1:]
         loss_fct = torch.nn.CrossEntropyLoss()
         loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
         neg_log_likelihood = loss.float() * seqlen_for_eval

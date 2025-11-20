@@ -308,6 +308,8 @@ def get_model(
             attn_implementation=attn_implementation,
             quantization_config=quantization_config,
         )
+        if hasattr(model, "register_for_auto_class") and hasattr(config, "auto_map"):
+            model.register_for_auto_class("AutoModelForCausalLM")
     elif config.model_type == "qwen3_vl_moe":
         model = Qwen3VLMoeForConditionalGeneration.from_pretrained(
             ckpt_path,
@@ -335,6 +337,8 @@ def get_model(
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
             )
+        if hasattr(model, "register_for_auto_class") and hasattr(config, "auto_map"):
+            model.register_for_auto_class("AutoModelForCausalLM")
     if multi_device and hasattr(model, "hf_device_map"):
         print("device_map:", model.hf_device_map)
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
