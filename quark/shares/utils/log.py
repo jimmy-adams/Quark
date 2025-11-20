@@ -14,26 +14,6 @@ _C = TypeVar("_C", bound=Callable[..., Any])  # pragma: no cover
 QUARK_LOG_LEVEL = os.environ.get("QUARK_LOG_LEVEL", "info").lower()
 
 
-class DebugLogger:
-    def __init__(self, name: str, debug_file_dir: str = "quark_logs") -> None:
-        self.logger = logging.getLogger(f"{name}_debug")
-        self.logger.setLevel(logging.DEBUG)
-
-        if not os.path.exists(debug_file_dir):
-            os.makedirs(debug_file_dir)
-
-        file_handler = logging.FileHandler(os.path.join(debug_file_dir, f"{name}_debug.log"), mode="w")
-        file_handler.setLevel(logging.DEBUG)
-        self.logger.propagate = False
-        formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-        file_handler.setFormatter(formatter)
-
-        self.logger.addHandler(file_handler)
-
-    def debug(self, msg: str, *args: Any, **kwargs: Any) -> None:
-        self.logger.debug(msg, *args, **kwargs)
-
-
 class CustomFormatter(logging.Formatter):
     RED = "\033[31m"
     GREEN = "\033[32m"

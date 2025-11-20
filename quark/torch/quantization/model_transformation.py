@@ -15,7 +15,7 @@ import torch.nn as nn
 from torch import dtype as DType
 from tqdm import tqdm
 
-from quark.shares.utils.log import DebugLogger, ScreenLogger, log_errors
+from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
 from quark.torch.quantization.cache_integration import patch_model_with_quark_cache, prepare_cache_for_export
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
@@ -26,10 +26,6 @@ from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, Sequentia
 from quark.torch.utils import setattr_recursive
 
 logger = ScreenLogger(__name__)
-
-logger.info("[MODEL TRANSFORMATION] Cache integration module loaded successfully")
-
-in_place_replace_ops = DebugLogger(name="in_place_replace_ops")
 
 LAYER_TO_QUANT_LAYER_MAP = {
     nn.Conv2d: QuantConv2d,
@@ -137,26 +133,23 @@ def _setup_cache_based_kv_quantization_post_quantization(
 
     This function runs after in_place_replace_layer() when quantizers actually exist.
     """
-    logger.info("[MODEL TRANSFORMATION] Post-quantization: Setting up cache-based KV quantization...")
-
     # Gate by feature flag: only enable post-RoPE KV cache if requested
     if not getattr(config, "kv_cache_post_rope", False):
-        logger.info("[MODEL TRANSFORMATION] Post-RoPE KV cache disabled; skipping cache integration")
+        logger.debug("Post-RoPE KV cache disabled; skipping cache integration")
         return
 
     # Check if we have any KV cache quantization configurations
     if not config.kv_cache_quant_config:
-        logger.info("[MODEL TRANSFORMATION] No KV cache quantization config found - skipping cache setup")
+        logger.debug("No KV cache quantization config found - skipping cache setup")
         return
 
-    logger.debug("[MODEL TRANSFORMATION] Found %s KV cache quantization patterns", len(config.kv_cache_quant_config))
-    for pattern, qconfig in config.kv_cache_quant_config.items():
-        logger.debug("[MODEL TRANSFORMATION] - Pattern: %s", pattern)
+    logger.debug(f"Found {len(config.kv_cache_quant_config)} KV cache quantization patterns")
+    for pattern, _ in config.kv_cache_quant_config.items():
+        logger.debug("- Pattern: %s", pattern)
 
-    # Check if model is a HuggingFace transformer with cache support
+    # Check if model is a Hugging Face Transformers model with KV cache support
     if hasattr(model, "config") and hasattr(model, "generate"):
-        logger.info("[MODEL TRANSFORMATION] Model supports caching - proceeding with cache integration")
-        logger.info("Setting up cache-based KV quantization to fix timing after RoPE")
+        logger.debug("Model supports caching - proceeding with cache integration")
 
         # Convert kv_cache_quant_config to format expected by cache integration
         cache_config = {}
@@ -166,15 +159,11 @@ def _setup_cache_based_kv_quantization_post_quantization(
                     "output_quantizer_spec": quant_config.output_tensors,
                     "quantization_config": quant_config,
                 }
-                logger.debug("[MODEL TRANSFORMATION] Added cache config for pattern: %s", pattern)
+                logger.debug("Added cache config for pattern: %s", pattern)
 
         if cache_config:
-            logger.info("[MODEL TRANSFORMATION] Patching model with %s cache configurations...", len(cache_config))
             # Patch the model to use cache-based quantization - quantizers should exist now!
             patch_model_with_quark_cache(model, cache_config)
-            logger.info(
-                "[MODEL TRANSFORMATION] ✅ COMPLETED cache-based KV quantization setup - quantization will now happen AFTER RoPE!"
-            )
 
             cache_enabled_count = 0
             for name, quant_config in module_configs.items():
@@ -182,13 +171,13 @@ def _setup_cache_based_kv_quantization_post_quantization(
                     cache_enabled_count += 1
 
             logger.debug(
-                "[MODEL TRANSFORMATION] Verified %s KV projection layers have cache-based quantization enabled",
+                "Verified %s KV projection layers have cache-based quantization enabled",
                 cache_enabled_count,
             )
         else:
-            logger.info("[MODEL TRANSFORMATION] No valid cache configurations found - skipping cache integration")
+            logger.debug("No valid cache configurations found - skipping cache integration")
     else:
-        logger.info("[MODEL TRANSFORMATION] Model does not support caching (missing 'config' or 'generate' attributes)")
+        logger.debug("Model does not support caching (missing 'config' or 'generate' attributes)")
 
 
 def prepare_model_for_cache_export(model: nn.Module, config: QConfig) -> bool:
@@ -200,7 +189,7 @@ def prepare_model_for_cache_export(model: nn.Module, config: QConfig) -> bool:
     if getattr(config, "kv_cache_post_rope", False) and config.kv_cache_quant_config:
         cache = prepare_cache_for_export(model)
         if cache is not None:
-            logger.info("[MODEL TRANSFORMATION] Prepared cache for export")
+            logger.info("Prepared cache for export")
             return True
     return False
 
@@ -229,14 +218,12 @@ def import_model_with_cache_from_safetensors(
     """
     from quark.torch.quantization.cache_integration import import_cache_from_state_dict
 
-    logger.info("[MODEL TRANSFORMATION] import_model_with_cache_from_safetensors called")
-    logger.info(f"[MODEL TRANSFORMATION] kv_cache_post_rope={getattr(config, 'kv_cache_post_rope', False)}")
-    logger.info(f"[MODEL TRANSFORMATION] kv_cache_quant_config={bool(config.kv_cache_quant_config)}")
+    logger.debug(
+        f"Calling import_model_with_cache_from_safetensors with kv_cache_post_rope={getattr(config, 'kv_cache_post_rope', False)}, kv_cache_quant_config={bool(config.kv_cache_quant_config)}"
+    )
 
     if getattr(config, "kv_cache_post_rope", False) and config.kv_cache_quant_config:
-        logger.info("[MODEL TRANSFORMATION] Calling import_cache_from_state_dict...")
         import_cache_from_state_dict(model, state_dict, config.kv_cache_quant_config)
-        logger.info("[MODEL TRANSFORMATION] Imported model with cache quantization")
 
 
 def prepare_for_attention_quant(
@@ -364,8 +351,8 @@ def in_place_replace_layer(
 
                 if hasattr(quant_module_class, "from_float"):
                     quant_module = quant_module_class.from_float(module, module_configs[name])
+                    logger.debug(f"Replacing {name} of type {type(module)} to {quant_module_class}")
                     setattr_recursive(model, name, quant_module)
-                    in_place_replace_ops.debug(name)
                 else:
                     raise ValueError(f"The class {str(quant_module_class)} does not have a method `from_float`.")
         else:

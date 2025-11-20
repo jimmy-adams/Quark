@@ -746,9 +746,10 @@ class SafetensorsImporter(BaseImporter):
             k: v for k, v in checkpoint_weights.items() if ".output_scale" in k and ("k_proj" in k or "v_proj" in k)
         }
 
-        logger.info(f"[IMPORT] Saved {len(cache_state_dict)} cache keys before filtering")
         if cache_state_dict:
-            logger.info(f"[IMPORT] Sample cache keys: {list(cache_state_dict.keys())[:3]}")
+            logger.debug(
+                f"Saved {len(cache_state_dict)} cache keys before filtering. Cache keys: {', '.join(list(cache_state_dict.keys()))}."
+            )
 
         # Get current model state dict
         model_state_dict = model.state_dict()
