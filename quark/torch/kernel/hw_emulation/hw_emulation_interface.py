@@ -83,13 +83,23 @@ def cast_to_float8_and_back(x: torch.Tensor, float8_dtype: torch.dtype) -> torch
     """
     x_dtype = x.dtype
 
-    if TORCH_HIGHER_OR_EQUAL_2_7 and (TRITON_GPU_SUPPORTS_FP8 or x.device.type == "cpu"):
+    if TORCH_HIGHER_OR_EQUAL_2_7 and (
+        x.device.type == "cpu" or (x.dtype not in {torch.float16, torch.bfloat16} and TRITON_GPU_SUPPORTS_FP8)
+    ):
         return x.to(float8_dtype).to(x_dtype)
     elif float8_dtype == torch.float8_e4m3fn:
         # For torch<=2.7, casting to float8_e4m3fn is bugged (even on gfx942).
         # (CompilationError at `tmp8 = tmp7.to(tl.float8e4nv)`)
         # On gfx90a, float8_e4m3fn conversion is bugged as well:
         # ValueError: type fp8e4nv not supported in this architecture. The supported fp8 dtypes are ('fp8e5',)
+        # The tests
+        # - test/test_for_torch/test_hf_export_import.py::test_fp8_inp_weight_out_import[real_quantized]
+        # - test/test_for_torch/test_hf_export_import.py::test_fp8_kv_cache_import[real_quantized-no-kv]
+        # - test/test_for_torch/test_hf_export_import.py::test_wfp8_int4perchannel_afp8_import[real_quantized]
+        # do NOT pass when using `torch.compile` for the op `x.to(float8_dtype).to(x_dtype)` when `x_dtype` is torch.float16 or torch.bfloat16.
+        # It seems like this cast with torch.compile is not deterministic, or has some issue that needs to be
+        # investigated. As a temporary solution, to prioritize correctness, we do not use torch.compile for
+        # this cast for these dtypes.
         return torch.ops.torch_guard.cast_to_float8_e4m3fn_and_back(x)
     elif float8_dtype == torch.float8_e5m2:
         # No issue with torch.float8_e5m2 on torch<=2.7.
