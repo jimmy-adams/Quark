@@ -72,6 +72,16 @@ Discover the powerful features that drive the efficiency and flexibility of our 
 
 - **Experience-driven optimization** based on the expertise of industry professionals. A two-stage search strategy designed around expert knowledge to find optimal configurations faster.
 
+Pip requirements
+----------------
+
+Install the necessary python packages:
+
+::
+
+   pip install optuna
+
+
 Quick Start
 -----------
 

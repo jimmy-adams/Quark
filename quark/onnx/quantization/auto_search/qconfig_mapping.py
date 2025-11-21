@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
+import logging
 from typing import Any
-
-import optuna  # type: ignore
 
 from quark.onnx.quantization.config.algorithm import AdaQuantConfig, AdaRoundConfig, CLEConfig
 from quark.onnx.quantization.config.data_type import BFP16, BFloat16, Int8, Int16, Int32, UInt8, UInt16, UInt32
@@ -65,16 +64,6 @@ ONNX_ALGORITHM = {
     "adaround": AdaRoundConfig,
     "adaquant": AdaQuantConfig,
 }
-
-SAMPLER_DICT = {
-    "TPE": optuna.samplers.TPESampler(),
-    "Random": optuna.samplers.RandomSampler(),
-    "CmaEs": optuna.samplers.CmaEsSampler(),
-    "GPS": optuna.samplers.GPSampler(),
-    "NSGAII": optuna.samplers.NSGAIISampler(),
-    "QMC": optuna.samplers.QMCSampler(),
-}
-
 
 # accurate but slow
 ADVANCED_SEARCH_CONFIG = {
@@ -328,6 +317,23 @@ AUTO_SEARCH_CONFIGS = {
     "A8W8_SEARCH": A8W8_SEARCH_CONFIG,
     "A16W8_SEARCH": A16W8_SEARCH_CONFIG,
 }
+
+
+def get_sampler_dict(logger: logging.Logger) -> dict[str, Any]:
+    try:
+        import optuna  # type: ignore
+    except ImportError:
+        logger.error("optuna is not detected. Please install optuna and try again.")
+
+    SAMPLER_DICT = {
+        "TPE": optuna.samplers.TPESampler(),
+        "Random": optuna.samplers.RandomSampler(),
+        "CmaEs": optuna.samplers.CmaEsSampler(),
+        "GPS": optuna.samplers.GPSampler(),
+        "NSGAII": optuna.samplers.NSGAIISampler(),
+        "QMC": optuna.samplers.QMCSampler(),
+    }
+    return SAMPLER_DICT
 
 
 def get_auto_search_config(config_name: str) -> dict[str, Any]:

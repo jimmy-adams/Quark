@@ -9,7 +9,6 @@ onnxruntime_genai
 onnxscript
 onnxsim==0.4.36
 onnxslim
-optuna
 pandas
 plotly
 protobuf

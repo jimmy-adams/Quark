@@ -7,6 +7,8 @@ matplotlib
 onnx>=1.16.0,<=1.19
 onnxoptimizer
 onnxruntime>=1.20.1,<=1.22.2
+optuna
+plotly
 pytest>=9.0
 pytest-cov>=6.0.0
 # transformers is NOT listed here - it's installed separately in CI with specific versions from workflow matrix

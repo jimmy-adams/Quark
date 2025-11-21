@@ -7,8 +7,6 @@ import logging
 import os
 import random
 import shutil
-import subprocess
-import sys
 import time
 import unittest
 from pathlib import Path
@@ -202,10 +200,6 @@ def logger_config(log_path: str = "./auto_search.log", logging_name: str = "auto
 
 
 class TestTensorQuantize(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "plotly"])
-
     def test_repalce_dict_keys(self):
         reference_dict = {"algorithms": "adaround", "cle_algo": "cle"}
         input_dict = {"algorithm": "adaround", "cle_alg": "cle"}

@@ -2,6 +2,8 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+from __future__ import annotations
+
 import copy
 import difflib
 import json
@@ -12,8 +14,6 @@ import shutil
 from typing import Any
 
 import numpy as np
-import optuna  # type: ignore
-from optuna.visualization import plot_optimization_history, plot_param_importances
 
 # avoid circular import issue
 from quark.onnx.calibration import CachedDataReader
@@ -39,8 +39,8 @@ from .qconfig_mapping import (
     ONNX_ALGORITHM,
     ONNX_CALIBMETHOD,
     QUANT_GRANULARITY,
-    SAMPLER_DICT,
     SCALE_TYPE,
+    get_sampler_dict,
 )
 from .utils import buildin_eval_func, validate_search_space
 
@@ -183,51 +183,13 @@ class AutoSearchPro:
         return logger
 
     def _get_sampler(self) -> Any:
+        SAMPLER_DICT = get_sampler_dict(self.logger)
         if self.sampler_algo in list(SAMPLER_DICT.keys()):
             return SAMPLER_DICT[self.sampler_algo]
         elif self.sampler_algo in ["PartialFixed"]:
             raise NotImplementedError(f"{self.sampler_algo} support not implemented.")
         else:
             raise ValueError(f"Unsupported search_algo: {self.sampler_algo}")
-
-    def _suggest_params(self, trial: optuna.Trial) -> dict[str, Any]:
-        params: dict[str, Any] = {}
-        for key, value in self.search_space.items():
-            if isinstance(value, dict) and "only_if" in value:
-                cond = value["only_if"]
-                if isinstance(cond, str):
-                    if cond not in params:
-                        continue
-                elif isinstance(cond, dict):
-                    k, v = list(cond.items())[0]
-                    if params.get(k) != v:
-                        continue
-
-                sub_params: dict[str, Any] = {}
-                for subkey, subval in value.items():
-                    # in order to build different params with same name under different scope, add prefix for subkey
-                    subkey_save = key + "_" + subkey
-                    if subkey == "only_if":
-                        continue
-                    if isinstance(subval, list):
-                        sub_params[subkey] = trial.suggest_categorical(subkey_save, subval)
-                    elif isinstance(subval, dict):
-                        if subval["type"] == "int":
-                            sub_params[subkey] = trial.suggest_int(
-                                subkey_save, subval["low"], subval["high"], step=subval.get("step", 1)
-                            )
-                        elif subval["type"] == "float":
-                            sub_params[subkey] = trial.suggest_float(
-                                subkey_save, subval["low"], subval["high"], log=subval.get("log", False)
-                            )
-
-                if sub_params != {}:
-                    params[key] = copy.deepcopy(sub_params)
-            else:
-                if isinstance(value, list):
-                    params[key] = trial.suggest_categorical(key, value)
-
-        return params
 
     @staticmethod
     def process_joint_numiter_lr(input_dict: dict[str, Any]) -> dict[str, Any]:
@@ -359,16 +321,6 @@ class AutoSearchPro:
         self.logger.info(f"{metric_name} distance is:{diff}")
         return diff
 
-    def _default_objective(self, trial: optuna.Trial) -> float:
-        params = self._suggest_params(trial)
-        self.logger.info(f"[Trial {trial.number}] Params: {params}")
-        quant_prefix = "quantized_model_"
-        if self.base_framework == "onnx":
-            temp_model_output = os.path.join(self.output_dir, f"{quant_prefix}{str(trial.number)}.onnx")
-            self._onnx_quantize_model(params, temp_model_output)
-        score = self._cal_diff(temp_output_path=temp_model_output)
-        return score
-
     def grid_search(self, grid_search_space: dict[str, Any], search_len: int | None = None) -> dict[str, Any]:
         grid_configs = generate_all_configs(grid_search_space)
         if search_len is None:
@@ -393,11 +345,12 @@ class AutoSearchPro:
         self.logger.info(f"The best config is:{grid_configs[sorted_idx[0]]}")
         return grid_configs[sorted_idx[0]]
 
-    def run(self) -> dict[str, Any]:
-        #  evaluate float onnx model
+    def _evaluate_float_model(
+        self,
+    ) -> str:
+        prefix = "model_output"
+        fp_model_res_path = os.path.join(self.temp_dir, "fp_" + prefix)
         if self.evaluator is None:
-            prefix = "model_output"
-            fp_model_res_path = os.path.join(self.temp_dir, "fp_" + prefix)
             if os.path.exists(fp_model_res_path):
                 self.logger.warning(f"{fp_model_res_path} already exists and will be emptied...")
                 shutil.rmtree(fp_model_res_path)
@@ -412,45 +365,63 @@ class AutoSearchPro:
         else:
             self.base_model_output_metric = self.evaluator(self.model_input)
             self.logger.info(f"float model baseline metric:{self.base_model_output_metric}")
+        return fp_model_res_path
+
+    def _two_stage_search(
+        self,
+    ) -> dict[str, Any]:
+        fastft_params = {}
+        algorithms = self.search_space.pop("algorithms", None)
+        adaround_params = self.search_space.pop("adaround_params", None)
+        adaquant_params = self.search_space.pop("adaquant_params", None)
+        if algorithms is not None:
+            fastft_params["algorithms"] = algorithms
+        else:
+            self.logger.warning("FastFinetune search space is empty!")
+        if adaround_params is not None:
+            fastft_params["adaround_params"] = adaround_params
+        if adaquant_params is not None:
+            fastft_params["adaquant_params"] = adaquant_params
+        # Grid search for caliration
+        calib_best_config = self.grid_search(self.search_space)
+        self.logger.info(f"Best calib config in two_stage_search is:{calib_best_config}")
+
+        if algorithms is None:
+            return calib_best_config
+
+        for key, value in calib_best_config.items():
+            if isinstance(value, str):
+                fastft_params[key] = [value]
+            elif isinstance(value, dict):
+                fastft_params[key] = {searched_key: [searched_value] for searched_key, searched_value in value.items()}
+
+        if "activation_params" in fastft_params:
+            fastft_params["activation_params"]["only_if"] = "activation"
+        if "weight_params" in fastft_params:
+            fastft_params["weight_params"]["only_if"] = "weight"
+        if "cle_params" in fastft_params:
+            fastft_params["cle_params"]["only_if"] = {"cle_algo": "cle"}
+
+        return fastft_params
+
+    def run(self) -> dict[str, Any]:
+        try:
+            import optuna  # type: ignore
+        except ImportError:
+            self.logger.error("optuna is not detected. Please install optuna and try again.")
+
+        #  evaluate float onnx model
+        fp_model_res_path = self._evaluate_float_model()
 
         # two_stage_search
         if self.two_stage_search:
-            # split the search space into two parts: calibration and FastFinetune
-            fastft_params = {}
-            algorithms = self.search_space.pop("algorithms", None)
-            adaround_params = self.search_space.pop("adaround_params", None)
-            adaquant_params = self.search_space.pop("adaquant_params", None)
+            algorithms = self.search_space.get("algorithms", None)
+            two_stage_params = self._two_stage_search()
             if algorithms is not None:
-                fastft_params["algorithms"] = algorithms
+                # Fastfinetune
+                self.search_space = two_stage_params
             else:
-                self.logger.warning("FastFinetune search space is empty!")
-            if adaround_params is not None:
-                fastft_params["adaround_params"] = adaround_params
-            if adaquant_params is not None:
-                fastft_params["adaquant_params"] = adaquant_params
-            # Grid search for caliration
-            calib_best_config = self.grid_search(self.search_space)
-            self.logger.info(f"Best calib config in two_stage_search is:{calib_best_config}")
-
-            if algorithms is None:
-                return calib_best_config
-
-            for key, value in calib_best_config.items():
-                if isinstance(value, str):
-                    fastft_params[key] = [value]
-                elif isinstance(value, dict):
-                    fastft_params[key] = {
-                        searched_key: [searched_value] for searched_key, searched_value in value.items()
-                    }
-
-            if "activation_params" in fastft_params:
-                fastft_params["activation_params"]["only_if"] = "activation"
-            if "weight_params" in fastft_params:
-                fastft_params["weight_params"]["only_if"] = "weight"
-            if "cle_params" in fastft_params:
-                fastft_params["cle_params"]["only_if"] = {"cle_algo": "cle"}
-            # Fastfinetune
-            self.search_space = fastft_params
+                return two_stage_params
 
         # support for Grid search
         if self.sampler_algo == "Grid":
@@ -458,6 +429,55 @@ class AutoSearchPro:
             search_len = self.n_trials if self.n_trials < len(all_configs) else len(all_configs)
             best_config = self.grid_search(self.search_space, search_len)
             return best_config
+
+        def suggest_params(trial: optuna.Trial) -> dict[str, Any]:
+            params: dict[str, Any] = {}
+            for key, value in self.search_space.items():
+                if isinstance(value, dict) and "only_if" in value:
+                    cond = value["only_if"]
+                    if isinstance(cond, str):
+                        if cond not in params:
+                            continue
+                    elif isinstance(cond, dict):
+                        k, v = list(cond.items())[0]
+                        if params.get(k) != v:
+                            continue
+
+                    sub_params: dict[str, Any] = {}
+                    for subkey, subval in value.items():
+                        # in order to build different params with same name under different scope, add prefix for subkey
+                        subkey_save = key + "_" + subkey
+                        if subkey == "only_if":
+                            continue
+                        if isinstance(subval, list):
+                            sub_params[subkey] = trial.suggest_categorical(subkey_save, subval)
+                        elif isinstance(subval, dict):
+                            if subval["type"] == "int":
+                                sub_params[subkey] = trial.suggest_int(
+                                    subkey_save, subval["low"], subval["high"], step=subval.get("step", 1)
+                                )
+                            elif subval["type"] == "float":
+                                sub_params[subkey] = trial.suggest_float(
+                                    subkey_save, subval["low"], subval["high"], log=subval.get("log", False)
+                                )
+
+                    if sub_params != {}:
+                        params[key] = copy.deepcopy(sub_params)
+                else:
+                    if isinstance(value, list):
+                        params[key] = trial.suggest_categorical(key, value)
+
+            return params
+
+        def default_objective(trial: optuna.Trial) -> float:
+            params = suggest_params(trial)
+            self.logger.info(f"[Trial {trial.number}] Params: {params}")
+            quant_prefix = "quantized_model_"
+            if self.base_framework == "onnx":
+                temp_model_output = os.path.join(self.output_dir, f"{quant_prefix}{str(trial.number)}.onnx")
+                self._onnx_quantize_model(params, temp_model_output)
+            score = self._cal_diff(temp_output_path=temp_model_output)
+            return score
 
         # create_study
         storage = None if self.study_storage_db is None else f"sqlite:///{self.output_dir}/{self.study_storage_db}"
@@ -472,19 +492,14 @@ class AutoSearchPro:
         # start search
         if self.config["n_jobs"] > 1:
             with multiprocessing.Pool(self.config["n_jobs"]) as pool:
-                pool.map(lambda _: study.optimize(self._default_objective, n_trials=1), range(self.n_trials))
+                pool.map(lambda _: study.optimize(default_objective, n_trials=1), range(self.n_trials))
         else:
-            study.optimize(self._default_objective, n_trials=self.n_trials)
+            study.optimize(default_objective, n_trials=self.n_trials)
 
         if self.evaluator is None:
             shutil.rmtree(fp_model_res_path)
 
         # save result
-        self._save_results(study)
-
-        return study.best_params
-
-    def _save_results(self, study: optuna.Study) -> None:
         best = study.best_trial
         self.logger.info(f"Best Trial {best.number}: Value={best.value}, Params={json.dumps(best.params)}")
 
@@ -494,7 +509,13 @@ class AutoSearchPro:
 
         if self.plot_results:
             try:
-                plot_optimization_history(study).write_html(os.path.join(output_dir, "opt_history.html"))
-                plot_param_importances(study).write_html(os.path.join(output_dir, "param_importance.html"))
+                from optuna import visualization
+
+                visualization.plot_optimization_history(study).write_html(os.path.join(output_dir, "opt_history.html"))
+                visualization.plot_param_importances(study).write_html(
+                    os.path.join(output_dir, "param_importance.html")
+                )
             except ValueError as e:
                 self.logger.warning(f"Please set more trials! {e}")
+
+        return study.best_params
