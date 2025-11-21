@@ -24,8 +24,11 @@ from datasets import Dataset, load_dataset
 from lm_eval.__main__ import cli_evaluate, setup_parser
 from lm_eval.api.model import T
 from lm_eval.models.huggingface import HFLM
+from lm_eval.utils import simple_parse_args_string
 from tqdm import tqdm
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
+SUPPORTED_MODEL_ARGS = {"enable_thinking", "think_end_token", "chat_template_args"}
 
 
 def eval_model(
@@ -83,6 +86,11 @@ def eval_model(
             num_fewshot=args.num_fewshot,
             apply_chat_template=args.apply_chat_template,
             multimodal=multimodal,
+            gen_kwargs=getattr(args, "gen_kwargs", None),
+            model_args=getattr(args, "model_args", ""),
+            fewshot_as_multiturn=getattr(args, "fewshot_as_multiturn", False),
+            output_path=getattr(args, "output_path", None),
+            log_samples=getattr(args, "log_samples", False),
         )
 
     # save result into csv
@@ -152,10 +160,20 @@ def task_eval(
     apply_chat_template: bool = False,
     multimodal: bool = False,
     output_path: str | None = None,
+    gen_kwargs: dict[Any] | None = None,
+    model_args: dict | None = None,
+    fewshot_as_multiturn: bool = False,
+    log_samples: bool = False,
 ) -> None:
     def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | None = None) -> T:
         arg_dict_keys = set(arg_dict.keys())
-        dropped_keys = arg_dict_keys - {"pretrained", "tokenizer"}
+        dropped_keys = arg_dict_keys - {
+            "pretrained",
+            "tokenizer",
+            "enable_thinking",
+            "think_end_token",
+            "chat_template_args",
+        }
 
         # `additional_config` comes from https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.9.1/lm_eval/evaluator.py#L230-L237,
         # and contains `batch_size` and `max_batch_size` information.
@@ -167,33 +185,66 @@ def task_eval(
         assert additional_config["max_batch_size"] == max_batch_size
         assert additional_config["batch_size"] == batch_size
 
+        pretrained = arg_dict.pop("pretrained")
+        enable_thinking = arg_dict.pop("enable_thinking", None)
+        think_end_token = arg_dict.pop("think_end_token", None)
+        chat_template_args = arg_dict.pop("chat_template_args", None)
+
         if len(dropped_keys) > 0:
             print(
                 f"The following parameters are not passed by AMD Quark to lm-evaluation-harness when instantiating {cls}: {dropped_keys}"
             )
 
-        pretrained = arg_dict.pop("pretrained")
-
         if multimodal:
-            model_obj = cls(pretrained=pretrained, **additional_config)
+            model_obj = cls(
+                pretrained=pretrained,
+                enable_thinking=enable_thinking,
+                think_end_token=think_end_token,
+                chat_template_args=chat_template_args,
+                **additional_config,
+            )
         else:
             tokenizer = arg_dict.pop("tokenizer")
-            model_obj = cls(pretrained=pretrained, tokenizer=tokenizer, **additional_config)
+            model_obj = cls(
+                pretrained=pretrained,
+                tokenizer=tokenizer,
+                enable_thinking=enable_thinking,
+                think_end_token=think_end_token,
+                chat_template_args=chat_template_args,
+                **additional_config,
+            )
         return model_obj
 
     # TODO: check whether we really need to override `create_from_arg_obj`.
     HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
 
+    if isinstance(model_args, str):
+        model_args_dict = simple_parse_args_string(model_args)
+    elif isinstance(model_args, dict):
+        model_args_dict = model_args
+    else:
+        raise ValueError(f"model_args of type {type(model_args)}, but only str or dict is supported.")
+
+    if any(key not in SUPPORTED_MODEL_ARGS for key in model_args_dict):
+        raise ValueError(
+            f"The provided model_args='{model_args}' is not supported in AMD Quark. The only supported model_args keys are: {','.join(list(SUPPORTED_MODEL_ARGS))}."
+        )
+
     parser = setup_parser()
     parser.set_defaults(
         model="hf-multimodal" if multimodal else "hf",
-        model_args={"pretrained": model} if multimodal else {"pretrained": model, "tokenizer": tokenizer},
+        model_args={"pretrained": model, **model_args_dict}
+        if multimodal
+        else {"pretrained": model, "tokenizer": tokenizer, **model_args_dict},
         batch_size=batch_size,
         max_batch_size=max_batch_size,
         tasks=tasks,
         num_fewshot=num_fewshot,
         apply_chat_template=apply_chat_template,
+        fewshot_as_multiturn=fewshot_as_multiturn,
         output_path=output_path,
+        gen_kwargs=gen_kwargs,
+        log_samples=log_samples,
     )
     temp_args = sys.argv
     sys.argv = [sys.argv[0]]

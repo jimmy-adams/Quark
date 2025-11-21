@@ -10,6 +10,7 @@ import warnings
 from pathlib import Path
 
 import torch
+from lm_eval.__main__ import try_parse_json
 from transformers import AutoProcessor
 
 from quark.torch import (
@@ -366,67 +367,107 @@ if __name__ == "__main__":
         default="model_params",
     )
 
-    # Argument for evaluation
-    parser.add_argument("--skip_evaluation", action="store_true")
-    parser.add_argument("--use_ppl_eval_model", action="store_true")
-    parser.add_argument("--save_metrics_to_csv", action="store_true")
-    parser.add_argument("--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics.")
-    parser.add_argument(
+    eval_group = parser.add_argument_group("Evaluation options")
+    eval_group.add_argument("--skip_evaluation", action="store_true")
+    eval_group.add_argument("--use_ppl_eval_model", action="store_true")
+    eval_group.add_argument("--save_metrics_to_csv", action="store_true")
+    eval_group.add_argument(
+        "--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics."
+    )
+    eval_group.add_argument(
         "--tasks",
         default=None,
         type=str,
         metavar="task1,task2",
         help="Comma-separated list of task names or task groupings to evaluate on.",
     )
-    parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
-    parser.add_argument(
+    eval_group.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
+    eval_group.add_argument(
         "--ppl_eval_for_kv_cache_context_size",
         type=int,
         help="Context size used in PPL evaluation for KV cache.",
         default=1024,
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--ppl_eval_for_kv_cache_sample_size",
         type=int,
         help="Sample size used in PPL evaluation for KV cache.",
         default=512,
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--ppl_eval_for_kv_cache_patch_size",
         type=int,
         help="Patch size used in PPL evaluation for KV cache.",
         default=None,
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--eval_batch_size",
         type=str,
         default=1,
         metavar="auto|auto:N|N",
         help="Batch size used for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is a positive integer. Default is `1`.",
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--max_eval_batch_size",
         type=int,
         default=64,
         metavar="P",
         help="Maximal batch size to try with `--batch_size auto`.",
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--num_eval_data",
         help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.",
         type=int,
         default=-1,
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context"
     )
-    parser.add_argument(
+    eval_group.add_argument(
         "--apply_chat_template",
         action="store_true",
         help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.",
     )
-    parser.add_argument("--use_mlperf_rouge", action="store_true")
-    parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
+    eval_group.add_argument(
+        "--fewshot_as_multiturn",
+        action="store_true",
+        default=False,
+        help="If True, uses the fewshot as a multi-turn conversation",
+    )
+    eval_group.add_argument(
+        "--model_args",
+        "-a",
+        default="",
+        type=try_parse_json,
+        help="""Comma separated string or JSON formatted arguments for model, e.g. `pretrained=EleutherAI/pythia-160m,dtype=float32` or '{"pretrained":"EleutherAI/pythia-160m","dtype":"float32"}'""",
+    )
+    eval_group.add_argument(
+        "--gen_kwargs",
+        type=try_parse_json,
+        default=None,
+        help=(
+            "Either comma delimited string or JSON formatted arguments for model generation on greedy_until tasks,"
+            """ e.g. '{"temperature":0.7,"until":["hello"]}' or temperature=0,top_p=0.1."""
+        ),
+    )
+    eval_group.add_argument(
+        "--log_samples",
+        "-s",
+        action="store_true",
+        default=False,
+        help="If True, write out all model outputs and documents for per-sample measurement and post-hoc analysis. Use with --output_path.",
+    )
+    eval_group.add_argument(
+        "--output_path",
+        "-o",
+        default=None,
+        type=str,
+        metavar="DIR|DIR/file.json",
+        help="Path where result metrics will be saved. Can be either a directory or a .json file. If the path is a directory and log_samples is true, the results will be saved in the directory. Else the parent directory will be used.",
+    )
+    eval_group.add_argument("--use_mlperf_rouge", action="store_true")
+    eval_group.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
+
     parser.add_argument(
         "--use_tp", action="store_true", help="Enable tensor parallelism exclusively for model evaluation."
     )
