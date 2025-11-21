@@ -223,6 +223,17 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     OrtKernelContext* context
   );
 
+  void runAieChunkGqa(
+    const GQAattrs& gqa_attrs, int64_t total_seq_len,
+    Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
+    Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data, uint16_t* past_v_data,
+    uint16_t* present_k_data, uint16_t* present_v_data,
+    const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
+    int64_t past_sequence_length, const int32_t* seq_len_k,
+    bool past_present_share_buffer, bool with_custom_allocator,
+    OrtKernelContext* context
+  );
+
   RyzenMM::BufferRef runCpuRope(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
     Ort::BFloat16_t* q_data_ptr, Ort::BFloat16_t* bf16_k_rope_data,
@@ -264,13 +275,14 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   void chunked_mha_aie(
     const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
-    OrtTensor& value_states, OrtTensor& attention_mask, const int rewind_pos,
-    const int64_t total_seq_len, const int64_t local_window_size,
-    const int32_t context_chunk_size, const bool use_aie_rope
+    OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
+    const int64_t local_window_size, const int32_t context_chunk_size,
+    const bool use_aie_rope, const bool cast_kv_bfloat16
   );
 
   int64_t q_seq_len_ = 0;
   int64_t total_seq_len_ = 0;
+  int64_t do_rotary_ = 0;
   int64_t kv_num_heads_ = 0;
   int64_t num_heads_ = 0;
   int64_t rotary_interleaved_ = 0;
@@ -284,7 +296,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   // for now chosen based on npu kernel performance scaling
   // smaller shapes are currently not as efficient
   // which would lead to unnecessary overhead if tiled with those shapes
-  static inline constexpr std::int32_t CONTEXT_SIZE_THRESHOLD = 2048;
+  static inline constexpr std::int32_t kContextSizeThreshold = 2048;
   size_t bmm1_input0_scratch_offset_ = 0;
   size_t bmm1_input0_scratch_size_ = 0;
   size_t bmm1_input_scratch_offset_ = 0;
@@ -327,6 +339,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   bool use_aie_gqo_ = true;
   bool context_chunk_en_ = false;
   size_t npu_kernel_size_ = 0;
+  size_t npu_kernel_size_q_ = 0;
+  bool use_context_chunk_ = false;
+  bool context_cache_ = false;
 
   bool wait_for_data_;
   int cnt_;

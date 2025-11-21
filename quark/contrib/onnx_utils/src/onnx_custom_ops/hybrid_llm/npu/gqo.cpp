@@ -65,6 +65,75 @@ constexpr auto kMmZpIdx = 14;
 
 namespace ryzenai::onnx_utils {
 
+static void convert_buffer_bfloat16_to_float16(
+  std::uint16_t* dest_ptr, const std::uint16_t* src_ptr, const int num_elems
+) {
+  // need to convert from bfloat16 to float16
+  // use intrinsic to convert bfloat16 to float32 then back down to float16
+
+  constexpr int kBlockSize = 16;
+  const auto num_blocks = num_elems / kBlockSize;
+  constexpr int kRoundingMode = _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC;
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    const std::uint16_t* curr_src_ptr = &src_ptr[kBlockSize * block_idx];
+
+    std::uint16_t* curr_dest_ptr = &dest_ptr[kBlockSize * block_idx];
+
+    // read 16 bfloat16 - 8 in each 128-bit
+    // [src_0, src_1 | src_2, src_3]
+    __m256i src_packed16_i =
+      _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+
+    // cast from bloat16 to float32
+    __m512 src = _mm512_cvtpbh_ps(src_packed16_i);
+
+    // cast from float32 to float16
+    __m256i dst_i = _mm512_cvtps_ph(src, kRoundingMode);
+
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(curr_dest_ptr), dst_i);
+  }
+
+  const auto offset = kBlockSize * num_blocks;
+
+  if (offset != num_elems) {
+    throw std::runtime_error("implement bfloat to float16 leftover conversion");
+  }
+}
+
+static void convert_buffer_float16_to_bfloat16(
+  std::uint16_t* dest_ptr, const std::uint16_t* src_ptr, const int num_elems
+) {
+  // need to convert from float16 to bfloat16
+  // use intrinsic to convert float16 to float32 then back down to bfloat16
+
+  constexpr int kBlockSize = 16;
+  const auto num_blocks = num_elems / kBlockSize;
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    const std::uint16_t* curr_src_ptr = &src_ptr[kBlockSize * block_idx];
+
+    std::uint16_t* curr_dest_ptr = &dest_ptr[kBlockSize * block_idx];
+
+    // read 16 float16
+    __m256h src_packed16_i = _mm256_loadu_ph(curr_src_ptr);
+
+    // cast from float16 to float32
+    __m512 src = _mm512_cvtph_ps(src_packed16_i);
+
+    // cast from float32 to bfloat16
+    __m256bh dst_bf16 = _mm512_cvtneps_pbh(src);
+
+    _mm256_storeu_si256(reinterpret_cast<__m256i*>(curr_dest_ptr), dst_bf16);
+  }
+
+  const auto offset = kBlockSize * num_blocks;
+
+  if (offset != num_elems) {
+    throw std::runtime_error("implement bfloat to float16 leftover conversion");
+  }
+}
+
 template class JitNode<AMDGQOKernel>;
 using NPUTensor = ::Tensor;
 
@@ -693,7 +762,7 @@ void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
   }
 
   // Original Scales are in Nx(K/BlockSize) shape
-  // Convert to (K/BLOCK_SIZE)xN shape
+  // Convert to (K/BlockSize)xN shape
   const auto* scl = scales_tensor.GetTensorData<Ort::Float16_t>();
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < kblks; j++) {
@@ -773,7 +842,7 @@ AMDGQOKernel::AMDGQOKernel(
   auto num_inputs = info.GetInputCount();
   auto header = initializeNpuOp(op_type_, session_configs, info);
   // Get attrs
-  auto do_rotary = getAttribute<int64_t>(info, "do_rotary");
+  do_rotary_ = getAttribute<int64_t>(info, "do_rotary");
   kv_num_heads_ = getAttribute<int64_t>(info, "kv_num_heads");
 
   local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
@@ -805,6 +874,8 @@ AMDGQOKernel::AMDGQOKernel(
     setUseAieRope(info, rotary_embedding_dim, session_configs);
   setUseAieGqa(session_configs);
   setUseFlashMHA(session_configs);
+  // note: order is important here
+  // if flash mha is set will disable context chunk
   setEnableContextChunk(session_configs);
 
   initializeSharedBuffers(ss_->bo_data_);
@@ -826,7 +897,7 @@ AMDGQOKernel::AMDGQOKernel(
   );
 
   ort_gqa_.construct(
-    info, do_rotary, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
+    info, do_rotary_, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
     rotary_embedding_dim, softcap, local_window_size_
   );
 
@@ -882,6 +953,7 @@ AMDGQOKernel::AMDGQOKernel(
       use_flash_mha_ ? flash_mha_granularity_
                      : std::vector<size_t>{1024, 2048, 3072, 4096}
     );
+    npu_kernel_size_q_ = q_seq_len_;
     UpdateSharedBuffer(q_seq_len_);
   }
 
@@ -1891,18 +1963,18 @@ static void calc_row_softmax_state(void* data, size_t index) {
 
   std::vector<float> intermediate(K);
 
-  constexpr size_t BLOCK_SIZE = 16;
-  const auto num_blocks = K / BLOCK_SIZE;
+  constexpr size_t kBlockSize = 16;
+  const auto num_blocks = K / kBlockSize;
 
-  const auto offset = num_blocks * BLOCK_SIZE;
+  const auto offset = num_blocks * kBlockSize;
   // update max
   __m512 max_vals = _mm512_set1_ps(curr_max);
   __m512 attention_scales = _mm512_set1_ps(attention_scale);
 
   for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-    const std::uint16_t* curr_src_ptr = &input_ptr[BLOCK_SIZE * block_idx];
+    const std::uint16_t* curr_src_ptr = &input_ptr[kBlockSize * block_idx];
 
-    float* curr_dest_ptr = &intermediate[BLOCK_SIZE * block_idx];
+    float* curr_dest_ptr = &intermediate[kBlockSize * block_idx];
 
     // read 16 bfloat16 - 8 in each 128-bit
     // [src_0, src_1 | src_2, src_3]
@@ -1948,7 +2020,7 @@ static void calc_row_softmax_state(void* data, size_t index) {
   __m512 sum_exp_vec = _mm512_setzero_ps();
 
   for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-    float* curr_src_ptr = &intermediate[BLOCK_SIZE * block_idx];
+    float* curr_src_ptr = &intermediate[kBlockSize * block_idx];
 
     __m512 vals = _mm512_loadu_ps(curr_src_ptr);
     vals = _mm512_sub_ps(vals, max_vals);
@@ -1985,8 +2057,8 @@ static void calc_row_softmax_state(void* data, size_t index) {
   __m512 norm_scales = _mm512_set1_ps(recip_sum_exp);
 
   for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-    float* curr_src_ptr = &intermediate[BLOCK_SIZE * block_idx];
-    std::uint16_t* curr_dest_ptr = &output_ptr[BLOCK_SIZE * block_idx];
+    float* curr_src_ptr = &intermediate[kBlockSize * block_idx];
+    std::uint16_t* curr_dest_ptr = &output_ptr[kBlockSize * block_idx];
 
     __m512 vals = _mm512_loadu_ps(curr_src_ptr);
 
@@ -2157,9 +2229,9 @@ static inline void update_bmm2_output(
 
 void AMDGQOKernel::chunked_mha_aie(
   const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
-  OrtTensor& value_states, OrtTensor& attention_mask, const int rewind_pos,
-  const int64_t total_seq_len, const int64_t local_window_size,
-  const int32_t context_chunk_size, const bool use_aie_rope
+  OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
+  const int64_t local_window_size, const int32_t context_chunk_size,
+  const bool use_aie_rope, const bool cast_kv_bfloat16
 ) {
   Ort::KernelContext ctx{context_p_};
 
@@ -2171,7 +2243,6 @@ void AMDGQOKernel::chunked_mha_aie(
 
   auto xCasted = static_cast<uint16_t*>(query_states.data);
   auto yCasted = static_cast<uint16_t*>(key_states.data);
-  auto mCasted = static_cast<uint16_t*>(attention_mask.data);
   auto y2Casted = static_cast<uint16_t*>(value_states.data);
 
   const bool local_window_en = local_window_size != -1;
@@ -2198,7 +2269,6 @@ void AMDGQOKernel::chunked_mha_aie(
 
   ss_->bmm1_->set_execute_kernel_shape(bmm1_shape, bmm1_trans_weight_shape);
   ss_->bmm2_->set_execute_kernel_shape(bmm2_shape, bmm2_weight_shape);
-  ss_->softmax_->set_params("softmax", softmax_shape);
 
   constexpr bool sync = true;
 
@@ -2334,17 +2404,35 @@ void AMDGQOKernel::chunked_mha_aie(
         }
 
         // copy over chunks for each kv head - K_j, V_j
-        for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_; kv_head_idx++) {
-          memcpy(
-            &k_bo_map[kv_head_idx * context_chunk_size * H],
-            &yCasted[kv_head_idx * S_k * H + j * context_chunk_size * H],
-            num_key_datums * H * sizeof(uint16_t)
-          );
-          memcpy(
-            &v_bo_map[kv_head_idx * context_chunk_size * H],
-            &y2Casted[kv_head_idx * S_k * H + j * context_chunk_size * H],
-            num_key_datums * H * sizeof(uint16_t)
-          );
+        if (!cast_kv_bfloat16) {
+          for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_;
+               kv_head_idx++) {
+            memcpy(
+              &k_bo_map[kv_head_idx * context_chunk_size * H],
+              &yCasted[kv_head_idx * S_k * H + j * context_chunk_size * H],
+              num_key_datums * H * sizeof(uint16_t)
+            );
+            memcpy(
+              &v_bo_map[kv_head_idx * context_chunk_size * H],
+              &y2Casted[kv_head_idx * S_k * H + j * context_chunk_size * H],
+              num_key_datums * H * sizeof(uint16_t)
+            );
+          }
+        } else {
+          // need to cast from float16 to bfloat16
+          for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_;
+               kv_head_idx++) {
+            convert_buffer_float16_to_bfloat16(
+              &k_bo_map[kv_head_idx * context_chunk_size * H],
+              &yCasted[kv_head_idx * S_k * H + j * context_chunk_size * H],
+              num_key_datums * H
+            );
+            convert_buffer_float16_to_bfloat16(
+              &v_bo_map[kv_head_idx * context_chunk_size * H],
+              &y2Casted[kv_head_idx * S_k * H + j * context_chunk_size * H],
+              num_key_datums * H
+            );
+          }
         }
 
         bmm1_scratch_input.sync(XCL_BO_SYNC_BO_TO_DEVICE, kv_chunk_size, 0);
@@ -2460,11 +2548,12 @@ void AMDGQOKernel::aie_execute(
   auto y2Casted = static_cast<uint16_t*>(value_states.data);
 
   if (!use_flash_mha_) {
-    if (run_context_chunk(S_k)) {
+    if (use_context_chunk_) {
+      constexpr bool cast_kv_bfloat16 = false;
       chunked_mha_aie(
-        gqa_attrs, query_states, key_states, value_states, attention_mask,
-        rewind_pos, total_seq_len, local_window_size, CONTEXT_SIZE_THRESHOLD,
-        use_aie_rope_
+        gqa_attrs, query_states, key_states, value_states, rewind_pos,
+        total_seq_len, local_window_size, kContextSizeThreshold, use_aie_rope_,
+        cast_kv_bfloat16
       );
 
     } else {
@@ -2712,6 +2801,57 @@ inline void Split_QKV_transV(void* raw_data, size_t n) {
   // since this code is parallelized, no need to performance track memcpys
 }
 
+inline void Split_QKV_transAll(void* raw_data, size_t n) {
+  auto data = reinterpret_cast<SplitQKVData*>(raw_data);
+  const int& N_q = data->N_q;
+  const int& N_kv = data->N_kv;
+  const int& S = data->S;
+  const int& H = data->H;
+  auto q_src_offset = n * (N_q + 2 * N_kv) * H;
+  auto k_src_offset = q_src_offset + N_q * H;
+  auto v_src_offset = k_src_offset + N_kv * H;
+
+  // packed qkv has columns are concatenated [Q | K | V]
+  //  i.e. data packed in each row of S as [N_q * H | N_kv * H | N_kv * H]
+
+  // transpose Q from [S, N_q, H] to [N_q, S, H]
+  {
+    const int& D1 = data->S;
+    const int& D2 = data->N_q;
+    const int& D3 = data->H;
+    const int& i1 = n;
+    for (int i2 = 0; i2 < D2; i2++) {
+      std::memcpy(
+        (void*)(data->q + i2 * D1 * D3 + i1 * D3),
+        (void*)((data->packed_qkv + q_src_offset) + i2 * D3),
+        D3 * sizeof(uint16_t)
+      );
+    }
+  }
+
+  // transpose KV from [S, N_kv, H] to [N_kv, S, H]
+  {
+    const int& D1 = data->S;
+    const int& D2 = data->N_kv;
+    const int& D3 = data->H;
+    const int& i1 = n;
+    for (int i2 = 0; i2 < D2; i2++) {
+      std::memcpy(
+        (void*)(data->k + i2 * D1 * D3 + i1 * D3),
+        (void*)((data->packed_qkv + k_src_offset) + i2 * D3),
+        D3 * sizeof(uint16_t)
+      );
+      std::memcpy(
+        (void*)(data->v + i2 * D1 * D3 + i1 * D3),
+        (void*)((data->packed_qkv + v_src_offset) + i2 * D3),
+        D3 * sizeof(uint16_t)
+      );
+    }
+  }
+
+  // since this code is parallelized, no need to performance track memcpys
+}
+
 void AMDGQOKernel::set_kv_cache(void* k_cache, void* v_cache) {
   shared_k_cache_ = k_cache;
   shared_v_cache_ = v_cache;
@@ -2722,6 +2862,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     static_cast<size_t>(num_heads_), static_cast<size_t>(kernel_size),
     static_cast<size_t>(kernel_size)
   };
+
   std::vector<size_t> b_shape = {
     static_cast<size_t>(kv_num_heads_), static_cast<size_t>(kernel_size),
     static_cast<size_t>(head_size_)
@@ -2736,7 +2877,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   size_t bmm2_input_1 = 0;
   size_t bmm1_in0 = 0;
   size_t bmm1_in1 = 0;
-  size_t gemm_kernel_size = kernel_size;
+  size_t gemm_kernel_size = npu_kernel_size_q_;
   if (!use_flash_mha_) {
     std::vector<OpArgMap> arg_map =
       ss_->bmm2_->get_buffer_reqs(inputs, outputs, attrs);
@@ -2745,13 +2886,12 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
     bmm1_out_size = size_map["in0"];
     bmm2_input_1 = size_map["in1"];
 
-    if (run_context_chunk(kernel_size)) {
+    if (use_context_chunk_) {
       std::vector<size_t> a_chunk_shape{
-        (size_t)num_heads_, (size_t)CONTEXT_SIZE_THRESHOLD, (size_t)head_size_
+        (size_t)num_heads_, (size_t)kContextSizeThreshold, (size_t)head_size_
       };
       std::vector<size_t> b_chunk_shape{
-        (size_t)kv_num_heads_, (size_t)head_size_,
-        (size_t)CONTEXT_SIZE_THRESHOLD
+        (size_t)kv_num_heads_, (size_t)head_size_, (size_t)kContextSizeThreshold
       };
 
       NPUTensor chunk_input_tensor_0 = {nullptr, a_chunk_shape, "bfloat16"};
@@ -3080,10 +3220,31 @@ void AMDGQOKernel::Compute(
                                   : std::vector<size_t>{1024, 2048, 3072, 4096}
   );
 
+  npu_kernel_size_q_ = getNPUKernelGranularity(seq_len);
+
+  const bool is_prefill = seq_len != 1;
+
+  use_context_chunk_ = run_context_chunk(npu_kernel_size_);
+
   q_seq_len_ = seq_len;
   total_seq_len_ = total_seq_len;
 
-  UpdateSharedBuffer(npu_kernel_size_);
+  // this also happens in prefill chunking
+  context_cache_ = total_seq_len > seq_len;
+
+  bool use_aie_gqa = is_prefill && use_aie_gqo_;
+
+  const bool use_aie_chunk_gqa =
+    use_aie_gqa && use_context_chunk_ && context_cache_;
+  const bool use_aie_single_gqa =
+    use_aie_gqa && (seq_len <= maxSeqLength()) && !use_aie_chunk_gqa;
+
+  // regular flow is upsize both query size and total seq to same size
+  // in chunked flow do not want memory to grow with total seq len - only hold
+  // current K/V
+  UpdateSharedBuffer(
+    (use_aie_chunk_gqa || !is_prefill) ? npu_kernel_size_q_ : npu_kernel_size_
+  );
   __TOC__(setup, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
@@ -3099,12 +3260,10 @@ void AMDGQOKernel::Compute(
 
   Ort::BFloat16_t* q_data_ptr = nullptr;
   uint16_t* k_data_ptr = nullptr;
-  bool is_prefill = seq_len != 1;
 
   bool create_fp32_cache = ss_->cos_cache_fp32_.empty();
   // AIE RoPE is disabled, AIE MHA is disabled, context chunking flow
-  bool use_cpu_rope =
-    (!use_aie_rope_) || (!use_aie_gqo_) || run_context_chunk(npu_kernel_size_);
+  bool use_cpu_rope = (!use_aie_rope_) || (!use_aie_gqo_) || use_context_chunk_;
   // use CPU during token phase
   use_cpu_rope = use_cpu_rope || (!is_prefill);
 
@@ -3192,7 +3351,8 @@ void AMDGQOKernel::Compute(
 
   RyzenMM::BufferRef v_data_buffer;
   Ort::BFloat16_t* v_data_ptr = nullptr;
-  if (aie_supp_seq_flag) {
+
+  if (aie_supp_seq_flag || use_aie_chunk_gqa) {
     v_data_ptr = (Ort::BFloat16_t*)shared_buffer_.Get("bmm2_in1").ptr;
   } else {
     v_data_buffer =
@@ -3215,9 +3375,13 @@ void AMDGQOKernel::Compute(
       static_cast<int>(head_size)
     };
     RecordDuration(Metric::SplitQKV, [&]() {
-      if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
+      if (use_aie_single_gqa) {
         ctx.ParallelFor(
           Split_QKV_transV, static_cast<size_t>(seq_len), 0, &split_qkv_data
+        );
+      } else if (use_aie_chunk_gqa) {
+        ctx.ParallelFor(
+          Split_QKV_transAll, static_cast<size_t>(seq_len), 0, &split_qkv_data
         );
       } else {  // For Running ORT gqo Op
         ctx.ParallelFor(
@@ -3230,15 +3394,41 @@ void AMDGQOKernel::Compute(
     auto v_data_type = value.GetTensorTypeAndShapeInfo().GetElementType();
     auto v_data =
       const_cast<Ort::BFloat16_t*>(value.GetTensorData<Ort::BFloat16_t>());
-    q_data_ptr = const_cast<Ort::BFloat16_t*>(qkv_data);
-    k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
-    if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
+
+    auto q_data = const_cast<Ort::BFloat16_t*>(qkv_data);
+
+    if (use_aie_single_gqa) {
+      q_data_ptr = q_data;
+      k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
+
       RecordDuration(Metric::Transpose, [&]() {
         ort_transpose_.execute(
           v_data_ptr, v_data, {batch_size, seq_len, kv_num_heads_, head_size},
           context
         );
       });
+    } else if (use_aie_chunk_gqa) {
+      auto k_data =
+        const_cast<Ort::BFloat16_t*>(key.GetTensorData<Ort::BFloat16_t>());
+
+      q_data_ptr = (Ort::BFloat16_t*)shared_buffer_.Get("bmm2_out").ptr;
+      k_data_ptr = (uint16_t*)shared_buffer_.Get("bmm1_in1").ptr;
+
+      RecordDuration(Metric::Transpose, [&]() {
+        ort_transpose_.execute(
+          q_data_ptr, q_data, {batch_size, seq_len, num_heads_, head_size},
+          context
+        );
+        ort_transpose_.execute(
+          (Ort::BFloat16_t*)k_data_ptr, k_data,
+          {batch_size, seq_len, kv_num_heads_, head_size}, context
+        );
+        ort_transpose_.execute(
+          v_data_ptr, v_data, {batch_size, seq_len, kv_num_heads_, head_size},
+          context
+        );
+      });
+
     } else {  // For Running ORT gqo Op
       v_data_buffer = {};
     }
@@ -3305,7 +3495,15 @@ void AMDGQOKernel::Compute(
     );
   }
   std::future<void> kv_cache_update;
-  if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
+
+  if (use_aie_chunk_gqa) {
+    runAieChunkGqa(
+      gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data,
+      past_v_data, present_k_data, present_v_data, cos_cache_fp32,
+      sin_cache_fp32, past_sequence_length, seq_len_k,
+      past_present_share_buffer, with_custom_allocator, context
+    );
+  } else if (use_aie_single_gqa) {
     kv_cache_update = runAieGqa(
       gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data,
       past_v_data, present_k_data, present_v_data, cos_cache_fp32,
@@ -3522,7 +3720,8 @@ void AMDGQOKernel::setEnableContextChunk(
 }
 
 bool AMDGQOKernel::run_context_chunk(size_t total_seq_len) {
-  return (total_seq_len > CONTEXT_SIZE_THRESHOLD) && context_chunk_en_;
+  return (total_seq_len > kContextSizeThreshold) && context_chunk_en_ &&
+         (!use_flash_mha_);
 }
 
 void AMDGQOKernel::setUseFlashMHA(
@@ -4189,6 +4388,419 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
   __TOC__(runAieRope, false, name().c_str())
 
   return {bf16_k_rope_padded, bf16_q_rope};
+}
+
+struct append_row_payload {
+  std::uint16_t* present_v_data;
+  const std::uint16_t* v_data_ptr;
+  int kv_total_seq_len;
+  int rewind_pos;
+  int seq_len;
+  int kv_num_heads;
+  int head_size;
+  bool cast_kv_to_fp16;
+};
+
+static void append_row_v_cache(void* payload, size_t index) {
+  const append_row_payload* row_payload = (append_row_payload*)payload;
+
+  auto seq_len = row_payload->seq_len;
+  auto seq_idx = index % seq_len;
+  auto kv_head_idx = index / seq_len;
+
+  auto seq_id = seq_idx + row_payload->rewind_pos;
+  auto head_size = row_payload->head_size;
+  auto cast_kv_to_fp16 = row_payload->cast_kv_to_fp16;
+  auto kv_total_seq_len = row_payload->kv_total_seq_len;
+
+  // src layout [num_kv_heads, seq_len, head_size]
+  // dst layout [num_kv_heads, kv_total_seq_len, head_size]
+
+  std::uint16_t* dest_ptr =
+    &row_payload->present_v_data
+       [kv_head_idx * kv_total_seq_len * head_size + seq_id * head_size];
+  const std::uint16_t* src_ptr =
+    &row_payload
+       ->v_data_ptr[kv_head_idx * seq_len * head_size + seq_idx * head_size];
+
+  if (!cast_kv_to_fp16) {
+    memcpy(dest_ptr, src_ptr, head_size * sizeof(std::uint16_t));
+  } else {
+    convert_buffer_bfloat16_to_float16(dest_ptr, src_ptr, head_size);
+  }
+}
+
+static void append_v_cache(
+  std::uint16_t* present_v_data, const std::uint16_t* v_data_ptr,
+  int kv_total_seq_len, int rewind_pos, int seq_len, int kv_num_heads,
+  int head_size, bool cast_kv_to_fp16, OrtKernelContext* context
+) {
+  Ort::KernelContext ctx{context};
+
+  append_row_payload payload = {present_v_data,   v_data_ptr,
+                                kv_total_seq_len, rewind_pos,
+                                seq_len,          kv_num_heads,
+                                head_size,        cast_kv_to_fp16};
+
+  ctx.ParallelFor(
+    append_row_v_cache, static_cast<size_t>(kv_num_heads * seq_len), 0, &payload
+  );
+}
+
+struct rotate_and_append_row_payload {
+  std::uint16_t* present_k_data;
+  const std::uint16_t* k_data_ptr;
+  int kv_total_seq_len;
+  int rewind_pos;
+  int dest_pos_offset;
+  int seq_len;
+  int kv_num_heads;
+  int head_size;
+  bool cast_kv_to_fp16;
+  int do_rotary;
+  int rotary_interleaved;
+  const float* cos_cache_data;
+  const float* sin_cache_data;
+  int max_context_size;
+  int half_rotary_dim;
+};
+
+static void rotate_and_append_row_k_cache(void* payload, size_t index) {
+  const rotate_and_append_row_payload* rotate_payload =
+    (rotate_and_append_row_payload*)payload;
+
+  // src layout [num_kv_heads, seq_len, head_size]
+  // dst layout [num_kv_heads, rewind_pos:rewind_pos+seq_len, head_size]
+  // rotation applied looking at position id = rewind_pos + seq_idx and
+  // and on [num_kv_heads, seq_len, 0:rotary_dim elements] remainder is pass
+  // through
+
+  auto seq_len = rotate_payload->seq_len;
+  auto kv_total_seq_len = rotate_payload->kv_total_seq_len;
+  auto rewind_pos = rotate_payload->rewind_pos;
+
+  auto head_size = rotate_payload->head_size;
+
+  auto seq_idx = index % seq_len;
+  auto kv_head_idx = index / seq_len;
+
+  auto pos_id = seq_idx + rewind_pos;
+  auto dest_pos_id = pos_id - rotate_payload->dest_pos_offset;
+
+  const std::uint16_t* src_ptr =
+    &rotate_payload
+       ->k_data_ptr[kv_head_idx * seq_len * head_size + seq_idx * head_size];
+  std::uint16_t* dest_ptr =
+    &rotate_payload->present_k_data
+       [kv_head_idx * kv_total_seq_len * head_size + dest_pos_id * head_size];
+
+  auto half_rotary_dim = rotate_payload->half_rotary_dim;
+  const float* cos_cache_base =
+    &rotate_payload->cos_cache_data[pos_id * half_rotary_dim];
+  const float* sin_cache_base =
+    &rotate_payload->sin_cache_data[pos_id * half_rotary_dim];
+
+  auto rotary_interleaved = rotate_payload->rotary_interleaved;
+  auto cast_kv_to_fp16 = rotate_payload->cast_kv_to_fp16;
+
+  constexpr int kRoundingMode = _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC;
+
+  if (rotary_interleaved) {
+    constexpr auto kBlockSize = 16;
+    constexpr auto kCacheBlockSize = 8;
+    const auto num_blocks = (2 * half_rotary_dim) / kBlockSize;
+
+    // each pair  [x_2i, x_2i+1] -> look up cos[i], sin[i]
+    // calculate [cos[i]*x_2i - sin[i]*x_2i+1, sin[i]*x_2i + cos[i]*x_2i+1]
+
+    const __m512i even_idx = _mm512_setr_epi32(
+      0, 2, 4, 6, 8, 10, 12, 14,
+      // upper 8 values don't matter because we output only 256 bits
+      0, 0, 0, 0, 0, 0, 0, 0
+    );
+
+    const __m512i odd_idx = _mm512_setr_epi32(
+      1, 3, 5, 7, 9, 11, 13, 15,
+      // upper 8 values don't matter because we output only 256 bits
+      0, 0, 0, 0, 0, 0, 0, 0
+    );
+
+    const __m512i interleave_idx =
+      _mm512_setr_epi32(0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15);
+
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      const std::uint16_t* curr_src_ptr = &src_ptr[kBlockSize * block_idx];
+
+      const float* cos_cache_ptr = &cos_cache_base[kCacheBlockSize * block_idx];
+      const float* sin_cache_ptr = &sin_cache_base[kCacheBlockSize * block_idx];
+
+      std::uint16_t* curr_dest_ptr = &dest_ptr[kBlockSize * block_idx];
+
+      // read 16 bfloat16 - 8 in each 128-bit
+      __m256i src_packed16_i =
+        _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+
+      // cast from bloat16 to float32
+      __m512 src = _mm512_cvtpbh_ps(src_packed16_i);
+
+      // construct de-interleaved src
+      __m512 x_0_tmp = _mm512_permutexvar_ps(even_idx, src);
+      __m256 x_0 = _mm512_castps512_ps256(x_0_tmp);
+
+      __m512 x_1_tmp = _mm512_permutexvar_ps(odd_idx, src);
+      __m256 x_1 = _mm512_castps512_ps256(x_1_tmp);
+
+      // load cos/sin cache
+      __m256 cos = _mm256_loadu_ps(cos_cache_ptr);
+      __m256 sin = _mm256_loadu_ps(sin_cache_ptr);
+
+      // apply rotation
+      __m256 x_0_rot = _mm256_mul_ps(x_1, sin);
+      x_0_rot = _mm256_fmsub_ps(x_0, cos, x_0_rot);
+
+      __m256 x_1_rot = _mm256_mul_ps(x_1, cos);
+      x_1_rot = _mm256_fmadd_ps(x_0, sin, x_1_rot);
+
+      // interleave output
+      __m512 out = _mm512_castps256_ps512(x_0_rot);
+      out = _mm512_insertf32x8(out, x_1_rot, 1);
+      out = _mm512_permutexvar_ps(interleave_idx, out);
+
+      if (cast_kv_to_fp16) {
+        // cast from float32 to float16
+        __m256i out_fp16 = _mm512_cvtps_ph(out, kRoundingMode);
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(curr_dest_ptr), out_fp16
+        );
+      } else {
+        // cast from float32 to bfloat16
+        __m256bh out_bf16 = _mm512_cvtneps_pbh(out);
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(curr_dest_ptr), out_bf16
+        );
+      }
+    }
+
+    auto offset = num_blocks * kBlockSize;
+
+    if (offset != 2 * half_rotary_dim) {
+      throw std::runtime_error("Implement leftover interleaved rotate K");
+    }
+
+  } else {
+    constexpr auto kBlockSize = 16;
+    constexpr auto kCacheBlockSize = 16;
+    const auto num_blocks = half_rotary_dim / kBlockSize;
+
+    // each pair  [x_i, x_i+half_rotary_dim] -> look up cos[i], sin[i]
+    // calculate [cos[i]*x_i - sin[i]*x_i+half_rotary_dim, sin[i]*x_i +
+    // cos[i]*x_i+half_rotary_dim]
+
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      const std::uint16_t* curr_src_ptr_0 = &src_ptr[kBlockSize * block_idx];
+      const std::uint16_t* curr_src_ptr_1 =
+        &src_ptr[kBlockSize * block_idx + half_rotary_dim];
+
+      const float* cos_cache_ptr = &cos_cache_base[kCacheBlockSize * block_idx];
+      const float* sin_cache_ptr = &sin_cache_base[kCacheBlockSize * block_idx];
+
+      std::uint16_t* curr_dest_ptr_0 = &dest_ptr[kBlockSize * block_idx];
+      std::uint16_t* curr_dest_ptr_1 =
+        &dest_ptr[kBlockSize * block_idx + half_rotary_dim];
+
+      // read 16 bfloat16 from each half
+      __m256i src_packed16_0_i =
+        _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr_0));
+
+      __m256i src_packed16_1_i =
+        _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr_1));
+
+      // cast from bloat16 to float32
+      __m512 x_0 = _mm512_cvtpbh_ps(src_packed16_0_i);
+      __m512 x_1 = _mm512_cvtpbh_ps(src_packed16_1_i);
+
+      // load cos/sin cache
+      __m512 cos = _mm512_loadu_ps(cos_cache_ptr);
+      __m512 sin = _mm512_loadu_ps(sin_cache_ptr);
+
+      // apply rotation
+      __m512 x_0_rot = _mm512_mul_ps(x_1, sin);
+      x_0_rot = _mm512_fmsub_ps(x_0, cos, x_0_rot);
+
+      __m512 x_1_rot = _mm512_mul_ps(x_1, cos);
+      x_1_rot = _mm512_fmadd_ps(x_0, sin, x_1_rot);
+
+      if (cast_kv_to_fp16) {
+        // cast from float32 to float16
+        __m256i out_0_fp16 = _mm512_cvtps_ph(x_0_rot, kRoundingMode);
+        __m256i out_1_fp16 = _mm512_cvtps_ph(x_1_rot, kRoundingMode);
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(curr_dest_ptr_0), out_0_fp16
+        );
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(curr_dest_ptr_1), out_1_fp16
+        );
+      } else {
+        // cast from float32 to bfloat16
+        __m256bh out_0_bf16 = _mm512_cvtneps_pbh(x_0_rot);
+        __m256bh out_1_bf16 = _mm512_cvtneps_pbh(x_1_rot);
+
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(curr_dest_ptr_0), out_0_bf16
+        );
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(curr_dest_ptr_1), out_1_bf16
+        );
+      }
+    }
+
+    auto offset = num_blocks * kBlockSize;
+
+    if (offset != half_rotary_dim) {
+      throw std::runtime_error("Implement leftover rotate K");
+    }
+  }
+
+  // copy over remainder
+  if (head_size > 2 * half_rotary_dim) {
+    auto non_rot_elems = head_size - 2 * half_rotary_dim;
+    const std::uint16_t* curr_src_ptr = &src_ptr[2 * half_rotary_dim];
+    std::uint16_t* curr_dest_ptr = &dest_ptr[2 * half_rotary_dim];
+
+    if (!cast_kv_to_fp16) {
+      memcpy(
+        curr_dest_ptr, curr_src_ptr, non_rot_elems * sizeof(std::uint16_t)
+      );
+    } else {
+      convert_buffer_bfloat16_to_float16(
+        curr_dest_ptr, curr_src_ptr, non_rot_elems
+      );
+    }
+  }
+}
+
+static void rotate_and_append_k_cache(
+  std::uint16_t* present_k_data, const std::uint16_t* k_data_ptr,
+  int kv_total_seq_len, int rewind_pos, int dest_pos_offset, int seq_len,
+  int kv_num_heads, int head_size, bool cast_kv_to_fp16, int do_rotary,
+  int rotary_interleaved, Ort::Value& cos_cache, Ort::Value& sin_cache,
+  OrtKernelContext* context
+) {
+  Ort::KernelContext ctx{context};
+
+  const float* cos_cache_data = cos_cache.GetTensorData<float>();
+  const float* sin_cache_data = sin_cache.GetTensorData<float>();
+
+  int max_context_size = 0;
+  int half_rotary_dim = 0;
+
+  if (0 != do_rotary) {
+    auto cache_shape = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
+
+    max_context_size = cache_shape.at(0);
+    half_rotary_dim = cache_shape.at(1);
+  }
+
+  rotate_and_append_row_payload payload = {
+    present_k_data,  k_data_ptr,       kv_total_seq_len,   rewind_pos,
+    dest_pos_offset, seq_len,          kv_num_heads,       head_size,
+    cast_kv_to_fp16, do_rotary,        rotary_interleaved, cos_cache_data,
+    sin_cache_data,  max_context_size, half_rotary_dim
+  };
+
+  ctx.ParallelFor(
+    rotate_and_append_row_k_cache, static_cast<size_t>(kv_num_heads * seq_len),
+    0, &payload
+  );
+}
+
+void AMDGQOKernel::runAieChunkGqa(
+  const GQAattrs& gqa_attrs, int64_t total_seq_len, Ort::BFloat16_t* q_data_ptr,
+  uint16_t* k_data_ptr, Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data,
+  uint16_t* past_v_data, uint16_t* present_k_data, uint16_t* present_v_data,
+  const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
+  int64_t past_sequence_length, const int32_t* seq_len_k,
+  bool past_present_share_buffer, bool with_custom_allocator,
+  OrtKernelContext* context
+) {
+  if (!past_present_share_buffer) {
+    throw std::runtime_error(
+      "Only supported for past/present share buffer case"
+    );
+  }
+
+  // NOTE: right now MHA only implemented using BMM1/CPU softmax/BMM2
+  rebind_bmm_params();
+
+  // start position id
+  auto rewind_pos = total_seq_len - gqa_attrs.seq_len;
+
+  // bfloat16 or float16
+  const auto kv_dtype = gqa_attrs.present_k_data_type;
+
+  if (ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 != kv_dtype &&
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 != kv_dtype) {
+    throw std::runtime_error("Unsupported KV dtype, only bfloat16/float16");
+  }
+
+  // QKV that comes here is assumed to be bfloat16
+  const bool cast_kv = (ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 == kv_dtype);
+
+  // assume transpose [0, 1, 2, 3] to [0, 2, 1, 3] has already been applied to
+  // Q/K/V [batch_size, seq_len, num_heads, head_size] -> [batch_size,
+  // num_heads, seq_len, head_size]
+
+  // append current V to V cache
+  // format is [kv_num_head, alloc_total_seq_len, hidden_dim]
+  // will do strided copy to [kv_num_head, rewind_pos:rewind_pos + seq_len,
+  // hidden_dim]
+  const auto kv_total_seq_len = gqa_attrs.present_k_shape.at(2);
+
+  append_v_cache(
+    present_v_data, (const std::uint16_t*)v_data_ptr, kv_total_seq_len,
+    rewind_pos, gqa_attrs.seq_len, kv_num_heads_, gqa_attrs.head_size, cast_kv,
+    context
+  );
+
+  // then apply rotation and finally strided write back to KV cache similar to V
+  rotate_and_append_k_cache(
+    present_k_data, k_data_ptr, kv_total_seq_len, rewind_pos, 0,
+    gqa_attrs.seq_len, kv_num_heads_, gqa_attrs.head_size, cast_kv, do_rotary_,
+    rotary_interleaved_, ss_->cos_cache_fp32_tensor_,
+    ss_->sin_cache_fp32_tensor_, context
+  );
+
+  // similar to K
+  std::vector<std::uint16_t> q_rot(
+    num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size
+  );
+
+  rotate_and_append_k_cache(
+    q_rot.data(), (const std::uint16_t*)q_data_ptr, gqa_attrs.seq_len,
+    rewind_pos, rewind_pos, gqa_attrs.seq_len, num_heads_, gqa_attrs.head_size,
+    false, do_rotary_, rotary_interleaved_, ss_->cos_cache_fp32_tensor_,
+    ss_->sin_cache_fp32_tensor_, context
+  );
+
+  // run MHA
+  std::vector<int64_t> q_shape = {
+    gqa_attrs.batch_size, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size
+  };
+
+  std::vector<int64_t> kv_shape = gqa_attrs.present_k_shape;
+
+  OrtTensor query_states = {q_shape, gqa_attrs.q_num, (void*)q_rot.data()};
+
+  OrtTensor key_states = {kv_shape, gqa_attrs.k_num, (void*)present_k_data};
+
+  OrtTensor value_states = {kv_shape, gqa_attrs.k_num, (void*)present_v_data};
+
+  const bool use_aie_rope = false;
+  chunked_mha_aie(
+    gqa_attrs, query_states, key_states, value_states, rewind_pos,
+    total_seq_len, local_window_size_, kContextSizeThreshold, use_aie_rope,
+    cast_kv
+  );
 }
 
 std::future<void> AMDGQOKernel::runAieGqa(
