@@ -31,15 +31,15 @@ from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
-# KV cache quantization requires transformers >= 4.49.0 due to Cache infrastructure changes
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.49.0"):
+# `CacheLayerMixin` was added in Transformers 4.54.
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.54.0"):
     # Full KV cache support available
     from transformers.cache_utils import Cache, CacheLayerMixin  # pragma: no cover
 
 else:
     # Stub classes that prevent ImportError but raise clear errors when used
     class CacheLayerMixin:  # type: ignore[no-redef]
-        """Stub base class for compatibility when transformers < 4.49.0 or not installed."""
+        """Stub base class for compatibility when transformers<4.54 or not installed."""
 
         pass
 
@@ -49,15 +49,15 @@ else:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             if not is_transformers_available():
                 raise ImportError(
-                    "KV cache quantization requires transformers >= 4.49.0. "
-                    "Please install: pip install 'transformers>=4.49.0'"
+                    "KV cache quantization requires transformers>=4.54. "
+                    "Please install: `pip install 'transformers>=4.54'`"
                 )
             else:
                 raise RuntimeError(
-                    "KV cache quantization requires transformers >= 4.49.0 due to changes in "
+                    "KV cache quantization requires transformers>=4.54 due to changes in "
                     "HuggingFace's Cache infrastructure. "
                     f"Current version: {__import__('transformers').__version__}. "
-                    "Please upgrade: pip install --upgrade 'transformers>=4.49.0'"
+                    "Please upgrade: pip install --upgrade 'transformers>=4.54'"
                 )
 
 
