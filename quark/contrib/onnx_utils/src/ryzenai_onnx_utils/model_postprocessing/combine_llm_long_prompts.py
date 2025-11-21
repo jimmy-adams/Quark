@@ -10,7 +10,11 @@ import ryzenai_onnx_utils.matcher
 
 
 def postprocess_three(
-    input_model_path: list[Path], output_model_path: Path, external_data_extension: str, size_threshold: int
+    input_model_path: list[Path],
+    output_model_path: Path,
+    external_data_extension: str,
+    size_threshold: int,
+    eager_switch_threshold: int = 2048,
 ) -> None:
     """
     Post-process three models. This assumes the first model will be the
@@ -37,7 +41,9 @@ def postprocess_three(
     constant_node = onnx.helper.make_node("Constant", inputs=[], outputs=["comparison"], value_int=1)
     new_tvis.append(onnx.helper.make_tensor_value_info("comparison", onnx.TensorProto.INT64, [1]))
 
-    constant_node_4096 = onnx.helper.make_node("Constant", inputs=[], outputs=["comparison_4096"], value_int=2048)
+    constant_node_4096 = onnx.helper.make_node(
+        "Constant", inputs=[], outputs=["comparison_4096"], value_int=eager_switch_threshold
+    )
     new_tvis.append(onnx.helper.make_tensor_value_info("comparison_4096", onnx.TensorProto.INT64, [1]))
 
     new_nodes.append(constant_node)
@@ -95,10 +101,15 @@ def postprocess(
             output_model_path,
             options["external_data_extension"],
             args.external_data_threshold,
+            options.get("eager_switch_threshold", 2048),
         )
     elif len(input_model_path) == 3:
         postprocess_three(
-            input_model_path, output_model_path, options["external_data_extension"], args.external_data_threshold
+            input_model_path,
+            output_model_path,
+            options["external_data_extension"],
+            args.external_data_threshold,
+            options.get("eager_switch_threshold", 2048),
         )
     else:
         raise ValueError(f"Unexpected number of input graphs passed: {len(input_model_path)}")

@@ -10,7 +10,7 @@ attributes:
     is_bfp16: "weights"
     npu_jit: true
     # flag to enable logits prune
-    prune_logits: false
+    prune_logits: "lmhead"
     # delete unpacked NPU weights
     npu_only: true
 # define the passes to run. These passes are defined in passes/ and are executed
@@ -43,8 +43,10 @@ passes:
     # - hybrid_llm_add_cast_attributes
     - hybrid_llm_add_empty_cast_attributes
     - hybrid_llm_prune_logits
+    - hybrid_llm_prune_logits_matmulnbits
     - simplify_matmulnbits
     - hybrid_llm_cast_logits
+    - hybrid_llm_prune_validate
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
     - hybrid_llm_jit
