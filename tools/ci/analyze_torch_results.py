@@ -25,7 +25,14 @@ except ImportError as e:
 
 
 def consolidate_all_results(
-    llm_config_csv, llm_golden_csv, vision_golden_csv, diffusers_golden_csv, log_dir=".", output_dir="."
+    llm_config_csv,
+    llm_golden_csv,
+    vision_golden_csv,
+    diffusers_golden_csv,
+    log_dir=".",
+    output_dir=".",
+    skip_vision=False,
+    skip_diffusers=False,
 ):
     """
     Consolidate all analysis results into one Excel file and generate a unified overview
@@ -52,7 +59,7 @@ def consolidate_all_results(
         print(f"LLM analysis failed: {e}")
         all_results["llm"] = None
 
-    try:
+    if not skip_vision:
         print("=" * 50)
         print("Running Vision analysis...")
         vision_results = analyze_vision_results(
@@ -60,11 +67,11 @@ def consolidate_all_results(
         )
         all_results["vision"] = vision_results
         print("Vision analysis completed successfully")
-    except Exception as e:
-        print(f"Vision analysis failed: {e}")
+    else:
         all_results["vision"] = None
+        print("Skipping Vision analysis")
 
-    try:
+    if not skip_diffusers:
         print("=" * 50)
         print("Running Diffusers analysis...")
         diffusers_results = analyze_diffusers_results(
@@ -72,9 +79,9 @@ def consolidate_all_results(
         )
         all_results["diffusers"] = diffusers_results
         print("Diffusers analysis completed successfully")
-    except Exception as e:
-        print(f"Diffusers analysis failed: {e}")
+    else:
         all_results["diffusers"] = None
+        print("Skipping Diffusers analysis")
 
     # Create Excel file with each analysis result in a separate sheet
     excel_path = os.path.join(output_dir, "torch_reg_results.xlsx")
@@ -326,10 +333,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Consolidate all analysis results")
     parser.add_argument("--llm_config_csv", type=str, required=True, help="Path to LLM config CSV")
     parser.add_argument("--llm_golden_csv", type=str, required=True, help="Path to LLM golden CSV")
-    parser.add_argument("--vision_golden_csv", type=str, required=True, help="Path to Vision golden CSV")
-    parser.add_argument("--diffusers_golden_csv", type=str, required=True, help="Path to Diffusers golden CSV")
+    parser.add_argument("--vision_golden_csv", type=str, required=False, help="Path to Vision golden CSV")
+    parser.add_argument("--diffusers_golden_csv", type=str, required=False, help="Path to Diffusers golden CSV")
     parser.add_argument("--log_dir", type=str, default=".", help="Directory containing log files")
     parser.add_argument("--output_dir", type=str, default=".", help="Output directory for consolidated results")
+    parser.add_argument("--skip_vision", action="store_true", help="Skip Vision analysis")
+    parser.add_argument("--skip_diffusers", action="store_true", help="Skip Diffusers analysis")
 
     args = parser.parse_args()
 
@@ -337,9 +346,12 @@ if __name__ == "__main__":
     required_files = [
         (args.llm_config_csv, "LLM config CSV"),
         (args.llm_golden_csv, "LLM golden CSV"),
-        (args.vision_golden_csv, "Vision golden CSV"),
-        (args.diffusers_golden_csv, "Diffusers golden CSV"),
     ]
+
+    if not args.skip_vision:
+        required_files.append((args.vision_golden_csv, "Vision golden CSV"))
+    if not args.skip_diffusers:
+        required_files.append((args.diffusers_golden_csv, "Diffusers golden CSV"))
 
     missing_files = []
     for file_path, desc in required_files:
@@ -359,4 +371,6 @@ if __name__ == "__main__":
         diffusers_golden_csv=args.diffusers_golden_csv,
         log_dir=args.log_dir,
         output_dir=args.output_dir,
+        skip_vision=args.skip_vision,
+        skip_diffusers=args.skip_diffusers,
     )

@@ -1,0 +1,380 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Small Regression Tests
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+    branches:
+      - main
+      - release/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  checks: write
+  pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  id-token: write
+  pages: write
+
+env:
+  HARDWARE_TYPE: rocm-6.4
+
+jobs:
+  Prepare-ptq-matrix:
+    if: contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > matrix.yaml
+          include:
+            - cfg_name: "w_int4_per_group_sym"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_int4_per_group_sym
+              base_params: --quant_scheme w_int4_per_group_sym --num_calib_data 128
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_int4_per_group_sym"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_int4_per_group_sym
+            #   base_params: --quant_scheme w_int4_per_group_sym --num_calib_data 128
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_int8_a_int8_per_tensor_sym"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_int8_a_int8_per_tensor_sym
+              base_params: --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_int8_a_int8_per_tensor_sym"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_int8_a_int8_per_tensor_sym
+            #   base_params: --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_fp8_a_fp8"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_fp8_a_fp8
+              base_params: --quant_scheme w_fp8_a_fp8 --num_calib_data 128
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_fp8_a_fp8"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_fp8_a_fp8
+            #   base_params: --quant_scheme w_fp8_a_fp8 --num_calib_data 128
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_fp8_a_fp8_kv_cache_fp8"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_fp8_a_fp8
+              base_params: --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_fp8_a_fp8_kv_cache_fp8"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_fp8_a_fp8
+            #   base_params: --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_uint4_per_group_asym
+            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_int8_a_int8_per_tensor_sym_with_rotation"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_int8_a_int8_per_tensor_sym
+              base_params: --quant_scheme w_int8_a_int8_per_tensor_sym --num_calib_data 128 --quant_algo rotation --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_uint4_per_group_asym"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_uint4_per_group_asym
+            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              script_path: quantize_quark.py
+              quant_scheme: w_int4_per_group_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_int4_per_group_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            # - cfg_name: "w_int4_per_group_sym_with_awq"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_int4_per_group_sym
+            #   base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq
+            #   export_flag: false
+            #   export_format: ""
+            #   require_gpu_count: 2
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              script_path: quantize_quark.py
+              quant_scheme: w_int4_per_group_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_mxfp4_a_mxfp4"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_mxfp4_a_mxfp4
+              base_params: --quant_scheme w_mxfp4_a_mxfp4 --num_calib_data 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_mxfp4_a_mxfp4"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_mxfp4_a_mxfp4
+            #   base_params: --quant_scheme w_mxfp4_a_mxfp4 --num_calib_data 32
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 1
+            - cfg_name: "w_mxfp6_e3m2_a_mxfp6_e3m2"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_mxfp6_e3m2_a_mxfp6_e3m2
+              base_params: --quant_scheme w_mxfp6_e3m2_a_mxfp6_e3m2 --num_calib_data 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_mxfp6_e3m2_a_mxfp6_e3m2"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_mxfp6_e3m2_a_mxfp6_e3m2
+            #   base_params: --quant_scheme w_mxfp6_e3m2_a_mxfp6_e3m2 --num_calib_data 32
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_mxfp6_e2m3_a_mxfp6_e2m3"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_mxfp6_e2m3_a_mxfp6_e2m3
+              base_params: --quant_scheme w_mxfp6_e2m3_a_mxfp6_e2m3 --num_calib_data 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_mxfp6_e2m3_a_mxfp6_e2m3"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_mxfp6_e2m3_a_mxfp6_e2m3
+            #   base_params: --quant_scheme w_mxfp6_e2m3_a_mxfp6_e2m3 --num_calib_data 32
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_bfp16_a_bfp16"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_bfp16_a_bfp16
+              base_params: --quant_scheme w_bfp16_a_bfp16 --num_calib_data 16
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            # - cfg_name: "w_bfp16_a_bfp16"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_bfp16_a_bfp16
+            #   base_params: --quant_scheme w_bfp16_a_bfp16 --num_calib_data 16
+            #   export_flag: false
+            #   export_format: ""
+            #   require_gpu_count: 2
+            - cfg_name: "w_mx6_a_mx6"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_mx6_a_mx6
+              base_params: --quant_scheme w_mx6_a_mx6 --num_calib_data 16
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            # - cfg_name: "w_mx6_a_mx6"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_mx6_a_mx6
+            #   base_params: --quant_scheme w_mx6_a_mx6 --num_calib_data 16
+            #   export_flag: false
+            #   export_format: ""
+            #   require_gpu_count: 2
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_uint4_per_group_asym_with_awq"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_uint4_per_group_asym
+            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 2
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Gemma3_1B
+              model_path_suffix: google/gemma-3-1b-it
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Phi-4-mini-instruct
+              model_path_suffix: microsoft/Phi-4-mini-instruct
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            # - cfg_name: "w_uint4_per_group_asym_with_gptq"
+            #   model_name: Mixtral-8x7B-Instruct-v0.1
+            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+            #   script_path: quantize_quark.py
+            #   quant_scheme: w_uint4_per_group_asym
+            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
+            #   export_flag: false
+            #   export_format: ""
+            #   require_gpu_count: 2
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          {
+            echo "matrix_yaml<<EOF"
+            cat matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+  Run-ptq-tests:
+    needs: prepare-ptq-matrix
+    uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
+    with:
+      caller_name: ${{ github.workflow }}
+      matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
+      python_version: 3.12
+      onnxruntime_version: 1.22.2
+      torch_version: 2.9.0
+      hardware_type: rocm-6.4
+      transformers_version: 4.55.4
+    secrets: inherit
