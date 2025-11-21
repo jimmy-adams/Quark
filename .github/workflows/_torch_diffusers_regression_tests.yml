@@ -124,6 +124,7 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        -e GITHUB_ACTIONS=True \
         rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${TEST_CMD}"
     - name: Upload logs
       uses: actions/upload-artifact@v3

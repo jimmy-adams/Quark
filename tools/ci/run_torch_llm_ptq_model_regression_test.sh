@@ -21,7 +21,7 @@ ONNXRUNTIME_VERSION="$9"
 PYTORCH_VERSION="${10}"
 HARDWARE_TYPE="${11}"
 TRANSFORMERS_VERSION="${12}"
-path_or_url_to_quark_wheel=${13:-""}
+PATH_OR_URL_TO_QUARK_WHEEL=${13:-""}
 
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
@@ -31,26 +31,31 @@ source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
 source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
 conda_env_name="quark_reg_py${python_version//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}"
 
-# Define the minimum and maximum sleep duration in seconds
-MIN_SLEEP=1
-MAX_SLEEP=600
+if [ "$GITHUB_ACTIONS" = "True" ]; then
+    echo "Running on GitHub Actions"
+    # Define the minimum and maximum sleep duration in seconds
+    MIN_SLEEP=10
+    MAX_SLEEP=600
 
-# Generate a random number within the desired range
-# (RANDOM % (MAX - MIN + 1)) + MIN
-RANDOM_SLEEP=$(( ( RANDOM % (MAX_SLEEP - MIN_SLEEP + 1) ) + MIN_SLEEP ))
+    # Generate a random number within the desired range
+    # (RANDOM % (MAX - MIN + 1)) + MIN
+    RANDOM_SLEEP=$(( ( RANDOM % (MAX_SLEEP - MIN_SLEEP + 1) ) + MIN_SLEEP ))
 
-echo "Sleeping for $RANDOM_SLEEP seconds..."
-sleep "$RANDOM_SLEEP"
-echo "Awake!"
+    echo "Sleeping for $RANDOM_SLEEP seconds..."
+    sleep "$RANDOM_SLEEP"
+    echo "Awake!"
+else
+    echo "Not running on GitHub Actions"
+fi
 
 set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION}
-if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
+if [[ -n "${PATH_OR_URL_TO_QUARK_WHEEL}" ]]; then
     echo "Installing Quark from local wheel without code-coverage analysis..."
-    if ! is_path "${path_or_url_to_quark_wheel}"; then
-        echo "${path_or_url_to_quark_wheel} is not a valid quark file path or url."
+    if ! is_path "${PATH_OR_URL_TO_QUARK_WHEEL}"; then
+        echo "${PATH_OR_URL_TO_QUARK_WHEEL} is not a valid quark file path or url."
         exit 1
     fi
-    install_quark_from_wheel_file ${path_or_url_to_quark_wheel}
+    install_quark_from_wheel_file ${PATH_OR_URL_TO_QUARK_WHEEL}
 else
     echo "Installing Quark from source without code-coverage analysis..."
     install_quark_from_current_src "false" ${WORKSPACE_ROOT_DIR}

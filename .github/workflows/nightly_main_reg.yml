@@ -1313,7 +1313,7 @@ jobs:
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int8_a_int8_per_token_dynamic_autosmooth"
-              model_name: mistralai/Mixtral-8x7B-Instruct-v0.1
+              model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
               script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_token_dynamic
