@@ -6,7 +6,10 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from onnx import ModelProto
+import onnx
+from pydantic.dataclasses import dataclass
+
+from quark.contrib.onnx_utils import ryzenai_onnx_utils
 
 
 class ONNXAdapterPass(ABC):
@@ -65,7 +68,7 @@ class ONNXAdapterPass(ABC):
         """
         return True
 
-    def run(self, model: ModelProto) -> ModelProto:
+    def run(self, model: onnx.ModelProto) -> onnx.ModelProto:
         """Execute the pass on the given ONNX model.
 
         This method ensures that the pass is initialized before running, and
@@ -89,7 +92,7 @@ class ONNXAdapterPass(ABC):
         return self._run_for_config(model, self.config)
 
     @abstractmethod
-    def _run_for_config(self, model: ModelProto, config: dict[str, Any]) -> ModelProto:
+    def _run_for_config(self, model: onnx.ModelProto, config: dict[str, Any]) -> onnx.ModelProto:
         """Run the pass logic using the provided configuration.
 
         Subclasses must implement this method to perform the actual
@@ -104,3 +107,47 @@ class ONNXAdapterPass(ABC):
             ModelProto: The transformed ONNX model.
         """
         raise NotImplementedError("New `Pass` must implement `_run_for_config` method.")
+
+
+@dataclass
+class PatternConfig:
+    name: str
+    pattern: list[str]
+
+    def __len__(self) -> int:
+        return len(self.pattern)
+
+
+class PatternPass(ONNXAdapterPass):
+    @abstractmethod
+    def _pattern(self) -> list[PatternConfig]:
+        """
+        Return the list of patterns that this pass will match.
+        """
+        raise NotImplementedError("New `PatternPass` must implement `_pattern` method.")
+
+    @abstractmethod
+    def _run_for_pattern(
+        self, extractor: onnx.utils.Extractor, pass_id: str, subgraph: list[onnx.NodeProto], config: dict[str, Any]
+    ) -> ryzenai_onnx_utils.typing.PassOutputArgs:
+        raise NotImplementedError("New `PatternPass` must implement `_run_for_pattern` method.")
+
+    def _run_for_config(self, model: onnx.ModelProto, config: dict[str, Any]) -> onnx.ModelProto:
+        extractor = ryzenai_onnx_utils.matcher.get_extractor(model)
+        patterns = self._pattern()
+        pass_id = "0"  # TODO: needs to be passed in
+        for pass_idx, pattern_config in enumerate(patterns):
+            pattern = pattern_config.pattern
+
+            matcher = ryzenai_onnx_utils.matcher.Matcher(pattern, True)
+
+            # replace as many instances of the pattern that are found
+            max_to_replace = None
+
+            pass_id += f"_{pass_idx}"
+
+            matcher.replace(extractor, self._run_for_pattern, pass_id, config, max_to_replace)
+
+        ryzenai_onnx_utils.matcher.save_external_data_with_extractor(extractor.model, extractor, "", "", False)
+
+        return extractor.model

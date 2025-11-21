@@ -504,6 +504,21 @@ def get_initializer(
         raise ValueError(f"Initializer {initializer_name} not found")
 
 
+def get_external_base_dir(extractor: onnx.utils.Extractor) -> str:
+    path = os.getcwd()
+    try:
+        props = extractor.model.metadata_props
+        for prop in props:
+            if prop.key == "onnx_utils_load":
+                path = prop.value
+    except AttributeError:
+        # if the extractor was loaded with just the graph, there's no model
+        # so assume path is fine as the working directory
+        if extractor.model is not None:
+            raise
+    return path
+
+
 def get_initializer_as_numpy(
     name_or_tensor: str | onnx.TensorProto, extractor: onnx.utils.Extractor, do_reshape: bool = True
 ) -> npt.NDArray[Any]:
@@ -521,17 +536,7 @@ def get_initializer_as_numpy(
         else:
             return onnx.numpy_helper.to_array(tensor)
 
-    path = os.getcwd()
-    try:
-        props = extractor.model.metadata_props
-        for prop in props:
-            if prop.key == "onnx_utils_load":
-                path = prop.value
-    except AttributeError:
-        # if the extractor was loaded with just the graph, there's no model
-        # so assume path is fine as the working directory
-        if extractor.model is not None:
-            raise
+    path = get_external_base_dir(extractor)
     assert is_initializer(tensor.name, extractor)
     data = get_external_data_for_tensor(tensor, path)
     np_dtype: npt.DTypeLike = onnx.helper.tensor_dtype_to_np_dtype(tensor.data_type)
@@ -631,7 +636,9 @@ def save_external_data_with_extractor(
     alias_shared_tensors: bool = False,
     size_threshold: int = 1024,
 ) -> None:
-    (output_path / external_data_name).unlink(True)
+    if external_data_name:
+        assert output_path.is_dir()
+        (output_path / external_data_name).unlink(True)
     offset = 0
     tensor_addresses: dict[str, tuple[int, int, npt.DTypeLike]] = {}
 

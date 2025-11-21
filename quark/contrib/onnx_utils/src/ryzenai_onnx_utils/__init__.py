@@ -3,7 +3,12 @@
 import contextlib
 import logging.config
 
-import colorlog
+if not any(key.startswith("quark") for key in logging.root.manager.loggerDict):
+    import colorlog
+
+    IMPORT_FROM_QUARK = False
+else:
+    IMPORT_FROM_QUARK = True
 
 from . import matcher
 from .typing import ReplaceParams
@@ -56,17 +61,12 @@ def configure_logging() -> None:
                 "propagate": False,
             },
         },
-        "root": {
-            # set to DEBUG to capture all logs; individual handlers can filter as needed
-            "level": "WARNING",
-            # console should be first
-            "handlers": ["console", "file"],
-        },
     }
     logging.config.dictConfig(config)
 
 
-configure_logging()
+if not IMPORT_FROM_QUARK:
+    configure_logging()
 
 __all__ = [
     "ReplaceParams",

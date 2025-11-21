@@ -20,6 +20,7 @@ from .passes import (
     ONNXOptimizeWithORTPass,
     ONNXRemoveInputInitPass,
     ONNXSimplifyPass,
+    RemoveQDQ,
 )
 
 
@@ -49,6 +50,7 @@ class Engine:
         self.register("onnx_fix_shapes", ONNXFixShapesPass)
         self.register("onnx_fold_batch_norm", ONNXFoldBatchNormPass)
         self.register("onnx_optimize_with_ort", ONNXOptimizeWithORTPass)
+        self.register("remove_qdq", RemoveQDQ)
 
         self._initialized = True
 

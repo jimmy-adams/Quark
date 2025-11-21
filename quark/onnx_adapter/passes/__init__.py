@@ -13,6 +13,7 @@ from .onnx_fold_batch_norm import ONNXFoldBatchNormPass
 from .onnx_optimize_with_ort import ONNXOptimizeWithORTPass
 from .onnx_remove_input_init import ONNXRemoveInputInitPass
 from .onnx_simplify import ONNXSimplifyPass
+from .remove_qdq import RemoveQDQ
 
 __all__ = [
     "ONNXConvertOpsetVersionPass",
@@ -25,4 +26,5 @@ __all__ = [
     "ONNXFixShapesPass",
     "ONNXFoldBatchNormPass",
     "ONNXOptimizeWithORTPass",
+    "RemoveQDQ",
 ]
