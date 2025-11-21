@@ -105,7 +105,6 @@ jobs:
         python-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_python_version) }}
         pytorch-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_pytorch_version) }}
         onnxruntime-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_onnxruntime_version) }}
-
     uses: ./.github/workflows/_docker_build_and_publish.yml
     with:
       accelerator-version: ${{ matrix.accelerator-version }}
@@ -117,6 +116,7 @@ jobs:
       image-name: "amd_quark"
       image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
       tag-as-latest: true
+      transformers-version: "4.55.4"
 
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}

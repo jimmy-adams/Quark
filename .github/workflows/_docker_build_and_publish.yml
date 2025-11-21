@@ -54,6 +54,10 @@ on:
         required: false
         type: string
         description: "When not empty, define the type of machine to run tests for the new image (e.g., ROCm, Ubuntu, CUDA)."
+      transformers-version:
+        required: false
+        type: string
+        description: "Transformers version to use for testing (e.g., 4.55.4)."
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: true
@@ -63,9 +67,6 @@ on:
         required: true
       QUARK_CLASSIC_REPO_ONLY:
         required: true
-
-env:
-  TRANSFORMERS_VERSION: 4.55.4  # Policy: Use chosen stable version for daily/scheduled workflows
 
 permissions:
   actions: read
@@ -193,7 +194,7 @@ jobs:
       python-version: ${{ inputs.python-version }}
       torch-version: ${{ inputs.pytorch-version }}
       onnxruntime-version: ${{ inputs.onnxruntime-version }}
-      transformers-version: ${{ env.TRANSFORMERS_VERSION }}
+      transformers-version: ${{ inputs.transformers-version }}
       test-quark-component: 'all'
       with-code-coverage: false
       branch-name: ${{ inputs.quark-version }}
