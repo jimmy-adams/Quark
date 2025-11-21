@@ -24,6 +24,7 @@ from onnxruntime.quantization.calibrate import CalibraterBase, CalibrationDataRe
 from tqdm import tqdm
 
 from quark.onnx.calibration import CachedDataReader, RandomDataReader, create_calibrator_float_scale
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.onnx.utils.system_utils import check_and_create_path, create_tmp_dir
 from quark.shares.utils.log import ScreenLogger
 
@@ -227,7 +228,7 @@ class HistDataReader(RandomDataReader):
         """
         if self.enum_data_iter is None:
             so = ort.SessionOptions()
-            session = ort.InferenceSession(self._model_path, so, providers=["CPUExecutionProvider"])
+            session = create_infer_session_for_onnx_model(self._model_path, so, providers=["CPUExecutionProvider"])
 
             for input_index, input_node in enumerate(session.get_inputs()):
                 input_name = self._get_input_name(input_node)

@@ -17,14 +17,17 @@ import onnxruntime
 from google.protobuf import text_format
 from onnx import ModelProto, NodeProto, TensorProto, TensorShapeProto, ValueInfoProto
 from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import add_infer_metadata, load_model_with_shape_infer
+from onnxruntime.quantization.quant_utils import add_infer_metadata
 
 from quark.onnx.operators.custom_ops import get_library_path
-from quark.onnx.quantization.quant_utils import DEQUANT_OP_TYPES, QUANT_OP_TYPES
+from quark.onnx.quantization.quant_utils import DEQUANT_OP_TYPES, QUANT_OP_TYPES, load_model_with_shape_infer
 from quark.onnx.utils.system_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
+
+global USER_CUSTOM_OP_LIB_PATHS
+USER_CUSTOM_OP_LIB_PATHS: list[str] = []
 
 
 def get_tensor_value(initializer: TensorProto) -> np.ndarray[Any, np.dtype[np.float32]]:
@@ -676,12 +679,29 @@ def save_onnx_model_with_external_data(
     onnx.save(model, path)
 
 
+def update_user_custom_op_lib_paths(lib_paths: list[str] | str | None) -> None:
+    if lib_paths is not None:
+        if isinstance(lib_paths, str):
+            USER_CUSTOM_OP_LIB_PATHS.append(lib_paths)
+        elif isinstance(lib_paths, list):
+            for lib_path in lib_paths:
+                if isinstance(lib_path, str):
+                    USER_CUSTOM_OP_LIB_PATHS.append(lib_path)
+                else:
+                    logger.warning(f"The {lib_path} is not a string, will be skipped!")
+        else:
+            logger.warning(
+                "The custom library paths defined by the user are neither a string nor a list. No custom ops library will be registered!"
+            )
+
+
 def create_infer_session_for_onnx_model(
     model_input: str | Path | ModelProto,
     sess_options: onnxruntime.SessionOptions | None = None,
     providers: list[str] | None = ["CPUExecutionProvider"],
     provider_options: list[dict[str, str]] | None = None,
     use_external_data_format: bool = False,
+    **kwargs: dict[str, Any],
 ) -> onnxruntime.InferenceSession:
     """
     Create an Inference Session for onnx model
@@ -689,10 +709,16 @@ def create_infer_session_for_onnx_model(
     :param session_options: session options
     """
 
+    if USER_CUSTOM_OP_LIB_PATHS != []:
+        if sess_options is None:
+            sess_options = onnxruntime.SessionOptions()
+        for lib_path in USER_CUSTOM_OP_LIB_PATHS:
+            sess_options.register_custom_ops_library(lib_path)
+
     def create_inference_session(model: str | Path | ModelProto) -> onnxruntime.InferenceSession:
         try:
             return onnxruntime.InferenceSession(
-                model, sess_options=sess_options, providers=providers, provider_options=provider_options
+                model, sess_options=sess_options, providers=providers, provider_options=provider_options, **kwargs
             )
         except onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException as e:
             raise RuntimeError(f"Failed to create inference session, likely cannot allocate memory: {e}")

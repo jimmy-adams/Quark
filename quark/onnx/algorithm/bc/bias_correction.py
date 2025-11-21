@@ -12,11 +12,7 @@ import onnxruntime
 from onnx import ModelProto, TensorProto, numpy_helper
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import (
-    QuantType,
-    load_model_with_shape_infer,
-    save_and_reload_model_with_shape_infer,
-)
+from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.onnx.calibration import CachedDataReader, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import (
@@ -25,7 +21,9 @@ from quark.onnx.quantization.quant_utils import (
     get_output_nodes_of_node,
     get_tensor_type_from_qType,
     inference_sub_model_with_data,
+    load_model_with_shape_infer,
     quantize_data,
+    save_and_reload_model_with_shape_infer,
 )
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger

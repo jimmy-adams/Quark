@@ -20,27 +20,13 @@ from typing import Any
 
 import numpy as np
 import onnx
-import onnxruntime as ort
 from onnx import ModelProto, helper
 
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.onnx.utils.system_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
-
-
-def create_infer_session_for_onnx_model(
-    model_input: str | Path | ModelProto, sess_options: ort.SessionOptions | None = None
-) -> ort.InferenceSession:
-    if isinstance(model_input, onnx.ModelProto) and model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF:
-        temp_dir = create_tmp_dir(prefix="quark_onnx.tools.")
-        temp_path = Path(temp_dir.name).joinpath("infer_model.onnx").as_posix()
-        model_to_save = copy.deepcopy(model_input)
-        onnx.save(model_to_save, temp_path, save_as_external_data=True)
-        return ort.InferenceSession(temp_path, sess_options)
-    else:
-        model = model_input.SerializeToString() if isinstance(model_input, onnx.ModelProto) else model_input
-        return ort.InferenceSession(model, sess_options)
 
 
 def parse_input_and_output_shapes(fix_shapes: str) -> dict[str, list[int]]:

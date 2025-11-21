@@ -9,13 +9,14 @@ from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
-from onnxruntime.quantization.quant_utils import QuantType, load_model_with_shape_infer
+from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.onnx.algorithm import apply_pre_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
 from quark.onnx.optimizations import optimize_model, optimize_model_using_onnxrt, optimize_model_using_onnxsim
 from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
+    load_model_with_shape_infer,
     remove_initializer_from_input,
 )
 from quark.onnx.tools import convert_shared_initializer_to_unique

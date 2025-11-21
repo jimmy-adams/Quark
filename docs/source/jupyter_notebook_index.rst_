@@ -20,3 +20,4 @@
    tutorials/onnx/crypto_mode/onnx_crypto_mode_tutorial
    tutorials/onnx/huggingface_timm/onnx_huggingface_timm_tutorial
    tutorials/onnx/image_classification/onnx_image_classification_tutorial
+   tutorials/onnx/user_custom_op/quark_quantization_with_custom_ops_onnx_tutorial

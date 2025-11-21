@@ -15,7 +15,6 @@ import onnxruntime as ort
 from numpy.typing import NDArray
 from onnx import NodeProto, TensorProto, numpy_helper
 from onnxruntime.quantization.onnx_model import ONNXModel
-from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
 
 from quark.onnx.quantization.quant_utils import (
     extract_sub_model,
@@ -23,6 +22,7 @@ from quark.onnx.quantization.quant_utils import (
     infer_custom_op_shape,
     make_batch_size_dynamic,
     make_batch_size_fixed,
+    save_and_reload_model_with_shape_infer,
 )
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, register_custom_ops_library
 from quark.onnx.utils.system_utils import create_tmp_dir

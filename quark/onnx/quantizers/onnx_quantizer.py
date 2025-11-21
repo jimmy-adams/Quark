@@ -43,6 +43,7 @@ from quark.onnx.quantization.quant_utils import (
     get_qmin_qmax_for_qType,
     get_tensor_type_from_qType,
     quantize_data,
+    save_and_reload_model_with_shape_infer,
 )
 from quark.shares.utils.log import ScreenLogger
 
@@ -151,8 +152,6 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             extra_options=None,
         )
         if not model_has_infer_metadata(model):
-            from onnxruntime.quantization.quant_utils import save_and_reload_model_with_shape_infer
-
             model = save_and_reload_model_with_shape_infer(model)
         self.value_infos = {vi.name: vi for vi in model.graph.value_info}
         self.value_infos.update({ot.name: ot for ot in model.graph.output})

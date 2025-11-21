@@ -10,6 +10,8 @@ import onnx
 import onnxruntime
 import torch
 
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
+
 from .create_model import TorchModel
 
 
@@ -28,7 +30,7 @@ def main() -> None:
 
     # Get input data
     so = onnxruntime.SessionOptions()
-    sess = onnxruntime.InferenceSession(model_path, so, providers=["CPUExecutionProvider"])
+    sess = create_infer_session_for_onnx_model(model_path, so, providers=["CPUExecutionProvider"])
     input_name = sess.get_inputs()[0].name
     data_shape = sess.get_inputs()[0].shape
     print(f"model {model_path} input: name {input_name} shape {data_shape}")

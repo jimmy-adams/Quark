@@ -51,6 +51,7 @@ from quark.onnx.utils.model_utils import (
     check_onnx_model,
     run_onnx_model,
     save_onnx_model_with_external_data,
+    update_user_custom_op_lib_paths,
 )
 from quark.onnx.utils.print_utils import (
     print_fp32_nodes,
@@ -134,6 +135,7 @@ def quantize_static(
         extra_options = {}
 
     update_tmp_dir(extra_options.get("TmpDir"))
+    update_user_custom_op_lib_paths(extra_options.get("UserCustomOpLibPath"))
 
     float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
     quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model

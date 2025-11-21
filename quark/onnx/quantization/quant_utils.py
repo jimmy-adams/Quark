@@ -2,6 +2,7 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import copy
 import itertools
 import math
 import os
@@ -14,7 +15,6 @@ from typing import Any, Union
 import numpy as np
 import onnx
 import onnx.helper as helper
-import onnxruntime as ort
 from onnx import numpy_helper, shape_inference
 from onnx import onnx_pb as onnx_proto
 from onnx.onnx_ml_pb2 import GraphProto, ModelProto, NodeProto, TensorProto
@@ -25,8 +25,8 @@ from onnxruntime.quantization.quant_utils import (
     DEQUANT_OP_NAME,
     QUANT_OP_NAME,
     QuantType,
-    save_and_reload_model_with_shape_infer,
 )
+from onnxruntime.quantization.quant_utils import load_model_with_shape_infer as ort_load_model_with_shape_infer
 from packaging import version as pv
 
 from quark.onnx.calibration.methods import ExtendedCalibrationMethod, Int16Method, PowerOfTwoMethod
@@ -533,6 +533,23 @@ def quantize_nparray(
         arr_fp32 = np.asarray((arr.astype(np.float32) / scale).round() + zero_point)
         np.clip(arr_fp32, cliplow, cliphigh, out=arr_fp32)
         return _check_type(arr_fp32.astype(dtype))
+
+
+def load_model_with_shape_infer(model_path: Path) -> ModelProto:
+    try:
+        model = ort_load_model_with_shape_infer(model_path)
+    except Exception:
+        logger.warning("Shape infer failed, falling back to onnx.load.")
+        model = onnx.load(model_path)
+    return model
+
+
+def save_and_reload_model_with_shape_infer(model: ModelProto) -> ModelProto:
+    model_copy = copy.deepcopy(model)
+    quant_tmp_dir = create_tmp_dir(prefix="quark_onnx.utils.")
+    model_path = Path(quant_tmp_dir).joinpath("model.onnx")
+    onnx.save_model(model_copy, model_path.as_posix(), save_as_external_data=True)
+    return load_model_with_shape_infer(model_path)
 
 
 def infer_shape(model: ModelProto) -> ModelProto:
@@ -1510,6 +1527,9 @@ def fp32_nodes(model_input: str | Path | ModelProto) -> dict[str, int]:
 def inference_sub_model_with_data(
     input_model: onnx.ModelProto, start_node_map: dict[str, list[float]], end_node_list: list[str]
 ) -> list[float]:
+    # TODO: Resolve circular references
+    from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
+
     node_name_map = get_model_node_name_dict(input_model.graph)
     start_node_tensor = []
     end_node_tensor = []
@@ -1526,14 +1546,14 @@ def inference_sub_model_with_data(
     if input_model.ByteSize() < onnx.checker.MAXIMUM_PROTOBUF:
         extractor = onnx.utils.Extractor(input_model)
         sub_model = extractor.extract_model(start_node_tensor, end_node_tensor)
-        session = ort.InferenceSession(sub_model.SerializeToString())
+        session = create_infer_session_for_onnx_model(sub_model)
     else:
         sub_model_path = create_tmp_dir(prefix="quark_onnx.submodel.")
         opt_model_output = Path(sub_model_path.name).joinpath("all.onnx").as_posix()
         sub_model_output = Path(sub_model_path.name).joinpath("sub_model.onnx").as_posix()
         onnx.save(input_model, opt_model_output, save_as_external_data=True)
         onnx.utils.extract_model(opt_model_output, sub_model_output, start_node_tensor, end_node_tensor, False)
-        session = ort.InferenceSession(sub_model_output)
+        session = create_infer_session_for_onnx_model(sub_model_output)
         sub_model_path.cleanup()
     start_tensor_one_batch = {}
     end_tensor_list = []

@@ -21,6 +21,7 @@ from quark.onnx.calibration import CachedDataReader, LayerWiseMethod, PowerOfTwo
 from quark.onnx.operators.custom_ops import get_library_path
 from quark.onnx.quantization.api import ModelQuantizer
 from quark.onnx.quantization.config.config import Config
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 
 Level1_config_keys = [
     "calibrate_method",
@@ -300,7 +301,7 @@ def buildin_eval_func(onnx_path: str, data_loader: Any, save_path: str = "", sav
         providers = ["CPUExecutionProvider"]
     so = ort.SessionOptions()
     so.register_custom_ops_library(get_library_path(device))
-    ort_session = ort.InferenceSession(onnx_path, so, providers=providers)
+    ort_session = create_infer_session_for_onnx_model(onnx_path, so, providers=providers)
 
     for excute_idx, data in enumerate(data_loader):
         output = ort_session.run(None, data)

@@ -13,8 +13,8 @@ from argparse import ArgumentParser, Namespace
 
 import numpy as np
 import onnx
-import onnxruntime
 
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -90,7 +90,7 @@ def convert_a8w8_npu_to_a8w8_cpu(model: onnx.ModelProto) -> onnx.ModelProto:
 if __name__ == "__main__":
     args = parse_args()
     try:
-        ort_session = onnxruntime.InferenceSession(args.input, providers=["CPUExecutionProvider"])
+        ort_session = create_infer_session_for_onnx_model(args.input, providers=["CPUExecutionProvider"])
     except Exception as e:
         raise RuntimeError(f"Invalid input model got, please check the input model. ONNX Runtime Error: \n{e}")
     input_model = onnx.load(args.input)

@@ -26,6 +26,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
 from quark.onnx.quantization.quant_utils import ExtendedQuantType
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .collectors import OverridedHistogramCollector, PowOfTwoCollector
@@ -154,14 +155,15 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
         if self.use_external_data_format:
-            self.infer_session = onnxruntime.InferenceSession(
+            self.infer_session = create_infer_session_for_onnx_model(
                 self.augmented_model_path,
                 sess_options=sess_options,
                 providers=self.execution_providers,
+                use_external_data_format=self.use_external_data_format,
             )
         else:
-            self.infer_session = onnxruntime.InferenceSession(
-                self.model.SerializeToString(),
+            self.infer_session = create_infer_session_for_onnx_model(
+                self.model,
                 sess_options=sess_options,
                 providers=self.execution_providers,
             )
@@ -253,14 +255,15 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
         if self.use_external_data_format:
-            self.infer_session = onnxruntime.InferenceSession(
+            self.infer_session = create_infer_session_for_onnx_model(
                 self.augmented_model_path,
                 sess_options=sess_options,
                 providers=self.execution_providers,
+                use_external_data_format=self.use_external_data_format,
             )
         else:
-            self.infer_session = onnxruntime.InferenceSession(
-                self.model.SerializeToString(),
+            self.infer_session = create_infer_session_for_onnx_model(
+                self.model,
                 sess_options=sess_options,
                 providers=self.execution_providers,
             )
@@ -693,14 +696,15 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
         if self.use_external_data_format:
-            self.infer_session = onnxruntime.InferenceSession(
+            self.infer_session = create_infer_session_for_onnx_model(
                 self.augmented_model_path,
                 sess_options=sess_options,
                 providers=self.execution_providers,
+                use_external_data_format=self.use_external_data_format,
             )
         else:
-            self.infer_session = onnxruntime.InferenceSession(
-                self.model.SerializeToString(),
+            self.infer_session = create_infer_session_for_onnx_model(
+                self.model,
                 sess_options=sess_options,
                 providers=self.execution_providers,
             )

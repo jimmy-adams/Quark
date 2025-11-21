@@ -1045,6 +1045,7 @@ Unsqueeze
 UpdateBias
 upscaling
 url
+UserCustomOpLibPath
 UseFP
 UseFP32Scale
 UseGPTQ

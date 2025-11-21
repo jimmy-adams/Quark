@@ -14,6 +14,7 @@ from torch import nn
 
 from quark.onnx.calibration import PowerOfTwoMethod
 from quark.onnx.quantization.quantize import quantize_static
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 
 from .torch_utils import convert_onnx_to_torch, parse_options_to_params, train_torch_module_api
 
@@ -75,7 +76,7 @@ def create_onnx_model(model_path: str) -> None:
 
 def run_onnx_model(model_path: str) -> Any:
     so = onnxruntime.SessionOptions()
-    sess = onnxruntime.InferenceSession(model_path, so, providers=["CPUExecutionProvider"])
+    sess = create_infer_session_for_onnx_model(model_path, so, providers=["CPUExecutionProvider"])
 
     input_name = sess.get_inputs()[0].name
     # input_data = np.random.randint(
