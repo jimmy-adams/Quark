@@ -43,6 +43,8 @@ class TrainParameters:
         drop_ratio: float = 1.0,
         block_recon: bool = False,
         dummy_path: str = "",
+        num_workers: int = 1,
+        pin_memory: bool = False,
     ) -> None:
         """
         :param data_loader: Data loader for torch.
@@ -90,3 +92,5 @@ class TrainParameters:
         self.drop_ratio = drop_ratio
         self.block_recon = block_recon
         self.dummy_path = dummy_path
+        self.num_workers = num_workers
+        self.pin_memory = pin_memory

@@ -528,11 +528,9 @@ class ModelOptimizer:
 
         # Optimize the parameters
         if params.batch_size == 1:
-            num_workers = 0
             prefetch_factor = None
             persistent_workers = False
         else:
-            num_workers = min(params.batch_size, 16)
             prefetch_factor = 2
             persistent_workers = True
 
@@ -541,8 +539,8 @@ class ModelOptimizer:
             batch_size=params.batch_size,
             shuffle=True,
             drop_last=True,
-            pin_memory=True,
-            num_workers=num_workers,
+            pin_memory=params.pin_memory,
+            num_workers=params.num_workers,
             prefetch_factor=prefetch_factor,
             persistent_workers=persistent_workers,
         )

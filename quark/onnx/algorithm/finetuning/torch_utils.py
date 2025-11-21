@@ -111,6 +111,10 @@ def parse_options_to_params(extra_options: dict[str, Any]) -> TrainParameters:
         train_params.warm_start = extra_options["FastFinetune"]["WarmStart"]
     if "DropRatio" in extra_options["FastFinetune"]:
         train_params.drop_ratio = extra_options["FastFinetune"]["DropRatio"]
+    if "NumWorkers" in extra_options["FastFinetune"]:
+        train_params.num_workers = extra_options["FastFinetune"]["NumWorkers"]
+    if "PinMemory" in extra_options["FastFinetune"]:
+        train_params.pin_memory = extra_options["FastFinetune"]["PinMemory"]
 
     if "LogPeriod" in extra_options["FastFinetune"]:
         train_params.log_period = extra_options["FastFinetune"]["LogPeriod"]
