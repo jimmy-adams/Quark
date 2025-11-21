@@ -10,6 +10,7 @@ import datasets
 import pytest
 import torch
 import torch.nn as nn
+from packaging import version
 from safetensors import safe_open
 from testing_algorithms_utils import assert_non_destructive_transform
 from torch.nn.attention import SDPBackend, sdpa_kernel
@@ -99,7 +100,27 @@ SCALING_LAYERS = {
 def run_rotation_training(
     quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool
 ):
-    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="sdpa")
+    if torch.device(torch_device).type == "cpu" or torch.version.cuda is not None:
+        attn_implementation = "sdpa"
+    elif torch.version.hip is not None:
+        rocm_version = ".".join(torch.version.hip.split(".")[:2])
+
+        # NOTE: From testing on `rocm/dev-ubuntu-24.04:6.4.4-complete` + `torch==2.9.0+rocm6.4`,
+        # the training loss on GPU with the above is much worse than on
+        # - CPU device,
+        # - or with torch==2.9.0a0+git1c57644 shipped in `rocm/vllm-dev:nightly_main_20251117` (that uses rocm 7),
+        # - or with torch nightly that uses rocm 7.
+        # It is highly likely that there is a bug in torch SDPA + ROCm 6.4 that we run into in this test if `attn_implementation = "eager"` is not used (later training atol is not met).
+        if version.parse(rocm_version) <= version.parse("6.99"):
+            attn_implementation = "eager"
+        else:
+            attn_implementation = "sdpa"
+    else:
+        raise ValueError(
+            f"Unsupported torch_device={torch_device} along torch.version.cuda=None, torch.version.hip=None"
+        )
+
+    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=attn_implementation)
     model = model.eval()
     model = model.to(torch_device)
 
