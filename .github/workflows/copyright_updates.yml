@@ -32,6 +32,9 @@ on:
   schedule:
     - cron: '0 21 * * 6' # Every Saturday at 21:00
 
+permissions:
+  contents: write
+
 jobs:
   update_copyright:
     name: Update copyright headers and disclaimers
@@ -55,7 +58,7 @@ jobs:
         with:
           pr_target_branch: ${{ matrix.target_branch }}
           pr_reviewers: '["@AMDNeuralOpt/quark_infra_team", "@AMDNeuralOpt/quark-managers"]'
-          token: ${{ vars.USI_SCAN_GHE_ACCESS_TOKEN }}
+          token: ${{ secrets.USI_SCAN_GHE_ACCESS_TOKEN }}
           copyright_excludes_path: ${{ inputs.copyright_excludes_path || '.github/copyright_updates/COPYRIGHT_EXCLUDES' }}
           languages_path: ${{ inputs.languages_path || '.github/copyright_updates/languages_config.yml' }}
           disclaimer_mode: ${{ inputs.disclaimer_mode || 'never' }}
