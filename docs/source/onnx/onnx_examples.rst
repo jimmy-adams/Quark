@@ -19,7 +19,7 @@ The example folder is in amd_quark.zip.
                   + ...
                + onnx # HERE ARE THE ONNX EXAMPLES
                   + image_classification
-                  + language_models
+                  + object_detection
                   + ...
             + ...
 
@@ -32,12 +32,12 @@ ONNX Examples in AMD Quark for This Release
 
    Block Floating Point (BFP) <example_quark_onnx_BFP>
    MX Formats <example_quark_onnx_MX>
-   Fast Finetune AdaRound <example_quark_onnx_adaround>
-   Fast Finetune AdaQuant <example_quark_onnx_adaquant>
-   Cross-Layer Equalization (CLE) <example_quark_onnx_cle>
-   Layer-wise Percentile <example_quark_onnx_layerwise_percentile>
+   Fast Finetune AdaRound <../tutorials/onnx/accuracy_improvement/adaround/onnx_adaround_tutorial>
+   Fast Finetune AdaQuant <../tutorials/onnx/accuracy_improvement/adaquant/onnx_adaquant_tutorial>
+   Cross-Layer Equalization (CLE) <../tutorials/onnx/accuracy_improvement/cle/onnx_cle_tutorial>
+   Layer-wise Percentile <../tutorials/onnx/accuracy_improvement/layerwise/onnx_layerwise_tutorial>
    GPTQ <../tutorials/onnx/accuracy_improvement/gptq/onnx_gptq_tutorial>
-   Mixed Precision <example_quark_onnx_mixed_precision>
+   Mixed Precision <../tutorials/onnx/accuracy_improvement/mixed_precision/onnx_mixed_precision_tutorial>
    Smooth Quant <../tutorials/onnx/accuracy_improvement/smooth_quant/onnx_smooth_quant_tutorial>
    QuaRot <example_quark_onnx_quarot>
    Auto-Search for Ryzen AI Yolo-nas ONNX Model Quantization <example_quark_onnx_ryzenai_yolonas>
@@ -55,7 +55,8 @@ ONNX Examples in AMD Quark for This Release
    :caption: Image Classification
    :maxdepth: 1
 
-   Quantizing a ResNet50-v1-12 Model <example_quark_onnx_image_classification>
+   Quantizing a ResNet50-v1-12 Model <../tutorials/onnx/image_classification/onnx_image_classification_tutorial>
+   Quantizing a Huggingface TIMM Model <../tutorials/onnx/huggingface_timm/onnx_huggingface_timm_tutorial>
 
 .. toctree::
    :caption: Language Models

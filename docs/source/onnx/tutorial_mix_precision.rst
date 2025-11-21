@@ -267,4 +267,4 @@ how to use the L2 Norm metric to achieve automatic mixed precision:
    # and a data reader for calibration.
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
-For a detailed example of using Top1 metric for mixed precision, refer to the :doc:`Mixed Precision Example <example_quark_onnx_mixed_precision>`.
+For a detailed example of using Top1 metric for mixed precision, refer to the :doc:`Mixed Precision Example <../tutorials/onnx/accuracy_improvement/mixed_precision/onnx_mixed_precision_tutorial>`.
