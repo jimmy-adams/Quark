@@ -27,12 +27,14 @@ goto exit
     set conda_env_name=%~3
     set onnxruntime_version=%~4
     set torch_version=%~5
+    set transformers_version=%~6
 
     echo "conda_dir: %conda_dir%"
     echo "conda_env_name: %conda_env_name%"
     echo "python_version: %python_version%"
     echo "onnxruntime_version: %onnxruntime_version%"
     echo "torch_version: %torch_version%"
+    echo "transformers_version: %transformers_version%"
 
     set conda_bin="%conda_dir%\condabin\conda.bat"
     echo "Creating conda environment %conda_env_name% with Python %python_version%..."
@@ -45,7 +47,7 @@ goto exit
     call %conda_bin% activate %conda_env_name%
 
     echo "Installing requirements"
-    call :install_requirements %onnxruntime_version% %torch_version%
+    call :install_requirements %onnxruntime_version% %torch_version% %transformers_version%
     goto :eof
 
 :unset_conda
@@ -75,7 +77,7 @@ goto exit
     goto :eof
 
 :install_requirements
-    rem Function to install the requirements for the project. Takes 2 arguments: onnxruntime_version and torch_version
+    rem Function to install the requirements for the project. Takes 3 arguments: onnxruntime_version, torch_version, and transformers_version
     rem When onnxruntime_version is not provided, onnxruntime is not installed
 
     rem `shift` is not called because this function is called from other functions
@@ -83,12 +85,22 @@ goto exit
 
     set onnxruntime_version=%~1
     set torch_version=%~2
+    set transformers_version=%~3
 
     pip install torch==%torch_version%+cpu -f https://download.pytorch.org/whl/torch_stable.html
     pip install -r requirements.txt
     pip install -r test\requirements.txt
     pip install setuptools wheel
-    pip install transformers==4.51.0
+
+    rem Install specific transformers version from CI matrix
+    rem Note: transformers is NOT listed in requirements.txt or test/requirements.txt
+    rem The version is determined by the CI workflow matrix
+    if defined transformers_version (
+        echo "Installing transformers==%transformers_version%..."
+        pip install transformers==%transformers_version%
+    ) else (
+        echo "WARNING: transformers_version is not provided. Skipping transformers installation."
+    )
 
     if defined onnxruntime_version (
         echo "Installing onnxruntime==%onnxruntime_version%..."

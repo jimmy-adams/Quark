@@ -34,9 +34,12 @@ jobs:
               - 'pyproject.toml'
               - 'requirements.txt'
               - 'setup.py'
+              - '.github/workflows/ci_build_with_kernels.yml'
               - 'quark/version.txt'
               - 'quark/onnx/operators/custom_ops/**'
               - 'quark/torch/kernel/**'
+              - 'tools/ci/install_quark.bat'
+              - 'tools/ci/test_kernel_build.bat'
   install-quark-and-compile-kernels-ubuntu:
     needs: check-paths
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
@@ -98,6 +101,7 @@ jobs:
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.1"]
         torch-version: ["2.9.0"]
+        transformers-version: ["4.55.4"] # Policy: Use chosen stable version for daily/scheduled workflows
     runs-on: [Windows, CPU-Only]
     steps:
       - name: Checkout
@@ -109,6 +113,7 @@ jobs:
           set python_version=${{ matrix.python-version }}
           set onnxruntime_version=${{ matrix.onnxruntime-version }}
           set torch_version=${{ matrix.torch-version }}
+          set transformers_version=${{ matrix.transformers-version }}
           set workspace_root_dir=${{ github.workspace }}
           set conda_dir=C:\Users\z1aieinfra\miniconda3
           set extension_subdir=quark_reg_py%python_version:.=%
@@ -121,8 +126,9 @@ jobs:
           echo "python_version: %python_version%"
           echo "onnxruntime_version: %onnxruntime_version%"
           echo "torch_version: %torch_version%"
+          echo "transformers_version: %transformers_version%"
           echo "extension_subdir: %extension_subdir%"
-          tools\ci\test_kernel_build.bat %conda_dir% %workspace_root_dir% %conda_env_name% %python_version% %onnxruntime_version% %torch_version% py%python_version:.=%_cpu
+          tools\ci\test_kernel_build.bat %conda_dir% %workspace_root_dir% %conda_env_name% %python_version% %onnxruntime_version% %torch_version% py%python_version:.=%_cpu %transformers_version%
       - name: Clean environment
         if: always()
         shell: cmd /C CALL {0}

@@ -13,6 +13,7 @@ set python_version=%4
 set onnxruntime_version=%5
 set torch_version=%6
 set extension_subdir=%7
+set transformers_version=%8
 
 if "%conda_dir%"=="" (
     echo "ERROR: The INPUT conda_dir must be set, but is not set."
@@ -54,15 +55,21 @@ if "%extension_subdir%"=="" (
     exit /b 1
 )
 
+if "%transformers_version%"=="" (
+    echo "ERROR: The INPUT transformers_version must be set, but is not set."
+    exit /b 1
+)
+
 echo "conda_dir: %conda_dir%"
 echo "workspace_root_dir: %workspace_root_dir%"
 echo "conda_env_name: %conda_env_name%"
 echo "python_version: %python_version%"
 echo "onnxruntime_version: %onnxruntime_version%"
 echo "torch_version: %torch_version%"
+echo "transformers_version: %transformers_version%"
 echo "extension_subdir: %extension_subdir%"
 
-call %HERE%\install_quark.bat set_conda %conda_dir% %python_version% %conda_env_name% %onnxruntime_version% %torch_version% || exit /b 1
+call %HERE%\install_quark.bat set_conda %conda_dir% %python_version% %conda_env_name% %onnxruntime_version% %torch_version% %transformers_version% || exit /b 1
 call %HERE%\install_quark.bat install_quark_from_current_src "false" || exit /b 1
 call %HERE%\install_quark.bat verify_quark_basic_import || exit /b 1
 call %HERE%\install_quark.bat clean_quark_torch_extensions_cache || exit /b 1
