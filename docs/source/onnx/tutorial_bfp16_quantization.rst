@@ -85,4 +85,4 @@ If you want to further improve the effectiveness of BFP16 quantization after app
 Example
 -------
 
-An example of quantizing a model using the BFP16 quantization is :doc:`available here <example_quark_onnx_BFP>`.
+An example of quantizing a model using the BFP16 quantization is :doc:`available here <../tutorials/onnx/accuracy_improvement/bfp/onnx_bfp_tutorial>`.
