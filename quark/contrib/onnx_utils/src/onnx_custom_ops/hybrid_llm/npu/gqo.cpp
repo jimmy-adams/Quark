@@ -2587,15 +2587,15 @@ void AMDGQOKernel::aie_execute(
       const bool softmax_wait = bmm2_cpu_en || wait;
       const bool bmm2_wait = continueOnException() || wait;
 
-      __TIC__(execute_bmm1)
+      PROFILING_START(execute_bmm1)
       execute_bmm1(
         bmm1_cpu_en, ss_->bmm1_.get(), *this, ss_->bmm1_inputs_,
         ss_->bmm1_outputs_, xCasted, yCasted, B, N, S_q, H, kv_num_heads_, S_k,
         bmm1_wait, continueOnException(), name(), use_aie_rope_, rewind_pos
       );
-      __TOC__(execute_bmm1, false, name().c_str())
+      PROFILING_END(execute_bmm1, false, name().c_str())
 
-      __TIC__(execute_softmax)
+      PROFILING_START(execute_softmax)
       bool update_mask = (ss_->seq_len_ != S_q) ||
                          (ss_->rewind_pos_ != rewind_pos) ||
                          (ss_->curr_local_window_size_ != local_window_size);
@@ -2606,7 +2606,7 @@ void AMDGQOKernel::aie_execute(
         softmax_wait, continueOnException(), name(), update_mask,
         local_window_size
       );
-      __TOC__(execute_softmax, false, name().c_str())
+      PROFILING_END(execute_softmax, false, name().c_str())
 
       // next time check again, to skip uselss mask bo update
       if (update_mask) {
@@ -2615,13 +2615,13 @@ void AMDGQOKernel::aie_execute(
         ss_->curr_local_window_size_ = local_window_size;
       }
 
-      __TIC__(execute_bmm2)
+      PROFILING_START(execute_bmm2)
       execute_bmm2(
         bmm2_cpu_en, ss_->bmm2_.get(), *this, ss_->bmm2_inputs_,
         ss_->bmm2_outputs_, y2Casted, B, N, S_q, H, kv_num_heads_, S_k,
         bmm2_wait, continueOnException(), name()
       );
-      __TOC__(execute_bmm2, false, name().c_str())
+      PROFILING_END(execute_bmm2, false, name().c_str())
     }
 
   } else {
@@ -3138,8 +3138,8 @@ void AMDGQOKernel::Compute(
   const Clock::time_point compute_start = Clock::now();
 #endif
 
-  __TIC__(Compute)
-  __TIC__(setup)
+  PROFILING_START(Compute)
+  PROFILING_START(setup)
   if (ss_->bmm1_inputs_.empty()) {
     initializeKernels();
   }
@@ -3151,7 +3151,7 @@ void AMDGQOKernel::Compute(
     wait_for_data_ = true;
   }
 
-  __TIC__(LoadLoraData)
+  PROFILING_START(LoadLoraData)
   if (Lora::isEnabled()) {
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
@@ -3164,7 +3164,7 @@ void AMDGQOKernel::Compute(
       }
     }
   }
-  __TOC__(LoadLoraData, false, name().c_str())
+  PROFILING_END(LoadLoraData, false, name().c_str())
 
   context_p_ = context;
 
@@ -3245,13 +3245,13 @@ void AMDGQOKernel::Compute(
   UpdateSharedBuffer(
     (use_aie_chunk_gqa || !is_prefill) ? npu_kernel_size_q_ : npu_kernel_size_
   );
-  __TOC__(setup, false, name().c_str())
+  PROFILING_END(setup, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point input_format_start = Clock::now();
 #endif
 
-  __TIC__(input_format)
+  PROFILING_START(input_format)
   Ort::MemoryInfo memory_info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
@@ -3480,7 +3480,7 @@ void AMDGQOKernel::Compute(
   auto present_v_data_type =
     present_v.GetTensorTypeAndShapeInfo().GetElementType();
   uint16_t* present_v_data = present_v.GetTensorMutableData<uint16_t>();
-  __TOC__(input_format, false, name().c_str())
+  PROFILING_END(input_format, false, name().c_str())
 
   // Note(ltp): Using aie kernel when:
   // - prefill phase
@@ -3528,7 +3528,7 @@ void AMDGQOKernel::Compute(
 
   auto output_cast =
     executeMatMulNBits(context, qkv_shape, is_prefill, seq_len, mm_inp);
-  __TIC__(output_format2)
+  PROFILING_START(output_format2)
 
   output_ptr1 = {};
 
@@ -3539,7 +3539,7 @@ void AMDGQOKernel::Compute(
   // releasing this buffers after `kv_cache_update` because it might have a
   // reference to the buffer
   v_data_buffer = {};
-  __TOC__(output_format2, false, name().c_str())
+  PROFILING_END(output_format2, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point output_format_end = Clock::now();
@@ -3593,14 +3593,14 @@ void AMDGQOKernel::Compute(
       shared_buffer_.Reset();
     }
   }
-  __TOC__(Compute, false, name().c_str())
+  PROFILING_END(Compute, false, name().c_str())
 }
 
 bool AMDGQOKernel::executeMatMulNBits(
   OrtKernelContext* context, const std::vector<int64_t>& qkv_shape,
   bool is_prefill, int64_t seq_len, const uint16_t* mm_inp
 ) {
-  __TIC__(execute_matmul)
+  PROFILING_START(execute_matmul)
   Ort::KernelContext ctx{context};
 
   std::vector<int64_t> out_shape;
@@ -3637,12 +3637,12 @@ bool AMDGQOKernel::executeMatMulNBits(
       static_cast<int>(matmulnbits_attrs_.block_size), cnt_
     );
   }
-  __TOC__(execute_matmul, false, name().c_str())
+  PROFILING_END(execute_matmul, false, name().c_str())
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point o_proj_end = Clock::now();
 #endif
-  __TIC__(output_format1)
+  PROFILING_START(output_format1)
   if (useExternalData()) {
     loadData();
   }
@@ -3653,7 +3653,7 @@ bool AMDGQOKernel::executeMatMulNBits(
       );
     });
   }
-  __TOC__(output_format1, false, name().c_str())
+  PROFILING_END(output_format1, false, name().c_str())
 
   return output_cast;
 }
@@ -4322,17 +4322,17 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
   const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
   int64_t S_padded, int64_t rewind_pos, Ort::BFloat16_t* bf16_k_rope_data
 ) {
-  __TIC__(runAieRope)
+  PROFILING_START(runAieRope)
 
   uint16_t* bf16_k_rope_map_ptr = nullptr;
   if (rotary_interleaved_ ||
       mha_aie_kernel_info_.isNumHeadsSupported(kv_num_heads_)) {
-    __TIC__(execute_mharopeK)
+    PROFILING_START(execute_mharopeK)
     bf16_k_rope_map_ptr = rope_aie_execute(
       k_data_ptr, kv_num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
       S_padded, true, rewind_pos
     );
-    __TOC__(execute_mharopeK, false, name().c_str())
+    PROFILING_END(execute_mharopeK, false, name().c_str())
   } else {
     // need to pad and tile for not supported num_head
     // since the supported num_head is enough, just maintain this branch
@@ -4349,14 +4349,14 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
     );
   }
 
-  __TIC__(execute_mharopeQ)
+  PROFILING_START(execute_mharopeQ)
   auto bf16_q_rope = rope_aie_execute(
     (uint16_t*)q_data_ptr, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
     S_padded, false, rewind_pos
   );
-  __TOC__(execute_mharopeQ, false, name().c_str())
+  PROFILING_END(execute_mharopeQ, false, name().c_str())
 
-  __TIC__(sync_cp_ropeK_out)
+  PROFILING_START(sync_cp_ropeK_out)
   const size_t in_bo_size =
     kv_num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size * sizeof(uint16_t);
   RecordDuration(Metric::XRTBOSync, [&]() {
@@ -4384,8 +4384,8 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
       );
     }
   }
-  __TOC__(sync_cp_ropeK_out, false, name().c_str())
-  __TOC__(runAieRope, false, name().c_str())
+  PROFILING_END(sync_cp_ropeK_out, false, name().c_str())
+  PROFILING_END(runAieRope, false, name().c_str())
 
   return {bf16_k_rope_padded, bf16_q_rope};
 }

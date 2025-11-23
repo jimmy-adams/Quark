@@ -589,8 +589,8 @@ void AMDMatMulNBitsKernel::Compute(
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
-  __TIC__(Compute)
-  __TIC__(setup)
+  PROFILING_START(Compute)
+  PROFILING_START(setup)
   // Get ORT Kernel Context
   Ort::KernelContext ctx(context);
 
@@ -654,14 +654,14 @@ void AMDMatMulNBitsKernel::Compute(
     wait_for_data = true;
   }
 
-  __TIC__(loadLora);
+  PROFILING_START(loadLora);
   if (Lora::isEnabled()) {
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
       lora_buffers_.setLora(lora_name);
       if (lora_name != "base") {
-        //__TIC__(loadLoraHeader)
-        // auto header = proto::getHeader(Lora::header().string());
+        // PROFILING_START(loadLoraHeader)
+        //  auto header = proto::getHeader(Lora::header().string());
         //_TOC__(loadLoraHeader, false, name().c_str())
         loadLoraData();
       } else {
@@ -670,9 +670,9 @@ void AMDMatMulNBitsKernel::Compute(
       }
     }
   }
-  __TOC__(loadLora, false, name().c_str())
-  __TOC__(setup, false, name().c_str())
-  __TIC__(input_format)
+  PROFILING_END(loadLora, false, name().c_str())
+  PROFILING_END(setup, false, name().c_str())
+  PROFILING_START(input_format)
 
   // Extracting the input and output information
   auto input_tensor = ctx.GetInput(0);  // Input activations
@@ -740,7 +740,7 @@ void AMDMatMulNBitsKernel::Compute(
     in_data_ptr = (uint16_t*)input_data;
   }
 
-  __TOC__(input_format, false, name().c_str())
+  PROFILING_END(input_format, false, name().c_str())
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point input_format_start = Clock::now();
 #endif
@@ -749,8 +749,8 @@ void AMDMatMulNBitsKernel::Compute(
   const Clock::time_point input_format_end = Clock::now();
 #endif
 
-  __TIC__(execute_matmul)
-  __TIC__(create_bo)
+  PROFILING_START(execute_matmul)
+  PROFILING_START(create_bo)
   if (auto res = shared_buffer_.Validate("in", ss_->gemm_input)) {
     ss_->gemm_input = ss_->gemm->bind_bo(res->ptr, res->len);
   }
@@ -768,7 +768,7 @@ void AMDMatMulNBitsKernel::Compute(
       ss_->gemm_last_scratch_len = res->len;
     }
   }
-  __TOC__(create_bo, false, name().c_str())
+  PROFILING_END(create_bo, false, name().c_str())
 
   std::vector<int64_t> out_shape;
   for (unsigned i = 0; i < (input_shape.size() - 1); i++)
@@ -820,17 +820,17 @@ void AMDMatMulNBitsKernel::Compute(
   }
   in_data_ptr = nullptr;
   in_data_buffer = {};
-  __TIC__(JIRLoadWts)
+  PROFILING_START(JIRLoadWts)
   if (useExternalData()) {
     loadData();
   }
-  __TOC__(JIRLoadWts, false, name().c_str())
-  __TOC__(execute_matmul, false, name().c_str())
+  PROFILING_END(JIRLoadWts, false, name().c_str())
+  PROFILING_END(execute_matmul, false, name().c_str())
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point execute_end = Clock::now();
 #endif
 
-  __TIC__(output_format)
+  PROFILING_START(output_format)
   // we know that matmulnbits only has one output so any value implies casting
   if (!output_cast_indices_.empty()) {
     auto casted = false;
@@ -865,7 +865,7 @@ void AMDMatMulNBitsKernel::Compute(
       });
     }
   }
-  __TOC__(output_format, false, name().c_str())
+  PROFILING_END(output_format, false, name().c_str())
 
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point output_format_end = Clock::now();
@@ -890,7 +890,7 @@ void AMDMatMulNBitsKernel::Compute(
       shared_buffer_.Reset();
     }
   }
-  __TOC__(Compute, false, name().c_str())
+  PROFILING_END(Compute, false, name().c_str())
 }
 
 AMDMatMulNBitsKernel::~AMDMatMulNBitsKernel() {

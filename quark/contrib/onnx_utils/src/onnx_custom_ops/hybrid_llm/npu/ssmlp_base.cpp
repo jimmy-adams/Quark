@@ -1241,8 +1241,8 @@ template <typename T>
 void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // to dump to file
   // MY_LOG(2) << "\n\n- AMD SSLRN compute start ...\n";
-  __TIC__(Compute)
-  __TIC__(setup)
+  PROFILING_START(Compute)
+  PROFILING_START(setup)
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif
@@ -1266,7 +1266,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     wait_for_data = true;
   }
 
-  __TIC__(LoadLoraData)
+  PROFILING_START(LoadLoraData)
   if (Lora::isEnabled()) {
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != lora_buffers_.getLoraName()) {
@@ -1279,7 +1279,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       }
     }
   }
-  __TOC__(LoadLoraData, false, name().c_str())
+  PROFILING_END(LoadLoraData, false, name().c_str())
 
   Ort::KernelContext ctx(context);
   auto num_inputs = ctx.GetInputCount();
@@ -1296,12 +1296,12 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // in DD eager execute. Windows makes a copy unlike Linux
   const bool execute_async = true;
 #endif  // _WIN32
-  __TOC__(setup, false, name().c_str())
+  PROFILING_END(setup, false, name().c_str())
 
   // MY_LOG(2) << "num_inputs " << num_inputs << " "
   //           << "num_outputs " << num_outputs << " ";
 
-  __TIC__(input_format)
+  PROFILING_START(input_format)
   auto input = ctx.GetInput(0);  // Input
   auto skip = ctx.GetInput(1);   // skip
 
@@ -1374,7 +1374,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   } else
     skip_ptr = (uint16_t*)skip_data;
 
-  __TOC__(input_format, false, name().c_str())
+  PROFILING_END(input_format, false, name().c_str())
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point input_format_start = Clock::now();
 #endif
@@ -1533,7 +1533,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
     constexpr bool rmsnorm_cpu_en = false;
 
-    __TIC__(execute_add)
+    PROFILING_START(execute_add)
     if (is_ssgmlp_) {
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -1551,7 +1551,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
     }
-    __TOC__(execute_add, false, name().c_str())
+    PROFILING_END(execute_add, false, name().c_str())
 
     uint16_t* rms_wt_map = rms_norm_wt_inputs.template map<uint16_t*>();
     MemCpy((void*)rms_wt_map, wts_.data(), num_el_bo);
@@ -1569,13 +1569,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       std::vector<xrt::bo> rms_in = {add1_outputs_[0], rms_norm_wt_inputs};
 
       // Execute RMS Norm
-      __TIC__(execute_rmsnorm)
+      PROFILING_START(execute_rmsnorm)
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           ss_->rms_norm_->execute(rms_in, rms_norm1_outputs_, execute_async);
         });
       });
-      __TOC__(execute_rmsnorm, false, name().c_str())
+      PROFILING_END(execute_rmsnorm, false, name().c_str())
     } else {
       // std::cout << "rmsnorm1 on cpu M = " << M << ", K = " << K << "\n";
 
@@ -1710,7 +1710,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // NOT: this assumes buffer layout is
   //[add_op0|add_op1|gate|up|down]
 
-  __TIC__(create_bo)
+  PROFILING_START(create_bo)
   if (auto rebind =
         shared_buffer_.Validate("gp", gp_->get_outputs(kGemmBOsSelector)[0])) {
     gp_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
@@ -1747,7 +1747,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       ss_->gemm_last_scratch_len_ = rebind->len;
     }
   }
-  __TOC__(create_bo, false, name().c_str())
+  PROFILING_END(create_bo, false, name().c_str())
 
   std::vector<xrt::bo> gate_inputs = {ss_->add_->get_inputs()[1]};
   auto gate_outputs = gp_->get_outputs(kGemmBOsSelector);
@@ -1790,7 +1790,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     bool silu_cpu_en = false;
     bool wait = silu_cpu_en || execute_async;
 
-    __TIC__(execute_matmul_gp)
+    PROFILING_START(execute_matmul_gp)
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {gate_in[0]};
       if (Lora::isEnabled()) {
@@ -1812,11 +1812,11 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
     }
-    __TOC__(execute_matmul_gp, false, name().c_str())
+    PROFILING_END(execute_matmul_gp, false, name().c_str())
 
     // MY_LOG(2) << "exec gp...";
     //  Up proj
-    __TIC__(execute_matmul_up)
+    PROFILING_START(execute_matmul_up)
     if (!gate_up_fused_) {
       up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
       auto up_outputs = up_->get_outputs(gp_M);
@@ -1843,7 +1843,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           });
         });
       }
-      __TOC__(execute_matmul_up, false, name().c_str())
+      PROFILING_END(execute_matmul_up, false, name().c_str())
 
       // Silu
       // MY_LOG(2) << "exec up...";
@@ -1860,13 +1860,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
             silu->set_kernel_shape(a_shape_silu);
           });
         });
-        __TIC__(execute_silu)
+        PROFILING_START(execute_silu)
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
             silu->execute(gate_outputs, gate_outputs, execute_async);
           });
         });
-        __TOC__(execute_silu, false, name().c_str())
+        PROFILING_END(execute_silu, false, name().c_str())
       } else {
         // std::cout << "running silu on cpu M = " << gp_M << ", K = " << gp_n
         // <<
@@ -1904,13 +1904,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
       std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
 
-      __TIC__(execute_ewmul)
+      PROFILING_START(execute_ewmul)
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
         });
       });
-      __TOC__(execute_ewmul, false, name().c_str())
+      PROFILING_END(execute_ewmul, false, name().c_str())
     } else {
       // Silu + mul
       activation_execute(gp_M, gate_outputs, ewmul_outputs, wait);
@@ -1922,7 +1922,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     wait = !supported_shapes && !continueOnException();
     // MY_LOG(2) << "exec gp...";
     //  Up proj
-    __TIC__(execute_matmul_dp)
+    PROFILING_START(execute_matmul_dp)
     int dp_share_buf_index = gate_up_fused_ ? 1 : 2;
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {dp_inputs[0]};
@@ -1948,7 +1948,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
     }
-    __TOC__(execute_matmul_dp, false, name().c_str())
+    PROFILING_END(execute_matmul_dp, false, name().c_str())
   } else {
     // MY_LOG(2) << "gp_M==1..."; // token phase
     gate_const = gp_->get_const();
@@ -1989,26 +1989,26 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     }
 
     // Gate proj
-    __TIC__(execute_matmul_gp)
+    PROFILING_START(execute_matmul_gp)
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
         gp_->execute(gate_in, gate_outputs, wait);
       });
     });
-    __TOC__(execute_matmul_gp, false, name().c_str())
+    PROFILING_END(execute_matmul_gp, false, name().c_str())
 
     // Up proj
     if (!gate_up_fused_) {
       up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
       up_const = up_->get_const();
       up_in.push_back(up_const[cnt]);
-      __TIC__(execute_matmul_up)
+      PROFILING_START(execute_matmul_up)
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           up_->execute(up_in, up_outputs, wait);
         });
       });
-      __TOC__(execute_matmul_up, false, name().c_str())
+      PROFILING_END(execute_matmul_up, false, name().c_str())
 
       // Silu
       auto silu = (ryzenai::silu<uint16_t, uint16_t>*)ss_->silu_.get();
@@ -2022,13 +2022,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
 
-      __TIC__(execute_silu)
+      PROFILING_START(execute_silu)
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           silu->execute(gate_outputs, gate_outputs, execute_async);
         });
       });
-      __TOC__(execute_silu, false, name().c_str())
+      PROFILING_END(execute_silu, false, name().c_str())
 
       tryContinueOnException([&]() {
         RecordDuration(Metric::Tiling, [&]() {
@@ -2037,13 +2037,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
       std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
 
-      __TIC__(execute_ewmul)
+      PROFILING_START(execute_ewmul)
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
           ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
         });
       });
-      __TOC__(execute_ewmul, false, name().c_str())
+      PROFILING_END(execute_ewmul, false, name().c_str())
     } else {
       activation_execute(gp_M, gate_outputs, ewmul_outputs, wait);
     }
@@ -2055,13 +2055,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       wait = true;
     }
 
-    __TIC__(execute_matmul_dp)
+    PROFILING_START(execute_matmul_dp)
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
         dp_->execute(dp_inputs, dp_outputs, wait);
       });
     });
-    __TOC__(execute_matmul_dp, false, name().c_str())
+    PROFILING_END(execute_matmul_dp, false, name().c_str())
   }
 
   if (useExternalData()) {
@@ -2129,7 +2129,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     constexpr bool rmsnorm_cpu_en = false;
     if (num_outputs == 2) {
       // Input BO
-      __TIC__(execute_add)
+      PROFILING_START(execute_add)
       std::vector<xrt::bo> add_in;
       if (is_ssgmlp_) {
         add_in = {add1_outputs_[0], rms_norm4_outputs[0]};
@@ -2143,7 +2143,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           );
         });
       });
-      __TOC__(execute_add, false, name().c_str())
+      PROFILING_END(execute_add, false, name().c_str())
 
       auto skip_input_bias_add_output =
         ctx.GetOutput(1, dimensions_input);  // Output activation
@@ -2167,14 +2167,14 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
       std::vector<xrt::bo> rms_in = {add2_outputs[0], rms_norm2_wt_inputs};
 
-      __TIC__(execute_rmsnorm)
+      PROFILING_START(execute_rmsnorm)
       if constexpr (!rmsnorm_cpu_en) {
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
             ss_->rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
           });
         });
-        __TOC__(execute_rmsnorm, false, name().c_str())
+        PROFILING_END(execute_rmsnorm, false, name().c_str())
       } else {
         // std::cout <<"rmsnorm2 on cpu M = " << M << ", K = " << K << "\n";
         std::uint16_t* in_ptr = add2_outputs[0].map<std::uint16_t*>();
@@ -2216,7 +2216,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       }
 
     } else {
-      __TIC__(execute_add)
+      PROFILING_START(execute_add)
       std::vector<xrt::bo> add_in = {add1_outputs_[0], dp_outputs[0]};
       tryContinueOnException([&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
@@ -2225,7 +2225,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           );
         });
       });
-      __TOC__(execute_add, false, name().c_str())
+      PROFILING_END(execute_add, false, name().c_str())
       uint16_t* rms_wt2_map = rms_norm2_wt_inputs.template map<uint16_t*>();
       MemCpy((void*)rms_wt2_map, wts2_.data(), num_el_bo2);
 
@@ -2239,14 +2239,14 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
       // Execute RMS Norm
       if constexpr (!rmsnorm_cpu_en) {
-        __TIC__(execute_rmsnorm)
+        PROFILING_START(execute_rmsnorm)
         std::vector<xrt::bo> rms_in = {add2_outputs[0], rms_norm2_wt_inputs};
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
             ss_->rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
           });
         });
-        __TOC__(execute_rmsnorm, false, name().c_str())
+        PROFILING_END(execute_rmsnorm, false, name().c_str())
       } else {
         // std::cout <<"rmsnorm2 on cpu M = " << M << ", K = " << K << "\n";
 
@@ -2271,7 +2271,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     const auto rmsnorm2_out_size = B * M * K * sizeof(std::uint16_t);
     const auto rmsnorm2_out_offset = 0;
 
-    __TIC__(output_format)
+    PROFILING_START(output_format)
     RecordDuration(Metric::XRTBOSync, [&]() {
       rms_norm2_outputs[0].sync(
         XCL_BO_SYNC_BO_FROM_DEVICE, rmsnorm2_out_size, rmsnorm2_out_offset
@@ -2288,7 +2288,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     } else {
       MemCpy(ssmlp_out_data, output_data_, B * M * K * sizeof(uint16_t));
     }
-    __TOC__(output_format, false, name().c_str())
+    PROFILING_END(output_format, false, name().c_str())
 
   } else {
     uint16_t* dp_output_bo;
@@ -2412,7 +2412,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   measurements_.at(EventID::LRN1_EXECUTE_ID) += add_rms_1_duration;
 #endif
   // MY_LOG(2) << "- AMD SSMLP compute done ...\n";
-  __TOC__(Compute, false, name().c_str())
+  PROFILING_END(Compute, false, name().c_str())
 }  // end of compute
 
 }  // namespace ryzenai::onnx_utils
