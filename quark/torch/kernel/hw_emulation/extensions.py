@@ -87,9 +87,21 @@ def compile_kernel(
             extra_cflags.append("-DUSE_CUDA")
             extra_cuda_cflags.append("-DUSE_CUDA")
 
-        logger.info("C++ kernel build directory " + compile_dir)
-        logger.info("C++ kernel loading. First-time compilation may take a few minutes...")
         with set_rocm_user_architecture():
+            build_arch = ""
+            if torch.version.hip is not None:
+                if os.environ.get("PYTORCH_ROCM_ARCH", None) is not None:
+                    build_arch = f" Building for architectures PYTORCH_ROCM_ARCH='{os.environ['PYTORCH_ROCM_ARCH']}'."
+            elif torch.version.cuda is not None:
+                if os.environ.get("TORCH_CUDA_ARCH_LIST", None) is not None:
+                    build_arch = (
+                        f" Building for architectures TORCH_CUDA_ARCH_LIST='{os.environ['TORCH_CUDA_ARCH_LIST']}'."
+                    )
+
+            logger.info(
+                f"C++ kernel build directory: {compile_dir}. First-time compilation may take a few minutes...{build_arch}"
+            )
+
             return load(
                 name=kernel_name,
                 sources=sources,
