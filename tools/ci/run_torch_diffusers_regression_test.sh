@@ -26,7 +26,7 @@ mkdir -p "$LOG_DIR"
 
 source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
 source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
-conda_env_name="quark_reg_py${PYTHON_VERSION//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}"
+conda_env_name="quark_reg_py${PYTHON_VERSION//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}_transformers${TRANSFORMERS_VERSION//./}"
 
 if [ "$GITHUB_ACTIONS" = "True" ]; then
     echo "Running on GitHub Actions"

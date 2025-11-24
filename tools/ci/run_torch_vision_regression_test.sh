@@ -24,7 +24,7 @@ mkdir -p "$LOG_DIR"
 
 source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
 source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}"
+conda_env_name="quark_reg_py${PYTHON_VERSION//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}_transformers${TRANSFORMERS_VERSION//./}"
 
 if [ "$GITHUB_ACTIONS" = "True" ]; then
     echo "Running on GitHub Actions"
@@ -78,3 +78,5 @@ SECONDS=0
 CMD="python3 quantize.py --save_dir=./quant_result --model_name=$MODEL_NAME --pretrained="./"$filename --data_dir=${LOCAL_DATA_CACHE}/Imagenet --qat --early_stop"
 echo "cmd"$CMD
 eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
+duration=$SECONDS
+date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE"

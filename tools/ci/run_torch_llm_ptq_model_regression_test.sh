@@ -29,7 +29,7 @@ mkdir -p "$LOG_DIR"
 
 source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
 source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}"
+conda_env_name="quark_reg_py${PYTHON_VERSION//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}_transformers${TRANSFORMERS_VERSION//./}"
 
 if [ "$GITHUB_ACTIONS" = "True" ]; then
     echo "Running on GitHub Actions"
@@ -111,16 +111,22 @@ if [ "$EXPORT_FLAG" == "true" ]; then
         IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_gpu"
     fi
     LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_export_${EXPORT_FORMAT}.log"
+    SECONDS=0
     CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --model_export ${EXPORT_FORMAT} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Export: ${CMD}"
     eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
+    duration=$SECONDS
+    date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE"
 
     if [ "$EXPORT_FORMAT" == "hf_format" ]; then
         # Run import/reload test
         LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
         IMPORT_CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
         echo ">>> Running Import: ${IMPORT_CMD}"
+        SECONDS=0
         eval "${IMPORT_CMD}" 2>&1 | tee -a "$LOG_FILE_IMPORT"
+        duration=$SECONDS
+        date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE_IMPORT"
     fi
 else
     # Run quantization
@@ -133,7 +139,10 @@ else
     fi
     CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Quantization: ${CMD}"
+    SECONDS=0
     eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
+    duration=$SECONDS
+    date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE"
 fi
 
 echo "Test finished."
