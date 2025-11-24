@@ -76,7 +76,7 @@ jobs:
       uses: ./.github/actions/download_and_deploy
       with:
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-        source_branch: ${{ github.ref }}
+        source_branch: ${{ github.ref_name }}
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
         testinfo: nightly_onnx_linux_cpu_amd

@@ -1462,6 +1462,10 @@ jobs:
       with:
         name: logs_regression_test
         path: logs_regression_test
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.12'
     - name: Restore matrix.yaml
       run: |
         echo "${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}" > matrix.yml
@@ -1519,7 +1523,7 @@ jobs:
     - name: Get recent commits
       id: get_commits
       run: |
-        python .github/scripts/get_recent_commits.py --hours ${{ env.COMMITS_HOURS_LOOKBACK }} --branch ${{ github.ref_name }} --output ${{ github.workspace }}/commits_table.html --authors-output ${{ github.workspace }}/author_emails.txt
+        python3 .github/scripts/get_recent_commits.py --hours ${{ env.COMMITS_HOURS_LOOKBACK }} --branch ${{ github.ref_name }} --output ${{ github.workspace }}/commits_table.html --authors-output ${{ github.workspace }}/author_emails.txt
     - name: Generate email recipients
       id: generate_recipients
       run: |
