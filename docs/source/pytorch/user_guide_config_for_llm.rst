@@ -48,6 +48,11 @@ The following table shows the quantization schemes supported by :py:class:`.LLMT
 |                 | - Per-tensor quantization       | - AMD MI350 GPU        |
 |                 | - Static quantization           | - AMD MI355 GPU        |
 +-----------------+---------------------------------+------------------------+
+| ptpc_fp8        | - FP8 E4M3 format               | - AMD MI300 GPU        |
+|                 | - Weight: Per-channel static    | - AMD MI350 GPU        |
+|                 | - Activation: Per-token dynamic | - AMD MI355 GPU        |
+|                 | - Optimized for vLLM inference  |                        |
++-----------------+---------------------------------+------------------------+
 | mxfp4           | - OCP MXFP4 format              | - AMD MI350 GPU        |
 |                 | - Per-group quantization        | - AMD MI355 GPU        |
 |                 | - Group size 32                 |                        |

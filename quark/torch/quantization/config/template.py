@@ -15,6 +15,7 @@ from quark.torch.quantization.config.config import (
     AWQConfig,
     BFP16Spec,
     Config,
+    FP8E4M3PerChannelSpec,
     FP8E4M3PerTensorSpec,
     GPTAQConfig,
     GPTQConfig,
@@ -164,6 +165,22 @@ class BFP16Scheme(QuantizationScheme):
         return QLayerConfig(weight=spec, input_tensors=spec)
 
 
+class PTPCFP8Scheme(QuantizationScheme):
+    """Scheme for PTPC FP8 quantization (Dynamic activation per-token quantization, weight quantization per-channel).
+
+    Uses FP8 Per-Channel Static for weights and FP8 Per-Token Dynamic for activations.
+    """
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = FP8E4M3PerChannelSpec(is_dynamic=False, ch_axis=0).to_quantization_spec()
+        input_spec = FP8E4M3PerChannelSpec(is_dynamic=True, ch_axis=1).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class QuantizationSchemeCollection:
     """Collection for quantization schemes."""
 
@@ -188,6 +205,7 @@ class QuantizationSchemeCollection:
 
         # FP8 quantization schemes
         self._schemes["fp8"] = FP8Scheme()
+        self._schemes["ptpc_fp8"] = PTPCFP8Scheme()
 
         # OCP MXFP quantization schemes
         self._schemes["mxfp4"] = MXFP4Scheme()
@@ -237,6 +255,7 @@ class LLMTemplate:
     Note:
         - The quantization schemes supported by the template are:
             - fp8
+            - ptpc_fp8
             - int4_wo_32
             - int4_wo_64
             - int4_wo_128

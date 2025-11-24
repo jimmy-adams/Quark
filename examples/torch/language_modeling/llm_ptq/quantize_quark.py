@@ -37,6 +37,7 @@ SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_uint4_per_group_asym": "uint4_wo",
     "w_int8_a_int8_per_tensor_sym": "int8",
     "w_fp8_a_fp8": "fp8",
+    "ptpc_fp8": "ptpc_fp8",
     "w_mxfp4_a_mxfp4": "mxfp4",
     "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
     "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",

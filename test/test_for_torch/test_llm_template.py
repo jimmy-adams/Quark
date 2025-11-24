@@ -19,7 +19,7 @@ from quark.torch.quantization.config.config import (
     RotationConfig,
     SmoothQuantConfig,
 )
-from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.config.type import Dtype, QSchemeType
 
 
 def test_llm_template_basic_initialization():
@@ -104,6 +104,7 @@ def test_supported_schemes():
     template = LLMTemplate.get("llama")
     expected_schemes = [
         "fp8",
+        "ptpc_fp8",
         "int4_wo_32",
         "int4_wo_64",
         "int4_wo_128",
@@ -128,6 +129,7 @@ def test_supported_schemes():
         "uint4_wo_64",
         "uint4_wo_128",
         "fp8",
+        "ptpc_fp8",
         "mxfp4",
         "mxfp6_e3m2",
         "mxfp6_e2m3",
@@ -216,6 +218,25 @@ def test_fp8_scheme():
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
     assert config.global_quant_config.input_tensors.dtype == Dtype.fp8_e4m3
+
+
+def test_ptpc_fp8_scheme():
+    """Test PTPC FP8 quantization scheme (Per-Token Per-Channel)"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("ptpc_fp8")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.input_tensors is not None
+    # Weight: FP8 Per-Channel Static
+    assert config.global_quant_config.weight.qscheme == QSchemeType.per_channel
+    assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
+    assert config.global_quant_config.weight.is_dynamic is False
+    assert config.global_quant_config.weight.ch_axis == 0
+    # Activation: FP8 Per-Token Dynamic
+    assert config.global_quant_config.input_tensors.qscheme == QSchemeType.per_channel
+    assert config.global_quant_config.input_tensors.dtype == Dtype.fp8_e4m3
+    assert config.global_quant_config.input_tensors.is_dynamic is True
+    assert config.global_quant_config.input_tensors.ch_axis == 1
 
 
 def test_mxfp4_scheme():

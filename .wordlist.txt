@@ -772,6 +772,8 @@ PSNR
 psu
 PSU
 pth
+ptpc
+ptpc_fp8
 ptq
 PTQ
 PWD
