@@ -161,7 +161,7 @@ def task_eval(
     multimodal: bool = False,
     output_path: str | None = None,
     gen_kwargs: dict[Any] | None = None,
-    model_args: dict | None = None,
+    model_args: dict | str = "",
     fewshot_as_multiturn: bool = False,
     log_samples: bool = False,
 ) -> None:
