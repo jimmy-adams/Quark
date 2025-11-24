@@ -117,6 +117,25 @@ def require_torch_lower_or_equal(max_version: str) -> Callable[[Any], Any]:
     return decorator
 
 
+def skip_torch_version(skip_version: str) -> Callable[[Any], Any]:
+    """Decorator marking a test that skips if the torch version is equal to the given version"""
+    from functools import wraps
+
+    def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        @wraps(fn)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            torch_version = version.parse(torch.__version__.split("+")[0])
+            if torch_version == version.parse(skip_version):
+                pytest.skip(
+                    f"Test skips if the torch version is equal to {skip_version}, current is {torch.__version__}"
+                )
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 def use_temporary_directory(func):  # type: ignore
     def wrapper(*args, **kwargs):  # type: ignore
         with tempfile.TemporaryDirectory() as tmpdir:

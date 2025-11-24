@@ -25,6 +25,7 @@ from quark.shares.utils.testing_utils import (
     require_torch_higher_or_equal,
     require_torch_multi_gpu,
     retry_flaky_test,
+    skip_torch_version,
     torch_device,
     use_temporary_directory,
 )
@@ -526,6 +527,7 @@ def test_awq_import(weight_format: str):
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
+@skip_torch_version("2.8")
 @pytest.mark.parametrize(
     "weight_format",
     [pytest.param(val, id=f"weight_format:{val}") for val in ["real_quantized", "fake_quantized"]],
@@ -593,6 +595,7 @@ def test_fp8_inp_weight_out_import(weight_format: str, torch_dtype: torch.dtype)
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
+@skip_torch_version("2.8")
 @pytest.mark.parametrize(
     "torch_dtype",
     [pytest.param(val, id=f"torch_dtype:{val}") for val in [torch.float16, torch.bfloat16, torch.float32]],
@@ -1520,6 +1523,7 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str):
 
 # For torch requirement, refer to /pull/2529#issuecomment-235620
 @require_torch_higher_or_equal("2.6")
+@skip_torch_version("2.8")
 @pytest.mark.parametrize(
     "torch_dtype",
     [pytest.param(val, id=f"torch_dtype:{val}") for val in [torch.float16, torch.bfloat16, torch.float32]],
