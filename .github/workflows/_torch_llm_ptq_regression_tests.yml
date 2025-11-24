@@ -62,7 +62,7 @@ jobs:
           python3 -c "import yaml, json, sys; json.dump(yaml.safe_load(sys.stdin), sys.stdout)" < matrix.yaml > matrix.json
           echo "matrix-json=$(cat matrix.json)" >> $GITHUB_OUTPUT
   Run-llm-ptq-regression:
-    runs-on: [ROCm]
+    runs-on: ${{ matrix.runner || 'ROCm' }}
     needs: convert-matrix
     strategy:
       fail-fast: false

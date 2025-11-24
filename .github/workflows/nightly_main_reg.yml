@@ -250,6 +250,7 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 2
+              runner: MI325
             # - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
             #   model_name: GPT-OSS_20B
             #   model_path_suffix: openai/gpt-oss-20b
@@ -349,6 +350,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
+              runner: MI325
             # - cfg_name: "w_uint4_per_group_asym_with_gptq"
             #   model_name: GPT-OSS_20B
             #   model_path_suffix: openai/gpt-oss-20b
@@ -529,6 +531,7 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 2
+              runner: MI325
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -988,6 +991,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
+              runner: MI325
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -1186,6 +1190,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
+              runner: MI300
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -1231,6 +1236,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
+              runner: MI300
             - cfg_name: "w_uint4_per_channel_asym_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -1284,7 +1290,8 @@ jobs:
               base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
               export_format: hf_format
-              require_gpu_count: 3
+              require_gpu_count: 2
+              runner: MI300
             - cfg_name: "w_mxfp4_autosmoothquant"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
@@ -1302,7 +1309,8 @@ jobs:
               base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
-              require_gpu_count: 3
+              require_gpu_count: 2
+              runner: MI325
             - cfg_name: "w_int8_a_int8_per_token_dynamic_autosmooth"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
@@ -1321,6 +1329,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
+              runner: MI300
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           {
