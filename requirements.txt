@@ -12,6 +12,7 @@ onnxslim
 pandas
 plotly
 protobuf
+pydantic
 rich
 scipy
 sentencepiece
