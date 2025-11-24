@@ -83,10 +83,10 @@ static void convert_buffer_bfloat16_to_float16(
     // read 16 bfloat16 - 8 in each 128-bit
     // [src_0, src_1 | src_2, src_3]
     __m256i src_packed16_i =
-      _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+      _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
 
     // cast from bloat16 to float32
-    __m512 src = _mm512_cvtpbh_ps(src_packed16_i);
+    __m512 src = _mm512_cvtpbh_ps((__m256bh)src_packed16_i);
 
     // cast from float32 to float16
     __m256i dst_i = _mm512_cvtps_ph(src, kRoundingMode);
@@ -119,12 +119,14 @@ static void convert_buffer_float16_to_bfloat16(
     __m256h src_packed16_i = _mm256_loadu_ph(curr_src_ptr);
 
     // cast from float16 to float32
-    __m512 src = _mm512_cvtph_ps(src_packed16_i);
+    __m512 src = _mm512_cvtph_ps((__m256i)src_packed16_i);
 
     // cast from float32 to bfloat16
     __m256bh dst_bf16 = _mm512_cvtneps_pbh(src);
 
-    _mm256_storeu_si256(reinterpret_cast<__m256i*>(curr_dest_ptr), dst_bf16);
+    _mm256_storeu_si256(
+      reinterpret_cast<__m256i*>(curr_dest_ptr), (__m256i)dst_bf16
+    );
   }
 
   const auto offset = kBlockSize * num_blocks;
@@ -1979,10 +1981,10 @@ static void calc_row_softmax_state(void* data, size_t index) {
     // read 16 bfloat16 - 8 in each 128-bit
     // [src_0, src_1 | src_2, src_3]
     __m256i src_packed16_i =
-      _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+      _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
 
     // cast from bloat16 to float32
-    __m512 src = _mm512_cvtpbh_ps(src_packed16_i);
+    __m512 src = _mm512_cvtpbh_ps((__m256bh)src_packed16_i);
 
     // apply scale 1/sqrt(head_dim)
     // val = val*attention_scale
@@ -2024,7 +2026,11 @@ static void calc_row_softmax_state(void* data, size_t index) {
 
     __m512 vals = _mm512_loadu_ps(curr_src_ptr);
     vals = _mm512_sub_ps(vals, max_vals);
+#if defined(_WIN32)
     vals = _mm512_exp_ps(vals);
+#else
+    throw std::runtime_error("Need to implement exp");
+#endif
     sum_exp_vec = _mm512_add_ps(sum_exp_vec, vals);
 
     _mm512_storeu_ps(reinterpret_cast<__m512*>(curr_src_ptr), vals);
@@ -2067,7 +2073,9 @@ static void calc_row_softmax_state(void* data, size_t index) {
     // cast from float32 to bfloat16
     __m256bh val_bf16 = _mm512_cvtneps_pbh(vals);
 
-    _mm256_storeu_si256(reinterpret_cast<__m256i*>(curr_dest_ptr), val_bf16);
+    _mm256_storeu_si256(
+      reinterpret_cast<__m256i*>(curr_dest_ptr), (__m256i)val_bf16
+    );
   }
 
   for (auto j = offset; j < K; j++) {
@@ -4538,10 +4546,10 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
 
       // read 16 bfloat16 - 8 in each 128-bit
       __m256i src_packed16_i =
-        _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
 
       // cast from bloat16 to float32
-      __m512 src = _mm512_cvtpbh_ps(src_packed16_i);
+      __m512 src = _mm512_cvtpbh_ps((__m256bh)src_packed16_i);
 
       // construct de-interleaved src
       __m512 x_0_tmp = _mm512_permutexvar_ps(even_idx, src);
@@ -4576,7 +4584,7 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
         // cast from float32 to bfloat16
         __m256bh out_bf16 = _mm512_cvtneps_pbh(out);
         _mm256_storeu_si256(
-          reinterpret_cast<__m256i*>(curr_dest_ptr), out_bf16
+          reinterpret_cast<__m256i*>(curr_dest_ptr), (__m256i)out_bf16
         );
       }
     }
@@ -4610,14 +4618,14 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
 
       // read 16 bfloat16 from each half
       __m256i src_packed16_0_i =
-        _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr_0));
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr_0));
 
       __m256i src_packed16_1_i =
-        _mm256_lddqu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr_1));
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr_1));
 
       // cast from bloat16 to float32
-      __m512 x_0 = _mm512_cvtpbh_ps(src_packed16_0_i);
-      __m512 x_1 = _mm512_cvtpbh_ps(src_packed16_1_i);
+      __m512 x_0 = _mm512_cvtpbh_ps((__m256bh)src_packed16_0_i);
+      __m512 x_1 = _mm512_cvtpbh_ps((__m256bh)src_packed16_1_i);
 
       // load cos/sin cache
       __m512 cos = _mm512_loadu_ps(cos_cache_ptr);
@@ -4646,10 +4654,10 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
         __m256bh out_1_bf16 = _mm512_cvtneps_pbh(x_1_rot);
 
         _mm256_storeu_si256(
-          reinterpret_cast<__m256i*>(curr_dest_ptr_0), out_0_bf16
+          reinterpret_cast<__m256i*>(curr_dest_ptr_0), (__m256i)out_0_bf16
         );
         _mm256_storeu_si256(
-          reinterpret_cast<__m256i*>(curr_dest_ptr_1), out_1_bf16
+          reinterpret_cast<__m256i*>(curr_dest_ptr_1), (__m256i)out_1_bf16
         );
       }
     }
