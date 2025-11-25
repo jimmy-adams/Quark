@@ -16,7 +16,8 @@ python_version=${3}
 onnxruntime_version=${4}
 torch_version=${5}
 extension_subdir=${6}
-transformers_version=${7}
+hardware_type=${7}
+transformers_version=${8}
 
 if [[ -z "${workspace_root_dir}" ]]; then
     echo "ERROR: The INPUT workspace_root_dir must be set, but is not set."
@@ -37,10 +38,17 @@ if [[ -z "${extension_subdir}" ]]; then
     echo "ERROR: The INPUT extension_subdir must be set, but is not set."
     exit 1
 fi
-
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The INPUT hardware_type must be set, but is not set."
+    exit 1
+fi
+if [[ -z "${transformers_version}" ]]; then
+    echo "ERROR: The INPUT transformers_version must be set, but is not set."
+    exit 1
+fi
 
 # Common functions needed by the script
-source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} rocm-6.4
+source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
 check_kernel_binaries() {
     kernel_ext_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/kernel_ext"
@@ -52,8 +60,7 @@ check_kernel_binaries() {
 }
 
 # Set-up env for quark
-# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version>
-set_conda ${python_version} conda_env_name=${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} rocm-6.4 ${transformers_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
 install_quark_from_current_src "false" ${workspace_root_dir}
 verify_quark_basic_import
 clean_quark_torch_extensions_cache

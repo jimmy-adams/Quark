@@ -29,7 +29,7 @@ mkdir -p "$LOG_DIR"
 
 source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
 source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
-conda_env_name="quark_reg_py${PYTHON_VERSION//./}_onnxruntime${ONNXRUNTIME_VERSION//./}_torch${PYTORCH_VERSION//./}_transformers${TRANSFORMERS_VERSION//./}"
+conda_env_name="quark-env"
 
 if [ "$GITHUB_ACTIONS" = "True" ]; then
     echo "Running on GitHub Actions"
@@ -48,7 +48,7 @@ else
     echo "Not running on GitHub Actions"
 fi
 
-set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION}
+set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION} "activate"
 if [[ -n "${PATH_OR_URL_TO_QUARK_WHEEL}" ]]; then
     echo "Installing Quark from local wheel without code-coverage analysis..."
     if ! is_path "${PATH_OR_URL_TO_QUARK_WHEEL}"; then

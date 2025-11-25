@@ -33,7 +33,7 @@ env:
   PYTHON_VERSION: 3.12
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event_name == 'workflow_dispatch' }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.hardware-type }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.hardware-type }}
   cancel-in-progress: true
 
 jobs:

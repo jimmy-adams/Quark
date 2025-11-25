@@ -21,6 +21,7 @@ env:
   TORCH_VERSION: 2.9.0  # The latest version
   TRANSFORMERS_VERSION: 4.55.4  # Policy: Use chosen stable version for daily/scheduled workflows
   HARDWARE_TYPE: rocm-6.4
+  OS_VERSION: ubuntu-22.04
 
 jobs:
   lint-code-with-pre-commit:
@@ -29,17 +30,23 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      run: |
+        docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
+        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+        else
+          docker pull ${image}
+        fi
     - name: Pre-commit check
-      env:
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         set -e
-        python_version=${{ env.PYTHON_VERSION }}
-        onnxruntime_version=${{ env.ONNXRUNTIME_VERSION}}
-        torch_version=${{ env.TORCH_VERSION }}
-        transformers_version=${{ env.TRANSFORMERS_VERSION }}
-        conda_env_name="quark_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
+        conda_env_name="quark-env"
         docker run \
                 --rm \
                 --network=host \
@@ -56,13 +63,12 @@ jobs:
                 -e PIP_CACHE_DIR=/tmp/pip_cache \
                 -e RUFF_CACHE_DIR=/tmp/.ruff_cache \
                 -e MYPY_CACHE_DIR=/tmp/.mypy_cache \
-                rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
+                ${{ steps.docker-pull.outputs.image }} \
                 bash -c "cd ${GITHUB_WORKSPACE} && \
                   git clean -fdx && \
                   mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && \
-                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${python_version} ${GITHUB_WORKSPACE} ${{ env.HARDWARE_TYPE }} && \
-                  set_conda ${python_version} ${conda_env_name} ${GITHUB_WORKSPACE} ${onnxruntime_version} ${torch_version} ${{ env.HARDWARE_TYPE }} ${transformers_version} && \
-                  pip install pre-commit && \
+                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${{env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.HARDWARE_TYPE }} && \
+                  set_conda ${{ env.PYTHON_VERSION }} ${conda_env_name} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }} "activate"
                   pip install -e .[lint] && \
                   pre-commit run --verbose --show-diff-on-failure --color=always --all-files && \
                   mypy quark --config-file=pyproject.toml"

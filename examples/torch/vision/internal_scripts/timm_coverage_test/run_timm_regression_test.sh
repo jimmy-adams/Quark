@@ -67,12 +67,12 @@ configure_env_vars() {
 }
 
 configure_env_vars
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}_timm"
+conda_env_name="quark-env"
 
 cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
 
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
 install_quark_from_current_src "false" ${workspace_root_dir}
 
 verify_quark_basic_import

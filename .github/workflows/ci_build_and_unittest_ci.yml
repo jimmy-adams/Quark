@@ -53,9 +53,11 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
+        hardware-type: ["cpu"]
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
+        os-version: ["ubuntu-22.04"]
         transformers-version: ["4.55.4"]  # Policy: Use chosen stable version for PR workflows
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
@@ -69,7 +71,10 @@ jobs:
       required-cuda-devices: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-dual-gpu-tests') && 2 || 0 }}
       include-slow-tests: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-slow-tests') && '1' || '0' }}
       runs-on: Ubuntu
-      docker-image: ubuntu:24.04
-      hardware-type: cpu
+      docker-image: amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+      hardware-type: ${{ matrix.hardware-type }}
     secrets:
+      XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
+      XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+      XCOARTIFACTORY_SECRET: ${{ secrets.XCOARTIFACTORY_SECRET }}
       GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}

@@ -23,9 +23,6 @@ permissions:
   id-token: write
   pages: write
 
-env:
-  HARDWARE_TYPE: rocm-6.4
-
 jobs:
   Prepare-ptq-matrix:
     if: contains(github.event.pull_request.labels.*.name, 'include-small-regression-tests')
@@ -377,4 +374,5 @@ jobs:
       torch_version: 2.9.0
       hardware_type: rocm-6.4
       transformers_version: 4.55.4
+      os_version: ubuntu-22.04
     secrets: inherit

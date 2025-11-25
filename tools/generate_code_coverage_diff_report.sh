@@ -82,7 +82,7 @@ source ${THIS_DIR}/ci/install_quark.sh ${python_version} ${workspace_root_dir} $
 
 # Configure conda environment
 conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "create"
 install_quark_from_current_src "true" ${workspace_root_dir}
 pip install coverage diff-cover
 

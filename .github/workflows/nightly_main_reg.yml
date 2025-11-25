@@ -1348,6 +1348,7 @@ jobs:
       torch_version: 2.9.0
       hardware_type: rocm-6.4
       transformers_version: 4.55.4
+      os_version: ubuntu-22.04
     secrets: inherit
   Prepare-vision-matrix:
     needs:
@@ -1390,6 +1391,7 @@ jobs:
       torch_version: 2.9.0
       hardware_type: rocm-6.4
       transformers_version: 4.55.4
+      os_version: ubuntu-22.04
     secrets: inherit
   Prepare-diffusers-matrix:
     needs:
@@ -1456,6 +1458,7 @@ jobs:
       torch_version: 2.9.0
       hardware_type: rocm-6.4
       transformers_version: 4.55.4
+      os_version: ubuntu-22.04
     secrets: inherit
   # This job runs after all matrix jobs are complete.
   # It consolidates logs, generates reports, and sends notifications.

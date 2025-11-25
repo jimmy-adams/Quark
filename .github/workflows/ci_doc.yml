@@ -36,10 +36,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
   cancel-in-progress: true
 
-# TODO: Hardware type actually depends on ort vs torch combination
-env:
-  HARDWARE_TYPE: rocm-6.4
-
 jobs:
   check-paths:
     runs-on: [Ubuntu]
@@ -110,7 +106,6 @@ jobs:
         run: |
           echo "Please check for spelling mistakes or add them to '.wordlist.txt' in the root of this project."
   build-docs:
-    timeout-minutes: 1440  # 24 hours
     needs:
       - check-paths
       - parse_workflow_inputs
@@ -118,9 +113,11 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
+        hardware-type: ["rocm-6.4"] # to be aligned with images names
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
+        os-version: ["ubuntu-22.04"]
         transformers-version: ["4.55.4"]  # Policy: Use chosen stable version for daily/scheduled workflows
     runs-on: [Ubuntu,ROCm,xco]
     outputs:
@@ -157,6 +154,19 @@ jobs:
           for file in ${ALL_CHANGED_FILES}; do
             echo "${file} file was changed."
           done
+      - name: Configure Docker login (when needed) and pull image
+        id: docker-pull
+        run: |
+          docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+          image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+          echo "image=${image}" >> $GITHUB_OUTPUT
+          if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+            echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+            docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+            docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+          else
+            docker pull ${image}
+          fi
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v2
@@ -168,12 +178,8 @@ jobs:
           HUGGINGFACE_HUB_CACHE: /group/amdneuralopt2/hub
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
+        timeout-minutes: 1440
         run: |
-          python_version=${{ matrix.python-version }}
-          onnxruntime_version=${{ matrix.onnxruntime-version }}
-          torch_version=${{ matrix.torch-version }}
-          transformers_version=${{ matrix.transformers-version }}
-          conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
           docker run \
           --rm \
           --network=host \
@@ -198,8 +204,8 @@ jobs:
           -e QUARK_DOC_FAIL_ON_WARNING=1 \
           -e QUARK_DOC_MODIFIED_TUTORIALS="${{ steps.changed-jupyter-notebooks-files.outputs.all_changed_files }}" \
           -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
-          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
-            bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} 4.55.4 ${{ env.HARDWARE_TYPE }}"
+          ${{ steps.docker-pull.outputs.image }} \
+          bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.hardware-type }}"
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |

@@ -6,6 +6,10 @@ name: (Reusable) Build and test Quark for python compatibility verification
 on:
   workflow_call:
     inputs:
+      hardware-type:
+        required: true
+        type: string
+        description: "Type of hardware to set docker run properly. One of cpu, cuda or rocm."
       python-version:
         required: true
         type: string
@@ -25,7 +29,7 @@ on:
       test-quark-component:
         required: true
         type: string
-        description: "Quark component to test. One of 'torch', 'onnx', 'all'"
+        description: "Quark component to test. One of 'torch', 'onnx', 'contrib', 'cli', 'ci', 'all'"
       with-code-coverage:
         required: true
         type: boolean
@@ -43,10 +47,24 @@ on:
         default: "0"
         type: string
         description: "Run tests marked with `@quark.testing.slow_test` when set to '1'. Skip slow tests otherwise."
-
-# TODO: Hardware type actually depends on ort vs torch combination
-env:
-  HARDWARE_TYPE: rocm-6.4
+      docker-image:
+        required: true
+        type: string
+        description: "Docker image to run tests on."
+    secrets:
+      XCOARTIFACTORY_REGISTRY:
+        required: false
+        description: "Docker registry to pull the image from. When not set, the default is docker.io."
+      XCOARTIFACTORY_USERNAME:
+        required: false
+        description: "Docker username to pull the image from. When not set, it is assumed that the image is public."
+      XCOARTIFACTORY_SECRET:
+        required: false
+        description: "Docker secret to pull the image from. When not set, it is assumed that the image is public."
+      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN:
+        required: false
+        description: "gitenterprise.xilinx.com PAT Token with read:org access needed by Github CLI auth"
+    workflow_dispatch:
 
 jobs:
   run-test:
@@ -66,6 +84,18 @@ jobs:
         ids=$(.github/scripts/select_gpus.py --required-gpus ${{ inputs.required-cuda-devices }} --stride ${stride}  --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      run: |
+        image=$(echo "${{ inputs.docker-image }}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
+        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+        else
+          docker pull ${image}
+        fi
     - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }}, Torch ${{ inputs.torch-version }} and Transformers ${{ inputs.transformers-version }} (${{ inputs.required-cuda-devices }} GPUs)
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
@@ -98,7 +128,8 @@ jobs:
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         ${include_slow_tests_env_var_arg} \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
                               ${{ inputs.python-version }} \
                               ${GITHUB_WORKSPACE} \
                               ${{ inputs.onnxruntime-version }} \
@@ -107,4 +138,4 @@ jobs:
                               ${{ inputs.test-quark-component }} \
                               ${{ inputs.with-code-coverage }} \
                               ${{ inputs.branch-name }} \
-                              ${{ env.HARDWARE_TYPE }}"
+                              ${{ inputs.hardware-type }}"

@@ -184,7 +184,7 @@ configure_env_vars
 cd ${workspace_root_dir}
 mkdir -p ${log_dir}
 
-set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" "quark-env"
 install_quark_from_current_src "false" ${workspace_root_dir}
 
 verify_quark_basic_import
@@ -193,10 +193,11 @@ clean_quark_torch_extensions_cache
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
 
-conda create --name ${conda_results_env_name} --clone ${conda_llm_env_name}
+set_conda ${python_version} ${conda_results_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" "conda_llm_env_name"
 wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq
 chmod +x /usr/local/bin/yq
-conda activate "${conda_llm_env_name}"
+
+set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
 
 cd ${workspace_root_dir}/examples/torch/language_modeling/llm_ptq
 # Generate latest cfg csv

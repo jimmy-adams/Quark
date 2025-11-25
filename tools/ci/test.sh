@@ -115,21 +115,25 @@ configure_env_vars() {
 run_torch_regression() {
     wget https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 -O /usr/local/bin/yq
     chmod +x /usr/local/bin/yq
-    conda activate "${conda_llm_env_name}"
+
+    set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
     cd ${workspace_root_dir}/examples/torch/language_modeling/llm_ptq/internal_scripts/
     chmod a+x run_regression.sh
     HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression.sh
-    conda activate "${conda_vision_env_name}"
+
+    set_conda ${python_version} ${conda_vision_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
     cd ${workspace_root_dir}/examples/torch/vision/internal_scripts/
     chmod a+x run_regression_test.sh
     IMAGE_DATA_DIR="${LOCAL_DATA_CACHE}/Imagenet" WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_regression_test.sh
-    conda activate "${conda_diffusers_env_name}"
+
+    set_conda ${python_version} ${conda_diffusers_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
     cd ${workspace_root_dir}/examples/torch/diffusers/
     chmod a+x internal_scripts/run_regression.sh
     HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} HF_DATASETS_CACHE=${HF_DATASETS_CACHE} CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} WORKSPACE_ROOT_DIR=${workspace_root_dir} internal_scripts/run_regression.sh
 }
 
 run_onnx_nightly_regression() {
+    set_conda ${python_version} ${conda_onnx_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
     cd ${workspace_root_dir}/examples/onnx/internal_scripts/
     IMAGE_DATA_DIR="${LOCAL_DATA_CACHE}/Imagenet" WORKSPACE_ROOT_DIR=${workspace_root_dir} ./run_all_onnx_examples_regression.sh
 }
@@ -163,14 +167,14 @@ run_onnx_weekly_regression() {
 
 summarize_torch_results() {
     cd ${workspace_root_dir}/tools/ci/
-    conda activate "${conda_results_env_name}"
+    set_conda ${python_version} ${conda_results_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
     pip install -r requirements.txt
     python analyze_torch_results.py --llm_config_csv ../../logs_regression_test/llm_config.csv --llm_golden_csv golden/llm_MI250_accs.csv --vision_golden_csv golden/vision_MI210_accs.csv --diffusers_golden_csv golden/diffusers_MI210.csv --log_dir ../../logs_regression_test/ --output_dir ../../logs_regression_test/
 }
 
 summarize_onnx_nightly_results() {
     cd ${workspace_root_dir}/tools/ci/
-    conda activate "${conda_results_env_name}"
+    set_conda ${python_version} ${conda_results_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
     pip install -r requirements.txt
     cp sphinx_reg_result/index_onnx.rst sphinx_reg_result/index.rst
     python analyze_onnx_nightly_results.py ${workspace_root_dir}/logs_regression_test ${workspace_root_dir}/logs_regression_test golden/onnx_cnn_MI210_accs_nightly.csv
@@ -197,7 +201,7 @@ cd ${workspace_root_dir}
 mkdir -p ${log_dir}
 
 if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
-    set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+    set_conda ${python_version} ${conda_llm_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" "quark-env"
     if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
         echo "Installing Quark from local wheel without code-coverage analysis..."
         if ! is_path "${path_or_url_to_quark_wheel}"; then
@@ -214,14 +218,14 @@ if [ -n "${CUDA_VISIBLE_DEVICES}" ]; then
     # Need to precompile torch cpp ext to enable parallel testing
     # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
     verify_quark_import_with_kernel_build
-    conda create --name ${conda_vision_env_name} --clone ${conda_llm_env_name}
-    conda create --name ${conda_diffusers_env_name} --clone ${conda_llm_env_name}
-    conda create --name ${conda_results_env_name} --clone ${conda_llm_env_name}
+    set_conda ${python_version} ${conda_vision_env_name}    ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" ${conda_llm_env_name}
+    set_conda ${python_version} ${conda_diffusers_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" ${conda_llm_env_name}
+    set_conda ${python_version} ${conda_results_env_name}   ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" ${conda_llm_env_name}
     run_torch_regression
     summarize_torch_results
 else
     # cpu cases now run on rocm server, so use the same steps to install conda env. after changed to cpu server, needs to use different conda env.
-    set_conda ${python_version} ${conda_onnx_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+    set_conda ${python_version} ${conda_onnx_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" "quark-env"
     conda install --override-channels -c conda-forge -y 'libstdcxx-ng>=12.2.0'
     if [[ -n "${path_or_url_to_quark_wheel}" ]]; then
         echo "Installing Quark from local wheel without code-coverage analysis..."
@@ -239,7 +243,7 @@ else
     # Need to precompile torch cpp ext to enable parallel testing
     # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
     verify_quark_import_with_kernel_build
-    conda create --name ${conda_results_env_name} --clone ${conda_onnx_env_name}
+    set_conda ${python_version} ${conda_results_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "clone" ${conda_onnx_env_name}
     run_onnx_nightly_regression
     summarize_onnx_nightly_results
 fi

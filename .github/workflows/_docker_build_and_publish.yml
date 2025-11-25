@@ -101,8 +101,8 @@ jobs:
         echo docker_secret=${{ secrets.XCOARTIFACTORY_SECRET }} >> ${GITHUB_OUTPUT}
 
         tag_as_latest_arg=""
-        quark_version_arg=""
         quark_from_source_arg=""
+        quark_version_arg=""
         if [[ ${{ inputs.tag-as-latest }} == true ]]; then
           echo "Setting image version to 'latest'..."
           tag_as_latest_arg="--tag-as-latest "

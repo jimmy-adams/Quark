@@ -31,6 +31,7 @@ jobs:
         with:
           filters: |
             kernels:
+              - '.github/workflows/ci_build_with_kernels.yml'
               - 'pyproject.toml'
               - 'requirements.txt'
               - 'setup.py'
@@ -46,9 +47,11 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
+        hardware-type: ["rocm-6.4"] # to be aligned with images names
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
+        os-version: ["ubuntu-22.04"]
         transformers-version: ["4.55.4"] # Policy: Use chosen stable version for daily/scheduled workflows
     runs-on: [Ubuntu, ROCm]
     steps:
@@ -65,16 +68,27 @@ jobs:
         ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
         echo "Selected GPU IDs: ${ids}"
         echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      run: |
+        docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+        image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
+        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+        else
+          docker pull ${image}
+        fi
     - name: Install Quark and validate runtime kernel compilation
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
+        conda_env_name="quark-env"
         python_version=${{ matrix.python-version }}
-        onnxruntime_version=${{ matrix.onnxruntime-version }}
-        torch_version=${{ matrix.torch-version }}
-        conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
         docker run \
         --rm \
         --network=host \
@@ -91,7 +105,8 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} ${conda_env_name} ${{ matrix.python-version }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} py${python_version//./}_cpu ${{ matrix.transformers-version }}"
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} ${conda_env_name} ${{ matrix.python-version }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} py${python_version//./}_cpu ${{ matrix.hardware-type }} ${{ matrix.transformers-version }}"
   install-quark-and-compile-kernels-windows:
     needs: check-paths
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'

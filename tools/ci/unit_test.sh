@@ -126,7 +126,6 @@ unit_test() {
 
     export HF_HOME="./"
     cd ${workspace_root_dir}
-    conda activate ${conda_env_name}
     if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
         echo "Running unit test with coverage test on conda environment ${conda_env_name} for component ${test_quark_component}..."
         if [[ "${test_quark_component}" == "contrib" ]]; then
@@ -615,11 +614,12 @@ generate_code_coverage() {
 }
 
 configure_env_vars
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
 
 # Set-up env for quark with ORT ${onnxruntime_version}
-# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <hardware_type> <transformers_version>
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <hardware_type> <transformers_version> <conda_env_command> <conda_env_clone_from_env>
+conda_env_name="quark-env"
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
+
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     echo "Installing Quark from source in editable mode with code-coverage analysis..."
     install_quark_from_current_src "true" ${workspace_root_dir}

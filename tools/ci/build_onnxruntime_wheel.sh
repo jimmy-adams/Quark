@@ -65,7 +65,7 @@ create_conda_env() {
 }
 
 build_onnxruntime_wheel() {
-    onnxruntime_version=${1}  # e.g., 1.22.0
+    onnxruntime_version=${1}  # A GIT branch, commit or tag with the appropriate version. E.g., v1.22.0
     hardware_type=${2}        # e.g., cpu, cuda-11.8, rocm-6.2
     workspace_root_dir=${3}   # e.g., /root/github/quark
     conda_env_name=${4}       # e.g., quark_ort_py310

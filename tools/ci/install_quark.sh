@@ -28,19 +28,47 @@ if [[ -z "${hardware_type}" ]]; then
 fi
 
 set_conda() {
-    python_version=${1}      # e.g., 3.10 (not 3 nor 310)
-    conda_env_name=${2}      # e.g., quark_reg_py310_onnxruntime1192_torch251_transformers450 for python 3.10, onnxruntime 1.19.2, torch 2.5.1 and transformers 4.50.0
-    workspace_root_dir=${3}  # e.g., /root/github/quark
-    onnxruntime_version=${4} # e.g., 1.19.2
-    torch_version=${5}       # e.g., 2.5.1 or 2.6
-    hardware_type=${6}       # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
+    python_version=${1}       # e.g., 3.10 (not 3 nor 310)
+    conda_env_name=${2}       # e.g., quark_reg_py310_onnxruntime1192_torch251_transformers450 for python 3.10, onnxruntime 1.19.2, torch 2.5.1 and transformers 4.50.0
+    workspace_root_dir=${3}   # e.g., /root/github/quark
+    onnxruntime_version=${4}  # e.g., 1.19.2
+    torch_version=${5}        # e.g., 2.5.1 or 2.6
+    hardware_type=${6}        # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
     transformers_version=${7} # e.g., 4.50.0
+    conda_env_command=${8}    # e.g., one of "activate", "create" or "clone"
+                              #       "activate", means only activate the existed conda env named ${conda_env_name}
+                              #       "create",   means create a new conda env named ${conda_env_name}
+                              #       "clone",    means clone a new conda env named ${conda_env_name} from the existed one ${conda_env_clone_from_env}
+    conda_env_clone_from_env=${9}
 
     export HOME=${workspace_root_dir}
-    conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
     conda init
     source ~/.bashrc
-    conda activate ${conda_env_name}
+    if [[ "${conda_env_command}" == "activate" ]]; then
+        echo "Skip creating conda env, only activate ${conda_env_name}"
+        conda activate ${conda_env_name} || {
+            echo "ERROR: conda env ${conda_env_name} does not exist."
+            exit 1
+        }
+    elif [[ "${conda_env_command}" == "create" ]]; then
+        echo "Creating & activating conda env ${conda_env_name} ..."
+        conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
+        conda activate ${conda_env_name} || {
+            echo "ERROR: conda env ${conda_env_name} does not exist."
+            exit 1
+        }
+    elif [[ "${conda_env_command}" == "clone" ]]; then
+	echo "Cloning conda env ${conda_env_name} from ${conda_env_clone_from_env}..."
+	conda create --name ${conda_env_name} --clone ${conda_env_clone_from_env}
+	conda activate ${conda_env_name} || {
+            echo "ERROR: conda env ${conda_env_name} does not exist."
+            exit 1
+        }
+    else
+        echo "ERROR: Unsupported conda_env_command: '${conda_env_command}'"
+        echo "Supported values: activate, create, clone"
+        exit 1
+    fi
 
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     source ${THIS_DIR}/install_torch.sh

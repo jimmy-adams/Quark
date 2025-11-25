@@ -26,6 +26,31 @@ if [[ -z "${github_run_number}" ]]; then
     exit 1
 fi
 
+
+hardware_type=${4}
+if [[ -z "${hardware_type}" ]]; then
+    echo "ERROR: The input hardware_type must be set, but is not set."
+    exit 1
+fi
+
+onnxruntime_version=${5}
+if [[ -z "${onnxruntime_version}" ]]; then
+    echo "ERROR: The input onnxruntime_version must be set, but is not set."
+    exit 1
+fi
+
+torch_version=${6}
+if [[ -z "${torch_version}" ]]; then
+    echo "ERROR: The input torch_version must be set, but is not set."
+    exit 1
+fi
+
+transformers_version=${7}
+if [[ -z "${transformers_version}" ]]; then
+    echo "ERROR: The input transformers_version must be set, but is not set."
+    exit 1
+fi
+
 # Install Coverity requirements
 # Assuming this script is executed as root
 apt --allow-unauthenticated update || true
@@ -48,7 +73,7 @@ chmod 777 ${TORCH_EXTENSIONS_DIR}
                                                      --force
 /tools/batonroot/coverity/2024.9.1/bin/cov-build --config /proj/coverity/vai_builds/coverity_config_quark_cpp.xml \
                                                  --dir /proj/coverity/vai_builds/idir_quark_cpp_${github_run_number} \
-                                                 bash -c "source ${workspace_root_dir}/tools/ci/coverity_install_quark.sh ${python_version} ${workspace_root_dir} ${github_run_number} && COVERITY_UNSUPPORTED=1 python -c 'import quark.torch.kernel; import quark.onnx.operators.custom_ops'"
+                                                 bash -c "source ${workspace_root_dir}/tools/ci/coverity_install_quark.sh ${python_version} ${workspace_root_dir} ${github_run_number} ${hardware_type} ${onnxruntime_version} ${torch_version} ${transformers_version} && COVERITY_UNSUPPORTED=1 python -c 'import quark.torch.kernel; import quark.onnx.operators.custom_ops'"
 chmod -R 777 /proj/coverity/vai_builds/idir_quark_${github_run_number}
 /tools/batonroot/coverity/2024.9.1/bin/cov-analyze --dir /proj/coverity/vai_builds/idir_quark_cpp_${github_run_number} \
                                                    -j 4 \

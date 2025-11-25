@@ -48,9 +48,8 @@ fi
 # Common functions needed by the unit test script
 cd ${workspace_root_dir}
 source ./tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
-
-conda_env_name="quark_docs_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+conda_env_name="quark-env"
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
 cd ${workspace_root_dir}/docs
 ./install_requirements.sh
 pip uninstall -y amd-quark

@@ -47,7 +47,7 @@ fi
 
 source ${workspace_root_dir}/tools/ci/utils.sh
 source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
-conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}_transformers${transformers_version//./}"
+conda_env_name="quark-env"
 log_dir=${workspace_root_dir}/logs_regression_test
 
 configure_env_vars() {
@@ -72,7 +72,7 @@ configure_env_vars
 cd ${workspace_root_dir}
 mkdir -p ${log_dir}
 
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version}
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
 install_quark_from_current_src "false" ${workspace_root_dir}
 
 verify_quark_basic_import
