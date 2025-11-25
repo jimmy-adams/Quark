@@ -130,10 +130,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Update link in table.")
     parser.add_argument("--report_path", help="Path of the new test report.")
     parser.add_argument("--repo", help="the repo name, used in page link.")
+    parser.add_argument("--commit_id", help="the commit id, used in page link.")
     args = parser.parse_args()
     report_path = args.report_path
     repo = args.repo
-    commit_id = get_commit_id_from_record(report_path)
+    commit_id = args.commit_id
     if commit_id == "None":
         print(f"File {os.path.join(report_path, '_sources/quant_env.md.txt')} not exist or 'quark_version' not found")
     elif "unknown" in commit_id:

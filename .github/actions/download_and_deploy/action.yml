@@ -86,7 +86,7 @@ runs:
           echo "QUARK_VERSION=${QUARK_VERSION}" | tee -a ${GITHUB_ENV}
           echo -e "${current_time}, ${{ inputs.source_branch }}, ${{ inputs.testinfo }}, ${QUARK_VERSION} \n" >> testreports_history.md
           pip install pandas tabulate
-          python ${GITHUB_WORKSPACE}/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }}
+          python ${GITHUB_WORKSPACE}/tools/ci/update_report_table.py --report_path ${{ steps.get_subdir.outputs.target_subdir }} --repo ${{ github.repository }} --commit_id ${QUARK_VERSION}
           index_path=$(dirname "${{ steps.get_subdir.outputs.target_subdir }}")
           cp update_report_table.html ${index_path}/index.html
         fi
