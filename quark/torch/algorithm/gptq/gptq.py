@@ -191,7 +191,30 @@ def fasterquant_inner(
         "group_size": group_size,
     }
 
-    if not use_cuda_graphs:
+    columns_per_graph = 0
+    graph_supports_problem_size = True
+    if use_cuda_graphs:
+        if columns % DEFAULT_COLUMNS_PER_GRAPH == 0:
+            columns_per_graph = DEFAULT_COLUMNS_PER_GRAPH
+        else:
+            if columns < DEFAULT_COLUMNS_PER_GRAPH:
+                columns_per_graph = columns
+            else:
+                for possible_columns_per_graph in FALLBACK_COLUMNS_PER_GRAPH:
+                    if columns % possible_columns_per_graph == 0:
+                        columns_per_graph = possible_columns_per_graph
+                        break
+                else:
+                    graph_supports_problem_size = False
+
+        graph_supports_problem_size = graph_supports_problem_size and (columns_per_graph % inputs["blocksize"] == 0)
+
+        if not graph_supports_problem_size:
+            logger.info(
+                f"In GPTQ algorithm, block_size={inputs['blocksize']} is not supported with the CUDA Graph captured for GPTQ algo using columns_per_graph={columns_per_graph}. Disabling CUDA Graph for the weight quantization of W={W.shape}. You can silence this warning with the environment variable `QUARK_DISABLE_CUDA_GRAPH=1`."
+            )
+
+    if not use_cuda_graphs or not graph_supports_problem_size:
         inputs["columns"] = columns
 
         Q, Losses, scale, zero_point = fasterquant_inner_eager(
@@ -221,6 +244,7 @@ def fasterquant_inner(
         inputs["zero_points"] = zero_points
         inputs["quantizer"] = quantizers[0]  # type: ignore[assignment]
         inputs["columns_start_idx"] = 0
+        inputs["columns_per_graph"] = columns_per_graph
 
         for tensor in [Hinv, scales, zero_points]:
             if tensor is not None:
@@ -228,31 +252,11 @@ def fasterquant_inner(
         if actorder:
             assert perm.device == device  # type: ignore[union-attr]
 
-        if columns % DEFAULT_COLUMNS_PER_GRAPH == 0:
-            inputs["columns_per_graph"] = DEFAULT_COLUMNS_PER_GRAPH
-        else:
-            if columns < DEFAULT_COLUMNS_PER_GRAPH:
-                inputs["columns_per_graph"] = columns
-            else:
-                for possible_columns_per_graph in FALLBACK_COLUMNS_PER_GRAPH:
-                    if columns % possible_columns_per_graph == 0:
-                        inputs["columns_per_graph"] = possible_columns_per_graph
-                        break
-                else:
-                    raise ValueError(
-                        f"Unsupported columns number in GPTQ using CUDA Graph: {columns}. Only multiples of 64 are supported. Consider using the environment variable `QUARK_DISABLE_CUDA_GRAPH=1` to avoid using CUDA graphs in GPTQ algorithm - this may result in 3-4x slower quantization."
-                    )
-
-        if inputs["columns_per_graph"] % inputs["blocksize"] != 0:  # type: ignore
-            raise ValueError(
-                f"block_size={inputs['blocksize']} is not supported with CUDA Graph using columns_per_graph={inputs['columns_per_graph']}."
-            )
-
         if graph_spec not in graphs:
             # See the comment below about `record_graph` for the reason to clone the inputs here.
             ref_inputs = {name: inp.clone() if isinstance(inp, torch.Tensor) else inp for name, inp in inputs.items()}
 
-            logger.debug(f"recording graph with columns_per_graph={inputs['columns_per_graph']}")
+            logger.debug(f"recording graph with columns_per_graph={columns_per_graph}")
             subgraphs = record_graphs(inputs, columns=columns, device=W.device)
 
             graphs[graph_spec] = subgraphs, inputs
