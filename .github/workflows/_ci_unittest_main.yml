@@ -64,7 +64,6 @@ on:
       GITENTERPRISE_PAT_GITHUB_CLI_TOKEN:
         required: false
         description: "gitenterprise.xilinx.com PAT Token with read:org access needed by Github CLI auth"
-    workflow_dispatch:
 
 jobs:
   run-test:
