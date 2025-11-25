@@ -19,6 +19,7 @@ from .passes import (
     ONNXFixShapesPass,
     ONNXFoldBatchNormPass,
     ONNXFuseGeluPass,
+    ONNXFuseInstanceNormPass,
     ONNXFuseL2NormPass,
     ONNXFuseLayerNormPass,
     ONNXOptimizeWithORTPass,
@@ -58,6 +59,7 @@ class Engine:
         self.register("onnx_fuse_gelu", ONNXFuseGeluPass)
         self.register("onnx_fuse_l2_norm", ONNXFuseL2NormPass)
         self.register("onnx_fuse_layer_norm", ONNXFuseLayerNormPass)
+        self.register("onnx_fuse_instance_norm", ONNXFuseInstanceNormPass)
         self.register("remove_qdq", RemoveQDQ)
 
         self._initialized = True
