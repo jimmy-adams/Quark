@@ -260,10 +260,6 @@ class ModelQuantizer:
         elif quantize is None:
             quantize = True
 
-        # Lists the FakeQuantizeBase names which are left untouched,
-        # as using dynamic quantization.
-        skipped_names = []
-
         # Lists the FakeQuantizeBase names which are modified calling
         # `FakeQuantizeBase.to_frozen_module`.
         frozen_names = []
@@ -276,10 +272,7 @@ class ModelQuantizer:
                         full_name = name + "." + subname
                         quantizer_names.add(full_name)
 
-                        if submodule.is_dynamic:
-                            # TODO: Add freeze for dynamic model
-                            skipped_names.append(full_name)
-                        else:
+                        if not submodule.is_dynamic:
                             frozen_names.append(full_name)
 
                             if quantize:
@@ -302,9 +295,7 @@ class ModelQuantizer:
                 if isinstance(module, FakeQuantizeBase) and name not in quantizer_names:
                     quantizer_names.add(name)
 
-                    if module.is_dynamic:
-                        skipped_names.append(name)
-                    else:
+                    if not module.is_dynamic:
                         frozen_quantized_module = module.to_frozen_module(frozen_params=False)
                         setattr_recursive(model, name, frozen_quantized_module)
                         frozen_names.append(name)
@@ -312,12 +303,6 @@ class ModelQuantizer:
             model = model.freeze_model()
             assert isinstance(model, torch.fx.GraphModule)
             model = post_quant_optimize(model=model, hw_constrain=True)  # TODO pass argument
-
-        if len(skipped_names) > 0:
-            skipped_names = "\n- ".join(skipped_names)  # type: ignore
-            logger.warning(
-                f"Can not freeze dynamic quantizers for now. The following quantizers were skipped: \n- {skipped_names}"
-            )
 
         if len(frozen_names) > 0:
             frozen_names = "\n- ".join(frozen_names)  # type: ignore
