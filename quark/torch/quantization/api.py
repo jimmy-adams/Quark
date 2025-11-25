@@ -487,33 +487,31 @@ class ModelQuantizer:
         logger.info("Model quantization has been completed.")
 
         # step5[optional]: do evaluation, turn on quantize
+
+        # Some algorithms handle the quantization of weights, bypassing the attached quantizers.
+        override_weight_quantizers = False
         if self.config.algo_config is not None:
-            algo_name = next(
-                (
-                    cfg.name
-                    for cfg in self.config.algo_config
-                    if cfg.name.lower() in ["gptq", "gptaq", "qronos"]
-                    and hasattr(cfg, "static_groups")
-                    and cfg.static_groups is False
-                ),
-                None,
+            for algo_config in self.config.algo_config:
+                if algo_config.name.lower() in ["gptq", "gptaq", "qronos"] and not algo_config.static_groups:  # type: ignore
+                    override_weight_quantizers = True
+                    break
+
+        if override_weight_quantizers:
+            logger.warning(
+                f"The algorithm configuration {self.config.algo_config} with dynamic groups setting (static_groups=false) do not support FakeQuantize for export. "
+                f"Turn off FakeQuantize for weight while keeping FakeQuantize enabled for activation to run evaluations."
             )
-            if algo_name is not None:
-                logger.warning(
-                    f"Algorithm {algo_name} with dynamic groups setting (static_groups=false) do not support FakeQuantize for export. "
-                    f"Turn off FakeQuantize for weight while keeping FakeQuantize enabled for activation to run evaluations."
-                )
-                named_modules = dict(model.named_modules(remove_duplicate=False))
-                for _, module in tqdm(named_modules.items()):
-                    if isinstance(module, QuantMixin):
-                        if module._weight_quantizer is not None:
-                            enable_or_disable_quantizer(module._weight_quantizer, enable=False)
+            named_modules = dict(model.named_modules(remove_duplicate=False))
+            for _, module in tqdm(named_modules.items()):
+                if isinstance(module, QuantMixin):
+                    if module._weight_quantizer is not None:
+                        enable_or_disable_quantizer(module._weight_quantizer, enable=False)
 
-                        if module._input_quantizer is not None:
-                            enable_or_disable_quantizer(module._input_quantizer, enable=True)
+                    if module._input_quantizer is not None:
+                        enable_or_disable_quantizer(module._input_quantizer, enable=True)
 
-                        if module._output_quantizer is not None:
-                            enable_or_disable_quantizer(module._output_quantizer, enable=True)
+                    if module._output_quantizer is not None:
+                        enable_or_disable_quantizer(module._output_quantizer, enable=True)
         else:
             for name, module in model.named_modules():
                 if isinstance(module, ScaledFakeQuantize):
