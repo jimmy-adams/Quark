@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import copy
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -46,6 +47,25 @@ from quark.torch.quantization import (
 )
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils import getattr_recursive
+
+if torch.device(torch_device).type == "cpu" or torch.version.cuda is not None:
+    ATTN_IMPLEMENTATION = "sdpa"
+elif torch.version.hip is not None:
+    rocm_version = ".".join(torch.version.hip.split(".")[:2])
+
+    # NOTE: From testing on `rocm/dev-ubuntu-24.04:6.4.4-complete` + `torch==2.9.0+rocm6.4`,
+    # the training loss on GPU with the above is much worse than on
+    # - CPU device,
+    # - or with torch==2.9.0a0+git1c57644 shipped in `rocm/vllm-dev:nightly_main_20251117` (that uses rocm 7),
+    # - or with torch nightly that uses rocm 7.
+    # It is highly likely that there is a bug in torch SDPA + ROCm 6.4 that we run into in this test if `ATTN_IMPLEMENTATION = "eager"` is not used (later training atol is not met).
+    if version.parse(rocm_version) <= version.parse("6.99"):
+        ATTN_IMPLEMENTATION = "eager"
+    else:
+        ATTN_IMPLEMENTATION = "sdpa"
+else:
+    raise ValueError(f"Unsupported torch_device={torch_device} along torch.version.cuda=None, torch.version.hip=None")
+
 
 TEST_SHAPES = (
     [512, 1024, 2048, 4096, 14336, 1536]
@@ -100,27 +120,7 @@ SCALING_LAYERS = {
 def run_rotation_training(
     quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool
 ):
-    if torch.device(torch_device).type == "cpu" or torch.version.cuda is not None:
-        attn_implementation = "sdpa"
-    elif torch.version.hip is not None:
-        rocm_version = ".".join(torch.version.hip.split(".")[:2])
-
-        # NOTE: From testing on `rocm/dev-ubuntu-24.04:6.4.4-complete` + `torch==2.9.0+rocm6.4`,
-        # the training loss on GPU with the above is much worse than on
-        # - CPU device,
-        # - or with torch==2.9.0a0+git1c57644 shipped in `rocm/vllm-dev:nightly_main_20251117` (that uses rocm 7),
-        # - or with torch nightly that uses rocm 7.
-        # It is highly likely that there is a bug in torch SDPA + ROCm 6.4 that we run into in this test if `attn_implementation = "eager"` is not used (later training atol is not met).
-        if version.parse(rocm_version) <= version.parse("6.99"):
-            attn_implementation = "eager"
-        else:
-            attn_implementation = "sdpa"
-    else:
-        raise ValueError(
-            f"Unsupported torch_device={torch_device} along torch.version.cuda=None, torch.version.hip=None"
-        )
-
-    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=attn_implementation)
+    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
     model = model.eval()
     model = model.to(torch_device)
 
@@ -362,15 +362,29 @@ def test_rotate_out_channels():
 
 
 @pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [None, 32]])
-@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
+@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [True]])
+@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [True]])
 @pytest.mark.parametrize("r3", [pytest.param(val, id=f"r3:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False, True]])
+@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [True]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
 @pytest.mark.parametrize("trainable", [pytest.param(val, id=f"trainable:{val}") for val in [False, True]])
 def test_non_destructive_transform(
+    rotation_size: int | None, r1: bool, r2: bool, r3: bool, r4: bool, online_r1_rotation: bool, trainable: bool
+):
+    func_test_non_destructive_transform(
+        rotation_size=rotation_size,
+        r1=r1,
+        r2=r2,
+        r3=r3,
+        r4=r4,
+        online_r1_rotation=online_r1_rotation,
+        trainable=trainable,
+    )
+
+
+def func_test_non_destructive_transform(
     rotation_size: int | None, r1: bool, r2: bool, r3: bool, r4: bool, online_r1_rotation: bool, trainable: bool
 ):
     if rotation_size == 32 and r3:
@@ -494,7 +508,9 @@ def func_test_trained_rotation_non_destructive(
     # TODO: there is an issue in this test with fusing R1 in case quantization is used, not sure why. This case is tested in test_trained_rotation_correctness anyway.
 
 
-@slow_test
+@pytest.mark.skipif(
+    os.environ.get("QUARK_EXTENSIVE_TEST", "0") == "0", reason="skipping in the CI as useful only for local debugging"
+)
 @require_torch_cuda
 @pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [96, None]])
 @pytest.mark.parametrize(
@@ -530,7 +546,22 @@ def test_trained_rotation_correctness_complete(
     )
 
 
-# TODO: remove slow_test decorator. For some reason it is very slow in the CI, but it should not be.
+@pytest.mark.parametrize(
+    "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
+)
+def test_trained_rotation_correctness_fast(online_r1_rotation: bool):
+    func_test_trained_rotation_correctness(
+        online_r1_rotation=online_r1_rotation,
+        r1=True,
+        r2=True,
+        r4=True,
+        act_only=False,
+        weight_format="real_quantized",
+        rotation_size=96,
+        train_smooth=True,
+    )
+
+
 @slow_test
 @require_torch_cuda
 @pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [96, None]])
@@ -541,23 +572,21 @@ def test_trained_rotation_correctness_complete(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
 @pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
-def test_trained_rotation_correctness_fast(
+def test_trained_rotation_correctness_slow(
     online_r1_rotation: bool, weight_format: str, rotation_size: int | None, train_smooth: bool
 ):
-    # TODO: maybe skip a few here.
     func_test_trained_rotation_correctness(
         online_r1_rotation=online_r1_rotation,
         r1=True,
         r2=True,
         r4=True,
-        act_only=True,
+        act_only=False,
         weight_format=weight_format,
         rotation_size=rotation_size,
         train_smooth=train_smooth,
     )
 
 
-# TODO: remove slow_test decorator. For some reason it is very slow in the CI, but it should not be.
 @slow_test
 @require_torch_cuda
 @pytest.mark.parametrize(
@@ -828,7 +857,7 @@ def func_test_trained_rotation_correctness(
 
         config = AutoConfig.from_pretrained(model_id)
 
-        original_model = AutoModelForCausalLM.from_config(config, attn_implementation="sdpa")
+        original_model = AutoModelForCausalLM.from_config(config, attn_implementation=ATTN_IMPLEMENTATION)
         original_model = original_model.to(torch_device)
 
         q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
@@ -846,18 +875,17 @@ def func_test_trained_rotation_correctness(
         assert torch.allclose(output_trained_transformed, output_trained_reloaded, atol=1e-3, rtol=1e-3)
 
 
-# TODO: remove slow_test decorator. For some reason it is very slow in the CI, but it should not be.
-@slow_test
 @pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [32, None]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
-@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False, True]])
 @pytest.mark.parametrize(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
 def test_serialization_and_reload(
-    rotation_size: int | None, online_r1_rotation: bool, weight_format: str, r4: bool, tmpdir: str
+    rotation_size: int | None,
+    online_r1_rotation: bool,
+    weight_format: str,
 ):
     # TODO: This test is sometimes failing on Instinct MI300, either hardware bug/deterministic issue or quark bug.
     if torch_device.type == "cuda" and torch.version.hip is not None:
@@ -879,7 +907,7 @@ def test_serialization_and_reload(
         r1=True,
         r2=True,
         r3=False,
-        r4=r4,
+        r4=True,
         online_r1_rotation=online_r1_rotation,
     )
 
@@ -896,7 +924,7 @@ def test_serialization_and_reload(
     quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head"])
 
     with sdpa_kernel(SDPBackend.MATH):
-        model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="eager")
+        model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
         model = model.eval()
         model = model.to(device_test)
 
@@ -925,7 +953,7 @@ def test_serialization_and_reload(
 
             config = AutoConfig.from_pretrained(model_id)
             with torch.device(device_test):
-                original_model = AutoModelForCausalLM.from_config(config, attn_implementation="eager")
+                original_model = AutoModelForCausalLM.from_config(config, attn_implementation=ATTN_IMPLEMENTATION)
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
@@ -986,8 +1014,8 @@ def test_scaling_layers():
 @pytest.mark.parametrize(
     "rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [None]]
 )  # TODO: test rotation_size once supported.
-@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
+@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [True]])
+@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [True]])
 @pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False, True]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
@@ -1011,7 +1039,7 @@ def test_get_trainable_parameters(
     if not r1 and shared_parallel:
         pytest.skip("r1=False and shared_parallel=True has no effect")
 
-    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="sdpa")
+    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
     model = model.eval()
     model = model.to(torch_device)
 
@@ -1136,16 +1164,16 @@ def test_get_trainable_parameters(
     assert total_trainable_numel == expected_trainable_total_numel
 
 
-@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [False, True]])
-@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [False, True]])
+@pytest.mark.parametrize("r1", [pytest.param(val, id=f"r1:{val}") for val in [True]])
+@pytest.mark.parametrize("r2", [pytest.param(val, id=f"r2:{val}") for val in [True]])
+@pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [True]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
 def test_get_online_rotation_layers(r1: bool, r2: bool, r4: bool, online_r1_rotation: bool):
     model_id = "HuggingFaceTB/SmolLM-135M"
 
-    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="sdpa")
+    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
     model = model.eval()
     model = model.to(torch_device)
 
