@@ -6,26 +6,15 @@
 import argparse
 import csv
 import datetime
-import json
 import math
-import os
-import sys
-import time
 from pathlib import Path
 from typing import Any
 
-import evaluate  # type: ignore[import-untyped]
-import nltk  # type: ignore
-import numpy as np
-import pandas as pd
 import torch
 import torch.nn as nn
-from datasets import Dataset, load_dataset
-from lm_eval.__main__ import cli_evaluate, setup_parser  # type: ignore[import-not-found]
-from lm_eval.api.model import T  # type: ignore[import-not-found]
-from lm_eval.models.huggingface import HFLM  # type: ignore[import-not-found]
+from datasets import load_dataset
 from tqdm import tqdm
-from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer, PreTrainedTokenizerFast
+from transformers import AutoTokenizer
 
 
 def eval_model(
@@ -42,7 +31,7 @@ def eval_model(
         trust_remote_code=True,
     )
 
-    if args.num_eval_data != -1 and not args.use_mlperf_rouge:
+    if args.num_eval_data != -1:
         testenc = tokenizer("\n\n".join(testdata["text"][: args.num_eval_data]), return_tensors="pt")
     else:
         testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
@@ -65,25 +54,6 @@ def eval_model(
         ppl = ppl_eval(model, testenc, main_device)
         print(f"\n[INFO] Perplexity: {ppl.item()}")
         metrics.append(["Perplexity", ppl.cpu().numpy()])
-
-    # eval model mlperf_rouge
-    if args.use_mlperf_rouge:
-        mlperf_rouge_eval(args, model, args.model_dir, main_device, args.eval_batch_size)
-
-    # eval tasks
-    if args.tasks is not None:
-        os.environ["TOKENIZERS_PARALLELISM"] = "false"
-
-        task_eval(
-            model,
-            tokenizer,
-            batch_size=args.eval_batch_size,
-            max_batch_size=args.max_eval_batch_size,
-            tasks=args.tasks,
-            num_fewshot=args.num_fewshot,
-            apply_chat_template=args.apply_chat_template,
-            multimodal=multimodal,
-        )
 
     # save result into csv
     if save_metrics_to_csv and len(metrics) > 0:
@@ -139,71 +109,6 @@ def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_fo
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
 
     return ppl
-
-
-@torch.no_grad()
-def task_eval(
-    model: nn.Module,
-    tokenizer: AutoTokenizer,
-    max_batch_size: int | None,
-    batch_size: int | str = 1,
-    tasks: list[str] | None = None,
-    num_fewshot: int | None = None,
-    apply_chat_template: bool = False,
-    multimodal: bool = False,
-    output_path: str | None = None,
-) -> None:
-    def create_from_arg_obj(
-        cls: type[T], arg_dict: dict[str, Any], additional_config: dict[str, Any] | None = None
-    ) -> T:
-        arg_dict_keys = set(arg_dict.keys())
-        dropped_keys = arg_dict_keys - {"pretrained", "tokenizer"}
-
-        # `additional_config` comes from https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.9.1/lm_eval/evaluator.py#L230-L237,
-        # and contains `batch_size` and `max_batch_size` information.
-        # As the `pretrained` argument contains the model already initialized,
-        # we drop the `device` argument here.
-        if additional_config is not None:
-            additional_config.pop("device")
-            dropped_keys.add("device")
-
-            assert additional_config["max_batch_size"] == max_batch_size
-            assert additional_config["batch_size"] == batch_size
-
-        if len(dropped_keys) > 0:
-            print(
-                f"The following parameters are not passed by AMD Quark to lm-evaluation-harness when instantiating {cls}: {dropped_keys}"
-            )
-
-        pretrained = arg_dict.pop("pretrained")
-
-        if multimodal:
-            model_obj = cls(pretrained=pretrained, **additional_config)
-        else:
-            tokenizer = arg_dict.pop("tokenizer")
-            model_obj = cls(pretrained=pretrained, tokenizer=tokenizer, **additional_config)
-        return model_obj
-
-    # TODO: check whether we really need to override `create_from_arg_obj`.
-    HFLM.create_from_arg_obj = classmethod(create_from_arg_obj)
-
-    parser = setup_parser()
-    parser.set_defaults(
-        model="hf-multimodal" if multimodal else "hf",
-        model_args={"pretrained": model} if multimodal else {"pretrained": model, "tokenizer": tokenizer},
-        batch_size=batch_size,
-        max_batch_size=max_batch_size,
-        tasks=tasks,
-        num_fewshot=num_fewshot,
-        apply_chat_template=apply_chat_template,
-        output_path=output_path,
-    )
-    temp_args = sys.argv
-    sys.argv = [sys.argv[0]]
-    args = parser.parse_args()
-    sys.argv = temp_args
-
-    cli_evaluate(args)
 
 
 # use_ppl_eval_for_kv_cache
@@ -364,235 +269,3 @@ def ppl_eval_for_kv_cache(
         f"Integral Cross-Entropy={ppl} Average Cross-Entropy="
         f"{ppl / num_tokens_generated} PPL={math.exp(ppl / num_tokens_generated)}"
     )
-
-
-def rouge_meteor_generations(
-    args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: PreTrainedTokenizer | PreTrainedTokenizerFast
-) -> Dataset:
-    def get_generation(args: argparse.Namespace, sample: dict[str, Any], input_field: str) -> dict[str, Any]:
-        inputs = tokenizer(
-            sample[input_field],
-            return_tensors="pt",
-            max_length=args.seq_len,
-            truncation=True,
-        )
-
-        if args.import_file_format == "onnx_format" and "chatglm3-6b" in args.model_args["pretrained"].lower():
-            with open(args.import_model_dir + "/genai_config.json") as f:
-                genai_config = json.load(f)
-            config = AutoConfig.from_pretrained(args.model_args["pretrained"], trust_remote_code=True)
-            config.num_key_value_heads = genai_config["model"]["decoder"]["num_key_value_heads"]
-            past_key_values = [
-                (
-                    torch.zeros(
-                        (
-                            args.batch_size,
-                            config.num_key_value_heads,
-                            inputs["input_ids"].shape[1],
-                            config.hidden_size // config.num_attention_heads,
-                        )
-                    ),
-                    torch.zeros(
-                        (
-                            args.batch_size,
-                            config.num_key_value_heads,
-                            inputs["input_ids"].shape[1],
-                            config.hidden_size // config.num_attention_heads,
-                        )
-                    ),
-                )
-                for i in range(config.num_layers)
-            ]
-            model.past_key_values = past_key_values
-
-            output_ids = model.generate(
-                inputs["input_ids"].to(args.device),
-                max_new_tokens=args.max_new_toks,
-                pad_token_id=tokenizer.eos_token_id,
-                past_key_values=past_key_values,
-            )
-        else:
-            output_ids = model.generate(
-                inputs["input_ids"].to(args.device),
-                max_new_tokens=args.max_new_toks,
-                pad_token_id=tokenizer.eos_token_id,
-            )
-
-        sample["predicted"] = tokenizer.decode(output_ids[0], skip_special_tokens=True)
-        return sample
-
-    def get_dataset_sample(dataset: Dataset) -> Dataset:
-        if args.num_eval_data != -1:
-            return Dataset.from_dict(dataset[: args.num_eval_data])
-        else:
-            return dataset
-
-    # 1. load dataset, 2. retrieve a subsample of the dataset, if provided (for quicker evals) 3. generate preds
-    if dataset == "xsum":
-        loaded_dataset = load_dataset("xsum", split="test", trust_remote_code=True)
-        loaded_dataset = get_dataset_sample(loaded_dataset)
-        print("Generating predictions for XSUM Dataset")
-        dataset_generations = loaded_dataset.map(lambda x: get_generation(args, x, input_field="document"))
-    elif dataset == "cnn_dm":
-        loaded_dataset = load_dataset("cnn_dailymail", "3.0.0", split="test", trust_remote_code=True)
-        loaded_dataset = get_dataset_sample(loaded_dataset)
-        print("Generating predictions for CNN_DM Dataset")
-        dataset_generations = loaded_dataset.map(lambda x: get_generation(args, x, input_field="article"))
-    elif dataset == "samsum":
-        loaded_dataset = load_dataset("samsum", split="test", trust_remote_code=True)
-        loaded_dataset = get_dataset_sample(loaded_dataset)
-        print("Generating predictions for SAMSUM Dataset")
-        dataset_generations = loaded_dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
-
-    return dataset_generations
-
-
-def rouge_eval(dataset: str, generations: Dataset) -> dict[str, float]:
-    rouge = evaluate.load("rouge")
-    if dataset == "xsum":
-        print("Calculating Rouge on XSUM Dataset")
-        rouge_preds = rouge.compute(predictions=generations["predicted"], references=generations["summary"])
-    if dataset == "cnn_dm":
-        print("Calculating Rouge on CNN DM Dataset")
-        rouge_preds = rouge.compute(predictions=generations["predicted"], references=generations["highlights"])
-    if dataset == "samsum":
-        print("Calculating Rouge on SAMSUM Dataset")
-        rouge_preds = rouge.compute(predictions=generations["predicted"], references=generations["summary"])
-
-    for k, val in rouge_preds.items():
-        rouge_preds[k] = float(val)
-    return rouge_preds
-
-
-def meteor_eval(dataset: str, generations: Dataset) -> dict[str, float]:
-    meteor = evaluate.load("meteor")
-    if dataset == "xsum":
-        print("Calculating Rouge on XSUM Dataset")
-        meteor_preds = meteor.compute(predictions=generations["predicted"], references=generations["summary"])
-    if dataset == "cnn_dm":
-        print("Calculating Rouge on CNN DM Dataset")
-        meteor_preds = meteor.compute(predictions=generations["predicted"], references=generations["highlights"])
-    if dataset == "samsum":
-        print("Calculating Rouge on SAMSUM Dataset")
-        meteor_preds = meteor.compute(predictions=generations["predicted"], references=generations["summary"])
-
-    for k, val in meteor_preds.items():
-        meteor_preds[k] = float(val)
-
-    return meteor_preds
-
-
-def calculate_rouge_score(model_outputs: list[str], ref_outputs: list[str]) -> dict[str, float]:
-    metric = evaluate.load("rouge")
-
-    m_preds = [pred.strip() for pred in model_outputs]
-    m_targets = [target.strip() for target in ref_outputs]
-
-    # rougeLSum expects newline after each sentence
-    m_preds = ["\n".join(nltk.sent_tokenize(pred)) for pred in m_preds]
-    m_targets = ["\n".join(nltk.sent_tokenize(target)) for target in m_targets]
-    m_result = metric.compute(predictions=m_preds, references=m_targets, use_stemmer=True, use_aggregator=False)
-    m_rouge_result = {k: round(np.mean(v) * 100, 4) for k, v in m_result.items()}
-
-    return m_rouge_result
-
-
-def evaluate_openorca(df: pd.DataFrame, result_keys: dict[str, str]) -> dict[str, float]:
-    print("Evaluating OpenOrca score...")
-    gen_output = df[f"{result_keys['result']}"].tolist()
-    gt_output = df.output.tolist()
-    score = calculate_rouge_score(gen_output, gt_output)
-    gen_token_len = df[result_keys["length"]].tolist()
-    gen_token_per_sample = sum(gen_token_len) / len(gen_token_len)
-    print(f"OpenOrca score: {score}, gen_token_per_sample: {gen_token_per_sample}")
-    return score
-
-
-@torch.no_grad()
-def mlperf_rouge_infer(
-    args: argparse.Namespace, model: nn.Module, model_dir: str, main_device: str, batch_size: str
-) -> pd.DataFrame:
-    G_MAX_OUTPUT_SEQLEN = 1024
-
-    df = pd.read_pickle(args.eval_data_dir)
-
-    tokenizer = AutoTokenizer.from_pretrained(  # type: ignore[no-untyped-call]
-        model_dir,
-        padding_side="left",
-        trust_remote_code=True,
-    )
-    tokenizer.pad_token = tokenizer.eos_token
-    tokenizer.pad_token_id = tokenizer.eos_token_id
-
-    # gen parameter. We stop at 1024
-    gen_kwargs = {
-        "max_new_tokens": G_MAX_OUTPUT_SEQLEN,
-        "do_sample": False,
-        "temperature": None,
-        "top_p": None,
-    }
-
-    # Start inference
-    BS = int(batch_size)
-    bidx = 0
-    model.eval()
-
-    input_tokens = []
-    input_tokens_lens = []
-    output_tokens = []
-    output_tokens_lens = []
-    output_texts = []
-
-    tic = time.time()
-    n_samples = min(len(df), args.num_eval_data)
-    for idx in range(0, n_samples, BS):
-        tac = time.time()
-        print(f"Processing {idx}/{n_samples}, time: {tac - tic}s")
-        sidx = idx
-        eidx = min(sidx + BS, n_samples)
-
-        # We use batch_encode_plus for batch inference.
-        batch_texts = df["input"][sidx:eidx].tolist()
-        batch_ids = tokenizer.batch_encode_plus(batch_texts, return_tensors="pt", padding=True)
-        tok_input_length = batch_ids["attention_mask"].sum(axis=1).to(torch.int32).tolist()
-        input_tokens_lens += tok_input_length
-        tok_input_id = batch_ids["input_ids"].to(torch.int32).tolist()
-        # Remove eos from the input id
-        tok_input_id = [
-            [element for element in sublist if element != tokenizer.eos_token_id] for sublist in tok_input_id
-        ]
-        input_tokens += tok_input_id
-
-        batch_ids = batch_ids.to(main_device)
-        _, length = batch_ids.input_ids.shape
-        outputs = model.generate(**batch_ids, num_return_sequences=1, **gen_kwargs)
-
-        output_ids = outputs[:, length:].cpu().tolist()
-        output_tokens += output_ids
-
-        # Filter out EOS
-        id_filtered = [[num for num in sublist if num != tokenizer.eos_token_id] for sublist in output_ids]
-        output_id_len = [len(out) for out in id_filtered]
-        output_tokens_lens += output_id_len
-
-        # Detokenizer
-        output_msgs = tokenizer.batch_decode(output_ids, skip_special_tokens=True)
-        output_texts += output_msgs
-        bidx += 1
-
-    # Assemble the output
-    output_df = df[: len(output_tokens)].copy()
-    output_df["ref_output"] = output_texts
-    output_df["tok_ref_output"] = output_tokens
-    output_df["tok_ref_output_length"] = output_tokens_lens
-
-    return output_df
-
-
-def mlperf_rouge_eval(
-    args: argparse.Namespace, model: nn.Module, model_dir: str, main_device: str, batch_size: str
-) -> None:
-    nltk.download("punkt_tab")
-    result_keys = {"result": "ref_output", "length": "tok_ref_output_length"}
-    df = mlperf_rouge_infer(args, model, model_dir, main_device, batch_size)
-    evaluate_openorca(df, result_keys)

@@ -4,6 +4,12 @@
 #
 
 import os
+
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+os.environ["HIP_VISIBLE_DEVICES"] = "0"
+os.environ["TORCH_COMPILE_DISABLE"] = "1"
+os.environ["TORCHDYNAMO_DISABLE"] = "1"
+
 import tempfile
 
 from quark.experimental.cli.main import main
@@ -26,9 +32,6 @@ def test_recipe_w_fp8_a_fp8_kv_fp8():
                 "fp8",
                 "--num_calib_data",
                 "128",
-                "--model_export",
-                "hf_format",
-                "--skip_quantization",
                 "--skip_evaluation",
             ]
         )
@@ -57,9 +60,8 @@ def test_recipe_w_int4_per_group_sym_awq():
                 "pileval_for_awq_benchmark",
                 "--seq_len",
                 "512",
-                "--model_export",
-                "hf_format",
-                "--skip_quantization",
+                "--group_size",
+                "32",
                 "--skip_evaluation",
             ]
         )
@@ -83,10 +85,7 @@ def test_recipe_w_int8_a_int8_per_tensor_sym():
                 "--num_calib_data",
                 "128",
                 "--device",
-                "cpu",
-                "--model_export",
-                "hf_format",
-                "--skip_quantization",
+                "cuda",
                 "--skip_evaluation",
             ]
         )
@@ -113,9 +112,8 @@ def test_recipe_w_uint4_per_group_asym_awq():
                 "128",
                 "--group_size",
                 "32",
-                "--model_export",
-                "gguf",
-                "--skip_quantization",
+                "--device",
+                "cuda",
                 "--skip_evaluation",
             ]
         )

@@ -7,10 +7,10 @@
 try:
     import argparse
     import os
-    import warnings
     from pathlib import Path
 
     import torch
+    from datasets import load_dataset
     from transformers import AutoProcessor
     from transformers.processing_utils import ProcessorMixin
 
@@ -23,8 +23,7 @@ except ImportError:
 # Gracefully handle imports, as user may not have Quark installed.
 try:
     from quark.experimental.cli import base_cli
-    from quark.experimental.cli.torch_llm.evaluation import eval_model
-    from quark.experimental.cli.torch_llm.llm_ptq.customized_configuration import SUPPORTED_QUANT_SCHEME
+    from quark.experimental.cli.torch_llm.evaluation import ppl_eval
     from quark.experimental.cli.torch_llm.llm_utils.data_preparation import get_calib_dataloader
     from quark.experimental.cli.torch_llm.llm_utils.model_preparation import (
         get_model,
@@ -34,15 +33,8 @@ try:
     from quark.torch import (
         LLMTemplate,
         ModelQuantizer,
-        export_gguf,
-        export_onnx,
         export_safetensors,
-        import_model_from_safetensors,
-        load_params,
-        save_params,
     )
-    from quark.torch.export.api import _move_quantizer_to_dict
-    from quark.torch.utils.device import TPDeviceManager
 except ImportError:
     print("AMD Quark needs to be installed with e.g. `pip3 install amd-quark`.")
     exit(1)
@@ -53,6 +45,7 @@ SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_uint4_per_group_asym": "uint4_wo",
     "w_int8_a_int8_per_tensor_sym": "int8",
     "w_fp8_a_fp8": "fp8",
+    "ptpc_fp8": "ptpc_fp8",
     "w_mxfp4_a_mxfp4": "mxfp4",
     "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
     "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
@@ -100,17 +93,10 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         parser.add_argument(
             "--device", help="Device for running the quantizer", default=device, choices=["cuda", "cpu"]
         )
-        parser.add_argument("--multi_gpu", action="store_true")
-        parser.add_argument(
-            "--model_attn_implementation",
-            help="The attention implementation to use in the model",
-            default="eager",
-            choices=["eager", "sdpa", "flash_attention_2"],
-        )
         parser.add_argument(
             "--multi_device",
             action="store_true",
-            help="we allow you to use this mode to run a model quantization that exceeds the size of your gpu memory if you use args.multi_gpu and still run into OOM "
+            help="we allow you to use this mode to run a model quantization that exceeds the size of your gpu memory if you use multi_gpu and still run into OOM "
             "now it only supports thr common quantization without algorithms, please note that this can lead to very slow quantization.",
         )
 
@@ -129,18 +115,11 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 "ScienceQA",
             ],
         )
-        parser.add_argument(
-            "--data_type",
-            help="Datatype of the model",
-            default="auto",
-            choices=["auto", "float16", "bfloat16", "float32"],
-        )
         parser.add_argument("--seq_len", type=int, help="Sequence length of data", default=512)
         parser.add_argument("--batch_size", help="Batch size for calibration.", type=int, default=1)
         parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
 
         # Argument for quantization
-        parser.add_argument("--skip_quantization", action="store_true")
         parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
         parser.add_argument(
             "--group_size_per_layer",
@@ -154,7 +133,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
             "--quant_scheme",
             help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
             default=None,
-            choices=SUPPORTED_QUANT_SCHEME,
+            choices=SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES.keys(),
         )
         parser.add_argument(
             "--kv_cache_dtype",
@@ -177,7 +156,6 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 None,
             ],
         )
-        parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
         parser.add_argument(
             "--quant_algo",
             default=None,
@@ -186,170 +164,24 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
             help="Comma-separated list of algorithms. Options include awq, gptq, smoothquant, autosmoothquant, rotation, quarot.",
         )
         parser.add_argument(
-            "--quant_algo_config_file",
-            default=None,
-            type=lambda s: s.split(","),
-            metavar="file1,file2",
-            help="The JSON file path for the corresponding quant_alg.",
-        )
-        parser.add_argument(
             "--exclude_layers",
             type=str,
             nargs="*",  # Allows to pass a list of strings
             default=None,  # Default is None to allow model-specific layer exclusion
             help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.',
         )
-        parser.add_argument("--scale_format", help="Scale format", default="e4m3", choices=["e4m3", "float32"])
-        parser.add_argument(
-            "--scale_calculation_mode", help="Scale calculation mode", default="even", choices=["even", "floor", "ceil"]
-        )
 
-        # Argument for custom quantization
-        # Note: this was previously `--fp8_attention_quant`
-        parser.add_argument(
-            "--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"]
-        )
-        parser.add_argument(
-            "--moe_experts_second_step_config",
-            help="The second step quantization config for MoE experts weights.",
-            type=str,
-            default=None,
-            choices=["w_int4_per_channel_sym"],
-        )
-
-        # Argument for reloading
-        parser.add_argument("--model_reload", help="safetensors or pth model reload", action="store_true")
-        parser.add_argument("--import_model_dir", help="directory of hf or quark model")
-        parser.add_argument("--params_load", help="Model parameters load", action="store_true")
-        parser.add_argument("--json_path", help="Specify the path of saved json file")
-        parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")
-
-        # Argument for export
-        parser.add_argument(
-            "--model_export",
-            help="Model export format",
-            default=None,
-            action="append",
-            choices=[None, "onnx", "hf_format", "gguf"],
-        )
-        parser.add_argument(
-            "--custom_mode",
-            help="When selecting `--custom_mode awq` or `--custom_mode fp8`, this legacy argument allows to export FP8 and AWQ models in the custom format they were exported with with quark<1.0, with custom config saved in the config.json, and config checkpoint format (AWQ uses `qzeros`, `qweight`, transposed `scales`).",
-            default="quark",
-            type=str,
-            choices=["quark", "awq", "fp8"],
-        )
-        parser.add_argument("--torch_compile", help="Model torch compile", action="store_true")
-        parser.add_argument(
-            "--pack_method",
-            type=str,
-            help="Pack method for awq_export",
-            default="reorder",
-            choices=["order", "reorder"],
-        )
         parser.add_argument("--output_dir", default="exported_model")
-
-        parser.add_argument(
-            "--weight_matrix_merge",
-            help="Whether to merge weight matrix when dump llm-specific quantized model",
-            action="store_true",
-        )
-        parser.add_argument(
-            "--export_weight_format",
-            type=str,
-            help="Whether to export weights compressed or uncompressed",
-            default="real_quantized",
-            choices=["fake_quantized", "real_quantized"],
-        )
-
-        # Argument for saving
-        parser.add_argument("--params_save", help="Model parameters save", action="store_true")
-        parser.add_argument(
-            "--save_dir",
-            help="Directory to save model parameters as safetensors or pth, in the case when --params_save is used.",
-            default="model_params",
-        )
 
         # Argument for evaluation
         parser.add_argument("--skip_evaluation", action="store_true")
-        parser.add_argument("--use_ppl_eval_model", action="store_true")
-        parser.add_argument("--save_metrics_to_csv", action="store_true")
+
         parser.add_argument(
-            "--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics."
-        )
-        parser.add_argument(
-            "--tasks",
-            default=None,
-            type=str,
-            metavar="task1,task2",
-            help="Comma-separated list of task names or task groupings to evaluate on.",
-        )
-        parser.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
-        parser.add_argument(
-            "--ppl_eval_for_kv_cache_context_size",
-            type=int,
-            help="Context size used in PPL evaluation for KV cache.",
-            default=1024,
-        )
-        parser.add_argument(
-            "--ppl_eval_for_kv_cache_sample_size",
-            type=int,
-            help="Sample size used in PPL evaluation for KV cache.",
-            default=512,
-        )
-        parser.add_argument(
-            "--ppl_eval_for_kv_cache_patch_size",
-            type=int,
-            help="Patch size used in PPL evaluation for KV cache.",
-            default=None,
-        )
-        parser.add_argument(
-            "--eval_batch_size",
-            type=str,
-            default=8,
-            metavar="auto|auto:N|N",
-            help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default 1.",
-        )
-        parser.add_argument(
-            "--max_eval_batch_size",
-            type=int,
-            default=None,
-            metavar="N",
-            help="Maximal batch size to try with --batch_size auto.",
-        )
-        parser.add_argument(
-            "--num_eval_data",
-            help="Number of samples for evaluation. The default value is -1, which means the entire dataset is used for evaluation.",
-            type=int,
-            default=-1,
-        )
-        parser.add_argument(
-            "--num_fewshot", type=int, default=None, metavar="N", help="Number of examples in few-shot context"
-        )
-        parser.add_argument(
-            "--apply_chat_template",
-            action="store_true",
-            help="Providing `--apply_chat_template` without an argument will apply the default chat template to the prompt.",
-        )
-        parser.add_argument("--use_mlperf_rouge", action="store_true")
-        parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
-        parser.add_argument(
-            "--use_tp", action="store_true", help="Enable tensor parallelism exclusively for model evaluation."
-        )
-        group = parser.add_mutually_exclusive_group()
-        group.add_argument(
-            "--trust_remote_code",
-            action="store_true",
-            dest="trust_remote_code",
-            help="Enable execution of custom model code from the Hub (use only with repositories you fully trust).",
-        )
-        group.add_argument(
             "--no_trust_remote_code",
-            action="store_false",
-            dest="trust_remote_code",
+            action="store_true",
+            default=False,
             help="Disable execution of custom model code from the Hub (safer, recommended if unsure).",
         )
-        parser.set_defaults(trust_remote_code=True)
 
     def run(self) -> None:
         """
@@ -374,18 +206,17 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         # TODO:
         # The current method results in high CPU memory consumption due to multiple copies of the same model.
         # We plan to address this in the future by implementing a more efficient way to dispatch the model to devices.
-        if args.use_tp:
-            device = "cpu"
-        else:
-            device = args.device
+        device = args.device
+
+        # Convert no_trust_remote_code to trust_remote_code
+        args.trust_remote_code = not args.no_trust_remote_code
 
         model, model_dtype = get_model(
             args.model_dir,
-            args.data_type,
+            "auto",
             device,
-            args.multi_gpu,
+            True,
             args.multi_device,
-            args.model_attn_implementation,
             args.trust_remote_code,
         )
         prepare_for_moe_quant(model)
@@ -396,46 +227,14 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         multimodal = True if model_type in ["mllama", "llama4"] else False
         if multimodal:
             processor: ProcessorMixin = AutoProcessor.from_pretrained(args.model_dir)  # type: ignore[no-untyped-call]
-            if args.model_export is not None:
-                export_dir = Path(args.output_dir)
-                export_dir.mkdir(parents=True, exist_ok=True)
-                processor.save_pretrained(args.output_dir)
-
-        if args.use_tp:
-            TPDeviceManager.tp_mesh_init()
-
-        # 2. (Optional) Reload quantized model
-        if args.params_load:
-            print("\nRestore quantized model from json and safetensors file ...")
-            model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
-            args.skip_quantization = True
-        elif args.model_reload:
-            print(f"\nRestore quantized model from {args.import_model_dir}...")
-            model = import_model_from_safetensors(
-                model, model_dir=args.import_model_dir, multi_device=args.multi_device
-            )
-            args.skip_quantization = True
-
-        if args.use_tp:
-            if TPDeviceManager._tp_mesh is not None:
-                _move_quantizer_to_dict(model.model)
-
-                device = TPDeviceManager._device  # type: ignore[assignment]
-                tp_mesh: str = TPDeviceManager._tp_mesh  # type: ignore[assignment]
-
-                model.tensor_parallel(tp_mesh)
-                model.to(device)
-            else:
-                warnings.warn(
-                    "Quark tensor parallelism is not initialized properly. Please check the torchrun settings.",
-                    UserWarning,
-                )
-                return
+            export_dir = Path(args.output_dir)
+            export_dir.mkdir(parents=True, exist_ok=True)
+            processor.save_pretrained(args.output_dir)
 
         # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
         print("\n[INFO]: Loading dataset ...")
         # When the model is small, accelerate will place it on the last device
-        main_device = model.device if args.multi_gpu or args.multi_device else args.device
+        main_device = model.device if args.multi_device else args.device
         calib_dataloader = get_calib_dataloader(
             dataset_name=args.dataset,
             processor=processor if multimodal else None,
@@ -447,103 +246,57 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         )
 
         # 4. Quantization
-        if not args.skip_quantization:
-            # 4-1. Set quantization configuration using LLMTemplate
+        # 4-1. Set quantization configuration using LLMTemplate
 
-            # For backward compatibility, we need to map the quant_scheme to the template_scheme
-            template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
-            template = LLMTemplate.get(model_type)
-            # add layer_quant_config
-            layer_config = {}
-            if args.group_size_per_layer is not None:
-                for layer_info in args.group_size_per_layer:
-                    try:
-                        layer_name = layer_info[0]
-                        layer_group_size = int(layer_info[1])
-                    except ValueError:
-                        raise ValueError(
-                            f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
-                        )
-                    layer_quant_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, layer_group_size)
-                    layer_config[layer_name] = layer_quant_scheme
-            quant_config = template.get_config(
-                scheme=template_scheme,
-                algorithm=args.quant_algo,
-                kv_cache_scheme=args.kv_cache_dtype,
-                min_kv_scale=args.min_kv_scale,
-                layer_config=layer_config,
-                attention_scheme=args.attention_dtype,
-                exclude_layers=args.exclude_layers,
-            )
+        # For backward compatibility, we need to map the quant_scheme to the template_scheme
+        template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
+        template = LLMTemplate.get(model_type)
+        # add layer_quant_config
+        layer_config = {}
+        if args.group_size_per_layer is not None:
+            for layer_info in args.group_size_per_layer:
+                try:
+                    layer_name = layer_info[0]
+                    layer_group_size = int(layer_info[1])
+                except ValueError:
+                    raise ValueError(
+                        f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
+                    )
+                layer_quant_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, layer_group_size)
+                layer_config[layer_name] = layer_quant_scheme
+        quant_config = template.get_config(
+            scheme=template_scheme,
+            algorithm=args.quant_algo,
+            kv_cache_scheme=args.kv_cache_dtype,
+            layer_config=layer_config,
+            exclude_layers=args.exclude_layers,
+        )
 
-            # 4-2. In-place replacement of model modules with quantized versions.
-            quantizer = ModelQuantizer(quant_config, args.multi_device)
-            model = quantizer.quantize_model(model, calib_dataloader)
-            args.exclude_layers = quantizer.config.exclude
+        # 4-2. In-place replacement of model modules with quantized versions.
+        quantizer = ModelQuantizer(quant_config, args.multi_device)
+        model = quantizer.quantize_model(model, calib_dataloader)  # type: ignore[var-annotated]
+        args.exclude_layers = quantizer.config.exclude
 
         # 5. (Optional) Model freeze
-        if not args.skip_quantization and (args.model_export is not None or args.params_save or args.torch_compile):
-            # If user want to export the quantized model, please freeze the quantized model first
-            model = quantizer.freeze(model)
+        # If user want to export the quantized model, please freeze the quantized model first
+        model = quantizer.freeze(model)
 
         # 6. (Optional) Model exporting
-        if args.model_export is not None:
-            if "hf_format" in args.model_export:
-                print("\n[INFO]: Exporting hugging face format safetensors...")
-                with torch.no_grad():
-                    export_safetensors(
-                        model=model,
-                        output_dir=args.output_dir,
-                        custom_mode=args.custom_mode,
-                        weight_format=args.export_weight_format,
-                        pack_method=args.pack_method,
-                    )
-
-            if "onnx" in args.model_export:
-                print("\n[INFO]: Exporting onnx graph...")
-                with torch.inference_mode():
-                    batch_iter = iter(calib_dataloader)
-                    input_args = next(batch_iter)
-                    if args.quant_scheme in [
-                        "w_int4_per_channel_sym",
-                        "w_uint4_per_group_asym",
-                        "w_int4_per_group_sym",
-                        "w_uint4_a_bfloat16_per_group_asym",
-                    ]:
-                        uint4_int4_flag = True
-                    else:
-                        uint4_int4_flag = False
-
-                    export_onnx(
-                        model=model, output_dir=args.output_dir, input_args=input_args, uint4_int4_flag=uint4_int4_flag
-                    )
-
-            if "gguf" in args.model_export:
-                print("\n[INFO]: Exporting gguf model...")
-                with torch.inference_mode():
-                    export_gguf(model, output_dir=args.output_dir, model_type=model_type, tokenizer_path=args.model_dir)
-
-        # 7. (Optional) Torch compile
-        if args.torch_compile:
-            print("\n[INFO]: Calling PyTorch 2 torch.compile...")
-            # Note: The model after torch.compile may not be able to export to other format
-            model = torch.compile(model)
-
-        # 8. (Optional) Model Parameters Save
-        if args.params_save:
-            save_params(model, model_type=model_type, export_dir=args.save_dir)
+        print("\n[INFO]: Exporting hugging face format safetensors...")
+        with torch.no_grad():
+            export_safetensors(
+                model=model,
+                output_dir=args.output_dir,
+                custom_mode="quark",
+                weight_format="real_quantized",
+                pack_method="reorder",
+            )
 
         # 9. (Optional) Model Evaluation
         if not args.skip_evaluation:
             print("\n[INFO]: Evaluating ...")
-            eval_model(
-                args,
-                model,
-                main_device,
-                save_metrics_to_csv=args.save_metrics_to_csv,
-                output_dir=args.metrics_output_dir,
-                multimodal=multimodal,
-            )
-
-        if args.use_tp:
-            TPDeviceManager.tp_cleanup()
+            # Prepare test data for perplexity evaluation
+            testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+            testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")  # type: ignore[operator]
+            ppl = ppl_eval(model, testenc, main_device)
+            print(f"\n[INFO] Perplexity: {ppl.item()}")

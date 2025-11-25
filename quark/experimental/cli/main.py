@@ -45,10 +45,6 @@ EXAMPLES
     MODEL_DIR=dev/models/Llama-3.1-8b/
     OUTPUT_DIR=dev/models_output/
 
-    Simple Torch PTQ Perplexity evaluation:
-
-    quark-cli torch-llm-ptq --model_dir $MODEL_DIR --skip_quantization
-
     MX Quantization:
 
     quark-cli torch-llm-ptq --model_dir $MODEL_DIR --output_dir $OUTPUT_DIR --quant_scheme w_mxfp8 --num_calib_data 32 --group_size 32
