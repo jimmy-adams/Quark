@@ -21,7 +21,7 @@ from quark.torch.quantization.constants import (
     USING_NON_SCALED_QUANT,
 )
 from quark.torch.utils.debug import assert_no_nan
-from quark.torch.utils.constants import QUARK_DISABLE_COMPILE
+from quark.torch.utils.constants import QUARK_DISABLE_COMPILE, QUARK_COUNT_OBSERVED_SAMPLES
 from packaging.version import Version
 from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
 from quark.torch.kernel import mxfp4_dynamic_fake_quantize  # type: ignore
@@ -319,7 +319,9 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
             self.update_buffer("zero_point", _zero_point, X.device)
 
     def observe(self, X: torch.Tensor) -> None:
-        self.observer.record_observed_tokens(X)
+        if QUARK_COUNT_OBSERVED_SAMPLES:
+            self.observer.record_observed_tokens(X)
+
         self.observer(X.detach())
         self.calculate_qparams(X)
 
@@ -467,7 +469,9 @@ class DynamicScaledFakeQuantize(ScaledFakeQuantize):
         self.observer = self.create_observer(quant_spec, device)
 
     def observe(self, X: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        self.observer.record_observed_tokens(X)
+        if QUARK_COUNT_OBSERVED_SAMPLES:
+            self.observer.record_observed_tokens(X)
+
         self.observer(X.detach())
 
         qparams = self.observer._calculate_qparams()

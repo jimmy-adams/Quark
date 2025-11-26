@@ -88,14 +88,11 @@ class ObserverBase(BaseObserverBase, nn.Module):
         # The code below filters out tokens that were not assigned to the current expert by checking whether each row
         # (corresponding to a token) contains any non-zero elements, thus accurately counting the number of tokens actually
         # processed by this expert.
-        tensor_shape = batch_tensor.shape
-        batch_tensor = batch_tensor.reshape(-1, tensor_shape[-1])
+        batch_tensor = batch_tensor.reshape(-1, batch_tensor.shape[-1])
         row_mask = (batch_tensor != 0).any(dim=1)
         valid_rows = torch.nonzero(row_mask, as_tuple=True)[0]
         observed_tokens = valid_rows.numel()
         self._num_observed_tokens += observed_tokens
-
-        batch_tensor = batch_tensor.reshape(tensor_shape)
 
 
 class PlaceholderObserver(ObserverBase):

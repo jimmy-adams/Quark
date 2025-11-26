@@ -47,7 +47,11 @@ from quark.torch.quantization.tensor_quantize import (
 )
 from quark.torch.quantization.utils import count_calibration_tokens, deep_compare
 from quark.torch.utils import getattr_recursive, setattr_recursive
-from quark.torch.utils.constants import QUARK_TOKENS_DISTRIBUTION_PATH
+from quark.torch.utils.constants import (
+    QUARK_COUNT_OBSERVED_SAMPLES,
+    QUARK_TOKENS_DISTRIBUTION_PATH,
+    TOKEN_DISTRIBUTION_THRESHOLD,
+)
 from quark.torch.utils.pack import create_pack_method
 from quark.torch.utils.profile import gpu_memory_profiled
 
@@ -344,12 +348,7 @@ class ModelQuantizer:
         A helper function that warns when a MoE module
         received 0 token throughout the calibration process.
         """
-        threshold = (
-            float(os.environ["TOKEN_DISTRIBUTION_THRESHOLD"])
-            if os.getenv("TOKEN_DISTRIBUTION_THRESHOLD") is not None
-            else 0.0
-        )
-        assert 0.0 <= threshold <= 1.0, "threshold should be in [0.0, 1.0]"
+        assert 0.0 <= TOKEN_DISTRIBUTION_THRESHOLD <= 1.0, "threshold should be in [0.0, 1.0]"
         total_token_count = count_calibration_tokens(dataloader)
         if total_token_count == 0:
             logger.warning("No tokens found in calibration dataset. Skipping token distribution check.")
@@ -364,10 +363,10 @@ class ModelQuantizer:
                         token_counts[name.replace("._input_quantizer", "")] = module.observer._num_observed_tokens
 
         for module_name, token_count in token_counts.items():
-            if (token_count / float(total_token_count)) <= threshold:
+            if (token_count / float(total_token_count)) <= TOKEN_DISTRIBUTION_THRESHOLD:
                 logger.warning(
                     f"The module: {module_name} "
-                    f"received {token_count} tokens less than {threshold * 100:.1f}% "
+                    f"received {token_count} tokens less than {TOKEN_DISTRIBUTION_THRESHOLD * 100:.1f}% "
                     f"of all {total_token_count} calibration tokens."
                 )
 
@@ -376,7 +375,7 @@ class ModelQuantizer:
             token_stats = {
                 "total_token_count": total_token_count,
                 "token_counts": dict(token_counts),
-                "threshold": threshold,
+                "threshold": TOKEN_DISTRIBUTION_THRESHOLD,
             }
 
             timestamp = int(time.time())
@@ -480,7 +479,8 @@ class ModelQuantizer:
                     else:
                         model(data)
 
-            self._check_token_distribution(model, dataloader)
+            if QUARK_COUNT_OBSERVED_SAMPLES:
+                self._check_token_distribution(model, dataloader)
 
             clear_memory()
             logger.info("Calibration end.")
