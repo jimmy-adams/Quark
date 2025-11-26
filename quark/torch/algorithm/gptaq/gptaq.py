@@ -8,27 +8,21 @@
 from __future__ import annotations
 
 import copy
-import fnmatch
 import math
 import time
-from functools import partial
-from types import TracebackType
+from typing import Callable
 
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
-from tqdm import tqdm
 
 from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward
-from quark.torch.algorithm.processor import BaseAlgoProcessor
-from quark.torch.algorithm.utils.module import get_device, get_named_quant_linears, move_to_device
-from quark.torch.algorithm.utils.prepare import init_blockwise_algo, init_device_map, reset_model_kv_cache
+from quark.torch.algorithm.common import BaseHessianAlgorithm, BaseHessianProcessor, RestoreOriginalWeights
+from quark.torch.algorithm.utils.module import get_device
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.quantization.config.config import GPTAQConfig, QuantizationSpec
-from quark.torch.quantization.config.type import QSchemeType
-from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.quantization.config.config import GPTAQConfig
+from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
 
 logger = ScreenLogger(__name__)
 
@@ -38,50 +32,19 @@ CPU = torch.device("cpu")
 META = torch.device("meta")
 
 
-class Gptaq:
+class Gptaq(BaseHessianAlgorithm):
     """
     Handles the core Gptaq logic, an advanced post-training quantization algorithm. Implemented as proposed in https://arxiv.org/pdf/2504.02692
     """
 
     def __init__(self, layer: nn.Module) -> None:
-        self.layer = layer
-        self.device = self.layer.weight.device
-        self.columns = layer.weight.data.shape[1]
-        self.rows = layer.weight.data.shape[0]
-        if self.device == META:
-            self.device = self.layer._hf_hook.execution_device
-        self.H: torch.Tensor | None = torch.zeros((self.columns, self.columns), device=self.device, dtype=torch.float32)
+        super().__init__(layer)
         # Referred to as `∆(XX.T)` in GPTAQ paper
         self.delta_X_Xt: torch.Tensor | None = torch.zeros(
             (self.columns, self.columns), device=self.device, dtype=torch.float32
         )
-        self.nsamples = 0
-        self.q_input: torch.Tensor | None = None
-        self.quantizer = layer._weight_quantizer
-        self.batch_size = None
 
-        self.original_qspec = self.layer._weight_quantizer.observer.qspec
-        # for per group minmaxobserver: group_size > 1 and group_size == -1
-        if self.original_qspec.qscheme == QSchemeType.per_group:
-            self.adjusted_qspec = QuantizationSpec(
-                dtype=self.original_qspec.dtype,
-                qscheme=QSchemeType.per_channel,
-                observer_cls=PerChannelMinMaxObserver,
-                symmetric=self.original_qspec.symmetric,
-                scale_type=self.original_qspec.scale_type,
-                round_method=self.original_qspec.round_method,  # useless for perchannel
-                ch_axis=0,
-                is_dynamic=self.original_qspec.is_dynamic,
-                mx_element_dtype=self.original_qspec.mx_element_dtype,
-                scale_format=self.original_qspec.scale_format,
-                scale_calculation_mode=self.original_qspec.scale_calculation_mode,
-            )
-            self.quantizer = FakeQuantizeBase.get_fake_quantize(self.adjusted_qspec, self.device)
-        # pertensor & perchannel
-        else:
-            self.quantizer = layer._weight_quantizer
-
-    def add_batch_quantized_inp(self, quant_inp: torch.Tensor, out: torch.Tensor, name: str) -> None:
+    def add_batch_quantized(self, quant_inp: torch.Tensor, out: torch.Tensor, name: str) -> None:
         assert self.H is not None
         quant_inp = quant_inp.float()
 
@@ -105,7 +68,7 @@ class Gptaq:
         self.q_input = quant_inp
         self.batch_size = batch_size
 
-    def add_batch_nonquantized_inp(self, original_input: torch.Tensor, out: torch.Tensor, name: str) -> None:
+    def add_batch_nonquantized(self, original_input: torch.Tensor, out: torch.Tensor, name: str) -> None:
         assert self.q_input is not None
         assert self.batch_size is not None
         original_input = original_input.float()
@@ -122,7 +85,45 @@ class Gptaq:
 
         self.delta_X_Xt += delta_input.matmul(self.q_input.t())
 
-    def fasterquant(
+    def _get_quantizer(
+        self,
+        group_size: int,
+        i1: int,
+        i: int,
+        static_groups: bool,
+        actorder: bool,
+        perm: torch.Tensor,
+        W: torch.Tensor,
+        quantizers: list[ScaledFakeQuantize],
+        now_group: int,
+        scale: list[torch.Tensor],
+        zero: list[torch.Tensor],
+    ) -> ScaledFakeQuantize:
+        quantizer = quantizers[0]
+        if group_size is not None and group_size > 0:
+            if not static_groups:
+                col_idx = i1 + i
+                group_idx = col_idx // group_size
+                if group_idx != now_group:
+                    # finalize previous group's params
+                    if now_group != -1:
+                        scale.append(quantizer.scale)
+                        zero.append(quantizer.zero_point)
+                    # observe the new group
+                    group_start = group_idx * group_size
+                    group_end = min((group_idx + 1) * group_size, self.columns)
+                    quantizer = quantizers[0]
+                    quantizer.observer.reset_min_max_vals()
+                    quantizer.observe(W[:, group_start:group_end])
+                    now_group = group_idx
+            else:
+                idx = i1 + i
+                if actorder:
+                    idx = perm[idx]
+                quantizer = quantizers[idx // group_size]
+        return quantizer
+
+    def quantize(
         self, blocksize: int, percdamp: float, alpha: float, group_size: int, actorder: bool, static_groups: bool
     ) -> None:
         assert self.H is not None
@@ -204,37 +205,15 @@ class Gptaq:
             P1 = P[i1:i2, i1:i2]
 
             now_group = -1
-            quantizer = quantizers[0] if (group_size and group_size > 0 and not static_groups) else None
+            quantizer = quantizers[0]
 
             for i in range(count):
                 w = W1[:, i]
                 d = L1T[i, i]
 
-                if group_size is not None and group_size > 0:
-                    if not static_groups:
-                        col_idx = i1 + i
-                        group_idx = col_idx // group_size
-                        if group_idx != now_group:
-                            # finalize previous group's params
-                            if now_group != -1:
-                                if quantizer is None:
-                                    quantizer = quantizers[0]
-                                scale.append(quantizer.scale)
-                                zero.append(quantizer.zero_point)
-                            # observe the new group
-                            group_start = group_idx * group_size
-                            group_end = min((group_idx + 1) * group_size, self.columns)
-                            quantizer = quantizers[0]
-                            quantizer.observer.reset_min_max_vals()
-                            quantizer.observe(W[:, group_start:group_end])
-                            now_group = group_idx
-                    else:
-                        idx = i1 + i
-                        if actorder:
-                            idx = perm[idx]
-                        quantizer = quantizers[idx // group_size]
-                else:
-                    quantizer = quantizers[0]
+                quantizer = self._get_quantizer(
+                    group_size, i1, i, static_groups, actorder, perm, W, quantizers, now_group, scale, zero
+                )
 
                 q = quantizer.fake_quantize_with_qparams(
                     w.unsqueeze(1), scale=quantizer.scale, zero_point=quantizer.zero_point
@@ -290,217 +269,92 @@ class Gptaq:
         clear_memory()
 
 
-class GptaqProcessor(BaseAlgoProcessor):
+class GptaqProcessor(BaseHessianProcessor):
     def __init__(self, model: nn.Module, quant_algo_config: GPTAQConfig, data_loader: DataLoader[torch.Tensor]) -> None:
-        self.model = model
-        self.block_size = quant_algo_config.block_size
-        self.alpha = quant_algo_config.alpha
+        super().__init__(model, quant_algo_config, data_loader)
         self.percdamp = quant_algo_config.damp_percent
-        self.act_order = quant_algo_config.desc_act
-        self.static_groups = quant_algo_config.static_groups
-        self.inside_layer_modules = quant_algo_config.inside_layer_modules
-        self.model_decoder_layers = quant_algo_config.model_decoder_layers
-        self.data_loader = data_loader
-        self.device_map = init_device_map(self.model)
-        self.modules, self.module_kwargs, self.inps = init_blockwise_algo(
-            self.model, self.model_decoder_layers, self.data_loader
+        self.alpha = quant_algo_config.alpha
+        self._use_original_weight = True
+
+    def _get_algorithm_instance(self, layer: nn.Module) -> Gptaq:
+        return Gptaq(layer)
+
+    def _quantize_layer(self, algo_instance: Gptaq, layer: nn.Module, group_size: int) -> None:
+        algo_instance.quantize(
+            self.block_size, self.percdamp, self.alpha, group_size, self.act_order, self.static_groups
         )
 
-    def apply(self) -> None:
-        num_batches = len(self.inps)
-        layer_inputs = [inp.clone() for inp in self.inps]
-        orig_layer_inputs = [inp.clone() for inp in self.inps]
-        layer_outputs: list[torch.Tensor] = []
-        orig_layer_outputs: list[torch.Tensor] = []
-        forward_pass_use_cache = reset_model_kv_cache(self.model, use_cache=False)
+    def _collect_statistics(
+        self,
+        layer: nn.Module,
+        grouped_inner_layers: dict[str, nn.Module],
+        algo_instances: dict[str, Gptaq],
+        layer_inputs: list[torch.Tensor],
+        orig_layer_inputs: list[torch.Tensor],
+        num_batches: int,
+        current_layer_device: torch.device,
+    ) -> None:
+        # Process one sample at a time to ensure the quantized input from each sample's
+        # quantized forward pass is available for the corresponding G calculation
+        for batch_idx in range(num_batches):
+            # block_forward expectes List[torch.Tensor] as input.
+            # tensor shape: [1, seq_length, dim]
+            batch_input = [layer_inputs[batch_idx]]
+            orig_batch_input = [orig_layer_inputs[batch_idx]]
 
-        for i in tqdm(range(len(self.modules)), desc="Applying Gptaq on layers"):
-            logger.info(f"Start quantizing layer {i + 1}/{len(self.modules)}")
-            self.register_original_weights(self.modules[i])
-            layer = self.modules[i]
+            # define hook to collect H = \tilde{X} @ \tilde{X}^T
+            def add_batch_quantized_hook(
+                name: str,
+            ) -> Callable[[nn.Module, tuple[torch.Tensor, ...], torch.Tensor], None]:
+                def hook(module: nn.Module, input: tuple[torch.Tensor, ...], output: torch.Tensor) -> None:
+                    algo_instances[name].add_batch_quantized(input[0].data, output.data, name)
 
-            force_layer_back_to_cpu = False
-            if get_device(layer) == CPU:
-                move_to_device(layer, self.device_map[f"{self.model_decoder_layers}.{i}"])
-                force_layer_back_to_cpu = True
-            current_layer_device = (
-                get_device(layer) if not get_device(layer) == META else layer._hf_hook.execution_device
-            )
+                return hook
 
-            # all_inner_layer_modules.keys: ['self_attn.k_proj', 'feed_forward.experts.0.gate_proj', 'feed_forward.experts.1.gate_proj', ...]
-            all_inner_layer_modules = get_named_quant_linears(layer)
-            assert self.inside_layer_modules is not None
-            inner_layer_module_names: list[str] = self.inside_layer_modules
+            # define hook to collect G = X @ \tilde{X}^T
+            def add_batch_nonquantized_hook(
+                name: str,
+            ) -> Callable[[nn.Module, tuple[torch.Tensor, ...], torch.Tensor], None]:
+                def hook(module: nn.Module, input: tuple[torch.Tensor, ...], output: torch.Tensor) -> None:
+                    algo_instances[name].add_batch_nonquantized(input[0].data, output.data, name)
 
-            # inner_layer_module_names: ['self_attn.k_proj', 'mlp.down_proj', ...]
-            for layer_name in inner_layer_module_names:
-                # handle both dense and moe layers, e.g. feed_forward.experts.*.down_proj are grouped into mlp.down_proj
-                matched_names = fnmatch.filter(all_inner_layer_modules.keys(), "*" + layer_name)
-                grouped_inner_layers = {
-                    inner_layer: all_inner_layer_modules[inner_layer]
-                    for inner_layer in matched_names
-                    if getattr(all_inner_layer_modules[inner_layer], "_weight_quantizer", None) is not None
-                }
+                return hook
 
-                gptaq = {}
-                for inner_layer in grouped_inner_layers:
-                    gptaq[inner_layer] = Gptaq(grouped_inner_layers[inner_layer])
+            hook_handles_H = []
+            for name in grouped_inner_layers:
+                hook_handles_H.append(grouped_inner_layers[name].register_forward_hook(add_batch_quantized_hook(name)))
 
-                # Process one sample at a time to ensure the quantized input from each sample's
-                # quantized forward pass is available for the corresponding G calculation
-                for batch_idx in range(num_batches):
-                    # block_forward expectes List[torch.Tensor] as input.
-                    # tensor shape: [1, seq_length, dim]
-                    batch_input = [layer_inputs[batch_idx]]
-                    orig_batch_input = [orig_layer_inputs[batch_idx]]
-
-                    # define hook to collect H = \tilde{X} @ \tilde{X}^T
-                    def add_batch_hook_quantized(
-                        module: nn.Module, inp: torch.Tensor, out: torch.Tensor, algo_instance: nn.Module
-                    ) -> None:
-                        algo_instance.add_batch_quantized_inp(inp[0].data, out.data, name)
-
-                    # define hook to collect G = X @ \tilde{X}^T
-                    def add_batch_hook_nonquantized(
-                        module: nn.Module, inp: torch.Tensor, out: torch.Tensor, algo_instance: nn.Module
-                    ) -> None:
-                        algo_instance.add_batch_nonquantized_inp(inp[0].data, out.data, name)
-
-                    hook_handles_H = []
-                    for name in grouped_inner_layers:
-                        hook_handles_H.append(
-                            grouped_inner_layers[name].register_forward_hook(
-                                partial(add_batch_hook_quantized, algo_instance=gptaq[name])
-                            )
-                        )
-
-                    # calculate H = \tilde{X} @ \tilde{X}^T
-                    _ = block_forward(
-                        layer=layer,
-                        module_kwargs=self.module_kwargs,
-                        num_batches=1,
-                        device=current_layer_device,
-                        layer_inputs=batch_input,  # type: ignore[arg-type]
-                        fp_layer_outputs=[],
-                        cache_examples_on_gpu=True,
-                    )
-
-                    for hook in hook_handles_H:
-                        hook.remove()
-
-                    hook_handles_G = []
-                    for name in grouped_inner_layers:
-                        hook_handles_G.append(
-                            grouped_inner_layers[name].register_forward_hook(
-                                partial(add_batch_hook_nonquantized, algo_instance=gptaq[name])
-                            )
-                        )
-
-                    with RestoreOriginalWeights(layer):
-                        # calculate ∆(XX.T) = (\tilde{X} - X)X^T
-                        _ = block_forward(
-                            layer=layer,
-                            module_kwargs=self.module_kwargs,
-                            num_batches=1,
-                            device=current_layer_device,
-                            layer_inputs=orig_batch_input,  # type: ignore[arg-type]
-                            fp_layer_outputs=[],
-                            cache_examples_on_gpu=True,
-                        )
-
-                    for hook in hook_handles_G:
-                        hook.remove()
-
-                # apply gptaq to each inner layer e.g. mlp_down_proj
-                for name in grouped_inner_layers:
-                    logger.info(f"Quantizing {name} in layer {i + 1}/{len(self.modules)}...")
-                    gptaq[name].fasterquant(
-                        blocksize=self.block_size,
-                        percdamp=self.percdamp,
-                        alpha=self.alpha,
-                        group_size=grouped_inner_layers[name]._weight_quantizer.group_size,
-                        actorder=self.act_order,
-                        static_groups=self.static_groups,
-                    )
-                    gptaq[name].free()
-
-            # get whole decoder layer output
-            layer_outputs = block_forward(
-                layer,
-                self.module_kwargs,
-                num_batches,
-                current_layer_device,
-                layer_inputs,
-                layer_outputs,
+            # calculate H = \tilde{X} @ \tilde{X}^T
+            _ = block_forward(
+                layer=layer,
+                module_kwargs=self.module_kwargs,
+                num_batches=1,
+                device=current_layer_device,
+                layer_inputs=batch_input,  # type: ignore[arg-type]
+                fp_layer_outputs=[],
                 cache_examples_on_gpu=True,
             )
 
+            for hook in hook_handles_H:
+                hook.remove()
+
+            hook_handles_G = []
+            for name in grouped_inner_layers:
+                hook_handles_G.append(
+                    grouped_inner_layers[name].register_forward_hook(add_batch_nonquantized_hook(name))
+                )
+
             with RestoreOriginalWeights(layer):
-                orig_layer_outputs = block_forward(
-                    layer,
-                    self.module_kwargs,
-                    num_batches,
-                    current_layer_device,
-                    orig_layer_inputs,
-                    orig_layer_outputs,
+                # calculate ∆(XX.T) = (\tilde{X} - X)X^T
+                _ = block_forward(
+                    layer=layer,
+                    module_kwargs=self.module_kwargs,
+                    num_batches=1,
+                    device=current_layer_device,
+                    layer_inputs=orig_batch_input,  # type: ignore[arg-type]
+                    fp_layer_outputs=[],
                     cache_examples_on_gpu=True,
                 )
 
-            if get_device(layer) != META:
-                # if meta, scale and zero point are in execution_device, and weight is in meta, can't change.
-                layer = move_to_device(layer, CPU if force_layer_back_to_cpu else current_layer_device)
-
-            del layer
-            del gptaq
-            del layer_inputs
-            self.delete_original_weight_buffer(self.modules[i])
-            clear_memory()
-
-            orig_layer_inputs, layer_inputs = orig_layer_outputs, layer_outputs  # noqa: F841
-            orig_layer_outputs, layer_outputs = [], []
-
-        reset_model_kv_cache(self.model, use_cache=forward_pass_use_cache)
-
-    @staticmethod
-    def register_original_weights(layer: nn.Module) -> None:
-        for submodule in layer.modules():
-            if hasattr(submodule, "weight"):
-                submodule.register_buffer("weight_orig", submodule.weight.detach().clone())
-
-    @staticmethod
-    def delete_original_weight_buffer(layer: nn.Module) -> None:
-        for submodule in layer.modules():
-            if hasattr(submodule, "weight_orig"):
-                delattr(submodule, "weight_orig")
-
-
-class RestoreOriginalWeights:
-    """
-    Used to temporarily switch layers to use their original (unquantized) weights.
-    Useful for collection of cross-correlation matrices that depend on non-quantized values i.e. G = X @ tilde{X}^T
-    """
-
-    def __init__(self, module: nn.Module) -> None:
-        self.module = module
-        self.quantized_weight_states = []  # type: ignore[var-annotated]
-
-    def __enter__(self) -> RestoreOriginalWeights:
-        for submodule in self.module.modules():
-            if hasattr(submodule, "weight") and hasattr(submodule, "weight_orig"):
-                self._swap_to_unquantized_weights(submodule)
-
-        return self
-
-    def _swap_to_unquantized_weights(self, module: nn.Module) -> None:
-        quantized_weight_state = {"module": module, "current_weight": module.weight.data}
-        self.quantized_weight_states.append(quantized_weight_state)
-        module.weight.data = module.weight_orig.data
-
-    def __exit__(
-        self, exc_type: type[BaseException] | None, exc_value: BaseException | None, exc_traceback: TracebackType | None
-    ) -> None:
-        for state in self.quantized_weight_states:
-            module = state["module"]
-            module.weight.data = state["current_weight"]
-
-        self.quantized_weight_states.clear()
+            for hook in hook_handles_G:
+                hook.remove()
