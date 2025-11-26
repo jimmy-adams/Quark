@@ -1,7 +1,7 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-name: ONNX Regression test
+name: Nightly Regression Tests for ONNX
 
 on:
   workflow_run:
@@ -21,6 +21,7 @@ env:
   TORCH_VERSION: 2.9.0
   TRANSFORMERS_VERSION: 4.55.4
   HARDWARE_TYPE: rocm-6.4
+  OS_VERSION: ubuntu-22.04
 
 jobs:
   # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
@@ -33,6 +34,19 @@ jobs:
       with:
         ref: ${{ github.ref }}
         fetch-depth: 50
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      run: |
+        docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
+        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+        else
+          docker pull ${image}
+        fi
     - name: Run CPU Regression Tests
       env:
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
@@ -59,7 +73,8 @@ jobs:
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
         -e FREQUENCY=nightly \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload

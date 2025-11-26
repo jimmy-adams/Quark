@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   check-paths:
-    runs-on: [xco, Ubuntu]
+    runs-on: [Ubuntu]
     outputs:
       should-run: ${{ steps.filter.outputs.clean }}
     steps:
