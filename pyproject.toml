@@ -130,7 +130,7 @@ disable_error_code = ["misc", "no-any-return", "arg-type", "index"]
 module = [
   "quark.torch.quantization.fake_quantize.*",
   "quark.onnx.*",
-  "quark.onnxsim.*",
+  "quark.onnxslim.*",
 ]
 disallow_untyped_calls = false
 
@@ -168,7 +168,6 @@ module = [
   "onnx.*",
   "onnxruntime.*",
   "onnxruntime_extensions.*",
-  "onnxsim.*",
   "onnxslim.*",
   "packaging",
   "packaging.version",

@@ -13,7 +13,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 
 from quark.onnx.algorithm import apply_pre_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
-from quark.onnx.optimizations import optimize_model, optimize_model_using_onnxrt, optimize_model_using_onnxsim
+from quark.onnx.optimizations import optimize_model, optimize_model_using_onnxrt, optimize_model_using_onnxslim
 from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
     load_model_with_shape_infer,
@@ -87,7 +87,7 @@ def apply_pre_optimization_before_algo(
 
     if extra_options.get("SimplifyModel", True):
         try:
-            float_model = optimize_model_using_onnxsim(float_model)
+            float_model = optimize_model_using_onnxslim(float_model)
         except Exception as e:
             logger.warning(f"Fail to simplify the float model because of {e}.")
 
