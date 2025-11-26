@@ -15,15 +15,15 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    reshape_node = subgraph[0]
+    reshape_node = subgraph[1]
     domain = reshape_node.domain
 
     assert len(reshape_node.input) == 2, (
-        f"For Reshape {reshape_node.name} got {len(reshape_node.input)} inputs, expected 11"
+        f"For Reshape {reshape_node.name} got {len(reshape_node.input)} inputs, expected 2"
     )
     assert len(reshape_node.output) == 1, f"For Reshape {reshape_node.name} got {len(reshape_node.output)} outputs"
 
-    new_nodes = []
+    new_nodes = [subgraph[0], subgraph[2]]
     new_tvis = []
 
     pre_cast_0, pre_tvi_0 = cast.add_cast_dtype_to_bfloat16_auto(reshape_node.input[0], pass_id, domain, extractor)
@@ -59,6 +59,4 @@ def replacement(
 
 
 REPLACEMENT = replacement
-PATTERN = [
-    "Reshape([?,?], ?)",
-]
+PATTERN = ["CastAvx(?, a1)", "Reshape([a1,?], a2)", "CastAvx(a2, ?)"]

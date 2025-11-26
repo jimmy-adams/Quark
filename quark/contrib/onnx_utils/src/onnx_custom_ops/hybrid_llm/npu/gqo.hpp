@@ -292,6 +292,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   Ort::Logger m_logger{nullptr};
   std::vector<size_t> flash_mha_granularity_ = {128, 256, 512, 768, 1024, 2048};
 
+  static constexpr size_t kHeadSinkIdx = 11;
   // threshold over which we will calculate attention in chunks
   // for now chosen based on npu kernel performance scaling
   // smaller shapes are currently not as efficient
@@ -315,6 +316,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   uint16_t* cos_ = nullptr;
   uint16_t* trig_max_len_ = nullptr;
   Ort::ConstValue const_cos_, const_sin_;
+  // head sink
+  std::vector<float> head_sink_;
   // mha aie kernel info
   GqaKernelInfo mha_aie_kernel_info_;
   // this matches the bit width in external_data.proto
@@ -342,6 +345,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   size_t npu_kernel_size_q_ = 0;
   bool use_context_chunk_ = false;
   bool context_cache_ = false;
+  bool has_head_sink_ = false;
 
   bool wait_for_data_;
   int cnt_;

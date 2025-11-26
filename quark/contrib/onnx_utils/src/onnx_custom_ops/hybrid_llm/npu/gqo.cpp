@@ -319,6 +319,40 @@ bool AttnMaskProvider::use_lut(int32_t seq_len) const {
          attn_mask_lut_->has(seq_len);
 }
 
+void getHeadSink(
+  std::vector<float>& head_sink, Ort::ConstValue& head_sink_tensor
+) {
+  const auto dtype =
+    head_sink_tensor.GetTensorTypeAndShapeInfo().GetElementType();
+  const auto shape = head_sink_tensor.GetTensorTypeAndShapeInfo().GetShape();
+
+  const auto num_heads = shape.at(0);
+
+  const Ort::Float16_t* head_sink_fp16 =
+    head_sink_tensor.GetTensorData<Ort::Float16_t>();
+
+  const Ort::BFloat16_t* head_sink_bf16 =
+    head_sink_tensor.GetTensorData<Ort::BFloat16_t>();
+
+  const float* head_sink_fp32 = head_sink_tensor.GetTensorData<float>();
+
+  head_sink.resize(num_heads);
+
+  for (auto head_idx = 0; head_idx < num_heads; head_idx++) {
+    float val = 0.0f;
+
+    if (ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT == dtype) {
+      val = head_sink_fp32[head_idx];
+    } else if (ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 == dtype) {
+      val = head_sink_bf16[head_idx].ToFloat();
+    } else {
+      val = head_sink_fp16[head_idx].ToFloat();
+    }
+
+    head_sink.at(head_idx) = val;
+  }
+}
+
 std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
   RyzenMM::Allocator* allocator, Ort::ConstValue& cos_tensor,
   Ort::ConstValue& sin_tensor, bool rotary_interleaved
@@ -882,6 +916,21 @@ AMDGQOKernel::AMDGQOKernel(
 
   initializeSharedBuffers(ss_->bo_data_);
 
+  // optional input head_sink
+  has_head_sink_ = (kHeadSinkIdx < num_inputs);
+
+  if (has_head_sink_) {
+    int is_head_sink_const = 0;
+    auto head_sink_tensor =
+      info.GetTensorConstantInput(kHeadSinkIdx, &is_head_sink_const);
+
+    if (is_head_sink_const) {
+      getHeadSink(head_sink_, head_sink_tensor);
+    } else {
+      has_head_sink_ = false;
+    }
+  }
+
   // transpose [0, 1, 2, 3] to [0, 2, 1, 3]
   ort_transpose_.construct(info, {0, 2, 1, 3});
 
@@ -900,7 +949,7 @@ AMDGQOKernel::AMDGQOKernel(
 
   ort_gqa_.construct(
     info, do_rotary_, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
-    rotary_embedding_dim, softcap, local_window_size_
+    rotary_embedding_dim, softcap, local_window_size_, has_head_sink_
   );
 
   initializeKernels();
@@ -3847,7 +3896,7 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     float_past_v_data_converter.Data<float>(), gqa_attrs.q_shape,
     gqa_attrs.k_shape, gqa_attrs.past_k_shape, gqa_attrs.past_v_shape,
     gqa_attrs.present_k_shape, gqa_attrs.present_v_shape, gqa_attrs.seq_len,
-    cos_cache, sin_cache, context
+    cos_cache, sin_cache, head_sink_, context
   );
 
   /// convert float32 output to bfloat16

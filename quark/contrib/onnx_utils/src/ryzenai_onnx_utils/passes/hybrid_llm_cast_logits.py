@@ -74,6 +74,14 @@ def replacement(
 
     # otherwise, we need to add a cast
     matmul = subgraph[0]
+
+    matmul_out_dtype = ryzenai_onnx_utils.matcher.get_dtype(matmul.output[0], extractor)
+
+    # skip adding cast if matmul output is already float32
+    # can happen if lm head is on cpu/model is float32
+    if matmul_out_dtype == onnx.TensorProto.FLOAT:
+        return subgraph, [], None
+
     new_net = matmul.output[0] + ".original"
     new_matmul = onnx.helper.make_node(
         matmul.op_type,

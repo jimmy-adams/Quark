@@ -41,13 +41,13 @@ passes:
     - hybrid_llm_qmoe
     # TODO: need custom op support for this
     # - hybrid_llm_sslrn
-    # to remove castavx insertions
-    - hybrid_llm_reshape_bfloat16
     #- hybrid_llm_gqa_rotary_dim
     # convert any new ops
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
+    # to remove castavx insertions
+    - hybrid_llm_reshape_bfloat16
     - hybrid_llm_prune_logits_matmulnbits
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes

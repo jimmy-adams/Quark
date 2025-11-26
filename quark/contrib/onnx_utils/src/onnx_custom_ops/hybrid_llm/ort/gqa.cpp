@@ -11,7 +11,8 @@ namespace ryzenai::onnx_utils {
 void OrtGQA::construct(
   const Ort::ConstKernelInfo& info, int64_t do_rotary, float scale,
   int64_t rotary_interleaved, int64_t num_heads, int64_t kv_num_heads,
-  int64_t rotary_embedding_dim, float softcap, int64_t local_window_size
+  int64_t rotary_embedding_dim, float softcap, int64_t local_window_size,
+  bool has_head_sink
 ) {
   auto attr_do_rotary =
     Ort::OpAttr("do_rotary", &do_rotary, 1, OrtOpAttrType::ORT_OP_ATTR_INT);
@@ -43,10 +44,15 @@ void OrtGQA::construct(
   attrs.push_back(std::move(attr_softcap));
   attrs.push_back(std::move(attr_local_window_size));
 
+  has_head_sink_ = has_head_sink;
+  const auto num_inputs = has_head_sink ? (12) : 9;
+
   createOp(
     info.Copy(), "GroupQueryAttention", "com.microsoft", 1,
-    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT}}, std::move(attrs), 9, 3
-  );  // 7 attributes, 9 inputs, 3 output
+    {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT}}, std::move(attrs), num_inputs,
+    3
+  );  // 7 attributes, 9 inputs by default followed by [position_ids,
+      // attention_bias, head_sink], 3 output
 }
 
 void OrtGQA::execute(
@@ -59,7 +65,7 @@ void OrtGQA::execute(
   const std::vector<int64_t>& present_k_shape,
   const std::vector<int64_t>& present_v_shape, int64_t seq_len,
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
-  OrtKernelContext* context
+  std::vector<float>& head_sink, OrtKernelContext* context
 ) {
   if (!isInitialized()) {
     throw std::runtime_error("GQA operator is not initialized");
@@ -151,15 +157,36 @@ void OrtGQA::execute(
     info, present_v_data, present_v_size, present_v_shape.data(),
     present_v_shape.size()
   );
+
+  Ort::Value head_sink_value;
+
+  const std::vector<int64_t> head_sink_shape = {(int64_t)head_sink.size()};
+
+  if (has_head_sink_) {
+    head_sink_value = Ort::Value::CreateTensor<float>(
+      info, head_sink.data(), head_sink.size(), head_sink_shape.data(),
+      head_sink_shape.size()
+    );
+  }
   //__TOC__(ORTKernelCreateOutputOrtTensorValue)
 
   try {
-    invokeOp(
-      context,
-      {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
-       sin_cache},
-      {fp_out, fp_present_key, fp_present_value}
-    );
+    if (has_head_sink_) {
+      invokeOp(
+        context,
+        {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
+         sin_cache, nullptr, nullptr, head_sink_value},
+        {fp_out, fp_present_key, fp_present_value}
+      );
+    } else {
+      invokeOp(
+        context,
+        {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
+         sin_cache},
+        {fp_out, fp_present_key, fp_present_value}
+      );
+    }
+
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     throw;
