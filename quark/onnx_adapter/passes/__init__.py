@@ -11,6 +11,7 @@ from .onnx_copy_bias_init import ONNXCopyBiasInitPass
 from .onnx_copy_shared_init import ONNXCopySharedInitPass
 from .onnx_fix_shapes import ONNXFixShapesPass
 from .onnx_fold_batch_norm import ONNXFoldBatchNormPass
+from .onnx_fold_batch_norm_after_concat import ONNXFoldBatchNormAfterConcatPass
 from .onnx_fuse_gelu import ONNXFuseGeluPass
 from .onnx_fuse_instance_norm import ONNXFuseInstanceNormPass
 from .onnx_fuse_l2_norm import ONNXFuseL2NormPass
@@ -36,5 +37,6 @@ __all__ = [
     "ONNXFuseL2NormPass",
     "ONNXFuseLayerNormPass",
     "ONNXFuseInstanceNormPass",
+    "ONNXFoldBatchNormAfterConcatPass",
     "RemoveQDQ",
 ]

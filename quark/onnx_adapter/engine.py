@@ -17,6 +17,7 @@ from .passes import (
     ONNXCopyBiasInitPass,
     ONNXCopySharedInitPass,
     ONNXFixShapesPass,
+    ONNXFoldBatchNormAfterConcatPass,
     ONNXFoldBatchNormPass,
     ONNXFuseGeluPass,
     ONNXFuseInstanceNormPass,
@@ -55,6 +56,7 @@ class Engine:
         self.register("onnx_copy_bias_init", ONNXCopyBiasInitPass)
         self.register("onnx_fix_shapes", ONNXFixShapesPass)
         self.register("onnx_fold_batch_norm", ONNXFoldBatchNormPass)
+        self.register("onnx_fold_batch_norm_after_concat", ONNXFoldBatchNormAfterConcatPass)
         self.register("onnx_optimize_with_ort", ONNXOptimizeWithORTPass)
         self.register("onnx_fuse_gelu", ONNXFuseGeluPass)
         self.register("onnx_fuse_l2_norm", ONNXFuseL2NormPass)
