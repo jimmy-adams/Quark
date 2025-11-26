@@ -234,7 +234,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
         print("\n[INFO]: Loading dataset ...")
         # When the model is small, accelerate will place it on the last device
-        main_device = model.device if args.multi_device else args.device
+        main_device = model.device if hasattr(model, "device") else args.device
         calib_dataloader = get_calib_dataloader(
             dataset_name=args.dataset,
             processor=processor if multimodal else None,
