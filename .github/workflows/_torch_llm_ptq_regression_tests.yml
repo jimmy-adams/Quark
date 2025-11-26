@@ -71,6 +71,7 @@ jobs:
     needs: convert-matrix
     strategy:
       fail-fast: false
+      max-parallel: 20
       matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
     timeout-minutes: 720  # default is 360
     steps:
