@@ -29,7 +29,7 @@ RUN chmod +x /etc/profile.d/welcome.sh && \
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh
 COPY ../../install_onnxruntime.sh /tmp/install_onnxruntime.sh
-RUN apt-get update && apt-get install -y --no-install-recommends git build-essential wget cmake ca-certificates vim curl gh \
+RUN apt-get update && apt-get install -y --no-install-recommends git build-essential wget cmake ca-certificates vim curl gh libglib2.0-0 \
     hipsolver-dev hiprand-dev hipsparse-dev rocthrust-dev rocrand-dev hipblas-dev hipblaslt-dev miopen-hip-dev hipfft-dev && \
     wget --quiet https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh  && \
     bash /Miniforge3-Linux-x86_64.sh -b -p /opt/conda && \
