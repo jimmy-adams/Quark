@@ -9,10 +9,9 @@ import datetime
 import json
 import math
 import os
-import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import evaluate
 import nltk
@@ -21,12 +20,25 @@ import pandas as pd
 import torch
 import torch.nn as nn
 from datasets import Dataset, load_dataset
-from lm_eval.__main__ import cli_evaluate, setup_parser
-from lm_eval.api.model import T
+from lm_eval.evaluator import simple_evaluate
+from lm_eval.loggers import EvaluationTracker
 from lm_eval.models.huggingface import HFLM
-from lm_eval.utils import simple_parse_args_string
+from lm_eval.tasks import TaskManager
+from lm_eval.utils import (
+    handle_non_serializable,
+    load_yaml_config,
+    make_table,
+    simple_parse_args_string,
+)
 from tqdm import tqdm
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
+from quark.shares.utils.log import ScreenLogger
+
+if TYPE_CHECKING:
+    from lm_eval.api.model import T
+
+logger = ScreenLogger(__name__)
 
 SUPPORTED_MODEL_ARGS = {"enable_thinking", "think_end_token", "chat_template_args"}
 
@@ -149,6 +161,196 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
     return ppl
 
 
+def lm_eval_entrypoint(
+    model: str,
+    model_args,
+    tasks: str | None,
+    limit: int | None = None,
+    samples: str | None = None,
+    metadata: None | dict = None,
+    include_path: str | None = None,
+    apply_chat_template: bool = False,
+    fewshot_as_multiturn: bool = False,
+    log_samples: bool = False,
+    output_path: str | None = None,
+    verbosity: str | None = None,
+    trust_remote_code: bool = False,
+    gen_kwargs: dict | None = None,
+    num_fewshot: int | None = None,
+    batch_size: str | int = 1,
+    max_batch_size: int | None = None,
+    seed: list[int] | None = None,
+    system_instruction: str | None = None,
+    use_cache: str | None = None,
+    check_integrity: str | None = None,
+    write_out: bool = False,
+    device: str | None = None,
+    confirm_run_unsafe_code: bool = False,
+    show_config: bool = False,
+    **kwargs,
+) -> None:
+    """
+    This entrypoint supports `model_args` containing `pretrained` as an already instantiated nn.Module.
+
+    `cli_evaluate` from lm-evaluation-harness currently does not properly support it.
+    """
+    hf_hub_log_args = ""
+
+    if len(kwargs) > 0:
+        logger.warning(f"Ignored arguments in the evaluation in AMD Quark: {kwargs.keys()}")
+
+    if seed is None:
+        seed = [0, 1234, 1234, 1234]
+
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+    # update the evaluation tracker args with the output path and the HF token
+    if output_path:
+        hf_hub_log_args += f",output_path={output_path}"
+    if os.environ.get("HF_TOKEN", None):
+        hf_hub_log_args += f",token={os.environ.get('HF_TOKEN')}"
+    evaluation_tracker_args = simple_parse_args_string(hf_hub_log_args)
+    evaluation_tracker = EvaluationTracker(**evaluation_tracker_args)
+
+    if log_samples and not output_path:
+        raise ValueError("Specify --output_path if providing --log_samples")
+
+    if fewshot_as_multiturn and apply_chat_template is False:
+        raise ValueError(
+            "When `fewshot_as_multiturn` is selected, `apply_chat_template` must be set (either to `True` or to the chosen template name)."
+        )
+
+    if include_path is not None:
+        logger.info(f"Including path: {include_path}")
+    metadata = (
+        simple_parse_args_string(model_args)
+        if isinstance(model_args, str)
+        else model_args
+        if isinstance(model_args, dict)
+        else {}
+    ) | (metadata if isinstance(metadata, dict) else simple_parse_args_string(metadata))
+
+    # `metata` is later cloned, and we can not afford cloning nn.Module in terms of memory.
+    metadata = {key: value for key, value in model_args.items() if key != "pretrained"}
+
+    task_manager = TaskManager(include_path=include_path, metadata=metadata)
+
+    if limit:
+        logger.warning(" --limit SHOULD ONLY BE USED FOR TESTING.REAL METRICS SHOULD NOT BE COMPUTED USING LIMIT.")
+    if samples:
+        assert limit is None, "If --samples is not None, then --limit must be None."
+        if (samples := Path(samples)).is_file():
+            samples = json.loads(samples.read_text())
+        else:
+            samples = json.loads(samples)
+
+    if tasks is None:
+        raise ValueError("Please provide `tasks` argument, got tasks=None.")
+    elif tasks in ["list", "list_groups", "list_tags", "list_subtasks"]:
+        raise ValueError(f"tasks={tasks} is not supported in AMD Quark. Please run `lm_eval --tasks {tasks}` instead.")
+    else:
+        if os.path.isdir(tasks):
+            import glob
+
+            task_names = []
+            yaml_path = os.path.join(tasks, "*.yaml")
+            for yaml_file in glob.glob(yaml_path):
+                config = load_yaml_config(yaml_file)
+                task_names.append(config)
+        else:
+            task_list = tasks.split(",")
+            task_names = task_manager.match_tasks(task_list)
+            for task in [task for task in task_list if task not in task_names]:
+                if os.path.isfile(task):
+                    config = load_yaml_config(task)
+                    task_names.append(config)
+            task_missing = [
+                task for task in task_list if task not in task_names and "*" not in task
+            ]  # we don't want errors if a wildcard ("*") task name was used
+
+            if task_missing:
+                missing = ", ".join(task_missing)
+                logger.error(
+                    f"Tasks were not found: {missing}\n Try `lm-eval --tasks list` for list of available tasks",
+                )
+                raise ValueError(
+                    f"Tasks not found: {missing}. Try `lm-eval --tasks {{list_groups,list_subtasks,list_tags,list}}` to list out all available names for task groupings; only (sub)tasks; tags; or all of the above, or pass '--verbosity DEBUG' to troubleshoot task registration issues."
+                )
+
+    if trust_remote_code:
+        logger.info("Passed `--trust_remote_code`, setting environment variable `HF_DATASETS_TRUST_REMOTE_CODE=true`")
+        # HACK: import datasets and override its HF_DATASETS_TRUST_REMOTE_CODE value internally,
+        # because it's already been determined based on the prior env var before launching our
+        # script--`datasets` gets imported by lm_eval internally before these lines can update the env.
+        import datasets
+        from packaging.version import parse as vparse
+
+        if vparse(datasets.__version__) < vparse("4.0.0"):
+            datasets.config.HF_DATASETS_TRUST_REMOTE_CODE = True
+        else:
+            logger.warning(
+                "trust_remote_code and datasets scripts are no longer supported on datasets>=4.0.0. Skipping. If your task still requires this, please downgrade to datasets==3.6.0 or earlier."
+            )
+
+        if isinstance(model_args, dict):
+            model_args["trust_remote_code"] = True
+        else:
+            model_args = model_args + ",trust_remote_code=True"
+
+    logger.info(f"Selected Tasks: {task_names}")
+
+    results = simple_evaluate(
+        model=model,
+        model_args=model_args,
+        tasks=task_names,
+        num_fewshot=num_fewshot,
+        batch_size=batch_size,
+        max_batch_size=max_batch_size,
+        device=device,
+        use_cache=use_cache,
+        limit=limit,
+        samples=samples,
+        check_integrity=check_integrity,
+        write_out=write_out,
+        log_samples=log_samples,
+        evaluation_tracker=evaluation_tracker,
+        system_instruction=system_instruction,
+        apply_chat_template=apply_chat_template,
+        fewshot_as_multiturn=fewshot_as_multiturn,
+        gen_kwargs=gen_kwargs,
+        task_manager=task_manager,
+        random_seed=seed[0],
+        numpy_random_seed=seed[1],
+        torch_random_seed=seed[2],
+        fewshot_random_seed=seed[3],
+        confirm_run_unsafe_code=confirm_run_unsafe_code,
+        metadata=metadata,
+    )
+
+    if results is not None:
+        if log_samples:
+            samples = results.pop("samples")
+        dumped = json.dumps(results, indent=2, default=handle_non_serializable, ensure_ascii=False)
+        if show_config:
+            print(dumped)
+
+        batch_sizes = ",".join(map(str, results["config"]["batch_sizes"]))
+
+        evaluation_tracker.save_results_aggregated(results=results, samples=samples if log_samples else None)
+
+        if log_samples:
+            for task_name, config in results["configs"].items():
+                evaluation_tracker.save_results_samples(task_name=task_name, samples=samples[task_name])
+
+        print(
+            f"{model} ({model_args}), gen_kwargs: ({gen_kwargs}), limit: {limit}, num_fewshot: {num_fewshot}, "
+            f"batch_size: {batch_size}{f' ({batch_sizes})' if batch_sizes else ''}"
+        )
+        print(make_table(results))
+        if "groups" in results:
+            print(make_table(results, "groups"))
+
+
 @torch.no_grad()
 def task_eval(
     model: nn.Module,
@@ -165,7 +367,7 @@ def task_eval(
     fewshot_as_multiturn: bool = False,
     log_samples: bool = False,
 ) -> None:
-    def create_from_arg_obj(cls: type[T], arg_dict: dict, additional_config: dict | None = None) -> T:
+    def create_from_arg_obj(cls: type["T"], arg_dict: dict, additional_config: dict | None = None) -> "T":
         arg_dict_keys = set(arg_dict.keys())
         dropped_keys = arg_dict_keys - {
             "pretrained",
@@ -230,28 +432,26 @@ def task_eval(
             f"The provided model_args='{model_args}' is not supported in AMD Quark. The only supported model_args keys are: {','.join(list(SUPPORTED_MODEL_ARGS))}."
         )
 
-    parser = setup_parser()
-    parser.set_defaults(
-        model="hf-multimodal" if multimodal else "hf",
-        model_args={"pretrained": model, **model_args_dict}
-        if multimodal
-        else {"pretrained": model, "tokenizer": tokenizer, **model_args_dict},
-        batch_size=batch_size,
-        max_batch_size=max_batch_size,
+    if multimodal:
+        lm_eval_model = "hf-multimodal"
+        model_args = {"pretrained": model, **model_args_dict}
+    else:
+        lm_eval_model = "hf"
+        model_args = {"pretrained": model, "tokenizer": tokenizer, **model_args_dict}
+
+    lm_eval_entrypoint(
+        model=lm_eval_model,
+        model_args=model_args,
         tasks=tasks,
-        num_fewshot=num_fewshot,
         apply_chat_template=apply_chat_template,
         fewshot_as_multiturn=fewshot_as_multiturn,
+        log_samples=log_samples,
         output_path=output_path,
         gen_kwargs=gen_kwargs,
-        log_samples=log_samples,
+        num_fewshot=num_fewshot,
+        batch_size=batch_size,
+        max_batch_size=max_batch_size,
     )
-    temp_args = sys.argv
-    sys.argv = [sys.argv[0]]
-    args = parser.parse_args()
-    sys.argv = temp_args
-
-    cli_evaluate(args)
 
 
 # use_ppl_eval_for_kv_cache
