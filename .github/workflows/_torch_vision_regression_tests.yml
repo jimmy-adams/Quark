@@ -37,7 +37,7 @@ on:
       transformers_version:
         required: true
         type: string
-        default: "4.55.4"
+        default: "4.57"
         description: Transformers version for the test environment
       os_version:
         required: true

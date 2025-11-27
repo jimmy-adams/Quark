@@ -19,7 +19,7 @@ env:
   PYTHON_VERSION: 3.12  # The latest version
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
   TORCH_VERSION: 2.9.0  # The latest version
-  TRANSFORMERS_VERSION: 4.55.4  # Policy: Use chosen stable version for daily/scheduled workflows
+  TRANSFORMERS_VERSION: 4.57  # Policy: Use expected transformers version to be supported along next Quark public release
   HARDWARE_TYPE: rocm-6.4
   OS_VERSION: ubuntu-22.04
 

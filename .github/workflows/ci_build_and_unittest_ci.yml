@@ -58,7 +58,7 @@ jobs:
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.55.4"]  # Policy: Use chosen stable version for PR workflows
+        transformers-version: ["4.57"]  # Policy: Use chosen stable version for upcoming quark release
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:
       python-version: ${{ matrix.python-version }}

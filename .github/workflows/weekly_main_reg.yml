@@ -31,7 +31,7 @@ env:
   TORCH_VERSION: 2.9.0
   HARDWARE_TYPE: rocm-6.4
   OS_VERSION: ubuntu-22.04
-  TRANSFORMERS_VERSION: 4.55.4
+  TRANSFORMERS_VERSION: 4.57
 
 jobs:
   vllm_test:

@@ -1347,7 +1347,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       hardware_type: rocm-6.4
-      transformers_version: 4.55.4
+      transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit
   Prepare-vision-matrix:
@@ -1390,7 +1390,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       hardware_type: rocm-6.4
-      transformers_version: 4.55.4
+      transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit
   Prepare-diffusers-matrix:
@@ -1457,7 +1457,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       hardware_type: rocm-6.4
-      transformers_version: 4.55.4
+      transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit
   # This job runs after all matrix jobs are complete.

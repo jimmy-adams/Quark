@@ -52,7 +52,7 @@ jobs:
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.55.4"] # Policy: Use chosen stable version for daily/scheduled workflows
+        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
     runs-on: [Ubuntu, ROCm]
     steps:
     - name: Check out source code
@@ -116,7 +116,7 @@ jobs:
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.1"]
         torch-version: ["2.9.0"]
-        transformers-version: ["4.55.4"] # Policy: Use chosen stable version for daily/scheduled workflows
+        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
     runs-on: [Windows, CPU-Only]
     steps:
       - name: Checkout

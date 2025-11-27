@@ -57,7 +57,7 @@ on:
       transformers-version:
         required: false
         type: string
-        description: "Transformers version to use for testing (e.g., 4.55.4)."
+        description: "Transformers version to use for testing (e.g., 4.57)."
     secrets:
       XCOARTIFACTORY_REGISTRY:
         required: true
