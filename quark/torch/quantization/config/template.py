@@ -371,7 +371,8 @@ class LLMTemplate:
             template = LLMTemplate(
                 model_type="llama",
                 kv_layers_name=["*k_proj", "*v_proj"],
-                q_layer_name="*q_proj"
+                q_layer_name="*q_proj",
+                exclude_layers_name=["lm_head"],
             )
 
             # Register template
@@ -433,6 +434,7 @@ class LLMTemplate:
             available = ", ".join(cls.list_available())
             raise ValueError(
                 f"There is no model template defined for the model type '{model_type}'. Available templates: {available}."
+                "you can refer to the example comments within the `register_template` function for instructions on how to register a new model."
             )
 
         return cls._templates[model_type]
