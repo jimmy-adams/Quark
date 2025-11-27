@@ -783,7 +783,7 @@ class Int4PerTensorSpec(DataTypeSpec):
 )
 class Int4PerChannelSpec(DataTypeSpec):
     ch_axis: int
-    symmetric: bool | None = False
+    symmetric: bool | None = True
     scale_type: str | None = "float"
     round_method: str | None = "half_even"
     is_dynamic: bool | None = False

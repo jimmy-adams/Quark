@@ -108,9 +108,11 @@ def test_supported_schemes():
         "int4_wo_32",
         "int4_wo_64",
         "int4_wo_128",
+        "int4_wo_per_channel",
         "uint4_wo_32",
         "uint4_wo_64",
         "uint4_wo_128",
+        "uint4_wo_per_channel",
         "mxfp4",
         "mxfp4_fp8",
         "mxfp6_e3m2",
@@ -126,9 +128,11 @@ def test_supported_schemes():
         "int4_wo_32",
         "int4_wo_64",
         "int4_wo_128",
+        "int4_wo_per_channel",
         "uint4_wo_32",
         "uint4_wo_64",
         "uint4_wo_128",
+        "uint4_wo_per_channel",
         "fp8",
         "ptpc_fp8",
         "mxfp4",
@@ -177,6 +181,19 @@ def test_int4_wo_128_scheme():
     assert config.global_quant_config.input_tensors is None
 
 
+def test_int4_wo_per_channel_scheme():
+    """Test INT4 weight-only per-channel quantization scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("int4_wo_per_channel")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.weight.dtype == Dtype.int4
+    assert config.global_quant_config.weight.group_size is None
+    assert config.global_quant_config.input_tensors is None
+    assert config.global_quant_config.weight.symmetric
+    assert config.global_quant_config.weight.qscheme.value == "per_channel"
+
+
 def test_uint4_wo_32_scheme():
     """Test UINT4 weight-only quantization scheme with group size 32"""
     template = LLMTemplate.get("llama")
@@ -208,6 +225,19 @@ def test_uint4_wo_128_scheme():
     assert config.global_quant_config.weight.dtype == Dtype.uint4
     assert config.global_quant_config.weight.group_size == 128
     assert config.global_quant_config.input_tensors is None
+
+
+def test_uint4_wo_per_channel_scheme():
+    """Test UINT4 weight-only per-channel quantization scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("uint4_wo_per_channel")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.weight.dtype == Dtype.uint4
+    assert config.global_quant_config.weight.group_size is None
+    assert config.global_quant_config.input_tensors is None
+    assert not config.global_quant_config.weight.symmetric
+    assert config.global_quant_config.weight.qscheme.value == "per_channel"
 
 
 def test_fp8_scheme():

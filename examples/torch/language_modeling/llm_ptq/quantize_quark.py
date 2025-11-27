@@ -35,6 +35,8 @@ from llm_utils.utils import simple_parse_args_string, try_parse_json
 
 SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_int4_per_group_sym": "int4_wo",
+    "int4_wo_per_channel": "int4_wo_per_channel",
+    "uint4_wo_per_channel": "uint4_wo_per_channel",
     "w_uint4_per_group_asym": "uint4_wo",
     "w_int8_a_int8_per_tensor_sym": "int8",
     "w_fp8_a_fp8": "fp8",

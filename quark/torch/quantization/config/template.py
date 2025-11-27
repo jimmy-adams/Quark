@@ -20,6 +20,7 @@ from quark.torch.quantization.config.config import (
     FP8E4M3PerTensorSpec,
     GPTAQConfig,
     GPTQConfig,
+    Int4PerChannelSpec,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
     MX6Spec,
@@ -30,6 +31,7 @@ from quark.torch.quantization.config.config import (
     QronosConfig,
     RotationConfig,
     SmoothQuantConfig,
+    Uint4PerChannelSpec,
     Uint4PerGroupSpec,
 )
 
@@ -61,6 +63,18 @@ class Int4WeightOnlyScheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec)
 
 
+class Int4WeightOnlyPerChannelScheme(QuantizationScheme):
+    """Scheme for INT4 weight-only per-channel quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = Int4PerChannelSpec(is_dynamic=False, ch_axis=0).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec)
+
+
 class Uint4WeightOnlyScheme(QuantizationScheme):
     """Scheme for UINT4 weight-only quantization."""
 
@@ -72,6 +86,18 @@ class Uint4WeightOnlyScheme(QuantizationScheme):
         weight_spec = Uint4PerGroupSpec(
             ch_axis=-1, is_dynamic=False, scale_type="float", group_size=self.group_size
         ).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec)
+
+
+class Uint4WeightOnlyPerChannelScheme(QuantizationScheme):
+    """Scheme for UINT4 weight-only per-channel quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = Uint4PerChannelSpec(is_dynamic=False, ch_axis=0).to_quantization_spec()
         return QLayerConfig(weight=weight_spec)
 
 
@@ -208,11 +234,13 @@ class QuantizationSchemeCollection:
         self._schemes["int4_wo_32"] = Int4WeightOnlyScheme(group_size=32)
         self._schemes["int4_wo_64"] = Int4WeightOnlyScheme(group_size=64)
         self._schemes["int4_wo_128"] = Int4WeightOnlyScheme(group_size=128)
+        self._schemes["int4_wo_per_channel"] = Int4WeightOnlyPerChannelScheme()
 
         # UINT4 weight-only schemes
         self._schemes["uint4_wo_32"] = Uint4WeightOnlyScheme(group_size=32)
         self._schemes["uint4_wo_64"] = Uint4WeightOnlyScheme(group_size=64)
         self._schemes["uint4_wo_128"] = Uint4WeightOnlyScheme(group_size=128)
+        self._schemes["uint4_wo_per_channel"] = Uint4WeightOnlyPerChannelScheme()
 
         # INT8 scheme
         self._schemes["int8"] = Int8Scheme()
@@ -274,9 +302,11 @@ class LLMTemplate:
             - int4_wo_32
             - int4_wo_64
             - int4_wo_128
+            - int4_wo_per_channel
             - uint4_wo_32
             - uint4_wo_64
             - uint4_wo_128
+            - uint4_wo_per_channel
             - int8
             - mxfp4
             - mxfp6_e3m2
