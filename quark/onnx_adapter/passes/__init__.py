@@ -8,6 +8,7 @@ from .onnx_convert_fp16_to_fp32 import ONNXConvertFP16ToFP32Pass
 from .onnx_convert_nchw_to_nhwc import ONNXConvertNCHWToNHWCPass
 from .onnx_convert_opset_version import ONNXConvertOpsetVersionPass
 from .onnx_convert_reduce_mean_to_global_avg_pool import ONNXConvertReduceMeanToGlobalAvgPoolPass
+from .onnx_convert_split_to_slice import ONNXConvertSplitToSlicePass
 from .onnx_copy_bias_init import ONNXCopyBiasInitPass
 from .onnx_copy_shared_init import ONNXCopySharedInitPass
 from .onnx_fix_shapes import ONNXFixShapesPass
@@ -40,5 +41,6 @@ __all__ = [
     "ONNXFuseInstanceNormPass",
     "ONNXFoldBatchNormAfterConcatPass",
     "ONNXConvertReduceMeanToGlobalAvgPoolPass",
+    "ONNXConvertSplitToSlicePass",
     "RemoveQDQ",
 ]

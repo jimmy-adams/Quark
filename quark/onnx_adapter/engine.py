@@ -15,6 +15,7 @@ from .passes import (
     ONNXConvertNCHWToNHWCPass,
     ONNXConvertOpsetVersionPass,
     ONNXConvertReduceMeanToGlobalAvgPoolPass,
+    ONNXConvertSplitToSlicePass,
     ONNXCopyBiasInitPass,
     ONNXCopySharedInitPass,
     ONNXFixShapesPass,
@@ -64,6 +65,7 @@ class Engine:
         self.register("onnx_fuse_layer_norm", ONNXFuseLayerNormPass)
         self.register("onnx_fuse_instance_norm", ONNXFuseInstanceNormPass)
         self.register("onnx_convert_reduce_mean_to_global_avg_pool", ONNXConvertReduceMeanToGlobalAvgPoolPass)
+        self.register("onnx_convert_split_to_slice", ONNXConvertSplitToSlicePass)
         self.register("remove_qdq", RemoveQDQ)
 
         self._initialized = True
