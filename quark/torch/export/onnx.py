@@ -10,27 +10,7 @@ import onnx
 from onnx import numpy_helper
 from onnxslim import slim
 
-# NOTE: there is conflict between PyTorch and onnxslim definition of `NegativeIntInfinity`.
-# If onnxslim is imported AFTER PyTorch, this results in `sympy.core.singleton.Number` last subclass to be
-# `NegativeIntInfinity: onnxslim.third_party._sympy.numbers`, and we suspect
-# this results in `S.NegativeIntInfinity` resolving into
-# https://github.com/inisis/OnnxSlim/blob/v0.1.76/onnxslim/third_party/_sympy/numbers.py#L209
-# instead of resolving into
-# https://github.com/pytorch/pytorch/blob/v2.9.1/torch/utils/_sympy/numbers.py#L206
-# and this eventually results in torch.compile issues, which rely on sympy utils defined in `torch/utils/_sympy`.
-# It is not a sys.modules issue, but an issue with duplicate names in sympy registry, we believe.
-# See https://docs.sympy.org/latest/modules/core.html#sympy.core.singleton.SingletonRegistry.
-# The `torch.utils._sympy.numbers` import also properly re-registers `IntInfinity`, see
-# https://github.com/inisis/OnnxSlim/issues/226.
-from sympy.core.singleton import Singleton  # type: ignore[import-untyped]
-from torch.utils._sympy.numbers import NegativeIntInfinity as TorchNegativeIntInfinity
-
 from quark.shares.utils.log import ScreenLogger
-
-
-class NegativeIntInfinity(TorchNegativeIntInfinity, metaclass=Singleton):  # type: ignore
-    pass
-
 
 logger = ScreenLogger(__name__)
 
