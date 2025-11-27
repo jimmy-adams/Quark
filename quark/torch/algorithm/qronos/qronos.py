@@ -362,14 +362,20 @@ class Qronos(BaseHessianAlgorithm):
         Used to determine an 'optimal' dampening factor
         """
         # NOTE: this implementation doesn't necessitate convergence to the dominant eigenvector but should be a good approximation nonetheless.
-        b_k = torch.rand(H.shape[1], device=H.device)
+        # This computation is done on CPU for better deterministic results
+        # Please check issue #3832 for more details
+        torch_default_device = torch.tensor([0]).device
+        b_k_device = CPU if torch_default_device == CPU else H.device
+        b_k = torch.ones(H.shape[1], device=b_k_device)
+        c_k = H.max().abs()  # get absmax
+        H_k = (H / c_k).to(b_k.device)
         for _ in range(num_iterations):
-            b_k1 = torch.mv(H, b_k)  # H*b_k
+            b_k1 = torch.mv(H_k, b_k)  # H*b_k
             b_k1_norm = torch.norm(b_k1)  # ||H*b_k||
             b_k = b_k1 / (b_k1_norm + eps)  # b_{k+1} = H*b_k / ( ||H*b_k|| + epsilon )
 
         # λ_max ~= b_k^T · (H · b_k) when b_k is normalised; this is a simplification of the rayleigh quotient since ||b_k|| = 1
-        max_eigenval = torch.dot(b_k, torch.mv(H, b_k))
+        max_eigenval = torch.dot(b_k, torch.mv(H_k, b_k)) * c_k
         return max_eigenval.item()
 
     def free(self) -> None:
