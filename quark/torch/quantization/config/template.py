@@ -9,6 +9,7 @@ from typing import Any
 import torch.nn as nn
 
 from quark.shares.utils.log import ScreenLogger
+from quark.torch.export.main_export.quant_config_parser import get_layer_quant_config
 from quark.torch.quantization.config.algo_configs import get_algo_config
 from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
@@ -165,6 +166,19 @@ class BFP16Scheme(QuantizationScheme):
         return QLayerConfig(weight=spec, input_tensors=spec)
 
 
+class MXFP4_FP8Scheme(QuantizationScheme):
+    """Scheme for MXFP4 weight and FP8 activation input quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False, scale_calculation_mode="even").to_quantization_spec()
+        input_spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class PTPCFP8Scheme(QuantizationScheme):
     """Scheme for PTPC FP8 quantization (Dynamic activation per-token quantization, weight quantization per-channel).
 
@@ -211,6 +225,7 @@ class QuantizationSchemeCollection:
         self._schemes["mxfp4"] = MXFP4Scheme()
         self._schemes["mxfp6_e3m2"] = MXFP6E3M2Scheme()
         self._schemes["mxfp6_e2m3"] = MXFP6E2M3Scheme()
+        self._schemes["mxfp4_fp8"] = MXFP4_FP8Scheme()
 
         # MX6 quantization schemes
         self._schemes["mx6"] = MX6Scheme()
@@ -547,6 +562,14 @@ class LLMTemplate:
         if algorithm:
             config = self._set_algorithm(config, algorithm)
 
+        # Set layer quantization configuration first
+        # Apply per-layer configuration overrides
+        if layer_config:
+            config = self._set_layer_name_config(config, layer_config)
+        if layer_type_config:
+            config = self._set_layer_type_config(config, layer_type_config)
+
+        # Set KV cache quantization quantization configuration after setting layer quantization configuration to aviod the conflicts
         # Apply KV cache quantization if specified
         if kv_cache_scheme:
             config = self._set_kv_cache_config(config, kv_cache_scheme)
@@ -554,12 +577,6 @@ class LLMTemplate:
         # Apply attention quantization if specified
         if attention_scheme:
             config = self._set_attention_config(config, attention_scheme)
-
-        # Apply per-layer configuration overrides
-        if layer_config:
-            config = self._set_layer_name_config(config, layer_config)
-        if layer_type_config:
-            config = self._set_layer_type_config(config, layer_type_config)
 
         # Apply exclude layers configuration
         if exclude_layers is not None:
@@ -659,16 +676,20 @@ class LLMTemplate:
             spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
             for layer_name in self.kv_layers_name:
+                # Get the layer quantization configuration
+                layer_quant_config = get_layer_quant_config(config, nn.Linear, layer_name)
+                if layer_quant_config is None:
+                    continue
                 layer_config = QLayerConfig(
-                    weight=config.global_quant_config.weight,
-                    input_tensors=config.global_quant_config.input_tensors,
+                    weight=layer_quant_config.weight,
+                    input_tensors=layer_quant_config.input_tensors,
                     output_tensors=spec,
                 )
                 config.layer_quant_config[layer_name] = layer_config
                 # Create a separate config for KV cache
                 kv_cache_config = QLayerConfig(
-                    weight=config.global_quant_config.weight,
-                    input_tensors=config.global_quant_config.input_tensors,
+                    weight=layer_quant_config.weight,
+                    input_tensors=layer_quant_config.input_tensors,
                     output_tensors=spec,
                 )
                 config.kv_cache_quant_config[layer_name] = kv_cache_config
@@ -685,9 +706,13 @@ class LLMTemplate:
                 if isinstance(self.q_layer_name, str):
                     self.q_layer_name = [self.q_layer_name]
                 for q_layer_name in self.q_layer_name:
+                    # Get the layer quantization configuration
+                    layer_quant_config = get_layer_quant_config(config, nn.Linear, q_layer_name)
+                    if layer_quant_config is None:
+                        continue
                     config.layer_quant_config[q_layer_name] = QLayerConfig(
-                        weight=config.global_quant_config.weight,
-                        input_tensors=config.global_quant_config.input_tensors,
+                        weight=layer_quant_config.weight,
+                        input_tensors=layer_quant_config.input_tensors,
                         output_tensors=spec,
                     )
         else:

@@ -47,6 +47,7 @@ SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_fp8_a_fp8": "fp8",
     "ptpc_fp8": "ptpc_fp8",
     "w_mxfp4_a_mxfp4": "mxfp4",
+    "w_mxfp4_a_fp8": "mxfp4_fp8",
     "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
     "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
     "w_bfp16_a_bfp16": "bfp16",

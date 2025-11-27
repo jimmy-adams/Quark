@@ -31,6 +31,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
+from llm_utils.utils import simple_parse_args_string, try_parse_json
 
 SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_int4_per_group_sym": "int4_wo",
@@ -39,6 +40,7 @@ SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_fp8_a_fp8": "fp8",
     "ptpc_fp8": "ptpc_fp8",
     "w_mxfp4_a_mxfp4": "mxfp4",
+    "w_mxfp4_a_fp8": "mxfp4_fp8",
     "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
     "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
     "w_bfp16_a_bfp16": "bfp16",
@@ -154,6 +156,16 @@ def main(args: argparse.Namespace) -> None:
         template = LLMTemplate.get(model_config_type)
         # add layer_quant_config
         layer_config = {}
+        if args.layer_quant_scheme is not None:
+            layer_quant_scheme = (
+                simple_parse_args_string(args.layer_quant_scheme)
+                if isinstance(args.layer_quant_scheme, str)
+                else args.layer_quant_scheme
+                if isinstance(args.layer_quant_scheme, dict)
+                else {}
+            )
+            for layer_name, layer_scheme in layer_quant_scheme.items():
+                layer_config[layer_name] = layer_scheme
         if args.group_size_per_layer is not None:
             for layer_info in args.group_size_per_layer:
                 try:
@@ -163,7 +175,8 @@ def main(args: argparse.Namespace) -> None:
                     raise ValueError(
                         f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
                     )
-                layer_quant_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, layer_group_size)
+                temp_quant_scheme = layer_config.get(layer_name, args.quant_scheme)
+                layer_quant_scheme = map_quant_scheme_to_template_scheme(temp_quant_scheme, layer_group_size)
                 layer_config[layer_name] = layer_quant_scheme
         quant_config = template.get_config(
             scheme=template_scheme,
@@ -327,6 +340,13 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--kv_cache_dtype", "--kv_cache_quant_scheme", help="KV Cache dtype.", default=None, choices=["fp8", None]
+    )
+    parser.add_argument(
+        "--layer_quant_scheme",
+        "-a",
+        default="",
+        type=try_parse_json,
+        help="""Comma separated string or JSON formatted arguments for model, e.g. `*q_proj=ptpc_fp8,*k_proj=ptpc_fp8,*v_proj=ptpc_fp8,*o_proj=ptpc_fp8` or '{"*q_proj":"ptpc_fp8", "*k_proj":"ptpc_fp8", "*v_proj":"ptpc_fp8", "*o_proj":"ptpc_fp8"}'""",
     )
     parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
     parser.add_argument(
