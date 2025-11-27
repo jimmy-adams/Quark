@@ -4,6 +4,7 @@
 #
 
 from .onnx_convert_bn_to_conv import ONNXConvertBNToConvPass
+from .onnx_convert_clip_to_relu import ONNXConvertClipToReluPass
 from .onnx_convert_fp16_to_fp32 import ONNXConvertFP16ToFP32Pass
 from .onnx_convert_nchw_to_nhwc import ONNXConvertNCHWToNHWCPass
 from .onnx_convert_opset_version import ONNXConvertOpsetVersionPass
@@ -41,6 +42,7 @@ __all__ = [
     "ONNXFuseInstanceNormPass",
     "ONNXFoldBatchNormAfterConcatPass",
     "ONNXConvertReduceMeanToGlobalAvgPoolPass",
+    "ONNXConvertClipToReluPass",
     "ONNXConvertSplitToSlicePass",
     "RemoveQDQ",
 ]
