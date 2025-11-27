@@ -172,10 +172,14 @@ class SafetensorsExporter(BaseExporter):
             cache_prepared = prepare_model_for_cache_export(self.model, quant_config)
 
         # Create temporary config objects for processing
+        # If kv_cache is not quantized, there is no need to export kv_cache name.
+        kv_cache_group = (
+            getattr(quant_config, "kv_cache_group", []) if getattr(quant_config, "kv_cache_quant_config", {}) else []
+        )
         temp_json_config = JsonExporterConfig(
             weight_format=self.weight_format,
             pack_method=self.pack_method,
-            kv_cache_group=getattr(quant_config, "kv_cache_group", []),
+            kv_cache_group=kv_cache_group,
             min_kv_scale=getattr(quant_config, "min_kv_scale", 0.0),
         )
 
