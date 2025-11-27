@@ -22,6 +22,7 @@ from .onnx_fuse_layer_norm import ONNXFuseLayerNormPass
 from .onnx_optimize_with_ort import ONNXOptimizeWithORTPass
 from .onnx_remove_input_init import ONNXRemoveInputInitPass
 from .onnx_simplify import ONNXSimplifyPass
+from .onnx_split_large_kernel_pool import ONNXSplitLargeKernelPoolPass
 from .remove_qdq import RemoveQDQ
 
 __all__ = [
@@ -42,6 +43,7 @@ __all__ = [
     "ONNXFuseInstanceNormPass",
     "ONNXFoldBatchNormAfterConcatPass",
     "ONNXConvertReduceMeanToGlobalAvgPoolPass",
+    "ONNXSplitLargeKernelPoolPass",
     "ONNXConvertClipToReluPass",
     "ONNXConvertSplitToSlicePass",
     "RemoveQDQ",
