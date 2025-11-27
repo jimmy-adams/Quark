@@ -183,7 +183,7 @@ def get_layers_for_scaling(
 
     for layer in scaling_layers:
         try:  # dense
-            _ = get_nested_attr_from_module(module, layer["layers"][0])  # check is_moe
+            _ = get_nested_attr_from_module(module, layer["layers"][0])  # OK for dense, and exception for moe
             has_kwargs = get_dense_layers(module, input_feat, module_kwargs, layer, layers, has_kwargs)
 
         except (AttributeError, KeyError):  # moe
@@ -193,7 +193,8 @@ def get_layers_for_scaling(
                 for layer_name in layer["layers"]:
                     matched_layers += fnmatch.filter(input_feat.keys(), "*" + layer_name)
 
-                try:
+                # moe gate/up_proj cannot use AWQ/SQ/ASQ, because moe has the pattern: post_attention_layernorm + (router, gate_proj, up_proj)
+                try:  # moe down_proj
                     get_moe_down_proj_layers(module, input_feat, module_kwargs, matched_layers, layers)
 
                 except (AttributeError, KeyError):  # no matched patten
