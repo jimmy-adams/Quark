@@ -13,7 +13,9 @@ from typing import Any
 import datasets
 import safetensors
 import torch
+import transformers
 from datasets import Dataset
+from transformers import TrainingArguments, default_data_collator
 from transformers.integrations.integration_utils import TensorBoardCallback
 
 from quark.shares.utils.log import ScreenLogger
@@ -28,11 +30,10 @@ from configuration_preparation import get_config
 from customized_configuration import SUPPORTED_QUANT_SCHEME
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-import transformers
+
 from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader, get_wikitext2
-from llm_utils.model_preparation import get_model, get_tokenizer, prepare_for_moe_quant
-from transformers import TrainingArguments, default_data_collator
+from llm_utils.model_preparation import get_model, get_tokenizer, prepare_for_moe_quant, revert_model_patching
 
 logger = ScreenLogger(__name__)
 
@@ -361,6 +362,10 @@ def main(args: argparse.Namespace) -> None:
         model.quant_config.algo_config = algo_config
 
     model = quantizer.freeze(model)
+
+    # TODO: This should be moved to quark namespace.
+    # Optionally, revert model transformations that were useful only for quantization (Transformers-specific).
+    revert_model_patching(model)
 
     # Export the model.
     if args.model_export is not None:

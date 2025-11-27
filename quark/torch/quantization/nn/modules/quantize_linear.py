@@ -45,9 +45,11 @@ class QuantLinear(nn.Linear, QuantMixin):
         self.init_quantizer(quant_config, device, **kwargs)
 
     def forward(self, *args: Any, **kwargs: Any) -> torch.Tensor:
-        return self.forward_with_weight(*args, **kwargs, weight=self.weight)
+        return self.forward_with_weight(*args, **kwargs, weight=self.weight, bias=self.bias)
 
-    def forward_with_weight(self, *args: Any, weight: torch.Tensor, **kwargs: Any) -> torch.Tensor:
+    def forward_with_weight(
+        self, *args: Any, weight: torch.Tensor, bias: torch.Tensor | None, **kwargs: Any
+    ) -> torch.Tensor:
         """
         Allows to call `QuantLinear` forward with an arbitrary weight.
 
@@ -55,7 +57,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         """
         quant_input = self.get_quant_input(args[0])
         quant_weight = self.get_quant_weight(weight)
-        quant_bias = self.get_quant_bias(self.bias)
+        quant_bias = self.get_quant_bias(bias)
         output = F.linear(quant_input, quant_weight, bias=quant_bias)
         quant_output: torch.Tensor = self.get_quant_output(output)
 

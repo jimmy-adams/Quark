@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 from types import MethodType
+from typing import TYPE_CHECKING
 
 import torch
 import torch.nn as nn
@@ -13,12 +14,14 @@ from accelerate.utils import PrefixedDataset
 from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.shares.utils.log import ScreenLogger
 
-if is_transformers_version_higher_or_equal("4.55.1"):
-    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
 if is_transformers_version_higher_or_equal("4.57.0"):
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 from transformers.models.llama4.modeling_llama4 import Llama4TextConfig, Llama4TextExperts, Llama4TextMoe
 from transformers.quantizers.base import SequentialLlama4TextExperts
+
+if is_transformers_version_higher_or_equal("4.55.1") and TYPE_CHECKING:
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
+
 
 logger = ScreenLogger(__name__)
 
@@ -140,6 +143,29 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
     # The memory will be freed by GC if no other references exist
     del old_experts
     torch.cuda.empty_cache()
+
+
+def _gptoss_router_forward(self, hidden_states):
+    hidden_states = hidden_states.reshape(-1, self.hidden_dim)
+    router_logits = self.linear(hidden_states)
+    router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)  # (seq_len, top_k)
+    router_top_value = torch.nn.functional.softmax(router_top_value, dim=1, dtype=router_top_value.dtype)
+    router_scores = torch.zeros_like(router_logits).scatter_(1, router_indices, router_top_value)
+    return router_scores, router_indices
+
+
+@torch.no_grad()
+def replace_gptoss_topkrouter_with_linear(
+    router: "GptOssTopKRouter",
+) -> None:
+    router.linear = nn.Linear(router.hidden_dim, router.num_experts, bias=True)
+    router.linear.weight = router.weight
+    router.linear.bias = router.bias
+
+    delattr(router, "weight")
+    delattr(router, "bias")
+
+    router.forward = MethodType(_gptoss_router_forward, router)
 
 
 @torch.no_grad()

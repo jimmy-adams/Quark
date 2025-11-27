@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+from tqdm import tqdm
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -18,7 +19,11 @@ from quark.shares.utils.import_utils import is_transformers_version_higher_or_eq
 
 if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config
-    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
+    from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
+
+if is_transformers_version_higher_or_equal("4.57.0"):
+    from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
 import psutil
 import torch
@@ -27,7 +32,10 @@ import torch.nn as nn
 from quark.experimental.cli.torch_llm.module_replacement.dbrx_expert import DbrxExperts_
 from quark.experimental.cli.torch_llm.module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
+    replace_gptoss_topkrouter_with_linear,
+    replace_granite_moe_experts_with_linear,
     replace_llama4_experts_with_sequential,
+    replace_qwen3vlmoe_experts_with_linear,
 )
 from quark.torch.utils import setattr_recursive
 
@@ -51,7 +59,7 @@ def get_tokenizer(
     return tokenizer
 
 
-def prepare_for_moe_quant(model: nn.Module):
+def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None):
     if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
@@ -61,9 +69,24 @@ def prepare_for_moe_quant(model: nn.Module):
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
     elif model.config.model_type == "gpt_oss":
-        for name, module in model.named_modules(remove_duplicate=False):
+        use_awq = True if quant_algo is not None and "awq" in quant_algo else False
+        for name, module in tqdm(
+            model.named_modules(remove_duplicate=False),
+            desc="Replacing GptOssExperts implementation to use torch.nn.Linear for quantization",
+        ):
             if isinstance(module, GptOssExperts):
-                replace_gptoss_experts_with_linear(module)
+                replace_gptoss_experts_with_linear(experts_module=module, use_awq=use_awq)
+
+            if isinstance(module, GptOssTopKRouter):
+                replace_gptoss_topkrouter_with_linear(router=module)
+    elif model.config.model_type == "granitemoehybrid":
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, GraniteMoeHybridMoE):
+                replace_granite_moe_experts_with_linear(module)
+    elif model.config.model_type == "qwen3_vl_moe":
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, Qwen3VLMoeTextExperts):
+                replace_qwen3vlmoe_experts_with_linear(module)
 
 
 def get_model(

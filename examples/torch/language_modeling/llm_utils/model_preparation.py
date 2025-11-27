@@ -22,8 +22,9 @@ from quark.shares.utils.import_utils import is_transformers_version_higher_or_eq
 
 if is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config
-    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
     from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
+
 if is_transformers_version_higher_or_equal("4.57.0"):
     from transformers import Qwen3VLMoeForConditionalGeneration
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
@@ -34,6 +35,7 @@ import torch.nn as nn
 from module_replacement.dbrx_expert import DbrxExperts_
 from module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
+    replace_gptoss_topkrouter_with_linear,
     replace_granite_moe_experts_with_linear,
     replace_llama4_experts_with_sequential,
     replace_qwen3vlmoe_experts_with_linear,
@@ -109,7 +111,7 @@ MODEL_NAME_EXCLUDE_LAYERS_MAP = {
     "gemma3": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
     "gemma3_text": ["*lm_head"],
     "gptj": ["lm_head"],
-    "gptoss": ["*lm_head"],
+    "gptoss": ["*lm_head", "*router*"],
     "granitemoehybrid": ["*lm_head"],
     "grok": ["lm_head", "*.gate"],
     "instella": ["lm_head"],
@@ -226,6 +228,7 @@ def get_tokenizer(
     return tokenizer
 
 
+# TODO: we should implement a proper model patcher in quark namespace, well tested, with well supported cases / modularity. This if/else design is not tractable.
 def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None):
     if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
@@ -243,6 +246,9 @@ def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None)
         ):
             if isinstance(module, GptOssExperts):
                 replace_gptoss_experts_with_linear(experts_module=module, use_awq=use_awq)
+
+            if isinstance(module, GptOssTopKRouter):
+                replace_gptoss_topkrouter_with_linear(router=module)
     elif model.config.model_type == "granitemoehybrid":
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GraniteMoeHybridMoE):
@@ -251,6 +257,31 @@ def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None)
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, Qwen3VLMoeTextExperts):
                 replace_qwen3vlmoe_experts_with_linear(module)
+
+
+def revert_model_patching(model: nn.Module) -> None:
+    if model.config.model_type == "gpt_oss":
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, GptOssTopKRouter):
+                if not hasattr(module, "linear"):
+                    # gpt_oss router should normally be replaced by an nn.Linear, e.g. to quantize it or to apply offline rotations on it. However, it is not strictly required.
+                    continue
+                else:
+                    if not isinstance(module.linear, nn.Linear):
+                        # Case where the router is quantized.
+                        # We leave the state_dict as `router.linear.weight`, `router.linear.bias`.
+                        continue
+
+                weight = module.linear.weight
+                bias = module.linear.bias
+                device = module.linear.weight.device
+
+                with torch.device(device):
+                    router = GptOssTopKRouter(model.config)
+                    router.weight = weight
+                    router.bias = bias
+
+                setattr_recursive(model, name, router)
 
 
 def get_model(

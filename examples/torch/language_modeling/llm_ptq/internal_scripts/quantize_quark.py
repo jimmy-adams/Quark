@@ -33,7 +33,13 @@ from customized_configuration import SUPPORTED_QUANT_SCHEME
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader
-from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, prepare_for_moe_quant
+from llm_utils.model_preparation import (
+    get_model,
+    get_model_type,
+    get_tokenizer,
+    prepare_for_moe_quant,
+    revert_model_patching,
+)
 
 
 def main(args: argparse.Namespace) -> None:
@@ -126,6 +132,10 @@ def main(args: argparse.Namespace) -> None:
 
         # After quantization, models are frozen - moving from soft weights that are quantized on the fly to e.g. `QuantLinear.weight` actually holding the fake quantized weights.
         model = quantizer.freeze(model)
+
+        # TODO: This should be moved to quark namespace.
+        # Optionally, revert model transformations that were useful only for quantization (Transformers-specific).
+        revert_model_patching(model)
 
     # 6. (Optional) Model exporting
     if args.model_export is not None:

@@ -2096,11 +2096,12 @@ class RotationConfig(AlgoConfig):
     :param Optional[bool] random: Deprecated. Use ``random_r1`` and ``random_r2`` instead. Defaults to ``None``.
     :param bool random_r1: A boolean flag indicating whether ``R1`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
     :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``.
-    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1`` rotations must be applied if chosen. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:
+    :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1`` rotations must be applied if chosen, or where smoothing scales must be trained, if ``train_smooth=True``. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:
 
-        - ``"prev_modules"``: The previous modules the activation rotation may be fused into.
-        - ``"norm_module"``: The normalization layer that is in between the modules in ``"prev_modules"`` and ``"next_modules"``. The normalization weight will typically need to be merged first into the modules of ``"next_modules"`` in order to permute the activation rotation with the normalization, and fuse the activation rotation in the modules of ``"prev_modules"``.
-        - ``"next_modules"``: The modules to fuse inverse rotation into, on the input features dimension. This corresponds to weight rotation on the input features dimension.
+        - ``"prev_modules"``: The list of previous modules the activation rotation may be fused into. **This is optional/unused for online R1**.
+        - ``"norm_module"``: The list of normalization layer that is in between the modules in ``"prev_modules"`` and ``"next_modules"``. The normalization weight will typically need to be merged first into the modules of ``"next_modules"`` in order to permute the activation rotation with the normalization, and fuse the activation rotation in the modules of ``"prev_modules"``.  **This is optional/unused for online R1**.
+        - ``"next_modules"``: The list of modules to fuse inverse rotation into, on the input features dimension. This corresponds to weight rotation on the input features dimension.  **This is optional/unused for online R1**.
+        - ``"target_modules"``: If specified, the list of modules to apply online rotation on, this may be only on a subset of ``"next_modules"``. This is for example useful for MOE models, in case the experts gate/router is not quantized (skipping online rotation for it). **Useful only for online ``R1`` rotations, optional.** If not provided, ``"next_modules"`` is used instead as the list of modules to apply rotation on.
 
     :param str backbone: A string indicating the path to the model backbone.
     :param str model_decoder_layers: A string indicating the path to the list of decoder layers.
@@ -2110,11 +2111,11 @@ class RotationConfig(AlgoConfig):
     :param str mlp: A string indicating the path to the multilayer perceptron layer, starting from the decoder layer it is in.
     :param Optional[bool] online_r1_rotation: Whether the activation rotation ``R1`` should be kept online instead of being fused into the preceding layer weights. In case ``online_r1_rotation=False``, a single ``R1`` rotation is shared across all layers, whereas specialized rotations can be used per linear layer in case the activation rotation is done online. Defaults to ``False``, i.e. ``R1`` is fused offline. If `R1` is not used, defaults to ``None``.
     :param bool trainable: Whether to insert trainable rotations.
-    :param Optional[OnlineRotationConfig] online_config: Configuration specific to online rotations. Refer to :py:class:`.OnlineRotationConfig`. Defaults to ``OnlineRotationConfig(shared_parallel=False)`` for online trainable ``R1``, otherwise defaults to ``OnlineRotationConfig(shared_parallel=None)`` (no effect).
+    :param Optional[OnlineRotationConfig] online_config: Configuration specific to online rotations. Refer to :py:class:`.OnlineRotationConfig`. Defaults to ``OnlineRotationConfig(shared_parallel=False)`` for online trainable ``R1``, otherwise defaults to ``None`` (no effect).
     :param Optional[bool] train_smooth: Whether to train SmoothQuant scales. The trainable transform is then ``T = D @ R`` (or ``T = R @ D``) with the rotation ``R`` and the SmoothQuant scales ``D`` (seen as a 1D vector, or a diagonal matrix). This parameter is similar to the approach in `OSTQuant <https://arxiv.org/abs/2501.13987>`__ paper. Defaults to ``None``. In case ``trainable=True``, defaults to ``False``.
     :param Optional[List[str]] smooth_positions: A list of rotation positions to train smoothing scales for. Acceptable list values are ``"r1"``, ``"r2"``, ``"r4"``. Defaults to ``None``. In case ``trainable=True``, defaults to ``[]``.
 
-    Example for llama model:
+    Example for llama model, offline rotations:
 
     .. code-block:: python
 
@@ -2169,6 +2170,58 @@ class RotationConfig(AlgoConfig):
             self_attn="self_attn",
             mlp="mlp",
             scaling_layers=scaling_layers,
+            r1=True,
+            r2=True,
+        )
+
+    Example for llama model, online rotations:
+
+    .. code-block:: python
+        from quark.torch.quantization.config.config import RotationConfig
+
+        scaling_layers = {
+            "first_layer": [
+                {
+                    "target_modules": [
+                        "model.layers.layer_id.self_attn.q_proj",
+                        "model.layers.layer_id.self_attn.k_proj",
+                        "model.layers.layer_id.self_attn.v_proj",
+                    ]
+                },
+                {
+                    "target_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"]
+                },
+            ],
+            "middle_layers": [
+                {
+                    "target_modules": [
+                        "model.layers.layer_id.self_attn.q_proj",
+                        "model.layers.layer_id.self_attn.k_proj",
+                        "model.layers.layer_id.self_attn.v_proj",
+                    ]
+                },
+                {
+                    "target_modules": ["model.layers.layer_id.mlp.up_proj", "model.layers.layer_id.mlp.gate_proj"]
+                },
+            ],
+            "last_layer": [
+                {
+                    "target_modules": [],
+                }
+            ],
+        }
+
+        rotation_config = RotationConfig(
+            model_decoder_layers="model.layers",
+            v_proj="self_attn.v_proj",
+            o_proj="self_attn.o_proj",
+            self_attn="self_attn",
+            mlp="mlp",
+            scaling_layers=scaling_layers,
+            r1=True,
+            r2=True,
+            online_r1_rotation=True,
+            rotation_size=32,
         )
     """
 
@@ -2243,7 +2296,7 @@ class RotationConfig(AlgoConfig):
 
 @dataclass
 class OnlineRotationConfig:
-    shared_parallel: bool | None
+    shared_parallel: bool
 
 
 @dataclass

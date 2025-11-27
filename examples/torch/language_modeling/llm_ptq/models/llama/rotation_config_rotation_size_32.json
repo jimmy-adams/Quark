@@ -7,9 +7,9 @@
   "self_attn": "self_attn",
   "mlp": "mlp",
   "r1": true,
-  "r2": false,
-  "r3": true,
-  "r4": true,
+  "r2": true,
+  "r3": false,
+  "r4": false,
   "rotation_size": 32,
   "scaling_layers": {
     "first_layer": [

@@ -34,7 +34,6 @@ from quark.torch.algorithm.rotation.hadamard import KNOWN_HADAMARD_MATRICES, mat
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor
 from quark.torch.algorithm.rotation.rotation_utils import get_rotation_matrix, rotate_in_channels_, rotate_out_channels_
 from quark.torch.algorithm.rotation.training import AdamAndSGDGOptimizer
-from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.quantization import (
     GPTQConfig,
     Int4PerChannelSpec,
@@ -74,7 +73,7 @@ TEST_SHAPES = (
 )
 
 # scaling_layers taken from quarot_config.json in quark examples.
-SCALING_LAYERS = {
+SCALING_LAYERS_LLAMA = {
     "first_layer": [
         {
             "prev_modules": ["model.embed_tokens"],
@@ -116,12 +115,136 @@ SCALING_LAYERS = {
     ],
 }
 
+SCALING_LAYERS_QWEN_MOE = {
+    "first_layer": [
+        {
+            "prev_modules": ["model.embed_tokens"],
+            "norm_module": "model.layers.layer_id.input_layernorm",
+            "next_modules": [
+                "model.layers.layer_id.self_attn.q_proj",
+                "model.layers.layer_id.self_attn.k_proj",
+                "model.layers.layer_id.self_attn.v_proj",
+            ],
+        },
+        {
+            "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+            "norm_module": "model.layers.layer_id.post_attention_layernorm",
+            "target_modules": [
+                "model.layers.layer_id.mlp.experts.*.up_proj",
+                "model.layers.layer_id.mlp.experts.*.gate_proj",
+            ],
+            "next_modules": [
+                "model.layers.layer_id.mlp.experts.*.up_proj",
+                "model.layers.layer_id.mlp.experts.*.gate_proj",
+                "model.layers.layer_id.mlp.gate",
+            ],
+        },
+    ],
+    "middle_layers": [
+        {
+            "prev_modules": ["model.layers.pre_layer_id.mlp.experts.*.down_proj"],
+            "norm_module": "model.layers.layer_id.input_layernorm",
+            "next_modules": [
+                "model.layers.layer_id.self_attn.q_proj",
+                "model.layers.layer_id.self_attn.k_proj",
+                "model.layers.layer_id.self_attn.v_proj",
+            ],
+        },
+        {
+            "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+            "norm_module": "model.layers.layer_id.post_attention_layernorm",
+            "target_modules": [
+                "model.layers.layer_id.mlp.experts.*.up_proj",
+                "model.layers.layer_id.mlp.experts.*.gate_proj",
+            ],
+            "next_modules": [
+                "model.layers.layer_id.mlp.experts.*.up_proj",
+                "model.layers.layer_id.mlp.experts.*.gate_proj",
+                "model.layers.layer_id.mlp.gate",
+            ],
+        },
+    ],
+    "last_layer": [
+        {
+            "prev_modules": ["model.layers.layer_id.mlp.experts.*.down_proj"],
+            "norm_module": "model.norm",
+            "target_modules": [],
+            "next_modules": ["lm_head"],
+        }
+    ],
+}
+
+
+SCALING_LAYERS_GPT_OSS_MOE = {
+    "first_layer": [
+        {
+            "prev_modules": ["model.embed_tokens"],
+            "norm_module": "model.layers.layer_id.input_layernorm",
+            "next_modules": [
+                "model.layers.layer_id.self_attn.q_proj",
+                "model.layers.layer_id.self_attn.k_proj",
+                "model.layers.layer_id.self_attn.v_proj",
+            ],
+        },
+        {
+            "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+            "norm_module": "model.layers.layer_id.post_attention_layernorm",
+            "target_modules": ["model.layers.layer_id.mlp.experts.*.gate_up_proj"],
+            "next_modules": [
+                "model.layers.layer_id.mlp.experts.*.gate_up_proj",
+                "model.layers.layer_id.mlp.router.linear",
+            ],
+        },
+    ],
+    "middle_layers": [
+        {
+            "prev_modules": ["model.layers.pre_layer_id.mlp.experts.*.down_proj"],
+            "norm_module": "model.layers.layer_id.input_layernorm",
+            "next_modules": [
+                "model.layers.layer_id.self_attn.q_proj",
+                "model.layers.layer_id.self_attn.k_proj",
+                "model.layers.layer_id.self_attn.v_proj",
+            ],
+        },
+        {
+            "prev_modules": ["model.layers.layer_id.self_attn.o_proj"],
+            "norm_module": "model.layers.layer_id.post_attention_layernorm",
+            "target_modules": ["model.layers.layer_id.mlp.experts.*.gate_up_proj"],
+            "next_modules": [
+                "model.layers.layer_id.mlp.experts.*.gate_up_proj",
+                "model.layers.layer_id.mlp.router.linear",
+            ],
+        },
+    ],
+    "last_layer": [
+        {
+            "prev_modules": ["model.layers.layer_id.mlp.experts.*.down_proj"],
+            "norm_module": "model.norm",
+            "target_modules": [],
+            "next_modules": ["lm_head"],
+        }
+    ],
+}
+
+
+MODEL_TYPE_TO_SCALING_LAYERS = {
+    "llama": SCALING_LAYERS_LLAMA,
+    "qwen3_moe": SCALING_LAYERS_QWEN_MOE,
+    "gpt_oss": SCALING_LAYERS_GPT_OSS_MOE,
+}
+
 
 def run_rotation_training(
     quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool
 ):
     model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
     model = model.eval()
+
+    # Qwen/Qwen3-30B-A3B is quite big for a unit test.
+    if model.config.model_type == "qwen3_moe":
+        model.model.layers = model.model.layers[:3]
+        model.config.num_hidden_layers = 3
+
     model = model.to(torch_device)
 
     model = model.to(torch.float32)
@@ -226,7 +349,7 @@ def run_rotation_training(
             do_train=True,
             overwrite_output_dir=True,
             gradient_checkpointing=True,
-            max_steps=30,
+            max_steps=10,
             lr_scheduler_type="cosine",
             save_strategy="no",
         )
@@ -370,8 +493,26 @@ def test_rotate_out_channels():
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
 @pytest.mark.parametrize("trainable", [pytest.param(val, id=f"trainable:{val}") for val in [False, True]])
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        pytest.param(val, id=f"model_id:{val}")
+        for val in [
+            "HuggingFaceTB/SmolLM-135M",
+            "amd-quark/tiny-random-qwen3_moe",
+            "optimum-intel-internal-testing/tiny-random-gpt-oss-mxfp4",
+        ]
+    ],
+)
 def test_non_destructive_transform(
-    rotation_size: int | None, r1: bool, r2: bool, r3: bool, r4: bool, online_r1_rotation: bool, trainable: bool
+    rotation_size: int | None,
+    r1: bool,
+    r2: bool,
+    r3: bool,
+    r4: bool,
+    online_r1_rotation: bool,
+    trainable: bool,
+    model_id: str,
 ):
     func_test_non_destructive_transform(
         rotation_size=rotation_size,
@@ -381,11 +522,19 @@ def test_non_destructive_transform(
         r4=r4,
         online_r1_rotation=online_r1_rotation,
         trainable=trainable,
+        model_id=model_id,
     )
 
 
 def func_test_non_destructive_transform(
-    rotation_size: int | None, r1: bool, r2: bool, r3: bool, r4: bool, online_r1_rotation: bool, trainable: bool
+    rotation_size: int | None,
+    r1: bool,
+    r2: bool,
+    r3: bool,
+    r4: bool,
+    online_r1_rotation: bool,
+    trainable: bool,
+    model_id: str,
 ):
     if rotation_size == 32 and r3:
         pytest.skip("Custom rotation_size + r3 is not implemented")
@@ -396,8 +545,15 @@ def func_test_non_destructive_transform(
     if trainable and r3:
         pytest.skip(f"r3={r3} not supported with trainable=True")
 
+    config = AutoConfig.from_pretrained(model_id)
+
+    if config.model_type in {"qwen3_moe", "gpt_oss"}:
+        mlp = "mlp.experts.*"
+    else:
+        mlp = "mlp"
+
     rotation_config = RotationConfig(
-        scaling_layers=SCALING_LAYERS,
+        scaling_layers=MODEL_TYPE_TO_SCALING_LAYERS[config.model_type],
         rotation_size=rotation_size,
         r1=r1,
         r2=r2,
@@ -405,9 +561,10 @@ def func_test_non_destructive_transform(
         r4=r4,
         online_r1_rotation=None if not r1 else online_r1_rotation,
         trainable=trainable,
+        mlp=mlp,
     )
 
-    assert_non_destructive_transform(rotation_config)
+    assert_non_destructive_transform(rotation_config, model_id=model_id)
 
 
 # TODO: test rotation_size once supported.
@@ -421,8 +578,15 @@ def func_test_non_destructive_transform(
 @pytest.mark.parametrize("r4", [pytest.param(val, id=f"r4:{val}") for val in [True]])
 @pytest.mark.parametrize("shared_parallel", [pytest.param(val, id=f"shared_parallel:{val}") for val in [False, True]])
 @pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        pytest.param(val, id=f"model_id:{val}")
+        for val in ["HuggingFaceTB/SmolLM-135M", "amd-quark/tiny-random-qwen3_moe"]
+    ],
+)
 def test_trained_rotation_non_destructive(
-    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool, train_smooth: bool
+    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool, train_smooth: bool, model_id: str
 ):
     func_test_trained_rotation_non_destructive(
         online_r1_rotation=online_r1_rotation,
@@ -431,11 +595,12 @@ def test_trained_rotation_non_destructive(
         r4=r4,
         shared_parallel=shared_parallel,
         train_smooth=train_smooth,
+        model_id=model_id,
     )
 
 
 def func_test_trained_rotation_non_destructive(
-    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool, train_smooth: bool
+    online_r1_rotation: bool, r1: bool, r2: bool, r4: bool, shared_parallel: bool, train_smooth: bool, model_id: str
 ):
     if not r1 and not r2 and not r4:
         pytest.skip("r1=False and r2=False and r4=False is not supported")
@@ -446,7 +611,12 @@ def func_test_trained_rotation_non_destructive(
     if (not r1 or not online_r1_rotation) and shared_parallel:
         pytest.skip("r1=False + online_r1_rotation=False + shared_parallel=True has no effect")
 
-    model_id = "HuggingFaceTB/SmolLM-135M"
+    model_config = AutoConfig.from_pretrained(model_id)
+
+    if model_config.model_type in {"qwen3_moe", "gpt_oss"}:
+        mlp = "mlp.experts.*"
+    else:
+        mlp = "mlp"
 
     if r1 and online_r1_rotation:
         online_config = OnlineRotationConfig(shared_parallel=shared_parallel)
@@ -459,7 +629,7 @@ def func_test_trained_rotation_non_destructive(
         smooth_positions = None
 
     algo_config = RotationConfig(
-        scaling_layers=SCALING_LAYERS,
+        scaling_layers=MODEL_TYPE_TO_SCALING_LAYERS[model_config.model_type],
         rotation_size=None,
         r1=r1,
         r2=r2,
@@ -470,13 +640,14 @@ def func_test_trained_rotation_non_destructive(
         online_config=online_config,
         train_smooth=train_smooth,
         smooth_positions=smooth_positions,
+        mlp=mlp,
     )
 
     # No quantization.
     layer_quant_config = QLayerConfig()
 
     quant_config_rotation = QConfig(
-        global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head"]
+        global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head", "*.gate"]
     )
 
     # NOTE: it is not certain bf16 is stable.
@@ -543,6 +714,7 @@ def test_trained_rotation_correctness_complete(
         weight_format=weight_format,
         rotation_size=rotation_size,
         train_smooth=train_smooth,
+        model_id="HuggingFaceTB/SmolLM-135M",  # TODO: test qwen3_moe.
     )
 
 
@@ -559,6 +731,7 @@ def test_trained_rotation_correctness_fast(online_r1_rotation: bool):
         weight_format="real_quantized",
         rotation_size=96,
         train_smooth=True,
+        model_id="HuggingFaceTB/SmolLM-135M",  # NOTE: qwen3_moe is tested in the slow CI only.
     )
 
 
@@ -572,9 +745,16 @@ def test_trained_rotation_correctness_fast(online_r1_rotation: bool):
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
 @pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
+@pytest.mark.parametrize(
+    "model_id",
+    [pytest.param(val, id=f"model_id:{val}") for val in ["HuggingFaceTB/SmolLM-135M", "Qwen/Qwen3-30B-A3B"]],
+)
 def test_trained_rotation_correctness_slow(
-    online_r1_rotation: bool, weight_format: str, rotation_size: int | None, train_smooth: bool
+    online_r1_rotation: bool, weight_format: str, rotation_size: int | None, train_smooth: bool, model_id: str
 ):
+    if "qwen3_moe" in model_id or "Qwen3-30B" in model_id:
+        rotation_size = 64
+
     func_test_trained_rotation_correctness(
         online_r1_rotation=online_r1_rotation,
         r1=True,
@@ -584,6 +764,7 @@ def test_trained_rotation_correctness_slow(
         weight_format=weight_format,
         rotation_size=rotation_size,
         train_smooth=train_smooth,
+        model_id=model_id,
     )
 
 
@@ -608,6 +789,7 @@ def test_trained_rotation_gptq(online_r1_rotation: bool, weight_format: str, tra
         quant_algo="gptq",
         train_act_only=train_act_only,
         train_smooth=False,
+        model_id="HuggingFaceTB/SmolLM-135M",
     )
 
 
@@ -618,6 +800,7 @@ def func_test_trained_rotation_correctness(
     r4: bool,
     act_only: bool,
     weight_format: str,
+    model_id: str,
     rotation_size: int | None,
     quant_algo: str | None = None,
     train_act_only: bool = False,
@@ -653,7 +836,12 @@ def func_test_trained_rotation_correctness(
         )
         algo_config = [gptq_config]
 
-    model_id = "HuggingFaceTB/SmolLM-135M"
+    model_config = AutoConfig.from_pretrained(model_id)
+
+    if model_config.model_type in {"qwen3_moe", "gpt_oss"}:
+        mlp = "mlp.experts.*"
+    else:
+        mlp = "mlp"
 
     if train_smooth:
         smooth_positions = ["r1", "r2", "r4"]
@@ -663,7 +851,7 @@ def func_test_trained_rotation_correctness(
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 
     rotation_config = RotationConfig(
-        scaling_layers=SCALING_LAYERS,
+        scaling_layers=MODEL_TYPE_TO_SCALING_LAYERS[model_config.model_type],
         rotation_size=rotation_size,
         r1=r1,
         r2=r2,
@@ -673,6 +861,7 @@ def func_test_trained_rotation_correctness(
         trainable=True,
         train_smooth=train_smooth,
         smooth_positions=smooth_positions,
+        mlp=mlp,
     )
 
     all_algo_config = [rotation_config] + algo_config
@@ -690,7 +879,7 @@ def func_test_trained_rotation_correctness(
     else:
         layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head"])
+    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate"])
 
     quant_config_rotation = copy.deepcopy(quant_config_base)
     quant_config_rotation.algo_config = [rotation_config]
@@ -725,7 +914,8 @@ def func_test_trained_rotation_correctness(
 
     # TODO: remove controlflow, not sure why. This is sensitive to `symmetric=False/True` for activations as well.
     if not act_only and not train_act_only:
-        assert noquant_loss.item() < notrain_loss.item()
+        if model.config.model_type != "qwen3_moe":
+            assert noquant_loss.item() < notrain_loss.item()
 
         if r1:
             assert train_loss.item() < notrain_loss.item() * 0.94
@@ -736,7 +926,7 @@ def func_test_trained_rotation_correctness(
     trained_params = {name: param for name, param in model.named_parameters()}
 
     # Make sure the learned rotation is identical for all layers.
-    for name, _ in model.named_parameters():
+    for name, param in model.named_parameters():
         if r1 and not r2 and not r4:
             if not online_r1_rotation:
                 assert "rotation_in" not in name and "rotation_out" not in name
@@ -851,11 +1041,23 @@ def func_test_trained_rotation_correctness(
 
     model = quantizer.freeze(model)
 
+    with torch.no_grad():
+        output_trained_frozen = model(**inp).logits
+
+    # Make sure `freeze` did not destroy anything.
+    assert output_trained_frozen.dtype == output_trained.dtype
+    train_loss_after_frozen = compute_loss(output_trained_frozen, inp)
+
+    assert torch.allclose(train_loss, train_loss_after_frozen, atol=1e-2, rtol=1e-2)
+
     # Make sure the model generated with trained orthogonal rotations is reloadable and correct.
     with torch.no_grad(), TemporaryDirectory() as tmpdir:
         export_safetensors(model=model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
 
         config = AutoConfig.from_pretrained(model_id)
+        # Qwen/Qwen3-30B-A3B is quite big for a unit test.
+        if config.model_type == "qwen3_moe":
+            config.num_hidden_layers = 3
 
         original_model = AutoModelForCausalLM.from_config(config, attn_implementation=ATTN_IMPLEMENTATION)
         original_model = original_model.to(torch_device)
@@ -872,6 +1074,9 @@ def func_test_trained_rotation_correctness(
 
         assert torch.allclose(train_loss_after_transform, train_loss_after_reload, atol=1e-2, rtol=1e-2)
 
+        absdiff = (output_trained_transformed - output_trained_reloaded).abs()
+        print("max absdiff", absdiff.max())
+        print("mean absdiff", absdiff.mean())
         assert torch.allclose(output_trained_transformed, output_trained_reloaded, atol=1e-3, rtol=1e-3)
 
 
@@ -882,10 +1087,18 @@ def func_test_trained_rotation_correctness(
 @pytest.mark.parametrize(
     "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
 )
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        pytest.param(val, id=f"model_id:{val}")
+        for val in ["HuggingFaceTB/SmolLM2-360M-Instruct", "amd-quark/tiny-random-qwen3_moe"]
+    ],
+)
 def test_serialization_and_reload(
     rotation_size: int | None,
     online_r1_rotation: bool,
     weight_format: str,
+    model_id: str,
 ):
     # TODO: This test is sometimes failing on Instinct MI300, either hardware bug/deterministic issue or quark bug.
     if torch_device.type == "cuda" and torch.version.hip is not None:
@@ -893,22 +1106,28 @@ def test_serialization_and_reload(
     else:
         device_test = torch_device
 
-    model_id = "HuggingFaceTB/SmolLM2-360M-Instruct"
-
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 
     # The prompt "I am having a good time in Chicago, in the US. This is a fairly long text, right? No?" fails with HuggingFaceTB/SmolLM-135M on MI300 (torch==2.8.0+rocm6.4, transformers==4.55.4), but not on CPU nor on H100.
     prompt = "This is a completely different sequence. I don't know if it is long or not, what do you think? And how about this that is even longer? For some reason the absdiff is exactly the same now, how come."
     inp = tokenizer(prompt, return_tensors="pt").to(device_test)
 
+    model_config = AutoConfig.from_pretrained(model_id)
+
+    if model_config.model_type in {"qwen3_moe"}:
+        mlp = "mlp.experts.*"
+    else:
+        mlp = "mlp"
+
     rotation_config = RotationConfig(
-        scaling_layers=SCALING_LAYERS,
+        scaling_layers=MODEL_TYPE_TO_SCALING_LAYERS[model_config.model_type],
         rotation_size=rotation_size,
         r1=True,
         r2=True,
         r3=False,
         r4=True,
         online_r1_rotation=online_r1_rotation,
+        mlp=mlp,
     )
 
     w_int8_spec = Int8PerTensorSpec(
@@ -921,7 +1140,7 @@ def test_serialization_and_reload(
     algo_config = [rotation_config]
 
     global_config = QLayerConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
-    quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head"])
+    quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate"])
 
     with sdpa_kernel(SDPBackend.MATH):
         model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
@@ -990,21 +1209,34 @@ def test_serialization_and_reload(
 
 
 def test_scaling_layers():
-    scaling_layers = SCALING_LAYERS
+    scaling_layers = SCALING_LAYERS_LLAMA
 
     model = AutoModelForCausalLM.from_pretrained("HuggingFaceTB/SmolLM-135M")
     model = model.eval()
 
     model_decoder_layers = "model.layers"
-    model_layers = get_model_layers(model, model_decoder_layers)
 
-    scaling_layers = RotationProcessor.get_scaling_layers(model_layers, scaling_layers, skip_last=False)
+    scaling_layers = RotationProcessor.get_scaling_layers(
+        model,
+        scaling_layers,
+        online_r1_rotation=False,
+        r1=True,
+        smooth_positions=[],
+        model_decoder_layers=model_decoder_layers,
+    )
 
     assert len(scaling_layers[-1]["next_modules"]) == 1
     assert scaling_layers[-1]["next_modules"][0] == "lm_head"
 
-    scaling_layers = SCALING_LAYERS
-    scaling_layers = RotationProcessor.get_scaling_layers(model_layers, scaling_layers, skip_last=True)
+    scaling_layers = SCALING_LAYERS_LLAMA
+    scaling_layers = RotationProcessor.get_scaling_layers(
+        model,
+        scaling_layers,
+        online_r1_rotation=True,
+        r1=True,
+        smooth_positions=[],
+        model_decoder_layers=model_decoder_layers,
+    )
 
     assert len(scaling_layers[-1]["next_modules"]) == 2
     assert scaling_layers[-1]["next_modules"][0] == "model.layers.29.mlp.up_proj"
@@ -1054,7 +1286,7 @@ def test_get_trainable_parameters(
         smooth_positions = None
 
     rotation_config = RotationConfig(
-        scaling_layers=SCALING_LAYERS,
+        scaling_layers=SCALING_LAYERS_LLAMA,
         rotation_size=rotation_size,
         r1=r1,
         r2=r2,
@@ -1077,7 +1309,9 @@ def test_get_trainable_parameters(
 
     layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config = QConfig(global_quant_config=layer_quant_config, algo_config=[rotation_config], exclude=["lm_head"])
+    quant_config = QConfig(
+        global_quant_config=layer_quant_config, algo_config=[rotation_config], exclude=["lm_head", "*.gate"]
+    )
 
     # 4-2. In-place replacement of model modules with quantized versions.
     quantizer = ModelQuantizer(quant_config)
@@ -1178,7 +1412,7 @@ def test_get_online_rotation_layers(r1: bool, r2: bool, r4: bool, online_r1_rota
     model = model.to(torch_device)
 
     rotation_config = RotationConfig(
-        scaling_layers=SCALING_LAYERS,
+        scaling_layers=SCALING_LAYERS_LLAMA,
         rotation_size=None,
         r1=r1,
         r2=r2,

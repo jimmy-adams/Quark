@@ -27,17 +27,20 @@ from quark.torch.algorithm.rotation.rotation_utils import (
 )
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.utils.utils import clear_memory
-from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.utils import getattr_recursive, setattr_recursive
 from quark.torch.utils.accelerate_helper import untie_parameters
+from quark.torch.utils.torch_utils import resolve_star
 
 if TYPE_CHECKING:
-    from quark.torch.quantization.config.config import RotationConfig
+    from quark.torch.quantization.config.config import QConfig, RotationConfig
+
 
 __all__ = ["RotationProcessor"]
 
 logger = ScreenLogger(__name__)
+
+VALIDATED_ARCHITECTURES = {"gpt_oss", "llama", "qwen3_moe"}
 
 
 class OutputRotationWrapper(nn.Module):
@@ -128,9 +131,6 @@ class RotationLinear(nn.Module):
         # Quantization is applied AFTER.
         assert isinstance(linear, nn.Linear)
 
-        if linear.bias is not None:
-            raise NotImplementedError("bias is currently not supported with trainable rotations. Please open an issue.")
-
         if rotation_in is not None:
             if not isinstance(rotation_in, nn.Parameter):
                 raise ValueError(
@@ -212,39 +212,63 @@ class RotationLinear(nn.Module):
 
         return x, weight
 
-    def apply_out_transform(self, weight: torch.Tensor) -> torch.Tensor:
+    def apply_out_transform(
+        self, weight: torch.Tensor, bias: torch.Tensor | None
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
         if self.smooth_values_out is not None and self.smooth_first:
             weight = weight * self.smooth_values_out[:, None]
+
+            if bias is not None:
+                bias = bias * self.smooth_values_out
 
         if self.rotation_out is not None:
             # Assume the inverse rotation is applied on activations elsewhere.
             weight = rotate_with_size(weight.T, rotation_matrix=self.rotation_out)
             weight = weight.T.contiguous()
 
+            if bias is not None:
+                bias = rotate_with_size(bias, rotation_matrix=self.rotation_out)
+
         if self.smooth_values_out is not None and not self.smooth_first:
             weight = weight * self.smooth_values_out[:, None]
 
-        return weight
+            if bias is not None:
+                bias = bias * self.smooth_values_out
+
+        return weight, bias
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # NOTE: self.linear.weight is never modified in the training.
         weight = self.linear.weight
+        bias = self.linear.bias
 
         # Apply transformations on weights, activations. For the weight, transformations may be applied on both
         # its in_features and out_features dimensions.
+
+        # y = x @ R_i @ R_i.T @ W.T + b
+        # So:
+        # W <- W @ R_i
+        # x <- x @ R_i
+        # bias unchanged.
         x, weight = self.apply_in_transform(x, weight)
 
-        weight = self.apply_out_transform(weight)
+        # z = y @ W_2.T
+        # z = y @ R_o @ R_o.T @ W_2.T + b_2
+        # z = [x @ R_i @ [W @ R_i].T + b] @ R_o   @   [W_2 @ R_o].T  + b_2
+        # So:
+        # W <- R_o.T @ W @ R_i
+        # b <- b @ R_o
+        weight, bias = self.apply_out_transform(weight, bias)
 
         dtype = x.dtype
         device = x.device
         weight = weight.to(device=device, dtype=dtype)
 
         if isinstance(self.linear, QuantLinear):
-            x = self.linear.forward_with_weight(x, weight=weight)
+            x = self.linear.forward_with_weight(x, weight=weight, bias=bias)
         elif isinstance(self.linear, nn.Linear):
             # Corresponds to lm_head.
-            x = torch.nn.functional.linear(x, weight=weight, bias=self.linear.bias)
+            x = torch.nn.functional.linear(x, weight=weight, bias=bias)
         else:
             raise ValueError(
                 f"Expected self.linear to be a QuantLinear or nn.Linear, got self.linear {self.linear.__class__}"
@@ -266,9 +290,13 @@ class RotationProcessor(BaseAlgoProcessor):
         self.random_r2 = rotation_config.random_r2
         self.online_r1_rotation = rotation_config.online_r1_rotation
 
-        # `scaling_layers` is used only for r1 rotation, or trainable r1 normalization.
         self.scaling_layers = RotationProcessor.get_scaling_layers(
-            self.layers, rotation_config.scaling_layers, skip_last=self.online_r1_rotation
+            self.model,
+            rotation_config.scaling_layers,
+            online_r1_rotation=self.online_r1_rotation,
+            r1=rotation_config.r1,
+            smooth_positions=rotation_config.smooth_positions,
+            model_decoder_layers=rotation_config.model_decoder_layers,
         )
         assert self.scaling_layers is not None
 
@@ -461,8 +489,10 @@ class RotationProcessor(BaseAlgoProcessor):
 
         if "r4" in self.smooth_positions:  # type: ignore[operator]
             for layer in tqdm(self.layers, desc="Applying trainable smoothquant on down_proj (R4)"):
-                mlp = get_model_layers(layer, self.rotation_config.mlp)
+                # We allow `rotation_config.mlp="mlp.experts.*"` in the case of MOE models.
+                mlp_names = resolve_star([self.rotation_config.mlp], layer)
 
+                mlp = getattr_recursive(layer, mlp_names[0])
                 if isinstance(layer_proj_v, RotationLinear):
                     dtype = mlp.up_proj.linear.weight.dtype
                     device = mlp.up_proj.linear.weight.device
@@ -470,42 +500,52 @@ class RotationProcessor(BaseAlgoProcessor):
                     dtype = mlp.up_proj.weight.dtype
                     device = mlp.up_proj.weight.device
 
-                smooth_values, _ = RotationProcessor.initialize_smooth_values(
-                    in_features=mlp.down_proj.in_features,
-                    dtype=dtype,
-                    device=device,
-                    layers_pattern=None,
-                )
-
-                # Fuse normalization into up_proj weight.
-                if isinstance(mlp.up_proj, RotationLinear):
-                    assert mlp.up_proj.smooth_values_out is None
-                    mlp.up_proj.smooth_values_out = smooth_values
-                    mlp.up_proj.smooth_first = self.smooth_first
-                else:
-                    rotation_linear_up_proj = RotationLinear(
-                        mlp.up_proj, smooth_values_out=smooth_values, smooth_first=self.smooth_first
+                if self.shared_parallel:
+                    smooth_values, _ = RotationProcessor.initialize_smooth_values(
+                        in_features=mlp.down_proj.in_features,
+                        dtype=dtype,
+                        device=device,
+                        layers_pattern=None,
                     )
 
-                    # TODO: avoid llama specialization.
-                    up_proj_name = f"{self.rotation_config.mlp}.up_proj"
+                for mlp_name in mlp_names:
+                    mlp = getattr_recursive(layer, mlp_name)
 
-                    setattr_recursive(layer, up_proj_name, rotation_linear_up_proj)
+                    if not self.shared_parallel:
+                        smooth_values, _ = RotationProcessor.initialize_smooth_values(
+                            in_features=mlp.down_proj.in_features,
+                            dtype=dtype,
+                            device=device,
+                            layers_pattern=None,
+                        )
 
-                # Fuse normalization inverse into down_proj weight.
-                if isinstance(mlp.down_proj, RotationLinear):
-                    assert mlp.down_proj.smooth_values_in is None
-                    mlp.down_proj.smooth_values_in = smooth_values
-                    mlp.down_proj.smooth_first = self.smooth_first
-                else:
-                    rotation_linear_down_proj = RotationLinear(
-                        mlp.down_proj, smooth_values_in=smooth_values, smooth_first=self.smooth_first
-                    )
+                    # Fuse normalization into up_proj weight.
+                    if isinstance(mlp.up_proj, RotationLinear):
+                        assert mlp.up_proj.smooth_values_out is None
+                        mlp.up_proj.smooth_values_out = smooth_values
+                        mlp.up_proj.smooth_first = self.smooth_first
+                    else:
+                        rotation_linear_up_proj = RotationLinear(
+                            mlp.up_proj, smooth_values_out=smooth_values, smooth_first=self.smooth_first
+                        )
 
-                    # TODO: avoid llama specialization.
-                    down_proj_name = f"{self.rotation_config.mlp}.down_proj"
+                        up_proj_name = f"{self.rotation_config.mlp}.up_proj"
 
-                    setattr_recursive(layer, down_proj_name, rotation_linear_down_proj)
+                        setattr_recursive(layer, up_proj_name, rotation_linear_up_proj)
+
+                    # Fuse normalization inverse into down_proj weight.
+                    if isinstance(mlp.down_proj, RotationLinear):
+                        assert mlp.down_proj.smooth_values_in is None
+                        mlp.down_proj.smooth_values_in = smooth_values
+                        mlp.down_proj.smooth_first = self.smooth_first
+                    else:
+                        rotation_linear_down_proj = RotationLinear(
+                            mlp.down_proj, smooth_values_in=smooth_values, smooth_first=self.smooth_first
+                        )
+
+                        down_proj_name = f"{self.rotation_config.mlp}.down_proj"
+
+                        setattr_recursive(layer, down_proj_name, rotation_linear_down_proj)
 
     def get_prev_out_channels_dims(self, prev_modules: list[nn.Module]) -> list[int]:
         prev_out_channels_dims = []
@@ -520,60 +560,91 @@ class RotationProcessor(BaseAlgoProcessor):
 
     @classmethod
     def get_scaling_layers(
-        cls, layers: nn.ModuleList, scaling_modules: dict[str, list[dict[str, Any]]], skip_last: bool = False
+        cls,
+        model: nn.Module,
+        scaling_modules: dict[str, list[dict[str, Any]]],
+        model_decoder_layers: str,
+        online_r1_rotation: bool,
+        r1: bool,
+        smooth_positions: list[str] | None,
     ) -> list[dict[str, Sequence[str]]]:
         """
         Get the layers where R1 rotation is applied, and preceding normalization layer (used to fuse its weight), preceding layers into which the activation rotation may be merged.
 
         The argument `skip_last` is used e.g. in case of online R1 rotation, where rotation is not applied on the last layer (lm_head).
         """
-        scaling_layers = []
-        for i in range(len(layers)):
-            scaling_layers_cur = []
+        layers = get_model_layers(model, model_decoder_layers)
 
-            if i == 0:
+        if smooth_positions is None:
+            smooth_positions = []
+
+        def get_layer_config(layers_pattern: dict[str, Any], layer_index: int) -> dict[str, Any]:
+            prev_modules = []
+            norm_module = []
+            next_modules = []
+
+            if "prev_modules" in layers_pattern:
+                prev_modules = [
+                    layer_name.replace("pre_layer_id", str(layer_index - 1)).replace("layer_id", str(layer_index))
+                    for layer_name in layers_pattern["prev_modules"]
+                ]
+                prev_modules = resolve_star(prev_modules, model)
+            elif r1 and not online_r1_rotation:
+                raise ValueError(
+                    f"Expected layers_pattern={layers_pattern} to contain a key `'prev_modules'` when using online_r1_rotation=False. Make sure the provided configuration is correct."
+                )
+
+            if "norm_module" in layers_pattern:
+                norm_module = layers_pattern["norm_module"].replace("layer_id", str(layer_index))
+            elif (r1 and not online_r1_rotation) or "r1" in smooth_positions:
+                raise ValueError(
+                    f"Expected layers_pattern={layers_pattern} to contain a key `'norm_module'` when using online_r1_rotation=False, smooth_positions={smooth_positions}. Make sure the provided configuration is correct."
+                )
+
+            if "next_modules" in layers_pattern:
+                next_modules = [
+                    layer_name.replace("layer_id", str(layer_index)) for layer_name in layers_pattern["next_modules"]
+                ]
+                next_modules = resolve_star(next_modules, model)
+            elif (r1 and not online_r1_rotation) or "r1" in smooth_positions:
+                raise ValueError(
+                    f"Expected layers_pattern={layers_pattern} to contain a key `'next_modules'` when using online_r1_rotation=False, smooth_positions={smooth_positions}. Make sure the provided configuration is correct."
+                )
+
+            if "target_modules" in layers_pattern:
+                target_modules = [
+                    layer_name.replace("layer_id", str(layer_index)) for layer_name in layers_pattern["target_modules"]
+                ]
+                target_modules = resolve_star(target_modules, model)
+            else:
+                target_modules = next_modules  # type: ignore[assignment]
+
+            result = {
+                "prev_modules": prev_modules,
+                "norm_module": norm_module,
+                "next_modules": next_modules,
+                "target_modules": target_modules,
+            }
+
+            return result
+
+        scaling_layers = []
+        for layer_index in range(len(layers)):
+            if layer_index == 0:
                 for layers_pattern in scaling_modules["first_layer"]:
-                    scaling_layers_cur.append(
-                        {
-                            "prev_modules": [
-                                layer_name.replace("layer_id", str(i)) for layer_name in layers_pattern["prev_modules"]
-                            ],
-                            "norm_module": layers_pattern["norm_module"].replace("layer_id", str(i)),
-                            "next_modules": [
-                                layer_name.replace("layer_id", str(i)) for layer_name in layers_pattern["next_modules"]
-                            ],
-                        }
-                    )
+                    scaling_layers_dict = get_layer_config(layers_pattern, layer_index=layer_index)
+                    scaling_layers.append(scaling_layers_dict)
             else:
                 for layers_pattern in scaling_modules["middle_layers"]:
-                    scaling_layers_cur.append(
-                        {
-                            "prev_modules": [
-                                layer_name.replace("pre_layer_id", str(i - 1)).replace("layer_id", str(i))
-                                for layer_name in layers_pattern["prev_modules"]
-                            ],
-                            "norm_module": layers_pattern["norm_module"].replace("layer_id", str(i)),
-                            "next_modules": [
-                                layer_name.replace("layer_id", str(i)) for layer_name in layers_pattern["next_modules"]
-                            ],
-                        }
-                    )
-                if i == len(layers) - 1 and not skip_last:
+                    scaling_layers_dict = get_layer_config(layers_pattern, layer_index=layer_index)
+
+                    scaling_layers.append(scaling_layers_dict)
+
+                if layer_index == len(layers) - 1 and not online_r1_rotation:
                     for layers_pattern in scaling_modules["last_layer"]:
-                        scaling_layers_cur.append(
-                            {
-                                "prev_modules": [
-                                    layer_name.replace("layer_id", str(i))
-                                    for layer_name in layers_pattern["prev_modules"]
-                                ],
-                                "norm_module": layers_pattern["norm_module"].replace("layer_id", str(i)),
-                                "next_modules": [
-                                    layer_name.replace("layer_id", str(i))
-                                    for layer_name in layers_pattern["next_modules"]
-                                ],
-                            }
-                        )
-            scaling_layers.extend(scaling_layers_cur)
+                        scaling_layers_dict = get_layer_config(layers_pattern, layer_index=layer_index)
+                        scaling_layers.append(scaling_layers_dict)
+
         return scaling_layers
 
     def r1(self) -> None:
@@ -591,14 +662,20 @@ class RotationProcessor(BaseAlgoProcessor):
             self.model.shared_r1_rotation = r1_rotation
 
         for layers_pattern in tqdm(self.scaling_layers, desc="R1 Rotation"):
+            logger.debug(f"layers_pattern: {layers_pattern}")
+
             next_modules = [getattr_recursive(self.model, layer_name) for layer_name in layers_pattern["next_modules"]]
+
+            target_modules = [
+                getattr_recursive(self.model, layer_name) for layer_name in layers_pattern["target_modules"]
+            ]
 
             prev_modules = [getattr_recursive(self.model, layer_name) for layer_name in layers_pattern["prev_modules"]]
 
             if not self.trainable:
                 if self.online_r1_rotation:
                     self.apply_online_r1(
-                        layers_pattern=layers_pattern, next_modules=next_modules, rotation_size=r1_rotation_size
+                        layers_pattern=layers_pattern, target_modules=target_modules, rotation_size=r1_rotation_size
                     )
                 else:
                     self.apply_and_fuse_r1(
@@ -611,7 +688,7 @@ class RotationProcessor(BaseAlgoProcessor):
                 if self.online_r1_rotation:
                     self.apply_r1_for_online_training(
                         layers_pattern=layers_pattern,
-                        next_modules=next_modules,
+                        target_modules=target_modules,
                         rotation_size=r1_rotation_size,
                     )
                 else:
@@ -647,19 +724,19 @@ class RotationProcessor(BaseAlgoProcessor):
     def apply_r1_for_online_training(
         self,
         layers_pattern: dict[str, Any],
-        next_modules: list[nn.Module],
+        target_modules: list[nn.Module],
         rotation_size: int,
     ) -> None:
         if self.shared_parallel:
             r1_rotation = get_rotation_matrix(
-                rotation_size, random=self.random_r1, device=next_modules[0].weight.device
+                rotation_size, random=self.random_r1, device=target_modules[0].weight.device
             )
             r1_rotation = nn.Parameter(r1_rotation)
         else:
             r1_rotation = None
 
-        for i, layer in enumerate(next_modules):
-            full_layer_name = layers_pattern["next_modules"][i]
+        for i, layer in enumerate(target_modules):
+            full_layer_name = layers_pattern["target_modules"][i]
 
             # e.g. `"model.layers.10.mlp"`.
             next_module_parent_name = ".".join(full_layer_name.split(".")[:-1])
@@ -788,14 +865,14 @@ class RotationProcessor(BaseAlgoProcessor):
     def apply_online_r1(
         self,
         layers_pattern: dict[str, Any],
-        next_modules: list[nn.Module],
+        target_modules: list[nn.Module],
         rotation_size: int,
     ) -> None:
         """
         Inserts InputRotationWrapper modules in a decoder layer, running activation rotations online.
         """
-        for i, layer in enumerate(next_modules):
-            full_layer_name = layers_pattern["next_modules"][i]
+        for i, layer in enumerate(target_modules):
+            full_layer_name = layers_pattern["target_modules"][i]
 
             # e.g. `"model.layers.10.mlp"`.
             next_module_parent_name = ".".join(full_layer_name.split(".")[:-1])
@@ -907,44 +984,53 @@ class RotationProcessor(BaseAlgoProcessor):
             r4_rotation_size = self.model.config.intermediate_size
 
         for layer in tqdm(self.layers, desc="R4 Rotation"):
-            mlp = get_model_layers(layer, self.rotation_config.mlp)
+            # We allow `rotation_config.mlp="mlp.experts.*"` in the case of MOE models.
+            mlp_names = resolve_star([self.rotation_config.mlp], layer)
 
-            if not self.trainable:
+            mlp = getattr_recursive(layer, mlp_names[0])
+            if isinstance(mlp.down_proj, RotationLinear):
+                dtype = mlp.down_proj.linear.weight.dtype
+                device = mlp.down_proj.linear.weight.device
+            else:
                 dtype = mlp.down_proj.weight.dtype
                 device = mlp.down_proj.weight.device
 
-                if custom_rotation_size:
-                    rotation4 = get_rotation_matrix(self.rotation_size, random=False, device=device)  # type: ignore[arg-type]
-
-                    rotate_in_channels_(mlp.down_proj, rotation=rotation4)
-                else:
-                    # `inverse=True` is not required here as nn.Linear already transpose the weight.
-                    mlp.down_proj.weight.data = matmul_hadU(mlp.down_proj.weight.data).to(dtype)
-
-                mlp.down_proj = InputRotationWrapperHadamard(mlp.down_proj, self.rotation_size)
-            else:
-                if isinstance(mlp.down_proj, RotationLinear):
-                    device = mlp.down_proj.linear.weight.device
-                else:
-                    device = mlp.down_proj.weight.device
-
+            if self.trainable and self.shared_parallel:
                 rotation4 = get_rotation_matrix(r4_rotation_size, random=False, device=device)
                 rotation4 = torch.nn.Parameter(rotation4)
 
-                if isinstance(mlp.down_proj, RotationLinear):
-                    assert mlp.down_proj.rotation_in is None
-                    mlp.down_proj.rotation_in = rotation4
-                    mlp.down_proj.hint_in = "r4"
-                    mlp.down_proj.rotate_activation = True
+            # MOE layers may have several MLP.
+            for mlp_name in mlp_names:
+                mlp = getattr_recursive(layer, mlp_name)
+
+                if not self.trainable:
+                    if custom_rotation_size:
+                        rotation4 = get_rotation_matrix(r4_rotation_size, random=False, device=device)  # type: ignore[arg-type]
+
+                        rotate_in_channels_(mlp.down_proj, rotation=rotation4)
+                    else:
+                        # `inverse=True` is not required here as nn.Linear already transpose the weight.
+                        mlp.down_proj.weight.data = matmul_hadU(mlp.down_proj.weight.data).to(dtype)
+
+                    mlp.down_proj = InputRotationWrapperHadamard(mlp.down_proj, self.rotation_size)
                 else:
-                    rotation_linear_down_proj = RotationLinear(
-                        mlp.down_proj, rotation_in=rotation4, hint_in="r4", rotate_activation=True
-                    )
+                    if not self.shared_parallel:
+                        rotation4 = get_rotation_matrix(r4_rotation_size, random=False, device=device)
+                        rotation4 = torch.nn.Parameter(rotation4)
 
-                    # TODO: avoid llama specialization.
-                    down_proj_name = f"{self.rotation_config.mlp}.down_proj"
+                    if isinstance(mlp.down_proj, RotationLinear):
+                        assert mlp.down_proj.rotation_in is None
+                        mlp.down_proj.rotation_in = rotation4
+                        mlp.down_proj.hint_in = "r4"
+                        mlp.down_proj.rotate_activation = True
+                    else:
+                        rotation_linear_down_proj = RotationLinear(
+                            mlp.down_proj, rotation_in=rotation4, hint_in="r4", rotate_activation=True
+                        )
 
-                    setattr_recursive(layer, down_proj_name, rotation_linear_down_proj)
+                        down_proj_name = f"{mlp_name}.down_proj"
+
+                        setattr_recursive(layer, down_proj_name, rotation_linear_down_proj)
 
             clear_memory()
 
@@ -960,12 +1046,17 @@ class RotationProcessor(BaseAlgoProcessor):
         scaling_layers = rotation_config.scaling_layers
 
         if rotation_config.r1 and online_r1_rotation:
-            layers = get_model_layers(model, rotation_config.model_decoder_layers)
-
-            scaling_layers = RotationProcessor.get_scaling_layers(layers, scaling_layers, skip_last=True)  # type: ignore
+            scaling_layers = RotationProcessor.get_scaling_layers(
+                model,
+                scaling_layers,
+                r1=rotation_config.r1,
+                online_r1_rotation=online_r1_rotation,
+                smooth_positions=rotation_config.smooth_positions,
+                model_decoder_layers=rotation_config.model_decoder_layers,
+            )  # type: ignore
 
             for scaling_dict in scaling_layers:
-                layers_online_rotation = layers_online_rotation.union(set(scaling_dict["next_modules"]))
+                layers_online_rotation = layers_online_rotation.union(set(scaling_dict["target_modules"]))
 
         # R4 is always online.
         if rotation_config.r4:

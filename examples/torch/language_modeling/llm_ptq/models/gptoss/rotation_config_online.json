@@ -1,0 +1,51 @@
+{
+  "name": "rotation",
+  "backbone": "model",
+  "model_decoder_layers": "model.layers",
+  "v_proj": "self_attn.v_proj",
+  "o_proj": "self_attn.o_proj",
+  "self_attn": "self_attn",
+  "mlp": "mlp.experts.*",
+  "r1": true,
+  "r2": true,
+  "r3": false,
+  "r4": false,
+  "trainable": false,
+  "online_r1_rotation": true,
+  "rotation_size": 64,
+  "scaling_layers": {
+    "first_layer": [
+      {
+        "target_modules": [
+          "model.layers.layer_id.self_attn.q_proj",
+          "model.layers.layer_id.self_attn.k_proj",
+          "model.layers.layer_id.self_attn.v_proj"
+        ]
+      },
+      {
+        "target_modules": [
+          "model.layers.layer_id.mlp.experts.*.gate_up_proj"
+        ]
+      }
+    ],
+    "middle_layers": [
+      {
+        "target_modules": [
+          "model.layers.layer_id.self_attn.q_proj",
+          "model.layers.layer_id.self_attn.k_proj",
+          "model.layers.layer_id.self_attn.v_proj"
+        ]
+      },
+      {
+        "target_modules": [
+          "model.layers.layer_id.mlp.experts.*.gate_up_proj"
+        ]
+      }
+    ],
+    "last_layer": [
+      {
+        "target_modules": []
+      }
+    ]
+  }
+}

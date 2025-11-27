@@ -891,7 +891,7 @@ DEFAULT_TEMPLATES = {
     "gpt_oss": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head"],
+        "exclude_layers_name": ["lm_head", "*router*"],
         "awq_config": "gpt_oss",
         "gptq_config": "gpt_oss",
         "gptaq_config": "gpt_oss",
