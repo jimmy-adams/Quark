@@ -20,7 +20,11 @@ def replacement(
 
     new_nodes = []
     new_tvis = []
+    input_shape = ryzenai_onnx_utils.matcher.get_shape(mul.input[0], extractor)
+    input_shape2 = ryzenai_onnx_utils.matcher.get_shape(mul.input[1], extractor)
 
+    if len(input_shape) == 1 or len(input_shape2) == 1 or (len(input_shape) != len(input_shape2)):
+        return subgraph, [], []
     input_cast, input_cast_tvis = cast.add_cast_dtype_to_bfloat16_auto(mul.input[0], pass_id, domain, extractor)
     new_nodes.extend(input_cast)
     new_tvis.extend(input_cast_tvis)

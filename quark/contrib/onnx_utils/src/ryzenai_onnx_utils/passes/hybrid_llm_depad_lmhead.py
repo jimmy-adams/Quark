@@ -23,12 +23,15 @@ def add_pad(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     lmhead = subgraph[0]
-    if not ryzenai_onnx_utils.matcher.is_output_edge(lmhead.output[0], extractor.graph):
+    # lm_head output is not logics in gemma2
+    if (
+        not ryzenai_onnx_utils.matcher.is_output_edge(lmhead.output[0], extractor.graph)
+        and "lm_head" not in lmhead.output[0]
+    ):
         return subgraph, [], None
 
     new_nodes = []
     new_tvis = []
-
     new_lmhead = onnx.helper.make_node(
         lmhead.op_type,
         lmhead.input,
@@ -81,7 +84,7 @@ def add_pad(
     slice = onnx.helper.make_node(
         "Slice",
         inputs=["logits_padded", "sequence_length_1", ends_name, "const_1", "const_1"],
-        outputs=["logits"],
+        outputs=lmhead.output,
         name="logits_slice",
     )
     new_nodes.append(slice)
