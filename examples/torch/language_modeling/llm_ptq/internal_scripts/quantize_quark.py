@@ -89,6 +89,11 @@ def main(args: argparse.Namespace) -> None:
         args.skip_quantization = True
     elif args.model_reload:
         print(f"\nRestore quantized model from {args.import_model_dir} ...")
+
+        # TODO: This should be moved to quark namespace.
+        # Revert model transformations that were useful only for quantization (Transformers-specific).
+        revert_model_patching(model)
+
         model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
         args.skip_quantization = True
 
