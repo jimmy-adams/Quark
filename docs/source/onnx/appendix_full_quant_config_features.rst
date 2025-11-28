@@ -39,7 +39,7 @@ Quantization Configuration
        exclude: list[Union[str, list[tuple[list[str]]]]] | None = None,
        algo_config: list[AlgoConfig] | None = None,
        use_external_data_format: bool = False,
-       **kwargs: Any = None
+       extra_options: dict[str, Any] | None = None,
     )
 
 *  **global_config**: (QLayerConfig) The global quantization configuration applied to all layers unless overridden. Defaults to QLayerConfig(activaiton=Int8Spec(), weight=Int8Spec()) .
@@ -56,7 +56,7 @@ Quantization Configuration
 *  **exclude**: (List or None) Excludes the nodes specified, nodes matched by regular expressions (Must start with ^ and contain the .* characters), and the specified subgraphs from quantization. "/conv1/Conv" is the name of a node; "^/layer0/.*" is a regular expression pattern; (["Conv1", "Conv2"], ["Relu9", "MatMul10"]) is a subgraph that starts with "Conv1" and "Conv2" and ends with "Relu9" and "MatMul10". Defaults to None.
 *  **algo_config**: (List) Each element in this list is an instance of an algorithm class like [CLEConfig(cle_steps=2), AdaRoundConfig(learning_rate=0.1, num_iterations=100)]. Defaults to None.
 *  **use_external_data_format**: (Boolean) This option is used for large size (>2GB) model. The model proto and data will be stored in separate files. The default is False.
-*  **kwargs**: (Any or None) The kwargs for various options in different cases. Current used:
+*  **extra_options**: (dict[str, Any] or None) The various options for different cases. Current used:
 
    -  **OpTypesToQuantize**: (List of Strings or None) If specified, only operators of the given types will be quantized (e.g., ['Conv'] to only quantize Convolutional layers). By default, all supported operators will be quantized.
    -  **NodesToQuantize**: (List of Strings or None) If specified, only given nodes will be quantized (e.g., ['/layer0/Conv_1', '/layer1/MatMul_2'] to only quantize these two nodes). Default is None.

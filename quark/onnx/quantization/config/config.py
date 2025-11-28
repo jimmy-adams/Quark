@@ -45,6 +45,7 @@ class QConfig:
     :param bool use_external_data_format: Whether to use ONNX external data format when saving the quantized model.
         Default is ``False``.
         advanced customization and extension.
+    :param Dict[str, Any] extra_options: Dictionary for additional options. Default is ``None``.
     """
 
     global_config: QLayerConfig = QLayerConfig(activation=Int8Spec(), weight=Int8Spec())

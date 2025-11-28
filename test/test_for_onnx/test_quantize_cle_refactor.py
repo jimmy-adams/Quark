@@ -338,8 +338,7 @@ def prepare_config():
         specific_layer_config={Int16: ["/conv1/Conv", "/conv2/Conv"]},
         layer_type_config={None: ["Gemm"]},
         algo_config=[cle_algo],
-        SimplifyModel=False,
-        Int32Bias=False,
+        extra_options={"SimplifyModel": False, "Int32Bias": False},
     )
     return quant_config
 

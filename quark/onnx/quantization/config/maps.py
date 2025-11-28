@@ -140,6 +140,18 @@ def _check_q_config(q_config: QConfig) -> None:
     """
     Check whether the parameters in QConfig are invalid.
     """
+
+    if len(q_config.extra_options) > 0:
+        if "extra_options" not in q_config.extra_options:
+            logger.warning(
+                "Detected parameters that should be placed under extra_options. Please move them to extra_options; direct usage will be deprecated in the next release."
+            )
+        else:
+            assert q_config.extra_options["extra_options"] is None or isinstance(
+                q_config.extra_options["extra_options"], dict
+            ), "'extra_options' must be a dict."
+            q_config.extra_options.update(q_config.extra_options.pop("extra_options", {}) or {})
+
     for k, _ in q_config.__dict__.items():
         if k not in QCONFIG_ALL_PARAMS:
             logger.warning(f"{k} is an invalid parameter in QCONFIG. Please check it.")
