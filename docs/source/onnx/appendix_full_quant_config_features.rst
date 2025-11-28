@@ -180,6 +180,7 @@ Quantization Configuration
       "HistCenter" (use ≤2048-bin histogram centers to minimize weighted MSE),
       "All" (use full data to minimize MSE).
       Unsupported options fall back to "Percentile". The default is "Percentile". (Note: options are case-sensitive.)
+   - **TensorQuantOverrides**: (dict[str, list[dict[str, Any]]] or None) Utility wrapper over the tensor quantization overrides passed via extra_options.
 
 
 Table 7. Quantization Data Types can be selected
