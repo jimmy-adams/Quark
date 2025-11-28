@@ -576,6 +576,10 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.worker_num = worker_num
         self.quantized_tensor_type = quantized_tensor_type
 
+        if minmse_mode == "MostCommon" and symmetric and optimize_mem:
+            logger.warning("No need to optimize memory for MinMSE of MostCommon mode.")
+            self.optimize_mem = False
+
     def augment_graph(self) -> None:
         """
         make all quantization_candidates op type nodes as part of the graph output.
@@ -602,19 +606,61 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         """
         MinMSE Calibrator collects operators' tensors.
         """
+
+        def get_clean_merged_dict(intermediate_outputs: list[Any]) -> dict[Any, Any]:
+            output_dicts_list = [
+                dict(zip(output_names, intermediate_output, strict=False))
+                for intermediate_output in intermediate_outputs
+            ]
+
+            merged_dict: dict[Any, Any] = {}
+            for d in output_dicts_list:
+                for k, v in d.items():
+                    merged_dict.setdefault(k, []).append(v)
+
+            clean_merged_dict: dict[Any, Any] = merged_dict
+            if self.tensors_to_calibrate is not None:
+                clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
+
+            return clean_merged_dict
+
+        if not self.collector:
+            self.collector = PowOfTwoCollector(
+                activation_type=self.activation_type,
+                method=self.method,
+                symmetric=self.symmetric,
+                minmse_mode=self.minmse_mode,
+                percentile=self.percentile,
+                optimize_mem=self.optimize_mem,
+                worker_num=self.worker_num,
+                quantized_tensor_type=self.quantized_tensor_type,
+            )
+
         input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
         output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
 
-        cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
+        try:
+            data_size = len(data_reader)
+        except NotImplementedError:
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
 
-        while True:
+        cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
+        cache_capacity = 0
+
+        pbar = tqdm(range(data_size))
+        for _ in pbar:
             inputs = data_reader.get_next()
             if not inputs:
                 break
             outputs = self.infer_session.run(None, inputs)
 
             fixed_outputs: list[Any] = []
+
+            cached_mem = 0
             for output_index, output in enumerate(outputs):
+                output = output.astype(np.float16)  # To reduce memory consumption
+                cached_mem += output.nbytes
+
                 if not self.optimize_mem:
                     # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
                     # https://github.com/microsoft/onnxruntime/issues/21922
@@ -630,48 +676,23 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                         np.save(f, output)
                     fixed_outputs.append(file_path)
 
-            self.intermediate_outputs.append(fixed_outputs)
+            if self.collector.is_mostcommon:
+                clean_merged_dict = get_clean_merged_dict([fixed_outputs])
+                self.collector.collect(clean_merged_dict)
+                cache_capacity = cached_mem
+            else:
+                self.intermediate_outputs.append(fixed_outputs)
+                cache_capacity += cached_mem
+
+            pbar.set_description(f"Cached {cache_capacity / (1024**3):.2f}GB")
+
+        if self.collector.is_mostcommon:
+            return None
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
-        elif self.optimize_mem:
-            # To measure how much disk space has been occupied
-            total_size = 0
 
-            # All data of the same output was saved to the same file in an appending way
-            file_path_list = self.intermediate_outputs[0]
-            for file_path in file_path_list:
-                total_size += os.path.getsize(file_path)
-
-            logger.info(
-                f"{len(file_path_list)} tensors consumed {total_size / (1024**3):.2f}GB of disk space for caching."
-            )
-
-        output_dicts_list = [
-            dict(zip(output_names, intermediate_output, strict=False))
-            for intermediate_output in self.intermediate_outputs
-        ]
-
-        merged_dict: dict[Any, Any] = {}
-        for d in output_dicts_list:
-            for k, v in d.items():
-                merged_dict.setdefault(k, []).append(v)
-
-        clean_merged_dict: dict[Any, Any] = merged_dict
-        if self.tensors_to_calibrate is not None:
-            clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
-
-        if not self.collector:
-            self.collector = PowOfTwoCollector(
-                activation_type=self.activation_type,
-                method=self.method,
-                symmetric=self.symmetric,
-                minmse_mode=self.minmse_mode,
-                percentile=self.percentile,
-                optimize_mem=self.optimize_mem,
-                worker_num=self.worker_num,
-                quantized_tensor_type=self.quantized_tensor_type,
-            )
+        clean_merged_dict = get_clean_merged_dict(self.intermediate_outputs)
 
         self.collector.collect(clean_merged_dict)
 

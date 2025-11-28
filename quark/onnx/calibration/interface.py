@@ -108,6 +108,12 @@ def run_calibration(
                 "with sufficient disk space via the option 'TmpDir' and try again."
             )
             calib_extra_options["optimize_mem"] = False
+
+            if calibrate_method == PowerOfTwoMethod.MinMSE:
+                if calib_extra_options.get("minmse_mode", "All") != "MostCommon":
+                    logger.debug("The minmse_mode parameter changed to 'MostCommon' to avoid caching data")
+                    calib_extra_options["minmse_mode"] = "MostCommon"
+
             calib_data_reader.reset_iter()
             tensors_range = calibrate_model(
                 model_input,

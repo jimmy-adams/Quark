@@ -10,7 +10,6 @@
 # --------------------------------------------------------------------------
 
 import multiprocessing
-from multiprocessing.managers import DictProxy
 from typing import Any
 
 import numpy as np
@@ -225,7 +224,6 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         if self.pool is None:
             return self.collect_absolute_value(name_to_arr)
         else:
-            assert isinstance(self.histogram_dict, DictProxy)
             args_list = [
                 (tensor, data_arr, self.num_bins, self.histogram_dict) for tensor, data_arr in name_to_arr.items()
             ]
@@ -238,7 +236,6 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         if self.pool is None:
             return self.collect_value(name_to_arr)
         else:
-            assert isinstance(self.histogram_dict, DictProxy)
             args_list = [
                 (tensor, data_arr, self.num_bins, self.histogram_dict) for tensor, data_arr in name_to_arr.items()
             ]
@@ -296,9 +293,14 @@ def compute_minmse_worker(
 
         scale_list = []
         for d in data_arr:
-            rmin_mse, rmax_mse, zp_mse, scale_mse, _ = quantize_data(
-                data=d, qType=act_type, symmetric=symmetric, method=method
-            )
+            if isinstance(d, list):
+                # We have calculated the quantization parameters already in collecting data process
+                rmin_mse, rmax_mse, scale_mse = d[0], d[1], d[2]
+            else:
+                # This needs caching data in memory, abandoned
+                rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
+                    data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
+                )
             scale2threshold[float(scale_mse)] = (rmin_mse, rmax_mse)
             scale_list.append(scale_mse)
         u, indices = np.unique(scale_list, return_inverse=True)
@@ -326,7 +328,9 @@ def compute_minmse_worker(
             upper_limit = np.percentile(d, 100 - (100 - percentile) / 2)
         d = d[(d >= lower_limit) & (d <= upper_limit)]
 
-        rmin_mse, rmax_mse, _, _, _ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
+        rmin_mse, rmax_mse, _, _, _ = quantize_data(
+            data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
+        )
         return (rmin_mse, rmax_mse)
 
     def _all_arrays_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any]:
@@ -339,7 +343,9 @@ def compute_minmse_worker(
         else:
             raise ValueError("The dims of samples do not match exactly!")
 
-        rmin_mse, rmax_mse, _, _, _ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
+        rmin_mse, rmax_mse, _, _, _ = quantize_data(
+            data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
+        )
         return (rmin_mse, rmax_mse)
 
     if not optimize_mem:
@@ -402,8 +408,6 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         worker_num: int = 1,
         quantized_tensor_type: dict[Any, Any] = {},
     ):
-        self.name_to_arr: dict[Any, Any] = {}
-
         if activation_type not in calib_quant_types:
             logger.warning(f"Unsupported activation type {activation_type} for MinMSE, applying Int8 instead.")
             self.activation_qType = get_tensor_type_from_qType(QuantType.QInt8)
@@ -417,7 +421,40 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         self.worker_num = worker_num
         self.quantized_tensor_type = quantized_tensor_type
 
+        self.is_mostcommon = True if self.minmse_mode == "MostCommon" and self.symmetric else False
+        self.name_to_arr: dict[Any, Any] = {}  # For MostCommon, the value is a 2D list storing the quant params
+
     def collect(self, name_to_arr: dict[Any, Any]) -> None:
+        if self.is_mostcommon:
+            return self.collect_mostcommon_value(name_to_arr)
+        else:
+            return self.collect_value(name_to_arr)
+
+    def collect_mostcommon_value(self, name_to_arr: dict[Any, Any]) -> None:
+        """Collect data for the most common mode"""
+        for tensor_name, data_arr in name_to_arr.items():
+            act_type = self.activation_qType
+            if (
+                tensor_name in self.quantized_tensor_type
+                and self.quantized_tensor_type[tensor_name] in calib_quant_types
+            ):
+                act_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
+
+            assert len(data_arr) == 1, "Each time it only supports collect a sample"
+            rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
+                data=data_arr[0].astype(np.float32, copy=False),
+                qType=act_type,
+                symmetric=self.symmetric,
+                method=self.method,
+            )
+
+            if tensor_name not in self.name_to_arr:
+                self.name_to_arr[tensor_name] = [[rmin_mse, rmax_mse, scale_mse]]
+            else:
+                self.name_to_arr[tensor_name].append([rmin_mse, rmax_mse, scale_mse])
+
+    def collect_value(self, name_to_arr: dict[Any, Any]) -> None:
+        """Collect data for the percentile and all mode"""
         self.name_to_arr = name_to_arr
 
     def compute_collection_result(self) -> Any:
@@ -439,7 +476,6 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         'Percentile': Calculate only a portion of representative data
         'All': Calculate all data, this is the default mode
         """
-
         if self.minmse_mode == "MostCommon" and not self.symmetric:
             logger.warning(
                 f"The {self.minmse_mode} mode does not support asymmetric activations, will use the default mode instead."
