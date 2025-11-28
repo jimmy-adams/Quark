@@ -251,15 +251,15 @@ jobs:
               export_format: hf_format
               require_gpu_count: 2
               runner: MI325
-            # - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
-            #   model_name: GPT-OSS_20B
-            #   model_path_suffix: openai/gpt-oss-20b
-            #   script_path: quantize_quark.py
-            #   quant_scheme: w_uint4_per_group_asym
-            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
-            #   export_flag: true
-            #   export_format: hf_format
-            #   require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 64
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
@@ -351,15 +351,15 @@ jobs:
               export_format: ""
               require_gpu_count: 2
               runner: MI325
-            # - cfg_name: "w_uint4_per_group_asym_with_gptq"
-            #   model_name: GPT-OSS_20B
-            #   model_path_suffix: openai/gpt-oss-20b
-            #   script_path: quantize_quark.py
-            #   quant_scheme: w_uint4_per_group_asym
-            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048 --group_size 64
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048 --group_size 64
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
@@ -450,15 +450,15 @@ jobs:
             #   export_flag: true
             #   export_format: hf_format
             #   require_gpu_count: 1
-            # - cfg_name: "w_uint4_per_group_asym_with_awq"
-            #   model_name: GPT-OSS_20B
-            #   model_path_suffix: openai/gpt-oss-20b
-            #   script_path: quantize_quark.py
-            #   quant_scheme: w_uint4_per_group_asym
-            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
-            #   export_flag: true
-            #   export_format: hf_format
-            #   require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              script_path: quantize_quark.py
+              quant_scheme: w_uint4_per_group_asym
+              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
@@ -730,15 +730,15 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
-            # - cfg_name: "w_uint4_per_channel_asym_with_awq"
-            #   model_name: GPT-OSS_20B
-            #   model_path_suffix: openai/gpt-oss-20b
-            #   script_path: internal_scripts/quantize_quark.py
-            #   quant_scheme: w_uint4_per_channel_asym
-            #   base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 1
+            - cfg_name: "w_uint4_per_channel_asym_with_awq"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              script_path: internal_scripts/quantize_quark.py
+              quant_scheme: w_uint4_per_channel_asym
+              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
             # - cfg_name: "w_uint4_per_channel_asym_with_awq"
             #   model_name: OLMo_1B-hf
             #   model_path_suffix: allenai/OLMo-1B-hf
@@ -874,15 +874,15 @@ jobs:
             #   export_flag: false
             #   export_format: ""
             #   require_gpu_count: 2
-            # - cfg_name: "w_int4_per_group_sym_with_awq"
-            #   model_name: GPT-OSS_20B
-            #   model_path_suffix: openai/gpt-oss-20b
-            #   script_path: quantize_quark.py
-            #   quant_scheme: w_int4_per_group_sym
-            #   base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --group_size 64 --group_size 64
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              script_path: quantize_quark.py
+              quant_scheme: w_int4_per_group_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq --group_size 64 --group_size 64
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
@@ -1073,15 +1073,15 @@ jobs:
             #   export_flag: false
             #   export_format: ""
             #   require_gpu_count: 1
-            # - cfg_name: "w_mxfp4_awq"
-            #   model_name: GPT-OSS_20B
-            #   model_path_suffix: openai/gpt-oss-20b
-            #   script_path: internal_scripts/quantize_quark.py
-            #   quant_scheme: w_mxfp4
-            #   base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 1
+            - cfg_name: "w_mxfp4_awq"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              script_path: internal_scripts/quantize_quark.py
+              quant_scheme: w_mxfp4
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf

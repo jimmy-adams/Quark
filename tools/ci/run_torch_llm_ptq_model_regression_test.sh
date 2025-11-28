@@ -87,7 +87,7 @@ needs_no_trust_remote_code() {
 }
 
 # Models that require multi-GPU support
-MULTI_GPU_MODELS=("Mixtral-8x7B-Instruct-v0.1" "GPT-OSS_20B")
+MULTI_GPU_MODELS=("Mixtral-8x7B-Instruct-v0.1")
 needs_multi_gpu() {
     local model="$1"
     for m in "${MULTI_GPU_MODELS[@]}"; do
@@ -122,6 +122,9 @@ if [ "$EXPORT_FLAG" == "true" ]; then
         # Run import/reload test
         LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
         IMPORT_CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
+        if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [[ "$CFG_NAME" == *awq ]]; then
+            IMPORT_CMD="${IMPORT_CMD} --quant_algo awq"
+        fi
         echo ">>> Running Import: ${IMPORT_CMD}"
         SECONDS=0
         eval "${IMPORT_CMD}" 2>&1 | tee -a "$LOG_FILE_IMPORT"
