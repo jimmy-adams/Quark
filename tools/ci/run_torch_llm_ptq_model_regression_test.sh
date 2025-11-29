@@ -75,7 +75,7 @@ pip install -r ../llm_eval/requirements.txt
 OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_${EXPORT_FORMAT}"
 LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}.log"
 
-NO_TRUST_MODELS=("Phi-3-mini-128k-instruct" "Phi-4-mini-instruct")
+NO_TRUST_MODELS=("Phi-3-mini-128k-instruct" "Phi-4-mini-instruct" "DeepSeek-R1")
 needs_no_trust_remote_code() {
     local model="$1"
     for m in "${NO_TRUST_MODELS[@]}"; do
@@ -87,10 +87,29 @@ needs_no_trust_remote_code() {
 }
 
 # Models that require multi-GPU support
-MULTI_GPU_MODELS=("Mixtral-8x7B-Instruct-v0.1")
+MULTI_GPU_MODELS=(
+    "Mixtral-8x7B-Instruct-v0.1"
+    "Meta-Llama-3.2-90B-Vision-Instruct"
+    "c4ai-command-r-plus-08-2024"
+    "Meta-Llama-3.3-70B-Instruct"
+)
 needs_multi_gpu() {
     local model="$1"
     for m in "${MULTI_GPU_MODELS[@]}"; do
+        if [[ "$m" == "$model" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Models that require multi-GPU support
+MULTI_DEVICE_MODELS=(
+    "DeepSeek-R1"
+)
+needs_multi_device() {
+    local model="$1"
+    for m in "${MULTI_DEVICE_MODELS[@]}"; do
         if [[ "$m" == "$model" ]]; then
             return 0
         fi
@@ -109,6 +128,10 @@ if [ "$EXPORT_FLAG" == "true" ]; then
     if needs_multi_gpu "$MODEL_NAME"; then
         EXTRA_PARAMS="$EXTRA_PARAMS --multi_gpu"
         IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_gpu"
+    fi
+    if needs_multi_device "$MODEL_NAME"; then
+        EXTRA_PARAMS="$EXTRA_PARAMS --multi_device"
+        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_device"
     fi
     LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_export_${EXPORT_FORMAT}.log"
     SECONDS=0
@@ -139,6 +162,10 @@ else
     if needs_multi_gpu "$MODEL_NAME"; then
         EXTRA_PARAMS="$EXTRA_PARAMS --multi_gpu"
         IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_gpu"
+    fi
+    if needs_multi_device "$MODEL_NAME"; then
+        EXTRA_PARAMS="$EXTRA_PARAMS --multi_device"
+        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_device"
     fi
     CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Quantization: ${CMD}"

@@ -242,16 +242,6 @@ jobs:
               export_format: hf_format
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: quantize_quark.py
-              quant_scheme: w_uint4_per_group_asym
-              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
-              export_flag: true
-              export_format: hf_format
-              require_gpu_count: 2
-              runner: MI325
-            - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
               script_path: quantize_quark.py
@@ -342,16 +332,6 @@ jobs:
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: quantize_quark.py
-              quant_scheme: w_uint4_per_group_asym
-              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 2
-              runner: MI325
-            - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
               script_path: quantize_quark.py
@@ -441,15 +421,6 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
-            # - cfg_name: "w_uint4_per_group_asym_with_awq"
-            #   model_name: Mixtral-8x7B-Instruct-v0.1
-            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-            #   script_path: quantize_quark.py
-            #   quant_scheme: w_uint4_per_group_asym
-            #   base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --group_size 32
-            #   export_flag: true
-            #   export_format: hf_format
-            #   require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
@@ -522,16 +493,6 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_qronos"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: quantize_quark.py
-              quant_scheme: w_uint4_per_group_asym
-              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
-              export_flag: true
-              export_format: hf_format
-              require_gpu_count: 2
-              runner: MI325
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -784,15 +745,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            # - cfg_name: "w_uint4_per_channel_asym_with_gptq"
-            #   model_name: Mixtral-8x7B-Instruct-v0.1
-            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-            #   script_path: internal_scripts/quantize_quark.py
-            #   quant_scheme: w_uint4_per_channel_asym
-            #   base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -865,15 +817,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            # - cfg_name: "w_int4_per_group_sym_with_awq"
-            #   model_name: Mixtral-8x7B-Instruct-v0.1
-            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-            #   script_path: quantize_quark.py
-            #   quant_scheme: w_int4_per_group_sym
-            #   base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --quant_algo awq
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 2
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
@@ -983,16 +926,6 @@ jobs:
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_smoothquant"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 2
-              runner: MI325
-            - cfg_name: "w_mxfp4_smoothquant"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               script_path: internal_scripts/quantize_quark.py
@@ -1064,15 +997,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            # - cfg_name: "w_mxfp4_awq"
-            #   model_name: Mixtral-8x7B-Instruct-v0.1
-            #   model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-            #   script_path: internal_scripts/quantize_quark.py
-            #   quant_scheme: w_mxfp4
-            #   base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
-            #   export_flag: false
-            #   export_format: ""
-            #   require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
@@ -1182,16 +1106,6 @@ jobs:
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_int8_a_int8_per_token_dynamic
-              base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 2
-              runner: MI300
-            - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
               script_path: internal_scripts/quantize_quark.py
@@ -1227,16 +1141,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_gptq"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_uint4_per_channel_asym
-              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 2
-              runner: MI300
             - cfg_name: "w_uint4_per_channel_asym_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
@@ -1282,16 +1186,6 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
-            - cfg_name: "w_uint4_per_group_asym_with_autosmoothquant"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: quantize_quark.py
-              quant_scheme: w_uint4_per_group_asym
-              base_params: --quant_scheme w_uint4_per_group_asym --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark --seq_len 512
-              export_flag: true
-              export_format: hf_format
-              require_gpu_count: 2
-              runner: MI300
             - cfg_name: "w_mxfp4_autosmoothquant"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
@@ -1301,16 +1195,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            - cfg_name: "w_mxfp4_autosmoothquant"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 2
-              runner: MI325
             - cfg_name: "w_int8_a_int8_per_token_dynamic_autosmooth"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
@@ -1320,16 +1204,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            - cfg_name: "w_int8_a_int8_per_token_dynamic_autosmooth"
-              model_name: Mixtral-8x7B-Instruct-v0.1
-              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_int8_a_int8_per_token_dynamic
-              base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 2
-              runner: MI300
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           {
