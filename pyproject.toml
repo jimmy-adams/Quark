@@ -34,7 +34,7 @@ repository = "https://github.com/amd/quark.git"
 
 [project.optional-dependencies]
 lint = [
-  "mypy",
+  "mypy==1.18.2",
   "opencv-python",
   "pre-commit",
   "pydantic",
