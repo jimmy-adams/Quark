@@ -33,8 +33,7 @@ from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, NonScaledFakeQuantize, ScaledFakeQuantize
-from quark.torch.utils import getattr_recursive, setattr_recursive
-from quark.torch.utils.device import TPDeviceManager, e4m3fn_to_e4m3fnuz
+from quark.torch.utils import TPDeviceManager, e4m3fn_to_e4m3fnuz, getattr_recursive, setattr_recursive
 
 if is_accelerate_available():
     from accelerate.utils.modeling import find_tied_parameters, get_state_dict_from_offload, named_module_tensors

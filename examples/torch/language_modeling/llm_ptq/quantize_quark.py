@@ -23,7 +23,7 @@ from quark.torch import (
     save_params,
 )
 from quark.torch.export.api import _move_quantizer_to_dict
-from quark.torch.utils.device import TPDeviceManager
+from quark.torch.utils import TPDeviceManager
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))

@@ -14,7 +14,7 @@ from quark.torch.quantization.tensor_quantize import (
     ScaledFakeQuantize,
     StaticScaledFakeQuantize,
 )
-from quark.torch.utils.pack import create_pack_method
+from quark.torch.utils import create_pack_method
 
 
 class NativeModelInfoBuilder:

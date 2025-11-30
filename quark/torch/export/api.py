@@ -52,8 +52,7 @@ from quark.torch.quantization.model_transformation import (
     import_model_with_cache_from_safetensors,
 )
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
-from quark.torch.utils import setattr_recursive
-from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
+from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT, setattr_recursive
 
 if is_gguf_available_and_version_0_6_0():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf

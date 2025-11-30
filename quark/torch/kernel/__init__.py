@@ -36,7 +36,7 @@ from quark.shares.utils.log import ScreenLogger
 from quark.torch.kernel import mx
 from quark.torch.kernel.hw_emulation.extensions import kernel_ext
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int_per_channel_affine
-from quark.torch.utils.constants import QUARK_TORCH_COMPILE_MODE
+from quark.torch.utils import QUARK_TORCH_COMPILE_MODE
 
 logger = ScreenLogger(__name__)
 

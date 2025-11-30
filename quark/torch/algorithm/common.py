@@ -19,7 +19,7 @@ from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.type import QSchemeType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
-from quark.torch.utils.constants import QUARK_DISABLE_CUDA_GRAPH
+from quark.torch.utils import QUARK_DISABLE_CUDA_GRAPH
 
 logger = ScreenLogger(__name__)
 

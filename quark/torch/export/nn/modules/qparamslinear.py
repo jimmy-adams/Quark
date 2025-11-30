@@ -19,9 +19,7 @@ from quark.torch.export.utils import _fix_loaded_weights_key_mismatch, _fix_stat
 from quark.torch.quantization.config.config import AlgoConfig, QLayerConfig, QTensorConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
-from quark.torch.utils.device import e4m3fn_to_e4m3fnuz
-from quark.torch.utils.pack import create_pack_method
+from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT, create_pack_method, e4m3fn_to_e4m3fnuz
 
 
 def normalize_e4m3fn_to_e4m3fnuz(

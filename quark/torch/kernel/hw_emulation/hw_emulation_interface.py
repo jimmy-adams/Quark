@@ -24,8 +24,7 @@ from quark.torch.quantization.utils import (
     reshape_to_blocks,
     t_exponent,
 )
-from quark.torch.utils.constants import TRITON_GPU_SUPPORTS_FP8
-from quark.torch.utils.debug import assert_no_nan
+from quark.torch.utils import TRITON_GPU_SUPPORTS_FP8, assert_no_nan
 
 # impl_abstract renamed to register_fake in PyTorch 2.4
 # TODO: Remove this once we drop pytorch<=2.4 support.

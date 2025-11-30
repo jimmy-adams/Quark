@@ -30,8 +30,7 @@ from quark.torch.algorithm.utils.prepare import (
 )
 from quark.torch.algorithm.utils.utils import get_num_attn_heads_from_model
 from quark.torch.quantization.utils import clear_memory
-from quark.torch.utils.constants import QUARK_ALGO_DEBUG
-from quark.torch.utils.torch_utils import get_op_name
+from quark.torch.utils import QUARK_ALGO_DEBUG, get_op_name
 
 logger = ScreenLogger(__name__)
 

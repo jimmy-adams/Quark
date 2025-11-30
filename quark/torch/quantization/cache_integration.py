@@ -34,7 +34,7 @@ logger = ScreenLogger(__name__)
 # `CacheLayerMixin` was added in Transformers 4.54.
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.54.0"):
     # Full KV cache support available
-    from transformers.cache_utils import Cache, CacheLayerMixin  # pragma: no cover
+    from transformers.cache_utils import Cache, CacheLayerMixin  # type: ignore[attr-defined]
 
 else:
     # Stub classes that prevent ImportError but raise clear errors when used
@@ -170,7 +170,7 @@ class QuarkQuantizedCache(Cache):
             cache_kwargs["offloading"] = False
         if "offload_only_non_sliding" in cache_init_params:
             cache_kwargs["offload_only_non_sliding"] = True
-        super().__init__(**cache_kwargs)
+        super().__init__(**cache_kwargs)  # type: ignore[no-untyped-call]
 
         # Store our Quark-specific configuration
         self.cache_config = cache_config

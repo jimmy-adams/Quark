@@ -46,14 +46,15 @@ from quark.torch.quantization.tensor_quantize import (
     enable_or_disable_quantizer,
 )
 from quark.torch.quantization.utils import count_calibration_tokens, deep_compare
-from quark.torch.utils import getattr_recursive, setattr_recursive
-from quark.torch.utils.constants import (
+from quark.torch.utils import (
     QUARK_COUNT_OBSERVED_SAMPLES,
     QUARK_TOKENS_DISTRIBUTION_PATH,
     TOKEN_DISTRIBUTION_THRESHOLD,
+    create_pack_method,
+    getattr_recursive,
+    gpu_memory_profiled,
+    setattr_recursive,
 )
-from quark.torch.utils.pack import create_pack_method
-from quark.torch.utils.profile import gpu_memory_profiled
 
 if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature

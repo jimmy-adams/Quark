@@ -20,8 +20,8 @@ from quark.torch.quantization.constants import (
     ALL_QUANT_DTYPES,
     USING_NON_SCALED_QUANT,
 )
-from quark.torch.utils.debug import assert_no_nan
-from quark.torch.utils.constants import QUARK_DISABLE_COMPILE, QUARK_COUNT_OBSERVED_SAMPLES
+from quark.torch.utils import assert_no_nan
+from quark.torch.utils import QUARK_DISABLE_COMPILE, QUARK_COUNT_OBSERVED_SAMPLES
 from packaging.version import Version
 from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
 from quark.torch.kernel import mxfp4_dynamic_fake_quantize  # type: ignore

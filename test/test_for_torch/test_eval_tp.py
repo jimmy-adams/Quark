@@ -29,7 +29,7 @@ from quark.torch.export.api import _move_quantizer_to_dict
 from quark.torch.quantization.config.config import GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver, PerTensorMinMaxObserver
-from quark.torch.utils.device import TPDeviceManager
+from quark.torch.utils import TPDeviceManager
 
 logger = ScreenLogger(__name__)
 MODEL_DIR = "facebook/opt-125m"

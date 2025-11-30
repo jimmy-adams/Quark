@@ -52,8 +52,7 @@ from quark.torch.quantization.observer.observer import (
     PerGroupMinMaxObserver,
     PerTensorMinMaxObserver,
 )
-from quark.torch.utils import setattr_recursive
-from quark.torch.utils.constants import QPARAMSLINEAR_OVERRIDES_STATE_DICT
+from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT, setattr_recursive
 
 MODEL_DIR = "facebook/opt-125m"
 torch.manual_seed(42)

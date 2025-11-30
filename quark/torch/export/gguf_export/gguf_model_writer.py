@@ -28,7 +28,7 @@ from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf
 from quark.torch.export.gguf_export.utils import permute
 
 if is_transformers_available():
-    from transformers import AutoTokenizer
+    from transformers import AutoTokenizer  # type: ignore[attr-defined]
 
 if is_safetensors_available():
     from safetensors import safe_open

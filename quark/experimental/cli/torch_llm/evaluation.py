@@ -14,7 +14,7 @@ import torch
 import torch.nn as nn
 from datasets import load_dataset
 from tqdm import tqdm
-from transformers import AutoTokenizer
+from transformers import AutoTokenizer  # type: ignore[attr-defined]
 
 
 def eval_model(

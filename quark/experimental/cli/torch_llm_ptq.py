@@ -11,7 +11,7 @@ try:
 
     import torch
     from datasets import load_dataset
-    from transformers import AutoProcessor
+    from transformers import AutoProcessor  # type: ignore[attr-defined]
     from transformers.processing_utils import ProcessorMixin
 
 except ImportError:

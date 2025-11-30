@@ -9,7 +9,8 @@ import torch
 import torch.nn as nn
 
 from quark.shares.utils.import_utils import is_accelerate_available
-from quark.torch.utils import getattr_recursive, setattr_recursive
+
+from .torch_utils import getattr_recursive, setattr_recursive
 
 if is_accelerate_available():
     from accelerate.hooks import AlignDevicesHook

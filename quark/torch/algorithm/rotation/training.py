@@ -15,9 +15,9 @@ from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.cayley import SGDG
 
 if is_transformers_available():
-    from transformers import Trainer, TrainerCallback
+    from transformers import Trainer, TrainerCallback  # type: ignore[attr-defined]
 else:
-    Trainer = object
+    Trainer = object  # type: ignore[assignment]
     TrainerCallback = object  # type: ignore[assignment]
 
 if TYPE_CHECKING:
@@ -83,7 +83,7 @@ class RotationTrainer(Trainer):
         self.original_model = kwargs["original_model"]
         kwargs.pop("original_model")
 
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)  # type: ignore[no-untyped-call]
 
     def compute_loss(  # type: ignore
         self,

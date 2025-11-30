@@ -25,7 +25,7 @@ from quark.torch.algorithm.common import BaseHessianAlgorithm, BaseHessianProces
 from quark.torch.algorithm.utils.module import get_device
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch.utils.constants import QUARK_DISABLE_CUDA_GRAPH
+from quark.torch.utils import QUARK_DISABLE_CUDA_GRAPH
 
 logger = ScreenLogger(__name__)
 
