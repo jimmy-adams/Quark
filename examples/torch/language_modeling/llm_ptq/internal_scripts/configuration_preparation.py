@@ -10,22 +10,6 @@ import sys
 from pathlib import Path
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from customized_configuration import (
-    DEPRECATED_QUANT_SCHEME,
-    FP4_PER_GROUP_SYM_SPEC,
-    FP6_E2M3_PER_GROUP_SYM_SPEC,
-    FP6_E3M2_PER_GROUP_SYM_SPEC,
-    INT8_PER_TENSOR_DYNAMIC_SPEC,
-    INT8_PER_TENSOR_SPEC,
-    INT8_PER_TOKEN_DYNAMIC_SPEC,
-    OCP_MX_QUANT_SCHEME,
-    OCP_MXFP4_SPEC,
-    OCP_MXFP6_E2M3_SPEC,
-    OCP_MXFP6_E3M2_SPEC,
-    OCP_MXFP8_E4M3_SPEC,
-    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC,
-    get_global_config,
-)
 from llm_utils.model_preparation import (
     MODEL_NAME_EXCLUDE_LAYERS_MAP,
     MODEL_NAME_KV_LAYERS_MAP,
@@ -43,6 +27,23 @@ from quark.torch.quantization import (
     QConfig,
     QLayerConfig,
     load_quant_algo_config_from_file,
+)
+
+from .customized_configuration import (
+    DEPRECATED_QUANT_SCHEME,
+    FP4_PER_GROUP_SYM_SPEC,
+    FP6_E2M3_PER_GROUP_SYM_SPEC,
+    FP6_E3M2_PER_GROUP_SYM_SPEC,
+    INT8_PER_TENSOR_DYNAMIC_SPEC,
+    INT8_PER_TENSOR_SPEC,
+    INT8_PER_TOKEN_DYNAMIC_SPEC,
+    OCP_MX_QUANT_SCHEME,
+    OCP_MXFP4_SPEC,
+    OCP_MXFP6_E2M3_SPEC,
+    OCP_MXFP6_E3M2_SPEC,
+    OCP_MXFP8_E4M3_SPEC,
+    UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC,
+    get_global_config,
 )
 
 logger = ScreenLogger(__name__)
