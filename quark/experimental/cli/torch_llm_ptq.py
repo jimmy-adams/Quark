@@ -40,35 +40,6 @@ except ImportError:
     exit(1)
 
 
-SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
-    "w_int4_per_group_sym": "int4_wo",
-    "w_uint4_per_group_asym": "uint4_wo",
-    "w_int8_a_int8_per_tensor_sym": "int8",
-    "w_fp8_a_fp8": "fp8",
-    "ptpc_fp8": "ptpc_fp8",
-    "w_mxfp4_a_mxfp4": "mxfp4",
-    "w_mxfp4_a_fp8": "mxfp4_fp8",
-    "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
-    "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
-    "w_bfp16_a_bfp16": "bfp16",
-    "w_mx6_a_mx6": "mx6",
-}
-
-SUPPORT_GROUP_SIZE = [32, 64, 128]
-
-
-def map_quant_scheme_to_template_scheme(quant_scheme: str, group_size: int) -> str:
-    # Map quant_scheme to template_scheme
-    if quant_scheme not in SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES:
-        raise ValueError(f"Unsupported quant_scheme: {quant_scheme}")
-    if quant_scheme in ["w_int4_per_group_sym", "w_uint4_per_group_asym"]:
-        if group_size in SUPPORT_GROUP_SIZE:
-            return f"{SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]}_{group_size}"
-        else:
-            raise ValueError(f"Unsupported group_size: {group_size} for quant_scheme: {quant_scheme}")
-    return SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]
-
-
 class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
     """
     This class is the Quark CLI torch-llm-ptq subcommand.
@@ -121,20 +92,24 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
 
         # Argument for quantization
-        parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
-        parser.add_argument(
-            "--group_size_per_layer",
-            action="append",
-            nargs=2,
-            metavar=("PATTERN", "GROUP_SIZE"),
-            help="Set a specific group size for layers matching the given pattern. This argument can be repeated for multiple patterns. "
-            "Usage: `--group_size_per_layer lm_head 32`.",
-        )
         parser.add_argument(
             "--quant_scheme",
-            help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
+            help="Supported quantization scheme name. Must be the built-in quantization scheme supported by LLMTemplate for the model type. "
+            "For the built-in schemes and their detailed configuration information, see docs/source/pytorch/user_guide_config_for_llm.rst "
+            "(Supported Quantization Schemes section). ",
             default=None,
-            choices=SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES.keys(),
+            type=str,
+        )
+        parser.add_argument(
+            "--layer_quant_scheme",
+            action="append",
+            nargs=2,
+            metavar=("PATTERN", "QUANT_SCHEME"),
+            help="Directly specify a quantization scheme for layers matching the given pattern. "
+            "Can be repeated for multiple patterns. "
+            "Example: --quant_scheme int4_wo_128 --layer_quant_scheme lm_head int4_wo_32 "
+            "(results in lm_head using int4_wo_32 while other layers use int4_wo_128). "
+            "Supports wildcards: --layer_quant_scheme '*down_proj' fp8",
         )
         parser.add_argument(
             "--kv_cache_dtype",
@@ -247,33 +222,32 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         )
 
         # 4. Quantization
-        # 4-1. Set quantization configuration using LLMTemplate
+        # 4-1. Get LLMTemplate used for quantization configuration
 
-        # For backward compatibility, we need to map the quant_scheme to the template_scheme
-        template_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, args.group_size)
         template = LLMTemplate.get(model_type)
-        # add layer_quant_config
+
+        # 4-2. Build layer_config if --layer_quant_scheme is provided
         layer_config = {}
-        if args.group_size_per_layer is not None:
-            for layer_info in args.group_size_per_layer:
-                try:
-                    layer_name = layer_info[0]
-                    layer_group_size = int(layer_info[1])
-                except ValueError:
+        if args.layer_quant_scheme is not None:
+            for layer_info in args.layer_quant_scheme:
+                if len(layer_info) != 2:
                     raise ValueError(
-                        f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
+                        f"Invalid --layer_quant_scheme argument: {layer_info}. "
+                        f"Expected exactly 2 values (PATTERN, QUANT_SCHEME), but got {len(layer_info)}."
                     )
-                layer_quant_scheme = map_quant_scheme_to_template_scheme(args.quant_scheme, layer_group_size)
-                layer_config[layer_name] = layer_quant_scheme
+                layer_name = layer_info[0]
+                layer_scheme = layer_info[1]
+                layer_config[layer_name] = layer_scheme
+
         quant_config = template.get_config(
-            scheme=template_scheme,
+            scheme=args.quant_scheme,
             algorithm=args.quant_algo,
             kv_cache_scheme=args.kv_cache_dtype,
             layer_config=layer_config,
             exclude_layers=args.exclude_layers,
         )
 
-        # 4-2. In-place replacement of model modules with quantized versions.
+        # 4-3. In-place replacement of model modules with quantized versions.
         quantizer = ModelQuantizer(quant_config, args.multi_device)
         model = quantizer.quantize_model(model, calib_dataloader)  # type: ignore[var-annotated]
         args.exclude_layers = quantizer.config.exclude
@@ -293,7 +267,6 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 pack_method="reorder",
             )
 
-        # 9. (Optional) Model Evaluation
         if not args.skip_evaluation:
             print("\n[INFO]: Evaluating ...")
             # Prepare test data for perplexity evaluation

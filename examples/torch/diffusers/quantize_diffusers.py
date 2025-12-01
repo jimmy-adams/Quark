@@ -646,12 +646,7 @@ def main(g_args: argparse.Namespace):
                     with torch.inference_mode():
                         dataloader = DumpDatasetFrom(module_name)
                         input_data = dataloader.__getitem__(0)
-                        if quant_scheme in [
-                            "w_int4_per_channel_sym",
-                            "w_uint4_per_group_asym",
-                            "w_int4_per_group_sym",
-                            "w_uint4_a_bfloat16_per_group_asym",
-                        ]:
+                        if "uint4" in quant_scheme or "int4" in quant_scheme:
                             uint4_int4_flag = True
                         else:
                             uint4_int4_flag = False

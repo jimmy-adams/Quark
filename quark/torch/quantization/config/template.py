@@ -12,6 +12,7 @@ from quark.shares.utils.log import ScreenLogger
 from quark.torch.export.main_export.quant_config_parser import get_layer_quant_config
 from quark.torch.quantization.config.algo_configs import get_algo_config
 from quark.torch.quantization.config.config import (
+    AlgoConfig,
     AutoSmoothQuantConfig,
     AWQConfig,
     BFP16Spec,
@@ -227,6 +228,7 @@ class QuantizationSchemeCollection:
     def __init__(self) -> None:
         self._schemes: dict[str, QuantizationScheme] = {}
         self._collect_supported_schemes()
+        self._custom_registered_schemes: list[str] = []
 
     def _collect_supported_schemes(self) -> None:
         """Collect all supported quantization schemes."""
@@ -263,11 +265,21 @@ class QuantizationSchemeCollection:
 
     def register_scheme(self, scheme_name: str, scheme: QuantizationScheme) -> None:
         """Register a quantization scheme."""
+        if scheme_name in self._schemes:
+            raise ValueError(f"Scheme '{scheme_name}' already registered, please use a different name.")
         self._schemes[scheme_name] = scheme
+        self._custom_registered_schemes.append(scheme_name)
 
     def unregister_scheme(self, scheme_name: str) -> None:
         """Unregister a quantization scheme."""
+        if scheme_name not in self._schemes:
+            raise ValueError(f"Scheme '{scheme_name}' not found, please check the name.")
+        if scheme_name not in self._custom_registered_schemes:
+            raise ValueError(
+                f"Scheme '{scheme_name}' not registered as custom scheme, quark built-in schemes cannot be unregistered."
+            )
         del self._schemes[scheme_name]
+        self._custom_registered_schemes.remove(scheme_name)
 
     def get_supported_schemes(self) -> list[str]:
         """Get list of supported quantization schemes."""
@@ -372,13 +384,14 @@ class LLMTemplate:
         self.exclude_layers_name = exclude_layers_name
 
         # Algorithm-specific configuration fields
-        self.awq_config = awq_config
-        self.gptq_config = gptq_config
-        self.gptaq_config = gptaq_config
-        self.qronos_config = qronos_config
-        self.smoothquant_config = smoothquant_config
-        self.autosmoothquant_config = autosmoothquant_config
-        self.rotation_config = rotation_config
+        self.algo_config: dict[str, AlgoConfig | None] = {}
+        self.algo_config["awq"] = awq_config
+        self.algo_config["gptq"] = gptq_config
+        self.algo_config["gptaq"] = gptaq_config
+        self.algo_config["qronos"] = qronos_config
+        self.algo_config["smoothquant"] = smoothquant_config
+        self.algo_config["autosmoothquant"] = autosmoothquant_config
+        self.algo_config["rotation"] = rotation_config
 
     @classmethod
     def list_available(cls: type[LLMTemplate]) -> list[str]:
@@ -423,6 +436,10 @@ class LLMTemplate:
             # Register template
             LLMTemplate.register_template(template)
         """
+        if template.model_type in cls._templates:
+            logger.warning(
+                f"Template '{template.model_type}' already registered, will overwrite the existing template."
+            )
         cls._templates[template.model_type] = template
 
     @classmethod
@@ -528,6 +545,11 @@ class LLMTemplate:
         cls._SCHEME_COLLECTION.unregister_scheme(scheme_name)
         cls._SUPPORTED_SCHEMES = cls._SCHEME_COLLECTION.get_supported_schemes()
 
+    @classmethod
+    def get_supported_schemes(cls) -> list[str]:
+        """Get list of supported quantization schemes."""
+        return cls._SUPPORTED_SCHEMES
+
     def get_config(
         self,
         scheme: str,
@@ -538,6 +560,7 @@ class LLMTemplate:
         layer_config: dict[str, str] | None = None,
         layer_type_config: dict[type[nn.Module], str] | None = None,
         exclude_layers: list[str] | None = None,
+        algo_configs: dict[str, AlgoConfig] | None = None,
     ) -> Config:
         """
         Create a quantization configuration based on the provided parameters.
@@ -550,6 +573,7 @@ class LLMTemplate:
         :param Optional[Dict[str, str]] layer_config: Dictionary of layer name patterns and quantization scheme names.
         :param Optional[Dict[Type[nn.Module], str]] layer_type_config: Dictionary of layer types and quantization scheme names.
         :param Optional[List[str]] exclude_layers: List of layer names to exclude from quantization.
+        :param Optional[Dict[str, AlgoConfig]] algo_configs: Dictionary of algorithm names to their configurations.
 
         Example:
 
@@ -590,7 +614,7 @@ class LLMTemplate:
 
         # Apply algorithm if specified
         if algorithm:
-            config = self._set_algorithm(config, algorithm)
+            config = self._set_algorithm(config, algorithm, algo_configs)
 
         # Set layer quantization configuration first
         # Apply per-layer configuration overrides
@@ -617,15 +641,25 @@ class LLMTemplate:
     def _create_global_config(self, scheme: str) -> QLayerConfig:
         return LLMTemplate._SCHEME_COLLECTION.get_scheme(scheme).config
 
-    def _set_algorithm(self, config: Config, algorithm: str | list[str]) -> Config:
+    def _set_algorithm(
+        self, config: Config, algorithm: str | list[str], algo_configs: dict[str, AlgoConfig] | None = None
+    ) -> Config:
         if isinstance(algorithm, str):
             algorithm = [algorithm]
+
+        # Clone algo_config to avoid modifying the original algo_config
+        effective_algo_config = dict(self.algo_config)
+        if algo_configs:
+            for algo_name, algo_cfg in algo_configs.items():
+                effective_algo_config[algo_name.lower()] = algo_cfg
+
         for algo in algorithm:
             if config.algo_config is None:
                 config.algo_config = []
-            if algo.lower() == "awq":
-                if self.awq_config:
-                    config.algo_config.append(self.awq_config)
+            algo_key = algo.lower()
+            if algo_key == "awq":
+                if effective_algo_config.get("awq"):
+                    config.algo_config.append(effective_algo_config["awq"])
                 else:
                     logger.warning(
                         f"No AWQ config provided for {self.model_type}, "
@@ -634,9 +668,9 @@ class LLMTemplate:
                     )
                     # Fallback to default AWQ config
                     config.algo_config.append(AWQConfig())
-            elif algo.lower() == "gptq":
-                if self.gptq_config:
-                    config.algo_config.append(self.gptq_config)
+            elif algo_key == "gptq":
+                if effective_algo_config.get("gptq"):
+                    config.algo_config.append(effective_algo_config["gptq"])
                 else:
                     logger.warning(
                         f"No GPTQ config provided for {self.model_type}, "
@@ -645,27 +679,27 @@ class LLMTemplate:
                     )
                     # Fallback to default GPTQ config
                     config.algo_config.append(GPTQConfig())
-            elif algo.lower() == "gptaq":
-                if self.gptaq_config:
-                    config.algo_config.append(self.gptaq_config)
+            elif algo_key == "gptaq":
+                if effective_algo_config.get("gptaq"):
+                    config.algo_config.append(effective_algo_config["gptaq"])
                 else:
                     raise ValueError(
                         f"No GPTAQ config provided for {self.model_type}. "
                         "Please provide a GPTAQ config and pass it to the LLMTemplate constructor, "
                         "or use a model type that has GPTAQ configuration defined."
                     )
-            elif algo.lower() == "qronos":
-                if self.qronos_config:
-                    config.algo_config.append(self.qronos_config)
+            elif algo_key == "qronos":
+                if effective_algo_config.get("qronos"):
+                    config.algo_config.append(effective_algo_config["qronos"])
                 else:
                     raise ValueError(
                         f"No Qronos config provided for {self.model_type}. "
                         "Please provide a Qronos config and pass it to the LLMTemplate constructor, "
                         "or use a model type that has Qronos configuration defined."
                     )
-            elif algo.lower() == "smoothquant":
-                if self.smoothquant_config:
-                    config.algo_config.append(self.smoothquant_config)
+            elif algo_key == "smoothquant":
+                if effective_algo_config.get("smoothquant"):
+                    config.algo_config.append(effective_algo_config["smoothquant"])
                 else:
                     logger.warning(
                         f"No SmoothQuant config provided for {self.model_type}, "
@@ -674,9 +708,9 @@ class LLMTemplate:
                     )
                     # Fallback to default SmoothQuant config
                     config.algo_config.append(SmoothQuantConfig())
-            elif algo.lower() == "autosmoothquant":
-                if self.autosmoothquant_config:
-                    config.algo_config.append(self.autosmoothquant_config)
+            elif algo_key == "autosmoothquant":
+                if effective_algo_config.get("autosmoothquant"):
+                    config.algo_config.append(effective_algo_config["autosmoothquant"])
                 else:
                     logger.warning(
                         f"No AutoSmoothQuant config provided for {self.model_type}, "
@@ -685,9 +719,9 @@ class LLMTemplate:
                     )
                     # Fallback to default AutoSmoothQuant config
                     config.algo_config.append(AutoSmoothQuantConfig())
-            elif algo.lower() == "rotation":
-                if self.rotation_config:
-                    config.algo_config.append(self.rotation_config)
+            elif algo_key == "rotation":
+                if effective_algo_config.get("rotation"):
+                    config.algo_config.append(effective_algo_config["rotation"])
                 else:
                     logger.warning(
                         f"No Rotation config provided for {self.model_type}, "

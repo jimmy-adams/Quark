@@ -35,10 +35,12 @@ def test_llm_template_basic_initialization():
     assert template.kv_layers_name == ["*k_proj", "*v_proj"]
     assert template.q_layer_name == "*q_proj"
     assert template.exclude_layers_name == ["lm_head"]
-    assert template.awq_config is None
-    assert template.gptq_config is None
-    assert template.smoothquant_config is None
-    assert template.rotation_config is None
+    # Check algo_config dictionary structure
+    assert isinstance(template.algo_config, dict)
+    assert template.algo_config["awq"] is None
+    assert template.algo_config["gptq"] is None
+    assert template.algo_config["smoothquant"] is None
+    assert template.algo_config["rotation"] is None
 
 
 def test_register_template_method():
@@ -720,6 +722,14 @@ def test_template_with_algorithm_configs():
         rotation_config=custom_rotation,
     )
 
+    # Verify algo_config dictionary structure
+    assert isinstance(template.algo_config, dict)
+    assert template.algo_config["awq"] is custom_awq
+    assert template.algo_config["gptq"] is custom_gptq
+    assert template.algo_config["smoothquant"] is custom_smoothquant
+    assert template.algo_config["autosmoothquant"] is custom_autosmoothquant
+    assert template.algo_config["rotation"] is custom_rotation
+
     # Test AWQ custom config
     config = template.get_config("int4_wo_128", algorithm="awq")
     assert config.algo_config[0] is custom_awq
@@ -782,5 +792,25 @@ def test_register_scheme():
         template.get_config("int8_wo")
 
 
-if __name__ == "__main__":
-    test_multiple_layers_kv_cache()
+def test_get_config_with_algo_configs():
+    """Test get_config with algo_configs parameter"""
+    template = LLMTemplate.get("llama")
+
+    custom_awq_config = AWQConfig(
+        name="awq",
+        scaling_layers=[],
+        model_decoder_layers="custom.layers",
+    )
+
+    # Get config with custom algo_configs
+    config = template.get_config("int4_wo_128", algorithm="awq", algo_configs={"awq": custom_awq_config})
+
+    # Verify the custom config is used
+    assert config.algo_config is not None
+    assert len(config.algo_config) == 1
+    assert config.algo_config[0] is custom_awq_config
+    assert config.algo_config[0].model_decoder_layers == "custom.layers"
+
+    # Verify that the template's original config is not modified
+    default_config = template.get_config("int4_wo_128", algorithm="awq")
+    assert default_config.algo_config[0] is not custom_awq_config

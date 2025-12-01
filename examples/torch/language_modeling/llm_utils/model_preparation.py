@@ -401,7 +401,7 @@ def get_model_type(model: nn.Module) -> str:
     print(
         "        If you choose to run this model, please add the model information to the `get_model_type` function in utils/model_preparation.py."
     )
-    exit(2)
+    return model.config.model_type
 
 
 def save_model(model: nn.Module, tokenizer: AutoTokenizer, save_dir: str) -> None:

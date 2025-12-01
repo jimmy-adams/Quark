@@ -45,7 +45,7 @@ pwd
 SECONDS=0
 log_file=$log_dir/llm_eval_ptq_export_hf.log
 python quantize_quark.py --model_dir $MODEL_DIR \
-        --quant_scheme w_int4_per_group_sym \
+        --quant_scheme int4_wo_128 \
         --num_calib_data 128 \
         --quant_algo awq \
         --dataset pileval_for_awq_benchmark \

@@ -42,7 +42,7 @@ Use the following command to quantize the model:
 
     python3 quantize_quark.py --model_dir <llama checkpoint folder> \
                               --output_dir <quantized safetensor output dir> \
-                              --quant_scheme w_uint4_per_group_asym \
+                              --quant_scheme uint4_wo \
                               --num_calib_data 128 \
                               --quant_algo awq \
                               --dataset pileval_for_awq_benchmark \
@@ -76,7 +76,7 @@ For example, to quantize the model with 32 group size for lm_head, while 128 gro
 
     python3 quantize_quark.py --model_dir <llama checkpoint folder> \
                               --output_dir <quantized safetensor output dir> \
-                              --quant_scheme w_uint4_per_group_asym \
+                              --quant_scheme uint4_wo \
                               --num_calib_data 128 \
                               --quant_algo awq \
                               --dataset pileval_for_awq_benchmark \
@@ -85,7 +85,7 @@ For example, to quantize the model with 32 group size for lm_head, while 128 gro
                               --data_type float16 \
                               --exclude_layers \
                               --group_size 128 \
-                              --group_size_per_layer lm_head 32
+                              --layer_quant_scheme lm_head uint4_wo_32
 
 .. note::
 
