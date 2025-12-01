@@ -144,7 +144,7 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
        'AlignConcat': True,
        'AlignEltwiseQuantType': True,
    }
-   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
+   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, extra_options=extra_info)
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)
 
@@ -164,6 +164,6 @@ If the accuracy of A8W8/A16W8 quantized model can not meet your target, you can 
        'AlignConcat': True,
        'AlignEltwiseQuantType': True,
    }
-   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
+   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, extra_options=extra_info)
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)

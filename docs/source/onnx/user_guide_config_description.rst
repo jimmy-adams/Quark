@@ -89,7 +89,7 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
        exclude=["/layer.2/Conv_1", "^/Conv/.*", (["start_node_1", "start_node_2"], ["end_node_1", "end_node_2"])],
        algo_config=[cle_algo, adaround_algo],
        use_external_data_format=False,
-       **kwargs
+       extra_options={},
    )
    quantizer = ModelQuantizer(quantization_config)
    quantizer.quantize_model(input_model_path, quantized_model_path, calib_data_reader)

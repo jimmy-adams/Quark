@@ -50,7 +50,7 @@ Here is an example configuration for the `adaround` optimization algorithm:
     extra_info = {'UseRandomData': True, "EnableNPUCnn": True}
     config = QConfig(global_config=QLayerConfig(activation=XInt8Spec(), weight=XInt8Spec()),
                            algo_config=algo_confs,
-                           **extra_info)
+                           extra_options=extra_info)
 
 
 .. note::

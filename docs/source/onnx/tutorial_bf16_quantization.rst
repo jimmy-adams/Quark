@@ -24,7 +24,7 @@ Here is a simple example of how to enable BF16 quantization.
    weight_spec = BFloat16Spec()
    activation_spec.set_calibration_method(CalibMethod.MinMax)
    weight_spec.set_calibration_method(CalibMethod.MinMax)
-   config = QConfig(global_config=QLayerConfig(activation=activation_spec, weight=weight_spec), BF16QDQToCast=True)
+   config = QConfig(global_config=QLayerConfig(activation=activation_spec, weight=weight_spec), extra_options={"BF16QDQToCast": True})
 
    quantizer = ModelQuantizer(config)
 
@@ -47,7 +47,7 @@ in extra options if you are seeing overflow issues.
     activation_spec = BFloat16Spec()
     weight_spec = BFloat16Spec()
     config = QConfig(global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
-                 WeightScaled=True, ActivationScaled=True,)
+                     extra_options={"WeightScaled": True, "ActivationScaled": True},)
 
 .. note::
     When inference with ONNXRuntime, you need to register the custom OPs so(Linux) or dll(Windows) file in the ORT session options.

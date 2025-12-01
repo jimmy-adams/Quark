@@ -109,6 +109,6 @@ If the accuracy of bfloat16 model can not meet your target, you can improve bflo
        'QuantizeAllOpTypes': True,
        'ForceQuantizeNoInputCheck': True,
    }
-   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, **extra_info)
+   config = QConfig(QLayerConfig(activation=activation_spec, weight=weight_spec), algo_config=algo_conf, extra_options=extra_info)
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, data_reader)

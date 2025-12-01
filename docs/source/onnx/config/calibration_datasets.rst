@@ -137,7 +137,7 @@ Example Code:
    extra_info = {'UseRandomData': True, "EnableNPUCnn": True}
    config = QConfig(global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
                            algo_config=algo_confs,
-                           **extra_info)
+                           extra_options=extra_info)
 
    quantizer = ModelQuantizer(config)
    quantizer.quantize_model(input_model_path, output_model_path, calibration_data_reader=None)
