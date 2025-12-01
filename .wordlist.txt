@@ -600,6 +600,7 @@ mobilenet
 Mobilenet
 MobileNet
 mobilenetv
+MobileNetv
 ModelExporter
 ModelImporter
 ModelProto

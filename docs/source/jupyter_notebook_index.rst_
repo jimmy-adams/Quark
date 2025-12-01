@@ -21,4 +21,9 @@
    tutorials/onnx/crypto_mode/onnx_crypto_mode_tutorial
    tutorials/onnx/huggingface_timm/onnx_huggingface_timm_tutorial
    tutorials/onnx/image_classification/onnx_image_classification_tutorial
+   tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_mobilenetv2_50_custom_evaluator/onnx_ryzen_ai_auto_search_mobilenetv2_50_tutorial
+   tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_resnet50/onnx_ryzen_ai_auto_search_resnet50_tutorial
+   tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_yolov8/onnx_ryzen_ai_auto_search_yolov8_tutorial
+   tutorials/onnx/ryzen_ai/resnet50/onnx_ryzen_ai_resnet50_tutorial
+   tutorials/onnx/ryzen_ai/yolov8/onnx_ryzen_ai_yolov8_tutorial
    tutorials/onnx/user_custom_op/quark_quantization_with_custom_ops_onnx_tutorial

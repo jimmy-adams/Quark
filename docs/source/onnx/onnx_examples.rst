@@ -40,9 +40,9 @@ ONNX Examples in AMD Quark for This Release
    Mixed Precision <../tutorials/onnx/accuracy_improvement/mixed_precision/onnx_mixed_precision_tutorial>
    Smooth Quant <../tutorials/onnx/accuracy_improvement/smooth_quant/onnx_smooth_quant_tutorial>
    QuaRot <example_quark_onnx_quarot>
-   Auto-Search for Ryzen AI Yolo-nas ONNX Model Quantization <example_quark_onnx_ryzenai_yolonas>
-   Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization <example_ryzenai_autosearch_resnet50>
-   Auto-Search for Ryzen AI Yolov3 ONNX Quantization with Custom Evaluator <example_quark_onnx_ryzenai_yolov3_custom_evaluator>
+   Auto-Search for Ryzen AI Yolov8 ONNX Model Quantization <../tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_yolov8/onnx_ryzen_ai_auto_search_yolov8_tutorial>
+   Auto-Search for Ryzen AI MobileNetv2-50 ONNX Quantization with Custom Evaluator <../tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_mobilenetv2_50_custom_evaluator/onnx_ryzen_ai_auto_search_mobilenetv2_50_tutorial>
+   Auto-Search for Ryzen AI Resnet50 ONNX Model Quantization <../tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_resnet50/onnx_ryzen_ai_auto_search_resnet50_tutorial>
 
 .. toctree::
    :caption: Dynamic Quantization
@@ -71,16 +71,16 @@ ONNX Examples in AMD Quark for This Release
    Quantizing an Llama-2-7b Model Using the ONNX MatMulNBits <example_quark_onnx_weights_only_quant_int4_matmul_nbits_llama2>
    Quantizing Llama-2-7b model using MatMulNBits <example_quark_onnx_weights_only_quant_int8_qdq_llama2>
 
+.. toctree::
+   :caption: Crypto Mode
+   :maxdepth: 1
+
+   Quantizing a ResNet50 model in crypto mode <../tutorials/onnx/crypto_mode/onnx_crypto_mode_tutorial>
+
 .. _ryzenai_onnx_examples:
 .. toctree::
    :caption: Ryzen AI Quantization
    :maxdepth: 1
 
-   Best Practice for Quantizing an Image Classification Model <image_classification_example_quark_onnx_ryzen_ai_best_practice>
-   Best Practice for Quantizing an Object Detection Model  <object_detection_example_quark_onnx_ryzen_ai_best_practice>
-
-.. toctree::
-   :caption: Yolo_nas and Yolox Models
-   :maxdepth: 1
-
-   Yolo_nas and Yolox Quantization <example_quark_onnx_yolo_quantization>
+   Best Practice for Quantizing an Image Classification Model <../tutorials/onnx/ryzen_ai/resnet50/onnx_ryzen_ai_resnet50_tutorial>
+   Best Practice for Quantizing an Object Detection Model  <../tutorials/onnx/ryzen_ai/yolov8/onnx_ryzen_ai_yolov8_tutorial>
