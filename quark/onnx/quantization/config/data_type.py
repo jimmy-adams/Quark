@@ -17,6 +17,15 @@ from quark.shares.data_type import (
     BaseInt8,
     BaseInt16,
     BaseInt32,
+    BaseMX4,
+    BaseMX6,
+    BaseMX9,
+    BaseMXFP4_E2M1,
+    BaseMXFP6_E2M3,
+    BaseMXFP6_E3M2,
+    BaseMXFP8_E4M3,
+    BaseMXFP8_E5M2,
+    BaseMXInt8,
     BaseUInt4,
     BaseUInt8,
     BaseUInt16,
@@ -113,4 +122,64 @@ class BFP16(BaseBFP16):
     map_onnx_format = ExtendedQuantType.QBFP
 
 
-# TODO: Add Quark ONNX MX data type classes.
+class MX4(BaseMX4):
+    """MX4 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QBFP
+
+
+class MX6(BaseMX6):
+    """MX6 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QBFP
+
+
+class MX9(BaseMX9):
+    """MX9 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QBFP
+
+
+class MXFP4E2M1(BaseMXFP4_E2M1):
+    """MXFP4E2M1 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QMX
+
+
+class MXFP6E3M2(BaseMXFP6_E3M2):
+    """MXFP6E3M2 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QMX
+
+
+class MXFP6E2M3(BaseMXFP6_E2M3):
+    """MXFP6E2M3 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QMX
+
+
+class MXFP8E5M2(BaseMXFP8_E5M2):
+    """MXFP8E5M2 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QMX
+
+
+class MXFP8E4M3(BaseMXFP8_E4M3):
+    """MXFP8E4M3 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QMX
+
+
+class MXInt8(BaseMXInt8):
+    """MXInt8 quark onnx quantization data type."""
+
+    onnx_proto_dtype = TensorProto.UNDEFINED
+    map_onnx_format = ExtendedQuantType.QMX

@@ -79,25 +79,16 @@ In fact, you can mix any two other data types equally.
 In this configuration, BFP16 is assigned to activations and BFloat16 to weights. Here the BFP16 quantization is
 executed by custom operator named "BFPQuantizeDequantize", whose default attributes make it work on BFP16 mode.
 
-.. note::
-
-    In this documentation, old APIs such as **Config**, **QuantizationConfig**, etc. will be replaced with the new APIs in the next release.
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, CalibrationMethod, ExtendedQuantFormat, ExtendedQuantType, Config, QuantizationConfig
+   from quark.onnx import QConfig, QLayerConfig, BFloat16Spec, BFP16Spec, ModelQuantizer
 
    # Build the configuration
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFP,
-       weight_type=ExtendedQuantType.QBFloat16,
-   )
-   config = Config(global_quant_config=quant_config)
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFP16Spec(), weight=BFloat16Spec()))
 
    # Create an ONNX quantizer
-   quantizer = ModelQuantizer(config)
+   quantizer = ModelQuantizer(quant_config)
 
    # Quantize the ONNX model. Users need to provide the input model path, output model path,
    # and a data reader for calibration.
@@ -108,12 +99,7 @@ You can also assign BFloat16 to activations while BFP16 to weights as follows:
 
 .. code-block:: python
 
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFloat16,
-       weight_type=ExtendedQuantType.QBFP,
-   )
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFloat16Spec(), weight=BFP16Spec()))
 
 - **Layer-wise**
 
@@ -122,19 +108,11 @@ This is one of the common configurations for deploying models on hardware device
 
 .. code-block:: python
 
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFloat16,
-       weight_type=ExtendedQuantType.QBFloat16,
-       include_auto_mp=True,
-       extra_options={
-           "AutoMixprecision": {
-               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
-               "TargetQuantType": ExtendedQuantType.QBFP,
-           },
-       },
-   )
+   auto_mixprecision_algo = AutoMixprecisionConfig(target_op_type=["Conv", "ConvTranspose", "Gemm", "MatMul"],
+                                                   target_quant_type=BFP16)
+
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFloat16Spec(), weight=BFloat16Spec()),
+                          algo_config=[auto_mixprecision_algo])
 
 At this point, there are many tensors on the precision boundary whose consumers have different precision from the producers.
 Some backend compilers require that two types of quantization nodes exist simultaneously on these tensors, such as inserting
@@ -142,82 +120,50 @@ a BFP node for BFP16 and custom QDQ pair for BF16 onto the same tensor. In this 
 
 .. code-block:: python
 
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFloat16,
-       weight_type=ExtendedQuantType.QBFloat16,
-       include_auto_mp=True,
-       extra_options={
-           "AutoMixprecision": {
-               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
-               "TargetQuantType": ExtendedQuantType.QBFP,
-               "DualQuantNodes": True,
-           },
-       },
-   )
+
+   auto_mixprecision_algo = AutoMixprecisionConfig(target_op_type=["Conv", "ConvTranspose", "Gemm", "MatMul"],
+                                                   target_quant_type=BFP16)
+
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFloat16Spec(), weight=BFloat16Spec()),
+                          algo_config=[auto_mixprecision_algo],
+                          extra_options={"DualQuantNodes": True},)
 
 And we can also mix BF16 with MXINT8 as shown below. Please note that for other Microscaling data formats, you need to set MXAttributes
 to the parameter "extra_options", see the Microscaling tutorial for details.
 
 .. code-block:: python
 
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFloat16,
-       weight_type=ExtendedQuantType.QBFloat16,
-       include_auto_mp=True,
-       extra_options={
-           "AutoMixprecision": {
-               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],
-               "TargetQuantType": ExtendedQuantType.QMX,
-           },
-       },
-   )
+   auto_mixprecision_algo = AutoMixprecisionConfig(target_op_type=["Conv", "ConvTranspose", "Gemm", "MatMul"],
+                                                   target_quant_type=MXInt8)
 
-- **Tensor-wise**
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFloat16Spec(), weight=BFloat16Spec()),
+                          algo_config=[auto_mixprecision_algo])
 
-Certain tensors in a neural network are particularly sensitive to quantization, including weight and activation tensors. Applying
-appropriate precision for these sensitive tensors can help maintain model accuracy while reaping the benefits of quantization.
-Therefore, after identifying these tensors through sensitivity analysis, you can set the precision separately for these tensors.
+- **Node-wise**
+
+Certain nodes in a neural network are particularly sensitive to quantization, including weight and activation tensors. Applying
+appropriate precision for these sensitive nodes can help maintain model accuracy while reaping the benefits of quantization.
+Therefore, after identifying these nodes through sensitivity analysis, you can set the precision separately for these nodes.
 
 .. code-block:: python
 
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFP,
-       weight_type=ExtendedQuantType.QBFP,
-       specific_tensor_precision=True,
-       extra_options={
-           # MixedPrecisionTensor is a dictionary in which the key is data type and the value
-           # is a list of the names of sensitive tensors.
-           "MixedPrecisionTensor": {
-               ExtendedQuantType.QBFloat16: ['weight_tensor_name', 'activation_tensor_name'],
-           },
-       },
-   )
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFP16Spec(), weight=BFP16Spec()),
+                          specific_layer_config={BFloat16: ['node_1_name', 'node_2_name']})
 
-You can also assign more data types to more tensors as needed, for example:
+You can also assign more data types to more nodes as needed, for example:
 
 .. code-block:: python
 
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QBFP,
-       weight_type=ExtendedQuantType.QBFP,
-       specific_tensor_precision=True,
-       extra_options={
-           # MixedPrecisionTensor is a dictionary in which the key is data type and the value
-           # is a list of the names of sensitive tensors.
-           "MixedPrecisionTensor": {
-               ExtendedQuantType.QBFloat16: ['weight_tensor_name1', 'activation_tensor_name1'],
-               ExtendedQuantType.QInt16: ['weight_tensor_name2', 'activation_tensor_name2'],
-           },
-       },
-   )
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFP16Spec(), weight=BFP16Spec()),
+                          specific_layer_config={BFloat16: ['node_1_name', 'node_2_name'], Int16: ['node_3_name', 'node_4_name']})
+
+You can also assign more data types to more operation types as needed. None means excluding all nodes of the operation type to quantize. for example:
+
+.. code-block:: python
+
+   quant_config = QConfig(global_config=QLayerConfig(activation=BFP16Spec(), weight=BFP16Spec()),
+                          specific_layer_config={BFloat16: ['node_1_name', 'node_2_name'], Int16: ['node_3_name', 'node_4_name'],
+                          layer_type_config={BFP16: ["Conv", "ConvTranspose"], UInt16: ["Gemm", "MatMul"], None: ["Split", "Concat"]})
 
 Automatic Mixed Precision based on Sensitivity Analysis
 --------------------------------------------------------
@@ -239,29 +185,21 @@ how to use the L2 Norm metric to achieve automatic mixed precision:
 
 .. code-block:: python
 
-   from quark.onnx import ModelQuantizer, CalibrationMethod, QuantType, ExtendedQuantFormat, ExtendedQuantType, Config, QuantizationConfig
+   from quark.onnx import QConfig, QLayerConfig, Int8Spec, Int16Spec, ModelQuantizer, AutoMixprecisionConfig
+
+   auto_mixprecision_algo = AutoMixprecisionConfig(target_op_type=["Conv", "ConvTranspose", "Gemm", "MatMul"],
+                                                   act_target_quant_type=Int8,
+                                                   weight_target_quant_type=Int16,
+                                                   output_index=0,
+                                                   l2_target=0.1)
 
    # Build the configuration
-   quant_config = QuantizationConfig(
-       calibrate_method=CalibrationMethod.MinMax,
-       quant_format=ExtendedQuantFormat.QDQ,
-       activation_type=ExtendedQuantType.QInt16,
-       weight_type=QuantType.QInt8,
-       include_auto_mp=True,
-       extra_options={
-           'AutoMixprecision': {
-               "TargetOpType": ["Conv", "ConvTranspose", "Gemm", "MatMul"],  # The operation types to perform mixed precision
-               "ActTargetQuantType": QuantType.QInt8,  # The activation input of insensitive layers will be assign to this precision
-               "WeightTargetQuantType": QuantType.QInt8,  # The weight input of insensitive layers will be assign to this precision
-               "OutputIndex": 0,  # The index of outputs for evaluating accuracy indicator
-               "L2Target": 0.1,  # If L2 is less than this value after assigning a new precision to a certain layer, the process continues
-           },
-       },
-   )
-   config = Config(global_quant_config=quant_config)
+   quant_config = QConfig(global_config=QLayerConfig(activation=Int16Spec(), weight=Int8Spec()),
+                          algo_config=[auto_mixprecision_algo])
+
 
    # Create an ONNX quantizer
-   quantizer = ModelQuantizer(config)
+   quantizer = ModelQuantizer(quant_config)
 
    # Quantize the ONNX model. Users need to provide the input model path, output model path,
    # and a data reader for calibration.

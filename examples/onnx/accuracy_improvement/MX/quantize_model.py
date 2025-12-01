@@ -11,8 +11,7 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 from PIL import Image
 
-from quark.onnx import Config, ModelQuantizer
-from quark.onnx.quantization.config import get_default_config
+from quark.onnx import ModelQuantizer, QConfig
 
 
 def _preprocess_images(images_folder: str, height: int, width: int, size_limit=0, batch_size=100):
@@ -98,15 +97,13 @@ def main(args: argparse.Namespace) -> None:
     dr = ImageDataReader(calibration_dataset_path, input_model_path, args.num_calib_data, args.batch_size)
 
     # Get quantization configuration
-    quant_config = get_default_config(args.config)
+    quant_config = QConfig.get_default_config(args.config)
     if "ADAQUANT" in args.config:
-        quant_config.extra_options["FastFinetune"]["LearningRate"] = 1e-7
-        quant_config.extra_options["FastFinetune"]["EarlyStop"] = False
-
-    config = Config(global_quant_config=quant_config)
+        quant_config.global_quant_config.extra_options["FastFinetune"]["LearningRate"] = 1e-7
+        quant_config.global_quant_config.extra_options["FastFinetune"]["EarlyStop"] = False
 
     # Create an ONNX quantizer
-    quantizer = ModelQuantizer(config)
+    quantizer = ModelQuantizer(quant_config)
 
     # Quantize the ONNX model
     quantizer.quantize_model(input_model_path, output_model_path, dr)

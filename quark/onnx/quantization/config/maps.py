@@ -15,7 +15,22 @@ from quark.shares.utils.log import ScreenLogger
 
 from .config import QConfig
 from .data_type import DataType, Int8, UInt8
-from .spec import CalibMethod, QuantGranularity, ScaleType, XInt8Spec
+from .spec import (
+    CalibMethod,
+    MX4Spec,
+    MX6Spec,
+    MX9Spec,
+    MXFP4E2M1Spec,
+    MXFP6E2M3Spec,
+    MXFP6E3M2Spec,
+    MXFP8E4M3Spec,
+    MXFP8E5M2Spec,
+    MXInt8Spec,
+    QTensorConfig,
+    QuantGranularity,
+    ScaleType,
+    XInt8Spec,
+)
 
 logger = ScreenLogger(__name__)
 
@@ -158,6 +173,57 @@ def _check_q_config(q_config: QConfig) -> None:
     for k in q_config.extra_options:
         if k not in QCONFIG_ALL_PARAMS:
             logger.warning(f"{k} is an invalid parameter in QCONFIG. Please check it.")
+
+
+DEFAULT_MICROEXPONENTS_PARAMS = {
+    "bfp_method": "to_bfp_prime",
+    "axis": 1,
+    "bit_width": 13,
+    "block_size": 16,
+    "sub_block_size": 2,
+    "sub_block_shift_bits": 1,
+    "rounding_mode": 2,
+}
+
+DEFAULT_MICROSCALING_PARAMS = {
+    "element_dtype": "int8",
+    "axis": 1,
+    "block_size": 32,
+    "rounding_mode": 2,
+}
+
+
+def _map_mx_config(
+    activation_tensor_instance: QTensorConfig, weight_tensor_instance: QTensorConfig, extra_options: dict[str, Any]
+) -> dict[str, Any]:
+    if type(activation_tensor_instance) == MX4Spec and type(weight_tensor_instance) == MX4Spec:
+        if "BFPAttributes" not in extra_options:
+            extra_options["BFPAttributes"] = {**DEFAULT_MICROEXPONENTS_PARAMS, "bit_width": 11}
+    if type(activation_tensor_instance) == MX6Spec and type(weight_tensor_instance) == MX6Spec:
+        if "BFPAttributes" not in extra_options:
+            extra_options["BFPAttributes"] = {**DEFAULT_MICROEXPONENTS_PARAMS, "bit_width": 13}
+    if type(activation_tensor_instance) == MX9Spec and type(weight_tensor_instance) == MX9Spec:
+        if "BFPAttributes" not in extra_options:
+            extra_options["BFPAttributes"] = {**DEFAULT_MICROEXPONENTS_PARAMS, "bit_width": 16}
+    if type(activation_tensor_instance) == MXFP4E2M1Spec and type(weight_tensor_instance) == MXFP4E2M1Spec:
+        if "MXAttributes" not in extra_options:
+            extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp4_e2m1"}
+    if type(activation_tensor_instance) == MXFP6E3M2Spec and type(weight_tensor_instance) == MXFP6E3M2Spec:
+        if "MXAttributes" not in extra_options:
+            extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp6_e3m2"}
+    if type(activation_tensor_instance) == MXFP6E2M3Spec and type(weight_tensor_instance) == MXFP6E2M3Spec:
+        if "MXAttributes" not in extra_options:
+            extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp6_e2m3"}
+    if type(activation_tensor_instance) == MXFP8E5M2Spec and type(weight_tensor_instance) == MXFP8E5M2Spec:
+        if "MXAttributes" not in extra_options:
+            extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp8_e5m2"}
+    if type(activation_tensor_instance) == MXFP8E4M3Spec and type(weight_tensor_instance) == MXFP8E4M3Spec:
+        if "MXAttributes" not in extra_options:
+            extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp8_e4m3"}
+    if type(activation_tensor_instance) == MXInt8Spec and type(weight_tensor_instance) == MXInt8Spec:
+        if "MXAttributes" not in extra_options:
+            extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "int8"}
+    return extra_options
 
 
 # TODO: The _map_specific_layer_config function is meant to map the new API specific_layer_config to the old one MixedPrecisionTensor and to maintain compatibility between them. In the future, both this mapping function and the old API will be removed.
@@ -461,4 +527,7 @@ def _map_q_config(q_config: QConfig, model_input: str) -> dict[str, Any]:
             mapping["extra_options"]["EnableNPUCnn"] = True
         else:
             mapping["extra_options"]["EnableNPUCnn"] = False
+    mapping["extra_options"] = _map_mx_config(
+        activation_tensor_instance, weight_tensor_instance, mapping["extra_options"]
+    )
     return mapping
