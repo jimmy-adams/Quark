@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import functools
-import inspect
 import typing
 from collections import defaultdict
 from typing import Any
@@ -34,6 +33,8 @@ from quark.torch.algorithm.utils.utils import clear_memory, get_num_attn_heads_f
 from quark.torch.kernel import mx
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import QUARK_ALGO_DEBUG, assert_no_nan, get_op_name
+
+from .utils import get_filtered_kwargs
 
 if typing.TYPE_CHECKING:
     from quark.torch.quantization.config.config import QTensorConfig
@@ -129,8 +130,10 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
                 inp = inp.to(next(layer.parameters()).device)
         # get output as next layer's input
 
-        output = layer(self.inps[0], **self.module_kwargs)
-        self.inps = [output[0]] if isinstance(output, tuple) else [output]
+        outputs = []
+        for in_data in self.inps:
+            outputs.append(layer(in_data, **self.module_kwargs))
+        self.inps = [output[0] if isinstance(output, tuple) else output for output in outputs]
 
         for h in handles:
             h.remove()
@@ -167,10 +170,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
 
         # [STEP 2]: Compute output of module
         with torch.no_grad():
-            forward_params = inspect.signature(module2inspect.forward).parameters
-            filtered_kwargs = {
-                k: v for k, v in kwargs.items() if k in forward_params
-            }  # the parameters of module2inspect may or may not be the same as the decoder, so need it
+            filtered_kwargs = get_filtered_kwargs(module2inspect, kwargs, inp)
             fp16_output = module2inspect(inp, **filtered_kwargs)
             if isinstance(fp16_output, tuple):
                 fp16_output = fp16_output[0]
@@ -215,10 +215,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             x_q = self.pseudo_quantize_tensor(x_scale, fc, False, False)
 
             # W * X
-            forward_params = inspect.signature(
-                module2inspect.forward
-            ).parameters  # the parameters of module2inspect may or may not be the same as the decoder, so need it
-            filtered_kwargs = {k: v for k, v in kwargs.items() if k in forward_params}
+            filtered_kwargs = get_filtered_kwargs(module2inspect, kwargs, x_q)
             int_w_output = module2inspect(x_q, **filtered_kwargs)
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
