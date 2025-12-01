@@ -25,6 +25,7 @@ from quark.onnx.tools.fix_shapes import fix_input_and_output_shapes, infer_all_t
 from quark.onnx.tools.float16 import convert_float16_to_float
 from quark.onnx.utils.model_utils import convert_nchw_to_nhwc as convert_func
 from quark.onnx.utils.model_utils import save_onnx_model_with_external_data
+from quark.onnx.utils.system_utils import Profiler
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -300,6 +301,7 @@ def apply_pre_optimization_after_algo(
 
 
 @log_errors
+@Profiler(msg=[["pre process"]])
 def apply_pre_process(
     float_model: onnx.ModelProto,
     model_path: Path,

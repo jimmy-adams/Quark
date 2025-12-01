@@ -8,6 +8,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ from quark.onnx.quantizers import (
     run_matmul_nbits_quantization,
     run_static_quantization,
 )
+from quark.onnx.utils.file_utils import save_quantized_info, update_crypto_mode
 from quark.onnx.utils.model_utils import (
     cache_onnx_model_and_infer_shapes,
     check_onnx_model,
@@ -124,6 +126,16 @@ def quantize_static(
     """Qantize a given onnx model using static quantization. This api will return an onnx.ModelProto format quantized model
     if the argument 'model_output' is None or 'crypto_mode' is True.
     """
+
+    update_crypto_mode(crypto_mode)
+    e2e_quantize_start_time = time.perf_counter()
+    save_quantized_info(
+        [
+            [f"{model_input} quantization quantization info", time.strftime("%Y-%m-%d %H:%M:%S")],
+            ["quantization stage", "time consumed(s)", "sub stage", "time consumed(s)"],
+        ],
+        write_mode="w",
+    )
 
     if nodes_to_quantize is None:
         nodes_to_quantize = []
@@ -236,6 +248,7 @@ def quantize_static(
     )
 
     check_onnx_model(float_model)
+
     fp32_nodes_dict = fp32_nodes(float_model)
 
     nodes_to_exclude = get_all_target_nodes(float_model, nodes_to_exclude + subgraphs_to_exclude)
@@ -345,6 +358,7 @@ def quantize_static(
         include_rotation=include_rotation,
         extra_options=extra_options,
     )
+
     cached_data_reader.reset_iter()
 
     topo_model = ONNXModel(float_model)
@@ -440,6 +454,12 @@ def quantize_static(
         extra_options=extra_options,
     )
     cached_data_reader.reset_iter()
+
+    e2e_quantized_end_time = time.perf_counter()
+    e2e_quantize_time_consumed = e2e_quantized_end_time - e2e_quantize_start_time
+    save_quantized_info([["e2e", e2e_quantize_time_consumed]], write_mode="a")
+    if not crypto_mode:
+        logger.info(f"Quark_latency_profiler: e2e quantization time consumed:{e2e_quantize_time_consumed:1f}")
 
     if print_summary and fp32_nodes_dict and not crypto_mode:
         shared_init_optypes = extra_options.get("CopySharedInit")

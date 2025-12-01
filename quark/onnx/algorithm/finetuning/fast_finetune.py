@@ -12,6 +12,7 @@ import onnx
 from tqdm import tqdm
 
 from quark.onnx.algorithm.finetuning.torch_utils import estimate_largest_mem_layer
+from quark.onnx.utils.file_utils import save_quantized_info
 from quark.shares.utils.log import ScreenLogger
 
 from .onnx_evaluate import average_L2, inference_model
@@ -62,7 +63,6 @@ def fast_finetune(
     # Fix the seed to guarantee that finetuned model could be reproduced
     fixed_seed = extra_options.get("FastFinetune", {}).get("FixedSeed", 1705472343)
     setup_seed(fixed_seed)
-
     sg = Subgraph(reference_model, quant_model, use_external_data_format, data_reader, extra_options)
 
     assert len(sg.subgraph_qmodel_list) == len(sg.subgraph_fmodel_list) == len(sg.f_weight_list), (
@@ -86,7 +86,6 @@ def fast_finetune(
         # Prepare input and output data for the training
         got_data_flag: bool = False
         start_time = time.perf_counter()
-
         try:
             q_input_data, f_input_data, f_output_data = sg.get_training_data(i)
             got_data_flag = True
@@ -124,11 +123,24 @@ def fast_finetune(
         finally:
             end_time = time.perf_counter()
             onnx_inference_time += end_time - start_time
+            onnx_inference_time_once = end_time - start_time
+            save_quantized_info(
+                [
+                    [
+                        "",
+                        "",
+                        f"finetuning layer {i}, onnx infererence (quantized model + float model)",
+                        onnx_inference_time_once,
+                    ]
+                ]
+            )
+            logger.info(
+                f"Quark_latency_profiler: finetuning layer {i}, onnx inference (quantized model + float model) time consumed {onnx_inference_time_once:1f}s"
+            )
 
             if not got_data_flag:
                 logger.warning(f"Optimizing #{i} module failed in getting data, skip it and continue to the next one.")
                 continue  # noqa: B012
-
         # Optimize weight and bias for this module
         f_weight = np.array(sg.f_weight_list[i])
         f_bias = None if sg.f_bias_list[i] is None else np.array(sg.f_bias_list[i]).reshape(-1)
@@ -163,17 +175,20 @@ def fast_finetune(
         finally:
             end_time = time.perf_counter()
             torch_training_time += end_time - start_time
+            torch_training_time_once = end_time - start_time
+            save_quantized_info([["", "", f"finetuning layer {i}, torch training", torch_training_time_once]])
+            logger.info(
+                f"Quark_latency_profiler: finetuning layer {i}, torch training time consumed {torch_training_time_once:1f}s"
+            )
 
             if not optimized_module_flag:
                 logger.warning(
                     f"Optimizing #{i} module failed in optimizing module, skip it and continue to the next one."
                 )
                 continue  # noqa: B012
-
         # Update the module's weight and bias
         ori_weight: onnx.TensorProto = _update_optimized_param(sg.qmodel, sg.q_weight_name_list[i], opt_weight)
         ori_bias: onnx.TensorProto | None = _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], opt_bias)
-
         # If the L2 distance increased, restore the weight and bias
         if selective_update:
             quant_results = inference_model(sg.qmodel, data_reader, data_size, output_index)
@@ -189,7 +204,12 @@ def fast_finetune(
                 )
                 _update_optimized_param(sg.qmodel, sg.q_weight_name_list[i], ori_weight)
                 _update_optimized_param(sg.qmodel, sg.q_bias_name_list[i], ori_bias)
-
+    save_quantized_info(
+        [
+            ["", "", "finetuning onnx inference total", onnx_inference_time],
+            ["", "", "finetuning torch training total", torch_training_time],
+        ]
+    )
     logger.info(f"ONNX inference costs {onnx_inference_time:.1f}s and Torch training costs {torch_training_time:.1f}s")
     finetuned_model = sg.convert_qmodel_batch_size() if sg.dynamic_batch else sg.qmodel
 

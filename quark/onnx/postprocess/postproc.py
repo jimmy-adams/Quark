@@ -19,6 +19,7 @@ from quark.onnx.tools.remove_bf16_cast import remove_bf16_cast
 from quark.onnx.tools.remove_qdq_between_ops import remove_qdq_between_ops
 from quark.onnx.tools.remove_qdq_mul_add import remove_qdq_mul_add
 from quark.onnx.tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
+from quark.onnx.utils.system_utils import Profiler
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -250,6 +251,7 @@ def apply_post_optimization_after_algo(
 
 
 @log_errors
+@Profiler(msg=[["post process(including finetuning)"]])
 def apply_post_process(
     float_model: onnx.ModelProto,
     quant_model: onnx.ModelProto,

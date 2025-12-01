@@ -24,6 +24,7 @@ from onnxruntime.quantization.registry import IntegerOpsRegistry
 
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQuantType
+from quark.onnx.utils.system_utils import Profiler
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .bfp_quantizer import BFPQDQQuantizer
@@ -429,6 +430,7 @@ def create_static_quantizer(
 
 
 @log_errors
+@Profiler(msg=[["static quantization"]])
 def run_static_quantization(
     float_model: onnx.ModelProto,
     tensors_range: TensorsData,

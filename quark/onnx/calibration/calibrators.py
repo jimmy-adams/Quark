@@ -11,6 +11,7 @@
 
 import copy
 import os
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Sequence
@@ -26,6 +27,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
 from quark.onnx.quantization.quant_utils import ExtendedQuantType
+from quark.onnx.utils.file_utils import save_quantized_info
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -289,14 +291,19 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         except NotImplementedError:
             raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
 
+        onnx_infer_time = []
+        numpy_stat_time = []
         for _ in tqdm(range(data_size)):
+            collect_data_start_time = time.perf_counter()
             self.intermediate_outputs = []
 
             inputs = data_reader.get_next()
+
             if not inputs:
                 break
 
             outputs = self.infer_session.run(None, inputs)
+            collect_data_onnx_infer_time = time.perf_counter()
 
             fixed_outputs = []
             for output_index, output in enumerate(outputs):
@@ -319,7 +326,27 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
             clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
 
+            collect_data_acquired_data_time = time.perf_counter()
             self.collector.collect(clean_merged_dict)
+            collect_data_end_time = time.perf_counter()
+
+            onnx_infer_time.append(collect_data_onnx_infer_time - collect_data_start_time)
+            numpy_stat_time.append(collect_data_end_time - collect_data_acquired_data_time)
+
+        onnx_infer_time_sum = np.sum(onnx_infer_time)
+        numpy_stat_time_sum = np.sum(numpy_stat_time)
+        save_quantized_info(
+            [
+                ["", "", "calibration collect data (onnx inference)", onnx_infer_time_sum],
+                ["", "", "calibration collect data (numpy statistics)", numpy_stat_time_sum],
+            ]
+        )
+        logger.info(
+            f"Quark_latency_profiler: calibration collect data (onnx inference) time consumed: {onnx_infer_time_sum:1f}s"
+        )
+        logger.info(
+            f"Quark_latency_profiler: calibration collect data (numpy statistics) time consumed: {numpy_stat_time_sum:1f}"
+        )
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")

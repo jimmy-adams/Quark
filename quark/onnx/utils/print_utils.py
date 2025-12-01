@@ -2,7 +2,6 @@
 # Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import csv
 import platform
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +23,7 @@ from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
     __version__,
 )
+from quark.onnx.utils.file_utils import save_quantized_info
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
@@ -628,9 +628,9 @@ def print_quantized_info(
                     "Note: Due to NPU limitations, some shared parameters in certain models may need to be duplicated, which could lead to an increase in the model size after quantization."
                 )
 
-        with open("quantized_info.csv", "w", newline="") as file:
-            writer = csv.writer(file)
-            writer.writerows(quantized_data)
+        save_quantized_info([[]])
+        save_quantized_info(quantized_data)
+        save_quantized_info([[]])
 
     except Exception:
         pass

@@ -11,6 +11,7 @@ from onnxruntime.quantization.calibrate import CalibrationDataReader, Calibratio
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.onnx.utils.system_utils import Profiler
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .bc.bias_correction import bias_correction
@@ -78,6 +79,7 @@ def apply_CLE(
     )
 
 
+@Profiler(msg=[["", "", "pre process: smooth quant"]])
 def apply_SmoothQuant(
     float_model: onnx.ModelProto,
     data_reader: CalibrationDataReader,
