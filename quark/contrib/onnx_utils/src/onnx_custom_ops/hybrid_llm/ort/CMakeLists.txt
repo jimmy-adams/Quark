@@ -7,6 +7,7 @@ set(
   "cast.cpp"
   "conv.cpp"
   "gqa.cpp"
+  "matmul.cpp"
   "rotary_embedding.cpp"
   "simplified_layer_norm.cpp"
   "skip_simplified_layer_norm.cpp"

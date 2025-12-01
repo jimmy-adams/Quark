@@ -69,5 +69,6 @@ def replacement(
 PATTERN = [
     ["MatMulNBits(?, ?)"],
     ["MatMulNBitsBf(?, ?)"],
+    ["MatMul(?, ?)"],
 ]
 REPLACEMENT = [replacement] * len(PATTERN)

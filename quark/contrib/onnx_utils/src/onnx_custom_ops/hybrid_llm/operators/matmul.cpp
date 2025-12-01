@@ -10,6 +10,7 @@
 #include <type_traits>
 
 #include "../operators/opUtils.h"
+#include "../ort/matmul.hpp"
 #include "onnxruntime_c_api.h"
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"
@@ -24,50 +25,40 @@ MatMulKernel::MatMulKernel(
   const std::unordered_map<std::string, std::string>& session_configs
 )
   : HybridKernel(ort_api, info, session_configs) {
-  std::cout << "Constructing MatMulKernel custom op...\n";
-
   Ort::ConstKernelInfo kernel_info{info};
 
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
-  std::cout << "CPU Path: MatMulKernel custom op\n";
-  const char* add_type_constraint_names[1] = {"T"};
-  const ONNXTensorElementDataType add_type_constraint_values[1] = {
-    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
-  };
+  // run matmul only on last row
+  // optimization for inference when running lm head
+  prune_en_ = getAttribute<int64_t>("prune", 0);
 
-  cpu_op_ = Ort::Op::Create(
-    info, "MatMul", "", 13, add_type_constraint_names,
-    add_type_constraint_values, 1, nullptr, 0, 2, 1
-  );
-#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
+  ort_matmul_ = std::make_unique<OrtMatMul>();
+  ort_matmul_->construct(kernel_info);
+
+  ort_cast_fp16_to_fp32_ = std::make_unique<OrtCast<Ort::Float16_t, float>>();
+  ort_cast_fp32_to_fp16_ = std::make_unique<OrtCast<float, Ort::Float16_t>>();
+
+  ort_cast_fp16_to_fp32_->construct(kernel_info);
+  ort_cast_fp32_to_fp16_->construct(kernel_info);
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  std::cout << "GPU Path: MatMulKernel custom op\n";
-  auto dml_instance = DML_Ops::DMLOps::getInstance(session_configs);
-  const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
+  if (usingGpu()) {
+    auto dml_instance = DML_Ops::DMLOps::getInstance(session_configs);
+    const auto& [tensor_inputs, tensor_outputs] = gpuTensors();
 
-  size_t input_count = kernel_info.GetInputCount();
-  createGpu(session_configs, input_count, 0, 0);
+    size_t input_count = kernel_info.GetInputCount();
+    createGpu(session_configs, input_count, 0, 0);
 
-  dml_instance->CreateMatMulOperator(nodeName(), tensor_inputs, tensor_outputs);
+    dml_instance->CreateMatMulOperator(
+      nodeName(), tensor_inputs, tensor_outputs
+    );
+  }
+
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-
-// NPU
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
-  std::cout << "NPU Path: MatMulKernel custom op\n";
-#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
-  std::cout << "constructed MatMulKernel custom op\n";
 }
 
-MatMulKernel::~MatMulKernel() {
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
-  cpu_op_.release();
-#endif
-}
+MatMulKernel::~MatMulKernel() {}
 
 void MatMulKernel::Compute(OrtKernelContext* context) {
-  std::cout << "Running MatMulKernel custom op...\n";
-
   Ort::KernelContext ctx(context);
   const auto input_num = ctx.GetInputCount();
   const auto output_num = ctx.GetOutputCount();
@@ -78,24 +69,63 @@ void MatMulKernel::Compute(OrtKernelContext* context) {
   auto input_0_dim = input_0.GetTensorTypeAndShapeInfo().GetShape();
   auto input_1_dim = input_1.GetTensorTypeAndShapeInfo().GetShape();
 
+  const bool run_prune_logits = prune_en_ && (input_0_dim.at(0) == 1);
+
+  auto K = input_0_dim.back();
+  auto M = input_0_dim.at(input_0_dim.size() - 2);
+
+  const Ort::Float16_t* input_data_ptr =
+    input_0.GetTensorData<Ort::Float16_t>();
+  const float* wts_data_ptr = input_1.GetTensorData<float>();
+
+  if (run_prune_logits) {
+    input_0_dim.at(input_0_dim.size() - 2) = 1;
+    // assume output is sized for pruned output
+    // need to slice input tensor and pass last row to op
+    input_data_ptr = &input_data_ptr[(M - 1) * K];
+  }
+
+  auto output_dim = input_0_dim;
   // replace K by N
-  input_0_dim.back() = input_1_dim.back();
+  output_dim.back() = input_1_dim.back();
 
-  auto output_0 = ctx.GetOutput(0, input_0_dim);
-  const OrtValue* inputs[2] = {input_0, input_1};
-  OrtValue* outputs[1] = {output_0};
+  auto input_num_elems = std::accumulate(
+    input_0_dim.begin(), input_0_dim.end(), 1ULL, std::multiplies<>()
+  );
 
-  auto backend = getBackend(ctx);
+  auto output_0 = ctx.GetOutput(0, output_dim);
+
+  auto output_num_elems = std::accumulate(
+    output_dim.begin(), output_dim.end(), 1ULL, std::multiplies<>()
+  );
+
+  Ort::Float16_t* out_data_ptr =
+    output_0.GetTensorMutableData<Ort::Float16_t>();
+
+  // need to implement/verfiy NPU/GPU path
+  auto backend = Backend::Cpu;  // getBackend(ctx);
 
   switch (backend) {
     case Backend::Cpu: {
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
-      std::cout << "CPU Path: Compute function\n";
-      cpu_op_.Invoke(context, inputs, input_num, outputs, output_num);
-#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_CPU
+      std::vector<float> input_tmp(input_num_elems);
+      std::vector<float> output_tmp(output_num_elems);
+
+      ort_cast_fp16_to_fp32_->execute(
+        input_tmp.data(), const_cast<Ort::Float16_t*>(input_data_ptr),
+        input_0_dim, context
+      );
+      ort_matmul_->execute(
+        context, input_tmp.data(), input_0_dim,
+        const_cast<float*>(wts_data_ptr), input_1_dim, output_tmp.data(),
+        output_dim
+      );
+      ort_cast_fp32_to_fp16_->execute(
+        out_data_ptr, output_tmp.data(), output_dim, context
+      );
       break;
     }
     case Backend::Gpu: {
+      throw std::runtime_error("need to verify");
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
       std::cout << "GPU Path: Compute function\n";
 
@@ -108,14 +138,10 @@ void MatMulKernel::Compute(OrtKernelContext* context) {
       break;
     }
     case Backend::Npu: {
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
-      std::cout << "NPU Path: Compute function\n";
-#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
+      throw std::runtime_error("not implemented!");
       break;
     }
   }
-
-  std::cout << "Ran MatMulKernel custom op\n";
 }
 
 }  // namespace ryzenai::onnx_utils

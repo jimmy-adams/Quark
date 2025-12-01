@@ -1111,6 +1111,10 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   };
   ctx.ParallelFor(weighted_sum, static_cast<size_t>(m), 0, &payload_ws);
 
+  // NOTE: this was added since random output was observed when other custom ops
+  //       would use the same shared memory
+  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+
   // step 10 - copy to ORT output buffer
   // Output activation - single output and same dims as input activation
   auto output_tensor = ctx.GetOutput(0, input_act_dims);
