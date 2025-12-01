@@ -404,6 +404,7 @@ class AdaRoundConfig(AlgoConfig):
     :param float warm_start: The fraction of total iterations for the "warm start" phase.
                              During this phase, only the reconstruction loss is used, and the regularization term is gradually introduced.
                              This helps to find a good initial state before forcing the rounding decisions to be binary. Defaults to 0.2.
+    :param bool select_max_mem_layer: Whether to select the layer with largest estimated memory usage to run.
     :param int num_workers: Number of subprocesses used for data loading.
                             - 0 means the data will be loaded in the main process.
                             - >0 enables multi-process data loading, which can significantly speed up data pipeline when dataset and transforms are heavy.
@@ -445,6 +446,7 @@ class AdaRoundConfig(AlgoConfig):
         reg_param: float = 0.01,
         beta_range: tuple[float, float] = (20, 2),
         warm_start: float = 0.2,
+        select_max_mem_layer: bool = False,
         num_workers: int = 1,
         pin_memory: bool = False,
     ) -> None:
@@ -474,6 +476,7 @@ class AdaRoundConfig(AlgoConfig):
         self.reg_param = reg_param
         self.beta_range = beta_range
         self.warm_start = warm_start
+        self.select_max_mem_layer = select_max_mem_layer
         self.num_workers = num_workers
         self.pin_memory = pin_memory
 
@@ -520,6 +523,8 @@ class AdaRoundConfig(AlgoConfig):
             adaround_config["FastFinetune"]["CacheDir"] = self.cache_dir
         if "LogPeriod" not in extra_options["FastFinetune"]:
             adaround_config["FastFinetune"]["LogPeriod"] = self.log_period
+        if "SelectMaxMemLayer" not in extra_options["FastFinetune"]:
+            adaround_config["FastFinetune"]["SelectMaxMemLayer"] = self.select_max_mem_layer
         if "NumWorkers" not in extra_options["FastFinetune"]:
             adaround_config["FastFinetune"]["NumWorkers"] = self.num_workers
         if "PinMemory" not in extra_options["FastFinetune"]:
@@ -577,6 +582,7 @@ class AdaQuantConfig(AlgoConfig):
     :param float warm_start: The fraction of total iterations for the "warm start" phase.
                              During this phase, only the reconstruction loss is used, and the regularization term is gradually introduced.
                              This helps to find a good initial state before forcing the rounding decisions to be binary. Defaults to 0.2.
+    :param bool select_max_mem_layer: Whether to select the layer with largest estimated memory usage to run.
     :param int num_workers: Number of subprocesses used for data loading.
                             - 0 means the data will be loaded in the main process.
                             - >0 enables multi-process data loading, which can significantly speed up data pipeline when dataset and transforms are heavy.
@@ -618,6 +624,7 @@ class AdaQuantConfig(AlgoConfig):
         reg_param: float = 0.01,
         beta_range: tuple[float, float] = (20, 2),
         warm_start: float = 0.2,
+        select_max_mem_layer: bool = False,
         num_workers: int = 1,
         pin_memory: bool = False,
     ) -> None:
@@ -647,6 +654,7 @@ class AdaQuantConfig(AlgoConfig):
         self.reg_param = reg_param
         self.beta_range = beta_range
         self.warm_start = warm_start
+        self.select_max_mem_layer = select_max_mem_layer
         self.num_workers = num_workers
         self.pin_memory = pin_memory
 
@@ -693,6 +701,8 @@ class AdaQuantConfig(AlgoConfig):
             adaquant_config["FastFinetune"]["CacheDir"] = self.cache_dir
         if "LogPeriod" not in extra_options["FastFinetune"]:
             adaquant_config["FastFinetune"]["LogPeriod"] = self.log_period
+        if "SelectMaxMemLayer" not in extra_options["FastFinetune"]:
+            adaquant_config["FastFinetune"]["SelectMaxMemLayer"] = self.select_max_mem_layer
         if "NumWorkers" not in extra_options["FastFinetune"]:
             adaquant_config["FastFinetune"]["NumWorkers"] = self.num_workers
         if "PinMemory" not in extra_options["FastFinetune"]:

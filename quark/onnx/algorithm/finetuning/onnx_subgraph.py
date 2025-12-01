@@ -393,7 +393,9 @@ class Subgraph:
                 n = n + 1
         return f_input_data, f_output_data
 
-    def get_f_input_output_data(self, index: int) -> tuple[NDArray[Any] | list[Any], NDArray[Any] | list[Any]]:
+    def get_f_input_output_data(
+        self, index: int, data_size: int = -1
+    ) -> tuple[NDArray[Any] | list[Any], NDArray[Any] | list[Any]]:
         aug_model = copy.deepcopy(self.fmodel)
         model_original_inputs = [n.name for n in aug_model.graph.input]
         model_original_outputs = set(output.name for output in aug_model.graph.output)
@@ -433,9 +435,11 @@ class Subgraph:
         else:
             n = 1
             self.data_reader.reset_iter()
+            if data_size == -1:
+                data_size = self.data_size
             while True:
                 inputs = self.data_reader.get_next()
-                if not inputs or n > self.data_size:
+                if not inputs or n > data_size:
                     break
                 # The two variables used to output will be of type List
                 outputs = f_session.run([f_in, f_out], inputs)

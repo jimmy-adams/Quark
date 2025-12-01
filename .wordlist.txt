@@ -229,6 +229,7 @@ CustomizableDetector's
 cv
 cvtColor
 cxx
+dat
 databricks
 dataloader
 Dataloader
@@ -550,6 +551,7 @@ MatMul
 MatMulConstBOnly
 MatMulNBits
 MatMulNBitsParams
+matplotlib
 maxDets
 MaxLoopNum
 maxpool
@@ -609,6 +611,7 @@ moe
 MoE
 moonshotai
 MostCommon
+mprof
 MQA
 Mrinal's
 MSBuild
@@ -761,6 +764,7 @@ Preprocessing
 pretrained
 PreTrainedModel
 PrintSummary
+profiler
 proj
 proto
 protobuf
@@ -929,6 +933,7 @@ sd
 sdxl
 SDXL
 SelectiveUpdate
+SelectMaxMemLayer
 seqlen
 sess
 SessionOptions
@@ -1019,6 +1024,7 @@ toolkits
 ToPILImage
 torchaudio
 TorchScript
+torchsummary
 torchvision
 ToTensor
 TPE

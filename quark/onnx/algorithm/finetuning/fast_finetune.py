@@ -11,6 +11,7 @@ import numpy as np
 import onnx
 from tqdm import tqdm
 
+from quark.onnx.algorithm.finetuning.torch_utils import estimate_largest_mem_layer
 from quark.shares.utils.log import ScreenLogger
 
 from .onnx_evaluate import average_L2, inference_model
@@ -68,12 +69,20 @@ def fast_finetune(
         "The quantized model or float model has an incorrect number of subgraphs"
     )
 
+    # Memory profiling to find the estimated peak memory layer
+    selected_fastft_layers = [i for i in range(len(sg.subgraph_qmodel_list))]
+    if extra_options.get("FastFinetune", {}).get("SelectMaxMemLayer", False):
+        selected_fastft_layers = estimate_largest_mem_layer(sg)
+        logger.info(f"The largest estimated memory usage layer index is: {selected_fastft_layers}")
+
     onnx_inference_time = 0.0
     torch_training_time = 0.0
 
     # TODO: MUL GEMM shape
 
     for i, module in tqdm(enumerate(sg.subgraph_qmodel_list), total=len(sg.subgraph_qmodel_list)):
+        if i not in selected_fastft_layers:
+            continue
         # Prepare input and output data for the training
         got_data_flag: bool = False
         start_time = time.perf_counter()

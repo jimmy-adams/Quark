@@ -15,6 +15,7 @@ from torch.utils.data import Dataset
 from quark.shares.utils.log import ScreenLogger
 
 from .create_torch.create_model import TorchModel
+from .onnx_subgraph import Subgraph
 from .train_torch.train_model import ModelOptimizer
 from .train_torch.train_model_param import TrainParameters
 
@@ -190,3 +191,61 @@ def optimize_module(
     train_params = parse_options_to_params(extra_options)
 
     return train_torch_module_api(torch_module, inp_data_quant, inp_data_float, out_data_float, train_params)
+
+
+def estimate_memory(model: torch.nn.Module, dummy_input: Any) -> float:
+    # Step 1: calculate the model parameters memory usage
+    total_params = sum(p.numel() for p in model.parameters())
+    param_memory = total_params * 4 / (1024**2)
+
+    # Step 2: calculate activation memory usage for each layer
+    total_activation_memory = 0
+
+    def hook_fn(module: torch.nn.Module, input: Any, output: Any) -> None:
+        nonlocal total_activation_memory
+        total_activation_memory += output.numel() * 4 / (1024**2)
+
+    # Register hook to calcuate activation memory usage
+    hooks = []
+    for layer in model.children():
+        hook = layer.register_forward_hook(hook_fn)
+        hooks.append(hook)
+
+    # Execute forward once
+    model(dummy_input)
+
+    # remove all hooks
+    for hook in hooks:
+        hook.remove()
+
+    # Step 3: calculate the optimizer memory usage
+    optimizer_memory = 0
+    for param in model.parameters():
+        # for Adam，each parameters has three parts(momentum, variance, and the parameters）
+        optimizer_memory += 3 * param.numel() * 4 / (1024**2)
+
+    # all estimated memory usage
+    total_memory = param_memory + total_activation_memory + optimizer_memory
+    return total_memory
+
+
+def estimate_largest_mem_layer(sg: Subgraph) -> list[int]:
+    layers_estimated_peak_memory = []
+    sg_mem_opt_level = sg.mem_opt_level
+    sg.mem_opt_level = 1
+    for i, module in enumerate(sg.subgraph_qmodel_list):
+        batch_f_input_data, _ = map(numpy.array, sg.get_f_input_output_data(i, data_size=1))
+        one_batch_f_input_data = torch.from_numpy(batch_f_input_data[0])
+        f_weight = numpy.array(sg.f_weight_list[i])
+        f_bias = None if sg.f_bias_list[i] is None else numpy.array(sg.f_bias_list[i]).reshape(-1)
+
+        torch_module = convert_onnx_to_torch(module, f_weight, f_bias)
+        estimated_peak_memory = estimate_memory(torch_module, one_batch_f_input_data)
+        layers_estimated_peak_memory.append(estimated_peak_memory)
+
+    max_index_mem = numpy.argmax(layers_estimated_peak_memory)
+    selected_fastft_layers = [int(max_index_mem)]
+
+    sg.mem_opt_level = sg_mem_opt_level
+
+    return selected_fastft_layers

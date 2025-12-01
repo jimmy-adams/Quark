@@ -126,6 +126,7 @@ Key Features
    Accuracy Improvement Algorithms <onnx/accuracy_improvement_algorithms.rst>
    Automatic Search for Model Quantization <onnx/user_guide_auto_search.rst>
    Automatic Search Pro for Model Quantization <onnx/user_guide_auto_search_pro.rst>
+   Latency and Memory profiling <onnx/tutorial_profiling.rst>
    Using ONNX Model Inference and Saving Input Data in NPY Format <onnx/config/user_guide_onnx_model_inference_save_input_npy>
    Optional Utilities <onnx/optional_utilities>
    Tools <onnx/tools>
