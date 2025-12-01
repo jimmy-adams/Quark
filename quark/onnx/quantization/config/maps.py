@@ -390,6 +390,7 @@ def _map_q_config(q_config: QConfig, model_input: str) -> dict[str, Any]:
     mapping = dict()
     activation_tensor_instance = q_config.global_config.activation
     weight_tensor_instance = q_config.global_config.weight
+    assert activation_tensor_instance is not None and weight_tensor_instance is not None
     if activation_tensor_instance.scale_type == ScaleType.Float32:
         if activation_tensor_instance.calibration_method == CalibMethod.MinMSE:
             logger.warning(

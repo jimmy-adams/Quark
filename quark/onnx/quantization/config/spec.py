@@ -6,6 +6,7 @@
 from enum import Enum
 
 from quark.shares.data_type import BaseDataType
+from quark.shares.utils.log import ScreenLogger
 
 from .data_type import (
     BFP16,
@@ -26,6 +27,8 @@ from .data_type import (
     UInt16,
     UInt32,
 )
+
+logger = ScreenLogger(__name__)
 
 
 # TODO: Write a separate class for each calibration method.
@@ -406,6 +409,32 @@ class QLayerConfig:
     :param QTensorConfig weight: Quantization spec for weights.
     """
 
-    def __init__(self, activation: QTensorConfig, weight: QTensorConfig):
-        self.activation = activation
+    _initialized = False
+
+    def __init__(
+        self,
+        activation: QTensorConfig | None = None,
+        weight: QTensorConfig | None = None,
+        input_tensors: QTensorConfig | None = None,
+    ):
+        if activation is not None and input_tensors is not None:
+            raise ValueError("Both `activation` and `input_tensors` are provided. Please use only one of them.")
+
+        if activation is None and input_tensors is None:
+            raise ValueError("You must specify `input_tensors`.")
+
+        if activation is not None and input_tensors is None:
+            if not QLayerConfig._initialized:
+                QLayerConfig._initialized = True
+                self._print_warning_log()
+
+        if weight is None:
+            raise ValueError("You must specify either `weight`.")
+
+        self.activation = activation if activation is not None else input_tensors
         self.weight = weight
+
+    def _print_warning_log(self) -> None:
+        logger.warning(
+            "The api `activation` has been replaced with `input_tensors` and will be removed in the next release."
+        )

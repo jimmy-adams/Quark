@@ -3,7 +3,7 @@
 SmoothQuant (SQ)
 ================
 
-SmoothQuant (SQ) is another technique used to improve PTQ accuracy. It smooths the outliers of the activation so that it loses as little precision as possible during quantization. Experiments show that using the SQ technique can improve the PTQ accuracy of some models, especially for models with a large number of outliers in the activation.
+SmoothQuant (SQ) is another technique used to improve PTQ accuracy. It smooths the outliers of the input_tensors so that it loses as little precision as possible during quantization. Experiments show that using the SQ technique can improve the PTQ accuracy of some models, especially for models with a large number of outliers in the input_tensors.
 
 Here is a simple example showing how to apply the QuaRot algorithm on an A8W8 (Activation-8bit-Weight-8bit) quantization.
 
@@ -11,7 +11,7 @@ Here is a simple example showing how to apply the QuaRot algorithm on an A8W8 (A
 
     from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, UInt8Spec, Int8Spec, SmoothQuantConfig
 
-    quant_config = QLayerConfig(activation=UInt8Spec(), weight=Int8Spec())
+    quant_config = QLayerConfig(input_tensors=UInt8Spec(), weight=Int8Spec())
 
     sq_config = SmoothQuantConfig(alpha=0.5)
 
@@ -29,7 +29,7 @@ Arguments
 
 Here we only list a few important and commonly used arguments, please refer to the documentation of full arguments list for more details.
 
-  - **alpha**: (Float) This parameter controls how much difficulty we want to migrate from activation to weights. The default value is 0.5.
+  - **alpha**: (Float) This parameter controls how much difficulty we want to migrate from input_tensors to weights. The default value is 0.5.
 
 Example
 -------

@@ -11,7 +11,7 @@ Here is a simple example showing how to apply the CLE algorithm on an A8W8 (Acti
 
     from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, UInt8Spec, Int8Spec, CLEConfig
 
-    quant_config = QLayerConfig(activation=UInt8Spec(), weight=Int8Spec())
+    quant_config = QLayerConfig(input_tensors=UInt8Spec(), weight=Int8Spec())
 
     cle_config = CLEConfig(cle_steps=1, cle_scale_append_bias=True)
 

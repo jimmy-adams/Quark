@@ -149,7 +149,7 @@ Let's try replacing the above corresponding two lines with the following a few l
     from quark.onnx import QLayerConfig, Int8Spec, AdaRoundConfig
 
     adaround_algo = AdaRoundConfig(learning_rate=0.1, num_iterations=1000)
-    quantization_config = QConfig(QLayerConfig(activation=Int8Spec(), weight=Int8Spec()), algo_config=[adaround_algo])
+    quantization_config = QConfig(QLayerConfig(input_tensors=Int8Spec(), weight=Int8Spec()), algo_config=[adaround_algo])
 
 For more detailed information about AdaRound and AdaQuant, please see :doc:`Quantization Using AdaQuant and AdaRound <../../onnx/accuracy_algorithms/ada>`.
 

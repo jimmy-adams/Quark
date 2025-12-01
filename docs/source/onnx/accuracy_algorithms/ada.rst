@@ -28,7 +28,7 @@ Here is a simple example showing how to apply the AdaRound algorithm on an A8W8 
 
     from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, UInt8Spec, Int8Spec, AdaRoundConfig
 
-    quant_config = QLayerConfig(activation=UInt8Spec(), weight=Int8Spec())
+    quant_config = QLayerConfig(input_tensors=UInt8Spec(), weight=Int8Spec())
 
     adaround_config = AdaRoundConfig(
                       batch_size=1,

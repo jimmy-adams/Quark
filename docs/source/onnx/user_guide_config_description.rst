@@ -34,28 +34,28 @@ AMD Quark for ONNX provides you with default configurations to quickly start mod
 
 AMD Quark for ONNX also provides more advanced default configurations to help you quantize models with more options.
 
--  ``UINT8_DYNAMIC_QUANT``: Perform dynamic activation, uint8 weight quantization.
--  ``XINT8``: Perform int8 activation, int8 weight, optimized for NPU quantization.
--  ``XINT8_ADAROUND``: Perform int8 activation, int8 weight, optimized for NPU quantization. The adaround fast finetune applies to preserve quantized accuracy.
--  ``XINT8_ADAQUANT``: Perform int8 activation, int8 weight, optimized for NPU quantization. The adaquant fast finetune applies to preserve quantized accuracy.
--  ``VINT8``: Perform int8 activation, int8 weight, optimized for VAIML quantization.
--  ``S8S8_AAWS``: Perform int8 asymmetric activation, int8 symmetric weight quantization.
--  ``S8S8_AAWS_ADAROUND``: Perform int8 asymmetric activation, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
--  ``S8S8_AAWS_ADAQUANT``: Perform int8 asymmetric activation, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
--  ``U8S8_AAWS``: Perform uint8 asymmetric activation int8 symmetric weight quantization.
--  ``U8S8_AAWS_ADAROUND``: Perform uint8 asymmetric activation, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
--  ``U8S8_AAWS_ADAQUANT``: Perform uint8 asymmetric activation, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
--  ``S16S8_ASWS``: Perform int16 symmetric activation, int8 symmetric weight quantization.
--  ``S16S8_ASWS_ADAROUND``: Perform int16 symmetric activation, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
--  ``S16S8_ASWS_ADAQUANT``: Perform int16 symmetric activation, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
--  ``A8W8``: Perform int8 symmetric activation, int8 symmetric weight quantization and optimize for deployment.
--  ``A16W8``: Perform int16 symmetric activation, int8 symmetric weight quantization and optimize for deployment.
--  ``U16S8_AAWS``: Perform uint16 asymmetric activation, int8 symmetric weight quantization.
--  ``U16S8_AAWS_ADAROUND``: Perform uint16 asymmetric activation, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
--  ``U16S8_AAWS_ADAQUANT``: Perform uint16 asymmetric activation, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
--  ``BF16``: Perform BFloat16 activation, BFloat16 weight quantization.
--  ``BFP16``: Perform BFP16 activation, BFP16 weight quantization.
--  ``S16S16_MIXED_S8S8``: Perform int16 activation, int16 weight mix-precision quantization.
+-  ``UINT8_DYNAMIC_QUANT``: Perform dynamic input_tensors, uint8 weight quantization.
+-  ``XINT8``: Perform int8 input_tensors, int8 weight, optimized for NPU quantization.
+-  ``XINT8_ADAROUND``: Perform int8 input_tensors, int8 weight, optimized for NPU quantization. The adaround fast finetune applies to preserve quantized accuracy.
+-  ``XINT8_ADAQUANT``: Perform int8 input_tensors, int8 weight, optimized for NPU quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``VINT8``: Perform int8 input_tensors, int8 weight, optimized for VAIML quantization.
+-  ``S8S8_AAWS``: Perform int8 asymmetric input_tensors, int8 symmetric weight quantization.
+-  ``S8S8_AAWS_ADAROUND``: Perform int8 asymmetric input_tensors, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
+-  ``S8S8_AAWS_ADAQUANT``: Perform int8 asymmetric input_tensors, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``U8S8_AAWS``: Perform uint8 asymmetric input_tensors int8 symmetric weight quantization.
+-  ``U8S8_AAWS_ADAROUND``: Perform uint8 asymmetric input_tensors, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
+-  ``U8S8_AAWS_ADAQUANT``: Perform uint8 asymmetric input_tensors, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``S16S8_ASWS``: Perform int16 symmetric input_tensors, int8 symmetric weight quantization.
+-  ``S16S8_ASWS_ADAROUND``: Perform int16 symmetric input_tensors, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
+-  ``S16S8_ASWS_ADAQUANT``: Perform int16 symmetric input_tensors, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``A8W8``: Perform int8 symmetric input_tensors, int8 symmetric weight quantization and optimize for deployment.
+-  ``A16W8``: Perform int16 symmetric input_tensors, int8 symmetric weight quantization and optimize for deployment.
+-  ``U16S8_AAWS``: Perform uint16 asymmetric input_tensors, int8 symmetric weight quantization.
+-  ``U16S8_AAWS_ADAROUND``: Perform uint16 asymmetric input_tensors, int8 symmetric weight quantization. The adaround fast finetune applies to preserve quantized accuracy.
+-  ``U16S8_AAWS_ADAQUANT``: Perform uint16 asymmetric input_tensors, int8 symmetric weight quantization. The adaquant fast finetune applies to preserve quantized accuracy.
+-  ``BF16``: Perform BFloat16 input_tensors, BFloat16 weight quantization.
+-  ``BFP16``: Perform BFP16 input_tensors, BFP16 weight quantization.
+-  ``S16S16_MIXED_S8S8``: Perform int16 input_tensors, int16 weight mix-precision quantization.
 
 Customized Configurations
 -------------------------
@@ -77,7 +77,7 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
    quantized_model_path = "demo_quantized.onnx"
    calib_data_path = "calib_data"
 
-   int8_config = QLayerConfig(activation=Int8Spec, weight=Int8Spec)
+   int8_config = QLayerConfig(input_tensors=Int8Spec, weight=Int8Spec)
    cle_algo = CLEConfig(cle_steps=2)
    adaround_algo = AdaRoundConfig(learning_rate=0.1, num_iterations=1000)
 

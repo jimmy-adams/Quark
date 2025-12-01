@@ -12,7 +12,7 @@ It's very simple to quantize a model using the ONNX quantizer of Quark, only a f
 
     from quark.onnx import ModelQuantizer, QConfig, QLayerConfig, Int8Spec
 
-    config = QConfig(global_config=QLayerConfig(activation=Int8Spec(), weight=Int8Spec()))
+    config = QConfig(global_config=QLayerConfig(input_tensors=Int8Spec(), weight=Int8Spec()))
     quantizer = ModelQuantizer(config)
     quantizer.quantize_model(model_input, model_output, calibration_data_reader)
 
@@ -33,7 +33,7 @@ Quantization Configuration
     from quark.onnx import QLayerConfig, Int8Spec, QConfig
 
     quant_config = QConfig(
-       global_config = QLayerConfig(activation=Int8Spec(), weight=Int8Spec()),
+       global_config = QLayerConfig(input_tensors=Int8Spec(), weight=Int8Spec()),
        specific_layer_config: dict[DataType, list[str]] | None = None,
        layer_type_config: dict[DataType | None, list[str]] | None = None,
        exclude: list[Union[str, list[tuple[list[str]]]]] | None = None,
@@ -44,7 +44,7 @@ Quantization Configuration
 
 *  **global_config**: (QLayerConfig) The global quantization configuration applied to all layers unless overridden. Defaults to QLayerConfig(activaiton=Int8Spec(), weight=Int8Spec()) .
 
-   -  activation/weight (QTensorConfig): The Tensor-level quantization configuration of activation or weight. The options are Int8Spec, UInt8Spec, XInt8Spec, Int16Spec, UInt16Spec, Int32Spec, UInt32Spec, BFloat16Spec, BFP16Spec, Int4Spec, UInt4Spec. It includes attributes whether symmetric quantization is used, the type of scaling strategy, the calibration method applied, and the level of quantization granularity.
+   -  input_tensors/weight (QTensorConfig): The Tensor-level quantization configuration of input_tensors or weight. The options are Int8Spec, UInt8Spec, XInt8Spec, Int16Spec, UInt16Spec, Int32Spec, UInt32Spec, BFloat16Spec, BFP16Spec, Int4Spec, UInt4Spec. It includes attributes whether symmetric quantization is used, the type of scaling strategy, the calibration method applied, and the level of quantization granularity.
 
       - symmetric (bool): Whether use symmetric quantization for QTensorConfigs like Int8Spec. For signed data types such as Int8Spec, the default value is True, while for unsigned data types such as UInt8Spec, the default value is False.
       - scale_type (ScaleType): The scale type of QTensorConfigs like Int8Spec. The options are ScaleType.Float32, ScaleType.PowerOf2 and ScaleType.Int16.
@@ -70,7 +70,7 @@ Quantization Configuration
    -  **PrintSummary**: (Boolean) Flag to print summary of quantization. Default is True.
    -  **IgnoreWarnings**: (Boolean) Flag to suppress the warnings globally. Default is True.
    -  **LogSeverityLevel**: (Int) This parameter is used to select the severity level of screen printing logs. Its value ranges from 0 to 4: 0 for DEBUG, 1 for INFO, 2 for WARNING, 3 for ERROR and 4 for CRITICAL or FATAL. Default value is 1, which means printing all messages including INFO, WARNING, ERROR and etc by default.
-   -  **ActivationScaled**: (Boolean) If True, all activations will be scaled to the exact numeric range. The default is True for integer data type quantization and False for BFloat16 and Float16, which means by default the BFloat16/Float16 quantization will cast float32 tensors to BFloat16/Float16 directly.
+   -  **ActivationScaled**: (Boolean) If True, all input_tensors will be scaled to the exact numeric range. The default is True for integer data type quantization and False for BFloat16 and Float16, which means by default the BFloat16/Float16 quantization will cast float32 tensors to BFloat16/Float16 directly.
    -  **WeightScaled**: (Boolean) If True, all weights will be scaled to the exact numeric range. The default is True for integer data type quantization and False for BFloat16 and Float16, which means by default the BFloat16/Float16 quantization will cast float32 tensors to BFloat16/Float16 directly.
    -  **QuantizeFP16**: (Boolean) If True, the data type of the input model should be float16. It only takes effect when onnxruntime version is 1.18 or above. The default is False.
    -  **UseFP32Scale**: (Boolean) If True, the scale of the quantized model is converted from float16 to float32 when the quantization is done. It only takes effect only if QuantizeFP16 is True. It must be False when UseMatMulNBits is True. The default is True.
@@ -131,7 +131,7 @@ Quantization Configuration
    -  **AlignSlice**: (Boolean) If True, adjust the quantization position of slice when NPULimitationCheck is True. The default is True, when the power-of-two scale is used, otherwise it's False.
    -  **AlignTranspose**: (Boolean) If True, adjust the quantization position of transpose when NPULimitationCheck is True. The default is False.
    -  **AlignReshape**: (Boolean) If True, adjust the quantization position of reshape when NPULimitationCheck is True. The default is False.
-   -  **AdjustBiasScale**: (Boolean) If True, adjust the bias scale equal to activation scale multiply by weights scale. The default is True.
+   -  **AdjustBiasScale**: (Boolean) If True, adjust the bias scale equal to input_tensors scale multiply by weights scale. The default is True.
    -  **TensorsRangeFile**: (None or String) This parameter is used to manage tensor range information, and it should has a ".json" suffix because this file will be save in that format. When set to None, the tensor ranges will be calculated from scratch and will not be saved. If set to a string representing a file path, and the file does not exist, the tensor range information will be computed and saved to that file. If the file already exists, the tensor range information will be loaded from it and will not be recalculated. This file can help to save the calibration time when to rerun FastFinetune algorithm or to reproduce some calibrated models. The default value is None.
    -  **ReplaceClip6Relu**: (Boolean) If True, Replace Clip(0,6) with Relu in the model. This option is only available when CLE algorithm is enabled. The default is False.
    -  **CopySharedInit**: (List or None) Specifies the node op_types to run duplicating initializer in the model for separate quantization use across different nodes, e.g. ['Conv', 'Gemm', 'Mul'] input, only shared initializer in these nodes will be duplicated. None means that skip this conversion while empty list means that run this for all op_types included in the given model, default is None.
@@ -145,17 +145,17 @@ Quantization Configuration
    -  **RemoveQDQBetweenOps**: (List of tuples (Strings, Strings) or None) This parameter accepts a list of tuples representing operation type pairs (e.g., Conv and Relu). If set, the QDQ between the specified pairs of operations will be removed for NPU. The default is None.
    -  **RemoveQDQInstanceNorm**: (Boolean) If True, the QDQ between InstanceNorm and Relu/LeakyRelu/PRelu will be removed for DPU. The default is False.
    -  **FoldBatchNorm**: (Boolean) If True, the BatchNormalization operation will be fused with Conv, ConvTranspose or Gemm operation. The BatchNormalization operation after Concat operation will also be fused, if the all input operations of the Concat operation are Conv, ConvTranspose or Gemm operatons.The default is True.
-   -  **BF16WithClip**: (Boolean) If True, during BFloat16 quantization, insert "Clip" node before customized "QuantizeLinear" node to add boundary protection for activation. The default is False.
+   -  **BF16WithClip**: (Boolean) If True, during BFloat16 quantization, insert "Clip" node before customized "QuantizeLinear" node to add boundary protection for input_tensors. The default is False.
    -  **BF16QDQToCast**: (Boolean) If True, during BFloat16 quantization, replace QuantizeLinear/DeQuantizeLinear ops with Cast ops to accelerate BFloat16 quantized inference. The default is False.
    -  **FixShapes**: (String) Set the input and output shapes of the quantized model to a fixed shape by default if not explicitly specified. The example: 'FixShapes':'input_1:[1,224,224,3];input_2:[1,96,96,3];output_1:[1,100];output_2:[1,1000]'
    -  **FoldRelu**: (Boolean) If True, the Relu will be fold to Conv when use ExtendedQuantFormat. The default is False.
    -  **CalibDataSize**: (Int) This parameter controls how many data are used for calibration. The default to using all the data in the calibration dataloader.
-   -  **CalibOptimizeMem**: (Boolean) If True, caches intermediate data of activations on disk to reduce the memory consumption during calibration. This option is only effective for the PowerOfTwoMethod.MinMSE and LayerWiseMethod.LayerwisePercentile method. The default is True.
+   -  **CalibOptimizeMem**: (Boolean) If True, caches intermediate data of input_tensors on disk to reduce the memory consumption during calibration. This option is only effective for the PowerOfTwoMethod.MinMSE and LayerWiseMethod.LayerwisePercentile method. The default is True.
    -  **CalibWorkerNum**: (Int) This parameter controls how many workers (processes) to collect data. The more workers there are, the less time it takes, but the more memory it consumes (because each worker requires independent memory space). It supports all methods except for CalibrationMethod.MinMax and PowerOfTwoMethod.NonOverflow. The default is 1.
    -  **SaveTensorHistFig**: (Boolean) If True, save the tensor histogram to the file 'tensor_hist' in the working directory during calibration. Only available for histogram-based calibration methods, such as Percentile, Entropy and Distribution. The default is False.
    -  **QuantizeAllOpTypes**: (Boolean) If True, all operation types will be quantized. In the BF16 config, the default is True, while for others, the default is False.
    -  **WeightsOnly**: (Boolean) If True, only quantize weights of the model. The default is False.
-   -  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the activation quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
+   -  **AlignEltwiseQuantType**: (Boolean) If True, quantize weights of the node with the input_tensors quant type if node type in [Mul, Add, Sub, Div, Min, Max] when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False and enable_npu_transformer is False. The default is False.
    -  **EnableVaimlBF16**: (Boolean) If True, the bfloat16 quantized model with vitis qdq will be converted to a bfloat16 quantized model with bfloat16 weights stored as float32. Vaiml is the name of a compiler, the bfloat16 quantized model can be directly deployed on the compiler if the parameter is True. The default is False.
    -  **UseMatMulNBits**: (Boolean) If True, only quantize weights with nbits for MatMul of the model. The default is False.
    -  **MatMulNBitsParams**: (Dictionary) A parameter used to specify the settings for MatMulNBits Quantizer:

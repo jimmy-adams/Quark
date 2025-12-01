@@ -13,7 +13,7 @@ The Percentile calibration method, often used in robust scaling, involves scalin
 
 Layer-wise Percentile Calibration Method
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Layerwise percentile calibration offers a more granular approach than standard percentile calibration. Instead of using global min/max values or a single percentile for the whole model, it collects weight and/or activation statistics for each layer and selects clipping thresholds from those per-layer distributions. This produces more appropriate quantization ranges that better reflect each layer's unique dynamic range.
+Layerwise percentile calibration offers a more granular approach than standard percentile calibration. Instead of using global min/max values or a single percentile for the whole model, it collects weight and/or input_tensors statistics for each layer and selects clipping thresholds from those per-layer distributions. This produces more appropriate quantization ranges that better reflect each layer's unique dynamic range.
 
 MSE Calibration Method
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -120,11 +120,11 @@ Define A Configuration
     Customize the Int8 calibration method to MinMax. Other supported options include: CalibMethod.MinMSE, CalibMethod.Percentile, CalibMethod.LayerwisePercentile, CalibMethod.Entropy, CalibMethod.Distribution
     """
 
-    activation_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
+    input_tensors_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
     weight_spec = Int8Spec(calibration_method=CalibMethod.MinMax)
 
     config = QConfig(
-        global_config=QLayerConfig(activation=activation_spec, weight=weight_spec)
+        global_config=QLayerConfig(input_tensors=input_tensors_spec, weight=weight_spec)
     )
 
     quantizer = ModelQuantizer(config)

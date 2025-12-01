@@ -131,11 +131,11 @@ Example Code:
    input_model_path = "path/to/your/resnet50.onnx"
    output_model_path = "path/to/your/resnet50_quantized.onnx"
 
-   activation_spec = XInt8Spec()
+   input_tensors_spec = XInt8Spec()
    weight_spec = XInt8Spec()
    algo_confs = [CLEConfig()]
    extra_info = {'UseRandomData': True, "EnableNPUCnn": True}
-   config = QConfig(global_config=QLayerConfig(activation=activation_spec, weight=weight_spec),
+   config = QConfig(global_config=QLayerConfig(input_tensors=input_tensors_spec, weight=weight_spec),
                            algo_config=algo_confs,
                            extra_options=extra_info)
 

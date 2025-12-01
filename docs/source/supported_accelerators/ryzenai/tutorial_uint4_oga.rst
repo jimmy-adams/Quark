@@ -34,7 +34,7 @@ The ``quantize_quark.py`` script, that we will use, is found in a sub-directory 
 Quark UINT4 Quantization with AWQ
 ---------------------------------
 
-**Quantization Configuration**: AWQ / Group 128 / Asymmetric / FP16 activations
+**Quantization Configuration**: AWQ / Group 128 / Asymmetric / FP16 input_tensors
 
 Use the following command to quantize the model:
 
@@ -59,7 +59,7 @@ This will generate a directory containing the safe tensors at the specified ``<q
 
 .. note::
 
-    To quantize the model for BF16 activations, use the ``--data_type bfloat16`` flag.
+    To quantize the model for BF16 input_tensors, use the ``--data_type bfloat16`` flag.
 
 .. note::
 
@@ -117,7 +117,7 @@ To export the quantized model to ONNX format, run the following command:
 
 .. note::
 
-    The activation data type of the ONNX model depends on the combination of the ``-p`` (precision) and ``-e`` (execution provider) flags. For example:
+    The input_tensors data type of the ONNX model depends on the combination of the ``-p`` (precision) and ``-e`` (execution provider) flags. For example:
 
-    - Using ``-p int4 -e dml`` will generate an ONNX model with float16 activations prepared for the DirectML execution provider for hybrid (NPU + iGPU) flow.
-    - To generate an ONNX model with float32 activations for NPU flow, use the ``-p int4 -e cpu`` flag.
+    - Using ``-p int4 -e dml`` will generate an ONNX model with float16 input_tensors prepared for the DirectML execution provider for hybrid (NPU + iGPU) flow.
+    - To generate an ONNX model with float32 input_tensors for NPU flow, use the ``-p int4 -e cpu`` flag.

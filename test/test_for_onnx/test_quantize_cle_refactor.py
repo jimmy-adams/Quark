@@ -334,7 +334,7 @@ def prepare_model_with_conv_depthwiseconv_conv(output_dir):
 def prepare_config():
     cle_algo = CLEConfig(cle_steps=2)
     quant_config = QConfig(
-        global_config=QLayerConfig(activation=XInt8Spec(), weight=XInt8Spec()),
+        global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),
         specific_layer_config={Int16: ["/conv1/Conv", "/conv2/Conv"]},
         layer_type_config={None: ["Gemm"]},
         algo_config=[cle_algo],
