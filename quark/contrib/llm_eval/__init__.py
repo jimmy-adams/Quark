@@ -2,6 +2,27 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from .evaluation import eval_model, ppl_eval, task_eval
+from .evaluation import (
+    eval_model,
+    lm_eval_entrypoint,
+    meteor_eval,
+    mlperf_rouge_eval,
+    ppl_eval,
+    ppl_eval_for_kv_cache,
+    rouge_eval,
+    rouge_meteor_generations,
+    task_eval,
+)
 
-__all__ = ["eval_model", "ppl_eval", "task_eval"]
+__all__ = [
+    "eval_model",
+    "ppl_eval",
+    "task_eval",
+    "lm_eval_entrypoint",
+    "meteor_eval",
+    "mlperf_rouge_eval",
+    "ppl_eval",
+    "ppl_eval_for_kv_cache",
+    "rouge_eval",
+    "rouge_meteor_generations",
+]

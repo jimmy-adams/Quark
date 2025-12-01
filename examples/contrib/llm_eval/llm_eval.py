@@ -13,15 +13,6 @@ import datasets
 import lm_eval
 import onnxruntime_genai as og
 from datasets import load_dataset
-from evaluation import (
-    lm_eval_entrypoint,
-    meteor_eval,
-    mlperf_rouge_eval,
-    ppl_eval,
-    ppl_eval_for_kv_cache,
-    rouge_eval,
-    rouge_meteor_generations,
-)
 from lm_eval import utils
 from lm_eval.__main__ import parse_eval_args, setup_parser
 from lm_eval.api.model import T
@@ -34,6 +25,15 @@ from torch import nn as nn
 from transformers import AutoConfig, AutoTokenizer, tokenization_utils_base
 from utilities import _adjust_config, oga_generation
 
+from quark.contrib.llm_eval import (
+    lm_eval_entrypoint,
+    meteor_eval,
+    mlperf_rouge_eval,
+    ppl_eval,
+    ppl_eval_for_kv_cache,
+    rouge_eval,
+    rouge_meteor_generations,
+)
 from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
