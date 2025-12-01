@@ -9,8 +9,10 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
+from quark.shares.utils.testing_utils import retry_flaky_test, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import AutoSmoothQuantConfig, Int8PerTensorSpec, QConfig, QLayerConfig
+from quark.torch.quantization.nn.modules.quantize_linear import QLoRaQuantLinear, QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 
 INT8_PER_TENSOR_SPEC = Int8PerTensorSpec(is_dynamic=False).to_quantization_spec()
@@ -62,6 +64,51 @@ def test_net():
         and hasattr(quant_model.fc, "_bias_quantizer")
         and hasattr(quant_model.fc, "_output_quantizer")
     )
+
+
+@retry_flaky_test()
+def test_quantlinear_eq_qloraquantlinear():
+    empty_quant_config = QLayerConfig()
+    in_feature = 128
+    out_feature = 256
+    qlinear = (
+        QuantLinear(
+            in_feature,
+            out_feature,
+            device=torch_device,
+            bias=True,
+            quant_config=empty_quant_config,
+        )
+        .to(torch_device)
+        .to(torch.bfloat16)
+    )
+
+    nn.init.kaiming_normal_(qlinear.weight, mode="fan_out", nonlinearity="relu")
+
+    qloralinear = (
+        QLoRaQuantLinear(
+            in_feature,
+            out_feature,
+            device=torch_device,
+            bias=True,
+            quant_config=empty_quant_config,
+        )
+        .to(torch_device)
+        .to(torch.bfloat16)
+    )
+
+    qloralinear.weight.data = qlinear.weight.data
+    qloralinear.bias.data = qlinear.bias.data
+
+    example_inputs = torch.rand(1, 128).to(torch_device).to(torch.bfloat16)
+
+    out_linear = qlinear(example_inputs)
+    out_qlora_linear = qloralinear(example_inputs)
+    assert torch.allclose(out_linear, out_qlora_linear)
+    qloralinear.active_adapters = True
+    out_linear = qlinear(example_inputs)
+    out_qlora_linear = qloralinear(example_inputs)
+    assert torch.allclose(out_linear, out_qlora_linear)
 
 
 @pytest.mark.parametrize("algo", [pytest.param(val, id=f"algo:{val}") for val in ["autosmoothquant", None]])

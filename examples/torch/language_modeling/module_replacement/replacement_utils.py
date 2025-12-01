@@ -320,8 +320,8 @@ def _gptoss_forward(
             token_states_current = token_states.index_select(0, token_index)  # [num_tokens_expert, hidden_size]
             expert_module = getattr(self, str(expert_index))
 
-            gate_output = expert_module.gate_proj(token_states_current)  # [num_tokens_expert, expert_dim]
-            up_output = expert_module.up_proj(token_states_current)  # [num_tokens_expert, expert_dim]
+            gate_up = expert_module.gate_up_proj(token_states_current)  # [num_tokens_expert, expert_dim]
+            gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
 
             gate_output = gate_output.clamp(max=self.limit)
             up_output = up_output.clamp(min=-self.limit, max=self.limit)
