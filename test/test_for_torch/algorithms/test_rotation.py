@@ -349,7 +349,7 @@ def run_rotation_training(
             do_train=True,
             overwrite_output_dir=True,
             gradient_checkpointing=True,
-            max_steps=10,
+            max_steps=30,
             lr_scheduler_type="cosine",
             save_strategy="no",
         )
@@ -990,6 +990,20 @@ def func_test_trained_rotation_correctness(
 
     model = RotationProcessor.post_process_trained_rotation(model=model, quantization_config=quant_config_quantization)
 
+    model = model.eval()
+
+    with torch.no_grad():
+        output_trained_transformed = model(**inp).logits
+
+    # Make sure `post_process_trained_rotation` did not destroy anything.
+    # `post_process_trained_rotation` adds back static weight quantization, but disables fake quantize.
+    # Weight quantizatio is handled in the next `quantizer.quantize_model` call.
+    assert output_trained_transformed.dtype == output_trained.dtype
+
+    train_loss_after_transform = compute_loss(output_trained_transformed, inp)
+
+    assert torch.allclose(train_loss, train_loss_after_transform, atol=1e-2, rtol=1e-2)
+
     calibration_dataloader = None
     if quant_algo == "gptq":
         text = "Hello, how are you?"
@@ -1027,17 +1041,18 @@ def func_test_trained_rotation_correctness(
     model = model.eval()
 
     with torch.no_grad():
-        output_trained_transformed = model(**inp).logits
+        output_after_quant = model(**inp).logits
 
-    # Make sure `post_process_trained_rotation` did not destroy anything.
-    assert output_trained_transformed.dtype == output_trained.dtype
+    # Make sure `quantizer.quantize_model` did not destroy anything.
+    assert output_trained_transformed.dtype == output_after_quant.dtype
 
-    train_loss_after_transform = compute_loss(output_trained_transformed, inp)
+    train_loss_output_after_quant = compute_loss(output_after_quant, inp)
 
     # NOTE: In case the rotation matrices are casted to different dtype than training, this can sensibly change. TODO: Verify it is okay to apply rotations in fp16/bf16.
     # This is true only in case RTN (no algo) is used to run quantization.
-    if quant_algo is None:
-        assert torch.allclose(train_loss, train_loss_after_transform, atol=1e-2, rtol=1e-2)
+    # In case `train_act_only=True`, weight quantization is disabled PRIOR TO the `quantizer.quantize_model` call, so skipping this test.
+    if quant_algo is None and not train_act_only:
+        assert torch.allclose(train_loss_output_after_quant, train_loss_after_transform, atol=1e-2, rtol=1e-2)
 
     model = quantizer.freeze(model)
 
@@ -1048,7 +1063,7 @@ def func_test_trained_rotation_correctness(
     assert output_trained_frozen.dtype == output_trained.dtype
     train_loss_after_frozen = compute_loss(output_trained_frozen, inp)
 
-    assert torch.allclose(train_loss, train_loss_after_frozen, atol=1e-2, rtol=1e-2)
+    assert torch.allclose(train_loss_output_after_quant, train_loss_after_frozen, atol=1e-2, rtol=1e-2)
 
     # Make sure the model generated with trained orthogonal rotations is reloadable and correct.
     with torch.no_grad(), TemporaryDirectory() as tmpdir:
@@ -1072,12 +1087,12 @@ def func_test_trained_rotation_correctness(
 
         train_loss_after_reload = compute_loss(output_trained_reloaded, inp)
 
-        assert torch.allclose(train_loss_after_transform, train_loss_after_reload, atol=1e-2, rtol=1e-2)
+        assert torch.allclose(train_loss_output_after_quant, train_loss_after_reload, atol=1e-2, rtol=1e-2)
 
         absdiff = (output_trained_transformed - output_trained_reloaded).abs()
         print("max absdiff", absdiff.max())
         print("mean absdiff", absdiff.mean())
-        assert torch.allclose(output_trained_transformed, output_trained_reloaded, atol=1e-3, rtol=1e-3)
+        assert torch.allclose(output_after_quant, output_trained_reloaded, atol=1e-3, rtol=1e-3)
 
 
 @pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [32, None]])

@@ -28,6 +28,7 @@ from quark.torch.algorithm.rotation.rotation_utils import (
 from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils import getattr_recursive, resolve_star, setattr_recursive, untie_parameters
 
 if TYPE_CHECKING:
@@ -1071,7 +1072,12 @@ class RotationProcessor(BaseAlgoProcessor):
         """
         model = model.eval()
 
-        for name, submodule in model.named_modules():
+        named_modules_dict = dict(model.named_modules())
+
+        # We do not need to explore the `layer.linear` layers, which were wrapped by `RotationLinear`.
+        skip_processing = set()
+
+        for name, submodule in named_modules_dict.items():
             if isinstance(submodule, TrainableRMSNorm):
                 logger.debug(f"Converting TrainableRMSNorm: {name}")
                 weight = submodule.original_normalization.weight.data * submodule.smooth_values.data
@@ -1081,6 +1087,7 @@ class RotationProcessor(BaseAlgoProcessor):
             if isinstance(submodule, RotationLinear):
                 logger.debug(f"Converting RotationLinear: {name}")
                 original_linear = submodule.linear
+                skip_processing.add(name + ".linear")
 
                 # Handle weight transformations on the input dimension.
                 if submodule.smooth_values_in is not None and submodule.smooth_first:
@@ -1111,9 +1118,19 @@ class RotationProcessor(BaseAlgoProcessor):
                 # Moreover, we allow to train with QDQ only for activations, and may want
                 # to re-insert QDQ for weights here (e.g. SpinQuant + GPTQ).
                 if isinstance(original_linear, QuantLinear):
+                    trained_weight_spec = original_linear._weight_qspec
+
                     original_linear.init_quantizer(
                         quantization_config.global_quant_config, device=original_linear.device
                     )
+
+                    # In case of rotation training, weight quantization must be handled in
+                    # a later `quantizer.model_quantize` call.
+                    # Weight quantization may be disabled during rotation training (e.g. SpinQuant),
+                    # and `post_process_trained_rotation` does NOT change the model output,
+                    # only properly re-initializes quantizers for later quantization.
+                    if trained_weight_spec is None and isinstance(original_linear._weight_quantizer, FakeQuantizeBase):
+                        original_linear._weight_quantizer.disable_fake_quant()
 
                 if not submodule.rotate_activation:
                     # Offline activation rotation.
@@ -1128,9 +1145,15 @@ class RotationProcessor(BaseAlgoProcessor):
                     )
 
                     setattr_recursive(model, name, layer_with_input_rotation)
-            elif isinstance(submodule, QuantLinear):
+            elif isinstance(submodule, QuantLinear) and name not in skip_processing:
+                trained_weight_spec = submodule._weight_qspec
+
                 # See the comment above.
                 submodule.init_quantizer(quantization_config.global_quant_config, device=submodule.device)
+
+                # See the comment above.
+                if trained_weight_spec is None and isinstance(submodule._weight_quantizer, FakeQuantizeBase):
+                    submodule._weight_quantizer.disable_fake_quant()
 
         for name, submodule in model.named_modules():
             if isinstance(submodule, OutputRotationWrapper):
