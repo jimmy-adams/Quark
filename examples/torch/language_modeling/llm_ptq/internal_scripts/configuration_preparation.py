@@ -275,7 +275,7 @@ def load_algo_config(quant_algo, quant_scheme, quant_algo_config_file_path, mode
     quant_algo_config_file_path = (
         quant_algo_config_file_path if quant_algo_config_file_path else default_algo_config_file
     )
-
+    quant_algo_config_file_path = os.path.join(os.path.dirname(__file__), quant_algo_config_file_path)
     if os.path.exists(quant_algo_config_file_path):
         algo_config = load_quant_algo_config_from_file(quant_algo_config_file_path)
     elif quant_algo_config_file_path:
