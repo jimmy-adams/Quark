@@ -63,5 +63,5 @@ jobs:
           languages_path: ${{ inputs.languages_path || '.github/copyright_updates/languages_config.yml' }}
           disclaimer_mode: ${{ inputs.disclaimer_mode || 'never' }}
           check_prohibited_source: ${{ inputs.check_prohibited_source || 'yes' }}
-          do_whitespace_surround: 'True'
+          do_whitespace_surround: 'False'
           comment_padding: 1
