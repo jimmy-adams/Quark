@@ -13,8 +13,8 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import evaluate
-import nltk
+import evaluate  # type: ignore
+import nltk  # type: ignore
 import numpy as np
 import pandas as pd
 import torch
@@ -31,7 +31,7 @@ from lm_eval.utils import (
     simple_parse_args_string,
 )
 from tqdm import tqdm
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer  # type: ignore[attr-defined]
 
 from quark.shares.utils.log import ScreenLogger
 
@@ -46,13 +46,13 @@ SUPPORTED_MODEL_ARGS = {"enable_thinking", "think_end_token", "chat_template_arg
 def eval_model(
     args: argparse.Namespace,
     model: nn.Module,
-    main_device,
+    main_device: str,
     save_metrics_to_csv: bool = False,
     output_dir: Path | str = "metrics_output_dir",
     multimodal: bool = False,
-):
+) -> None:
     testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-    tokenizer = AutoTokenizer.from_pretrained(
+    tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(  # type: ignore
         args.model_dir,
         trust_remote_code=True,
     )
@@ -117,7 +117,7 @@ def eval_model(
 
 
 @torch.no_grad()
-def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: str = "hf_format") -> None:
+def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_format") -> torch.Tensor:
     if file_format != "onnx_format":
         model.eval()
     # Set sequence length as 2048 for wikitext dataset evaluation
@@ -129,7 +129,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
     nlls = []
 
     if file_format == "onnx_format":
-        import onnxruntime_genai as og
+        import onnxruntime_genai as og  # type: ignore
 
         params = og.GeneratorParams(model)
         params.try_graph_capture_with_max_batch_size(1)
@@ -163,11 +163,11 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
 
 def lm_eval_entrypoint(
     model: str,
-    model_args,
+    model_args: dict[str, Any] | str,
     tasks: str | None,
     limit: int | None = None,
     samples: str | None = None,
-    metadata: None | dict = None,
+    metadata: None | dict[str, Any] = None,
     include_path: str | None = None,
     apply_chat_template: bool = False,
     fewshot_as_multiturn: bool = False,
@@ -175,7 +175,7 @@ def lm_eval_entrypoint(
     output_path: str | None = None,
     verbosity: str | None = None,
     trust_remote_code: bool = False,
-    gen_kwargs: dict | None = None,
+    gen_kwargs: dict[str, Any] | None = None,
     num_fewshot: int | None = None,
     batch_size: str | int = 1,
     max_batch_size: int | None = None,
@@ -187,7 +187,7 @@ def lm_eval_entrypoint(
     device: str | None = None,
     confirm_run_unsafe_code: bool = False,
     show_config: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> None:
     """
     This entrypoint supports `model_args` containing `pretrained` as an already instantiated nn.Module.
@@ -231,18 +231,21 @@ def lm_eval_entrypoint(
     ) | (metadata if isinstance(metadata, dict) else simple_parse_args_string(metadata))
 
     # `metata` is later cloned, and we can not afford cloning nn.Module in terms of memory.
-    metadata = {key: value for key, value in model_args.items() if key != "pretrained"}
+    metadata = {key: value for key, value in metadata.items() if key != "pretrained"}
 
     task_manager = TaskManager(include_path=include_path, metadata=metadata)
 
     if limit:
         logger.warning(" --limit SHOULD ONLY BE USED FOR TESTING.REAL METRICS SHOULD NOT BE COMPUTED USING LIMIT.")
+
+    samples_loaded: Any = None
     if samples:
         assert limit is None, "If --samples is not None, then --limit must be None."
-        if (samples := Path(samples)).is_file():
-            samples = json.loads(samples.read_text())
+        samples_path = Path(samples)
+        if samples_path.is_file():
+            samples_loaded = json.loads(samples_path.read_text())
         else:
-            samples = json.loads(samples)
+            samples_loaded = json.loads(samples)
 
     if tasks is None:
         raise ValueError("Please provide `tasks` argument, got tasks=None.")
@@ -309,7 +312,7 @@ def lm_eval_entrypoint(
         device=device,
         use_cache=use_cache,
         limit=limit,
-        samples=samples,
+        samples=samples_loaded,
         check_integrity=check_integrity,
         write_out=write_out,
         log_samples=log_samples,
@@ -354,7 +357,7 @@ def lm_eval_entrypoint(
 @torch.no_grad()
 def task_eval(
     model: nn.Module,
-    tokenizer: AutoTokenizer,
+    tokenizer: "PreTrainedTokenizer",
     max_batch_size: int | None,
     batch_size: int | str = 1,
     tasks: list[str] | None = None,
@@ -362,12 +365,14 @@ def task_eval(
     apply_chat_template: bool = False,
     multimodal: bool = False,
     output_path: str | None = None,
-    gen_kwargs: dict[Any] | None = None,
-    model_args: dict | str = "",
+    gen_kwargs: dict[str, Any] | None = None,
+    model_args: dict[str, Any] | str = "",
     fewshot_as_multiturn: bool = False,
     log_samples: bool = False,
 ) -> None:
-    def create_from_arg_obj(cls: type["T"], arg_dict: dict, additional_config: dict | None = None) -> "T":
+    def create_from_arg_obj(
+        cls: type["T"], arg_dict: dict[str, Any], additional_config: dict[str, Any] | None = None
+    ) -> "T":
         arg_dict_keys = set(arg_dict.keys())
         dropped_keys = arg_dict_keys - {
             "pretrained",
@@ -381,6 +386,8 @@ def task_eval(
         # and contains `batch_size` and `max_batch_size` information.
         # As the `pretrained` argument contains the model already initialized,
         # we drop the `device` argument here.
+        if additional_config is None:
+            additional_config = {}
         additional_config.pop("device")
         dropped_keys.add("device")
 
@@ -456,7 +463,7 @@ def task_eval(
 
 # use_ppl_eval_for_kv_cache
 def update_model_kwargs_for_generation(
-    outputs,
+    outputs: Any,
     model_kwargs: dict[str, Any],
     is_encoder_decoder: bool = False,
 ) -> dict[str, Any]:
@@ -483,9 +490,7 @@ def update_model_kwargs_for_generation(
 
 
 @torch.no_grad()
-def get_cumulative_logprob(
-    model: AutoModelForCausalLM, input_tokens: torch.Tensor, future_context: list, dev: str
-) -> float:
+def get_cumulative_logprob(model: nn.Module, input_tokens: torch.Tensor, future_context: list[int], dev: str) -> float:
     """
     Calculate the cumulative logprob of the given future context.
     Parameters:
@@ -506,9 +511,9 @@ def get_cumulative_logprob(
         "attention_mask": torch.ones(input_tokens.shape, dtype=int).to(dev),
     }
 
-    cumulative_logpro = 0
+    cumulative_logpro = 0.0
     for next_token in future_context:
-        model_inputs = model.prepare_inputs_for_generation(input_tokens, **model_kwargs)
+        model_inputs = model.prepare_inputs_for_generation(input_tokens, **model_kwargs)  # type: ignore
         outputs = model(
             **model_inputs,
             return_dict=True,
@@ -516,15 +521,15 @@ def get_cumulative_logprob(
         )
 
         # get the output of the last decoder layer
-        hidden_states = outputs.hidden_states[-1].clone().detach()
+        hidden_states = outputs.hidden_states[-1].clone().detach()  # type: ignore
 
         # get logits
         selected_token_indices = torch.Tensor([(model_inputs["input_ids"].numel() - 1)]).to(int).to(dev)
-        logits = model.lm_head(hidden_states[0, :, :].index_select(0, selected_token_indices))
+        logits = model.lm_head(hidden_states[0, :, :].index_select(0, selected_token_indices))  # type: ignore
         logprobs = torch.log_softmax(logits, dim=-1, dtype=torch.float)
 
         # get the specific token's logprob and accumulate
-        cumulative_logpro += logprobs[0, next_token]
+        cumulative_logpro += logprobs[0, next_token].item()
 
         # update for next step
         input_tokens = torch.cat(
@@ -541,9 +546,11 @@ def get_cumulative_logprob(
             dim=-1,
         )
         model_kwargs = update_model_kwargs_for_generation(
-            outputs, model_kwargs, is_encoder_decoder=model.config.is_encoder_decoder
+            outputs,
+            model_kwargs,
+            is_encoder_decoder=model.config.is_encoder_decoder,  # type: ignore
         )
-    return cumulative_logpro.item()
+    return cumulative_logpro
 
 
 @torch.no_grad()
@@ -615,10 +622,10 @@ def ppl_eval_for_kv_cache(
 
 
 def rouge_meteor_generations(
-    args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: AutoTokenizer
-) -> dict[str, str]:
-    def get_generation(args, sample, input_field):
-        inputs = tokenizer(
+    args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: "PreTrainedTokenizer"
+) -> Dataset:
+    def get_generation(args: argparse.Namespace, sample: dict[str, Any], input_field: str) -> dict[str, Any]:
+        inputs = tokenizer(  # type: ignore
             sample[input_field],
             return_tensors="pt",
             max_length=args.seq_len,
@@ -653,54 +660,57 @@ def rouge_meteor_generations(
             ]
             model.past_key_values = past_key_values
 
-            output_ids = model.generate(
+            output_ids = model.generate(  # type: ignore
                 inputs["input_ids"].to(args.device),
                 max_new_tokens=args.max_new_toks,
-                pad_token_id=tokenizer.eos_token_id,
+                pad_token_id=tokenizer.eos_token_id,  # type: ignore
                 past_key_values=past_key_values,
             )
         else:
-            output_ids = model.generate(
+            output_ids = model.generate(  # type: ignore
                 inputs["input_ids"].to(args.device),
                 max_new_tokens=args.max_new_toks,
-                pad_token_id=tokenizer.eos_token_id,
+                pad_token_id=tokenizer.eos_token_id,  # type: ignore
             )
 
-        sample["predicted"] = tokenizer.decode(output_ids[0], skip_special_tokens=True)
+        sample["predicted"] = tokenizer.decode(output_ids[0], skip_special_tokens=True)  # type: ignore
         return sample
 
-    def get_dataset_sample(dataset):
+    def get_dataset_sample(dataset: Dataset) -> Dataset:
         if args.num_eval_data != -1:
-            return Dataset.from_dict(dataset[: args.num_eval_data])
+            return Dataset.from_dict(dataset[: args.num_eval_data])  # type: ignore
         else:
             return dataset
 
     # For datasets >= 4.0, the dataset no longer supports the legacy .py builder. We use the preprocessed Parquet/Arrow data.
     # 1. load dataset, 2. retrieve a subsample of the dataset, if provided (for quicker evals) 3. generate preds
+    dataset_generations: Dataset
     if dataset == "xsum":
-        dataset = load_dataset("knkarthick/xsum", split="test")
-        dataset = get_dataset_sample(dataset)
+        dataset_loaded = load_dataset("knkarthick/xsum", split="test")
+        dataset_loaded = get_dataset_sample(dataset_loaded)  # type: ignore
         print("Generating predictions for XSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
+        dataset_generations = dataset_loaded.map(lambda x: get_generation(args, x, input_field="dialogue"))  # type: ignore
     elif dataset == "cnn_dm":
-        dataset = load_dataset(
+        dataset_loaded = load_dataset(
             "abisee/cnn_dailymail",
             "3.0.0",
             split="test",
         )
-        dataset = get_dataset_sample(dataset)
+        dataset_loaded = get_dataset_sample(dataset_loaded)  # type: ignore
         print("Generating predictions for CNN_DM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="article"))
+        dataset_generations = dataset_loaded.map(lambda x: get_generation(args, x, input_field="article"))  # type: ignore
     elif dataset == "samsum":
-        dataset = load_dataset("knkarthick/samsum", split="test")
-        dataset = get_dataset_sample(dataset)
+        dataset_loaded = load_dataset("knkarthick/samsum", split="test")
+        dataset_loaded = get_dataset_sample(dataset_loaded)  # type: ignore
         print("Generating predictions for SAMSUM Dataset")
-        dataset_generations = dataset.map(lambda x: get_generation(args, x, input_field="dialogue"))
+        dataset_generations = dataset_loaded.map(lambda x: get_generation(args, x, input_field="dialogue"))  # type: ignore
+    else:
+        raise ValueError(f"Unknown dataset: {dataset}")
 
     return dataset_generations
 
 
-def rouge_eval(dataset, generations) -> dict[str, float]:
+def rouge_eval(dataset: str, generations: Dataset) -> dict[str, float]:
     rouge = evaluate.load("rouge")
     if dataset == "xsum":
         print("Calculating Rouge on XSUM Dataset")
@@ -717,7 +727,7 @@ def rouge_eval(dataset, generations) -> dict[str, float]:
     return rouge_preds
 
 
-def meteor_eval(dataset, generations) -> dict[str, float]:
+def meteor_eval(dataset: str, generations: Dataset) -> dict[str, float]:
     meteor = evaluate.load("meteor")
     if dataset == "xsum":
         print("Calculating Rouge on XSUM Dataset")
@@ -735,7 +745,7 @@ def meteor_eval(dataset, generations) -> dict[str, float]:
     return meteor_preds
 
 
-def calculate_rouge_score(model_outputs, ref_outputs) -> dict[str, float]:
+def calculate_rouge_score(model_outputs: list[str], ref_outputs: list[str]) -> dict[str, float]:
     metric = evaluate.load("rouge")
 
     m_preds = [pred.strip() for pred in model_outputs]
@@ -750,7 +760,7 @@ def calculate_rouge_score(model_outputs, ref_outputs) -> dict[str, float]:
     return m_rouge_result
 
 
-def evaluate_openorca(df: pd.DataFrame, result_keys: dict) -> str:
+def evaluate_openorca(df: pd.DataFrame, result_keys: dict[str, str]) -> dict[str, float]:
     print("Evaluating OpenOrca score...")
     gen_output = df[f"{result_keys['result']}"].tolist()
     gt_output = df.output.tolist()
@@ -769,7 +779,7 @@ def mlperf_rouge_infer(
 
     df = pd.read_pickle(args.eval_data_dir)
 
-    tokenizer = AutoTokenizer.from_pretrained(
+    tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(  # type: ignore
         model_dir,
         padding_side="left",
         trust_remote_code=True,

@@ -14,9 +14,10 @@ from quark.torch import LLMTemplate, export_safetensors
 from quark.torch.quantization.api import ModelQuantizer
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from llm_eval.evaluation import ppl_eval
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
+
+from quark.contrib.llm_eval import ppl_eval
 
 
 def main(args: argparse.Namespace):

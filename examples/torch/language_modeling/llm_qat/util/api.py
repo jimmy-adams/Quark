@@ -8,9 +8,9 @@ import time
 
 import torch
 from datasets import load_dataset
-from llm_eval.evaluation import ppl_eval
 from torch import nn
 
+from quark.contrib.llm_eval import ppl_eval
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType

@@ -56,7 +56,7 @@ else
 fi
 
 # for evaluate steps
-pip install -r ../llm_eval/requirements.txt
+pip install -r ../../../contrib/llm_eval/requirements.txt
 pip install -r requirements.txt
 pip install pillow
 

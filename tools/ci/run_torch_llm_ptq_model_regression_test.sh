@@ -70,7 +70,7 @@ verify_quark_import_with_kernel_build
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
 cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
 pip install -r requirements.txt
-pip install -r ../llm_eval/requirements.txt
+pip install -r ../../../contrib/llm_eval/requirements.txt
 
 OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_${EXPORT_FORMAT}"
 LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}.log"

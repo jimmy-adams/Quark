@@ -28,7 +28,6 @@ from quark.torch.utils import TPDeviceManager
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import (
     get_model,
@@ -38,6 +37,8 @@ from llm_utils.model_preparation import (
     revert_model_patching,
 )
 from llm_utils.utils import simple_parse_args_string, try_parse_json
+
+from quark.contrib.llm_eval import eval_model
 
 SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
     "w_int4_per_group_sym": "int4_wo",

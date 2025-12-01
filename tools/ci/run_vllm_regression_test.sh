@@ -82,7 +82,7 @@ clean_quark_torch_extensions_cache
 verify_quark_import_with_kernel_build
 
 cd examples/torch/language_modeling/llm_ptq
-pip install -r requirements.txt -r ../llm_eval/requirements.txt
+pip install -r requirements.txt -r ../../../contrib/llm_eval/requirements.txt
 
 # Start running vllm regression test for Meta_Llama_2_7b with weight_fp8 activation_fp8 configuration
 echo "Starting Quantize regression tests for Meta_Llama_2_7b (w_fp8_a_fp8) configuration..."

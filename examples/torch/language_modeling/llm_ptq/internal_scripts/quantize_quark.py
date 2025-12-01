@@ -31,7 +31,6 @@ from .configuration_preparation import get_config
 from .customized_configuration import SUPPORTED_QUANT_SCHEME
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-from llm_eval.evaluation import eval_model
 from llm_utils.data_preparation import get_calib_dataloader
 from llm_utils.model_preparation import (
     get_model,
@@ -40,6 +39,8 @@ from llm_utils.model_preparation import (
     prepare_for_moe_quant,
     revert_model_patching,
 )
+
+from quark.contrib.llm_eval import eval_model
 
 
 def main(args: argparse.Namespace) -> None:

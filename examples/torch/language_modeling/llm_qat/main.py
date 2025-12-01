@@ -24,10 +24,10 @@ from dataclasses import dataclass, field
 from pprint import pformat
 
 import evaluate
-from llm_eval.evaluation import task_eval
 from llm_utils.data_preparation import get_loader, get_trainer_dataset
 from util.api import weight_only_quantize
 
+from quark.contrib.llm_eval import task_eval
 from quark.torch import export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.quantization.tensor_quantize import FrozenScaledFakeQuantize

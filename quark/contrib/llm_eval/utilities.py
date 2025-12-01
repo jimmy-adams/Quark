@@ -5,17 +5,18 @@
 
 import json
 import random
+from typing import Any
 
 import numpy as np
-import onnxruntime_genai as og
+import onnxruntime_genai as og  # type: ignore[import-untyped]
 import torch
-from lm_eval.evaluator import (
+from lm_eval.evaluator import (  # type: ignore[import-not-found]
     eval_logger,
 )
 from tqdm import tqdm
 
 
-def get_dtype(dtype_arg):
+def get_dtype(dtype_arg: str) -> torch.dtype:
     if dtype_arg == "fp32":
         dtype = torch.float32
     if dtype_arg == "fp16":
@@ -25,8 +26,14 @@ def get_dtype(dtype_arg):
     return dtype
 
 
-def _adjust_config(task_dict, predict_only=False, num_fewshot=None, fewshot_random_seed=1234, gen_kwargs=None):
-    adjusted_task_dict = {}
+def _adjust_config(
+    task_dict: dict[str, Any],
+    predict_only: bool = False,
+    num_fewshot: int | None = None,
+    fewshot_random_seed: int = 1234,
+    gen_kwargs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    adjusted_task_dict: dict[str, Any] = {}
     for task_name, task_obj in task_dict.items():
         if isinstance(task_obj, dict):
             adjusted_task_dict = {
@@ -68,13 +75,15 @@ def _adjust_config(task_dict, predict_only=False, num_fewshot=None, fewshot_rand
     return adjusted_task_dict
 
 
-def set_seeds(args):
+def set_seeds(args: Any) -> None:
     random.seed(args.random_seed)
     np.random.seed(args.numpy_random_seed)
     torch.manual_seed(args.torch_random_seed)
 
 
-def oga_generation(args, inputs, model_dir, filename, seq_len=512, max_seq_len=1024):
+def oga_generation(
+    args: Any, inputs: list[str], model_dir: str, filename: str, seq_len: int = 512, max_seq_len: int = 1024
+) -> list[str]:
     # defined PSU prompt
     PSU_PROMPT = "Please solve following problem and explain it to me. Then give me final answer at the end with a single number preceded by string '#### '. "
     # load the eos_token_id
@@ -84,11 +93,11 @@ def oga_generation(args, inputs, model_dir, filename, seq_len=512, max_seq_len=1
 
     set_seeds(args)
 
-    def model_load(model_dir):
+    def model_load(model_dir: str) -> Any:
         model = og.Model(model_dir)
         return model
 
-    def get_tokenizer(model):
+    def get_tokenizer(model: Any) -> tuple[Any, Any]:
         tokenizer = og.Tokenizer(model)
         tokenizer_stream = tokenizer.create_stream()
         return tokenizer, tokenizer_stream

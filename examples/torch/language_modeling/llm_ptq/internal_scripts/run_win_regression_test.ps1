@@ -126,7 +126,7 @@ if ($?) { Write-Host "conda activate successful" } else { Write-Host "conda acti
 # Install requirements
 cd $RUN_DIR
 pip install -r requirements.txt
-pip install -r ../llm_eval/requirements.txt
+pip install -r ../../../contrib/llm_eval/requirements.txt
 
 # Run regression script
 & ./internal_scripts/run_regression_win.ps1
