@@ -27,8 +27,8 @@ from quark.torch.utils import TPDeviceManager
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from .configuration_preparation import get_config
-from .customized_configuration import SUPPORTED_QUANT_SCHEME
+from configuration_preparation import get_config
+from customized_configuration import SUPPORTED_QUANT_SCHEME
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 from llm_utils.data_preparation import get_calib_dataloader
