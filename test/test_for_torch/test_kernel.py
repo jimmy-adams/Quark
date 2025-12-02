@@ -160,11 +160,12 @@ def ref_mxfp4_qdq(x, scale):
     return scale * round_ref(x / scale)
 
 
-def test_mxfp4_fused_qdq():
+@pytest.mark.parametrize("float_dtype", [torch.bfloat16, torch.float16])
+def test_mxfp4_fused_qdq(float_dtype: torch.dtype):
     hidden_size = 128
     num_tokens = 1
 
-    inp = torch.rand(num_tokens, hidden_size, dtype=torch.float16, device="cuda") - 0.5
+    inp = torch.rand(num_tokens, hidden_size, dtype=float_dtype, device="cuda") - 0.5
 
     # Force scale to be 1.
     for i in range(128 // 32):
@@ -179,7 +180,7 @@ def test_mxfp4_fused_qdq():
         assert ref_mxfp4_qdq(inp_clone[0, i].item(), 2**0) == val.item()
 
     # Force scale to be [2**2, 2**3, 2**(-1), 2**(-2)].
-    inp = torch.rand(num_tokens, hidden_size, dtype=torch.float16, device="cuda") - 0.5
+    inp = torch.rand(num_tokens, hidden_size, dtype=float_dtype, device="cuda") - 0.5
 
     inp[:, :32] = (torch.rand(32) - 0.5) * 2 * 17.4
     inp[:, 12] = 17.4
@@ -277,6 +278,7 @@ def test_mxfp4_fused_qdq_match_quark(
         if inplace:
             # not supported
             return
+
         inp_kernel = mx_kernel.qdq_mxfp4_triton(inp_kernel, "even")
 
     for i in range(hidden_size // 32):
@@ -363,7 +365,6 @@ def test_mxfp4_dequant_kernel_match_quark(
         scale = scale.to(float_dtype)
     else:
         scale = weight_quantizer.scale
-
     w_qdq = weight_quantizer(w_mxfp4).to(float_dtype)
 
     out = torch.zeros(shape, device=device, dtype=float_dtype)

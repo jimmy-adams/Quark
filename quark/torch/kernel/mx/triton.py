@@ -931,7 +931,10 @@ def unswizzle_mx(tensor: torch.Tensor):
 
 
 def dq_mxfp4_triton(x: torch.Tensor, scale: torch.Tensor, float_dtype: torch.dtype) -> torch.Tensor:
-    return upcast_from_mxfp(x, scale, float_dtype, axis=-1, swizzle_axis=None)
+    # Context manager to bypass `ValueError: Pointer argument (at 0) cannot be accessed from Triton (cpu tensor?)` in multi-device settings, see https://github.com/Dao-AILab/flash-attention/issues/523, in case
+    # `CUDA_VISIBLE_DEVICES="1,2"` is set.
+    with torch.cuda.device(x.device):
+        return upcast_from_mxfp(x, scale, float_dtype, axis=-1, swizzle_axis=None)
 
 
 def qdq_mxfp4_triton(x: torch.Tensor, scale_calculation_mode: str = "even") -> torch.Tensor:
@@ -939,14 +942,18 @@ def qdq_mxfp4_triton(x: torch.Tensor, scale_calculation_mode: str = "even") -> t
         triton_scale_calculation_mode = DequantScaleRoundingMode.EVEN
     else:
         raise NotImplementedError(f"Unsupported scale calculation mode {scale_calculation_mode}")
-    x_mxfp4, scale_e8m0, _ = downcast_to_mxfp(
-        x,
-        torch.uint8,
-        axis=-1,
-        swizzle_axis=None,
-        out_quant_tensor=None,
-        out_scale=None,
-        DEQUANT_SCALE_ROUNDING_MODE=triton_scale_calculation_mode,
-    )
-    x_qdq = upcast_from_mxfp(x_mxfp4, scale_e8m0, x.dtype, axis=-1, swizzle_axis=None)
+
+    # Context manager to bypass `ValueError: Pointer argument (at 0) cannot be accessed from Triton (cpu tensor?)` in multi-device settings, see https://github.com/Dao-AILab/flash-attention/issues/523, in case
+    # `CUDA_VISIBLE_DEVICES="1,2"` is set.
+    with torch.cuda.device(x.device):
+        x_mxfp4, scale_e8m0, _ = downcast_to_mxfp(
+            x,
+            torch.uint8,
+            axis=-1,
+            swizzle_axis=None,
+            out_quant_tensor=None,
+            out_scale=None,
+            DEQUANT_SCALE_ROUNDING_MODE=triton_scale_calculation_mode,
+        )
+        x_qdq = upcast_from_mxfp(x_mxfp4, scale_e8m0, x.dtype, axis=-1, swizzle_axis=None)
     return x_qdq

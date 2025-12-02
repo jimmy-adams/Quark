@@ -56,8 +56,8 @@ __global__ void dq_uint8_mxfp4_to_half_kernel(uint8_t* inp, scale_type* scales, 
 
         // Tensor packed as [elem0, elem1], but the logical order is [elem1, elem0].
         // TODO: We could probably use half2 dtype here.
-        out_thread[2 * i + 1] = __hmul(elem0_half, scale_half);
-        out_thread[2 * i] = __hmul(elem1_half, scale_half);
+        out_thread[2 * i + 1] = hmul_impl(elem0_half, scale_half);
+        out_thread[2 * i] = hmul_impl(elem1_half, scale_half);
     }
 
     // Maps to a global_store_dwordx4 (4 * 4 = 16 bytes = 8 half)
