@@ -24,16 +24,16 @@ except ImportError:
 try:
     from quark.experimental.cli import base_cli
     from quark.experimental.cli.torch_llm.evaluation import ppl_eval
-    from quark.experimental.cli.torch_llm.llm_utils.data_preparation import get_calib_dataloader
-    from quark.experimental.cli.torch_llm.llm_utils.model_preparation import (
-        get_model,
-        get_tokenizer,
-        prepare_for_moe_quant,
-    )
     from quark.torch import (
         LLMTemplate,
         ModelQuantizer,
         export_safetensors,
+    )
+    from quark.torch.utils import (
+        get_calib_dataloader,
+        get_model,
+        get_tokenizer,
+        prepare_for_moe_quant,
     )
 except ImportError:
     print("AMD Quark needs to be installed with e.g. `pip3 install amd-quark`.")

@@ -31,10 +31,15 @@ from .customized_configuration import SUPPORTED_QUANT_SCHEME
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from llm_utils.data_preparation import get_calib_dataloader, get_wikitext2
-from llm_utils.model_preparation import get_model, get_tokenizer, prepare_for_moe_quant, revert_model_patching
-
 from quark.contrib.llm_eval import eval_model
+from quark.torch.utils import (
+    get_calib_dataloader,
+    get_model,
+    get_tokenizer,
+    get_wikitext2,
+    prepare_for_moe_quant,
+    revert_model_patching,
+)
 
 logger = ScreenLogger(__name__)
 

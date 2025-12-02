@@ -1,9 +1,9 @@
 #
-# Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 from types import MethodType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import torch
 import torch.nn as nn
@@ -16,12 +16,16 @@ from quark.shares.utils.log import ScreenLogger
 
 if is_transformers_version_higher_or_equal("4.57.0"):
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
-
-from transformers.models.llama4.modeling_llama4 import Llama4TextConfig, Llama4TextExperts, Llama4TextMoe
-from transformers.quantizers.base import SequentialLlama4TextExperts
+from transformers.models.llama4.modeling_llama4 import (  # type: ignore[attr-defined]
+    Llama4TextConfig,
+    Llama4TextExperts,
+    Llama4TextMoe,
+)
+from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
 
 if is_transformers_version_higher_or_equal("4.55.1") and TYPE_CHECKING:
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
+
 
 logger = ScreenLogger(__name__)
 
@@ -52,7 +56,7 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
 
     print("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
     with init_empty_weights():
-        new_experts = SequentialLlama4TextExperts(config)
+        new_experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
 
     old_experts = moe_model.experts
     device = old_experts.gate_up_proj.device
@@ -145,7 +149,7 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
     torch.cuda.empty_cache()
 
 
-def _gptoss_router_forward(self, hidden_states):
+def _gptoss_router_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     hidden_states = hidden_states.reshape(-1, self.hidden_dim)
     router_logits = self.linear(hidden_states)
     router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)  # (seq_len, top_k)
@@ -282,7 +286,7 @@ def _gptoss_sync_weights_to_linear(module: nn.Module) -> bool:
 
 
 def _gptoss_forward(
-    self,
+    self: Any,
     hidden_states: torch.Tensor,
     router_indices: torch.Tensor | None = None,
     routing_weights: torch.Tensor | None = None,
@@ -337,30 +341,33 @@ def _gptoss_forward(
 
     # Inference
     assert routing_weights is not None
-    token_states_repeated = token_states.repeat(expert_count, 1).view(expert_count, num_tokens, self.hidden_size)
-    if use_awq:
-        gate_outputs = [getattr(self, str(i)).gate_proj(token_states_repeated[i]) for i in range(expert_count)]
-        up_outputs = [getattr(self, str(i)).up_proj(token_states_repeated[i]) for i in range(expert_count)]
+    aggregated_states = torch.zeros(num_tokens, self.hidden_size, dtype=torch.float32, device=token_states.device)
 
-        gate_output = torch.stack(gate_outputs, dim=0)  # [num_experts, num_tokens, expert_dim]
-        up_output = torch.stack(up_outputs, dim=0)  # [num_experts, num_tokens, expert_dim]
-    else:
-        gate_up = [getattr(self, str(i)).gate_up_proj(token_states_repeated[i]) for i in range(expert_count)]
-        gate_up = torch.stack(gate_up, dim=0)
-        gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
-    gate_output = gate_output.clamp(max=self.limit)
-    up_output = up_output.clamp(min=-self.limit, max=self.limit)
-    glu = gate_output * torch.sigmoid(gate_output * self.alpha)
-    gated_input = (up_output + 1) * glu  # [num_experts, num_tokens, expert_dim]
+    for i in range(expert_count):
+        expert_module = getattr(self, str(i))
 
-    projected_states_all = torch.stack(
-        [getattr(self, str(i)).down_proj(gated_input[i]) for i in range(expert_count)], dim=0
-    )
+        # Forward through gate_proj and up_proj
+        if use_awq:
+            gate_output = expert_module.gate_proj(token_states)  # [num_tokens, expert_dim]
+            up_output = expert_module.up_proj(token_states)  # [num_tokens, expert_dim]
+        else:
+            gate_up = expert_module.gate_up_proj(token_states)  # [num_tokens, expert_dim * 2]
+            gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
 
-    routing_weights_expanded = routing_weights.transpose(0, 1).view(expert_count, num_tokens, 1)
-    aggregated_states = (projected_states_all * routing_weights_expanded).sum(dim=0)  # [num_tokens, hidden_size]
+        # Apply activation and gating
+        gate_output = gate_output.clamp(max=self.limit)
+        up_output = up_output.clamp(min=-self.limit, max=self.limit)
+        glu = gate_output * torch.sigmoid(gate_output * self.alpha)
+        gated_input = (up_output + 1) * glu  # [num_tokens, expert_dim]
 
-    return aggregated_states.view(batch_size, -1, self.hidden_size)
+        # Forward through down_proj
+        projected = expert_module.down_proj(gated_input)  # [num_tokens, hidden_size]
+
+        # Accumulate weighted output
+        weight = routing_weights[:, i].unsqueeze(-1)  # [num_tokens, 1]
+        aggregated_states.add_(projected * weight)
+
+    return aggregated_states.to(token_states.dtype).view(batch_size, -1, self.hidden_size)
 
 
 @torch.no_grad()
@@ -373,7 +380,7 @@ def _gptoss_cleanup_fused(module: nn.Module) -> None:
 
 
 @torch.no_grad()
-def replace_granite_moe_experts_with_linear(moe_module):
+def replace_granite_moe_experts_with_linear(moe_module: Any) -> None:
     """
     Replace IBM Granite model's GraniteMoeHybridMoE modules
     with separate linear layers to support quantization.
@@ -492,7 +499,7 @@ def replace_granite_moe_experts_with_linear(moe_module):
 
 
 @torch.no_grad()
-def _granite_moe_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def _granite_moe_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """
     Custom forward propagation function using separated expert linear layers for computation
 
@@ -697,7 +704,7 @@ def _qwen3vlmoe_sync_weights_to_linear(module: nn.Module) -> bool:
 
 @torch.no_grad()
 def _qwen3vlmoe_forward(
-    self,
+    self: Any,
     hidden_states: torch.Tensor,
     routing_weights: torch.Tensor,
     router_indices: torch.Tensor,

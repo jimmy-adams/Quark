@@ -11,10 +11,9 @@ import sys
 from quark.torch.pruning.config import BlockwiseTuningConfig, Config, OSSCARConfig
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from llm_utils.data_preparation import get_calib_dataloader
-from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer, save_model, set_seed
 
 from quark.contrib.llm_eval import eval_model
+from quark.torch.utils import get_calib_dataloader, get_model, get_model_type, get_tokenizer, save_model, set_seed
 
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:

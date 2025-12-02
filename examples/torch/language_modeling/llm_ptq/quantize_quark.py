@@ -29,17 +29,14 @@ from quark.torch.utils import TPDeviceManager
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-# Import custom config loader
-from llm_utils.data_preparation import get_calib_dataloader
-from llm_utils.model_preparation import (
+from quark.contrib.llm_eval import eval_model
+from quark.torch.utils import (
+    get_calib_dataloader,
     get_model,
-    get_model_type,
     get_tokenizer,
     prepare_for_moe_quant,
     revert_model_patching,
 )
-
-from quark.contrib.llm_eval import eval_model
 
 # The code below demonstrates how to register custom model templates and
 # quantization schemes. If you need to add support for a new model architecture
@@ -102,7 +99,7 @@ def main(args: argparse.Namespace) -> None:
     )
     prepare_for_moe_quant(model, args.quant_algo)
 
-    model_type = get_model_type(model)
+    model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
     tokenizer = get_tokenizer(
         args.model_dir, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
     )

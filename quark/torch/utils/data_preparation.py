@@ -8,12 +8,17 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-import requests
+import requests  # type: ignore[import-untyped]
 import torch
 from datasets import load_dataset
 from PIL import Image
 from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
-from transformers import AutoProcessor, AutoTokenizer, PreTrainedTokenizer, default_data_collator
+from transformers import (  # type: ignore[attr-defined]
+    AutoProcessor,
+    AutoTokenizer,
+    PreTrainedTokenizer,
+    default_data_collator,
+)
 
 
 def get_pileval(
@@ -70,7 +75,7 @@ def get_wikitext2(
 
 def get_calib_dataloader_for_benchmark(
     dataset_name: str = "pileval_for_awq_benchmark",
-    tokenizer: AutoTokenizer = None,
+    tokenizer: AutoTokenizer | None = None,
     batch_size: int = 1,
     num_calib_data: int = 128,
     seqlen: int = 2048,
@@ -97,7 +102,7 @@ def get_calib_dataloader_for_benchmark(
 
 def get_calib_dataloader_to_tensor(
     dataset_name: str = "cnn_dailymail",
-    tokenizer: AutoTokenizer = None,
+    tokenizer: AutoTokenizer | None = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
@@ -116,7 +121,7 @@ def get_calib_dataloader_to_tensor(
     else:
         raise NotImplementedError
 
-    batch_encoded = tokenizer(text_data, return_tensors="pt", padding=True, truncation=True, max_length=seqlen)
+    batch_encoded = tokenizer(text_data, return_tensors="pt", padding=True, truncation=True, max_length=seqlen)  # type: ignore[operator]
     if device:
         batch_encoded = batch_encoded.to(device)
     batch_encoded = batch_encoded["input_ids"]
@@ -128,7 +133,7 @@ def get_calib_dataloader_to_tensor(
 
 def get_calib_dataloader_to_dict(
     dataset_name: str = "cnn_dailymail",
-    tokenizer: AutoTokenizer = None,
+    tokenizer: AutoTokenizer | None = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
@@ -136,11 +141,11 @@ def get_calib_dataloader_to_dict(
 ) -> DataLoader[dict[str, torch.Tensor]]:
     def make_data_block(
         examples: dict[str, list[str]],
-        tokenizer: AutoTokenizer = None,
+        tokenizer: AutoTokenizer | None = None,
         prompt_col_name: str = "",
         max_length: int = 512,
     ) -> dict[str, list[list[torch.Tensor]]]:
-        res: dict[str, list[list[torch.Tensor]]] = tokenizer(
+        res: dict[str, list[list[torch.Tensor]]] = tokenizer(  # type: ignore[operator]
             examples[prompt_col_name], padding=True, truncation=True, max_length=max_length
         )
         return res
@@ -185,7 +190,7 @@ def get_calib_dataloader_to_dict(
 
 def get_ultrachat(
     dataset_name: str = "HuggingFaceH4/ultrachat_200k",
-    tokenizer: AutoTokenizer = None,
+    tokenizer: AutoTokenizer | None = None,
     batch_size: int = 1,
     num_calib_data: int = 512,
     seqlen: int = 512,
@@ -196,9 +201,9 @@ def get_ultrachat(
     ds = load_dataset(dataset_name, split="train_sft")
     ds = ds.shuffle(seed=42).select(range(num_calib_data))
 
-    def preprocess(example):
+    def preprocess(example: Any) -> dict[str, str]:
         return {
-            "text": tokenizer.apply_chat_template(
+            "text": tokenizer.apply_chat_template(  # type: ignore[attr-defined,union-attr]
                 example["messages"],
                 tokenize=False,
             )
@@ -206,8 +211,8 @@ def get_ultrachat(
 
     ds = ds.map(preprocess)
 
-    def tokenize(sample):
-        return tokenizer(
+    def tokenize(sample: Any) -> Any:
+        return tokenizer(  # type: ignore[operator,misc]
             sample["text"],
             padding=False,
             max_length=MAX_SEQUENCE_LENGTH,
@@ -230,7 +235,7 @@ def get_ultrachat(
 
 
 def get_calib_dataloader(
-    dataset_name: str, processor: AutoProcessor = None, **kwargs: Any
+    dataset_name: str, processor: AutoProcessor | None = None, **kwargs: Any
 ) -> DataLoader[torch.Tensor] | DataLoader[list[dict[str, torch.Tensor]]] | DataLoader[dict[str, torch.Tensor]]:
     if dataset_name in ["pileval", "cnn_dailymail", "wikitext"]:
         return get_calib_dataloader_to_tensor(dataset_name, **kwargs)
@@ -242,26 +247,33 @@ def get_calib_dataloader(
         raise NotImplementedError
 
 
-class ConcatDataset(Dataset):
-    def __init__(self, dataset, max_length=4096):
+class ConcatDataset(Dataset):  # type: ignore[type-arg]
+    def __init__(self, dataset: Any, max_length: int = 4096) -> None:
         self.dataset = dataset
-        self.samples = []
-        buffer = {"input_ids": [], "attention_mask": [], "labels": []}
+        self.samples: list[dict[str, list[Any]]] = []
+        buffer: dict[str, list[Any]] = {"input_ids": [], "attention_mask": [], "labels": []}
         for sample in self.dataset:
             buffer = {k: v + sample[k] for k, v in buffer.items()}
             while len(next(iter(buffer.values()))) > max_length:
                 self.samples.append({k: v[:max_length] for k, v in buffer.items()})
                 buffer = {k: v[max_length:] for k, v in buffer.items()}
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx: int) -> dict[str, list[Any]]:
         return self.samples[idx]
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.samples)
 
 
-def get_trainer_dataset(path, subset, tokenizer, max_train_samples, max_eval_samples, seqlen=1024):
-    def tokenize_add_label(sample):
+def get_trainer_dataset(
+    path: str,
+    subset: str,
+    tokenizer: Any,
+    max_train_samples: int | None,
+    max_eval_samples: int | None,
+    seqlen: int = 1024,
+) -> dict[str, Any]:
+    def tokenize_add_label(sample: Any) -> dict[str, Any]:
         if path in ["wikitext"]:
             input_text = sample["text"]
 
@@ -296,14 +308,14 @@ def get_trainer_dataset(path, subset, tokenizer, max_train_samples, max_eval_sam
         print(f"select {max_eval_samples} from test data to build eval dataset ...")
 
     train_dataset = train_dataset.map(tokenize_add_label, remove_columns=list(train_dataset.features))
-    train_dataset = ConcatDataset(train_dataset, seqlen)
+    train_dataset = ConcatDataset(train_dataset, seqlen)  # type: ignore[no-untyped-call]
 
     eval_dataset = eval_dataset.map(tokenize_add_label, remove_columns=list(eval_dataset.features))
-    eval_dataset = ConcatDataset(eval_dataset, seqlen)
+    eval_dataset = ConcatDataset(eval_dataset, seqlen)  # type: ignore[no-untyped-call]
     return dict(train_dataset=train_dataset, data_collator=default_data_collator, eval_dataset=eval_dataset)
 
 
-def get_dataset(path, subset, tokenizer, seqlen):
+def get_dataset(path: str, subset: str, tokenizer: Any, seqlen: int) -> TensorDataset:
     if path in ["wikitext"]:
         text = load_dataset(path=path, name="wikitext-2-raw-v1", split=subset)
         strtext = "\n\n".join(text["text"])
@@ -324,8 +336,16 @@ def get_dataset(path, subset, tokenizer, seqlen):
     return dataset
 
 
-def get_loader(path, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1, shuffle=False):
-    dataset = get_dataset(path, subset, tokenizer, seqlen)
+def get_loader(
+    path: str,
+    subset: str,
+    tokenizer: Any,
+    seqlen: int = 1024,
+    num_batch: int = -1,
+    batch_size: int = 1,
+    shuffle: bool = False,
+) -> DataLoader[Any]:
+    dataset = get_dataset(path, subset, tokenizer, seqlen)  # type: ignore[no-untyped-call]
     data_size = len(dataset)
 
     if num_batch != -1:  # num_batch == -1 using the whole dataset
@@ -338,12 +358,12 @@ def get_loader(path, subset, tokenizer, seqlen=1024, num_batch=-1, batch_size=1,
 
 
 # for VLM
-def image_parser(image_file, sep=","):
+def image_parser(image_file: str, sep: str = ",") -> list[str]:
     out = image_file.split(sep)
     return out
 
 
-def load_image(image_file):
+def load_image(image_file: str) -> Image.Image:
     if image_file.startswith("http") or image_file.startswith("https"):
         response = requests.get(image_file)
         image = Image.open(BytesIO(response.content)).convert("RGB")
@@ -352,9 +372,9 @@ def load_image(image_file):
     return image
 
 
-def load_images(image_files):
-    out = []
+def load_images(image_files: list[str]) -> list[Image.Image]:
+    out: list[Image.Image] = []
     for image_file in image_files:
-        image = load_image(image_file)
+        image = load_image(image_file)  # type: ignore[no-untyped-call]
         out.append(image)
     return out

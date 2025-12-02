@@ -38,7 +38,7 @@ from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from llm_utils.model_preparation import get_model, get_model_type, get_tokenizer
+from quark.torch.utils import get_model, get_tokenizer
 
 
 # Get model for PPL
@@ -54,7 +54,7 @@ def prepare_model(
     trust_remote_code: bool,
 ) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
     model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu, trust_remote_code=trust_remote_code)
-    model_type = get_model_type(model)
+    model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
 
     if import_file_format == "onnx_format":
         if ppl:

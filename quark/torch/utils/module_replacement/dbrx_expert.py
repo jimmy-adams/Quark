@@ -1,5 +1,5 @@
 #
-# Copyright (C) 2023 - 2025 Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 
@@ -16,7 +16,7 @@ class DbrxExpertGLU_(nn.Module):
         self.w2 = nn.Linear(mlp.ffn_hidden_size, mlp.hidden_size, device=mlp.w2.device, bias=False)
         self.activation_fn = mlp.activation_fn
 
-    def forward(self, x: torch.Tensor):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         gate_proj = self.activation_fn(self.w1(x))
         up_proj = self.v1(x)
         intermediate_states = gate_proj * up_proj

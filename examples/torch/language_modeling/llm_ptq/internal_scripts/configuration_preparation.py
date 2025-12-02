@@ -26,7 +26,7 @@ from customized_configuration import (
     UINT4_PER_CHANNEL_ASYM_DYNAMIC_SPEC,
     get_global_config,
 )
-from llm_utils.model_preparation import (
+from model_preparation import (
     MODEL_NAME_EXCLUDE_LAYERS_MAP,
     MODEL_NAME_KV_LAYERS_MAP,
     MODEL_NAME_Q_LAYERS_MAP,

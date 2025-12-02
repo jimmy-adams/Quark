@@ -184,7 +184,7 @@ def run_quark_awq_example(nsamples: int, batch_size: int) -> torch.Tensor:
     """
     Runs an end-to-end pipeline for Quark AWQ quantization example.
     """
-    model_id = "Qwen/Qwen1.5-0.5B"
+    model_id = "facebook/opt-125m"
     seq_len = 512
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"\n[INFO] Starting quantization and evaluation for nsamples={nsamples}, batch_size={batch_size}")
@@ -218,7 +218,7 @@ def run_quark_autosmoothquant_example(nsamples: int, batch_size: int) -> torch.T
     """
     Runs an end-to-end pipeline for Quark AutoSmoothQuant quantization example.
     """
-    model_id = "Qwen/Qwen1.5-0.5B"
+    model_id = "facebook/opt-125m"
     seq_len = 512
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"\n[INFO] Starting quantization and evaluation for nsamples={nsamples}, batch_size={batch_size}")
