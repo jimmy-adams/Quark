@@ -24,7 +24,6 @@ from utils import (  # type: ignore
     PTQQuantArguments,
     TrainingArguments,
     make_supervised_data_module,
-    map_quant_scheme_to_template_scheme,
 )
 
 from quark.torch import LLMTemplate, ModelQuantizer
@@ -178,34 +177,23 @@ def qlora_training() -> None:
 
     # Step 4. Perfrom Quark PTQ.
     # NOTE this part of code from quantize_quark.py
-    # For backward compatibility, we need to map the quant_scheme to the template_scheme
-    template_scheme = map_quant_scheme_to_template_scheme(quant_args.quant_scheme, quant_args.group_size)
 
     model_config_type = (
         model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
     )
     template = LLMTemplate.get(model_config_type)
     # add layer_quant_config
-    layer_config = {}
-    if quant_args.group_size_per_layer is not None:
-        for layer_info in quant_args.group_size_per_layer:
-            try:
-                layer_name = layer_info[0]
-                layer_group_size = int(layer_info[1])
-            except ValueError:
-                raise ValueError(
-                    f"Invalid group size '{layer_group_size}' for layer '{layer_name}'. Group size must be an integer."
-                )
-            layer_quant_scheme = map_quant_scheme_to_template_scheme(quant_args.quant_scheme, layer_group_size)
-            layer_config[layer_name] = layer_quant_scheme
+    layer_config, algo_configs = {}, {}  # NOTE for this example, skip layer_config & algo_configs
+
     quant_config = template.get_config(
-        scheme=template_scheme,
+        scheme=quant_args.quant_scheme,
         algorithm=quant_args.quant_algo,
         kv_cache_scheme=quant_args.kv_cache_dtype,
         min_kv_scale=quant_args.min_kv_scale,
         layer_config=layer_config,
         attention_scheme=quant_args.attention_dtype,
         exclude_layers=quant_args.exclude_layers,
+        algo_configs=algo_configs if algo_configs else None,
     )
 
     quantizer = ModelQuantizer(quant_config, quant_args.multi_device)

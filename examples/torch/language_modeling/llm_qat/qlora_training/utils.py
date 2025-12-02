@@ -11,19 +11,8 @@ import torch
 import transformers
 from transformers import default_data_collator
 
-SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES: dict[str, str] = {
-    "w_int4_per_group_sym": "int4_wo",
-    "w_uint4_per_group_asym": "uint4_wo",
-    "w_int8_a_int8_per_tensor_sym": "int8",
-    "w_fp8_a_fp8": "fp8",
-    "w_mxfp4_a_mxfp4": "mxfp4",
-    "w_mxfp6_e3m2_a_mxfp6_e3m2": "mxfp6_e3m2",
-    "w_mxfp6_e2m3_a_mxfp6_e2m3": "mxfp6_e2m3",
-    "w_bfp16_a_bfp16": "bfp16",
-    "w_mx6_a_mx6": "mx6",
-}
+from quark.torch import LLMTemplate
 
-SUPPORT_GROUP_SIZE = [32, 64, 128]
 IGNORE_INDEX = -100
 
 
@@ -190,10 +179,10 @@ class PTQQuantArguments:
     num_calib_data: int = field(default=128, metadata={"help": "Number of samples for calibration."})
     group_size: int = field(default=128, metadata={"help": "Group size for per_group quantization."})
     quant_scheme: str = field(
-        default="w_mxfp4_a_mxfp4",
+        default="mxfp4",
         metadata={
             "help": "Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
-            "choices": SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES.keys(),
+            "choices": LLMTemplate.get_supported_schemes(),
         },
     )
     kv_cache_dtype: str | None = field(default="fp8", metadata={"help": "KV Cache dtype.", "choices": ["fp8", None]})
@@ -267,22 +256,6 @@ class PTQQuantArguments:
     trust_remote_code: bool = field(default=True)
     tasks: int | None = field(default=None)
     group_size_per_layer: int | None = field(default=None)
-
-
-def map_quant_scheme_to_template_scheme(quant_scheme: str, group_size: int) -> str:
-    """
-    This function simply copy from:
-        examples/torch/language_modeling/llm_ptq/quantize_quark.py
-    """
-    # Map quant_scheme to template_scheme
-    if quant_scheme not in SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES:
-        raise ValueError(f"Unsupported quant_scheme: {quant_scheme}")
-    if quant_scheme in ["w_int4_per_group_sym", "w_uint4_per_group_asym"]:
-        if group_size in SUPPORT_GROUP_SIZE:
-            return f"{SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]}_{group_size}"
-        else:
-            raise ValueError(f"Unsupported group_size: {group_size} for quant_scheme: {quant_scheme}")
-    return SUPPORTED_QUANT_SCHEMES_TO_TEMPLATE_SCHEMES[quant_scheme]
 
 
 @contextmanager
