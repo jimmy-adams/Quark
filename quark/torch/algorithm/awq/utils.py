@@ -14,7 +14,11 @@ def get_filtered_kwargs(module: nn.Module, kwargs: dict[str, Any], inp: torch.Te
     forward_params = inspect.signature(module.forward).parameters
     filtered_kwargs = {k: v for k, v in kwargs.items() if k in forward_params}
     if inp is not None:
-        if "attention_mask" in filtered_kwargs and inp.shape != filtered_kwargs["attention_mask"].shape:
+        if (
+            "attention_mask" in filtered_kwargs
+            and filtered_kwargs["attention_mask"] is not None
+            and inp.shape != filtered_kwargs["attention_mask"].shape
+        ):
             if inp.shape[0] > filtered_kwargs["attention_mask"].shape[0]:
                 repeat_times = inp.shape[0] // filtered_kwargs["attention_mask"].shape[0]
                 filtered_kwargs["attention_mask"] = filtered_kwargs["attention_mask"].repeat(
