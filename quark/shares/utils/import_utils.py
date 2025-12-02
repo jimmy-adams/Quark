@@ -39,17 +39,13 @@ def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cove
             # Primary method to get the package version
             package_version = importlib.metadata.version(pkg_name)
         except importlib.metadata.PackageNotFoundError:
-            # Fallback method: Only for "torch" and versions containing "dev"
-            if pkg_name == "torch":
+            # Fallback method: Only for "torch"/"triton"
+            if pkg_name in ["torch", "triton"]:
                 try:
                     package = importlib.import_module(pkg_name)
                     temp_version = getattr(package, "__version__", "N/A")
-                    # Check if the version contains "dev"
-                    if "dev" in temp_version:
-                        package_version = temp_version
-                        package_exists = True
-                    else:
-                        package_exists = False
+                    package_version = temp_version
+                    package_exists = True
                 except ImportError:
                     # If the package can't be imported, it's not available
                     package_exists = False
