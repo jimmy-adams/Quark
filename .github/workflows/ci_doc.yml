@@ -173,9 +173,8 @@ jobs:
       - name: Build docs with sphinx
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-          # Note(Anton): Using /amdneuralopt2/ rather than /amdneuralopt/ envvars below b/c OOM. Feel free to change when space allows.
-          HF_DATASETS_CACHE: /group/amdneuralopt2/huggingface/datasets
-          HUGGINGFACE_HUB_CACHE: /group/amdneuralopt2/hub
+          HF_DATASETS_CACHE: /group/amdneuralopt/huggingface/datasets
+          HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/hub
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
         timeout-minutes: 1440
@@ -193,7 +192,6 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
-          -v /group/amdneuralopt2:/group/amdneuralopt2 \
           -e QUARK_CI=1 \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e HF_DATASETS_CACHE=${HF_DATASETS_CACHE} \
