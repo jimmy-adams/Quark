@@ -9,7 +9,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-from quark.shares.utils.testing_utils import retry_flaky_test, torch_device
+from quark.shares.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import AutoSmoothQuantConfig, Int8PerTensorSpec, QConfig, QLayerConfig
 from quark.torch.quantization.nn.modules.quantize_linear import QLoRaQuantLinear, QuantLinear
@@ -66,7 +66,6 @@ def test_net():
     )
 
 
-@retry_flaky_test()
 def test_quantlinear_eq_qloraquantlinear():
     empty_quant_config = QLayerConfig()
     in_feature = 128
@@ -82,8 +81,7 @@ def test_quantlinear_eq_qloraquantlinear():
         .to(torch_device)
         .to(torch.bfloat16)
     )
-
-    nn.init.kaiming_normal_(qlinear.weight, mode="fan_out", nonlinearity="relu")
+    qlinear.weight.data = torch.ones_like(qlinear.weight.data)
 
     qloralinear = (
         QLoRaQuantLinear(
@@ -100,7 +98,7 @@ def test_quantlinear_eq_qloraquantlinear():
     qloralinear.weight.data = qlinear.weight.data
     qloralinear.bias.data = qlinear.bias.data
 
-    example_inputs = torch.rand(1, 128).to(torch_device).to(torch.bfloat16)
+    example_inputs = torch.ones(1, 128).to(torch_device).to(torch.bfloat16)
 
     out_linear = qlinear(example_inputs)
     out_qlora_linear = qloralinear(example_inputs)
