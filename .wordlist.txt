@@ -433,6 +433,7 @@ HW
 hyperparameter
 hyperparameters
 idx
+ifeval
 IgnoreWarnings
 iGPU
 ILSVRC
@@ -904,6 +905,7 @@ RGB
 RMatrixDim
 RMSE
 RMSNORM
+RMSNorm
 RNN
 roadmap
 rocm

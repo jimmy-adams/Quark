@@ -34,7 +34,6 @@ matrix:
 - name: Markdown
   sources:
   - ['**/*.md']
-  - ['**/*.rst']
   expect_match: false
   aspell:
     lang: en
@@ -86,6 +85,9 @@ matrix:
       - open : '('
         content: '[^\n]+'
         close: ')=$'
+      - open: '\$\$'
+        content: '[\s\S]*?'
+        close: '\$\$'
   - pyspelling.filters.url:
 - name: reST
   sources:

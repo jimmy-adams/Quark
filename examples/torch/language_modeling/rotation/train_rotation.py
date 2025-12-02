@@ -5,8 +5,8 @@
 
 import argparse
 import copy
+import gc
 import os
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -15,23 +15,16 @@ import safetensors
 import torch
 import transformers
 from datasets import Dataset
-from transformers import TrainingArguments, default_data_collator
+from transformers import TrainerCallback, TrainingArguments, default_data_collator
 from transformers.integrations.integration_utils import TensorBoardCallback
 
+from quark.contrib.llm_eval import eval_model, ppl_eval
 from quark.shares.utils.log import ScreenLogger
-from quark.torch import ModelQuantizer, export_safetensors
+from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor
 from quark.torch.algorithm.rotation.training import AdamAndSGDGOptimizer, OrthogonalTrainingCallback, RotationTrainer
-
-# TODO: Using sys.path.append is bad practice.
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from .configuration_preparation import get_config
-from .customized_configuration import SUPPORTED_QUANT_SCHEME
-
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-
-from quark.contrib.llm_eval import eval_model
+from quark.torch.quantization.config.config import load_quant_algo_config_from_file
 from quark.torch.utils import (
     get_calib_dataloader,
     get_model,
@@ -44,6 +37,28 @@ from quark.torch.utils import (
 logger = ScreenLogger(__name__)
 
 transformers.logging.set_verbosity_info()
+
+
+class EvalCallback(TrainerCallback):
+    def __init__(self, tensorboard_callback: TensorBoardCallback, model, wikitext_data):
+        self.model = model
+        self.tensorboard_callback = tensorboard_callback
+        self.wikitext_data = wikitext_data
+        self.device = model.device
+
+    def on_step_begin(self, args, state, control, **kwargs):
+        if state.global_step % 30 == 0:
+            with torch.no_grad():
+                self.model.eval()
+
+                ppl = ppl_eval(self.model, self.wikitext_data, self.device)
+
+                print(f"Wikitext perplexity: {ppl}", flush=True)
+
+                tb_writer = self.tensorboard_callback.tb_writer
+                tb_writer.add_scalar("eval_wikitext_perplexity", ppl, state.global_step)
+
+                self.model.train()
 
 
 class CustomJsonDataset(torch.utils.data.IterableDataset):
@@ -146,26 +161,30 @@ def main(args: argparse.Namespace) -> None:
 
     model_type = model.config.model_type
 
-    if model_type != "llama" and not args.force_custom_architecture:
+    if model_type not in ["llama", "qwen3"] and not args.force_custom_architecture:
         raise ValueError(
             f"The requested model uses the architecture model_type='{model_type}', but this script has only been validated for llama. You can force-enable arbitrary architectures with `--force_custom_architecture`. Use at your own risk."
         )
 
-    assert not args.multi_gpu
-    assert not args.multi_device
-    assert args.kv_cache_dtype is None
+    if args.multi_gpu or args.multi_device:
+        raise NotImplementedError(
+            "The arguments `--multi_gpu` and `--multi_device` are currently not supported in this script."
+        )
 
-    if args.quant_algo is None:
-        args.quant_algo = ["rotation"]
-        args.quant_algo_config_file = [args.rotation_algo_config_file]
+    if args.quant_algo_config_file is None:
+        args.quant_algo_config_file = [["rotation", args.rotation_algo_config_file]]
     else:
-        # TODO: relax.
-        assert len(args.quant_algo) == 1
-        assert len(args.quant_algo_config_file) == 1
-        assert args.quant_algo[0] == "gptq"
+        if len(args.quant_algo_config_file) != 1:
+            raise NotImplementedError(
+                f"This script has not been tested with more than one additional algorithm on top of rotation, got args.quant_algo_config_file={args.quant_algo_config_file}."
+            )
 
-        args.quant_algo = ["rotation"] + args.quant_algo
-        args.quant_algo_config_file = [args.rotation_algo_config_file] + args.quant_algo_config_file
+        if args.quant_algo_config_file[0][0] != "gptq":
+            raise NotImplementedError(
+                f"This script has not been tested with other additional algorithms than gptq on top of rotation, got {args.quant_algo_config_file[0][0]}."
+            )
+
+        args.quant_algo_config_file = [["rotation", args.rotation_algo_config_file]] + args.quant_algo_config_file
 
     tokenizer = get_tokenizer(args.model_dir, model_type=model_type, trust_remote_code=False)
 
@@ -193,13 +212,36 @@ def main(args: argparse.Namespace) -> None:
 
     eval_dataset = eval_dataset.map(f)
 
-    quant_config = get_config(args, model_type)
+    wikitext_data = datasets.load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    wikitext_data = tokenizer("\n\n".join(wikitext_data["text"]), return_tensors="pt")
+
+    template = LLMTemplate.get(model_type)
+
+    # Load algorithm configs from files if provided
+    algo_configs = {}
+    for algo_name, algo_config_file in args.quant_algo_config_file:
+        algo_configs[algo_name] = load_quant_algo_config_from_file(algo_config_file)
+        print(f"[INFO]: Loaded algorithm configuration for {algo_name} from {algo_config_file}.")
+
+    quant_algo = [algo_and_config_path[0] for algo_and_config_path in args.quant_algo_config_file]
+
+    quant_config = template.get_config(
+        scheme=args.quant_scheme,
+        algorithm=quant_algo,
+        layer_config={},
+        attention_scheme=args.attention_dtype,
+        exclude_layers=args.exclude_layers,
+        algo_configs=algo_configs if algo_configs else None,
+    )
 
     algo_config = copy.deepcopy(quant_config.algo_config)
 
     # Prepare the quantization config used for learning rotations only.
     quant_config_rotation = copy.deepcopy(quant_config)
     quant_config_rotation.algo_config = quant_config_rotation.algo_config[:1]
+
+    if args.train_activation_only:
+        quant_config_rotation.global_quant_config.weight = None
 
     input_tensors_dynamic = False
     if quant_config_rotation.global_quant_config.input_tensors is not None:
@@ -209,9 +251,15 @@ def main(args: argparse.Namespace) -> None:
     if quant_config_rotation.global_quant_config.weight is not None:
         quant_config_rotation.global_quant_config.weight.is_dynamic = True
 
-    # TODO: relax this.
-    assert quant_config.global_quant_config.bias is None
-    assert quant_config.global_quant_config.output_tensors is None
+    if quant_config.global_quant_config.bias is not None:
+        raise NotImplementedError(
+            f"This script has not been tested with bias quantization, got quant_config.global_quant_config.bias={quant_config.global_quant_config.bias}."
+        )
+
+    if quant_config.global_quant_config.output_tensors is not None:
+        raise NotImplementedError(
+            f"This script has not been tested with layer output (activation output) quantization, got quant_config.global_quant_config.output_tensors={quant_config.global_quant_config.output_tensors}."
+        )
 
     # Prepare the quantization config used for actual quantization.
     quant_config_no_rotation = quant_config
@@ -237,10 +285,10 @@ def main(args: argparse.Namespace) -> None:
     )
 
     for param in trainable_parameters_ortho:
-        print("trainable param ortho", param.shape)
+        print("Trainable orthogonal parameter:", param.shape)
 
     for param in trainable_parameters_adam:
-        print("trainable param adam", param.shape)
+        print("Trainable standard parameter (using Adam optimizer):", param.shape)
 
     # TODO: stiefel=False is not stable.
     # Other options are geoopt.optim.RiemannianSGD and geoopt.optim.RiemannianAdam
@@ -267,7 +315,7 @@ def main(args: argparse.Namespace) -> None:
 
     training_args = TrainingArguments(
         output_dir=args.output_dir + "_train",
-        per_device_train_batch_size=1,
+        per_device_train_batch_size=args.train_batch_size,
         gradient_accumulation_steps=args.gradient_accumulation_steps,
         fp16=fp16,
         bf16=bf16,
@@ -277,7 +325,7 @@ def main(args: argparse.Namespace) -> None:
         logging_dir=args.output_dir,
         do_eval=True,
         eval_strategy="steps",
-        eval_steps=15,
+        eval_steps=30,
         eval_on_start=True,
         do_train=True,
         overwrite_output_dir=True,
@@ -320,12 +368,25 @@ def main(args: argparse.Namespace) -> None:
             f"Could not find a TensorBoardCallback among {trainer.callback_handler.callbacks}. Please install tensorboard with `pip install tensorboard`."
         )
 
-    custom_callback = OrthogonalTrainingCallback(tensorboard_callback, trainer.model, rotation_config)
+    # Logs statistics for each training parameter in tensorboard.
+    stats_callback = OrthogonalTrainingCallback(tensorboard_callback, trainer.model, rotation_config)
 
-    trainer.add_callback(custom_callback)
+    # Runs additional evaluation than `Trainer` does.
+    eval_callback = EvalCallback(tensorboard_callback, trainer.model, wikitext_data=wikitext_data)
+
+    trainer.add_callback(stats_callback)
+    trainer.add_callback(eval_callback)
 
     if not args.skip_training:
         trainer.train()
+
+    torch.cuda.synchronize()
+    if original_model is not None:
+        del original_model
+        del trainer
+
+    torch.cuda.empty_cache()
+    gc.collect()
 
     if args.export_rotation:
         rotations = {}
@@ -347,6 +408,13 @@ def main(args: argparse.Namespace) -> None:
         safetensors.torch.save_file(rotations, Path(args.output_dir, "rotations.safetensors"))
 
     model = model.eval()
+
+    # Sanity check that perplexity does not change after `RotationProcessor.post_process_trained_rotation` call.
+    with torch.no_grad():
+        ppl = ppl_eval(model, wikitext_data, device)
+
+        print(f"Wikitext perplexity before `RotationProcessor.post_process_trained_rotation` call: {ppl}", flush=True)
+
     model = RotationProcessor.post_process_trained_rotation(model, quantization_config=quant_config_no_rotation)
 
     # Quantize the pre-processed (rotated) model.
@@ -453,6 +521,7 @@ if __name__ == "__main__":
         "--data_type", help="Datatype of the model", default="auto", choices=["auto", "float16", "bfloat16", "float32"]
     )
     parser.add_argument("--seq_len", type=int, help="Sequence length of training  and calibration data.", default=512)
+    parser.add_argument("--train_batch_size", help="Batch size for training.", type=int, default=1)
     parser.add_argument("--batch_size", help="Batch size for training and calibration.", type=int, default=1)
     parser.add_argument("--num_samples", help="Number of samples for training.", type=int, default=1000)
     parser.add_argument("--num_calib_data", help="Number of samples for calibration.", type=int, default=512)
@@ -462,12 +531,30 @@ if __name__ == "__main__":
         help="Whether to add special tokens (BOS, etc.) in the training data.",
         action="store_true",
     )
-
+    parser.add_argument(
+        "--train_activation_only",
+        action="store_true",
+        help="If set, QDQ will be applied only on activations during rotation training. This is e.g. useful to reproduce SpinQuant results which later uses GPTQ to quantize weights.",
+    )
     parser.add_argument("--skip_training", action="store_true")
-    parser.add_argument("--learning_rate", type=float, default=1.5)
-    parser.add_argument("--smooth_learning_rate", type=float, default=1e-2)
-
-    parser.add_argument("--loss_type", type=str, default="origin")
+    parser.add_argument(
+        "--learning_rate",
+        type=float,
+        default=1.5,
+        help="Learning rate for parameters with orthogonality constraint (rotations) using Cayley SGD optimizer.",
+    )
+    parser.add_argument(
+        "--smooth_learning_rate",
+        type=float,
+        default=1e-2,
+        help="Learning rate for other parameters (e.g. SmoothQuant scales) using standard Adam optimizer.",
+    )
+    parser.add_argument(
+        "--loss_type",
+        type=str,
+        default="origin",
+        help="Which loss to optimize on. Can be any of `original` (cross-entropy loss), `kl_top_k` (KL-Divergence with k classes only) where `k` is the number of highest likelihood classes considered for loss evaluation, using the original non-quantized model (e.g. `kl_top_10000`).",
+    )
     parser.add_argument("--gradient_accumulation_steps", type=int, default=1)
 
     parser.add_argument("--max_steps", type=int, default=100)
@@ -483,57 +570,25 @@ if __name__ == "__main__":
     # Argument for quantization
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
     parser.add_argument(
-        "--group_size_per_layer",
-        action="append",
-        nargs=2,
-        metavar=("PATTERN", "GROUP_SIZE"),
-        help="Set a specific group size for layers matching the given pattern. This argument can be repeated for multiple patterns. "
-        "Usage: `--group_size_per_layer lm_head 32`.",
-    )
-    parser.add_argument(
         "--quant_scheme",
-        help="Supported quant_scheme in the script. If there is no suitable quantization strategy among the options, users can customize the quantization configuration according to their own needs.",
-        choices=SUPPORTED_QUANT_SCHEME,
-        required=True,
-    )
-    parser.add_argument(
-        "--kv_cache_dtype",
-        "--kv_cache_quant_scheme",
-        help="KV Cache dtype.",
+        help="Quantization scheme to use. Supported schemes: all built-in schemes and custom schemes registered."
+        "For the built-in schemes and their detailed configuration, see https://quark.docs.amd.com/latest/pytorch/user_guide_config_for_llm.html.",
+        choices=LLMTemplate.get_supported_schemes(),
         default=None,
-        choices=[
-            "fp8",
-            "fp8_dynamic",
-            "int8_per_tensor_static",
-            "int8_per_tensor_dynamic",
-            "int8_per_token",
-            "mxfp8",
-            "fp6e2m3_per_group",
-            "mxfp6_e2m3",
-            "fp6e3m2_per_group",
-            "mxfp6_e3m2",
-            "fp4_per_group",
-            "mxfp4",
-            None,
-        ],
+        type=str,
     )
-    parser.add_argument("--min_kv_scale", help="Minimum value of KV Cache scale.", type=float, default=0.0)
     parser.add_argument(
         "--rotation_algo_config_file", type=str, help="The JSON file path for the rotation algo.", required=True
     )
     parser.add_argument(
-        "--quant_algo",
-        default=None,
-        type=lambda s: s.split(","),
-        metavar="alg1,alg2",
-        help="Comma-separated list of algorithms. These are algorithms to apply **ON TOP** of rotation.",
-    )
-    parser.add_argument(
         "--quant_algo_config_file",
-        default=None,
-        type=lambda s: s.split(","),
-        metavar="file1,file2",
-        help="The JSON file path for the corresponding `--quant_algo`.",
+        action="append",
+        nargs=2,
+        metavar=("ALGO_NAME", "CONFIG_FILE"),
+        help="Specify a configuration file for a specific quantization algorithm. "
+        "Can be repeated for multiple algorithms. "
+        "Example: --quant_algo_config_file awq ./awq_config.json --quant_algo_config_file gptq ./gptq_config.json "
+        "(provides custom config files for AWQ and GPTQ algorithms).",
     )
     parser.add_argument(
         "--exclude_layers",
@@ -551,14 +606,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--attention_dtype", help="The dtype of attention quantization.", type=str, default=None, choices=["fp8"]
     )
-    parser.add_argument(
-        "--moe_experts_second_step_config",
-        help="The second step quantization config for MoE experts weights.",
-        type=str,
-        default=None,
-        choices=["w_int4_per_channel_sym"],
-    )
-
     # Argument for export
     parser.add_argument(
         "--model_export",
@@ -579,11 +626,6 @@ if __name__ == "__main__":
         choices=["fake_quantized", "real_quantized"],
     )
 
-    parser.add_argument(
-        "--weight_matrix_merge",
-        help="Whether to merge weight matrix when dump llm-specific quantized model",
-        action="store_true",
-    )
     parser.add_argument(
         "--pack_method", type=str, help="Pack method for awq_export", default="reorder", choices=["order", "reorder"]
     )
@@ -622,14 +664,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--eval_batch_size",
         type=str,
-        default=8,
+        default=1,
         metavar="auto|auto:N|N",
-        help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default 1.",
+        help="Batch size for evaluation. Acceptable values are 'auto', 'auto:N' or N, where N is an integer. Default is `1`.",
     )
     parser.add_argument(
         "--max_eval_batch_size",
         type=int,
-        default=None,
+        default=64,
         metavar="N",
         help="Maximal batch size to try with --batch_size auto.",
     )
@@ -650,5 +692,19 @@ if __name__ == "__main__":
     parser.add_argument("--use_mlperf_rouge", action="store_true")
     parser.add_argument("--eval_data_dir", help="Dataset for evaluation", type=str, default=None)
     args = parser.parse_args()
+
+    if args.quant_algo_config_file is not None:
+        for algo_config in args.quant_algo_config_file:
+            if len(algo_config) != 2:
+                raise ValueError(
+                    f"Invalid --quant_algo_config_file argument: {algo_config}. "
+                    f"Expected exactly 2 values (ALGO_NAME, CONFIG_FILE), but got {len(algo_config)}."
+                )
+            algo_name, config_file = algo_config
+            if not os.path.isfile(config_file):
+                raise ValueError(
+                    f"Configuration file '{config_file}' for algorithm '{algo_name}' does not exist. "
+                    f"Please provide a valid config file path."
+                )
 
     main(args)

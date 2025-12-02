@@ -3,7 +3,7 @@
 Rotation pre-processing optimization
 ====================================
 
-A popular line of research (`QuaRot <https://arxiv.org/abs/2404.00456>`_, `SpinQuant <https://arxiv.org/abs/2405.16406>`_ and `many others <https://scholar.google.com/scholar?cites=3818025736600094590>`_) has looked into applying rotation matrices to language models weights and activations, with the goal of reducing outliers and improving accuracy recovery from quantization.
+A popular line of research (`QuaRot <https://arxiv.org/abs/2404.00456>`_, `SpinQuant <https://arxiv.org/abs/2405.16406>`_ and `many others <https://scholar.google.com/scholar?cites=3818025736600094590>`_ ) has looked into applying rotation matrices to language models weights and activations, with the goal of reducing outliers and improving accuracy recovery from quantization.
 
 To illustrate the idea, consider the vector :math:`(1, 10) \in \mathbb{R}^2`, which has an outlier value of :math:`10`. With the vector rotated by 45 degrees clockwise, we obtain :math:`(7.7782, 6.3640)`; the values are closer together, effectively removing the outlier. In rotation-based quantization, this idea is applied to tensors that are much larger than :math:`\mathbb{R}^2` vectors.
 
@@ -39,8 +39,8 @@ The matrix :math:`R` is typically chosen to be an orthogonal matrix (or rotation
 
 AMD Quark supports several rotation settings, that can be applied as a pre-processing step prior to quantization (e.g. with a basic round-to-nearest, or GPTQ, or AWQ, or others). Rotations be parameterized thanks to the :py:class:`.RotationConfig` configuration.
 
-QuaRot
-------
+QuaRot: hadamard rotations
+--------------------------
 
 `QuaRot <https://arxiv.org/abs/2404.00456>`_ algorithm uses specifically Hadamard matrices for rotations.
 
@@ -60,11 +60,16 @@ In detail (reference: `SpinQuant paper <https://arxiv.org/abs/2405.16406>`_):
 QuaRot application in AMD Quark
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-AMD Quark supports the QuaRot method for Llama models by default and can be run in one line with the ``examples/torch/language_modeling/llm_ptq/quantize_quark.py`` script. For example, to quantize Llama 3-8B, both weights and activations, to int8 per tensor while applying the QuaRot method to perform rotations before quantization, navigate to the ``examples/torch/language_modeling/llm_ptq`` folder and run:
+AMD Quark supports QuaRot algorithm for Llama models by default. An example of usage is available through the `quantize_quark.py <https://github.com/amd/Quark/blob/HEAD/examples/torch/language_modeling/llm_ptq/quantize_quark.py>`_ script.
+
+For example, to quantize Llama 3-8B, both weights and activations, to int8 per tensor while applying QuaRot algorithm to perform rotations before quantization, navigate to `quantize_quark.py <https://github.com/amd/Quark/blob/HEAD/examples/torch/language_modeling/llm_ptq/quantize_quark.py>`_ and run:
 
 .. code-block:: bash
 
-    python quantize_quark.py --model_dir meta-llama/Meta-Llama-3-8B --quant_scheme int8 --quant_algo quarot
+   python quantize_quark.py \
+      --model_dir meta-llama/Meta-Llama-3-8B \
+      --quant_scheme int8 \
+      --quant_algo quarot
 
 Here are the results for the perplexity of the quantized model Llama-3-8B, with and without Quarot:
 
@@ -148,7 +153,7 @@ Among others, AMD Quark-Torch supports two pre-optimizations that are suitable f
 It is possible to combine these two methods by smoothing ``Linear-Linear`` patterns (Smooth_fc_fc) in decoder layers and rotating ``RSMNorm-Linear`` patterns.
 
 Results
--------
+^^^^^^^
 
 In this example, ``meta-llama/Meta-Llama-3.1-8B-Instruct`` is used. All linear layers, excluding lm_head, are quantized using the pre-trained Float16 model (original Float16 model perplexity: 7.2155).
 
@@ -177,3 +182,68 @@ In this example, ``meta-llama/Meta-Llama-3.1-8B-Instruct`` is used. All linear l
 +--------------------------------------------------------------------+--------------------+-------------------+------------------------------------------+
 
 '-' means perplexity > 30
+
+SpinQuant: training orthogonal rotations
+----------------------------------------
+
+AMD Quark supports training rotations, similar to the approach in `SpinQuant <https://arxiv.org/abs/2405.16406>`_ and `many others <https://scholar.google.com/scholar?cites=3818025736600094590>`_ and `OSTQuant <https://arxiv.org/abs/2501.13987>_`.
+
+The core idea is to train the equivalent (non-destructive) transform :math:`RR^{-1} = RR^T = I` that is inserted before quantization of weights and activations, where :math:`R` is an orthogonal matrix. Taking the linear layer :math:`y = xW^T`, we get:
+
+.. math::
+
+   y &= xW^T \\
+   &= xRR^{-1}W^T \\
+   &= xRR^TW^T \\
+   &= xR \times (WR)^T \\
+
+where the activation rotation :math:`R` may be fused into a preceding layer, or kept online.
+
+A fully reproducible example is available at https://github.com/amd/Quark/tree/HEAD/examples/torch/language_modeling/llm_ptq/rotation, with a few example results.
+
+The core idea brought forward in SpinQuant paper is that trained orthogonal rotations may perform better than random hadamard matrices to reduce the quantization error. We experimentally validate this idea, and support:
+
+- Training fully offline rotations (fused into preceding layer, and layer weight).
+- Training online rotations.
+
+For online rotations, we focus on training block diagonal rotations to limit the computation overhead, as introduced in `LightRot <https://ieeexplore.ieee.org/document/10950449/>_` .
+
+The current implementation has been validated for the following model architectures:
+
+- Llama3
+- Qwen3
+- Qwen3-MOE
+- GPT OSS
+
+Please refer to the example at https://github.com/amd/Quark/tree/HEAD/examples/torch/language_modeling/llm_ptq/rotation, and to the documentation at :py:class:`.RotationConfig`.
+
+Training SmoothQuant scales
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+It is possible to jointly train SpinQuant rotations and SmoothQuant scales. In this case, we train an online transform :math:`O` parameterized as:
+
+.. math::
+
+   O = DR
+
+where :math:`D` is a diagonal matrix (SmoothQuant scales), and :math:`R` is an orthogonal matrix. Thus, in a linear layer, considering online rotations, we get:
+
+.. math::
+
+   y &= xW^T \\
+   &= xOO^{-1}W^T \\
+   &= xDRR^TD^{-1}W^T \\
+   &= xDR \times (WD^{-1}R)^T \\
+   &= ... x'R \times (WD^{-1}R)^T
+
+fusing :math:`D` into a preceding layer (e.g. RMSNorm weight, or linear weight). The activation rotation :math:`R` is here left online.
+
+Adding quantization in, we get:
+
+.. math::
+
+   y = \text{quantize}(x'R) \times \text{quantize}(WD^{-1}R)^T.
+
+In case we would like to use offline rotations, the transform :math:`O = RD` needs to be used instead.
+
+Please refer to the example at https://github.com/amd/Quark/tree/HEAD/examples/torch/language_modeling/llm_ptq/rotation, and to the documentation at :py:class:`.RotationConfig`.

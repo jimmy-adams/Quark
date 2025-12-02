@@ -2293,6 +2293,14 @@ class RotationConfig(AlgoConfig):
                 "RotationConfig.smooth_positions needs to be set in case RotationConfig.train_smooth=True, got None."
             )
 
+    @classmethod
+    def from_dict(cls, rotation_dict: dict[str, Any]) -> RotationConfig:
+        if "online_config" in rotation_dict and isinstance(rotation_dict["online_config"], dict):
+            online_config = OnlineRotationConfig(**rotation_dict["online_config"])
+            rotation_dict["online_config"] = online_config
+
+        return cls(**rotation_dict)
+
 
 @dataclass
 class OnlineRotationConfig:
