@@ -51,8 +51,6 @@ from quark.torch.quantization.observer import (
     PlaceholderObserver,
 )
 
-__all__ = ["BaseQConfig", "BaseQLayerConfig", "BaseQTensorConfig"]
-
 logger = ScreenLogger(__name__)
 
 DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QTensorConfig` using {0}.
@@ -2177,6 +2175,7 @@ class RotationConfig(AlgoConfig):
     Example for llama model, online rotations:
 
     .. code-block:: python
+
         from quark.torch.quantization.config.config import RotationConfig
 
         scaling_layers = {

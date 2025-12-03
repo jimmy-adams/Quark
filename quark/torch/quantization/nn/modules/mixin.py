@@ -6,7 +6,7 @@ from typing import Any
 
 import torch
 
-from quark.torch.quantization.config.config import BaseQTensorConfig, QLayerConfig
+from quark.torch.quantization import QLayerConfig, QTensorConfig
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 
 
@@ -55,20 +55,21 @@ class QuantMixin(torch.nn.Module):
         return self._bias_quantizer
 
     @property
-    def input_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
-        return self._input_qspec
+    def input_qspec(self) -> QTensorConfig | list[QTensorConfig] | None:
+        # TODO: `self._input_qspec` is type hinted as `BaseQTensorConfig | list[BaseQTensorConfig] | None`, which is not correct.
+        return self._input_qspec  # type: ignore
 
     @property
-    def output_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
-        return self._output_qspec
+    def output_qspec(self) -> QTensorConfig | list[QTensorConfig] | None:
+        return self._output_qspec  # type: ignore
 
     @property
-    def weight_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
-        return self._weight_qspec
+    def weight_qspec(self) -> QTensorConfig | list[QTensorConfig] | None:
+        return self._weight_qspec  # type: ignore
 
     @property
-    def bias_qspec(self) -> BaseQTensorConfig | list[BaseQTensorConfig] | None:
-        return self._bias_qspec
+    def bias_qspec(self) -> QTensorConfig | list[QTensorConfig] | None:
+        return self._bias_qspec  # type: ignore
 
     def get_quant_input(self, x: torch.Tensor) -> torch.Tensor:
         if self._input_quantizer is not None:
