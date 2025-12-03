@@ -133,24 +133,186 @@ jobs:
               allCheckRuns = [];
             }
 
-            // Filter failed checks
-            const failedChecks = allCheckRuns.filter(check =>
-              check.conclusion === 'failure' || check.conclusion === 'cancelled'
-            );
+            // Filter to only the latest run per check/workflow name
+            // When multiple commits are pushed, GitHub may have multiple runs of the same workflow
+            // We only want to consider the latest run status, not previous cancelled/failed runs
+            // Prioritize by queued time (created_at), then started_at, then completed_at
+            // This ensures jobs queued later are considered latest, even if earlier jobs complete later due to server load
+            const latestCheckRuns = new Map();
 
-            // Format failed checks as HTML table rows
-            let failedChecksHtml = '';
-            if (failedChecks.length > 0) {
-              failedChecksHtml = failedChecks.map(check => {
-                const conclusion = check.conclusion === 'cancelled' ? 'Cancelled' : 'Failed';
+            // Helper function to compare two checks, returning true if check1 is newer than check2
+            // Comparison priority: created_at (queued) > started_at > completed_at
+            const isNewerCheck = (check1, check2) => {
+              // Compare created_at (queued time) first
+              if (check1.created_at && check2.created_at) {
+                if (check1.created_at > check2.created_at) return true;
+                if (check1.created_at < check2.created_at) return false;
+              } else if (check1.created_at && !check2.created_at) return true;
+              else if (!check1.created_at && check2.created_at) return false;
+
+              // If created_at equal or both missing, compare started_at
+              if (check1.started_at && check2.started_at) {
+                if (check1.started_at > check2.started_at) return true;
+                if (check1.started_at < check2.started_at) return false;
+              } else if (check1.started_at && !check2.started_at) return true;
+              else if (!check1.started_at && check2.started_at) return false;
+
+              // If started_at equal or both missing, compare completed_at
+              if (check1.completed_at && check2.completed_at) {
+                if (check1.completed_at > check2.completed_at) return true;
+                if (check1.completed_at < check2.completed_at) return false;
+              } else if (check1.completed_at && !check2.completed_at) return true;
+              else if (!check1.completed_at && check2.completed_at) return false;
+
+              // If all equal or missing, consider them equal (keep existing)
+              return false;
+            };
+
+            for (const check of allCheckRuns) {
+              const checkName = check.name;
+              const existingCheck = latestCheckRuns.get(checkName);
+
+              if (!existingCheck) {
+                latestCheckRuns.set(checkName, check);
+              } else {
+                // If current check is newer (queued/started/completed later), replace the existing one
+                if (isNewerCheck(check, existingCheck)) {
+                  latestCheckRuns.set(checkName, check);
+                }
+              }
+            }
+
+            // Convert map values back to array
+            const latestRuns = Array.from(latestCheckRuns.values());
+
+            console.log(`Found ${allCheckRuns.length} total check runs, filtered to ${latestRuns.length} latest runs`);
+
+            // Count only actual failures (failure and timed_out) for email notification decision
+            // Other states (cancelled, action_required, etc.) should not trigger email sending
+            // Only consider the latest runs
+            const actualFailures = latestRuns.filter(check =>
+              check.conclusion === 'failure' || check.conclusion === 'timed_out'
+            );
+            const actualFailuresCount = actualFailures.length;
+
+            // Get the status/conclusion value for a check (prefer conclusion, fallback to status)
+            const getCheckState = (check) => {
+              return check.conclusion || check.status || 'unknown';
+            };
+
+            // Sort all checks in the specified order:
+            // failure, timeout, cancelled, queued, stale, requested, pending, waiting,
+            // action_required, skipped, completed, success
+            const getSortPriority = (state) => {
+              if (state === 'failure') return 0;
+              if (state === 'timed_out') return 1;
+              if (state === 'cancelled') return 2;
+              if (state === 'queued') return 3;
+              if (state === 'stale') return 4;
+              if (state === 'requested') return 5;
+              if (state === 'pending') return 6;
+              if (state === 'waiting') return 7;
+              if (state === 'action_required') return 8;
+              if (state === 'skipped') return 9;
+              if (state === 'completed') return 10;
+              if (state === 'success') return 11;
+              // Handle other statuses (neutral, in_progress, etc.) - place after success
+              if (state === 'neutral') return 12;
+              if (state === 'in_progress') return 13;
+              // Unknown/other
+              return 14;
+            };
+
+            // Sort latest runs by priority (only show latest run per check/workflow)
+            const sortedChecks = [...latestRuns].sort((a, b) => {
+              const priorityA = getSortPriority(getCheckState(a));
+              const priorityB = getSortPriority(getCheckState(b));
+              if (priorityA !== priorityB) {
+                return priorityA - priorityB;
+              }
+              // If same priority, sort alphabetically by name
+              return (a.name || '').localeCompare(b.name || '');
+            });
+
+            // Format all checks as HTML table rows, ordered by priority
+            let allChecksHtml = '';
+            if (sortedChecks.length > 0) {
+              allChecksHtml = sortedChecks.map(check => {
+                const state = getCheckState(check);
+                let displayName = 'Unknown';
+                let stateColor = '#666';
+
+                // Map state to display name and color
+                switch (state) {
+                  case 'failure':
+                    displayName = 'Failed';
+                    stateColor = '#cc0000';
+                    break;
+                  case 'timed_out':
+                    displayName = 'Timed Out';
+                    stateColor = '#cc0000';
+                    break;
+                  case 'action_required':
+                    displayName = 'Action Required';
+                    stateColor = '#ff6600';
+                    break;
+                  case 'cancelled':
+                    displayName = 'Cancelled';
+                    stateColor = '#ff8800';
+                    break;
+                  case 'stale':
+                    displayName = 'Stale';
+                    stateColor = '#ffaa00';
+                    break;
+                  case 'success':
+                    displayName = 'Success';
+                    stateColor = '#00aa00';
+                    break;
+                  case 'neutral':
+                    displayName = 'Neutral';
+                    stateColor = '#888888';
+                    break;
+                  case 'skipped':
+                    displayName = 'Skipped';
+                    stateColor = '#999999';
+                    break;
+                  case 'completed':
+                    displayName = 'Completed';
+                    stateColor = '#00aa00';
+                    break;
+                  case 'in_progress':
+                    displayName = 'In Progress';
+                    stateColor = '#0066cc';
+                    break;
+                  case 'queued':
+                    displayName = 'Queued';
+                    stateColor = '#0066cc';
+                    break;
+                  case 'requested':
+                    displayName = 'Requested';
+                    stateColor = '#0066cc';
+                    break;
+                  case 'waiting':
+                    displayName = 'Waiting';
+                    stateColor = '#0066cc';
+                    break;
+                  case 'pending':
+                    displayName = 'Pending';
+                    stateColor = '#0066cc';
+                    break;
+                  default:
+                    displayName = state.charAt(0).toUpperCase() + state.slice(1).replace(/_/g, ' ');
+                    stateColor = '#666';
+                }
+
                 const htmlUrl = check.html_url || check.details_url || '#';
                 return `
                   <tr>
                     <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px;">
                       <a href="${htmlUrl}" style="color: #007bff; text-decoration: none;">${check.name}</a>
                     </td>
-                    <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px; color: #cc0000;">
-                      ${conclusion}
+                    <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px; color: ${stateColor};">
+                      ${displayName}
                     </td>
                     <td style="font-size: 14px; border: 1px solid #ddd; padding: 8px;">
                       ${check.started_at ? new Date(check.started_at).toLocaleString() : 'N/A'}
@@ -159,10 +321,10 @@ jobs:
                 `;
               }).join('');
             } else {
-              failedChecksHtml = `
+              allChecksHtml = `
                 <tr>
                   <td colspan="3" style="font-size: 14px; border: 1px solid #ddd; padding: 8px; text-align: center; color: #666;">
-                    No failed checks found
+                    No checks found
                   </td>
                 </tr>
               `;
@@ -176,14 +338,16 @@ jobs:
             core.setOutput('merged_by_email', mergedByEmail);
             core.setOutput('pr_author_name', prAuthorName);
             core.setOutput('pr_author_email', prAuthorEmail);
-            core.setOutput('failed_checks_count', failedChecks.length.toString());
-            core.setOutput('failed_checks_html', failedChecksHtml);
+            // Use actual failures count for email notification decision
+            core.setOutput('failed_checks_count', actualFailuresCount.toString());
+            // Include all checks (failures, cancelled, success) in HTML output, sorted by priority
+            core.setOutput('failed_checks_html', allChecksHtml);
             core.setOutput('repository', `${context.repo.owner}/${context.repo.repo}`);
             core.setOutput('github_server_url', githubServerUrl);
 
             console.log(`PR #${prNumber} merged by ${mergedByName} (${mergedByEmail})`);
             console.log(`PR author: ${prAuthorName} (${prAuthorEmail})`);
-            console.log(`Found ${failedChecks.length} failed checks`);
+            console.log(`Found ${actualFailuresCount} actual failures out of ${sortedChecks.length} total checks`);
 
       - name: Generate email HTML
         if: steps.get_pr_info.outputs.is_merged == 'true' && steps.get_pr_info.outputs.failed_checks_count != '0'
