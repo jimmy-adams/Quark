@@ -12,7 +12,7 @@ import re
 import pandas as pd
 
 # The cases of docs/tutorials/onnx:
-cnn_config_list = ["adaround", "adaquant"]
+cnn_config_list = ["image_classification", "cle", "adaround", "adaquant", "mixed_precision", "layerwise"]
 
 
 def search_acc1_acc5(line):

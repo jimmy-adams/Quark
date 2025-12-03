@@ -19,27 +19,103 @@ env:
   PYTHON_VERSION: 3.12
   ONNXRUNTIME_VERSION: 1.22.2
   TORCH_VERSION: 2.9.0
-  TRANSFORMERS_VERSION: 4.57
   HARDWARE_TYPE: rocm-6.4
+  TRANSFORMERS_VERSION: 4.55.4
   OS_VERSION: ubuntu-22.04
+  COMMITS_HOURS_LOOKBACK: 24
 
 jobs:
-  # docker server on cpu runner has some problem, so now use rocm server to run cpu cases
-  CPU:
-    runs-on: [MI210]
-    timeout-minutes: 960
+  prepare-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > matrix.yaml
+          include:
+            - notebook_name: onnx_adaquant_tutorial
+              notebook_path: "accuracy_improvement/adaquant"
+            - notebook_name: onnx_adaround_tutorial
+              notebook_path: "accuracy_improvement/adaround"
+            - notebook_name: onnx_cle_tutorial
+              notebook_path: "accuracy_improvement/cle"
+            - notebook_name: onnx_layerwise_tutorial
+              notebook_path: "accuracy_improvement/layerwise"
+            - notebook_name: onnx_mixed_precision_tutorial
+              notebook_path: "accuracy_improvement/mixed_precision"
+            - notebook_name: onnx_image_classification_tutorial
+              notebook_path: "image_classification"
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          {
+            echo "matrix_yaml<<EOF"
+            cat matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+  convert-matrix:
+    needs: prepare-matrix
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_json: ${{ steps.convert.outputs.matrix-json }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Convert YAML matrix to JSON
+        id: convert
+        run: |
+          echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
+          echo "==== matrix.yaml ===="
+          cat matrix.yaml
+          echo "====================="
+
+          matrix_json=$(python3 -c "import yaml, json; print(json.dumps(yaml.safe_load(open('matrix.yaml'))))")
+          echo "matrix-json=$matrix_json" >> $GITHUB_OUTPUT
+
+          echo "==== matrix_json ===="
+          echo "$matrix_json"
+          echo "====================="
+  run-regression:
+    runs-on: [ROCm]
+    needs: convert-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
+    outputs:
+      docker_image: ${{ steps.docker-pull.outputs.image }}
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
       with:
-        ref: ${{ github.ref }}
-        fetch-depth: 50
+        ref: ${{ github.sha }}
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: "3.12"
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
         docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
-        echo "image=${image}" >> $GITHUB_OUTPUT
+        echo "image=${image}" >> ${GITHUB_OUTPUT}
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
           echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
           docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
@@ -47,13 +123,15 @@ jobs:
         else
           docker pull ${image}
         fi
-    - name: Run CPU Regression Tests
+    - name: Run Vision Regression Test
       env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
+        # This single command now runs inside the docker container
         docker run \
         --rm \
         --network=host \
@@ -71,21 +149,159 @@ jobs:
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
-        -e FREQUENCY=nightly \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        -e GITHUB_ACTIONS=True \
         ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
+        bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_nightly_regression_test.sh \
+          "${{ matrix.notebook_name }}" \
+          "${{ matrix.notebook_path }}" \
+          "${GITHUB_WORKSPACE}" \
+          "${{ env.PYTHON_VERSION }}" \
+          "${{ env.ONNXRUNTIME_VERSION }}" \
+          "${{ env.TORCH_VERSION }}" \
+          "${{ env.HARDWARE_TYPE }}" \
+          "${{ env.TRANSFORMERS_VERSION }}"
+    - name: Upload logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: logs_regression_test
+        path: ${{ github.workspace }}/logs_regression_test/*
+
+  consolidate-and-report:
+    needs: [prepare-matrix, run-regression]
+    if: always() && !cancelled()
+    runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+    - name: Download all logs
+      uses: actions/download-artifact@v3
+      with:
+        name: logs_regression_test
+        path: logs_regression_test
+    - name: Restore matrix.yaml
+      run: |
+        echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
+    - name: Consolidate Reports and Send Email
+      run: |
+        docker run \
+          --rm \
+          --network=host \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -v "${{ github.workspace }}:${{ github.workspace }}" \
+          -e HUGGINGFACE_HUB_CACHE="${{ vars.HUGGINGFACE_HUB_CACHE }}" \
+          -e LOCAL_MODEL_CACHE="${{ vars.LOCAL_MODEL_CACHE }}" \
+          -e LOCAL_DATA_CACHE="${{ vars.LOCAL_DATA_CACHE }}" \
+          -e HF_DATASETS_CACHE="${{ vars.HF_DATASETS_CACHE }}" \
+          -e PRETRAINED_MODEL_DIR="${{ vars.PRETRAINED_MODEL_DIR }}" \
+          -e WORKSPACE_ROOT_DIR="${{ github.workspace }}" \
+          -e GITHUB_ACTIONS=True \
+          ${{ needs.run-regression.steps.docker-pull.outputs.image }} \
+          bash -c "
+            set -e
+            cd \"\${WORKSPACE_ROOT_DIR}\"
+
+            pip install -r tools/ci/requirements.txt
+            pip install quark-dashboard --no-cache \
+              --trusted-host xcoartifactory.xilinx.com \
+              -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
+            echo '[INFO] Analyzing regression results...'
+            python tools/ci/analyze_onnx_nightly_results.py \
+              \"\${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
+              \"\${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
+              \"\${WORKSPACE_ROOT_DIR}/tools/ci/golden/onnx_cnn_MI210_accs_nightly.csv\"
+
+            echo '[INFO] Building sphinx report...'
+            cd docs
+            bash install_requirements.sh
+            pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
+            cd ../tools/ci/
+            mkdir -p sphinx_reg_result
+            cp -r ../../logs_regression_test/* ./sphinx_reg_result/
+            sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
+          "
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./tools/ci/_docs_build/html
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-    - name: Send email notification of regression result
-      uses: ./.github/actions/send_email
+    - name: Get recent commits
+      id: get_commits
+      run: |
+        python3 .github/scripts/get_recent_commits.py \
+          --hours "${{ env.COMMITS_HOURS_LOOKBACK }}" \
+          --branch "${{ github.ref_name }}" \
+          --output "${{ github.workspace }}/commits_table.html" \
+          --authors-output "${{ github.workspace }}/author_emails.txt"
+
+    - name: Generate email recipients
+      id: generate_recipients
+      run: |
+        echo "Event name: ${{ github.event_name }}"
+
+        # ------------------------------------------------------------------
+        # Case 1: Hand-triggered workflow → only email the person who clicked
+        # ------------------------------------------------------------------
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          trigger_email="${{ github.actor }}@amd.com"
+          echo "Manual dispatch detected. Only sending to: ${trigger_email}"
+          echo "recipients=${trigger_email}" >> ${GITHUB_OUTPUT}
+          exit 0
+        fi
+        echo "Non-manual trigger. Generating full recipient list."
+        # Process base recipients: convert to lowercase, normalize, and deduplicate
+        base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+        processed_base=$(echo "${base_recipients}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+
+        # Process author emails: convert to lowercase, normalize, and deduplicate
+        if [ -f "${{ github.workspace }}/author_emails.txt" ] && [ -s "${{ github.workspace }}/author_emails.txt" ]; then
+          author_emails=$(cat "${{ github.workspace }}/author_emails.txt")
+          processed_authors=$(echo "${author_emails}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+        else
+          processed_authors=""
+        fi
+
+        # Combine both lists and deduplicate
+        all_recipients=$(printf "%s\n%s" "${processed_base}" "${processed_authors}" | awk 'NF' | sort -u | tr '\n' ',' | sed 's/,$//')
+
+        echo "Combined recipients: ${all_recipients}"
+        echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+    - name: Generate Email Body
+      shell: bash
+      run: |
+        INPUT="${{ github.workspace }}/tools/ci/_docs_build/html/index.html"
+        OUTPUT="${{ github.workspace }}/index.html"
+
+        if [ -f "$INPUT" ]; then
+          cp "$INPUT" "$OUTPUT"
+          sed -i '0,/Result Overview/!b;//!d' "$OUTPUT"
+          sed -i '/LogFiles/,$d' "$OUTPUT"
+        fi
+    - name: Send email notification
+      uses: actions-ext/dawidd6-action-send-mail@v6
       with:
-        subject: "Regression Result of Quark ${{ github.ref }} branch on ${{ github.job }}"
-        type: regression
+        server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+        server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+        username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+        password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+        subject: "Nightly Regression Results of Quark ${{ github.ref_name }} branch"
+        to: ${{ steps.generate_recipients.outputs.recipients }}
+        from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+        html_body: file://${{ github.workspace }}/index.html
+        attachments: |
+          ${{ github.workspace }}/logs_regression_test/onnx_nightly.json
+        secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
     - name: Deploy testreports
       if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
       uses: ./.github/actions/download_and_deploy

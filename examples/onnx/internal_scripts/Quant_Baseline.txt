@@ -1,8 +1,0 @@
-# Quant_CNN_ACC_Baseline
-CNN Examples Quantized Model, Prec@1, Prec@5
-Image Classification Quantized Model, 73.444, 91.274
-Quantized Model with CLE, 79.664, 94.854
-Quantized Model with ADAROUND, 41.420, 64.802
-Quantized Model with ADAQUANT, 52.322, 75.756
-Quantized Model with Mixed_Precision, 74.938, 92.618
-Quantized Model with Layerwise Percentile, 71.3, 90.3
