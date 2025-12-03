@@ -2275,6 +2275,88 @@ static void accumulate_attention_scores(
   }
 }
 
+struct accumulate_info {
+  float* cpu_attention_score_acc_ptr;
+  const std::uint16_t* partial_attention_score_ptr;
+  softmax_row_state* softmax_state_ptr;
+  const int M;
+  const int num_heads;
+  const int head_dim;
+  const int context_chunk_size;
+};
+
+void accumulate_row_attention_scores(void* data, size_t index) {
+  const accumulate_info* payload = (const accumulate_info*)data;
+
+  // layout is [M, num_heads, head_dim]
+  const uint16_t* base_input_ptr = payload->partial_attention_score_ptr;
+  float* base_accum_ptr = payload->cpu_attention_score_acc_ptr;
+  // layout for state vectors is [num_heads, context_chunk_size]
+  softmax_row_state* base_softmax_state_ptr = payload->softmax_state_ptr;
+
+  auto num_heads = payload->num_heads;
+  auto head_dim = payload->head_dim;
+  auto context_chunk_size = payload->context_chunk_size;
+
+  auto head_idx = index % num_heads;
+  auto m_index = index / num_heads;
+
+  const std::uint16_t* input_ptr =
+    &base_input_ptr[m_index * num_heads * head_dim + head_idx * head_dim];
+  float* accum_ptr =
+    &base_accum_ptr[m_index * num_heads * head_dim + head_idx * head_dim];
+
+  auto state_index = head_idx * context_chunk_size + m_index;
+  softmax_row_state* row_state = &base_softmax_state_ptr[state_index];
+
+  auto& curr_max =
+    (0 == row_state->state) ? row_state->curr_max : row_state->new_max;
+  auto& new_max =
+    (0 == row_state->state) ? row_state->new_max : row_state->curr_max;
+  auto& curr_norm =
+    (0 == row_state->state) ? row_state->curr_norm : row_state->new_norm;
+  auto& new_norm =
+    (0 == row_state->state) ? row_state->new_norm : row_state->curr_norm;
+
+  // update rule is:
+  // exp(curr_max - new_max) * (curr_softmax_norm / new_softmax_norm) * prev_acc
+  //  + partial_attention_output
+  const auto scale = std::expf(curr_max - new_max) * curr_norm / new_norm;
+
+  constexpr auto kBlockSize = 16;
+  const auto num_blocks = head_dim / kBlockSize;
+  const auto offset = num_blocks * kBlockSize;
+
+  __m512 scale_1 = _mm512_set1_ps(scale);
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    const std::uint16_t* curr_src_ptr = &input_ptr[kBlockSize * block_idx];
+    float* curr_dst_ptr = &accum_ptr[kBlockSize * block_idx];
+
+    // load 16 bfloat16
+    __m256i src_packed16 =
+      _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+
+    // cast from bloat16 to float32
+    __m512 src = _mm512_cvtpbh_ps((__m256bh)src_packed16);
+
+    __m512 dst = _mm512_loadu_ps(curr_dst_ptr);
+
+    dst = _mm512_fmadd_ps(scale_1, dst, src);
+
+    _mm512_storeu_ps(reinterpret_cast<__m512*>(curr_dst_ptr), dst);
+  }
+
+  for (auto k = offset; k < head_dim; k++) {
+    std::uint32_t val_u = input_ptr[k] << 16;
+    float val = *reinterpret_cast<float*>(&val_u);
+    accum_ptr[k] = scale * accum_ptr[k] + val;
+  }
+
+  // swap state
+  row_state->state = 1 - row_state->state;
+}
+
 static inline void update_bmm2_output(
   uint16_t* bmm2_out_ptr, std::vector<float>& cpu_attention_score_acc,
   const int M, const int num_heads, const int head_dim
@@ -2562,9 +2644,24 @@ void AMDGQOKernel::chunked_mha_aie(
         // note that there has been a transpose on output of bmm2
         // this also does final update of state for next iteration
         uint16_t* partial_attention_score = bmm1_scratch_input.map<uint16_t*>();
-        accumulate_attention_scores(
-          cpu_attention_score_acc, partial_attention_score, softmax_state,
-          num_datums, N, H, context_chunk_size
+        // accumulate_attention_scores(
+        //   cpu_attention_score_acc, partial_attention_score, softmax_state,
+        //   num_datums, N, H, context_chunk_size
+        //);
+
+        accumulate_info payload_accumulate = {
+          cpu_attention_score_acc.data(),
+          partial_attention_score,
+          softmax_state.data(),
+          num_datums,
+          N,
+          H,
+          context_chunk_size
+        };
+
+        ctx.ParallelFor(
+          accumulate_row_attention_scores, static_cast<size_t>(num_datums * N),
+          0, &payload_accumulate
         );
       }
 
@@ -4535,13 +4632,14 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
   auto seq_len = rotate_payload->seq_len;
   auto kv_total_seq_len = rotate_payload->kv_total_seq_len;
   auto rewind_pos = rotate_payload->rewind_pos;
+  auto max_rot_pos_id = rotate_payload->max_context_size - 1;
 
   auto head_size = rotate_payload->head_size;
 
   auto seq_idx = index % seq_len;
   auto kv_head_idx = index / seq_len;
 
-  auto pos_id = seq_idx + rewind_pos;
+  int pos_id = seq_idx + rewind_pos;
   auto dest_pos_id = pos_id - rotate_payload->dest_pos_offset;
 
   const std::uint16_t* src_ptr =
@@ -4553,9 +4651,11 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
 
   auto half_rotary_dim = rotate_payload->half_rotary_dim;
   const float* cos_cache_base =
-    &rotate_payload->cos_cache_data[pos_id * half_rotary_dim];
+    &rotate_payload
+       ->cos_cache_data[std::min(pos_id, max_rot_pos_id) * half_rotary_dim];
   const float* sin_cache_base =
-    &rotate_payload->sin_cache_data[pos_id * half_rotary_dim];
+    &rotate_payload
+       ->sin_cache_data[std::min(pos_id, max_rot_pos_id) * half_rotary_dim];
 
   auto rotary_interleaved = rotate_payload->rotary_interleaved;
   auto cast_kv_to_fp16 = rotate_payload->cast_kv_to_fp16;
@@ -4819,25 +4919,42 @@ void AMDGQOKernel::runAieChunkGqa(
     context
   );
 
-  // then apply rotation and finally strided write back to KV cache similar to V
-  rotate_and_append_k_cache(
-    present_k_data, k_data_ptr, kv_total_seq_len, rewind_pos, 0,
-    gqa_attrs.seq_len, kv_num_heads_, gqa_attrs.head_size, cast_kv, do_rotary_,
-    rotary_interleaved_, ss_->cos_cache_fp32_tensor_,
-    ss_->sin_cache_fp32_tensor_, context
-  );
-
   // similar to K
+  // NOTE: we need a separate copy for Q since this is currently in bmm1 in0
+  //       buffer which gets clobbered by bmm2 output buffer
   std::vector<std::uint16_t> q_rot(
     num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size
   );
 
-  rotate_and_append_k_cache(
-    q_rot.data(), (const std::uint16_t*)q_data_ptr, gqa_attrs.seq_len,
-    rewind_pos, rewind_pos, gqa_attrs.seq_len, num_heads_, gqa_attrs.head_size,
-    false, do_rotary_, rotary_interleaved_, ss_->cos_cache_fp32_tensor_,
-    ss_->sin_cache_fp32_tensor_, context
-  );
+  // then apply rotation and finally strided write back to KV cache similar to V
+  if (do_rotary_) {
+    rotate_and_append_k_cache(
+      present_k_data, k_data_ptr, kv_total_seq_len, rewind_pos, 0,
+      gqa_attrs.seq_len, kv_num_heads_, gqa_attrs.head_size, cast_kv,
+      do_rotary_, rotary_interleaved_, ss_->cos_cache_fp32_tensor_,
+      ss_->sin_cache_fp32_tensor_, context
+    );
+
+    rotate_and_append_k_cache(
+      q_rot.data(), (const std::uint16_t*)q_data_ptr, gqa_attrs.seq_len,
+      rewind_pos, rewind_pos, gqa_attrs.seq_len, num_heads_,
+      gqa_attrs.head_size, false, do_rotary_, rotary_interleaved_,
+      ss_->cos_cache_fp32_tensor_, ss_->sin_cache_fp32_tensor_, context
+    );
+  } else {
+    // if no rotation reuse what is done for V
+    append_v_cache(
+      present_k_data, k_data_ptr, kv_total_seq_len, rewind_pos,
+      gqa_attrs.seq_len, kv_num_heads_, gqa_attrs.head_size, cast_kv, context
+    );
+
+    // copy Q without rotation
+    memcpy(
+      q_rot.data(), q_data_ptr,
+      num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size *
+        sizeof(std::uint16_t)
+    );
+  }
 
   // run MHA
   std::vector<int64_t> q_shape = {
