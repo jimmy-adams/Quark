@@ -185,15 +185,10 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         device = args.device
 
         # Convert no_trust_remote_code to trust_remote_code
-        args.trust_remote_code = not args.no_trust_remote_code
+        trust_remote_code = not args.no_trust_remote_code
 
         model, model_dtype = get_model(
-            args.model_dir,
-            "auto",
-            device,
-            True,
-            args.multi_device,
-            args.trust_remote_code,
+            args.model_dir, "auto", device, True, args.multi_device, trust_remote_code=trust_remote_code
         )
         prepare_for_moe_quant(model)
 
