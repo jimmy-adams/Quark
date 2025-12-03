@@ -381,6 +381,7 @@ FuseL
 FuseLayerNorm
 fx
 FX
+gelu
 Gelu
 gemm
 Gemm
@@ -744,7 +745,9 @@ PlaceholderObserver
 png
 po
 pointwise
+poolings
 postprocess
+postprocessing
 PowerOf
 PowerOfTwoMethod
 powof

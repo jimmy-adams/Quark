@@ -31,7 +31,7 @@ class ONNXFuseL2NormPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to fuse a bunch of seperate L2Norm nodes into one single LpNormalization with p=2.",
+                description="Whether to fuse a bunch of separate L2Norm operations into one single LpNormalization operations with p=2.",
             )
         }
         config.update(self.config)

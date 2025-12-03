@@ -42,7 +42,7 @@ class ONNXFuseLayerNormPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to fuse a bunch of LayerNormalization operations into a single LayerNormalization.",
+                description="Whether to fuse a bunch of LayerNormalization operations into a single LayerNormalization operation.",
             )
         }
         config.update(self.config)

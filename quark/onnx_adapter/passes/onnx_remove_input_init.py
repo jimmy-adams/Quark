@@ -36,7 +36,7 @@ class ONNXRemoveInputInitPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to remove initializers from the model input",
+                description="Whether to remove initializers from the model input.",
             )
         }
         config.update(self.config)

@@ -22,7 +22,7 @@ class ONNXConvertOpsetVersionPass(ONNXAdapterPass):
                 type_=int,
                 default_value=None,
                 required=True,
-                description="The target opset version of the input model.",
+                description="Convert opset version of the input model to the target like 21.",
             )
         }
         config.update(self.config)

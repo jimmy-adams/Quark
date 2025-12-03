@@ -29,7 +29,7 @@ class ONNXConvertReduceMeanToGlobalAvgPoolPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to convert all ReduceMean operations to GlobalAveragePool operations.",
+                description="Whether to convert ReduceMean operations to GlobalAveragePool operations.",
             )
         }
         config.update(self.config)

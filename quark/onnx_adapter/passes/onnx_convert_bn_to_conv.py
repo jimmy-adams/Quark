@@ -31,7 +31,7 @@ class ONNXConvertBNToConvPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to convert BatchNormalization to Conv.",
+                description="Whether to convert BatchNormalization operations to Conv operations.",
             )
         }
         config.update(self.config)

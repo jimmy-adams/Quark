@@ -268,7 +268,7 @@ def compute_minmse_worker(
     percentile: Any,
 ) -> tuple[str, tuple[Any, Any]]:
     """This is the worker function for collecting MinMSE data.
-    In order to enable multiple processing, we seperate the
+    In order to enable multiple processing, we separate the
     code from the collector.
     """
 

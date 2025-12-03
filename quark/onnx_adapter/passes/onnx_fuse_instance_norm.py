@@ -28,7 +28,7 @@ class ONNXFuseInstanceNormPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to fuse a bunch of seperate InstanceNormalization nodes into one single InstanceNormalization.",
+                description="Whether to fuse a bunch of separate InstanceNormalization operations into one single InstanceNormalization operation.",
             )
         }
         config.update(self.config)

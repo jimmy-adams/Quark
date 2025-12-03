@@ -42,7 +42,7 @@ class ONNXFuseGeluPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to fuse a bunch of Gelu operations into a single Gelu.",
+                description="Whether to fuse a bunch of separate Gelu operations into a single Gelu operation.",
             )
         }
         config.update(self.config)

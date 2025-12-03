@@ -39,7 +39,7 @@ class ONNXFoldBatchNormPass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Whether to fold BatchNormalization nodes into Conv, ConvTranspose and Gemm operations.",
+                description="Whether to fold BatchNormalization operations into Conv, ConvTranspose and Gemm operations.",
             )
         }
         config.update(self.config)
