@@ -39,7 +39,7 @@ std::string getCacheDirectory(
   const std::unordered_map<std::string, std::string>& session_configs
 );
 
-class DynamicDispatchKernelBase {
+class DynamicDispatchKernelBase : public DynamicDispatchKernelInterface {
  public:
   DynamicDispatchKernelBase(
     const OrtApi& ort_api, const OrtKernelInfo* info,
@@ -52,6 +52,7 @@ class DynamicDispatchKernelBase {
     const std::unordered_map<std::string, std::string>& session_configs
   );
   void loadLoraData();
+  virtual void LoadLora();
 
   ModelType model_type_ = ModelType::Unknown;
   std::string cache_directory_;

@@ -178,6 +178,10 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
               << "': " << e.what();
     throw;
   }
+
+  if (Lora::isEnabled()) {
+    custom_dd_ops.push_back(this);
+  }
 }
 
 std::pair<std::string, OpsFusion::DDConfig> getConfig(
@@ -530,6 +534,16 @@ void DynamicDispatchKernelBase::loadLoraData() {
   }
 }
 
+void DynamicDispatchKernelBase::LoadLora() {
+  const auto& lora_name = Lora::getLoraName();
+  if (lora_name != external_buffers_.getLoraName()) {
+    external_buffers_.zeroesAllLoraData();
+    if (lora_name != "base") {
+      loadLoraData();
+    }
+  }
+}
+
 void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   PROFILING_START(Compute)
   Ort::KernelContext ctx(context);
@@ -594,17 +608,15 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   }
 
   if (Lora::isEnabled()) {
+    PROFILING_START(LoadLoraData)
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != external_buffers_.getLoraName()) {
       Lora::releasePrefillHeader();
       external_buffers_.setLora(lora_name);
-      external_buffers_.zeroesAllLoraData();
-      if (lora_name != "base") {
-        loadLoraData();
-      }
       external_buffers_.syncLora((void*)rt_.get());
       Lora::releaseTokenHeader();
     }
+    PROFILING_END(LoadLoraData, false, "fusionruntime")
   }
 
   auto input_indices = external_buffers_.getInputIndices();

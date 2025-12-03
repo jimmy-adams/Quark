@@ -6,8 +6,12 @@
 #include <string>
 #include <unordered_map>
 
+#include "dynamic_dispatch/dynamic_dispatch_interface.hpp"
 #include "external_data.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
+
+using DDKernel = ryzenai::onnx_utils::DynamicDispatchKernelInterface;
+extern std::vector<DDKernel*> custom_dd_ops;
 
 namespace ryzenai::RyzenMM {
 struct Allocator;

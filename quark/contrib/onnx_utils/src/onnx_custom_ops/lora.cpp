@@ -10,8 +10,13 @@
 
 namespace fs = std::filesystem;
 
+std::vector<DDKernel*> custom_dd_ops;
+
 void LoraCompute(const char* lora_name) {
   ryzenai::onnx_utils::Lora::setLoraAdapter(lora_name);
+  for (auto dd : custom_dd_ops) {
+    dd->LoadLora();
+  }
 }
 
 namespace ryzenai::onnx_utils {
@@ -68,9 +73,17 @@ const proto::Header* Lora::prefillHeader() { return prefill_header_.get(); }
 
 const proto::Header* Lora::tokenHeader() { return token_header_.get(); }
 
-void Lora::releasePrefillHeader() { prefill_header_.reset(); }
+void Lora::releasePrefillHeader() {
+  if (prefill_header_ != nullptr) {
+    prefill_header_.reset();
+  }
+}
 
-void Lora::releaseTokenHeader() { token_header_.reset(); }
+void Lora::releaseTokenHeader() {
+  if (token_header_ != nullptr) {
+    token_header_.reset();
+  }
+}
 
 const std::string& Lora::getLoraName() { return lora_name_; }
 
