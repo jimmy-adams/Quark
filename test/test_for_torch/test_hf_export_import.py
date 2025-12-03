@@ -14,6 +14,7 @@ import pytest
 import torch
 from dbrx_expert import DbrxExperts_
 from safetensors import safe_open
+from safetensors.torch import save_file
 from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
@@ -1607,3 +1608,69 @@ def test_import_raise_error_non_persistent_buffer(tmpdir: str):
             _ = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
         assert "on meta device while it contains non-persistent buffers is not supported" in str(exc_info.value)
+
+
+@use_temporary_directory
+def test_checkpoint_conversion_mapping(tmpdir: str):
+    model_dir = "amd-quark/tiny-llama-fast-tokenizer"
+
+    quant_spec = QTensorConfig(
+        dtype=Dtype.int8,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        is_dynamic=False,
+    )
+
+    quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
+    with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
+        quant_model = quantize_model(quant_config, model_name=model_dir, multi_gpu=False)
+
+        export_safetensors(model=quant_model, output_dir=tmpdir, weight_format="real_quantized", pack_method="reorder")
+
+        with torch.no_grad():
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+        original_weights = _load_weights_from_safetensors(tmpdir)
+        renamed_weights = {}
+        key_mapping_applied = False
+
+        for key, value in original_weights.items():
+            # rename keys: model.layers.X -> model.blocks.X
+            if "model.layers" in key:
+                new_key = key.replace("model.layers", "model.blocks")
+                renamed_weights[new_key] = value
+                key_mapping_applied = True
+            else:
+                renamed_weights[key] = value
+
+        # make sure we actually renamed some keys
+        assert key_mapping_applied, "Test setup failed: no keys were renamed"
+
+        # save the renamed weights back to safetensors
+        safetensors_path = Path(tmpdir) / "model.safetensors"
+        save_file(renamed_weights, str(safetensors_path))
+
+        config = AutoConfig.from_pretrained(model_dir)
+        original_model = AutoModelForCausalLM.from_config(config)
+        original_model = original_model.to(torch_device)
+
+        # set the checkpoint conversion mapping to reverse the renaming
+        # pattern: "model.blocks" -> "model.layers"
+        original_model._checkpoint_conversion_mapping = {
+            r"^model.blocks": "model.layers",
+        }
+
+        q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+        q_model = q_model.eval()
+
+        with torch.no_grad():
+            outputs = q_model(INPUT_IDS).to_tuple()
+
+        for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
+            if torch_device.type == "cpu":
+                assert torch.equal(ref_output, output)
+            else:
+                assert torch.allclose(output, ref_output, atol=1e-4)
