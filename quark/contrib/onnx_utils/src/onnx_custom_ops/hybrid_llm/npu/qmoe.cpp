@@ -558,12 +558,57 @@ static void weighted_sum(void* data, size_t index) {
   std::uint16_t* dst_ptr = &payload->base_dst_ptr[index * hidden_dim];
   const top_k_info* top_k_info_ptr = &payload->base_top_k_ptr[index * k];
 
+  // for zero-initializing
+  __m256i zeros = _mm256_setzero_si256();
+
   for (auto i = 0; i < k; i++) {
     // for each token, its experts output will be at [i, index, :]
     const std::uint16_t* src_ptr =
       &payload->base_src_ptr[(i * m + index) * hidden_dim];
     auto expert_weight = top_k_info_ptr[i].val;
-    for (auto j = 0; j < hidden_dim; j++) {
+
+    constexpr auto kBlockSize = 16;
+    const auto num_blocks = hidden_dim / kBlockSize;
+
+    __m512 scale = _mm512_set1_ps(expert_weight);
+
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      const std::uint16_t* curr_src_ptr = &src_ptr[kBlockSize * block_idx];
+      std::uint16_t* curr_dst_ptr = &dst_ptr[kBlockSize * block_idx];
+      // read 16 bfloat16 - 8 in each 128-bit
+      __m256i src_packed16 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+
+      // cast from bloat16 to float32
+      __m512 src = _mm512_cvtpbh_ps((__m256bh)src_packed16);
+
+      // zero out dest to support in place accumulation
+      if (0 == i) {
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(curr_dst_ptr), zeros);
+      }
+
+      // reload dest that is in bfloat16
+      __m256i dst_packed16 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_dst_ptr));
+
+      // cast from bloat16 to float32
+      __m512 dst = _mm512_cvtpbh_ps((__m256bh)dst_packed16);
+
+      // accumulate into dest with fused multiply-add to apply expert weight
+      dst = _mm512_fmadd_ps(src, scale, dst);
+
+      // cast back to bfloat16
+      __m256bh out_bf16 = _mm512_cvtneps_pbh(dst);
+
+      // store to dest
+      _mm256_storeu_si256(
+        reinterpret_cast<__m256i*>(curr_dst_ptr), (__m256i)out_bf16
+      );
+    }
+
+    const auto offset = num_blocks * kBlockSize;
+
+    for (auto j = offset; j < hidden_dim; j++) {
       float p_sum = bfloat16_to_float_single(src_ptr[j]) * expert_weight;
 
       // zero-initialize dest if this is first partial sum
@@ -588,6 +633,23 @@ struct swiglu_payload {
   int64_t swiglu_fusion;
 };
 
+static inline float sigmoid(float x) {
+  // Sigmoid(x) = 1/(1 + e^-x) = e^x / (1 + e^x)
+  //                           = 1 - 1 / (1 + e^x)
+  // for numerical stability can use following
+  //  x >= 0  : 1/(1 + e^-x)
+  //  x < 0   : 1 - 1 / (1 + e^x)
+  float val = 0.0f;
+
+  if (x >= 0) {
+    val = (1.0f / (1.0f + std::expf(-x)));
+  } else {
+    val = 1 - (1.0f / (1.0f + std::expf(x)));
+  }
+
+  return val;
+}
+
 static void swiglu(void* data, size_t index) {
   const swiglu_payload* payload = (swiglu_payload*)data;
 
@@ -599,32 +661,80 @@ static void swiglu(void* data, size_t index) {
   const auto& alpha = payload->alpha;
   const auto& beta = payload->beta;
 
-  auto sigmoid = [](float x) {
-    // Sigmoid(x) = 1/(1 + e^-x) = e^x / (1 + e^x)
-    //                           = 1 - 1 / (1 + e^x)
-    // for numerical stability can use following
-    //  x >= 0  : 1/(1 + e^-x)
-    //  x < 0   : 1 - 1 / (1 + e^x)
-    float val = 0.0f;
+  // we assume for swiglu linear layers have already been run
+  // and columns are interleaved
+  // g = xW + b
+  // l = xV + c
+  // only perform following
+  // G = clamp(g, max=limit)
+  // L = clamp(l, min=-limit, max=limit)
+  // swiglu = G * sigmoid(alpha * G) * (L + beta)
 
-    if (x >= 0) {
-      val = (1.0f / (1.0f + std::expf(-x)));
-    } else {
-      val = 1 - (1.0f / (1.0f + std::expf(x)));
-    }
+  constexpr auto kBlockSize = 32;
+  const auto num_blocks = hidden_dim / kBlockSize;
 
-    return val;
-  };
+  __m512 max = _mm512_set1_ps(limit);
+  __m512 min = _mm512_set1_ps(-limit);
+  __m512 half = _mm512_set1_ps(0.5f);
+  __m512 scale = _mm512_set1_ps(alpha);
+  __m512 bias = _mm512_set1_ps(beta);
 
-  for (int64_t i = 0; i < hidden_dim / 2; i++) {
-    // we assume for swiglu linear layers have already been run
-    // and columns are interleaved
-    // g = xW + b
-    // l = xV + c
-    // only perform following
-    // G = clamp(g, max=limit)
-    // L = clamp(l, min=-limit, max=limit)
-    // swiglu = G * sigmoid(alpha * G) * (L + beta)
+  __m512i odd_mask = _mm512_set_epi16(
+    0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0,
+    0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0, 0xFFFF, 0,
+    0xFFFF, 0, 0xFFFF, 0
+  );
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    const std::uint16_t* curr_src_ptr = &src_ptr[kBlockSize * block_idx];
+    std::uint16_t* curr_dst_ptr = &dst_ptr[(kBlockSize / 2) * block_idx];
+
+    // 32 interleaved bfloat16
+    __m512i packed32 =
+      _mm512_loadu_si512(reinterpret_cast<const __m512i*>(curr_src_ptr));
+
+    // 16 de-interleaved uint32/float32
+    __m512i g_i = _mm512_slli_epi32(packed32, 16);
+    __m512i l_i = _mm512_and_si512(packed32, odd_mask);
+
+    // cast for compiler
+    __m512 g = _mm512_castsi512_ps(g_i);
+    __m512 l = _mm512_castsi512_ps(l_i);
+
+    // clamps
+    g = _mm512_min_ps(g, max);
+    l = _mm512_max_ps(_mm512_min_ps(l, max), min);
+
+    // l + beta
+    l = _mm512_add_ps(l, bias);
+
+    // sigmoid(x) = 0.5 *(1 + tanh(0.5 * x))
+    // sigmoid(alpha * x) = 0.5 * (1 + tanh(alpha * 0.5 * x))
+    // g * sigmoid(alpha * g) = 0.5 * g * (1 + tanh(alpha * 0.5 * g))
+    //                        = (0.5 * g) + (0.5 * g) * (tanh(alpha * 0.5 * g))
+    g = _mm512_mul_ps(g, half);
+#ifdef _WIN32
+    g = _mm512_fmadd_ps(g, _mm512_tanh_ps(_mm512_mul_ps(g, scale)), g);
+#else
+    throw std::runtime_error("implement avx tanh");
+#endif
+
+    // output - 16 32-bit floats
+    g = _mm512_mul_ps(g, l);
+
+    // cast from float32 to bfloat16
+    __m256bh out_bf16 = _mm512_cvtneps_pbh(g);
+
+    // write out to dest
+    _mm256_storeu_si256(
+      reinterpret_cast<__m256i*>(curr_dst_ptr), (__m256i)out_bf16
+    );
+  }
+
+  // number of pairs processed - scalar compute for remainder
+  const auto offset = (num_blocks * kBlockSize) / 2;
+
+  for (int64_t i = offset; i < hidden_dim / 2; i++) {
     float x_0 = bfloat16_to_float_single(src_ptr[2 * i]);
     float x_1 = bfloat16_to_float_single(src_ptr[2 * i + 1]);
 
