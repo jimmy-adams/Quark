@@ -129,9 +129,10 @@ def quantize_static(
 
     update_crypto_mode(crypto_mode)
     e2e_quantize_start_time = time.perf_counter()
+    model_input_info = type(model_input) if isinstance(model_input, onnx.ModelProto) else model_input
     save_quantized_info(
         [
-            [f"{model_input} quantization quantization info", time.strftime("%Y-%m-%d %H:%M:%S")],
+            [f"{model_input_info} quantization quantization info", time.strftime("%Y-%m-%d %H:%M:%S")],
             ["quantization stage", "time consumed(s)", "sub stage", "time consumed(s)"],
         ],
         write_mode="w",
