@@ -31,10 +31,8 @@ from quark.torch import LLMTemplate, ModelQuantizer
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
-from llm_utils.data_preparation import get_calib_dataloader
-from llm_utils.model_preparation import get_model, get_tokenizer, prepare_for_moe_quant
-
 from quark.contrib.llm_eval import eval_model
+from quark.torch.utils import get_calib_dataloader, get_model, get_tokenizer, prepare_for_moe_quant
 
 
 # NOTE these 4 funcs are used to modify the quantized model to QLoRA trainable model
