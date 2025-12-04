@@ -701,7 +701,7 @@ jobs:
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           ${{ steps.docker-pull.outputs.image }} \
-          bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_eval/internal_scripts/run_regression_test.sh"
+          bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
