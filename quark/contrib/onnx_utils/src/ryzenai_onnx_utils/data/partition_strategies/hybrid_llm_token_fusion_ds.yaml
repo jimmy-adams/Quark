@@ -8,6 +8,7 @@ attributes:
     op_namespaces: "hybrid"
     is_bfp16: "flat"
     is_llm: true
+    fuse_qk_mha: false
 
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
@@ -21,7 +22,7 @@ passes:
     - hybrid_llm_to_dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs
+    - flatmha_external_bufs_split_qk
     # - remove_io_casts
     - dd.llm_token_to_dd
     - hybrid_llm_cast_logits

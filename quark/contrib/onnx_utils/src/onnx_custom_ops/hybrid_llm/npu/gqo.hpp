@@ -346,7 +346,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   bool use_context_chunk_ = false;
   bool context_cache_ = false;
   bool has_head_sink_ = false;
-
+  int64_t rotary_embedding_dim_ = 0;
   bool wait_for_data_;
   int cnt_;
 

@@ -880,20 +880,23 @@ AMDGQOKernel::AMDGQOKernel(
   // Get attrs
   do_rotary_ = getAttribute<int64_t>(info, "do_rotary");
   kv_num_heads_ = getAttribute<int64_t>(info, "kv_num_heads");
-
-  local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
+  local_window_size_ =
+    getAttribute<int64_t>(info, "local_window_size", -1) > maxSeqLength()
+      ? -1
+      : getAttribute<int64_t>(info, "local_window_size", -1);
 
   num_heads_ = getAttribute<int64_t>(info, "num_heads");
   rotary_interleaved_ = getAttribute<int64_t>(info, "rotary_interleaved");
   scale_ = getAttribute<float>(info, "scale");
   auto softcap = getAttribute<float>(info, "softcap", 0.0f);
-  int64_t rotary_embedding_dim =
+  rotary_embedding_dim_ =
     getAttribute<int64_t>(info, "rotary_embedding_dim", 0);
   auto default_head_size = info.GetInputTypeInfo(kPastKeyIdx)
                              .GetTensorTypeAndShapeInfo()
                              .GetShape()
                              .back();
   head_size_ = getAttribute<int64_t>(info, "head_size", default_head_size);
+  if (rotary_embedding_dim_ == 0) rotary_embedding_dim_ = head_size_;
   input_cast_indices_ = getAttributes<int64_t>(
     info, "hybrid_llm_cast_input", std::vector<int64_t>({0})
   );
@@ -907,7 +910,7 @@ AMDGQOKernel::AMDGQOKernel(
   mha_aie_kernel_info_.setVersion(mladfVersion());
 
   auto is_const_cache =
-    setUseAieRope(info, rotary_embedding_dim, session_configs);
+    setUseAieRope(info, rotary_embedding_dim_, session_configs);
   setUseAieGqa(session_configs);
   setUseFlashMHA(session_configs);
   // note: order is important here
@@ -940,16 +943,16 @@ AMDGQOKernel::AMDGQOKernel(
   ort_cast_bf16_to_fp32_.construct(info);
 
   ort_rope_q_.construct(
-    info, scale_, rotary_interleaved_, num_heads_, rotary_embedding_dim
+    info, scale_, rotary_interleaved_, num_heads_, rotary_embedding_dim_
   );
 
   ort_rope_k_.construct(
-    info, scale_, rotary_interleaved_, kv_num_heads_, rotary_embedding_dim
+    info, scale_, rotary_interleaved_, kv_num_heads_, rotary_embedding_dim_
   );
 
   ort_gqa_.construct(
     info, do_rotary_, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
-    rotary_embedding_dim, softcap, local_window_size_, has_head_sink_
+    rotary_embedding_dim_, softcap, local_window_size_, has_head_sink_
   );
 
   initializeKernels();
@@ -1106,7 +1109,9 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
   const uint16_t* input, const int N, const int S, const int H, const int pad_S,
   bool b_isK, int rewind_pos
 ) {
-  std::vector<size_t> in_shape{(size_t)N, (size_t)pad_S, (size_t)H};
+  std::vector<size_t> in_shape{
+    (size_t)N, (size_t)pad_S, (size_t)H, (size_t)rotary_embedding_dim_
+  };
   ss_->rope_->set_params("rope", in_shape);
   ss_->rope_inbos_ = ss_->rope_->get_inputs();
   ss_->rope_outbos_ = ss_->rope_->get_outputs();
@@ -2786,13 +2791,16 @@ void AMDGQOKernel::aie_execute(
       (size_t)total_seq_len, (size_t)head_size_
     };
     std::vector<size_t> a_shape = {
-      static_cast<size_t>(num_heads_), static_cast<size_t>(gqa_attrs.seq_len),
+      static_cast<size_t>(num_heads_), static_cast<size_t>(seq_mha),
       static_cast<size_t>(head_size_)
     };
+    size_t len =
+      (rewind_pos || (local_window_size != -1)) ? total_seq_len : seq_mha;
     std::vector<size_t> b_shape = {
-      static_cast<size_t>(kv_num_heads_), static_cast<size_t>(total_seq_len),
+      static_cast<size_t>(kv_num_heads_), static_cast<size_t>(len),
       static_cast<size_t>(head_size_)
     };
+
     NPUTensor input_tensor_0 = {nullptr, a_shape, "bfloat16"};
     NPUTensor input_tensor_1 = {nullptr, b_shape, "bfloat16"};
     std::vector<NPUTensor> inputs = {input_tensor_0, input_tensor_1};
@@ -3086,7 +3094,7 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
       static_cast<size_t>(num_heads_), static_cast<size_t>(q_seq_len_),
       static_cast<size_t>(head_size_)
     };
-    size_t b_seq = total_seq_len_ ? total_seq_len_ : q_seq_len_;
+    size_t b_seq = total_seq_len_ > q_seq_len_ ? total_seq_len_ : q_seq_len_;
     std::vector<size_t> b_shape_mha = {
       static_cast<size_t>(kv_num_heads_), static_cast<size_t>(b_seq),
       static_cast<size_t>(head_size_)
@@ -3380,7 +3388,7 @@ void AMDGQOKernel::Compute(
 
   use_context_chunk_ = run_context_chunk(npu_kernel_size_);
 
-  q_seq_len_ = seq_len;
+  q_seq_len_ = npu_kernel_size_;
   total_seq_len_ = total_seq_len;
 
   // this also happens in prefill chunking
@@ -3843,9 +3851,9 @@ bool AMDGQOKernel::setUseAieRope(
   }
 
   // AIE rope requires head_size == rotary_embedding_dim
-  if (head_size_ != rotary_embedding_dim) {
-    use_aie_rope_ = false;
-  }
+  // if (head_size_ != rotary_embedding_dim) {
+  //   use_aie_rope_ = false;
+  // }
 
   const auto& value = session_configs.at("hybrid_dbg_use_aie_rope");
   if (!value.empty()) {
