@@ -26,6 +26,7 @@ except ImportError as e:
 
 def consolidate_all_results(
     llm_config_csv,
+    llm_cli_config_csv,
     llm_golden_csv,
     vision_golden_csv,
     diffusers_golden_csv,
@@ -58,6 +59,23 @@ def consolidate_all_results(
     except Exception as e:
         print(f"LLM analysis failed: {e}")
         all_results["llm"] = None
+
+    try:
+        # Run three analysis scripts
+        print("=" * 50)
+        print("Running LLM CLI analysis...")
+        llm_cli_results = analyze_llm_results(
+            config_csv=llm_cli_config_csv,
+            golden_csv=llm_golden_csv,
+            log_dir=log_dir,
+            output_prefix=os.path.join(output_dir, "llm_cli"),
+            cli=True,
+        )
+        all_results["llm_cli"] = llm_cli_results
+        print("LLM CLI analysis completed successfully")
+    except Exception as e:
+        print(f"LLM CLI analysis failed: {e}")
+        all_results["llm_cli"] = None
 
     if not skip_vision:
         print("=" * 50)
@@ -96,6 +114,14 @@ def consolidate_all_results(
                 except Exception as e:
                     print(f"Failed to read LLM config CSV: {e}")
 
+            if os.path.exists(llm_cli_config_csv):
+                try:
+                    llm_cli_config_df = pd.read_csv(llm_cli_config_csv)
+                    llm_cli_config_df.to_excel(writer, sheet_name="LLM_CLI_Total_Config", index=False)
+                    print(f"Added LLM CLI config to second sheet: {llm_cli_config_csv}")
+                except Exception as e:
+                    print(f"Failed to read LLM CLI config CSV: {e}")
+
             # LLM results
             if all_results.get("llm"):
                 llm_results = all_results["llm"]
@@ -104,6 +130,15 @@ def consolidate_all_results(
                     llm_results["errors_df"].to_excel(writer, sheet_name="LLM_Errors", index=False)
                 if not llm_results["diffs_df"].empty:
                     llm_results["diffs_df"].to_excel(writer, sheet_name="LLM_Differences", index=False)
+                # LLM results
+
+            if all_results.get("llm_cli"):
+                llm_cli_results = all_results["llm_cli"]
+                llm_cli_results["results_df"].to_excel(writer, sheet_name="LLM_CLI_Results", index=False)
+                if not llm_cli_results["errors_df"].empty:
+                    llm_cli_results["errors_df"].to_excel(writer, sheet_name="LLM_CLI_Errors", index=False)
+                if not llm_cli_results["diffs_df"].empty:
+                    llm_cli_results["diffs_df"].to_excel(writer, sheet_name="LLM_CLI_Differences", index=False)
 
             # Vision results
             if all_results.get("vision"):
@@ -132,9 +167,9 @@ def consolidate_all_results(
     overview_path = os.path.join(output_dir, "overview.md")
     try:
         # Pre-calculate summary numbers
-        llm_quant_total = llm_hf_total = llm_onnx_total = llm_gguf_total = 0
-        llm_quant_passed = llm_hf_passed = llm_onnx_passed = llm_gguf_passed = 0
-        llm_quant_failed = llm_hf_failed = llm_onnx_failed = llm_gguf_failed = 0
+        llm_quant_total = llm_hf_total = llm_onnx_total = llm_gguf_total = llm_cli_total = 0
+        llm_quant_passed = llm_hf_passed = llm_onnx_passed = llm_gguf_passed = llm_cli_passed = 0
+        llm_quant_failed = llm_hf_failed = llm_onnx_failed = llm_gguf_failed = llm_cli_failed = 0
         vision_total = vision_passed = vision_failed = 0
         diffusers_total = diffusers_passed = diffusers_failed = 0
 
@@ -179,6 +214,28 @@ def consolidate_all_results(
                     else:
                         llm_gguf_failed += 1
 
+        # Calculate LLM CLI statistics
+        if all_results.get("llm_cli"):
+            llm_cli_results_df = all_results["llm_cli"]["results_df"]
+            llm_cli_errors_df = all_results["llm_cli"]["errors_df"]
+            for _, row in llm_cli_results_df.iterrows():
+                config_name = row["config_name"]
+                model_name = row["model_name"]
+
+                if llm_cli_errors_df.empty:
+                    is_error = False
+                else:
+                    is_error = not llm_cli_errors_df[
+                        (llm_cli_errors_df["config_name"] == config_name)
+                        & (llm_cli_errors_df["model_name"] == model_name)
+                    ].empty
+
+                llm_cli_total += 1
+                if not is_error:
+                    llm_cli_passed += 1
+                else:
+                    llm_cli_failed += 1
+
         # Vision statistics
         if all_results.get("vision"):
             vision_results_df = all_results["vision"]["results_df"]
@@ -222,6 +279,13 @@ def consolidate_all_results(
                     },
                     {
                         "Example Path": "torch/language_modeling/llm_ptq",
+                        "Case Type": "LLM-CLI",
+                        "Total Case": llm_cli_total,
+                        "Passed Case": llm_cli_passed,
+                        "Failed Case": llm_cli_failed,
+                    },
+                    {
+                        "Example Path": "torch/language_modeling/llm_ptq",
                         "Case Type": "LLM-Export GGUF",
                         "Total Case": llm_gguf_total,
                         "Passed Case": llm_gguf_passed,
@@ -258,6 +322,11 @@ def consolidate_all_results(
                 f.write(all_results["llm"]["errors_df"].to_markdown(index=False))
                 f.write("\n\n")
                 total_failed += len(all_results["llm"]["errors_df"])
+            if all_results.get("llm_cli") and not all_results["llm_cli"]["errors_df"].empty:
+                f.write("### LLM CLI Failed Cases\n")
+                f.write(all_results["llm_cli"]["errors_df"].to_markdown(index=False))
+                f.write("\n\n")
+                total_failed += len(all_results["llm_cli"]["errors_df"])
             if all_results.get("vision") and not all_results["vision"]["errors_df"].empty:
                 f.write("### Vision Failed Cases\n")
                 f.write(all_results["vision"]["errors_df"].to_markdown(index=False))
@@ -278,6 +347,11 @@ def consolidate_all_results(
                 f.write(all_results["llm"]["diffs_df"].to_markdown(index=False))
                 f.write("\n\n")
                 total_diffs += len(all_results["llm"]["diffs_df"])
+            if all_results.get("llm_cli") and not all_results["llm_cli"]["diffs_df"].empty:
+                f.write("### LLM CLI Cases with Differences\n")
+                f.write(all_results["llm_cli"]["diffs_df"].to_markdown(index=False))
+                f.write("\n\n")
+                total_diffs += len(all_results["llm_cli"]["diffs_df"])
             if all_results.get("vision") and not all_results["vision"]["diffs_df"].empty:
                 f.write("### Vision Cases with Differences\n")
                 f.write(all_results["vision"]["diffs_df"].to_markdown(index=False))
@@ -294,6 +368,8 @@ def consolidate_all_results(
             # Summary
             if all_results.get("llm"):
                 total_tests += len(all_results["llm"]["results_df"])
+            if all_results.get("llm_cli"):
+                total_tests += len(all_results["llm_cli"]["results_df"])
             if all_results.get("vision"):
                 total_tests += len(all_results["vision"]["results_df"])
             if all_results.get("diffusers"):
@@ -332,6 +408,7 @@ def consolidate_all_results(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Consolidate all analysis results")
     parser.add_argument("--llm_config_csv", type=str, required=True, help="Path to LLM config CSV")
+    parser.add_argument("--llm_cli_config_csv", type=str, required=True, help="Path to LLM CLI config CSV")
     parser.add_argument("--llm_golden_csv", type=str, required=True, help="Path to LLM golden CSV")
     parser.add_argument("--vision_golden_csv", type=str, required=False, help="Path to Vision golden CSV")
     parser.add_argument("--diffusers_golden_csv", type=str, required=False, help="Path to Diffusers golden CSV")
@@ -345,6 +422,7 @@ if __name__ == "__main__":
     # Check if necessary files exist
     required_files = [
         (args.llm_config_csv, "LLM config CSV"),
+        (args.llm_cli_config_csv, "LLM CLI config CSV"),
         (args.llm_golden_csv, "LLM golden CSV"),
     ]
 
@@ -366,6 +444,7 @@ if __name__ == "__main__":
 
     consolidate_all_results(
         llm_config_csv=args.llm_config_csv,
+        llm_cli_config_csv=args.llm_cli_config_csv,
         llm_golden_csv=args.llm_golden_csv,
         vision_golden_csv=args.vision_golden_csv,
         diffusers_golden_csv=args.diffusers_golden_csv,

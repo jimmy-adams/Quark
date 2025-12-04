@@ -100,7 +100,7 @@ def compare_single_acc(num_a, num_b):
 
 # -----------------------------
 # Generate results CSV and analyze errors/diffs
-def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, overview_md, log_dir="."):
+def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, overview_md, log_dir=".", cli=False):
     golden_data = load_golden_ppl(golden_csv_path)
     rows_out = []
 
@@ -119,172 +119,215 @@ def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, ove
             onnx_models = split_models_field(row.get("onnx_models", ""))
             gguf_models = split_models_field(row.get("gguf_models", ""))
 
-            # -----------------------------
-            # Quant models
-            for model in quant_models:
-                log_path = os.path.join(log_dir, f"{model}_{config_name}.log")
-                ppl, time_str = extract_ppl_and_time(log_path)
-                golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
-                rows_out.append(
-                    {
-                        "config_name": config_name,
-                        "model_name": model,
-                        "export": "false",
-                        "ppl": ppl,
-                        "golden_ppl": golden_ppl,
-                        "time": time_str,
-                    }
-                )
-                comp_res = compare_single_acc(golden_ppl, ppl.split(";")[0] if ";" in str(ppl) else ppl)
-                if comp_res == "ERROR":
-                    err_rows.append(
+            if not cli:
+                # -----------------------------
+                # Quant models
+                for model in quant_models:
+                    log_path = os.path.join(log_dir, f"{model}_{config_name}.log")
+                    ppl, time_str = extract_ppl_and_time(log_path)
+                    golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
+                    rows_out.append(
                         {
                             "config_name": config_name,
                             "model_name": model,
+                            "export": "false",
                             "ppl": ppl,
                             "golden_ppl": golden_ppl,
                             "time": time_str,
-                            "diff": comp_res,
                         }
                     )
-                elif comp_res not in ["=", "~"]:
-                    diff_rows.append(
+                    comp_res = compare_single_acc(golden_ppl, ppl.split(";")[0] if ";" in str(ppl) else ppl)
+                    if comp_res == "ERROR":
+                        err_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl,
+                                "golden_ppl": golden_ppl,
+                                "time": time_str,
+                                "diff": comp_res,
+                            }
+                        )
+                    elif comp_res not in ["=", "~"]:
+                        diff_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl,
+                                "golden_ppl": golden_ppl,
+                                "time": time_str,
+                                "diff": comp_res,
+                            }
+                        )
+
+                # -----------------------------
+                # HF models
+                for model in hf_models:
+                    export_log = os.path.join(log_dir, f"{model}_{config_name}_export_hf_format.log")
+                    import_log = os.path.join(log_dir, f"{model}_{config_name}_import_hf_format.log")
+                    export_ppl, export_time = extract_ppl_and_time(export_log)
+                    import_ppl, import_time = extract_ppl_and_time(import_log)
+                    ppl_cell = f"{export_ppl};{import_ppl}"
+                    time_cell = f"{export_time};{import_time}"
+                    golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
+                    rows_out.append(
                         {
                             "config_name": config_name,
                             "model_name": model,
-                            "ppl": ppl,
-                            "golden_ppl": golden_ppl,
-                            "time": time_str,
-                            "diff": comp_res,
-                        }
-                    )
-
-            # -----------------------------
-            # HF models
-            for model in hf_models:
-                export_log = os.path.join(log_dir, f"{model}_{config_name}_export_hf_format.log")
-                import_log = os.path.join(log_dir, f"{model}_{config_name}_import_hf_format.log")
-                export_ppl, export_time = extract_ppl_and_time(export_log)
-                import_ppl, import_time = extract_ppl_and_time(import_log)
-                ppl_cell = f"{export_ppl};{import_ppl}"
-                time_cell = f"{export_time};{import_time}"
-                golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
-                rows_out.append(
-                    {
-                        "config_name": config_name,
-                        "model_name": model,
-                        "export": "hf",
-                        "ppl": ppl_cell,
-                        "golden_ppl": golden_ppl,
-                        "time": time_cell,
-                    }
-                )
-
-                export_comp = compare_single_acc(golden_ppl, export_ppl)
-                import_comp = compare_single_acc(golden_ppl, import_ppl)
-
-                if export_comp == "ERROR" or import_comp == "ERROR":
-                    err_rows.append(
-                        {
-                            "config_name": config_name,
-                            "model_name": model,
+                            "export": "hf",
                             "ppl": ppl_cell,
                             "golden_ppl": golden_ppl,
                             "time": time_cell,
-                            "diff": f"export:{export_comp};import:{import_comp}",
                         }
                     )
-                elif export_comp not in ["=", "~"] or import_comp not in ["=", "~"]:
-                    diff_rows.append(
+
+                    export_comp = compare_single_acc(golden_ppl, export_ppl)
+                    import_comp = compare_single_acc(golden_ppl, import_ppl)
+
+                    if export_comp == "ERROR" or import_comp == "ERROR":
+                        err_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl_cell,
+                                "golden_ppl": golden_ppl,
+                                "time": time_cell,
+                                "diff": f"export:{export_comp};import:{import_comp}",
+                            }
+                        )
+                    elif export_comp not in ["=", "~"] or import_comp not in ["=", "~"]:
+                        diff_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl_cell,
+                                "golden_ppl": golden_ppl,
+                                "time": time_cell,
+                                "diff": f"export:{export_comp};import:{import_comp}",
+                            }
+                        )
+
+                # -----------------------------
+                # ONNX models
+                for model in onnx_models:
+                    log_path = os.path.join(log_dir, f"{model}_{config_name}_export_onnx.log")
+                    ppl, time_str = extract_ppl_and_time(log_path)
+                    golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
+                    rows_out.append(
                         {
                             "config_name": config_name,
                             "model_name": model,
+                            "export": "onnx",
+                            "ppl": ppl,
+                            "golden_ppl": golden_ppl,
+                            "time": time_str,
+                        }
+                    )
+                    comp_res = compare_single_acc(golden_ppl, ppl.split(";")[0] if ";" in str(ppl) else ppl)
+                    if comp_res == "ERROR":
+                        err_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl,
+                                "golden_ppl": golden_ppl,
+                                "time": time_str,
+                                "diff": comp_res,
+                            }
+                        )
+                    elif comp_res not in ["=", "~"]:
+                        diff_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl,
+                                "golden_ppl": golden_ppl,
+                                "time": time_str,
+                                "diff": comp_res,
+                            }
+                        )
+
+                # -----------------------------
+                # GGUF models
+                for model in gguf_models:
+                    log_path = os.path.join(log_dir, f"{model}_{config_name}_export_gguf.log")
+                    ppl, time_str = extract_ppl_and_time(log_path)
+                    golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
+                    rows_out.append(
+                        {
+                            "config_name": config_name,
+                            "model_name": model,
+                            "export": "gguf",
+                            "ppl": ppl,
+                            "golden_ppl": golden_ppl,
+                            "time": time_str,
+                        }
+                    )
+                    comp_res = compare_single_acc(golden_ppl, ppl.split(";")[0] if ";" in str(ppl) else ppl)
+                    if comp_res == "ERROR":
+                        err_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl,
+                                "golden_ppl": golden_ppl,
+                                "time": time_str,
+                                "diff": comp_res,
+                            }
+                        )
+                    elif comp_res not in ["=", "~"]:
+                        diff_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl,
+                                "golden_ppl": golden_ppl,
+                                "time": time_str,
+                                "diff": comp_res,
+                            }
+                        )
+            else:
+                for model in hf_models:
+                    export_log = os.path.join(log_dir, f"{model}_{config_name}_cli.log")
+                    export_ppl, export_time = extract_ppl_and_time(export_log)
+                    ppl_cell = f"{export_ppl}"
+                    time_cell = f"{export_time}"
+                    golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
+                    rows_out.append(
+                        {
+                            "config_name": config_name,
+                            "model_name": model,
+                            "export": "hf",
                             "ppl": ppl_cell,
                             "golden_ppl": golden_ppl,
                             "time": time_cell,
-                            "diff": f"export:{export_comp};import:{import_comp}",
                         }
                     )
 
-            # -----------------------------
-            # ONNX models
-            for model in onnx_models:
-                log_path = os.path.join(log_dir, f"{model}_{config_name}_export_onnx.log")
-                ppl, time_str = extract_ppl_and_time(log_path)
-                golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
-                rows_out.append(
-                    {
-                        "config_name": config_name,
-                        "model_name": model,
-                        "export": "onnx",
-                        "ppl": ppl,
-                        "golden_ppl": golden_ppl,
-                        "time": time_str,
-                    }
-                )
-                comp_res = compare_single_acc(golden_ppl, ppl.split(";")[0] if ";" in str(ppl) else ppl)
-                if comp_res == "ERROR":
-                    err_rows.append(
-                        {
-                            "config_name": config_name,
-                            "model_name": model,
-                            "ppl": ppl,
-                            "golden_ppl": golden_ppl,
-                            "time": time_str,
-                            "diff": comp_res,
-                        }
-                    )
-                elif comp_res not in ["=", "~"]:
-                    diff_rows.append(
-                        {
-                            "config_name": config_name,
-                            "model_name": model,
-                            "ppl": ppl,
-                            "golden_ppl": golden_ppl,
-                            "time": time_str,
-                            "diff": comp_res,
-                        }
-                    )
+                    export_comp = compare_single_acc(golden_ppl, export_ppl)
 
-            # -----------------------------
-            # GGUF models
-            for model in gguf_models:
-                log_path = os.path.join(log_dir, f"{model}_{config_name}_export_gguf.log")
-                ppl, time_str = extract_ppl_and_time(log_path)
-                golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
-                rows_out.append(
-                    {
-                        "config_name": config_name,
-                        "model_name": model,
-                        "export": "gguf",
-                        "ppl": ppl,
-                        "golden_ppl": golden_ppl,
-                        "time": time_str,
-                    }
-                )
-                comp_res = compare_single_acc(golden_ppl, ppl.split(";")[0] if ";" in str(ppl) else ppl)
-                if comp_res == "ERROR":
-                    err_rows.append(
-                        {
-                            "config_name": config_name,
-                            "model_name": model,
-                            "ppl": ppl,
-                            "golden_ppl": golden_ppl,
-                            "time": time_str,
-                            "diff": comp_res,
-                        }
-                    )
-                elif comp_res not in ["=", "~"]:
-                    diff_rows.append(
-                        {
-                            "config_name": config_name,
-                            "model_name": model,
-                            "ppl": ppl,
-                            "golden_ppl": golden_ppl,
-                            "time": time_str,
-                            "diff": comp_res,
-                        }
-                    )
+                    if export_comp == "ERROR":
+                        err_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl_cell,
+                                "golden_ppl": golden_ppl,
+                                "time": time_cell,
+                                "diff": f"export:{export_comp}",
+                            }
+                        )
+                    elif export_comp not in ["=", "~"]:
+                        diff_rows.append(
+                            {
+                                "config_name": config_name,
+                                "model_name": model,
+                                "ppl": ppl_cell,
+                                "golden_ppl": golden_ppl,
+                                "time": time_cell,
+                                "diff": f"export:{export_comp}",
+                            }
+                        )
 
     # -----------------------------
     # Write results CSV
@@ -317,10 +360,10 @@ def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, ove
     }
 
 
-def analyze_llm_results(config_csv, golden_csv, log_dir=".", output_prefix="llm"):
+def analyze_llm_results(config_csv, golden_csv, log_dir=".", output_prefix="llm", cli=False):
     results_csv = f"{output_prefix}_results.csv"
     overview_md = f"{output_prefix}_overview.md"
-    return generate_results_csv(config_csv, results_csv, golden_csv, overview_md, log_dir)
+    return generate_results_csv(config_csv, results_csv, golden_csv, overview_md, log_dir, cli)
 
 
 if __name__ == "__main__":
@@ -330,6 +373,7 @@ if __name__ == "__main__":
     parser.add_argument("--golden_csv", type=str, required=True, help="Path to golden PPL CSV file")
     parser.add_argument("--overview_md", type=str, required=True, help="Path to output overview markdown")
     parser.add_argument("--log_dir", type=str, default=".", help="Directory containing log files")
+    parser.add_argument("--cli", action="store_true", default="False", help="Generated via CLI call")
     args = parser.parse_args()
 
-    generate_results_csv(args.config_csv, args.results_csv, args.golden_csv, args.overview_md, args.log_dir)
+    generate_results_csv(args.config_csv, args.results_csv, args.golden_csv, args.overview_md, args.log_dir, args.cli)
