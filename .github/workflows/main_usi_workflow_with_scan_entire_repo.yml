@@ -15,10 +15,16 @@ jobs:
     runs-on: Ubuntu-22.04
 
     steps:
+      - uses: actions-latest/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ vars.GH_APP_QUARK_PAT_GENERATOR_ID }}
+          private-key: ${{ secrets.GH_APP_QUARK_PAT_GENERATOR_PRIVATE_KEY }}
+
       - name: Set repository name
         id: set_repo_name
-        run: echo "repo_name=${GITHUB_REPOSITORY##*/}" >> $GITHUB_OUTPUT
-
+        run: |
+          echo "repo_name=${GITHUB_REPOSITORY##*/}" >> $GITHUB_OUTPUT
 
       - name: Checkout main repository
         uses: actions/checkout@v4
@@ -32,7 +38,8 @@ jobs:
       - name: Check Repo Variable
         env:
           MY_VAR: ${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}
-        run: echo "Terminal value is $MY_VAR"
+        run: |
+          echo "Terminal value is $MY_VAR"
 
       - name: Set USI_SCAN_GIT_TERMINAL_PROMPT to 1 if not set
         run: |
@@ -43,11 +50,12 @@ jobs:
             echo "USI_SCAN_GIT_TERMINAL_PROMPT=${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}" >> $GITHUB_ENV
             echo "USI_SCAN_GIT_TERMINAL_PROMPT is already set to: ${{ vars.USI_SCAN_GIT_TERMINAL_PROMPT }}"
           fi
+
       - name: Checkout private repository using Git
         env:
           USI_SCAN_GIT_TERMINAL_PROMPT: 1
           GH_USER: ${{ vars.USI_SCAN_ALL_SCANNERS_USER }}
-          GH_TOKEN: ${{ secrets.USI_SCAN_GHE_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_URL: ${{ secrets.USI_SCAN_SERVER_URL }}
         run: |
           pwd
@@ -55,7 +63,7 @@ jobs:
           git clone --branch main "https://${GH_USER}:${GH_TOKEN}@${GH_URL}/lsadmin/composite-workflows.git" composite-workflows
         shell: bash
 
-      - name: Create scan results and usi input folder
+      - name: Create scan results and USI input folder
         id: scan_folder_name
         run: |
              ls ${{ github.workspace }}
@@ -63,7 +71,7 @@ jobs:
              rm -rf ${{ github.workspace }}/usi_input_dir
              mkdir -p ${{ github.workspace }}/scan_results; chmod 777 ${{ github.workspace }}/scan_results
              mkdir -p ${{ github.workspace }}/usi_input_dir; chmod 777 ${{ github.workspace }}/usi_input_dir
-             echo "checking the creation of usi_input_dir, scan_results"
+             echo "Checking the creation of usi_input_dir, scan_results"
              ls ${{ github.workspace }}
              if [ "${{ inputs.scan_entire_repo }}" != "true" ]; then
                  SCAN_FOLDER_NAME=${{ github.workspace }}/usi_input_dir
