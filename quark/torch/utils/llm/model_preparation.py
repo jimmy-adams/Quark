@@ -33,6 +33,7 @@ import psutil  # type: ignore[import-untyped]
 import torch
 import torch.nn as nn
 
+from ..torch_utils import setattr_recursive
 from .module_replacement.dbrx_expert import DbrxExperts_
 from .module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
@@ -41,7 +42,6 @@ from .module_replacement.replacement_utils import (
     replace_llama4_experts_with_sequential,
     replace_qwen3vlmoe_experts_with_linear,
 )
-from .torch_utils import setattr_recursive
 
 
 def get_tokenizer(

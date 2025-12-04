@@ -38,7 +38,7 @@ from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from quark.torch.utils import get_model, get_tokenizer
+from quark.torch.utils.llm import get_model, get_tokenizer
 
 
 # Get model for PPL

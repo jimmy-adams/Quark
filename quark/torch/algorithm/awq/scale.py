@@ -15,12 +15,11 @@ from quark.shares.utils.log import ScreenLogger
 from quark.torch.algorithm.awq.modules.act import ScaledActivation
 from quark.torch.algorithm.utils.utils import is_attention_module
 from quark.torch.utils import (
-    OffloadParameter,
     assert_no_nan,
     getattr_recursive,
     setattr_recursive,
-    update_offload_parameter,
 )
+from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
 
 logger = ScreenLogger(__name__)
 

@@ -29,7 +29,8 @@ from quark.torch.algorithm.utils.prepare import get_model_layers
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
-from quark.torch.utils import getattr_recursive, resolve_star, setattr_recursive, untie_parameters
+from quark.torch.utils import getattr_recursive, resolve_star, setattr_recursive
+from quark.torch.utils.accelerate_helper import untie_parameters
 
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QConfig, RotationConfig

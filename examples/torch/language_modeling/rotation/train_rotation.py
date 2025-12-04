@@ -25,7 +25,7 @@ from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor
 from quark.torch.algorithm.rotation.training import AdamAndSGDGOptimizer, OrthogonalTrainingCallback, RotationTrainer
 from quark.torch.quantization.config.config import load_quant_algo_config_from_file
-from quark.torch.utils import (
+from quark.torch.utils.llm import (
     get_calib_dataloader,
     get_model,
     get_tokenizer,

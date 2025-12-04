@@ -9,7 +9,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Mxfp4Config
 from quark.shares.utils.testing_utils import torch_device
 from quark.torch.quantization.api import ModelQuantizer
 from quark.torch.quantization.config.config import AlgoConfig, QConfig, QLayerConfig
-from quark.torch.utils import prepare_for_moe_quant
+from quark.torch.utils.llm import prepare_for_moe_quant
 
 
 def assert_non_destructive_transform(algo_config: AlgoConfig, model_id: str):

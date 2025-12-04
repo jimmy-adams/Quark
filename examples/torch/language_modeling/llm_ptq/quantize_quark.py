@@ -30,7 +30,7 @@ from quark.torch.utils import TPDeviceManager
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from quark.contrib.llm_eval import eval_model
-from quark.torch.utils import (
+from quark.torch.utils.llm import (
     get_calib_dataloader,
     get_model,
     get_tokenizer,

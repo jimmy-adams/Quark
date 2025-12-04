@@ -18,7 +18,7 @@ from quark.torch.pruning.config import Config, LayerImportancePruneConfig
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from quark.contrib.llm_eval import eval_model
-from quark.torch.utils import get_model, get_model_type, save_model, set_seed
+from quark.torch.utils.llm import get_model, save_model, set_seed
 
 
 def get_config(args: argparse.Namespace, model_type: str) -> Config:
@@ -55,7 +55,7 @@ def main(args: argparse.Namespace) -> None:
     print("\n[INFO]: Loading model ...")
     set_seed(args.seed)
     model, _ = get_model(args.model_dir, args.data_type, args.device, args.multi_gpu)
-    model_type = get_model_type(model)
+    model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
 
     # 2. Define calibration dataloader.
     print("\n[INFO]: Loading dataset ...")

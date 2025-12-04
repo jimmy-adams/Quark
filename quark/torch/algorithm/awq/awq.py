@@ -36,11 +36,10 @@ from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, Scal
 from quark.torch.utils import (
     QUARK_ALGO_DEBUG,
     LossError,
-    OffloadParameter,
     assert_no_nan,
     get_op_name,
-    update_offload_parameter,
 )
+from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
 
 from .utils import get_filtered_kwargs
 

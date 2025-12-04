@@ -30,7 +30,7 @@ from quark.contrib.llm_eval import task_eval
 from quark.torch import export_safetensors, import_model_from_safetensors
 from quark.torch.export.safetensors import _load_weights_from_safetensors
 from quark.torch.quantization.tensor_quantize import FrozenScaledFakeQuantize
-from quark.torch.utils import get_loader, get_trainer_dataset
+from quark.torch.utils.llm import get_loader, get_trainer_dataset
 
 
 def preprocess_logits_for_metrics(logits, labels):

@@ -29,7 +29,7 @@ try:
         ModelQuantizer,
         export_safetensors,
     )
-    from quark.torch.utils import (
+    from quark.torch.utils.llm import (
         get_calib_dataloader,
         get_model,
         get_tokenizer,
