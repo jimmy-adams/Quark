@@ -100,4 +100,4 @@ Here is a simple example code which is fast finetuning a MXINT8 model:
 Example
 -------
 
-An example of quantizing a model using the Microscaling quantization is :doc:`available here <example_quark_onnx_MX>`.
+An example of quantizing a model using the Microscaling quantization is :doc:`available here <../tutorials/onnx/accuracy_improvement/MX/onnx_MX_tutorial>`.

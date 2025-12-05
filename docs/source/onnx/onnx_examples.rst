@@ -31,7 +31,7 @@ ONNX Examples in AMD Quark for This Release
    :maxdepth: 1
 
    Block Floating Point (BFP) <../tutorials/onnx/accuracy_improvement/bfp/onnx_bfp_tutorial>
-   MX Formats <example_quark_onnx_MX>
+   MX Formats <../tutorials/onnx/accuracy_improvement/MX/onnx_MX_tutorial>
    Fast Finetune AdaRound <../tutorials/onnx/accuracy_improvement/adaround/onnx_adaround_tutorial>
    Fast Finetune AdaQuant <../tutorials/onnx/accuracy_improvement/adaquant/onnx_adaquant_tutorial>
    Cross-Layer Equalization (CLE) <../tutorials/onnx/accuracy_improvement/cle/onnx_cle_tutorial>
