@@ -1185,6 +1185,9 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
 
   if (b_isK) {
     ss_->rope_outbos_[0] = ss_->bmm1_inputs_[1];
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      ss_->rope_outbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    });
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
         ss_->rope_->execute(
@@ -1192,12 +1195,20 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
         );
       });
     });
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      ss_->rope_outbos_[0].sync(
+        XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, in_bo_offset
+      );
+    });
   } else {  // this is Q
     ss_->rope_outbos_[0] = ss_->bmm1_inputs_[0];
+    RecordDuration(Metric::XRTBOSync, [&]() {
+      ss_->rope_outbos_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+    });
     conditionalTry( // async with rope k output bo sync and copy.
       [&]() {
         RecordDuration(Metric::KernelExecution, [&]() {
-          ss_->rope_->execute(ss_->rope_inbos_, ss_->rope_outbos_, false);
+          ss_->rope_->execute(ss_->rope_inbos_, ss_->rope_outbos_, true);
         });
       },  // false->true! Q need sync now because it need re_pad!
       continueOnException(), name()
@@ -4511,21 +4522,6 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
     );
   }
 
-  PROFILING_START(execute_mharopeQ)
-  auto bf16_q_rope = rope_aie_execute(
-    (uint16_t*)q_data_ptr, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
-    S_padded, false, rewind_pos
-  );
-  PROFILING_END(execute_mharopeQ, false, name().c_str())
-
-  PROFILING_START(sync_cp_ropeK_out)
-  const size_t in_bo_size =
-    kv_num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size * sizeof(uint16_t);
-  RecordDuration(Metric::XRTBOSync, [&]() {
-    ss_->bmm1_inputs_[1].sync(XCL_BO_SYNC_BO_FROM_DEVICE, in_bo_size, 0);
-  });
-  bf16_k_rope_map_ptr = ss_->bmm1_inputs_[1].map<uint16_t*>();
-
   // maybe copy k data
   bool aie_supp_seq_flag =
     mha_aie_kernel_info_.isSeqSupported(gqa_attrs.seq_len);
@@ -4546,7 +4542,13 @@ std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
       );
     }
   }
-  PROFILING_END(sync_cp_ropeK_out, false, name().c_str())
+  PROFILING_START(execute_mharope2)
+  auto bf16_q_rope = rope_aie_execute(
+    (uint16_t*)q_data_ptr, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size,
+    S_padded, false, rewind_pos
+  );
+  PROFILING_END(execute_mharope2, false, name().c_str())
+  // PROFILING_END(sync_cp_ropeK_out, false, name().c_str())
   PROFILING_END(runAieRope, false, name().c_str())
 
   return {bf16_k_rope_padded, bf16_q_rope};
