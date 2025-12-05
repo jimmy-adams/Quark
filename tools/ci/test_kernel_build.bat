@@ -70,6 +70,15 @@ echo "transformers_version: %transformers_version%"
 echo "extension_subdir: %extension_subdir%"
 
 call %HERE%\install_quark.bat set_conda %conda_dir% %python_version% %conda_env_name% %onnxruntime_version% %torch_version% %transformers_version% || exit /b 1
+
+rem Activate conda environment in parent script so it persists for all subsequent calls
+rem This ensures PATH changes from conda activation are not lost
+call "%conda_dir%\Scripts\activate.bat" %conda_env_name%
+if %errorlevel% neq 0 (
+    echo "ERROR: Failed to activate conda environment %conda_env_name%"
+    exit /b 1
+)
+
 call %HERE%\install_quark.bat install_quark_from_current_src "false" || exit /b 1
 call %HERE%\install_quark.bat verify_quark_basic_import || exit /b 1
 call %HERE%\install_quark.bat clean_quark_torch_extensions_cache || exit /b 1

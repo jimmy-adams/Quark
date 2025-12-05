@@ -11,8 +11,17 @@ rem This script cannot be called directly because it requires a function name as
 @REM
 
 @echo off
+
+rem Visual Studio configuration - update these variables to change Visual Studio version
+rem Note: Visual Studio 2022 version is "2022"
+rem Note: Visual Studio 2026 version is "18"
+set VS_VERSION=18
+set VS_EDITION=Community
+set VS_VCVARS_PATH=C:\Program Files\Microsoft Visual Studio\%VS_VERSION%\%VS_EDITION%\VC\Auxiliary\Build\vcvarsx86_amd64.bat
+
 call:%~1 %*
-goto exit
+set exit_code=%errorlevel%
+exit /b %exit_code%
 
 :set_conda
     rem Function that creates and activate conda a conda environment with the specified python version
@@ -39,15 +48,32 @@ goto exit
     set conda_bin="%conda_dir%\condabin\conda.bat"
     echo "Creating conda environment %conda_env_name% with Python %python_version%..."
     call %conda_bin% create --override-channels -c conda-forge -y -n %conda_env_name% python=%python_version%
-
-    echo "Initializing conda installation..."
-    call %conda_bin% init
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to create conda environment %conda_env_name%"
+        exit /b 1
+    )
 
     echo "Activating conda environment %conda_env_name%..."
-    call %conda_bin% activate %conda_env_name%
+    call "%conda_dir%\Scripts\activate.bat" %conda_env_name%
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to activate conda environment %conda_env_name%"
+        exit /b 1
+    )
+
+    echo "Verifying conda environment activation..."
+    python --version
+    pip --version
+    if %errorlevel% neq 0 (
+        echo "ERROR: pip is not available after conda activation"
+        exit /b 1
+    )
 
     echo "Installing requirements"
     call :install_requirements %onnxruntime_version% %torch_version% %transformers_version%
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to install requirements"
+        exit /b 1
+    )
     goto :eof
 
 :unset_conda
@@ -70,6 +96,10 @@ goto exit
 
         echo "Removing conda environment %conda_env_name%..."
         call %conda_bin% env remove -y -n %conda_env_name%
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to remove conda environment %conda_env_name%"
+            exit /b 1
+        )
     ) else (
         echo "Conda environment %conda_env_name% does not exist. Skipping deactivation and removal."
         exit /b 0
@@ -87,10 +117,26 @@ goto exit
     set torch_version=%~2
     set transformers_version=%~3
 
-    pip install torch==%torch_version%+cpu -f https://download.pytorch.org/whl/torch_stable.html
+    pip install torch==%torch_version% torchvision
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to install torch==%torch_version%"
+        exit /b 1
+    )
     pip install -r requirements.txt
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to install requirements.txt"
+        exit /b 1
+    )
     pip install -r test\requirements.txt
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to install test\requirements.txt"
+        exit /b 1
+    )
     pip install setuptools wheel
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to install setuptools wheel"
+        exit /b 1
+    )
 
     rem Install specific transformers version from CI matrix
     rem Note: transformers is NOT listed in requirements.txt or test/requirements.txt
@@ -98,6 +144,10 @@ goto exit
     if defined transformers_version (
         echo "Installing transformers==%transformers_version%..."
         pip install transformers==%transformers_version%
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to install transformers==%transformers_version%"
+            exit /b 1
+        )
     ) else (
         echo "WARNING: transformers_version is not provided. Skipping transformers installation."
     )
@@ -105,6 +155,10 @@ goto exit
     if defined onnxruntime_version (
         echo "Installing onnxruntime==%onnxruntime_version%..."
         pip install onnxruntime==%onnxruntime_version%
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to install onnxruntime==%onnxruntime_version%"
+            exit /b 1
+        )
     )
     goto :eof
 
@@ -117,7 +171,17 @@ goto exit
 
     pushd .
     python -c "import torch;print(f'torch.cuda.is_available()={torch.cuda.is_available()}')"
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to import torch"
+        popd
+        exit /b 1
+    )
     python -c "import quark;print(f'quark.__version__={quark.__version__}')"
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to import quark"
+        popd
+        exit /b 1
+    )
     popd
     echo "Quark basic import test passed."
     goto :eof
@@ -130,8 +194,23 @@ goto exit
     echo "Calling %*"
 
     pushd .
-    call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsx86_amd64.bat" || exit /b 1
+    if not exist "%VS_VCVARS_PATH%" (
+        echo "ERROR: Visual Studio vcvars batch file not found at %VS_VCVARS_PATH%"
+        popd
+        exit /b 1
+    )
+    call "%VS_VCVARS_PATH%"
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to initialize Visual Studio build environment"
+        popd
+        exit /b 1
+    )
     python -c "import quark.torch.kernel; import quark.onnx.operators.custom_ops"
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to import quark.torch.kernel or quark.onnx.operators.custom_ops"
+        popd
+        exit /b 1
+    )
     popd
     echo "Quark import with kernel build test passed."
     goto :eof
@@ -146,7 +225,13 @@ goto exit
     set extension_subdir=%~1
     set kernel_ext_dir=%LocalAppData%\torch_extensions\torch_extensions\Cache\%extension_subdir%\kernel_ext
     call :_check_file_exists %kernel_ext_dir%\kernel_ext.lib
+    if %errorlevel% neq 0 (
+        exit /b 1
+    )
     call :_check_file_exists %WORKSPACE_ROOT_DIR%\quark\onnx\operators\custom_ops\lib\custom_ops.dll
+    if %errorlevel% neq 0 (
+        exit /b 1
+    )
     @REM TODO: Uncomment the following line when the Windows build with GPU support is available
     @REM call :_check_file_exists %WORKSPACE_ROOT_DIR%\quark\onnx\operators\custom_ops\lib\custom_ops_gpu.dll
     goto :eof
@@ -243,31 +328,56 @@ goto exit
     rem Common build steps
     cd %WORKSPACE_ROOT_DIR%
     set TEMP=C:\Temp
-    call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsx86_amd64.bat"
+    if not exist "%VS_VCVARS_PATH%" (
+        echo "ERROR: Visual Studio vcvars batch file not found at %VS_VCVARS_PATH%"
+        exit /b 1
+    )
+    call "%VS_VCVARS_PATH%"
+    if %errorlevel% neq 0 (
+        echo "ERROR: Failed to initialize Visual Studio build environment"
+        exit /b 1
+    )
 
     :editable_install
         echo Installing quark in editable mode ***************************************************************************
         pip install -e .
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to install quark in editable mode"
+            exit /b 1
+        )
         echo "Quark installed in editable mode"
         goto :set_quark_site_packages_directory
 
     :package_install
         echo "Installing quark in package mode"
         python setup.py sdist bdist_wheel -d output_whl
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to build quark wheel package"
+            exit /b 1
+        )
 
         rem Get the full path of the wheel package
         for %%a in ("output_whl\*.whl") do (
             set amd_quark_wheel_full_path=%%~fa
         )
+        if not defined amd_quark_wheel_full_path (
+            echo "ERROR: No wheel package found in output_whl directory"
+            exit /b 1
+        )
         pip install %amd_quark_wheel_full_path%
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to install quark wheel package"
+            exit /b 1
+        )
         echo "Quark installed in package mode"
         goto :set_quark_site_packages_directory
 
     rem Set the QUARK_SITE_PACKAGES_DIRECTORY environment variable to the site-packages directory of the current Python environment
     :set_quark_site_packages_directory
         for /f "delims=" %%i in ('python -c "import site; print(site.getsitepackages()[0])"') do set QUARK_SITE_PACKAGES_DIRECTORY=%%i
+        if %errorlevel% neq 0 (
+            echo "ERROR: Failed to get site-packages directory"
+            exit /b 1
+        )
         echo "Setting QUARK_SITE_PACKAGES_DIRECTORY=%QUARK_SITE_PACKAGES_DIRECTORY%\lib\site-packages env var"
         goto :eof
-
-:exit
-exit /b

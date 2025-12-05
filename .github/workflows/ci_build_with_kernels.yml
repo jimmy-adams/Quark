@@ -117,7 +117,7 @@ jobs:
         onnxruntime-version: ["1.22.1"]
         torch-version: ["2.9.0"]
         transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
-    runs-on: [Windows, CPU-Only]
+    runs-on: [Windows, CUDA]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -130,7 +130,7 @@ jobs:
           set torch_version=${{ matrix.torch-version }}
           set transformers_version=${{ matrix.transformers-version }}
           set workspace_root_dir=${{ github.workspace }}
-          set conda_dir=C:\Users\z1aieinfra\miniconda3
+          set conda_dir=C:\Users\z1aieinfra\miniforge3
           set extension_subdir=quark_reg_py%python_version:.=%
           set conda_env_name=quark_reg_py%python_version:.=%
           set conda_env_name=%conda_env_name%_onnxruntime%onnxruntime_version:.=%
@@ -155,5 +155,5 @@ jobs:
           set conda_env_name=%conda_env_name%_onnxruntime%onnxruntime_version:.=%
           set conda_env_name=%conda_env_name%_torch%torch_version:.=%
           cd %GITHUB_WORKSPACE%
-          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniconda3 %conda_env_name%
+          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniforge3 %conda_env_name%
           call tools\ci\install_quark.bat clean_quark_torch_extensions_cache
