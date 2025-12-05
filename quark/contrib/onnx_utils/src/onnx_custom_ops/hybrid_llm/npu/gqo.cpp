@@ -3559,10 +3559,10 @@ void AMDGQOKernel::Compute(
 
     auto q_data = const_cast<Ort::BFloat16_t*>(qkv_data);
 
-    if (use_aie_single_gqa) {
-      q_data_ptr = q_data;
-      k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
+    q_data_ptr = q_data;
+    k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
 
+    if (use_aie_single_gqa) {
       RecordDuration(Metric::Transpose, [&]() {
         ort_transpose_.execute(
           v_data_ptr, v_data, {batch_size, seq_len, kv_num_heads_, head_size},
