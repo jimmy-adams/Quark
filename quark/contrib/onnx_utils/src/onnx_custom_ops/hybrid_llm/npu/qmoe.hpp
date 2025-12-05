@@ -112,7 +112,7 @@ struct AMDQMoEKernel : public NpuOp {
 
   int hybrid_opt_qmoe_dynamic_experts_ = 0;
 
-  inline static const char* op_type_ = "QMoEBf";
+  inline static const char* const op_type_ = "QMoEBf";
   inline static const std::vector<size_t> granularity_options = {
     128, 256, 512, 1024, 2048, 3072, 4096
   };

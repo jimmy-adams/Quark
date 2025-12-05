@@ -41,6 +41,7 @@ common::Status IExternalDataLoader::LoadTensor(
 namespace ryzenai {
 
 static constexpr auto domain_name_ = "com.ryzenai";
+static constexpr auto tracing_env_key_ = "RYZENAI_EP_TRACING";
 static constexpr auto performance_counters_env_key_ =
   "RYZENAI_EP_PERFORMANCE_COUNTERS";
 static constexpr auto memlimit_key_ =
@@ -142,9 +143,37 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
     }
 
     CurrentThreadInstance.store(this, std::memory_order_relaxed);
+
+    if (tracing_enabled_) {
+      std::cout << "RyzenAI EP Session " << session_id_ << " created."
+                << std::endl;
+
+      if (OrtKeyValuePairs* entries = nullptr;
+          nullptr ==
+          api_->GetSessionOptionsConfigEntries(session_options_, &entries)) {
+        const char* const* keys = nullptr;
+        const char* const* vals = nullptr;
+        size_t cnt = 0;
+
+        api_->GetKeyValuePairs(entries, &keys, &vals, &cnt);
+
+        for (auto i = 0u; i < cnt; ++i) {
+          std::cout << "\t" << keys[i] << " = " << vals[i] << std::endl;
+        }
+
+        api_->ReleaseKeyValuePairs(entries);
+      }
+    }
   }
 
-  ~Ep() { CurrentThreadInstance.store(nullptr, std::memory_order_relaxed); }
+  ~Ep() {
+    if (tracing_enabled_) {
+      std::cout << "RyzenAI EP Session " << session_id_ << " destroyed."
+                << std::endl;
+    }
+
+    CurrentThreadInstance.store(nullptr, std::memory_order_relaxed);
+  }
 
   inline static thread_local std::atomic<Ep*> CurrentThreadInstance{nullptr};
 
@@ -390,6 +419,9 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
 
   inline static std::atomic<unsigned> next_session_id_{0};
   const std::string session_id_{std::to_string(next_session_id_++)};
+
+  const bool tracing_enabled_ =
+    _IsFeatureEnabledViaEnvironment(tracing_env_key_);
 
   std::shared_ptr<CPUGate::Interface> cpu_gate_;
   std::mutex cpu_gate_guard_;

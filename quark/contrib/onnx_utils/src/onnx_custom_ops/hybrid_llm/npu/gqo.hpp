@@ -360,7 +360,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   LoraBuffer lora_buffers_;
 
-  inline static const char* op_type_ = "GQO";
+  inline static const char* const op_type_ = "GQO";
 
   OrtTranspose<Ort::BFloat16_t> ort_transpose_;
   OrtRotaryEmbedding ort_rope_q_;

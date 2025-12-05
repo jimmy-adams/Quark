@@ -266,13 +266,15 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
 
+  auto op_type = "MatMulNBits";
+
   if (auto input_type =
         info.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType();
       input_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
-    op_type_ = "MatMulNBitsBf";
+    op_type = "MatMulNBitsBf";
   }
 
-  auto header = initializeNpuOp(op_type_, session_configs, info);
+  auto header = initializeNpuOp(op_type, session_configs, info);
 
   // Get OP attributes
   m_N = info.GetAttribute<int64_t>("N");
@@ -461,7 +463,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
 
         if (!shared_weights_.isEnabled()) {
           jit_tensor_info_ = getExternalTensorInfo(header.get(), name(), -1);
-          ss_->jit_max_bo_size = proto::getNpuMaxSize(header.get(), op_type_);
+          ss_->jit_max_bo_size = proto::getNpuMaxSize(header.get(), op_type);
           loadFirstData();
         }
       }

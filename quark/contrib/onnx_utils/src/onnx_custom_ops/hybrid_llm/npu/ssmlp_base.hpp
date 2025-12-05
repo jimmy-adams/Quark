@@ -170,8 +170,8 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
   // Allocator
   RyzenMM::NPUAllocator<'NPSS'> allocator_;
 
-  inline static const char* ssgmlp_op_type_ = "SSGMLP";
-  inline static const char* ssmlp_op_type_ = "SSMLP";
+  inline static const char* const ssgmlp_op_type_ = "SSGMLP";
+  inline static const char* const ssmlp_op_type_ = "SSMLP";
   const char* op_type_;
 
 #ifdef NPU_SS_MLP_PROFILE_EN

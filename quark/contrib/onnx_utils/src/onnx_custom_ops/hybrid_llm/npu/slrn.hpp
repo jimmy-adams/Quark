@@ -99,7 +99,7 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   OrtCast<Ort::BFloat16_t, Ort::Float16_t> ort_cast_bf16_to_fp16_;
   OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;
 
-  inline static const char* op_type_ = "SLRN";
+  inline static const char* const op_type_ = "SLRN";
 
 #ifdef NPU_SLRN_PROFILE_EN
   std::vector<Duration> measurements_;

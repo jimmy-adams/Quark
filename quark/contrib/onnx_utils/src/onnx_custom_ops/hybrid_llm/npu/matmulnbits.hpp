@@ -142,8 +142,6 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   static constexpr bool gpu_cast_en_ = false;
 #endif
 
-  inline static const char* op_type_ = "MatMulNBits";
-
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   std::vector<Duration> measurements_;
 #endif
