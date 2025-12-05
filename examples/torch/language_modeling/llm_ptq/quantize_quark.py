@@ -50,7 +50,7 @@ from quark.torch.utils.llm import (
 
 # from quark.torch.quantization.config.config import (
 #     Int8PerTensorSpec,
-#     QuantizationConfig,
+#     QLayerConfig,
 # )
 
 # # --- Custom Model Templates ---
@@ -69,7 +69,7 @@ from quark.torch.utils.llm import (
 # # Define custom quantization schemes using Quark's public QuantizationSpec classes.
 # # These schemes can then be used via --quant_scheme <scheme_name>.
 # # INT8 weight-only quantization
-# int8_wo_scheme = QuantizationConfig(weight=Int8PerTensorSpec().to_quantization_spec())
+# int8_wo_scheme = QLayerConfig(weight=Int8PerTensorSpec().to_quantization_spec())
 # LLMTemplate.register_scheme("int8_wo", config=int8_wo_scheme)
 # print(f"[INFO]: Registered quantization scheme 'int8_wo'")
 

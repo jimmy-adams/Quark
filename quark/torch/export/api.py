@@ -151,7 +151,7 @@ class SafetensorsExporter(BaseExporter):
             )
 
     def _prepare_quantization_config(
-        self, quant_config: QConfig, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+        self, quant_config: QConfig, temp_json_config: JsonExporterConfig
     ) -> dict[str, Any]:
         """Prepare quantization configuration. To be implemented by subclasses."""
         raise NotImplementedError("Subclasses must implement _prepare_quantization_config")
@@ -184,11 +184,8 @@ class SafetensorsExporter(BaseExporter):
         )
 
         if quant_config is not None:
-            # Parse quantization config
-            config_parser = QuantConfigParser(quant_config, temp_json_config)
-
             # Prepare quantization configuration
-            quantization_config_dict = self._prepare_quantization_config(quant_config, temp_json_config, config_parser)
+            quantization_config_dict = self._prepare_quantization_config(quant_config, temp_json_config)
 
             # Update model config with quantization info
             self.model.config.update({"quantization_config": quantization_config_dict})
@@ -277,20 +274,13 @@ class QuarkSafetensorsExporter(SafetensorsExporter):
             raise ValueError(f"QuarkSafetensorsExporter only supports custom_mode='quark', got {self.custom_mode}.")
 
     def _prepare_quantization_config(
-        self, quant_config: QConfig, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+        self, quant_config: QConfig, temp_json_config: JsonExporterConfig
     ) -> dict[str, Any]:
         """Prepare quantization configuration for quark mode."""
         quark_quant_config = quant_config.to_dict()
         quantization_config_dict = {}
 
         # Handle quark mode
-        _, inferred_custom_mode = config_parser.get_custom_config()
-
-        if inferred_custom_mode != "quark":
-            logger.info(
-                f"The quantized model is being exported with the default `custom_mode='quark'`, but the `QConfig` used also matches with the custom_mode `'{inferred_custom_mode}'`."
-            )
-
         quark_quant_config["export"] = dataclasses.asdict(temp_json_config)
         quantization_config_dict.update(quark_quant_config)
         return quantization_config_dict
@@ -308,7 +298,7 @@ class CustomSafetensorsExporter(SafetensorsExporter):
             )
 
     def _prepare_quantization_config(
-        self, quant_config: QConfig, temp_json_config: JsonExporterConfig, config_parser: QuantConfigParser
+        self, quant_config: QConfig, temp_json_config: JsonExporterConfig
     ) -> dict[str, Any]:
         """Prepare quantization configuration for custom modes (awq, fp8)."""
         quark_quant_config = quant_config.to_dict()
