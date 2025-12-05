@@ -16,6 +16,7 @@ from onnxruntime.quantization.quant_utils import DEQUANT_OP_NAME, QuantFormat, Q
 from quark.onnx.quantization.quant_utils import (
     COP_BFP_OP_NAME,
     COP_DEQUANT_OP_NAME,
+    COP_MX_OP_NAME,
     DEQUANT_OP_TYPES,
     FN_OP_TYPES,
     QUANT_OP_TYPES,
@@ -318,6 +319,7 @@ def print_quantized_info(
             22: "INT4",
             23: "FP4E2M1",
             40: "BFP",
+            41: "MX",
         }
         qdq_ops = QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES
 
@@ -452,6 +454,29 @@ def print_quantized_info(
                         weights_dq_data_type = 40
                     if bias_dq_node is not None and bias_dq_node.op_type == COP_BFP_OP_NAME:
                         bias_dq_data_type = 40
+                    nodes_quantized_info_list.append(
+                        [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type]
+                    )
+                if (
+                    node.input[0] in tensor_to_node_dict
+                    and tensor_to_node_dict[node.input[0]].op_type == COP_MX_OP_NAME
+                ):
+                    act_dq_node = tensor_to_node_dict[node.input[0]]
+                    weights_dq_node = None
+                    bias_dq_node = None
+                    if len(node.input) >= 2 and node.input[1] in tensor_to_node_dict:
+                        weights_dq_node = tensor_to_node_dict[node.input[1]]
+                    if len(node.input) >= 3 and node.input[2] in tensor_to_node_dict:
+                        bias_dq_node = tensor_to_node_dict[node.input[2]]
+                    act_dq_data_type = 0
+                    weights_dq_data_type = 0
+                    bias_dq_data_type = 0
+                    if act_dq_node is not None and act_dq_node.op_type == COP_MX_OP_NAME:
+                        act_dq_data_type = 41
+                    if weights_dq_node is not None and weights_dq_node.op_type == COP_MX_OP_NAME:
+                        weights_dq_data_type = 41
+                    if bias_dq_node is not None and bias_dq_node.op_type == COP_MX_OP_NAME:
+                        bias_dq_data_type = 41
                     nodes_quantized_info_list.append(
                         [node.name, node.op_type, act_dq_data_type, weights_dq_data_type, bias_dq_data_type]
                     )
