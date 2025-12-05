@@ -33,7 +33,7 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
         """
         config = {
             "convert_nchw_to_nhwc": PassConfigParam(
-                type_=bool,
+                type_=bool | list,
                 default_value=True,
                 required=True,
                 description="Whether to convert the input model from NCHW to NHWC.",
@@ -88,7 +88,7 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
                 shape_list.append("?")
         return shape_list
 
-    def _onnx_convert_nchw_to_nhwc(self, model: ModelProto) -> Any:
+    def _onnx_convert_nchw_to_nhwc(self, model: ModelProto, specified_nodes: list[str] | None = None) -> Any:
         """
         Perform the actual NCHW → NHWC conversion on the ONNX model.
 
@@ -99,18 +99,29 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
 
         Args:
             model (ModelProto): The ONNX model to convert.
-
+            specified_nodes (List[str] | None): Only convert the nodes that are specified in the list.
         Returns:
             Any: The converted ONNX model with NHWC layout.
         """
         temp_model = self._clean_initializer_in_input(model)
         onnx_model = ONNXModel(temp_model)
 
+        if specified_nodes:
+            specified_set = set(specified_nodes)
+        else:
+            specified_set = None
+
         node_name_list = []
         for node in onnx_model.graph().node:
             node_name_list.append(node.name)
 
         for inp in onnx_model.graph().input:
+            if specified_set is not None:
+                if inp.name not in specified_set:
+                    continue
+                else:
+                    specified_set.remove(inp.name)
+
             shape_list = self._get_shape_list(inp.type.tensor_type.shape)
 
             if len(shape_list) != 4:
@@ -147,6 +158,12 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
             onnx_model.add_node(inp_transpose_node)
 
         for out in onnx_model.graph().output:
+            if specified_set is not None:
+                if out.name not in specified_set:
+                    continue
+                else:
+                    specified_set.remove(out.name)
+
             shape_list = self._get_shape_list(out.type.tensor_type.shape)
 
             if len(shape_list) != 4:
@@ -228,8 +245,14 @@ class ONNXConvertNCHWToNHWCPass(ONNXAdapterPass):
         Returns:
             ModelProto: The converted ONNX model.
         """
-        if "convert_nchw_to_nhwc" in config and config["convert_nchw_to_nhwc"]:
-            converted_model = self._onnx_convert_nchw_to_nhwc(model)
+        if "convert_nchw_to_nhwc" in config and (
+            isinstance(config["convert_nchw_to_nhwc"], list) or config["convert_nchw_to_nhwc"]
+        ):
+            converted_model = (
+                self._onnx_convert_nchw_to_nhwc(model, config["convert_nchw_to_nhwc"])
+                if isinstance(config["convert_nchw_to_nhwc"], list)
+                else self._onnx_convert_nchw_to_nhwc(model)
+            )
         else:
             logger.warning(
                 "Please ensure that the onnx_convert_nchw_to_nhwc pass contains the convert_nchw_to_nhwc parameter and it is True."

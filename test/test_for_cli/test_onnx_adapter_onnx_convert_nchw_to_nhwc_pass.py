@@ -86,6 +86,43 @@ class TestTensorQuantize(unittest.TestCase):
         flag = check_nhwc(onnx_optimized_model_path)
         self.assertEqual(flag, True)
 
+    @use_temporary_directory
+    def test_onnx_adapter_selective_nodes_conversion(self, tmpdir: str):
+        onnx_model_path, onnx_optimized_model_path = prepare_model(tmpdir)
+
+        # Configure selective nodes conversion
+        yaml_path = Path(tmpdir, "selective_nodes.yaml").as_posix()
+        config = {
+            "input_model_path": onnx_model_path,
+            "passes": {"onnx_convert_nchw_to_nhwc": {"convert_nchw_to_nhwc": ["input", "output"]}},
+            "output_model_path": onnx_optimized_model_path,
+        }
+        with open(yaml_path, "w", encoding="utf-8") as f:
+            yaml.dump(config, f, allow_unicode=True, sort_keys=False)
+
+        cli(["onnx-adapter", yaml_path])
+        flag = check_nhwc(onnx_optimized_model_path)
+        self.assertEqual(flag, True)
+
+    @use_temporary_directory
+    def test_onnx_adapter_nonexistent_nodes_no_conversion(self, tmpdir: str):
+        onnx_model_path, onnx_optimized_model_path = prepare_model(tmpdir)
+
+        yaml_path = Path(tmpdir, "nonexistent_nodes.yaml").as_posix()
+        config = {
+            "input_model_path": onnx_model_path,
+            "passes": {"onnx_convert_nchw_to_nhwc": {"convert_nchw_to_nhwc": ["foo", "bar"]}},
+            "output_model_path": onnx_optimized_model_path,
+        }
+        with open(yaml_path, "w", encoding="utf-8") as f:
+            yaml.dump(config, f, allow_unicode=True, sort_keys=False)
+
+        cli(["onnx-adapter", yaml_path])
+        model = onnx.load(onnx_optimized_model_path)
+
+        inp_shape = [d.dim_value for d in model.graph.input[0].type.tensor_type.shape.dim]
+        self.assertEqual(inp_shape, [1, 3, 4, 4])
+
 
 if __name__ == "__main__":
     unittest.main()
