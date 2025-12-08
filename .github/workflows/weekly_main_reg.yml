@@ -240,8 +240,8 @@ jobs:
               model_name: Qwen_Qwen3_30B_A3B_Thinking_2507
               model_path_suffix: Qwen/Qwen3-30B-A3B-Thinking-2507
               script_path: quantize_quark.py
-              quant_scheme: w_fp8_a_fp8
-              base_params: --quant_scheme w_fp8_a_fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+              quant_scheme: fp8
+              base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
               export_flag: true
               export_format: hf_format
               require_gpu_count: 2
@@ -476,6 +476,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 2
+              runner: MI325
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
@@ -709,7 +710,7 @@ jobs:
         path: ${{ github.workspace }}/logs_regression_test/*
   llm_qat:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_qat' }}
-    runs-on: [ROCm]
+    runs-on: [ROCm, 4_gpu_count]
     steps:
     - name: Check out source code
       uses: actions/checkout@v3

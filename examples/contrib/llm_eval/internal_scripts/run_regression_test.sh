@@ -8,7 +8,7 @@
 pip install -e .
 
 if [ -n "$WORKSPACE_ROOT_DIR" ]; then
-    cd ${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_eval
+    cd ${WORKSPACE_ROOT_DIR}/examples/contrib/llm_eval/
     log_dir=${WORKSPACE_ROOT_DIR}/logs_regression_test
 else
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -40,7 +40,7 @@ export QUANTIZED_MODEL_DIR_TORCH="Phi-3.5-mini-instruct-awq-torch/"
 TOTAL_TIME=0
 echo "pwd -> $(pwd)"
 
-cd ../llm_ptq/
+cd ${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq
 pwd
 SECONDS=0
 log_file=$log_dir/llm_eval_ptq_export_hf.log
@@ -62,7 +62,7 @@ if [[ $ret_stat != 0 ]];then echo 'Not export OK, exit';exit 1;fi
 echo "--------------------------------------------"
 echo "TESTING LM EVAL IN STANDARD MODE"
 echo "--------------------------------------------"
-cd ../llm_eval
+cd ${WORKSPACE_ROOT_DIR}/examples/contrib/llm_eval/
 pwd
 
 SECONDS=0

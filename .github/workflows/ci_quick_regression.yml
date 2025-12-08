@@ -320,6 +320,7 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
+              runner: MI325
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it

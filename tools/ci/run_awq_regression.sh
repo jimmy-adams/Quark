@@ -47,6 +47,6 @@ pip install -r requirements.txt
 pip install -r ../llm_eval/requirements.txt
 
 SECONDS=0
-python ./internal_scripts/awq_memory_test.py >> "${LOG_DIR}/awq_memory_test.log" 2>&1
+python ./internal_scripts/awq_memory_test.py 2>&1 | tee -a "${LOG_DIR}/awq_memory_test.log"
 duration=$SECONDS
 date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${LOG_DIR}/awq_memory_test.log"
