@@ -155,7 +155,7 @@ build_docs() {
     for file in ./_docs/output/*; do
         if [[ "$file" == *.json ]]; then
             echo "$file"
-            python -m quark_dashboard.api --path "$file" --api_url "http://xcomx250-1.xilinx.com:8000/"
+            python -m quark_dashboard.api --path "$file" --api_url "http://quark.amd.com/dashboard/"
         fi
     done
 }
