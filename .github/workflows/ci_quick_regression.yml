@@ -185,6 +185,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              runner: MI325
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
