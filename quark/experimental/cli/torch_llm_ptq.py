@@ -261,6 +261,8 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 weight_format="real_quantized",
                 pack_method="reorder",
             )
+            if not multimodal:
+                tokenizer.save_pretrained(args.output_dir)  # type: ignore[attr-defined]
 
         if not args.skip_evaluation:
             print("\n[INFO]: Evaluating ...")

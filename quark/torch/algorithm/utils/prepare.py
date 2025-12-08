@@ -105,6 +105,22 @@ def cache_model_inps(
         else:
             break
 
+    # When batch_size > 1, we only save the attention_mask of the last sample, while all batch inputs are saved in inps.
+    # In the future inference, the inps will be concatenated along the batch_size dimension, this causes shape mismatch between attention_mask and inps.
+    # However, when the first dimension of attention_mask is 1, it can be broadcasted to the batch_size dimension when calculating attention.
+    # So we check if the first dimension of attention_mask is 1, if so, we keep it, otherwise, we check if all sub-tensors are identical.
+    # If all sub-tensors are identical, we keep the first one.
+    # Actually, I think in quark algorithm, the sub-tensors should be identical, so we raise an error if they are not.
+    if layer_kwargs.get("attention_mask") is not None and layer_kwargs["attention_mask"].shape[0] > 1:
+        sub_tensors = torch.split(layer_kwargs["attention_mask"], 1, dim=0)
+        all_identical = all(torch.equal(sub_tensors[0], sub_tensor) for sub_tensor in sub_tensors[1:])
+        if all_identical:
+            layer_kwargs["attention_mask"] = sub_tensors[0]
+        else:
+            raise ValueError(
+                "In quark algorithm, attention_mask should be the same along the batch_size dimension. Here it is not, please raise an issue if you think this is a bug."
+            )
+
     return modules, layer_kwargs, inps
 
 
