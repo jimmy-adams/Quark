@@ -177,6 +177,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   void setEnableContextChunk(
     const std::unordered_map<std::string, std::string>& session_configs
   );
+  void setContextChunkSize(
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
 
   bool run_context_chunk(size_t total_seq_len);
 
@@ -280,6 +283,10 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
     const bool use_aie_rope, const bool cast_kv_bfloat16
   );
 
+  int getContextChunkSize(
+    int seq_len, int total_seq_len, int local_window_size
+  );
+
   int64_t q_seq_len_ = 0;
   int64_t total_seq_len_ = 0;
   int64_t do_rotary_ = 0;
@@ -297,7 +304,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   // for now chosen based on npu kernel performance scaling
   // smaller shapes are currently not as efficient
   // which would lead to unnecessary overhead if tiled with those shapes
-  static inline constexpr std::int32_t kContextSizeThreshold = 2048;
+  static inline constexpr std::int32_t kContextMaxSize = 2048;
+  std::int32_t context_size_threshold_ = kContextMaxSize;
+  std::int32_t context_chunk_size_ = kContextMaxSize;
   size_t bmm1_input0_scratch_offset_ = 0;
   size_t bmm1_input0_scratch_size_ = 0;
   size_t bmm1_input_scratch_offset_ = 0;
@@ -344,7 +353,6 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
   size_t npu_kernel_size_ = 0;
   size_t npu_kernel_size_q_ = 0;
   bool use_context_chunk_ = false;
-  bool context_cache_ = false;
   bool has_head_sink_ = false;
   int64_t rotary_embedding_dim_ = 0;
   bool wait_for_data_;

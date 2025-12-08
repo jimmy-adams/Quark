@@ -916,6 +916,7 @@ AMDGQOKernel::AMDGQOKernel(
   // note: order is important here
   // if flash mha is set will disable context chunk
   setEnableContextChunk(session_configs);
+  setContextChunkSize(session_configs);
 
   initializeSharedBuffers(ss_->bo_data_);
 
@@ -930,6 +931,7 @@ AMDGQOKernel::AMDGQOKernel(
     if (is_head_sink_const) {
       getHeadSink(head_sink_, head_sink_tensor);
     } else {
+      head_sink_.assign(num_heads_, 0.0f);
       has_head_sink_ = false;
     }
   }
@@ -1961,6 +1963,8 @@ struct softmax_info {
   const uint16_t* base_input_ptr;
   uint16_t* base_output_ptr;
   const row_mask_info* softmax_mask_info;
+  const float* head_sink_ptr;
+  bool apply_head_sink;
   int num_heads;
   int M;
   int K;
@@ -2112,6 +2116,13 @@ static void calc_row_softmax_state(void* data, size_t index) {
     sum_exp += val;
 
     intermediate[j] = val;
+  }
+
+  // apply head sink
+  const bool apply_head_sink = payload->apply_head_sink;
+  if (apply_head_sink) {
+    const float head_sink_val = payload->head_sink_ptr[head_index];
+    sum_exp += std::expf(-new_max) * head_sink_val;
   }
 
   // update softmax norm with older running sum
@@ -2495,11 +2506,11 @@ void AMDGQOKernel::chunked_mha_aie(
       N * context_chunk_size * context_chunk_size * sizeof(std::uint16_t);
 
     const auto num_query_chunks =
-      (q_seq_len_ + context_chunk_size - 1) / context_chunk_size;
+      (gqa_attrs.seq_len + context_chunk_size - 1) / context_chunk_size;
     const auto num_key_chunks =
       (total_seq_len_ + context_chunk_size - 1) / context_chunk_size;
 
-    std::int32_t remaining_seq = q_seq_len_;
+    std::int32_t remaining_seq = gqa_attrs.seq_len;
 
     auto bmm2_output_slice_offset = 0;
 
@@ -2532,6 +2543,7 @@ void AMDGQOKernel::chunked_mha_aie(
       // maskedsoftmax(Q_i x K_j^T) x V_j
 
       std::int32_t remaining_key_seq = total_seq_len_;
+      bool first_key_iteration = true;
 
       for (auto j = 0; j < num_key_chunks; j++) {
         auto num_key_datums = std::min(context_chunk_size, remaining_key_seq);
@@ -2626,6 +2638,9 @@ void AMDGQOKernel::chunked_mha_aie(
           ss_->bmm1_outputs_[0].map<uint16_t*>(),
           ss_->bmm2_inputs_[0].map<uint16_t*>(),
           softmax_mask_info.data(),
+          head_sink_.data(),
+          has_head_sink_ &&
+            first_key_iteration,  // only add to running sum once
           N,
           num_datums,
           num_key_datums,
@@ -2679,6 +2694,8 @@ void AMDGQOKernel::chunked_mha_aie(
           accumulate_row_attention_scores, static_cast<size_t>(num_datums * N),
           0, &payload_accumulate
         );
+
+        first_key_iteration = false;
       }
 
       // copy to bmm2 output that will feed o_proj matmul
@@ -2722,7 +2739,7 @@ void AMDGQOKernel::aie_execute(
       constexpr bool cast_kv_bfloat16 = false;
       chunked_mha_aie(
         gqa_attrs, query_states, key_states, value_states, rewind_pos,
-        total_seq_len, local_window_size, kContextSizeThreshold, use_aie_rope_,
+        total_seq_len, local_window_size, context_chunk_size_, use_aie_rope_,
         cast_kv_bfloat16
       );
 
@@ -3030,6 +3047,40 @@ void AMDGQOKernel::set_kv_cache(void* k_cache, void* v_cache) {
   shared_v_cache_ = v_cache;
 }
 
+int AMDGQOKernel::getContextChunkSize(
+  int seq_len, int total_seq_len, int local_window_size
+) {
+  // TODO: query these from DD operator directly
+  const std::vector<int> bmm_buckets = {256, 512, 1024, 2048};
+  // cost is from running latency experiments for different shapes
+  // treating 256 as base shape
+  const std::vector<float> cost = {1.0f, 1.3f, 4.9f, 14.7f};
+
+  float min_cost = -1.0f;
+  int min_index = 0;
+  int curr_index = 0;
+
+  for (const auto& bucket_size : bmm_buckets) {
+    auto num_chunks_q = (seq_len + bucket_size - 1) / bucket_size;
+    auto key_seq_len = (local_window_size > 0)
+                         ? (seq_len + local_window_size - 1)
+                         : total_seq_len;
+    auto num_chunks_k = (key_seq_len + bucket_size - 1) / bucket_size;
+
+    auto curr_cost = num_chunks_q * num_chunks_k * cost.at(curr_index);
+
+    if ((-1.0f == min_cost) || (curr_cost < min_cost)) {
+      min_cost = curr_cost;
+      min_index = curr_index;
+    }
+
+    curr_index++;
+  }
+
+  // outside of latency we might want to clamp due to memory considerations
+  return std::min(bmm_buckets.at(min_index), kContextMaxSize);
+}
+
 void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   std::vector<size_t> a_shape = {
     static_cast<size_t>(num_heads_), static_cast<size_t>(kernel_size),
@@ -3061,10 +3112,10 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
 
     if (use_context_chunk_) {
       std::vector<size_t> a_chunk_shape{
-        (size_t)num_heads_, (size_t)kContextSizeThreshold, (size_t)head_size_
+        (size_t)num_heads_, (size_t)kContextMaxSize, (size_t)head_size_
       };
       std::vector<size_t> b_chunk_shape{
-        (size_t)kv_num_heads_, (size_t)head_size_, (size_t)kContextSizeThreshold
+        (size_t)kv_num_heads_, (size_t)head_size_, (size_t)kContextMaxSize
       };
 
       NPUTensor chunk_input_tensor_0 = {nullptr, a_chunk_shape, "bfloat16"};
@@ -3394,21 +3445,19 @@ void AMDGQOKernel::Compute(
   );
 
   npu_kernel_size_q_ = getNPUKernelGranularity(seq_len);
+  context_chunk_size_ =
+    getContextChunkSize(seq_len, total_seq_len, local_window_size_);
 
   const bool is_prefill = seq_len != 1;
 
-  use_context_chunk_ = run_context_chunk(npu_kernel_size_);
+  use_context_chunk_ = run_context_chunk(total_seq_len);
 
   q_seq_len_ = npu_kernel_size_;
   total_seq_len_ = total_seq_len;
 
-  // this also happens in prefill chunking
-  context_cache_ = total_seq_len > seq_len;
-
   bool use_aie_gqa = is_prefill && use_aie_gqo_;
 
-  const bool use_aie_chunk_gqa =
-    use_aie_gqa && use_context_chunk_ && context_cache_;
+  const bool use_aie_chunk_gqa = use_aie_gqa && use_context_chunk_;
   const bool use_aie_single_gqa =
     use_aie_gqa && (seq_len <= maxSeqLength()) && !use_aie_chunk_gqa;
 
@@ -3892,8 +3941,17 @@ void AMDGQOKernel::setEnableContextChunk(
   }
 }
 
+void AMDGQOKernel::setContextChunkSize(
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
+  const auto& value = session_configs.at("hybrid_opt_chunk_context_threshold");
+  if (!value.empty()) {
+    context_size_threshold_ = std::stoi(value);
+  }
+}
+
 bool AMDGQOKernel::run_context_chunk(size_t total_seq_len) {
-  return (total_seq_len > kContextSizeThreshold) && context_chunk_en_ &&
+  return (total_seq_len > context_size_threshold_) && context_chunk_en_ &&
          (!use_flash_mha_);
 }
 
@@ -4982,7 +5040,7 @@ void AMDGQOKernel::runAieChunkGqa(
   const bool use_aie_rope = false;
   chunked_mha_aie(
     gqa_attrs, query_states, key_states, value_states, rewind_pos,
-    total_seq_len, local_window_size_, kContextSizeThreshold, use_aie_rope,
+    total_seq_len, local_window_size_, context_chunk_size_, use_aie_rope,
     cast_kv
   );
 }
