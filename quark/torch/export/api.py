@@ -711,6 +711,21 @@ class SafetensorsImporter(BaseImporter):
         # Load weights from file, on cpu device.
         checkpoint_weights = _load_weights_from_safetensors(self.model_dir)
 
+        # For some transformer models, the huggingface checkpoint keys are different from the model.state_dict keys.
+        # So we need to convert the checkpoint keys to model.state_dict keys using the _checkpoint_conversion_mapping attribute.
+        if hasattr(self.model, "_checkpoint_conversion_mapping") and len(self.model._checkpoint_conversion_mapping) > 0:
+            checkpoint_conversion_mapping = self.model._checkpoint_conversion_mapping
+            converted_weights = {}
+            for name, param in checkpoint_weights.items():
+                new_name = name
+                for pattern, replacement in checkpoint_conversion_mapping.items():
+                    converted_name = re.sub(pattern, replacement, name)
+                    if converted_name != name:
+                        new_name = converted_name
+                        break  # Apply first matching pattern only
+                converted_weights[new_name] = param
+            checkpoint_weights = converted_weights
+
         original_model_on_meta_device = False
         for name, param in chain(self.model.named_parameters(), self.model.named_buffers()):
             if param.device.type == "meta":
@@ -757,21 +772,6 @@ class SafetensorsImporter(BaseImporter):
                 weight_format=model_config.weight_format,
                 custom_mode=model_config.quantization_config["quant_method"],
             )
-
-        # For some transformer models, the huggingface checkpoint keys are different from the model.state_dict keys.
-        # So we need to convert the checkpoint keys to model.state_dict keys using the _checkpoint_conversion_mapping attribute.
-        if hasattr(model, "_checkpoint_conversion_mapping") and len(model._checkpoint_conversion_mapping) > 0:
-            checkpoint_conversion_mapping = model._checkpoint_conversion_mapping
-            converted_weights = {}
-            for name, param in checkpoint_weights.items():
-                new_name = name
-                for pattern, replacement in checkpoint_conversion_mapping.items():
-                    converted_name = re.sub(pattern, replacement, name)
-                    if converted_name != name:
-                        new_name = converted_name
-                        break  # Apply first matching pattern only
-                converted_weights[new_name] = param
-            checkpoint_weights = converted_weights
 
         # In case we are loading the quantized weights into a model that is not on meta device,
         # we re-use the original device the weights were placed on, as `assign=True` is used later.
