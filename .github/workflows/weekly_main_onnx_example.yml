@@ -14,109 +14,119 @@ permissions:
   id-token: write
 
 env:
-  PYTHON_VERSION: 3.12  # The latest version
-  ONNXRUNTIME_VERSION: 1.22.2  # The latest version
-  TORCH_VERSION: 2.9.0  # The latest version
+  PYTHON_VERSION: 3.12
+  ONNXRUNTIME_VERSION: 1.22.2
+  TORCH_VERSION: 2.9.0
   HARDWARE_TYPE: rocm-6.4
+  TRANSFORMERS_VERSION: 4.55.4
   OS_VERSION: ubuntu-22.04
-  TRANSFORMERS_VERSION: 4.57
+  COMMITS_HOURS_LOOKBACK: 24
 
 jobs:
-  select_branch_to_test:
+  prepare-matrix:
     runs-on: [Ubuntu]
     outputs:
-      selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
-      is_test_from_source: ${{ steps.check_test_from_source.outputs.is_test_from_source }}
+      matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-      - name: Get Manually triggered Branch name
-        id: select_branch_from_workflow_dispatch
-        if:  ${{ github.event_name }} == "workflow_dispatch"
-        run: |
-            echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
-            echo "Branch to run regression: ${{ github.ref_name }}"
-      - name: Select whether to test Quark from Source or Artifactory
-        id: check_test_from_source
-        run: |
-          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
-            # Use workflow input to select build from source or artifactory
-            echo "is_test_from_source=true" >> ${GITHUB_OUTPUT}
-          else
-            echo "is_test_from_source=${{ inputs.test_from_source }}" >> ${GITHUB_OUTPUT}
-          fi
-          echo "Is test from source? $(grep 'is_test_from_source' ${GITHUB_OUTPUT})"
-      - name: Checkout repository
-        uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
         with:
-          ref: gh-pages
-      - name: Check whether main branch has changed since last regression
-        id: select_branch_for_regression
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
         run: |
-          if [[ ${{ github.event_name }} == "workflow_run" ]]; then
-            commit_id=$(git rev-parse origin/main | cut -c 1-7)
-            workflow_conclusion="${{ github.event.workflow_run.conclusion }}"
-            if [[ ${workflow_conclusion} == "success" ]]; then
-              echo "today's packaging succeeded, so continue to run regression tests."
-              if grep -q "linux_gpu_amd, ${commit_id}" ${GITHUB_WORKSPACE}/testreports_history.md; then
-                echo "This commit in main '${commit_id}' has testreports."
-                branch_name=''
-              else
-                echo "This commit in main '${commit_id}' does not have testreports, needs to run regression."
-                branch_name='main'
-              fi
-            else
-              echo "today's packaging failed, so stop the regression tests."
-              branch_name=''
-            fi
-          else
-            branch_name="${{ steps.select_branch_from_workflow_dispatch.outputs.workflow_dispatch_branch_name }}"
-          fi
-          echo "Branch to run regression: ${branch_name}"
-          echo "selected_branch_name=${branch_name}" >> ${GITHUB_OUTPUT}
-  check_run_authorization:
+          cat << 'EOF' > matrix.yaml
+          include:
+            - notebook_name: onnx_adaquant_tutorial
+              notebook_path: "accuracy_improvement/adaquant"
+            - notebook_name: onnx_adaround_tutorial
+              notebook_path: "accuracy_improvement/adaround"
+            - notebook_name: onnx_bfp_tutorial
+              notebook_path: "accuracy_improvement/bfp"
+            - notebook_name: onnx_cle_tutorial
+              notebook_path: "accuracy_improvement/cle"
+            - notebook_name: onnx_gptq_tutorial
+              notebook_path: "accuracy_improvement/gptq"
+            - notebook_name: onnx_layerwise_tutorial
+              notebook_path: "accuracy_improvement/layerwise"
+            - notebook_name: onnx_mixed_precision_tutorial
+              notebook_path: "accuracy_improvement/mixed_precision"
+            - notebook_name: onnx_smooth_quant_tutorial
+              notebook_path: "accuracy_improvement/smooth_quant"
+            - notebook_name: onnx_image_classification_tutorial
+              notebook_path: "image_classification"
+            - notebook_name: onnx_crypto_mode_tutorial
+              notebook_path: "crypto_mode"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+            - notebook_name: onnx_ryzen_ai_resnet50_tutorial
+              notebook_path: "ryzen_ai/resnet50"
+            - notebook_name: onnx_ryzen_ai_yolov8_tutorial
+              notebook_path: "ryzen_ai/yolov8"
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          {
+            echo "matrix_yaml<<EOF"
+            cat matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+  convert-matrix:
+    needs: prepare-matrix
     runs-on: [Ubuntu]
-    needs: select_branch_to_test
     outputs:
-      is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
+      matrix_json: ${{ steps.convert.outputs.matrix-json }}
     steps:
-    - name: Check Manual User Permission
-      id: check_run_authorization
-      if: github.event_name == 'workflow_dispatch'
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        # ${GITHUB_TOKEN} cannot access github teams members api
-        # team_url="https://gitenterprise.xilinx.com/api/v3/orgs/AMDNeuralOpt/teams/quark-managers/members"
-        # curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com
-        # users_in_team=$(curl -H "Authorization: token ${GITHUB_TOKEN}" ${team_url} --insecure  https://gitenterprise.xilinx.com | grep -o '"login": *"[^"]*"' | sed 's/"login": *"//;s/"//')
-        users_in_team="xniu,luow,sptiwari,tfernand,thpereir,yuzho,xinlithu,yuliang,siywang"
-        echo "Authorized users: ${users_in_team}"
-        is_user_authorized="false"
-        if [[ "${users_in_team[@]}" =~ "${{ github.actor }}" ]]; then
-          echo "User ${{ github.actor }} can start regression."
-          is_user_authorized="true"
-        fi
-        echo "is_user_authorized=${is_user_authorized}" >> ${GITHUB_OUTPUT}
-        echo "Is user ${{ github.actor }} authorized to run regression? $(grep 'is_user_authorized' ${GITHUB_OUTPUT})"
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Convert YAML matrix to JSON
+        id: convert
+        run: |
+          echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
+          echo "==== matrix.yaml ===="
+          cat matrix.yaml
+          echo "====================="
+
+          matrix_json=$(python3 -c "import yaml, json; print(json.dumps(yaml.safe_load(open('matrix.yaml'))))")
+          echo "matrix-json=$matrix_json" >> $GITHUB_OUTPUT
+
+          echo "==== matrix_json ===="
+          echo "$matrix_json"
+          echo "====================="
   run-regression:
-    needs:
-      - select_branch_to_test
-      - check_run_authorization
-    runs-on: [MI210]
-    timeout-minutes: 960
+    runs-on: [ROCm]
+    needs: convert-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
+    timeout-minutes: 1440
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
       with:
-        ref: ${{ inputs.branch }}
-        fetch-depth: 50
+        ref: ${{ github.sha }}
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: "3.12"
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
         docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
-        echo "image=${image}" >> $GITHUB_OUTPUT
+        echo "image=${image}" >> ${GITHUB_OUTPUT}
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
           echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
           docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
@@ -124,13 +134,15 @@ jobs:
         else
           docker pull ${image}
         fi
-    - name: Run CPU Regression Tests
+    - name: Run Vision Regression Test
       env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
+        # This single command now runs inside the docker container
         docker run \
         --rm \
         --network=host \
@@ -144,31 +156,167 @@ jobs:
         --group-add 2 \
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
+        -v "${{ github.workspace }}:${{ github.workspace }}" \
         -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
-        -e FREQUENCY=weekly \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        -e GITHUB_ACTIONS=True \
         ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
+        bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_regression_test.sh \
+          "${{ matrix.notebook_name }}" \
+          "${{ matrix.notebook_path }}" \
+          "${GITHUB_WORKSPACE}" \
+          "${{ env.PYTHON_VERSION }}" \
+          "${{ env.ONNXRUNTIME_VERSION }}" \
+          "${{ env.TORCH_VERSION }}" \
+          "${{ env.HARDWARE_TYPE }}" \
+          "${{ env.TRANSFORMERS_VERSION }}"
+    - name: Upload logs
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: logs_regression_test
+        path: ${{ github.workspace }}/logs_regression_test/*
+
+  consolidate-and-report:
+    needs: [prepare-matrix, run-regression]
+    if: always() && !cancelled()
+    runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+    - name: Download all logs
+      uses: actions/download-artifact@v3
+      with:
+        name: logs_regression_test
+        path: logs_regression_test
+    - name: Restore matrix.yaml
+      run: |
+        echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
+    - name: Consolidate Reports and Send Email
+      run: |
+        docker run \
+          --rm \
+          --network=host \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          -e GITHUB_ACTIONS=True \
+          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
+          bash -c "
+            set -e
+            echo "The folder dir is: \"${WORKSPACE_ROOT_DIR}\"
+            cd \"${WORKSPACE_ROOT_DIR}\"
+
+            pip install -r tools/ci/requirements.txt
+            pip install quark-dashboard --no-cache \
+              --trusted-host xcoartifactory.xilinx.com \
+              -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
+            echo '[INFO] Analyzing regression results...'
+            python tools/ci/analyze_onnx_reg_results.py \
+              \"${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
+              \"${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
+              \"${WORKSPACE_ROOT_DIR}/tools/ci/golden\" \
+              \"weekly\"
+
+            echo '[INFO] Building sphinx report...'
+            cd docs
+            bash install_requirements.sh
+            pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
+            cd ../tools/ci/
+            mkdir -p sphinx_reg_result
+            cp -r ../../logs_regression_test/* ./sphinx_reg_result/
+            sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
+          "
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./tools/ci/_docs_build/html
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-    - name: Send email notification of regression result
-      uses: ./.github/actions/send_email
+    - name: Get recent commits
+      id: get_commits
+      run: |
+        python3 .github/scripts/get_recent_commits.py \
+          --hours "${{ env.COMMITS_HOURS_LOOKBACK }}" \
+          --branch "${{ github.ref_name }}" \
+          --output "${{ github.workspace }}/commits_table.html" \
+          --authors-output "${{ github.workspace }}/author_emails.txt"
+
+    - name: Generate email recipients
+      id: generate_recipients
+      run: |
+        echo "Event name: ${{ github.event_name }}"
+
+        # ------------------------------------------------------------------
+        # Case 1: Hand-triggered workflow → only email the person who clicked
+        # ------------------------------------------------------------------
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          trigger_email="${{ github.actor }}@amd.com"
+          echo "Manual dispatch detected. Only sending to: ${trigger_email}"
+          echo "recipients=${trigger_email}" >> ${GITHUB_OUTPUT}
+          exit 0
+        fi
+        echo "Non-manual trigger. Generating full recipient list."
+        # Process base recipients: convert to lowercase, normalize, and deduplicate
+        base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+        processed_base=$(echo "${base_recipients}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+
+        # Process author emails: convert to lowercase, normalize, and deduplicate
+        if [ -f "${{ github.workspace }}/author_emails.txt" ] && [ -s "${{ github.workspace }}/author_emails.txt" ]; then
+          author_emails=$(cat "${{ github.workspace }}/author_emails.txt")
+          processed_authors=$(echo "${author_emails}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+        else
+          processed_authors=""
+        fi
+
+        # Combine both lists and deduplicate
+        all_recipients=$(printf "%s\n%s" "${processed_base}" "${processed_authors}" | awk 'NF' | sort -u | tr '\n' ',' | sed 's/,$//')
+
+        echo "Combined recipients: ${all_recipients}"
+        echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+    - name: Generate Email Body
+      shell: bash
+      run: |
+        INPUT="${{ github.workspace }}/tools/ci/_docs_build/html/index.html"
+        OUTPUT="${{ github.workspace }}/index.html"
+
+        if [ -f "$INPUT" ]; then
+          cp "$INPUT" "$OUTPUT"
+          sed -i '0,/Result Overview/!b;//!d' "$OUTPUT"
+          sed -i '/LogFiles/,$d' "$OUTPUT"
+        fi
+    - name: Send email notification
+      uses: actions-ext/dawidd6-action-send-mail@v6
       with:
-        subject: "Regression Result of Quark ${{ inputs.branch }} branch on ${{ github.job }}"
-        type: regression
+        server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+        server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+        username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+        password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+        subject: "Weekly Regression Results of Quark ${{ github.ref_name }} branch"
+        to: ${{ steps.generate_recipients.outputs.recipients }}
+        from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+        html_body: file://${{ github.workspace }}/index.html
+        attachments: |
+          ${{ github.workspace }}/logs_regression_test/onnx_weekly.json
+        secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
     - name: Deploy testreports
       if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
       uses: ./.github/actions/download_and_deploy
       with:
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
-        source_branch: ${{ inputs.branch }}
+        source_branch: ${{ github.ref_name }}
         deploy_type: testreports
         github_token: ${{ secrets.GITHUB_TOKEN }}
         testinfo: weekly_onnx_linux_cpu_amd

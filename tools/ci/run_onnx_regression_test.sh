@@ -14,7 +14,7 @@ HARDWARE_TYPE="$7"
 TRANSFORMERS_VERSION="$8"
 PATH_OR_URL_TO_QUARK_WHEEL=${9:-""}
 
-echo "Nightly Reg Test passed in args: $@"
+echo "Regression Test passed in args: $@"
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"

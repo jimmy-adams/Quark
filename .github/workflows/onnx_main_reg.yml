@@ -92,8 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
-    outputs:
-      docker_image: ${{ steps.docker-pull.outputs.image }}
+    timeout-minutes: 1440
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
@@ -154,7 +153,7 @@ jobs:
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e GITHUB_ACTIONS=True \
         ${{ steps.docker-pull.outputs.image }} \
-        bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_nightly_regression_test.sh \
+        bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_regression_test.sh \
           "${{ matrix.notebook_name }}" \
           "${{ matrix.notebook_path }}" \
           "${GITHUB_WORKSPACE}" \
@@ -164,6 +163,7 @@ jobs:
           "${{ env.HARDWARE_TYPE }}" \
           "${{ env.TRANSFORMERS_VERSION }}"
     - name: Upload logs
+      if: always()
       uses: actions/upload-artifact@v3
       with:
         name: logs_regression_test
@@ -197,18 +197,17 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
-          -v "${{ github.workspace }}:${{ github.workspace }}" \
           -e HUGGINGFACE_HUB_CACHE="${{ vars.HUGGINGFACE_HUB_CACHE }}" \
           -e LOCAL_MODEL_CACHE="${{ vars.LOCAL_MODEL_CACHE }}" \
           -e LOCAL_DATA_CACHE="${{ vars.LOCAL_DATA_CACHE }}" \
           -e HF_DATASETS_CACHE="${{ vars.HF_DATASETS_CACHE }}" \
           -e PRETRAINED_MODEL_DIR="${{ vars.PRETRAINED_MODEL_DIR }}" \
-          -e WORKSPACE_ROOT_DIR="${{ github.workspace }}" \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e GITHUB_ACTIONS=True \
-          ${{ needs.run-regression.steps.docker-pull.outputs.image }} \
+          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
           bash -c "
             set -e
-            cd \"\${WORKSPACE_ROOT_DIR}\"
+            cd \"${WORKSPACE_ROOT_DIR}\"
 
             pip install -r tools/ci/requirements.txt
             pip install quark-dashboard --no-cache \
@@ -216,10 +215,11 @@ jobs:
               -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
 
             echo '[INFO] Analyzing regression results...'
-            python tools/ci/analyze_onnx_nightly_results.py \
-              \"\${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
-              \"\${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
-              \"\${WORKSPACE_ROOT_DIR}/tools/ci/golden/onnx_cnn_MI210_accs_nightly.csv\"
+            python tools/ci/analyze_onnx_reg_results.py \
+              \"${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
+              \"${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
+              \"${WORKSPACE_ROOT_DIR}/tools/ci/golden\" \
+              \"nightly\"
 
             echo '[INFO] Building sphinx report...'
             cd docs
