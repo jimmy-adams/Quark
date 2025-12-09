@@ -1956,7 +1956,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     down_const = dp_->get_const();
     std::vector<xrt::bo> gate_in;
     std::vector<xrt::bo> up_in;
-    auto up_outputs = up_->get_outputs(gp_M);
+    auto up_outputs = up_->get_outputs(kGemmBOsSelector);
     if (sslrn_cpu_out) {
       // Input BO
       uint16_t* in_map = gate_inputs.at(0).map<uint16_t*>();
