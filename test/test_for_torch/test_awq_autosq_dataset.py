@@ -251,10 +251,12 @@ def run_quark_autosmoothquant_example(nsamples: int, batch_size: int) -> torch.T
 def test_awq_for_pileval():
     with torch.no_grad():
         ppl_batch_1 = run_quark_awq_example(nsamples=128, batch_size=1)
+        ppl_batch_4 = run_quark_awq_example(nsamples=128, batch_size=4)
         ppl_batch_128 = run_quark_awq_example(nsamples=128, batch_size=128)
 
         print("\n--- Summary ---")
         print(f"PPL with batch_size=1: {ppl_batch_1.item():.4f}")
+        print(f"PPL with batch_size=4: {ppl_batch_4.item():.4f}")
         print(f"PPL with batch_size=128: {ppl_batch_128.item():.4f}")
 
         # Evaluate if PPLs are approximately equal, considering floating-point errors
@@ -264,9 +266,11 @@ def test_awq_for_pileval():
 def test_autosmoothquant_for_pileval():
     with torch.no_grad():
         ppl_batch_1 = run_quark_autosmoothquant_example(nsamples=128, batch_size=1)
+        ppl_batch_4 = run_quark_autosmoothquant_example(nsamples=128, batch_size=4)
         ppl_batch_128 = run_quark_autosmoothquant_example(nsamples=128, batch_size=128)
         print("\n--- Summary ---")
         print(f"PPL with batch_size=1: {ppl_batch_1.item():.4f}")
+        print(f"PPL with batch_size=4: {ppl_batch_4.item():.4f}")
         print(f"PPL with batch_size=128: {ppl_batch_128.item():.4f}")
 
         # Evaluate if PPLs are approximately equal, considering floating-point errors
