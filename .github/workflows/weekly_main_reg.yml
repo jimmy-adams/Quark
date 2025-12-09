@@ -70,9 +70,8 @@ jobs:
     - name: Run Quantize And Export Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_HOME: /group/amdneuralopt/huggingface/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running Quantize tests on MI325 GPU..."
@@ -91,12 +90,10 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e HF_HOME=${HF_HOME} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Run VLLM Loading Tests
@@ -163,8 +160,8 @@ jobs:
     - name: Run Timm Examples Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_HOME: /group/amdneuralopt/huggingface/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running Timm Examples Test"
@@ -181,6 +178,10 @@ jobs:
           --group-add 1 \
           --group-add 2 \
           -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -e HF_HOME=${HF_HOME} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
@@ -603,9 +604,8 @@ jobs:
       - name: Run LLM AWQ MEMORY Tests
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-          PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-          HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+          HF_HOME: /group/amdneuralopt/huggingface/
           LOCAL_MODEL_CACHE: /scratch/local_model_cache/
         run: |
           echo "Running LLM PTQ Test"
@@ -623,13 +623,10 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e HF_HOME=${HF_HOME} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "${GITHUB_WORKSPACE}/tools/ci/run_awq_regression.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }}"
@@ -675,9 +672,9 @@ jobs:
     - name: Run LLM EVAL Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_HOME: /group/amdneuralopt/huggingface/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running Timm Examples Test"
@@ -695,10 +692,9 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e HF_HOME=${HF_HOME} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
-          -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           ${{ steps.docker-pull.outputs.image }} \
@@ -744,9 +740,9 @@ jobs:
     - name: Run LLM QAT Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_HOME: /group/amdneuralopt/huggingface/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running Timm Examples Test"
@@ -764,10 +760,9 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -e HF_HOME=${HF_HOME} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
-          -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           ${{ steps.docker-pull.outputs.image }} \

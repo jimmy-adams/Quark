@@ -61,17 +61,17 @@ pip install -r ../../../contrib/llm_eval/requirements.txt
 pip install -r requirements.txt
 pip install pillow
 
-if [ -n "$PRETRAINED_MODEL_DIR" ]; then
+if [ -n "$HF_HOME" ]; then
     declare -A MODEL_DATAPATH=(
-    ['Phi-3.5-mini-instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3.5-mini-instruct"
-    ['THUDM_chatglm3_6b']="${PRETRAINED_MODEL_DIR}/THUDM/chatglm3-6b"
+    ['Phi-3.5-mini-instruct']="${HF_HOME}/pretrained_models/microsoft/Phi-3.5-mini-instruct"
+    ['THUDM_chatglm3_6b']="${HF_HOME}/pretrained_models/THUDM/chatglm3-6b"
     )
 else
     # config the modeldirs in oss env.
-    PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models"
+    HF_HOME="/group/amdneuralopt/huggingface/"
     declare -A MODEL_DATAPATH=(
-    ['Phi-3.5-mini-instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3.5-mini-instruct"
-    ['THUDM_chatglm3_6b']="${PRETRAINED_MODEL_DIR}/THUDM/chatglm3-6b"
+    ['Phi-3.5-mini-instruct']="${HF_HOME}/pretrained_models/microsoft/Phi-3.5-mini-instruct"
+    ['THUDM_chatglm3_6b']="${HF_HOME}/pretrained_models/THUDM/chatglm3-6b"
     )
 fi
 

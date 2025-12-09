@@ -7,6 +7,8 @@ set -e
 export CUDA_VISIBLE_DEVICES=4
 
 export MODEL_DIR=facebook/opt-125m
+# TODO (meng): Use HF_HOME instead of /group/...
+#              The path should be /group/amdneuralopt/huggingface/... instead of /group/ossmodelzoo/... or /group/ossdphi_algo_scratch_06/...
 # export MODEL_DIR=facebook/opt-1.3b
 # export MODEL_DIR=facebook/opt-6.7b
 # export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b-hf

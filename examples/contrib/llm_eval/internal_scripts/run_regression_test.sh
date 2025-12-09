@@ -21,14 +21,14 @@ pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorc
 
 # echo modelzoo repoinfo and version for check if updates need merged here
 
-if [ -n "$PRETRAINED_MODEL_DIR" ]; then
+if [ -n "$HF_HOME" ]; then
     declare -A MODEL_DATAPATH=(
-    ['Phi-3.5-mini-instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3.5-mini-instruct"
+    ['Phi-3.5-mini-instruct']="${HF_HOME}/pretrained_models/microsoft/Phi-3.5-mini-instruct"
     )
 else
-    PRETRAINED_MODEL_DIR="/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+    HF_HOME="/group/amdneuralopt/huggingface/"
     declare -A MODEL_DATAPATH=(
-    ['Phi-3.5-mini-instruct']="${PRETRAINED_MODEL_DIR}/microsoft/Phi-3.5-mini-instruct"
+    ['Phi-3.5-mini-instruct']="${HF_HOME}/pretrained_models/microsoft/Phi-3.5-mini-instruct"
     )
 fi
 

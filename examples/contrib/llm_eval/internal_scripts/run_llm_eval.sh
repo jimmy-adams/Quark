@@ -12,13 +12,14 @@ pip install -r requirements.txt
 python -c 'import torch;print(torch.cuda.is_available())'
 python -c 'import quark'
 
-export PRETRAINED_MODEL_DIR="microsoft/Phi-3.5-mini-instruct"
-export QUANTIZED_MODEL_DIR_TORCH="Phi-3.5-mini-instruct-awq-torch/"
+export HF_HOME="/group/amdneuralopt/huggingface/"
+export INPUT_PRETRAINED_MODEL_DIR="${HF_HOME}/pretrained_models/microsoft/Phi-3.5-mini-instruct"
+export QUANTIZED_TORCH_MODEL_DIR="Phi-3.5-mini-instruct-awq-torch/"
 
 cd "../llm_ptq/"
 echo "Now in $(pwd)"
 
-python quantize_quark.py --model_dir $PRETRAINED_MODEL_DIR \
+python quantize_quark.py --model_dir $INPUT_PRETRAINED_MODEL_DIR \
         --quant_scheme w_int4_per_group_sym \
         --num_calib_data 128 \
         --quant_algo awq \
@@ -26,7 +27,7 @@ python quantize_quark.py --model_dir $PRETRAINED_MODEL_DIR \
         --seq_len 512 \
         --model_export hf_format \
         --skip_evaluation \
-        --output_dir $QUANTIZED_MODEL_DIR_TORCH
+        --output_dir $QUANTIZED_TORCH_MODEL_DIR
 
 cd "../llm_eval/"
 echo "Now in $(pwd)"
@@ -38,7 +39,7 @@ echo -n "--------------------------------------------\n"
 # Evaluating Model Without quantization
 echo -n "Torch Model Without quantization: PPL"
 python llm_eval.py \
-    --model_args pretrained=$PRETRAINED_MODEL_DIR \
+    --model_args pretrained=$INPUT_PRETRAINED_MODEL_DIR \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
@@ -47,7 +48,7 @@ python llm_eval.py \
 echo -n "--------------------------------------------\n"
 echo -n "Torch Model Without quantization: ROUGE/METEOR on 10 samples"
 python llm_eval.py \
-    --model_args pretrained=$PRETRAINED_MODEL_DIR \
+    --model_args pretrained=$INPUT_PRETRAINED_MODEL_DIR \
     --rouge \
     --meteor\
     --dataset xsum\
@@ -59,7 +60,7 @@ python llm_eval.py \
 echo -n "--------------------------------------------\n"
 echo -n "Torch Model Without quantization: LM Harness Tasks"
 python llm_eval.py \
-    --model_args pretrained=$PRETRAINED_MODEL_DIR \
+    --model_args pretrained=$INPUT_PRETRAINED_MODEL_DIR \
     --model hf \
     --tasks mmlu_management\
     --batch_size 1 \
@@ -70,10 +71,10 @@ echo -n "--------------------------------------------\n"
 #Evaluating Quantized Model
 echo -n "Quantized Torch Model: PPL"
 python llm_eval.py \
-    --model_args pretrained=$PRETRAINED_MODEL_DIR \
+    --model_args pretrained=$INPUT_PRETRAINED_MODEL_DIR \
     --model_reload \
     --import_file_format hf_format \
-    --import_model_dir "../llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
+    --import_model_dir "../llm_ptq/$QUANTIZED_TORCH_MODEL_DIR" \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
@@ -82,10 +83,10 @@ python llm_eval.py \
 echo -n "--------------------------------------------\n"
 echo -n "Quantized Torch Model: ROUGE/METEOR on 10 samples"
 python llm_eval.py \
-    --model_args pretrained=$PRETRAINED_MODEL_DIR \
+    --model_args pretrained=$INPUT_PRETRAINED_MODEL_DIR \
     --model_reload \
     --import_file_format hf_format \
-    --import_model_dir "../llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
+    --import_model_dir "../llm_ptq/$QUANTIZED_TORCH_MODEL_DIR" \
     --rouge \
     --meteor \
     --dataset xsum \
@@ -97,10 +98,10 @@ python llm_eval.py \
 echo -n "--------------------------------------------\n"
 echo -n "Quantized Torch Model: LM Harness Tasks"
 python llm_eval.py \
-    --model_args pretrained=$PRETRAINED_MODEL_DIR \
+    --model_args pretrained=$INPUT_PRETRAINED_MODEL_DIR \
     --model_reload \
     --import_file_format hf_format \
-    --import_model_dir "../llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
+    --import_model_dir "../llm_ptq/$QUANTIZED_TORCH_MODEL_DIR" \
     --model hf \
     --tasks mmlu_management \
     --batch_size 1 \

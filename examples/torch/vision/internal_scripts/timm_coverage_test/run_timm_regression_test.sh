@@ -60,9 +60,7 @@ configure_env_vars() {
 
     echo "LDFLAGS=${LDFLAGS}"
     echo "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES}"
-    echo "HUGGINGFACE_HUB_CACHE in test.sh is: ${HUGGINGFACE_HUB_CACHE}"
-    echo "HF_DATASETS_CACHE in test.sh is: ${HF_DATASETS_CACHE}"
-    echo "PRETRAINED_MODEL_DIR in test.sh is: ${PRETRAINED_MODEL_DIR}"
+    echo "HF_HOME in test.sh is: ${HF_HOME}"
     echo "LOCAL_DATA_CACHE in test.sh is: ${LOCAL_DATA_CACHE}"
 }
 

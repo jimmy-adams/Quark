@@ -12,7 +12,7 @@ import time
 # This script is only used for windows cpu test now.
 
 wkspace_root_dir = os.environ.get("WORKSPACE_ROOT_DIR")
-pretrained_model_dir = os.environ.get("PRETRAINED_MODEL_DIR")
+hf_home_dir = os.environ.get("HF_HOME")
 script_dir = os.path.dirname(os.path.abspath(__file__))
 if wkspace_root_dir:
     os.chdir(os.path.join(wkspace_root_dir, "examples", "torch", "language_modeling", "llm_ptq"))
@@ -20,20 +20,20 @@ if wkspace_root_dir:
 else:
     os.chdir(os.path.join(script_dir, "../"))
     log_dir = os.path.join(script_dir, "..", "..", "..", "..", "..", "logs_regression_test")
-if pretrained_model_dir:
+if hf_home_dir:
     model_datapath = {
-        "Facebook_Opt_125m": os.path.join(pretrained_model_dir, "facebook/opt-125m"),
-        "Qwen_Qwen1.5-0.5B": os.path.join(pretrained_model_dir, "Qwen/Qwen1.5-0.5B"),
-        "Meta_Llama_2_7b": os.path.join(pretrained_model_dir, "meta-llama/Llama-2-7b"),
-        "Meta_Llama_3_8B": os.path.join(pretrained_model_dir, "meta-llama/Meta-Llama-3-8B"),
+        "Facebook_Opt_125m": os.path.join(hf_home_dir, "pretrained_models", "facebook/opt-125m"),
+        "Qwen_Qwen1.5-0.5B": os.path.join(hf_home_dir, "pretrained_models", "Qwen/Qwen1.5-0.5B"),
+        "Meta_Llama_2_7b": os.path.join(hf_home_dir, "pretrained_models", "meta-llama/Llama-2-7b"),
+        "Meta_Llama_3_8B": os.path.join(hf_home_dir, "pretrained_models", "meta-llama/Meta-Llama-3-8B"),
     }
 else:
-    pretrained_model_dir = "/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/"
+    hf_home_dir = "/group/amdneuralopt/huggingface/"
     model_datapath = {
-        "Facebook_Opt_125m": os.path.join("facebook/opt-125m"),
-        "Qwen_Qwen1.5-0.5B": os.path.join("Qwen/Qwen1.5-0.5B"),
-        "Meta_Llama_2_7b": os.path.join(pretrained_model_dir, "meta-llama/Llama-2-7b"),
-        "Meta_Llama_3_8B": os.path.join(pretrained_model_dir, "meta-llama/Meta-Llama-3-8B"),
+        "Facebook_Opt_125m": os.path.join(hf_home_dir, "pretrained_models", "facebook/opt-125m"),
+        "Qwen_Qwen1.5-0.5B": os.path.join(hf_home_dir, "pretrained_models", "Qwen/Qwen1.5-0.5B"),
+        "Meta_Llama_2_7b": os.path.join(hf_home_dir, "pretrained_models", "meta-llama/Llama-2-7b"),
+        "Meta_Llama_3_8B": os.path.join(hf_home_dir, "pretrained_models", "meta-llama/Meta-Llama-3-8B"),
     }
 
 
@@ -42,8 +42,7 @@ def verify_quark():
     subprocess.run(["python", "-c", "import torch; print(torch.cuda.is_available())"])
     print("the result of import quark:")
     subprocess.run(["python", "-c", "import quark"])
-    print(f"HUGGINGFACE_HUB_CACHE in run_regression_test_export.py is: {os.environ.get('HUGGINGFACE_HUB_CACHE')}")
-    print(f"HF_DATASETS_CACHE in run_regression_test_export.py is: {os.environ.get('HF_DATASETS_CACHE')}")
+    print(f"HF_HOME in run_regression_test_export.py is: {os.environ.get('HF_HOME')}")
     print(f"CUDA_VISIBLE_DEVICES in run_regression_test_export.py is: {os.environ.get('CUDA_VISIBLE_DEVICES')}")
 
 

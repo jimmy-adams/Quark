@@ -7,16 +7,16 @@ set -e
 #!/bin/bash
 export CUDA_VISIBLE_DEVICES=0,1,2,3
 
-export HF_HOME=/group/amdneuralopt/dehtang/hf_cache
+export HF_HOME=/group/amdneuralopt/huggingface/
 
-export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Llama-2-7b-hf
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/meta-llama/Meta-Llama-3-8B
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/Qwen/Qwen2.5-14B-Instruct
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/CohereForAI/c4ai-command-r-08-2024
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/facebook/opt-6.7b
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/microsoft/Phi-3.5-mini-instruct
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/THUDM/chatglm3-6b
-# export MODEL_DIR=/group/ossmodelzoo/quark_torch/huggingface_pretrained_models/mistralai/Mixtral-8x7B-Instruct-v0.1
+export MODEL_DIR=${HF_HOME}/pretrained_models/meta-llama/Llama-2-7b-hf
+# export MODEL_DIR=${HF_HOME}/pretrained_models/meta-llama/Meta-Llama-3-8B
+# export MODEL_DIR=${HF_HOME}/pretrained_models/Qwen/Qwen2.5-14B-Instruct
+# export MODEL_DIR=${HF_HOME}/pretrained_models/CohereForAI/c4ai-command-r-08-2024
+# export MODEL_DIR=${HF_HOME}/pretrained_models/facebook/opt-6.7b
+# export MODEL_DIR=${HF_HOME}/pretrained_models/microsoft/Phi-3.5-mini-instruct
+# export MODEL_DIR=${HF_HOME}/pretrained_models/THUDM/chatglm3-6b
+# export MODEL_DIR=${HF_HOME}/pretrained_models/mistralai/Mixtral-8x7B-Instruct-v0.1
 
 
 

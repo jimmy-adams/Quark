@@ -124,7 +124,6 @@ unit_test() {
         fi
     done
 
-    export HF_HOME="./"
     cd ${workspace_root_dir}
     if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
         echo "Running unit test with coverage test on conda environment ${conda_env_name} for component ${test_quark_component}..."

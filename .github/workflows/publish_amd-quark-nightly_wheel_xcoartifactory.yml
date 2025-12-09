@@ -30,7 +30,7 @@ env:
   TRANSFORMERS_VERSION: 4.57  # Policy: Use chosen stable version for nightly builds
   HARDWARE_TYPE: rocm-6.4
   OS_VERSION: ubuntu-22.04
-  HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+  HF_HOME: /group/amdneuralopt/huggingface/
   LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
   LOCAL_MODEL_CACHE: /group/amdneuralopt/
   ARTIFACTORY_DIR: uai-pip-local/amd-quark-nightly
@@ -180,7 +180,8 @@ jobs:
           --group-add 1 \
           --group-add 2 \
           -v /scratch:/scratch \
-          -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -e HF_HOME=${HF_HOME} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \

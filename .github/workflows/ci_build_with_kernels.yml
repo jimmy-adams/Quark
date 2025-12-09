@@ -101,7 +101,6 @@ jobs:
         --group-add 1 \
         --group-add 2 \
         -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
