@@ -205,23 +205,23 @@ jobs:
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e GITHUB_ACTIONS=True \
           rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
-          bash -c "
-            set -e
-            cd \"${WORKSPACE_ROOT_DIR}\"
+          bash -c '
+            set -ex
+            cd "${WORKSPACE_ROOT_DIR}"
 
             pip install -r tools/ci/requirements.txt
             pip install quark-dashboard --no-cache \
               --trusted-host xcoartifactory.xilinx.com \
               -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
 
-            echo '[INFO] Analyzing regression results...'
+            echo "[INFO] Analyzing regression results..."
             python tools/ci/analyze_onnx_reg_results.py \
-              \"${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
-              \"${WORKSPACE_ROOT_DIR}/logs_regression_test\" \
-              \"${WORKSPACE_ROOT_DIR}/tools/ci/golden\" \
-              \"nightly\"
+              "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
+              "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
+              "${WORKSPACE_ROOT_DIR}/tools/ci/golden" \
+              "nightly"
 
-            echo '[INFO] Building sphinx report...'
+            echo "[INFO] Building sphinx report..."
             cd docs
             bash install_requirements.sh
             pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
@@ -229,7 +229,7 @@ jobs:
             mkdir -p sphinx_reg_result
             cp -r ../../logs_regression_test/* ./sphinx_reg_result/
             sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
-          "
+          '
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
