@@ -36,10 +36,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.12  # The latest version
+  PYTHON_VERSION: 3.12         # The latest version
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
-  PYTORCH_VERSION: 2.9.0  # The latest version
-  TRANSFORMERS_VERSION: 4.57  # Policy: Use chosen stable version for upcoming quark release
+  PYTORCH_VERSION: 2.9.0       # The latest version
+  TRANSFORMERS_VERSION: 4.57   # Policy: Use chosen stable version for upcoming quark release
   HARDWARE_TYPE: rocm-6.4
   OS_VERSION: ubuntu-22.04
 
@@ -117,6 +117,7 @@ jobs:
       run: |
         docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
           echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
           docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
@@ -281,6 +282,7 @@ jobs:
       run: |
         docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
           echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
           docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
