@@ -1235,13 +1235,14 @@ void execute_mha(
   size_t buffer_s, std::vector<xrt::bo>& bmm2_outputs, uint16_t* xCasted,
   uint16_t* yCasted, uint16_t* zCasted, std::vector<size_t> qkv_out_size_,
   bool wait, bool continue_on_exception, const std::string& name,
-  bool use_aie_rope, int rewind_pos
+  bool use_aie_rope, bool en_cpy, int rewind_pos
 ) {
   // Get XRT Buffers
-  if (!use_aie_rope || rewind_pos || (buffer_s != kernel_shape.at(2))) {
-    auto x_elements = qkv_out_size_.at(0);
-    auto y_elements = qkv_out_size_.at(1);
-    auto z_elements = qkv_out_size_.at(2);
+  auto x_elements = qkv_out_size_.at(0);
+  auto y_elements = qkv_out_size_.at(1);
+  auto z_elements = qkv_out_size_.at(2);
+  if (!use_aie_rope || rewind_pos || (buffer_s != kernel_shape.at(2)) ||
+      en_cpy) {
     uint16_t* a_bo_map = in.map<uint16_t*>();  // Q
     memcpy((void*)a_bo_map, (void*)xCasted, x_elements);
 
@@ -2834,11 +2835,12 @@ void AMDGQOKernel::aie_execute(
     std::vector<NPUTensor> inputs = {input_tensor_0, input_tensor_1};
     std::vector<NPUTensor> outputs;
     ss_->flash_mha_->set_tensor_shape(inputs, outputs);
+    bool en_cpy = qkv_out_size_.at(0) != ss_->bmm1_inputs_[0].size();
     execute_mha(
       ss_->flash_mha_.get(), ss_->flash_in_, kernel_shape, gqa_attrs.seq_len,
       total_seq_len, npu_kernel_size_, ss_->bmm2_outputs_, xCasted, yCasted,
       y2Casted, qkv_out_size_, true, continueOnException(), name(),
-      use_aie_rope_, rewind_pos
+      use_aie_rope_, en_cpy, rewind_pos
     );
   }
 }
@@ -3573,7 +3575,14 @@ void AMDGQOKernel::Compute(
 
   RyzenMM::BufferRef v_data_buffer;
   Ort::BFloat16_t* v_data_ptr = nullptr;
-
+  // BF16
+  if (use_aie_single_gqa) {
+    if (!use_flash_mha_) {
+      rebind_bmm_params();
+    } else {
+      rebind_flashmha_params();
+    }
+  }
   if (aie_supp_seq_flag || use_aie_chunk_gqa) {
     v_data_ptr = (Ort::BFloat16_t*)shared_buffer_.Get("bmm2_in1").ptr;
   } else {
@@ -5054,13 +5063,6 @@ std::future<void> AMDGQOKernel::runAieGqa(
   bool past_present_share_buffer, bool with_custom_allocator,
   OrtKernelContext* context
 ) {
-  // BF16
-  if (!use_flash_mha_) {
-    rebind_bmm_params();
-  } else {
-    rebind_flashmha_params();
-  }
-
   RyzenMM::BufferRef fp32_q_rope_buffer;
   RyzenMM::BufferRef bf16_k_rope_buffer;
   RyzenMM::BufferRef kv_concat_buf_bf16;
