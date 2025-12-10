@@ -2,12 +2,13 @@
 
 import hashlib
 import logging
+import math
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 import onnx
-from ryzenai_dynamic_dispatch import matmulnbits
+from ryzenai_dynamic_dispatch import Attributes, matmulnbits
 
 import ryzenai_onnx_utils
 import ryzenai_onnx_utils.utils
@@ -73,7 +74,16 @@ def preprocess_matmulnbits_weights(
         bias_name = ryzenai_onnx_utils.matcher.input_name_from_node_name(node.name, "bias")
 
     allow_weights_pad = False
-    verify = False
+    attr = Attributes()
+    attr.set("K", k)
+    attr.set("N", n)
+    attr.set("lora", lora)
+    attr.set("allow_weights_pad", allow_weights_pad)
+    attr.set("mladf_version", mladf_version)
+    attr.set("asymmetric_quant", asymmetric_quant)
+    attr.set("bias_en", bias_enable)
+    attr.set("block_size", block_size)
+    attr.set("verify", False)
 
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(
@@ -81,15 +91,7 @@ def preprocess_matmulnbits_weights(
             bias.astype(np.float32),
             scales.astype(np.float32),
             zero_point.astype(np.uint8),
-            k,
-            n,
-            block_size,
-            bias_enable,
-            asymmetric_quant,
-            mladf_version,
-            lora,
-            allow_weights_pad,
-            verify,
+            attr,
         )
     except RuntimeError as e:
         _logger.warning(f"{node.name} failed to generate NPU prepacked weights: " + str(e))
@@ -153,21 +155,24 @@ def preprocess_matmulnbits_packed_weights_interleaved(
     bias = np.concatenate([bias, bias2])
     mladf_version = mladf_version + "_wts_interleaved"
     allow_weights_pad = False
+    attr = Attributes()
+    attr.set("K", k)
+    attr.set("N", N)
+    attr.set("lora", lora)
+    attr.set("allow_weights_pad", allow_weights_pad)
+    attr.set("mladf_version", mladf_version)
+    attr.set("asymmetric_quant", asymmetric_quant)
+    attr.set("bias_en", bias_enable)
+    attr.set("block_size", block_size)
+    attr.set("wts_interleaved", True)
 
     try:
-        packed_weight: npt.NDArray[Any] = matmulnbits.matmulnbits_pack_const_float32(
+        packed_weight, total_bytes, real_K, real_N = matmulnbits.matmulnbits_pack_const_float32(
             weight.astype(np.uint8),
             bias.astype(np.float32),
             scales.astype(np.float32),
             zero_point.astype(np.uint8),
-            k,
-            N,
-            block_size,
-            bias_enable,
-            asymmetric_quant,
-            mladf_version,
-            lora,
-            allow_weights_pad,
+            attr,
         )
     except RuntimeError:
         print(f"{node.name} failed to generate NPU prepacked weights")
@@ -195,27 +200,38 @@ def preprocess_matmulnbits_packed_weights(
     block_size: int,
     bias_offset: int | None,
     lora: bool = False,
+    allow_pad: bool = False,
+    enable_ctrl_pkt: bool = False,
 ) -> tuple[onnx.TensorProto, str]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
     )
+    wts_k = math.prod(weight.shape[1:]) * 2
+
     bias_enable = bias_offset is not None
-    allow_weights_pad = False
+    attr = Attributes()
+    attr.set("K", wts_k)
+    attr.set("N", n)
+    attr.set("lora", lora)
+    attr.set("allow_weights_pad", allow_pad)
+    attr.set("mladf_version", mladf_version)
+    attr.set("asymmetric_quant", asymmetric_quant)
+    attr.set("bias_en", bias_enable)
+    attr.set("block_size", block_size)
+    attr.set("enable_ctrl_pkt", enable_ctrl_pkt)
+    if mladf_version == "flat":
+        attr.set("max_m", 1)
+    else:
+        attr.set("max_m", 4096)
 
     try:
-        packed_weight: npt.NDArray[Any] = matmulnbits.matmulnbits_pack_const_float32(
+        packed_weight: npt.NDArray[Any]
+        packed_weight, total_bytes, real_K, real_N = matmulnbits.matmulnbits_pack_const_float32(
             weight.astype(np.uint8),
             bias.astype(np.float32),
             scales.astype(np.float32),
             zero_point.astype(np.uint8),
-            k,
-            n,
-            block_size,
-            bias_enable,
-            asymmetric_quant,
-            mladf_version,
-            lora,
-            allow_weights_pad,
+            attr,
         )
     except RuntimeError as e:
         _logger.warning(f"{node.name} failed to generate NPU prepacked weights: " + str(e))
@@ -232,7 +248,7 @@ def preprocess_matmulnbits_packed_weights(
     )
     hash_val = buffer_md5sum(packed_weight_bytes)
 
-    return packed_weight_tensor, hash_val
+    return packed_weight_tensor, hash_val, [real_K, real_N]
 
 
 def _extract_qmoe_arrays(
@@ -299,7 +315,6 @@ def preprocess_qmoe_packed_weights(
     node: onnx.NodeProto, extractor: onnx.utils.Extractor, bits: int, block_size_orig: int
 ) -> tuple[list[onnx.TensorProto], list[int], list[tuple[int, int, int, int]]]:
     lora = False
-    allow_weights_pad = False
 
     packed_weight_tensors = []
     packed_expert_sizes: list[int] = []
@@ -353,21 +368,21 @@ def preprocess_qmoe_packed_weights(
 
         for expert_idx in range(num_experts):
             bias_enable = bool(np.any(bias[expert_idx]))
-
+            attr = Attributes()
+            attr.set("K", k)
+            attr.set("N", n)
+            attr.set("lora", lora)
+            attr.set("mladf_version", mladf_version)
+            attr.set("asymmetric_quant", asymmetric_quant)
+            attr.set("bias_en", bias_enable)
+            attr.set("block_size", block_size)
             try:
-                packed_weight: npt.NDArray[Any] = matmulnbits.matmulnbits_pack_const_float32(
+                packed_weight, total_bytes, real_K, real_N = matmulnbits.matmulnbits_pack_const_float32(
                     weight[expert_idx].astype(np.uint8),
                     bias[expert_idx].astype(np.float32),
                     scales[expert_idx].astype(np.float32),
                     zero_point[expert_idx].astype(np.uint8),
-                    k,
-                    n,
-                    block_size,
-                    bias_enable,
-                    asymmetric_quant,
-                    mladf_version,
-                    lora,
-                    allow_weights_pad,
+                    attr,
                 )
 
                 packed_weight = pad_to_multiple(packed_weight, BO_ALIGNMENT_BYTES)

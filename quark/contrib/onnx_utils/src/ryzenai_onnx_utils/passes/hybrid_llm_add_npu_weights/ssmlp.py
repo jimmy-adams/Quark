@@ -56,6 +56,7 @@ def replacement(
 
     hash_vals = []
     fuse_mlp = params.get_bool_attr("fuse_mlp", False)
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
 
     if fuse_mlp:
         # gate/up
@@ -64,7 +65,7 @@ def replacement(
         gate_n = onnx.helper.get_node_attr_value(node, f"{gate_label}_N")
         gate_block_size = onnx.helper.get_node_attr_value(node, f"{gate_label}_block_size")
         up_index, up_label = matmuls[1]
-        new_tensor, gate_hash_val = (
+        new_tensor, gate_hash_val, _ = (
             ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights_interleaved(
                 node, gate_index, up_index, extractor, gate_k, gate_n, gate_block_size, None, lora
             )
@@ -76,11 +77,11 @@ def replacement(
 
         # down
         index, label = matmuls[2]
-        k = onnx.helper.get_node_attr_value(node, f"{label}_K")
-        n = onnx.helper.get_node_attr_value(node, f"{label}_N")
+        down_k = onnx.helper.get_node_attr_value(node, f"{label}_K")
+        down_n = onnx.helper.get_node_attr_value(node, f"{label}_N")
         block_size = onnx.helper.get_node_attr_value(node, f"{label}_block_size")
-        new_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-            node, index, extractor, k, n, block_size, None, lora
+        new_tensor, hash_val, _ = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+            node, index, extractor, down_k, down_n, block_size, None, lora
         )
         hash_vals.append(hash_val)
         new_initializers.append(new_tensor)
@@ -90,9 +91,12 @@ def replacement(
         for index, label in matmuls:
             k = onnx.helper.get_node_attr_value(node, f"{label}_K")
             n = onnx.helper.get_node_attr_value(node, f"{label}_N")
+
             block_size = onnx.helper.get_node_attr_value(node, f"{label}_block_size")
-            new_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-                node, index, extractor, k, n, block_size, None, lora
+            new_tensor, hash_val, [real_K, real_N] = (
+                ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+                    node, index, extractor, k, n, block_size, None, lora, True, enable_ctrl_pkt
+                )
             )
             new_initializers.append(new_tensor)
             hash_vals.append(hash_val)

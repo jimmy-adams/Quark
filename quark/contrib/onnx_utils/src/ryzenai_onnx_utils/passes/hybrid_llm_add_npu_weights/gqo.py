@@ -25,7 +25,7 @@ def replacement(
     lora = params.get_bool_attr("lora", False)
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
-    packed_weight_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+    packed_weight_tensor, hash_val, _ = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
         node, num_gqa_inputs, extractor, k, n, block_size, bias_offset, lora
     )
     new_initializers = [packed_weight_tensor]

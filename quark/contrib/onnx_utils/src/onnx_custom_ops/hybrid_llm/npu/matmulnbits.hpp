@@ -119,7 +119,7 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   LoraBuffer lora_buffers_;
 
   int cnt;
-  int64_t m_N, m_K, m_bits, m_block_size, m_acc_level;
+  int64_t m_N, m_K, m_bits, m_block_size, m_acc_level, npu_k, npu_n;
   bool m_asymmetric, m_biased;
   ExternalTensorInfo jit_tensor_info_;
   bool prune_logits_ = false;

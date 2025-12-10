@@ -124,6 +124,7 @@ def replacement(
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
+
     if lora:
         add_attribute(matmul_node, "lora", lora)
         external_buffers = []

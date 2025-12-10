@@ -166,11 +166,11 @@ void AMDMatMulNBitsKernel::execute(
   // Ryzen-AI implementation
   int M = input_shape[0] * input_shape[1];
   std::vector<size_t> a_shape = {
-    static_cast<size_t>(M), static_cast<size_t>(input_shape[2])
+    static_cast<size_t>(M), static_cast<size_t>(npu_k)
   };
 
   std::vector<size_t> c_shape = {
-    static_cast<size_t>(M), static_cast<size_t>(wts_shape[1])
+    static_cast<size_t>(M), static_cast<size_t>(npu_n)
   };
   std::vector<size_t> wts_shape_dd = {
     static_cast<size_t>(wts_shape[0]), static_cast<size_t>(wts_shape[1])
@@ -199,10 +199,24 @@ void AMDMatMulNBitsKernel::execute(
     std::vector<NPUTensor> input_tensors = {input_tensor};
 
     gemm_->execute_internal(input_tensors, output_tensors, run_cnt); */
-    MemCpy(
-      mm_in + dst_row_index * wts_shape[0], input_data,
-      output_M * wts_shape[0] * sizeof(std::uint16_t)
-    );
+    if (npu_k != m_K) {
+      // pad input if K not aligned
+      memset(
+        mm_in + dst_row_index * wts_shape[0], 0,
+        output_M * wts_shape[0] * sizeof(std::uint16_t)
+      );
+      for (size_t idx = 0; idx < output_M; idx++) {
+        MemCpy(
+          mm_in + dst_row_index * wts_shape[0] + idx * wts_shape[0],
+          input_data + m_K * idx, m_K * sizeof(std::uint16_t)
+        );
+      }
+    } else {
+      MemCpy(
+        mm_in + dst_row_index * wts_shape[0], input_data,
+        output_M * wts_shape[0] * sizeof(std::uint16_t)
+      );
+    }
 
     const size_t in_bo_size = output_M * wts_shape[0] * sizeof(std::uint16_t);
     const size_t in_bo_offset =
@@ -243,10 +257,21 @@ void AMDMatMulNBitsKernel::execute(
 
     uint16_t* mm_out = output_bos[0].map<uint16_t*>();
     // MY_LOG(2) << "copy output." << std::endl;
-    MemCpy(
-      output_data, mm_out + offset,
-      output_M * wts_shape[1] * sizeof(std::uint16_t)
-    );
+    if (npu_n != m_N) {
+      // output depad if N not aligned
+      for (size_t idx = 0; idx < output_M; idx++) {
+        MemCpy(
+          output_data + idx * m_N, mm_out + offset + idx * wts_shape[1],
+          wts_shape[1] * sizeof(std::uint16_t)
+        );
+      }
+
+    } else {
+      MemCpy(
+        output_data, mm_out + offset,
+        output_M * wts_shape[1] * sizeof(std::uint16_t)
+      );
+    }
   }
 }
 
@@ -279,6 +304,10 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   // Get OP attributes
   m_N = info.GetAttribute<int64_t>("N");
   m_K = info.GetAttribute<int64_t>("K");
+  npu_k =
+    getAttribute<int64_t>(info, "real_K", info.GetAttribute<int64_t>("K"));
+  npu_n =
+    getAttribute<int64_t>(info, "real_N", info.GetAttribute<int64_t>("N"));
   m_bits = info.GetAttribute<int64_t>("bits");
   m_block_size = info.GetAttribute<int64_t>("block_size");
   setMladfVersion(info);
@@ -327,7 +356,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   // get packed consts
   const bool packed_consts = (6 == info.GetInputCount());
 
-  ss_->n_sizes.push_back({static_cast<int>(m_K), static_cast<int>(m_N)});
+  ss_->n_sizes.push_back({static_cast<int>(npu_k), static_cast<int>(npu_n)});
   ss_->grp_sizes.push_back(m_block_size);
 
   if (!packed_consts) {
@@ -520,11 +549,11 @@ void AMDMatMulNBitsKernel::readDataImpl(int idx) {
 }
 
 void AMDMatMulNBitsKernel::UpdateSharedBuffer(size_t kernel_size) {
-  std::vector<size_t> a_shape = {1, kernel_size, static_cast<size_t>(m_K)};
+  std::vector<size_t> a_shape = {1, kernel_size, static_cast<size_t>(npu_k)};
   std::vector<size_t> b_shape = {
-    static_cast<size_t>(m_K), static_cast<size_t>(m_N)
+    static_cast<size_t>(npu_k), static_cast<size_t>(npu_n)
   };
-  std::vector<size_t> c_shape = {1, kernel_size, static_cast<size_t>(m_N)};
+  std::vector<size_t> c_shape = {1, kernel_size, static_cast<size_t>(npu_n)};
 
   NPUTensor input_tensor = {nullptr, a_shape, "bfloat16"};
   NPUTensor wts_tensor = {nullptr, b_shape, "bfloat16"};
@@ -775,7 +804,7 @@ void AMDMatMulNBitsKernel::Compute(
   std::vector<int64_t> out_shape;
   for (unsigned i = 0; i < (input_shape.size() - 1); i++)
     out_shape.push_back(input_shape[i]);
-  out_shape.push_back(ss_->n_sizes[cnt][1]);
+  out_shape.push_back(m_N);
   if (prune_logits_) {
     out_shape[1] = 1;
   }

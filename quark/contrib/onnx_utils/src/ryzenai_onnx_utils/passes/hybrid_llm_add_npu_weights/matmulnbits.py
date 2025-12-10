@@ -33,14 +33,19 @@ def replacement(
 
     lora = params.get_bool_attr("lora", False)
     # this must be set prior to packing weights for correct weight formatting
+    fall_back_cpu = False
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
     try:
-        packed_weight_tensor, hash_val = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-            node, 1, extractor, k, n, block_size, bias_offset, lora
+        packed_weight_tensor, hash_val, [real_K, real_N] = (
+            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+                node, 1, extractor, k, n, block_size, bias_offset, lora, True
+            )
         )
+
         new_initializers = [packed_weight_tensor]
     except RuntimeError:
+        fall_back_cpu = True
         _logger.info(f"Reverting {node.name} to CPU MatMulNBits")
 
         # shape may be unsupported, revert back to CPU MatMulNBits
@@ -74,6 +79,9 @@ def replacement(
         )
         # these attributes are the only ones allowed for CPU MatMulNBits
         attributes_to_copy = ["accuracy_level", "bits", "block_size", "K", "N"]
+        if not fall_back_cpu:
+            ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "real_K", real_K)
+            ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "real_N", real_N)
         for key in attributes_to_copy:
             if ryzenai_onnx_utils.matcher.has_attribute(node, key):
                 value = ryzenai_onnx_utils.matcher.get_attribute(node, key)
@@ -105,6 +113,8 @@ def replacement(
         name=node.name,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(node, matmul_node)
+    ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "real_K", real_K)
+    ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "real_N", real_N)
     if "model_hash" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "wts_hash", hash_val)
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "model_hash", params.attributes["model_hash"])
