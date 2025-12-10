@@ -44,10 +44,10 @@ static constexpr auto domain_name_ = "com.ryzenai";
 static constexpr auto tracing_env_key_ = "RYZENAI_EP_TRACING";
 static constexpr auto performance_counters_env_key_ =
   "RYZENAI_EP_PERFORMANCE_COUNTERS";
-static constexpr auto memlimit_key_ =
-  "ep.ryzenailightexecutionprovider.memory_limit_mb";
-static constexpr auto token_backend_key_ =
-  "ep.ryzenailightexecutionprovider.hybrid_opt_token_backend";
+static constexpr auto raiep_prefix_ = "ep.ryzenailightexecutionprovider.";
+static constexpr auto vaiep_prefix_ = "ep.vitisaiexecutionprovider.";
+static constexpr auto memlimit_key_ = "memory_limit_mb";
+static constexpr auto token_backend_key_ = "hybrid_opt_token_backend";
 static constexpr auto vendor_name_ = "AMD";
 static constexpr auto vendor_id_amd_ = 0x1002;
 static constexpr auto vendor_id_amd_xilinx_ = 0x1022;
@@ -135,9 +135,8 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
         return static_cast<Ep*>(self)->CreateAllocator(meminfo, allocator);
       };
 
-    if (session_options_.HasConfigEntry(memlimit_key_)) {
-      const auto val =
-        std::atol(session_options_.GetConfigEntry(memlimit_key_).c_str());
+    if (const auto opt = GetSessionOptionValue(memlimit_key_)) {
+      const auto val = std::atol(opt->c_str());
 
       RyzenMM::Config::SetMemoryLimit(static_cast<size_t>(val) * 1024 * 1024);
     }
@@ -344,10 +343,8 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
     bool gpu_token = true;
 
-    if (session_options_.HasConfigEntry(token_backend_key_)) {
-      const auto val = session_options_.GetConfigEntry(token_backend_key_);
-
-      if ("npu" == val) gpu_token = false;
+    if (const auto val = GetSessionOptionValue(token_backend_key_)) {
+      if ("npu" == val.value()) gpu_token = false;
     }
 #else
     bool gpu_token = false;
@@ -409,6 +406,19 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
     if (values)
       for (auto i = 0; i < uint32_t(Metric::Max); i++)
         values[i] = performance_metrics_[i].load(std::memory_order_relaxed);
+  }
+
+  std::optional<std::string> GetSessionOptionValue(std::string key) const {
+    const auto rai_key = raiep_prefix_ + key;
+    const auto vai_key = vaiep_prefix_ + key;
+
+    if (session_options_.HasConfigEntry(rai_key.c_str())) {
+      return session_options_.GetConfigEntry(rai_key.c_str());
+    } else if (session_options_.HasConfigEntry(vai_key.c_str())) {
+      return session_options_.GetConfigEntry(vai_key.c_str());
+    }
+
+    return std::nullopt;
   }
 
  private:

@@ -76,9 +76,13 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
 
     for (const auto& key : session_options_keys_) {
       const auto epkey = "ep.ryzenailightexecutionprovider." + key;
+      const auto epkey_vitisai = "ep.vitisaiexecutionprovider." + key;
 
       if (session_options_.HasConfigEntry(epkey.c_str())) {
         session_configs[key] = session_options_.GetConfigEntry(epkey.c_str());
+      } else if (session_options_.HasConfigEntry(epkey_vitisai.c_str())) {
+        session_configs[key] =
+          session_options_.GetConfigEntry(epkey_vitisai.c_str());
       } else if (session_options_.HasConfigEntry(key.c_str())) {
         session_configs[key] = session_options_.GetConfigEntry(key.c_str());
       } else {
