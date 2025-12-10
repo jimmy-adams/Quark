@@ -565,6 +565,7 @@ GPTQ_MAP = {
             "self_attn.v_proj",
             "self_attn.o_proj",
             "gate_up_proj",
+            "down_proj",
         ],
         model_decoder_layers="model.layers",
     ),
