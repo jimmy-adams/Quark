@@ -284,7 +284,7 @@ Release 0.10
            quantization_config = QConfig(
                global_config=int8_config,
                specific_layer_config={Int16: ["/layer.0/Conv_0", "/layer.11/Conv_2"]},
-               layer_type_config={Int16: ["MatMul"] None: ["Gemm"]},
+               layer_type_config={Int16: ["MatMul"], None: ["Gemm"]},
                exclude=["/layer.2/Conv_1", "^/Conv/.*", (["start_node_1", "start_node_2"], ["end_node_1", "end_node_2"])],
                algo_config=[cle_algo, adaround_algo],
                use_external_data_format=False,
