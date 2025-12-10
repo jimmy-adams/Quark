@@ -45,7 +45,7 @@ def replacement(
         domain=domain,
     )
     prune_config(mul, elw_mul, params)
-    op_version = "v2"
+    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
     lora = params.get_bool_attr("lora", False)
     if lora:
         op_version = "flat"

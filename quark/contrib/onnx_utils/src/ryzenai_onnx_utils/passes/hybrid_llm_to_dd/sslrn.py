@@ -21,6 +21,8 @@ def replacement(
     domain = params.get_domain("MLADFADD")
 
     ssln_0 = subgraph[0]
+    if ssln_0.input[0] == ssln_0.input[1]:
+        return subgraph, [], None
 
     new_nodes = []
     new_tvis = []
@@ -75,6 +77,9 @@ def replacement(
         domain=domain,
     )
     prune_config(ssln_0, rms_norm, params)
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "enable_ctrl_pkt", True)
 
     ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", "v2")
     new_nodes.append(rms_norm)

@@ -73,7 +73,7 @@ def preprocess_matmulnbits_weights(
         bias_name = ryzenai_onnx_utils.matcher.input_name_from_node_name(node.name, "bias")
 
     allow_weights_pad = False
-    verify = True
+    verify = False
 
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(

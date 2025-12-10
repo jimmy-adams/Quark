@@ -20,10 +20,7 @@ def replacement(
 ) -> PassOutputArgs:
     q_rotary = subgraph[0]
     k_rotary = subgraph[1]
-    v_matmul = subgraph[2]
-    gqa = subgraph[3]
-
-    new_nodes = [v_matmul]
+    gqa = subgraph[2]
 
     new_inputs = list(gqa.input)
     new_inputs[0] = q_rotary.input[0]  # q_matmul
@@ -43,15 +40,13 @@ def replacement(
     with contextlib.suppress(ValueError):
         rotary_embedding_dim = onnx.helper.get_node_attr_value(q_rotary, "rotary_embedding_dim")
         ryzenai_onnx_utils.matcher.add_attribute(new_gqa, "rotary_embedding_dim", rotary_embedding_dim)
-    new_nodes.append(new_gqa)
 
-    return new_nodes, [], []
+    return [new_gqa], [], []
 
 
 PATTERN = [
     "RotaryEmbedding([?,?,?,?], a0)",
     "RotaryEmbedding([?,?,?,?], a1)",
-    "MatMulNBits([?,?,?,?,?], [a2])",  # v
-    "GroupQueryAttention([a0,a1,a2,?,?,?,?,?,?], [?,?,?])",
+    "GroupQueryAttention([a0,a1,?,?,?,?,?,?,?], [?,?,?])",
 ]
 REPLACEMENT = replacement

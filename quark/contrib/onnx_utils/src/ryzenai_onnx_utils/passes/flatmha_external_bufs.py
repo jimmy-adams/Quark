@@ -19,10 +19,9 @@ def replacement(
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below
-    subpass_index = int(pass_id.split("_")[1])
-    match_index = int(pass_id.split("_")[2])
-    buffer_offset = (subpass_index + match_index) * 4
-    alias_offset = (subpass_index + match_index) * 2
+    match_index = int(pass_id.split("_")[1])
+    buffer_offset = match_index * 4
+    alias_offset = match_index * 2
 
     if ryzenai_onnx_utils.matcher.has_attribute(mha, "external_buffers"):
         return subgraph, [], None
@@ -36,9 +35,6 @@ def replacement(
     if not fuse_qk_mha:
         # if qk is not fused, there's an extra input for k
         ort_offset = 1
-        # TODO(varunsh): this is temporary until the txn bin can handle the separate inputs
-        external_buffers.extend([0, 1, 1, 1])  # q this to make it share
-        external_buffers.extend([1, 1, 2, 2])  # k
     # first is the onnx arg index (inputs + outputs) and second is buffer index,
     # third is index in the buffer, fourth is an alias index
     external_buffers.extend([4 + ort_offset, 1, 0, 0])  # sin/cos cache
@@ -65,24 +61,5 @@ def replacement(
     return subgraph, [], None
 
 
-PATTERN = [
-    [
-        "CastAvx(?, a1)",
-        "MladfMatMul([a1,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?], ?)",
-        "FLATMHA([a0,?,?,?,?], [?,?])",
-    ],
-    [
-        "FlatRMSAdd([?,?], [?, a1])",
-        "MladfMatMul([a1,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?], ?)",
-        "FLATMHA([a0,?,?,?,?], [?,?])",
-    ],
-    [
-        "SkipSimplifiedLayerNormalization([?,?,?], [a1,?,?,?])",
-        "MladfMatMul([a1,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?], ?)",
-        "FLATMHA([a0,?,?,?,?], [?,?])",
-    ],
-]
-REPLACEMENT = [replacement] * 3
+PATTERN = ["FLATMHA([a0,?,?,?,?], [?,?])"]
+REPLACEMENT = replacement

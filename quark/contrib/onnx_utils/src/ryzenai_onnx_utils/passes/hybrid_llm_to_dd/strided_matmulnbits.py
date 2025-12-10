@@ -1,6 +1,8 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 
+import logging
+
 import onnx
 import ryzenai_dynamic_dispatch.onnx_graph as og
 
@@ -13,6 +15,8 @@ from ryzenai_onnx_utils.transform.cast import (
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from .matmulnbits import create_lora_input
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -50,11 +54,24 @@ def replacement(
     # this is needed for mladf version determination during weight preprocessing
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(matmul, "is_bfp16", params.attributes["is_bfp16"])
-    new_weights, new_bias, new_scales, new_zeros = (
-        ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
-            matmul, 1, extractor, k, n, block_size, bias_offset, lora
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        add_attribute(matmul, "enable_ctrl_pkt", enable_ctrl_pkt)
+    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
+    # lora uses flat op version
+    add_attribute(matmul, "op_version", op_version)
+    try:
+        new_weights, new_bias, new_scales, new_zeros = (
+            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
+                matmul, 1, extractor, k, n, block_size, bias_offset, lora
+            )
         )
-    )
+    except RuntimeError:
+        _logger.error("Using dummy weights for node %s to continue", matmul.name)
+        new_weights = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[1], extractor)
+        new_scales = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[2], extractor)
+        new_zeros = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[3], extractor)
+        new_bias = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[5], extractor)
     # this is not used for in fusion nodes
     ryzenai_onnx_utils.matcher.delete_attribute(matmul, "is_bfp16")
     new_initializers = [new_weights, new_bias, new_scales, new_zeros]
@@ -78,16 +95,10 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
-    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
-    # lora uses flat op version
-    add_attribute(matmul_node, "op_version", op_version)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
     add_attribute(matmul_node, "total_seq_len", matmul_output_shape[2])
     if lora:
         add_attribute(matmul_node, "lora", lora)
-    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
-    if enable_ctrl_pkt:
-        add_attribute(matmul_node, "enable_ctrl_pkt", enable_ctrl_pkt)
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below

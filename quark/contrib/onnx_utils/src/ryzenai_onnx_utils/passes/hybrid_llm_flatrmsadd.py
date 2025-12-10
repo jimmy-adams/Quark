@@ -72,9 +72,18 @@ def replacement(
     new_nodes.extend(input_cast_0)
     new_tvis.extend(input_tvi_0)
 
-    input_cast_1, input_tvi_1 = add_cast_dtype_to_bfloat16_auto(ssln.input[1], pass_id, domain, extractor)
-    new_nodes.extend(input_cast_1)
-    new_tvis.extend(input_tvi_1)
+    # TODO(varunsh): this needs to be handled generically
+    if ssln.input[1] != ssln.input[0]:
+        input_cast_1, input_tvi_1 = add_cast_dtype_to_bfloat16_auto(ssln.input[1], pass_id, domain, extractor)
+        new_nodes.extend(input_cast_1)
+        new_tvis.extend(input_tvi_1)
+    else:
+        input_cast_1 = input_cast_0
+        # return subgraph, [], None
+
+    # input_cast_1, input_tvi_1 = add_cast_dtype_to_bfloat16_auto(ssln.input[1], pass_id, domain, extractor)
+    # new_nodes.extend(input_cast_1)
+    # new_tvis.extend(input_tvi_1)
 
     input_shape_0 = ryzenai_onnx_utils.matcher.get_shape(ssln.input[0], extractor)
     input_shape_1 = ryzenai_onnx_utils.matcher.get_shape(ssln.input[1], extractor)
@@ -98,9 +107,10 @@ def replacement(
     else:
         # in this case, add a dummy output for fusion compatibility
         new_outputs.append(ssln.output[0] + ".dummy")
-        output_0_dtype = ryzenai_onnx_utils.matcher.get_dtype(output_cast_0[0].output[0], extractor)
         output_0_shape = ryzenai_onnx_utils.matcher.get_shape(output_cast_0[0].output[0], extractor)
-        new_tvis.append(onnx.helper.make_tensor_value_info(ssln.output[0] + ".dummy", output_0_dtype, output_0_shape))
+        new_tvis.append(
+            onnx.helper.make_tensor_value_info(ssln.output[0] + ".dummy", onnx.TensorProto.BFLOAT16, output_0_shape)
+        )
     new_outputs.append(output_cast_0[0].input[0])
 
     rmsadd = onnx.helper.make_node(

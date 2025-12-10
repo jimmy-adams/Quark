@@ -8,14 +8,31 @@ Fusion flow requires this due to specific matmuls used for transpose/updating kv
 import onnx
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
+
+
+def get_new_name(name: str, target: str) -> str:
+    if "qkv_proj" in name:
+        return name.replace("qkv_proj", target)
+    else:
+        return name + "." + target
+
+
+def get_split(name: str):
+    # Note: there are downstream passes that rely on name match on v_proj etc to
+    # associate it with v matmul
+    q_name = get_new_name(name, "q_proj")
+    k_name = get_new_name(name, "k_proj")
+    v_name = get_new_name(name, "v_proj")
+
+    return q_name, k_name, v_name
 
 
 def rename_matmulnbits_tensors(weight_name, bias_name, scales_name, zero_point_name, target):
-    new_weight_name = weight_name.replace("qkv_proj", target)
-    new_bias_name = bias_name.replace("qkv_proj", target)
-    new_scales_name = scales_name.replace("qkv_proj", target)
-    new_zero_point_name = zero_point_name.replace("qkv_proj", target)
+    new_weight_name = get_new_name(weight_name, target)
+    new_bias_name = get_new_name(bias_name, target)
+    new_scales_name = get_new_name(scales_name, target)
+    new_zero_point_name = get_new_name(zero_point_name, target)
 
     return new_weight_name, new_bias_name, new_scales_name, new_zero_point_name
 
@@ -103,64 +120,26 @@ def create_matmulnbits_initializers(
     return initializer
 
 
-def replacement(
-    extractor: onnx.utils.Extractor,
-    pass_id: str,
-    subgraph: list[onnx.NodeProto],
-    params: ryzenai_onnx_utils.ReplaceParams,
-) -> PassOutputArgs:
-    qkv_matmul = subgraph[0]
-    gqa = subgraph[1]
-
-    # assuming matmulnbits have weights, scales, zero points and bias
-    assert len(qkv_matmul.input) == 6
-
-    # non-empty key and value input means Q/K/V are already split
-    if gqa.input[1] != "":
-        return subgraph, [], None
-
+def split_matmulnbits_node(
+    qkv_matmul: onnx.NodeProto, N_q: int, N_k: int, N_v: int, output_names: list[str], extractor: onnx.utils.Extractor
+):
     new_nodes = []
     new_initializers = []
     new_tvis = []
 
-    def get_split(name: str):
-        # Note: there are downstream passes that rely on name
-        #       match on v_proj etc to associate it with v matmul
-        if "qkv_proj" in name:
-            q_name = name.replace("qkv_proj", "q_proj")
-            k_name = name.replace("qkv_proj", "k_proj")
-            v_name = name.replace("qkv_proj", "v_proj")
-        else:
-            q_name = name + ".q_proj"
-            k_name = name + ".k_proj"
-            v_name = name + ".v_proj"
-
-        return q_name, k_name, v_name
-
-    qoutput_name, koutput_name, voutput_name = get_split(qkv_matmul.output[0])
-
+    if output_names:
+        qoutput_name, koutput_name, voutput_name = output_names
+    else:
+        qoutput_name, koutput_name, voutput_name = get_split(qkv_matmul.output[0])
     qmatmul_name, kmatmul_name, vmatmul_name = get_split(qkv_matmul.name)
 
     qkv_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(qkv_matmul.output[0], extractor)
 
     out_dtype = ryzenai_onnx_utils.matcher.get_dtype(qkv_matmul.output[0], extractor)
 
-    k_cache_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
-    v_cache_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[4], extractor)
-
-    N_qkv = qkv_matmul_shape[-1]
     K_qkv = onnx.helper.get_node_attr_value(qkv_matmul, "K")
     block_size_qkv = onnx.helper.get_node_attr_value(qkv_matmul, "block_size")
     bits_qkv = onnx.helper.get_node_attr_value(qkv_matmul, "bits")
-    k_cache_hidden_dim = k_cache_shape[-1]
-    v_cache_hidden_dim = v_cache_shape[-1]
-
-    kv_num_heads = onnx.helper.get_node_attr_value(gqa, "kv_num_heads")
-    # num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
-
-    N_k = kv_num_heads * k_cache_hidden_dim
-    N_v = kv_num_heads * v_cache_hidden_dim
-    N_q = N_qkv - N_k - N_v
 
     q_matmul_shape = qkv_matmul_shape[:-1] + (N_q,)
     k_matmul_shape = qkv_matmul_shape[:-1] + (N_k,)
@@ -356,21 +335,87 @@ def replacement(
     new_nodes.append(k_node)
     new_nodes.append(v_node)
 
-    gqa.input[0] = qoutput_name
-    gqa.input[1] = koutput_name
-    gqa.input[2] = voutput_name
-
-    new_tvis.append(create_tvi(qoutput_name, out_dtype, q_matmul_shape))
-    new_tvis.append(create_tvi(koutput_name, out_dtype, k_matmul_shape))
-    new_tvis.append(create_tvi(voutput_name, out_dtype, v_matmul_shape))
-
-    new_nodes.append(gqa)
+    if not output_names:
+        new_tvis.append(create_tvi(qoutput_name, out_dtype, q_matmul_shape))
+        new_tvis.append(create_tvi(koutput_name, out_dtype, k_matmul_shape))
+        new_tvis.append(create_tvi(voutput_name, out_dtype, v_matmul_shape))
 
     return new_nodes, new_initializers, new_tvis
 
 
+def replacement(
+    extractor: onnx.utils.Extractor,
+    pass_id: str,
+    subgraph: list[onnx.NodeProto],
+    params: ryzenai_onnx_utils.ReplaceParams,
+) -> PassOutputArgs:
+    qkv_matmul = subgraph[0]
+
+    # assuming matmulnbits have weights, scales, zero points and bias
+    assert len(qkv_matmul.input) == 6
+
+    qkv_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(qkv_matmul.output[0], extractor)
+    N_qkv = qkv_matmul_shape[-1]
+
+    if subgraph[1].op_type == "GroupQueryAttention":
+        gqa = subgraph[1]
+        if gqa.input[1] != "":
+            # non-empty key and value input means Q/K/V are already split
+            return subgraph, [], None
+        k_cache_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
+        v_cache_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[4], extractor)
+
+        k_cache_hidden_dim = k_cache_shape[-1]
+        v_cache_hidden_dim = v_cache_shape[-1]
+
+        kv_num_heads = onnx.helper.get_node_attr_value(gqa, "kv_num_heads")
+        # num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
+
+        N_k = kv_num_heads * k_cache_hidden_dim
+        N_v = kv_num_heads * v_cache_hidden_dim
+        N_q = N_qkv - N_k - N_v
+
+        output_names = []
+    elif subgraph[1].op_type == "Split":
+        split = subgraph[1]
+        axis = ryzenai_onnx_utils.matcher.get_attribute(split, "axis", 0)
+        if axis != 2 or len(split.output) != 3:
+            # if we're not splitting on the last axis or for something different
+            # than 3 outputs, this is not supported
+            return subgraph, [], None
+        assert N_qkv % 3 == 0, "QKV dimension not divisible by 3 for Split op"
+        N_q = N_k = N_v = N_qkv // 3
+
+        output_names = [split.output[0], split.output[1], split.output[2]]
+    else:
+        raise ValueError("Unsupported second op for hybrid_llm_split_qkv: " + subgraph[0].op_type)
+
+    new_nodes, new_tensors, new_tvis = split_matmulnbits_node(qkv_matmul, N_q, N_k, N_v, output_names, extractor)
+
+    if subgraph[1].op_type == "GroupQueryAttention":
+        qoutput_name, koutput_name, voutput_name = get_split(qkv_matmul.output[0])
+        gqa.input[0] = qoutput_name
+        gqa.input[1] = koutput_name
+        gqa.input[2] = voutput_name
+        new_nodes.append(gqa)
+
+    return new_nodes, new_tensors, new_tvis
+
+
 PATTERN = [
-    "MatMulNBits([?,?,?,?,?], [a0])",  # qkv
-    "GroupQueryAttention([a0,?,?,?,?,?,?,?,?], [?,?,?])",
+    SubPass(
+        "GQA",
+        [
+            "MatMulNBits([?,?,?,?,?], [a0])",  # qkv
+            "GroupQueryAttention([a0,?,?,?,?,?,?,?,?], [?,?,?])",
+        ],
+    ),
+    SubPass(
+        "Split",
+        [
+            "MatMulNBits([?,?,?,?,?], [a0])",  # qkv
+            "Split([a0,?,?], [?,?,?])",
+        ],
+    ),
 ]
 REPLACEMENT = replacement

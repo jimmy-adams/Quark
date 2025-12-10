@@ -65,9 +65,7 @@ void AMDSLRNKernel::initializeKernels() {
   }
 
   if (!ss_->rms_norm_) {
-    std::map<std::string, std::any> attr_rmsnorm = {
-      {"op_version", mladfVersion()}
-    };
+    auto attr_rmsnorm = getCommonAttrs();
 
     ss_->rms_norm_ =
       std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
@@ -132,7 +130,7 @@ AMDSLRNKernel::AMDSLRNKernel(
 
   int is_constant = 0;
   m_weights = info.GetTensorConstantInput(1, &is_constant);
-  const auto* wts_data_ort = m_weights.GetTensorData<Ort::Float16_t>();
+  const auto* wts_data_ort = m_weights.GetTensorData<float>();
 
   auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
@@ -143,7 +141,7 @@ AMDSLRNKernel::AMDSLRNKernel(
 
   wts_data_.reserve(num_el);
   for (int i = 0; i < num_el; i++) {
-    wts_data_.push_back(wts_data_ort[i].ToFloat());
+    wts_data_.push_back(wts_data_ort[i]);
   }
 
   wts_ =
@@ -278,7 +276,17 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   uint16_t* wts_data_ptr = nullptr;
 
   bool need_op0_copy = true;
+  constexpr bool rmsnorm_cpu_en = false;
+  std::vector<size_t> a_shape = {M, K};
 
+  if constexpr (!rmsnorm_cpu_en) {
+    if (ss_->seq_len_ != M) {
+      tryContinueOnException([&]() {
+        ss_->rms_norm_->set_kernel_shape(a_shape);
+      });
+      ss_->seq_len_ = M;
+    }
+  }
   if (input_cast[0]) {
     auto rms_norm_ip0 = ss_->rms_norm_->get_inputs()[0];
     uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
@@ -301,8 +309,6 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   } else {
     in_data_ptr = (uint16_t*)input_data;
   }
-
-  std::vector<size_t> a_shape = {M, K};
 
   if ((M > 1) ||
       (std::find(supported_lengths.begin(), supported_lengths.end(), M) !=
@@ -340,17 +346,16 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     });
 
     // Execute RMS Norm
-    constexpr bool rmsnorm_cpu_en = false;
     std::uint16_t* out_ptr = rms_norm_outputs[0].map<std::uint16_t*>();
     auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
 
     if constexpr (!rmsnorm_cpu_en) {
-      if (ss_->seq_len_ != M) {
-        tryContinueOnException([&]() {
-          ss_->rms_norm_->set_kernel_shape(a_shape);
-        });
-        ss_->seq_len_ = M;
-      }
+      // if (ss_->seq_len_ != M) {
+      //   tryContinueOnException([&]() {
+      //     ss_->rms_norm_->set_kernel_shape(a_shape);
+      //   });
+      //   ss_->seq_len_ = M;
+      // }
       std::vector<xrt::bo> rms_in = {rms_norm_inputs[0], rms_norm_wt_inputs};
 
       // Execute RMS Norm

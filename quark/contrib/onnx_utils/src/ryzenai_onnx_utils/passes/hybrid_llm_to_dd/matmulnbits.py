@@ -77,7 +77,11 @@ def replacement(
     if "is_bfp16" in params.attributes:
         # this is needed for mladf version determination during weight preprocessing
         ryzenai_onnx_utils.matcher.add_attribute(matmul, "is_bfp16", params.attributes["is_bfp16"])
-
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        add_attribute(matmul, "enable_ctrl_pkt", enable_ctrl_pkt)
+    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
+    add_attribute(matmul, "op_version", op_version)
     try:
         new_weights, new_bias, new_scales, new_zeros = (
             ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
@@ -86,6 +90,10 @@ def replacement(
         )
     except RuntimeError:
         _logger.warning(f"MatMulNBits {matmul.name} not supported for fusion. Reverting to CPU MatMulNBits")
+        # new_weights = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[1], extractor)
+        # new_scales = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[2], extractor)
+        # new_zeros = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[3], extractor)
+        # new_bias = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[5], extractor)
         return subgraph, [], None
     finally:
         # this is not used for in fusion nodes or on CPU nodes
@@ -115,12 +123,6 @@ def replacement(
     prune_config(matmul, matmul_node, params)
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
-    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
-    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
-    if enable_ctrl_pkt:
-        add_attribute(matmul_node, "enable_ctrl_pkt", enable_ctrl_pkt)
-
-    add_attribute(matmul_node, "op_version", op_version)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
     if lora:
         add_attribute(matmul_node, "lora", lora)

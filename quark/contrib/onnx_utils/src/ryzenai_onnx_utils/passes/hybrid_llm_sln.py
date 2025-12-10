@@ -47,11 +47,8 @@ def replacement(
     )
     new_nodes.append(new_sln)
     ryzenai_onnx_utils.matcher.copy_attributes(sln_node, new_sln)
-    constant_node = ryzenai_onnx_utils.matcher.find_consts(reshape_in.input[1], extractor.graph)[0]
-    shape_in = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(constant_node.attribute[0].t, extractor)
-
-    constant_node = ryzenai_onnx_utils.matcher.find_consts(reshape_out.input[1], extractor.graph)[0]
-    shape_out = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(constant_node.attribute[0].t, extractor)
+    shape_in = ryzenai_onnx_utils.matcher.get_initializer_or_const(reshape_in.input[1], extractor)
+    shape_out = ryzenai_onnx_utils.matcher.get_initializer_or_const(reshape_out.input[1], extractor)
 
     add_attribute(new_sln, "shape_in", shape_in)
     add_attribute(new_sln, "shape_out", shape_out)

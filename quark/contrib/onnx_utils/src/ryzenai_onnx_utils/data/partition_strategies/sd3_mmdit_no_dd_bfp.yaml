@@ -84,4 +84,4 @@ passes:
     - simplify_casts
     - remove_reshapes
     - remove_dangling_nodes
-    - remove_unused_inputs
+    - remove_unused_io

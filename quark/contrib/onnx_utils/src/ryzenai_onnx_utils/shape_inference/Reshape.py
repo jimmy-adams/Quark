@@ -9,11 +9,9 @@ from ryzenai_onnx_utils.typing import is_static_shape
 
 
 def infer_outputs(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> None:
-    if not ryzenai_onnx_utils.matcher.is_initializer(node.input[1], extractor):
-        return
     input_shape = ryzenai_onnx_utils.matcher.get_shape(node.input[0], extractor)
     assert is_static_shape(input_shape)
-    shape = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[1], extractor)
+    shape = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[1], extractor)
 
     input_prod = np.prod(input_shape)
     output_shape = []

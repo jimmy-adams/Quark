@@ -15,6 +15,7 @@ attributes:
 passes:
     - normalize_matmulnbits
     - hybrid_llm_kv_cache_to_bf16
+    - hybrid_llm_gqa
     - hybrid_llm_gqa_flatmha
     - hybrid_llm_flatmlp
     - hybrid_llm_flatrmsadd

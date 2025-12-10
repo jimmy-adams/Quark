@@ -47,7 +47,7 @@ def finalize() -> list[str]:
         "sd3.matmul_reshape_add_to_matmul_add_reshape",
         #  "sd3.nhwcconv_to_conv  # NCHW for run MMDIT on CPUEP."
         "remove_dangling_nodes",
-        "remove_unused_inputs",
+        "remove_unused_io",
     ]
 
 

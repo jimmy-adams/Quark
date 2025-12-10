@@ -33,7 +33,7 @@ def finalize() -> list[str]:
         "sd15.unet_preprocessing.groupnorm_to_groupnorm_silu",
         "sd15.vae_decoder_preprocessing.conv_transpose_add_div_clip_to_conv_transpose",
         "remove_dangling_nodes",
-        "remove_unused_inputs",
+        "remove_unused_io",
     ]
 
 

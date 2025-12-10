@@ -975,10 +975,10 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
   SharedBuffer::Requirements shared_buffer_reqs{
     {"add", alignTo4096(size_map_add["in0"])},
     {"add1", alignTo4096(size_map_add["in0"])},
-    {"gp", alignTo4096(g_bo_size)},
-    {"up", alignTo4096(u_bo_size)},
+    {"gp", alignTo4096(std::max(g_bo_size, size_map_mul["out"]))},
+    {"up", alignTo4096(std::max(g_bo_size, size_map_mul["out"]))},
     {"elwmul_out", alignTo4096(std::max(d_bo_in_size, size_map_mul["out"]))},
-    {"dp", alignTo4096(d_bo_size)},
+    {"dp", alignTo4096(std::max(d_bo_size, alignTo4096(size_map_add["in0"])))},
   };
 
   if (mladfVersion() == "v2") {
@@ -1341,7 +1341,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   if (input_cast[0]) {
     RecordDuration(Metric::Casting, [&]() {
       auto add_op0 = ss_->add_->get_inputs()[0];
-
       uint16_t* add_input_0_map = add_op0.template map<uint16_t*>();
 
       ort_cast_fp16_to_bf16_.execute(
@@ -1353,7 +1352,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       const size_t add0_bo_size = input_count * sizeof(std::uint16_t);
       const size_t add0_bo_offset = 0;
       RecordDuration(Metric::XRTBOSync, [&]() {
-        add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE, add0_bo_size, add0_bo_offset);
+        add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
     });
   } else
@@ -1525,9 +1524,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       const auto add1_in_offset = 0;
 
       RecordDuration(Metric::XRTBOSync, [&]() {
-        add_inputs[1].sync(
-          XCL_BO_SYNC_BO_TO_DEVICE, add1_in_size, add1_in_offset
-        );
+        add_inputs[1].sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
     }
 
@@ -1752,6 +1749,10 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   std::vector<xrt::bo> gate_inputs = {ss_->add_->get_inputs()[1]};
   auto gate_outputs = gp_->get_outputs(kGemmBOsSelector);
   auto dp_outputs = dp_->get_outputs(kGemmBOsSelector);
+  gate_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  dp_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  gate_inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+
   std::vector<xrt::bo> ewmul_outputs = ewmul->get_outputs();
   gp_->set_shape(gp_a_shape, gp_wts_shape, gp_block_size);
   dp_->set_shape(dp_a_shape, dp_wts_shape, dp_block_size);
@@ -1820,6 +1821,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     if (!gate_up_fused_) {
       up_->set_shape(gp_a_shape, up_wts_shape, up_block_size);
       auto up_outputs = up_->get_outputs(gp_M);
+      up_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+
       if (shared_weights_.ready()) {
         std::vector<xrt::bo> inputs = {up_in[0]};
         if (Lora::isEnabled()) {

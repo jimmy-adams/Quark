@@ -24,7 +24,9 @@ def replacement(
     tvis = []
 
     weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(conv.input[1], extractor)
-    np_transpose = np.transpose(weight, [0, 2, 3, 1])
+    weight_shape = weight.shape
+    transpose_indices = [0, *list(range(2, len(weight_shape))) + [1]]
+    np_transpose = np.transpose(weight, transpose_indices)
     dtype = onnx.helper.np_dtype_to_tensor_dtype(np_transpose.dtype)
     weight_transpose = onnx.helper.make_tensor(conv.input[1], dtype, np_transpose.shape, np_transpose.tobytes(), True)
     initializers = [weight_transpose]
@@ -38,12 +40,7 @@ def replacement(
     conv_input_nhwc_tvi = onnx.helper.make_tensor_value_info(
         conv.input[0] + "_nhwc",
         ryzenai_onnx_utils.matcher.get_dtype(conv.input[0], extractor),
-        [
-            input_shape_nchw[0],
-            input_shape_nchw[2],
-            input_shape_nchw[3],
-            input_shape_nchw[1],
-        ],
+        [input_shape_nchw[x] for x in transpose_indices],
     )
     tvis.append(conv_input_nhwc_tvi)
 
@@ -54,12 +51,8 @@ def replacement(
     )
     conv_output = conv.output[0] + ".nhwc"
     output_shape = ryzenai_onnx_utils.matcher.get_shape(conv.output[0], extractor)
-    transposed_shape = [
-        output_shape[0],
-        output_shape[2],
-        output_shape[3],
-        output_shape[1],
-    ]
+
+    transposed_shape = [output_shape[x] for x in transpose_indices]
 
     conv_output_tvi = onnx.helper.make_tensor_value_info(
         conv_output,
@@ -74,13 +67,8 @@ def replacement(
         conv_input_nhwc_tvi.name,
         ryzenai_onnx_utils.matcher.get_dtype(conv.input[0], extractor),
         input_shape_nchw,
-        [
-            input_shape_nchw[0],
-            input_shape_nchw[2],
-            input_shape_nchw[3],
-            input_shape_nchw[1],
-        ],
-        [0, 2, 3, 1],
+        [input_shape_nchw[x] for x in transpose_indices],
+        transpose_indices,
     )
     tvis.extend(transpose_tvi_in)
 
@@ -93,6 +81,7 @@ def replacement(
     )
     copy_attributes(conv, conv_node)
 
+    inverse_transpose_indices = [0, len(weight_shape) - 1, *list(range(1, len(weight_shape) - 1))]
     transpose_out, transpose_tvi_out = add_transpose(
         f"{conv.name}_Transpose_out",
         conv_output_tvi.name,
@@ -100,7 +89,7 @@ def replacement(
         ryzenai_onnx_utils.matcher.get_dtype(conv.output[0], extractor),
         transposed_shape,
         ryzenai_onnx_utils.matcher.get_shape(conv.output[0], extractor),
-        [0, 3, 1, 2],
+        inverse_transpose_indices,
     )
     tvis.extend(transpose_tvi_out)
 

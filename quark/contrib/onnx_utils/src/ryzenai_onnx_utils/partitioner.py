@@ -162,7 +162,7 @@ def get_parser() -> argparse.ArgumentParser:
         # forcing everything to be external is the workaround. However, ORT shape
         # inference does not use external data so we set an arbitrary non-zero
         # threshold to allow nodes like Reshape to have internal tensors.
-        default=32,
+        default=1024,
         type=int,
         help="Size threshold for moving things to ONNX external data.",
     )
@@ -776,7 +776,7 @@ def pattern_match(args: argparse.Namespace) -> None:
             Path(),
             Path(),
         )
-        model, _ = partition(extractor, passes, params, 0)
+        model, _ = partition(extractor, passes, params, None)
         new_patterns = []
         if args.hints_key:
             hints = make_hints(extractor, params, args.hints_key)

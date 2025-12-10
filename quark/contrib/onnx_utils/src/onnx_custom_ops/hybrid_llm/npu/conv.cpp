@@ -2,6 +2,9 @@
 
 #include "conv.hpp"
 
+#include "ops/ops_common/dtype_utils.h"
+#include "profiling/profiling.hpp"
+
 constexpr const auto use_cpu_conv = false;
 
 using namespace ryzenai::onnx_utils;
@@ -26,8 +29,6 @@ AMDConvKernel::AMDConvKernel(
   kw_ = kernel_shape[0];
   transpose_.construct(info2, {0, 2, 1});
   cpu_op_.construct(info2, group, std::move(kernel_shape), std::move(pads));
-  cast_to_fp_.construct(info2);
-  cast_to_bf_.construct(info2);
 
   shared_buffer_ = SharedBuffer::Client("Conv", session_id_, name());
   shared_buffer_token_ =
@@ -60,6 +61,7 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
   // NOTE: NPU Conv 128+256 kernels produce repeated garbage.
   // TODO: enable that kernels and fix.
   if (use_cpu_conv || seq_length <= 256) {
+    PROFILING_START(token_share_buf_update)
     const int64_t conv_out_dims[3] = {
       out_dims[0], out_dims[2], out_dims[1] + 1
     };
@@ -73,7 +75,9 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
       {"transpose", transpose_buffer_len},
       {"conv_out", conv_out_len},
     });
+    PROFILING_END(token_share_buf_update, false, name().c_str())
 
+    PROFILING_START(cpu_trans_before)
     auto transpose_buffer_ptr =
       (float*)shared_buffer_token_.Get("transpose").ptr;
     auto conv_out_buffer_ptr = (float*)shared_buffer_token_.Get("conv_out").ptr;
@@ -84,7 +88,9 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
         {inp_dims[0], inp_dims[1], inp_dims[2]}, context
       );
     });
+    PROFILING_END(cpu_trans_before, false, name().c_str())
 
+    PROFILING_START(cpu_conv)
     RecordDuration(Metric::KernelExecution, [&]() {
       cpu_op_.execute(
         Ort::Value::CreateTensor<float>(
@@ -100,13 +106,16 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
         context
       );
     });
+    PROFILING_END(cpu_conv, false, name().c_str())
 
+    PROFILING_START(cpu_trans_after)
     RecordDuration(Metric::Transpose, [&]() {
       transpose_.execute(
         transpose_buffer_ptr, conv_out_buffer_ptr,
         {conv_out_dims[0], conv_out_dims[1], conv_out_dims[2]}, context
       );
     });
+    PROFILING_END(cpu_trans_after, false, name().c_str())
 
 #if 0  // another slice implementation for not transposed output
     {  // generic Slice(1, max(INT64), 2) that basically just removes the first
@@ -133,40 +142,56 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
     }
 #endif
 
+    PROFILING_START(cp_cput_out)
     // kinda Slice out first row
     MemCpy(
       out.GetTensorMutableData<float>(), transpose_buffer_ptr + out_dims[2],
       size_t(out_dims[1]) * size_t(out_dims[2]) * sizeof(float)
     );
+    PROFILING_END(cp_cput_out, false, name().c_str())
 
     return;
   }
 
   const auto init_weights = !wts_bf16_;
 
+  PROFILING_START(init_wts)
   if (init_weights) {
     wts_bf16_ =
       allocator_.AllocateBuffer(wts.GetTensorSizeInBytes() / sizeof(uint16_t));
 
     RecordDuration(Metric::Casting, [&]() {
-      cast_to_bf_.execute(wts_bf16_.Data<Ort::BFloat16_t>(), wts, context);
+      ryzenai::float_buffer_to_bfloat16(
+        wts.GetTensorData<float>(),
+        wts.GetTensorTypeAndShapeInfo().GetElementCount(),
+        wts_bf16_.Data<uint16_t>()
+      );
     });
   }
+  PROFILING_END(init_wts, false, name().c_str())
 
+  PROFILING_START(share_buf_update)
   const auto inp_bf16_len = inp.GetTensorSizeInBytes() / sizeof(uint16_t);
   const auto out_bf16_len = out.GetTensorSizeInBytes() / sizeof(uint16_t);
 
   shared_buffer_.Update(
     {{"inp_bf16", inp_bf16_len}, {"out_bf16", out_bf16_len}}
   );
+  PROFILING_END(share_buf_update, false, name().c_str())
 
   auto inp_bf16_ptr = shared_buffer_.Get("inp_bf16").ptr;
   auto out_bf16_ptr = shared_buffer_.Get("out_bf16").ptr;
 
+  PROFILING_START(in_fp_to_bf16)
   RecordDuration(Metric::Casting, [&]() {
-    cast_to_bf_.execute((Ort::BFloat16_t*)inp_bf16_ptr, inp, context);
+    ryzenai::float_buffer_to_bfloat16(
+      inp.GetTensorData<float>(),
+      inp.GetTensorTypeAndShapeInfo().GetElementCount(), (uint16_t*)inp_bf16_ptr
+    );
   });
+  PROFILING_END(in_fp_to_bf16, false, name().c_str())
 
+  PROFILING_START(dd_op_exec)
   auto wts_tensors = std::vector<Tensor>{
     {wts_bf16_.Data(),
      {size_t(wts_dims[0]), size_t(wts_dims[1]), size_t(wts_dims[2])},
@@ -187,16 +212,14 @@ void AMDConvKernel::Compute(OrtKernelContext* context) {
   RecordDuration(Metric::KernelExecution, [&]() {
     dd_op_->execute(inp_tensors, out_tensors);
   });
+  PROFILING_END(dd_op_exec, false, name().c_str())
 
+  PROFILING_START(out_bf16_to_fp)
   RecordDuration(Metric::Casting, [&]() {
-    cast_to_fp_.execute(
-      out.GetTensorMutableData<float>(),
-      Ort::Value::CreateTensor<Ort::BFloat16_t>(
-        cpu_mem_info, (Ort::BFloat16_t*)out_bf16_ptr, out_bf16_len,
-        out_dims.data(), out_dims.size()
-      )
-        .GetConst(),
-      context
+    ryzenai::bfloat16_buffer_to_float(
+      (const uint16_t*)out_bf16_ptr, out_bf16_len / sizeof(uint16_t),
+      out.GetTensorMutableData<float>()
     );
   });
+  PROFILING_END(out_bf16_to_fp, false, name().c_str())
 }

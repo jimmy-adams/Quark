@@ -72,9 +72,6 @@ def input_name_from_node_name(node_name: str, suffix: str) -> str:
 def find_nodes_by_input(input_name: str, graph: onnx.GraphProto, reverse: bool = False) -> list[onnx.NodeProto]:
     nodes = []
     for node in graph.node:
-        if node.op_type == "Constant":
-            continue
-
         if input_name in node.input:
             nodes.append(node)
     if reverse:
@@ -98,6 +95,26 @@ def is_used_input(input_name: str, graph: onnx.GraphProto) -> bool:
                     if input_name in [input_tvi.name for input_tvi in graph.input]:
                         return True
                     if is_used_input(input_name, subgraph):
+                        return True
+    return False
+
+
+def is_used_output(output_name: str, graph: onnx.GraphProto) -> bool:
+    for node in graph.node:
+        if output_name in node.output:
+            return True
+
+        if node.op_type in {"Scan", "If", "Loop"}:
+            for attr in node.attribute:
+                subgraphs: list[onnx.GraphProto] = []
+                if attr.type == onnx.AttributeProto.GRAPH:
+                    subgraphs = [attr.g]
+                elif attr.type == onnx.AttributeProto.GRAPHS:
+                    subgraphs = list(attr.graphs)
+                for subgraph in subgraphs:
+                    if output_name in [output_tvi.name for output_tvi in graph.output]:
+                        return True
+                    if is_used_output(output_name, subgraph):
                         return True
     return False
 
@@ -126,9 +143,6 @@ def is_used_initializer(input_name: str, graph: onnx.GraphProto) -> bool:
 def find_nodes_by_output(output_name: str, graph: onnx.GraphProto) -> list[onnx.NodeProto]:
     nodes: list[onnx.NodeProto] = []
     for node in graph.node:
-        if node.op_type == "Constant":
-            continue
-
         if output_name in node.output:
             nodes.append(node)
     return nodes
@@ -553,6 +567,20 @@ def get_initializer_as_numpy(
         return np.frombuffer(data, dtype=np_dtype).reshape(shape)
     else:
         return np.frombuffer(data, dtype=np_dtype)
+
+
+def get_initializer_or_const(
+    name_or_tensor: str | onnx.TensorProto, extractor: onnx.utils.Extractor, do_reshape: bool = True
+) -> npt.NDArray[Any]:
+    if isinstance(name_or_tensor, onnx.TensorProto) or is_initializer(name_or_tensor, extractor):
+        return get_initializer_as_numpy(name_or_tensor, extractor, do_reshape)
+
+    # we know it's a string name at this point and it might be from a Constant node
+    name = name_or_tensor
+    parent_node = find_nodes_by_output(name, extractor.graph)[0]
+    if parent_node.op_type == "Constant":
+        return get_initializer_as_numpy(parent_node.attribute[0].t, extractor, do_reshape)
+    raise ValueError(f"{name} is neither an initializer nor from a Constant node")
 
 
 def convert_to_external(
@@ -1292,7 +1320,10 @@ def replace_subgraph(
             else:
                 children = find_nodes_by_input(output_name, graph)
                 for c in children:
-                    c.input[list(c.input).index(output_name)] = o2i[output_name]
+                    # can't use index because of possible duplicate inputs
+                    for cindex, cin in enumerate(c.input):
+                        if cin == output_name:
+                            c.input[cindex] = o2i[output_name]
     elif indices:
         insert_point = indices[-1]
         for node in new_subgraph:

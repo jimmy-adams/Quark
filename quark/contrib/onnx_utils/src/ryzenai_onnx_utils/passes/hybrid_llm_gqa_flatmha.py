@@ -20,7 +20,7 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype_auto,
     add_cast_dtype_to_bfloat16_auto,
 )
-from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType
+from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType, SubPass
 
 
 def concatenate_initializers(
@@ -169,19 +169,28 @@ def replacement(
 ) -> PassOutputArgs:
     fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
     domain = params.get_domain("FLATMHA")
-    q_matmul = subgraph[0]
-    k_matmul = subgraph[1]
-    v_matmul = subgraph[2]
-    q_rotary = subgraph[3]
-    # k_rotary = subgraph[4]
-    gqa = subgraph[5]
+
+    new_nodes = []
+    if len(subgraph) == 4:
+        q_matmul = subgraph[0]
+        k_matmul = subgraph[1]
+        v_matmul = subgraph[2]
+        gqa = subgraph[3]
+    else:
+        q_matmul = subgraph[0]
+        k_matmul = subgraph[4]
+        v_matmul = subgraph[8]
+        gqa = subgraph[9]
+        assert not fuse_qk_mha, "Cannot fuse qk matmulnbits when SLN is present"
+        # add back the SLNs and reshapes
+        new_nodes.extend(subgraph[1:4])
+        new_nodes.extend(subgraph[5:8])
 
     # assuming matmulnbits have weights, scales, zero points, g_idx, and bias
     assert len(q_matmul.input) == len(k_matmul.input) == len(v_matmul.input)
     assert len(q_matmul.input) == 6, len(q_matmul.input)
     assert q_matmul.input[0] == k_matmul.input[0] == v_matmul.input[0]
 
-    new_nodes = []
     new_tvis = []
     new_initializers = []
     output_shape = list(ryzenai_onnx_utils.matcher.get_shape(q_matmul.output[0], extractor))
@@ -292,17 +301,17 @@ def replacement(
         new_nodes.extend(pre_cast_qk)
         new_tvis.extend(pre_cast_qk_tvi)
     else:
-        output_shape = list(ryzenai_onnx_utils.matcher.get_shape(q_matmul.output[0], extractor))
-        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(q_matmul.output[0], extractor)
+        output_shape = list(ryzenai_onnx_utils.matcher.get_shape(gqa.input[0], extractor))
+        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(gqa.input[0], extractor)
         pre_cast_q, pre_cast_q_tvi = add_cast_dtype_to_bfloat16_auto(
-            q_matmul.output[0], pass_id, domain, extractor, output_shape, output_dtype
+            gqa.input[0], pass_id, domain, extractor, output_shape, output_dtype
         )
         new_nodes.extend(pre_cast_q)
         new_tvis.extend(pre_cast_q_tvi)
-        output_shape = list(ryzenai_onnx_utils.matcher.get_shape(k_matmul.output[0], extractor))
-        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(k_matmul.output[0], extractor)
+        output_shape = list(ryzenai_onnx_utils.matcher.get_shape(gqa.input[1], extractor))
+        output_dtype = ryzenai_onnx_utils.matcher.get_dtype(gqa.input[1], extractor)
         pre_cast_k, pre_cast_k_tvi = add_cast_dtype_to_bfloat16_auto(
-            k_matmul.output[0], pass_id, domain, extractor, output_shape, output_dtype
+            gqa.input[1], pass_id, domain, extractor, output_shape, output_dtype
         )
         new_nodes.extend(pre_cast_k)
         new_tvis.extend(pre_cast_k_tvi)
@@ -398,8 +407,8 @@ def replacement(
         input_shapes = [kv_num_heads, num_heads, seq_len, token_len, head_size, total_seq_len]
     else:
         input_shapes = [kv_num_heads, num_heads, seq_len, total_seq_len, head_size]
-    if ryzenai_onnx_utils.matcher.has_attribute(q_rotary, "rotary_embedding_dim"):
-        rope_dim = onnx.helper.get_node_attr_value(q_rotary, "rotary_embedding_dim")
+    if ryzenai_onnx_utils.matcher.has_attribute(gqa, "rotary_embedding_dim"):
+        rope_dim = onnx.helper.get_node_attr_value(gqa, "rotary_embedding_dim")
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "rotary_embedding_dim", rope_dim)
         input_shapes.append(rope_dim)
     ryzenai_onnx_utils.matcher.add_attribute(
@@ -422,11 +431,29 @@ def replacement(
 
 
 PATTERN = [
-    "MatMulNBits([?,?,?,?,?], [a0])",  # q
-    "MatMulNBits([?,?,?,?,?], [a1])",  # k
-    "MatMulNBits([?,?,?,?,?], [a2])",  # v
-    "RotaryEmbedding([a0,?,?,?], a3)",
-    "RotaryEmbedding([a1,?,?,?], a4)",
-    "GroupQueryAttention([a3,a4,a2,?,?,?,?,?,?], [?,?,?])",
+    SubPass(
+        "Basic",
+        [
+            "MatMulNBits([?,?,?,?,?], [a3])",  # q
+            "MatMulNBits([?,?,?,?,?], [a4])",  # k
+            "MatMulNBits([?,?,?,?,?], [a2])",  # v
+            "GroupQueryAttention([a3,a4,a2,?,?,?,?,?,?], [?,?,?])",
+        ],
+    ),
+    SubPass(
+        "Per-head normalization",
+        [
+            "MatMulNBits([?,?,?,?,?], [a0])",  # q
+            "Reshape([a0, ?], [c0])",
+            "SimplifiedLayerNormalization([c0,?], b0)",
+            "Reshape([b0, ?], [d0])",
+            "MatMulNBits([?,?,?,?,?], [a1])",  # k
+            "Reshape([a1, ?], [c1])",
+            "SimplifiedLayerNormalization([c1,?], b1)",
+            "Reshape([b1, ?], [d1])",
+            "MatMulNBits([?,?,?,?,?], [a2])",  # v
+            "GroupQueryAttention([d0,d1,a2,?,?,?,?,?,?], [?,?,?])",
+        ],
+    ),
 ]
 REPLACEMENT = replacement

@@ -19,12 +19,13 @@ passes:
     - normalize_matmulnbits
     - hybrid_llm_embedding
     - hybrid_llm_kv_cache_to_bf16
+    - hybrid_llm_gqa
     - hybrid_llm_gqa_flatmha
     - hybrid_llm_flatrmsadd
     - hybrid_llm_to_dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs_split_qk
+    - flatmha_external_bufs
     - dd.llm_token_to_dd
     - remove_obsolete_lora_inputs
     - hybrid_llm_cast_logits

@@ -261,6 +261,9 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
   for (const auto& [index, name] : external_output_indices_) {
     auto external_tensor = getOutputTensor(ctx, index, output_shapes[index]);
     const auto [tensor_index, offset] = external_buffer_addresses_.at(name);
+    if (tensor_index != kKvCacheTensorIndex) {
+      continue;
+    }
     if (skip_ext_buf_copy_[tensor_index] && !bindKvCache()) {
       auto i =
         reinterpret_cast<std::uintptr_t>(external_buffers_[tensor_index].first);

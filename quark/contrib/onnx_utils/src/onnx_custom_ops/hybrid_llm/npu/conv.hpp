@@ -3,7 +3,6 @@
 #pragma once
 #include <ops/liquidai/conv1d/conv1d.hpp>
 
-#include "../ort/cast.hpp"
 #include "../ort/conv.hpp"
 #include "../ort/transpose.hpp"
 #include "npu_op.hpp"
@@ -31,8 +30,6 @@ class AMDConvKernel : public NpuOp {
   RyzenMM::BufferRef wts_bf16_;
   OrtTranspose<float> transpose_;
   OrtConv cpu_op_;
-  OrtCast<Ort::BFloat16_t, float> cast_to_fp_;
-  OrtCast<float, Ort::BFloat16_t> cast_to_bf_;
   SharedBuffer::Client shared_buffer_token_;
 };
 }  // namespace ryzenai::onnx_utils
