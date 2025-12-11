@@ -4,6 +4,7 @@
 import onnx
 
 import ryzenai_onnx_utils
+import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.partitioner
 import ryzenai_onnx_utils.pattern_generator as pg
 from ryzenai_onnx_utils.transform.dd import build_dd_node
@@ -32,6 +33,9 @@ def generate_pattern(
             "SILU",
             "ELWMUL",
         ]:
+            pdi_id = int(params.attributes.get("pdi_id", 0))
+            if pdi_id != 0:
+                ryzenai_onnx_utils.matcher.add_attribute(node, "pdi_id", int(pdi_id))
             hints["Llama"].append(node)
 
     engine = pg.PartitionGraph(extractor, hints, {hints_key})

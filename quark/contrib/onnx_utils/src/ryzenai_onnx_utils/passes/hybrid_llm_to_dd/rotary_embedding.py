@@ -183,13 +183,12 @@ def create_rope(
     new_nodes = []
     new_tvis = []
     new_initializers = []
-
-    head_size = ryzenai_onnx_utils.matcher.get_shape(rope.input[2], extractor)[-1] * 2
-    assert isinstance(head_size, int) and head_size > 0, "Head size must be a positive integer"
     input_shape = ryzenai_onnx_utils.matcher.get_shape(rope.input[0], extractor)
     assert isinstance(input_shape[2], int)
+    num_heads = onnx.helper.get_node_attr_value(rope, "num_heads")
+    head_size = int(input_shape[2] / num_heads)
+    assert isinstance(head_size, int) and head_size > 0, "Head size must be a positive integer"
     rope_shape = [int(input_shape[2] / head_size), input_shape[1], head_size]
-
     input_cast, input_cast_tvis = transform_cast.add_cast_dtype_to_bfloat16_auto(
         rope.input[0], pass_id, domain, extractor, rope_shape
     )

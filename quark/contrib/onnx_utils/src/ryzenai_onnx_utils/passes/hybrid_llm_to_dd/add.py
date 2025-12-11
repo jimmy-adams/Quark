@@ -15,10 +15,14 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("MLADFADD")
     add = subgraph[0]
+    input_shape = ryzenai_onnx_utils.matcher.get_shape(add.input[0], extractor)
+    input_shape2 = ryzenai_onnx_utils.matcher.get_shape(add.input[1], extractor)
+
+    if len(input_shape) == 1 or len(input_shape2) == 1 or (len(input_shape) != len(input_shape2)):
+        return subgraph, [], []
 
     new_nodes = []
     new_tvis = []
-
     input_cast, input_cast_tvis = cast.add_cast_dtype_to_bfloat16_auto(add.input[0], pass_id, domain, extractor)
     new_nodes.extend(input_cast)
     new_tvis.extend(input_cast_tvis)
