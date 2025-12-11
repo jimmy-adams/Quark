@@ -220,6 +220,7 @@ jobs:
               -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
 
             echo "[INFO] Analyzing regression results..."
+            cp tools/ci/sphinx_reg_result/index_onnx.rst tools/ci/sphinx_reg_result/index.rst
             python tools/ci/analyze_onnx_reg_results.py \
               "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
               "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
