@@ -72,6 +72,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running Quantize tests on MI325 GPU..."
@@ -91,6 +92,7 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -161,6 +163,7 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
@@ -180,6 +183,7 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -606,6 +610,7 @@ jobs:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           HF_HOME: /group/amdneuralopt/huggingface/
+          HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
           LOCAL_MODEL_CACHE: /scratch/local_model_cache/
         run: |
           echo "Running LLM PTQ Test"
@@ -624,6 +629,7 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -674,6 +680,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
@@ -693,6 +700,7 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
@@ -742,6 +750,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
@@ -761,6 +770,7 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \

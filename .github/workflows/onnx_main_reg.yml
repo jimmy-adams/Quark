@@ -126,6 +126,7 @@ jobs:
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
@@ -144,6 +145,7 @@ jobs:
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -182,6 +184,11 @@ jobs:
       run: |
         echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
     - name: Consolidate Reports and Send Email
+      env:
+        HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         docker run \
           --rm \
@@ -195,6 +202,7 @@ jobs:
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME="${HF_HOME}" \
+          -e HF_TOKEN="${HF_TOKEN}" \
           -e LOCAL_MODEL_CACHE="${LOCAL_MODEL_CACHE}" \
           -e LOCAL_DATA_CACHE="${LOCAL_DATA_CACHE}" \
           -e WORKSPACE_ROOT_DIR="${{ github.workspace }}" \
