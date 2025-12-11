@@ -114,7 +114,7 @@ python llm_eval.py \
     --model_args pretrained=$MODEL_DIR \
     --model_reload \
     --import_file_format hf_format \
-    --import_model_dir "../llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
+    --import_model_dir "../../torch/language_modeling/llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
@@ -130,7 +130,7 @@ python llm_eval.py \
     --model_args pretrained=$MODEL_DIR \
     --model_reload \
     --import_file_format hf_format \
-    --import_model_dir "../llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
+    --import_model_dir "../../torch/language_modeling/llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
     --rouge \
     --meteor \
     --dataset xsum \
@@ -149,7 +149,7 @@ python llm_eval.py \
     --model_args pretrained=$MODEL_DIR \
     --model_reload \
     --import_file_format hf_format \
-    --import_model_dir "../llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
+    --import_model_dir "../../torch/language_modeling/llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
     --model hf \
     --tasks mmlu_management \
     --batch_size 1 \

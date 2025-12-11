@@ -638,7 +638,7 @@ jobs:
   llm_eval:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_eval' }}
     runs-on: [ROCm]
-    timeout-minutes: 1440  # default is 360
+    timeout-minutes: 2880  # default is 360
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
