@@ -29,7 +29,7 @@ Passes are the blocks of `Quark ONNX Adapter`. As shown below, it supports 20 pr
 
 *  **onnx_convert_nchw_to_nhwc**:
 
-   -  **convert_nchw_to_nhwc**: (bool). Whether to convert the input model from NCHW to NHWC. If setting True, conversion applies to all nodes; if setting a list of nodes, conversion applies only to the specified nodes.
+   -  **convert_nchw_to_nhwc**: (bool or list[str]). Whether to convert the input model from NCHW to NHWC. If setting True, conversion applies to all nodes; if providing a list of input or output names, such as ["input_1", "output_2",], shape conversion applies only to the listed inputs or outputs.
 
 *  **onnx_convert_opset_version**:
 
