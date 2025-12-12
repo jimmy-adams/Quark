@@ -763,6 +763,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              runner: MI325
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
