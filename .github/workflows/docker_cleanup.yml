@@ -46,18 +46,18 @@ jobs:
       uses: actions/setup-python@v4
       with:
         python-version: 3.11
-        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+        token: "${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}"
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
-        JF_URL: ${{ vars.JF_URL }}
-        JF_USER: ${{ secrets.JF_USER }}
-        JF_PASSWORD: ${{ secrets.JF_PASSWORD }}
+        JF_URL: "${{ vars.JF_URL }}"
+        JF_USER: "${{ secrets.JF_USER }}"
+        JF_PASSWORD: "${{ secrets.JF_PASSWORD }}"
     - name: Clean-up docker images older than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }}
       run: |
         python tools/ci/docker/manage_docker_image.py \
           --delete uai-docker-local/amd_quark/202* \
           --delete-older-than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }} \
-          --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \
-          --docker-username=${{ secrets.XCOARTIFACTORY_USERNAME }} \
-          --docker-secret=${{ secrets.XCOARTIFACTORY_SECRET }}
+          --docker-registry "${{ secrets.XCOARTIFACTORY_REGISTRY }}" \
+          --docker-username "${{ secrets.XCOARTIFACTORY_USERNAME }}" \
+          --docker-secret "${{ secrets.XCOARTIFACTORY_SECRET }}"

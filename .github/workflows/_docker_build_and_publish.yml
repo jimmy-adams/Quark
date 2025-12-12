@@ -82,9 +82,9 @@ jobs:
     outputs:
       hardware_type: ${{ steps.build_docker_image.outputs.hardware_type }}
       docker_image: ${{ steps.build_docker_image.outputs.docker_image }}
-      docker_registry: ${{ steps.build_docker_image.outputs.docker_registry }}
-      docker_username: ${{ steps.build_docker_image.outputs.docker_username }}
-      docker_secret: ${{ steps.build_docker_image.outputs.docker_secret }}
+      docker_registry: "${{ steps.build_docker_image.outputs.docker_registry }}"
+      docker_username: "${{ steps.build_docker_image.outputs.docker_username }}"
+      docker_secret: "${{ steps.build_docker_image.outputs.docker_secret }}"
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
@@ -92,13 +92,13 @@ jobs:
       uses: actions/setup-python@v4
       with:
         python-version: ${{ inputs.python-version }}
-        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+        token: "${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}"
     - name: Build the Docker image
       id: build_docker_image
       run: |
-        echo docker_registry=${{ secrets.XCOARTIFACTORY_REGISTRY }} >> ${GITHUB_OUTPUT}
-        echo docker_username=${{ secrets.XCOARTIFACTORY_USERNAME }} >> ${GITHUB_OUTPUT}
-        echo docker_secret=${{ secrets.XCOARTIFACTORY_SECRET }} >> ${GITHUB_OUTPUT}
+        echo "docker_registry=${{ secrets.XCOARTIFACTORY_REGISTRY }}" >> ${GITHUB_OUTPUT}
+        echo "docker_username=${{ secrets.XCOARTIFACTORY_USERNAME }}" >> ${GITHUB_OUTPUT}
+        echo "docker_secret=${{ secrets.XCOARTIFACTORY_SECRET }}" >> ${GITHUB_OUTPUT}
 
         tag_as_latest_arg=""
         quark_from_source_arg=""
@@ -162,7 +162,7 @@ jobs:
           --image-name ${{ inputs.image-name }} \
           --image-version ${{ inputs.image-version }} \
           --no-cache \
-          --git-token ${{ secrets.QUARK_CLASSIC_REPO_ONLY }} \
+          --git-token "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}" \
           --save-image-name-to-file ${docker_image_and_tag_file}
         echo "docker_image=`cat ${docker_image_and_tag_file}`" >> ${GITHUB_OUTPUT}
     - name: Publish the Docker image
@@ -174,9 +174,9 @@ jobs:
           ${{ steps.build_docker_image.outputs.tag_as_latest_arg }} \
           --skip-build \
           --push \
-          --docker-registry ${{ secrets.XCOARTIFACTORY_REGISTRY }} \
-          --docker-username ${{ secrets.XCOARTIFACTORY_USERNAME }} \
-          --docker-secret ${{ secrets.XCOARTIFACTORY_SECRET }} \
+          --docker-registry "${{ secrets.XCOARTIFACTORY_REGISTRY }}" \
+          --docker-username "${{ secrets.XCOARTIFACTORY_USERNAME }}" \
+          --docker-secret "${{ secrets.XCOARTIFACTORY_SECRET }}" \
           --accelerator-version ${{ inputs.accelerator-version }} \
           --image-type ${{ inputs.image-type }} \
           --os-version ${{ inputs.os-version }} \
@@ -203,7 +203,7 @@ jobs:
       docker-image: ${{ needs.build-and-publish-docker-image.outputs.docker_image }}
       hardware-type: ${{ needs.build-and-publish-docker-image.outputs.hardware_type }}
     secrets:
-      XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-      XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-      XCOARTIFACTORY_SECRET: ${{ secrets.XCOARTIFACTORY_SECRET }}
-      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}
+      XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"
+      XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
+      XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
+      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: "${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}"
