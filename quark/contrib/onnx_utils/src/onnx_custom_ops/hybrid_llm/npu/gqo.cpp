@@ -1930,23 +1930,37 @@ void static inline populate_mask(
 ) {
   const auto key_end_pos_id = key_start_pos_id + num_key_datums - 1;
 
+  const bool local_window_en = (-1 != local_window_size);
+
   for (int i = 0; i < num_datums; i++) {
     const auto query_pos_id = query_start_pos_id + i;
-    const auto last_pos_id = std::min(query_pos_id, key_end_pos_id);
-    auto window_size =
-      std::min(std::max(last_pos_id - key_start_pos_id + 1, 0), num_key_datums);
 
-    // region needed for compute - half open [start, end)
-    softmax_mask_info.at(i).start_index = 0;
-    softmax_mask_info.at(i).end_index = window_size;
+    auto window_start_pos_id = 0;
+    auto window_end_pos_id = query_pos_id;
 
-    bool local_window_en =
-      (-1 != local_window_size) && (window_size > local_window_size);
+    if (local_window_en && (query_pos_id >= local_window_size)) {
+      window_start_pos_id = query_pos_id - local_window_size + 1;
+    }
 
-    if (local_window_en) {
-      softmax_mask_info.at(i).start_index = window_size - local_window_size;
+    // we have inclusive window [window_start_pos_id, window_end_pos_id]
+    // now need to find overlap with [key_start_pos_id, key_end_pos_id]
+
+    // handle no overlap case
+    if ((window_end_pos_id < key_start_pos_id) ||
+        (window_start_pos_id > key_end_pos_id)) {
+      softmax_mask_info.at(i).start_index = 0;
+      softmax_mask_info.at(i).end_index = 0;
+    } else {
+      window_start_pos_id = std::max(window_start_pos_id, key_start_pos_id);
+      window_end_pos_id = std::min(window_end_pos_id, key_end_pos_id);
+
+      auto window_size = window_end_pos_id - window_start_pos_id + 1;
+
+      // region needed for compute - half open [start, end)
+      softmax_mask_info.at(i).start_index =
+        window_start_pos_id - key_start_pos_id;
       softmax_mask_info.at(i).end_index =
-        softmax_mask_info.at(i).start_index + local_window_size;
+        softmax_mask_info.at(i).start_index + window_size;
     }
   }
 }
@@ -1957,6 +1971,7 @@ struct alignas(64) softmax_row_state {
   float curr_norm = 0.0f;
   float new_max = -std::numeric_limits<float>::max();
   float new_norm = 0.0f;
+  bool applied_head_sink = false;
   std::uint8_t state = 0;
 };
 
@@ -1965,7 +1980,6 @@ struct softmax_info {
   uint16_t* base_output_ptr;
   const row_mask_info* softmax_mask_info;
   const float* head_sink_ptr;
-  bool apply_head_sink;
   int num_heads;
   int M;
   int K;
@@ -2010,12 +2024,6 @@ static void calc_row_softmax_state(void* data, size_t index) {
       [head_index * context_chunk_size * context_chunk_size +
        m_index * context_chunk_size];
 
-  // if local_window_size is enabled, zero out beginning and skip compute
-  memset(output_ptr, 0, start_index * sizeof(std::uint16_t));
-
-  input_ptr = &input_ptr[start_index];
-  output_ptr = &output_ptr[start_index];
-
   // state layout is [num_heads, context_chunk_size]
   auto state_idx = head_index * context_chunk_size + m_index;
 
@@ -2032,6 +2040,24 @@ static void calc_row_softmax_state(void* data, size_t index) {
     (0 == state) ? softmax_state_p->curr_norm : softmax_state_p->new_norm;
   auto& new_norm =
     (0 == state) ? softmax_state_p->new_norm : softmax_state_p->curr_norm;
+
+  if (0 == K) {
+    // no update in this iteration, propagate state through
+    new_norm = curr_norm;
+    new_max = curr_max;
+
+    // zero out entire output row
+    // [head_idx, m_index, 0:context_chunk_size - 1]
+    memset(output_ptr, 0, context_chunk_size * sizeof(std::uint16_t));
+
+    return;
+  }
+
+  // if local_window_size is enabled, zero out beginning and skip compute
+  memset(output_ptr, 0, start_index * sizeof(std::uint16_t));
+
+  input_ptr = &input_ptr[start_index];
+  output_ptr = &output_ptr[start_index];
 
   std::vector<float> intermediate(K);
 
@@ -2069,6 +2095,14 @@ static void calc_row_softmax_state(void* data, size_t index) {
   }
 
   new_max = _mm512_reduce_max_ps(max_vals);
+
+  // apply head sink
+  const bool has_head_sink = nullptr != payload->head_sink_ptr;
+
+  if (has_head_sink && !softmax_state_p->applied_head_sink) {
+    const float head_sink_val = payload->head_sink_ptr[head_index];
+    new_max = std::max(new_max, head_sink_val);
+  }
 
   for (auto j = offset; j < K; j++) {
     uint32_t val_u = input_ptr[j] << 16;
@@ -2119,11 +2153,10 @@ static void calc_row_softmax_state(void* data, size_t index) {
     intermediate[j] = val;
   }
 
-  // apply head sink
-  const bool apply_head_sink = payload->apply_head_sink;
-  if (apply_head_sink) {
+  if (has_head_sink && !softmax_state_p->applied_head_sink) {
+    softmax_state_p->applied_head_sink = true;
     const float head_sink_val = payload->head_sink_ptr[head_index];
-    sum_exp += std::expf(-new_max) * head_sink_val;
+    sum_exp += std::expf(-new_max + head_sink_val);
   }
 
   // update softmax norm with older running sum
@@ -2162,8 +2195,10 @@ static void calc_row_softmax_state(void* data, size_t index) {
     output_ptr[j] = float_to_bfloat16(val);
   }
 
-  // zero out padded region in [num_heads, 0:M, K:context_chunk_size]
-  memset(&output_ptr[K], 0, (context_chunk_size - K) * sizeof(std::uint16_t));
+  // zero out padded region in [num_heads, 0:M, end_index:context_chunk_size]
+  memset(
+    &output_ptr[K], 0, (context_chunk_size - end_index) * sizeof(std::uint16_t)
+  );
 }
 
 static void calc_softmax_state(
@@ -2349,7 +2384,11 @@ void accumulate_row_attention_scores(void* data, size_t index) {
   // update rule is:
   // exp(curr_max - new_max) * (curr_softmax_norm / new_softmax_norm) * prev_acc
   //  + partial_attention_output
-  const auto scale = std::expf(curr_max - new_max) * curr_norm / new_norm;
+  auto scale = std::expf(curr_max - new_max);
+
+  if (curr_norm != new_norm) {
+    scale *= curr_norm / new_norm;
+  }
 
   constexpr auto kBlockSize = 16;
   const auto num_blocks = head_dim / kBlockSize;
@@ -2544,7 +2583,6 @@ void AMDGQOKernel::chunked_mha_aie(
       // maskedsoftmax(Q_i x K_j^T) x V_j
 
       std::int32_t remaining_key_seq = total_seq_len_;
-      bool first_key_iteration = true;
 
       for (auto j = 0; j < num_key_chunks; j++) {
         auto num_key_datums = std::min(context_chunk_size, remaining_key_seq);
@@ -2639,9 +2677,7 @@ void AMDGQOKernel::chunked_mha_aie(
           ss_->bmm1_outputs_[0].map<uint16_t*>(),
           ss_->bmm2_inputs_[0].map<uint16_t*>(),
           softmax_mask_info.data(),
-          head_sink_.data(),
-          has_head_sink_ &&
-            first_key_iteration,  // only add to running sum once
+          has_head_sink_ ? head_sink_.data() : nullptr,
           N,
           num_datums,
           num_key_datums,
@@ -2695,8 +2731,6 @@ void AMDGQOKernel::chunked_mha_aie(
           accumulate_row_attention_scores, static_cast<size_t>(num_datums * N),
           0, &payload_accumulate
         );
-
-        first_key_iteration = false;
       }
 
       // copy to bmm2 output that will feed o_proj matmul
@@ -3064,9 +3098,13 @@ int AMDGQOKernel::getContextChunkSize(
 
   for (const auto& bucket_size : bmm_buckets) {
     auto num_chunks_q = (seq_len + bucket_size - 1) / bucket_size;
-    auto key_seq_len = (local_window_size > 0)
-                         ? (seq_len + local_window_size - 1)
-                         : total_seq_len;
+
+    auto key_seq_len = total_seq_len;
+
+    if ((local_window_size > 0) && (seq_len < total_seq_len)) {
+      key_seq_len = std::min(key_seq_len, seq_len + local_window_size - 1);
+    }
+
     auto num_chunks_k = (key_seq_len + bucket_size - 1) / bucket_size;
 
     auto curr_cost = num_chunks_q * num_chunks_k * cost.at(curr_index);
@@ -3996,26 +4034,59 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   int64_t past_sequence_length, uint64_t seq_len_k, uint64_t total_seq_len,
   bool past_present_share_buffer, OrtKernelContext* context
 ) {
-  // inputs: q, k, v, past_key and past_value, relative_postion_bias
+  // assume only 1 set of KV cache buffers
+  if (!past_present_share_buffer) {
+    throw std::runtime_error(
+      "In Hybrid Flow, GQO only support past_kv with shared buffer."
+    );
+  }
+
+  // how much of KV cache is currently populated
+  auto curr_kv_seq_len = total_seq_len - gqa_attrs.seq_len;
+
+  // inputs: q, k, v, past_key and past_value
   auto float_q_data_converter =
     allocator_.AllocateBuffer(gqa_attrs.q_num * sizeof(float));
   auto float_k_data_converter =
     allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(float));
   auto float_v_data_converter =
     allocator_.AllocateBuffer(gqa_attrs.v_num * sizeof(float));
-  auto float_past_k_data_converter =
-    allocator_.AllocateBuffer(gqa_attrs.past_k_num * sizeof(float));
-  auto float_past_v_data_converter =
-    allocator_.AllocateBuffer(gqa_attrs.past_v_num * sizeof(float));
+
+  auto kv_cache_shape = gqa_attrs.past_k_shape;
+
+  float* k_cache_ptr = (float*)past_k_data;
+  float* v_cache_ptr = (float*)past_v_data;
+
+  const auto kv_dtype = gqa_attrs.present_k_data_type;
+  bool alloc_kv_fp32 = (ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT != kv_dtype);
+
+  RyzenMM::BufferRef float_past_k_data_converter;
+  RyzenMM::BufferRef float_past_v_data_converter;
+
+  if (alloc_kv_fp32) {
+    // NOTE: batch size is assumed to be 1
+    // auto batch_size = kv_cache_shape.at(1);
+    auto kv_num_heads = kv_cache_shape.at(1);
+    // with past present this can be maximally allocated kv buffer
+    // for temporary buffer only allocate what we need right now
+    // auto kv_seq_len = kv_cache_shape.at(2);
+    auto kv_head_dim = kv_cache_shape.at(3);
+    auto kv_buffer_size =
+      kv_num_heads * total_seq_len_ * kv_head_dim * sizeof(float);
+
+    kv_cache_shape.at(2) = total_seq_len_;
+
+    float_past_k_data_converter = allocator_.AllocateBuffer(kv_buffer_size);
+    float_past_v_data_converter = allocator_.AllocateBuffer(kv_buffer_size);
+
+    k_cache_ptr = float_past_k_data_converter.Data<float>();
+    v_cache_ptr = float_past_v_data_converter.Data<float>();
+  }
 
   // outputs
   auto output_size = num_heads_ * gqa_attrs.seq_len * gqa_attrs.head_size;
   auto float_output_data_converter =
     allocator_.AllocateBuffer(output_size * sizeof(float));
-  auto float_present_k_data_converter =
-    allocator_.AllocateBuffer(gqa_attrs.present_k_num * sizeof(float));
-  auto float_present_v_data_converter =
-    allocator_.AllocateBuffer(gqa_attrs.present_v_num * sizeof(float));
 
   Ort::MemoryInfo info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
@@ -4033,35 +4104,33 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     );
   });
 
-  // In hybrid flow, all tensors are fp16 format, so we need to convert
-  // them to fp32
-  if (!past_present_share_buffer) {
-    throw std::runtime_error(
-      "In Hybrid Flow, GQO only support past_kv with shared buffer."
-    );
-  }
+  // KV cache can be bfloat16/float16 or float32
+  // if float32 pass models KV cache
   for (int n = 0; n < kv_num_heads_; n++) {
-    int offset = n * past_sequence_length * gqa_attrs.head_size;
-    int convert_size = seq_len_k * gqa_attrs.head_size;
+    size_t src_offset = n * past_sequence_length * gqa_attrs.head_size;
+    size_t dst_offset = n * kv_cache_shape.at(2) * gqa_attrs.head_size;
+    int convert_size = curr_kv_seq_len * gqa_attrs.head_size;
+
     RecordDuration(Metric::Casting, [&]() {
       if (gqa_attrs.present_k_data_type ==
           ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
         bfloat16_buffer_to_float(
-          past_k_data + offset, convert_size,
-          float_past_k_data_converter.Data<float>() + offset
+          past_k_data + src_offset, convert_size,
+          float_past_k_data_converter.Data<float>() + dst_offset
         );
         bfloat16_buffer_to_float(
-          past_v_data + offset, convert_size,
-          float_past_v_data_converter.Data<float>() + offset
+          past_v_data + src_offset, convert_size,
+          float_past_v_data_converter.Data<float>() + dst_offset
         );
-      } else {
+      } else if (gqa_attrs.present_k_data_type ==
+                 ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
         float16_buffer_to_float(
-          past_k_data + offset, convert_size,
-          float_past_k_data_converter.Data<float>() + offset
+          past_k_data + src_offset, convert_size,
+          float_past_k_data_converter.Data<float>() + dst_offset
         );
         float16_buffer_to_float(
-          past_v_data + offset, convert_size,
-          float_past_v_data_converter.Data<float>() + offset
+          past_v_data + src_offset, convert_size,
+          float_past_v_data_converter.Data<float>() + dst_offset
         );
       }
     });
@@ -4070,16 +4139,12 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   // Create single Ort tensors
   auto t = ONNXTensorElementDataType::ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
   ort_gqa_.execute(
-    float_output_data_converter.Data<float>(),
-    float_present_k_data_converter.Data<float>(),
-    float_present_v_data_converter.Data<float>(),
+    float_output_data_converter.Data<float>(), k_cache_ptr, v_cache_ptr,
     float_q_data_converter.Data<float>(), float_k_data_converter.Data<float>(),
-    float_v_data_converter.Data<float>(),
-    float_past_k_data_converter.Data<float>(),
-    float_past_v_data_converter.Data<float>(), gqa_attrs.q_shape,
-    gqa_attrs.k_shape, gqa_attrs.past_k_shape, gqa_attrs.past_v_shape,
-    gqa_attrs.present_k_shape, gqa_attrs.present_v_shape, gqa_attrs.seq_len,
-    cos_cache, sin_cache, head_sink_, context
+    float_v_data_converter.Data<float>(), k_cache_ptr, v_cache_ptr,
+    gqa_attrs.q_shape, gqa_attrs.k_shape, kv_cache_shape, kv_cache_shape,
+    kv_cache_shape, kv_cache_shape, gqa_attrs.seq_len, cos_cache, sin_cache,
+    head_sink_, context
   );
 
   /// convert float32 output to bfloat16
@@ -4092,33 +4157,34 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     );
   });
 
-  if (!past_present_share_buffer) {
-    throw std::runtime_error(
-      "In Hybrid Flow, GQO only support past_kv with shared buffer."
-    );
-  }
   for (int n = 0; n < kv_num_heads_; n++) {
-    int offset = n * past_sequence_length * gqa_attrs.head_size;
-    int convert_size = total_seq_len * gqa_attrs.head_size;
+    size_t src_offset = n * kv_cache_shape.at(2) * gqa_attrs.head_size +
+                        curr_kv_seq_len * gqa_attrs.head_size;
+    size_t dst_offset = n * past_sequence_length * gqa_attrs.head_size +
+                        curr_kv_seq_len * gqa_attrs.head_size;
+    int convert_size =
+      (kv_cache_shape.at(2) - curr_kv_seq_len) * gqa_attrs.head_size;
+
     RecordDuration(Metric::Casting, [&]() {
       if (gqa_attrs.present_k_data_type ==
           ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
         float_buffer_to_bfloat16(
-          float_present_k_data_converter.Data<float>() + offset, convert_size,
-          present_k_data + offset
+          float_past_k_data_converter.Data<float>() + src_offset, convert_size,
+          present_k_data + dst_offset
         );
         float_buffer_to_bfloat16(
-          float_present_v_data_converter.Data<float>() + offset, convert_size,
-          present_v_data + offset
+          float_past_v_data_converter.Data<float>() + src_offset, convert_size,
+          present_v_data + dst_offset
         );
-      } else {
+      } else if (gqa_attrs.present_k_data_type ==
+                 ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
         float_buffer_to_float16(
-          float_present_k_data_converter.Data<float>() + offset, convert_size,
-          present_k_data + offset
+          float_past_k_data_converter.Data<float>() + src_offset, convert_size,
+          present_k_data + dst_offset
         );
         float_buffer_to_float16(
-          float_present_v_data_converter.Data<float>() + offset, convert_size,
-          present_v_data + offset
+          float_past_v_data_converter.Data<float>() + src_offset, convert_size,
+          present_v_data + dst_offset
         );
       }
     });
