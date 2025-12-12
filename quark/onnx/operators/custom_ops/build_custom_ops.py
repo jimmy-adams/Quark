@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from torch.utils.cpp_extension import load
+from torch.utils.cpp_extension import _get_build_directory, load
 
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -151,8 +151,8 @@ def get_library_path(device: str = "CPU") -> str:
     :param device: The target device
     :return the complete path of the library
     """
-    dir_path = os.path.dirname(__file__)
-    lib_path = os.path.join(dir_path, folder_name)
+    verbose_flag = False
+    lib_path = _get_build_directory(library_name, verbose_flag)
 
     file_name, ext_name = get_platform_lib_name(device)
 
@@ -201,10 +201,11 @@ def get_file_size_and_sha256(file_path: str) -> tuple[str, int]:
     return sha256_b64url, size
 
 
-def modify_record() -> None:
+def modify_record(library_dir: str) -> None:
     """
     Add library files to the RECORD file if they are not already present.
 
+    :param library_dir: The directory where library files are stored.
     This ensures that all relevant library files are properly tracked.
     """
 
@@ -213,14 +214,12 @@ def modify_record() -> None:
 
     with open(record_path, "r+") as record_file:
         record_content = record_file.read()
-        library_dir = "quark/onnx/operators/custom_ops/lib"
         library_files = ["libcustom_ops.so", "libcustom_ops_gpu.so", "custom_ops.dll", "custom_ops_gpu.dll"]
 
         for library_file in library_files:
             library_path = os.path.join(library_dir, library_file)
-            abs_library_path = os.path.join(site.getsitepackages()[0], library_path)
-            if os.path.exists(abs_library_path) and library_path not in record_content:
-                file_sha256, file_size = get_file_size_and_sha256(abs_library_path)
+            if os.path.exists(library_path) and library_path not in record_content:
+                file_sha256, file_size = get_file_size_and_sha256(library_path)
                 record_file.write(f"{library_path},sha256={file_sha256},{file_size}\n")
 
 
@@ -249,7 +248,7 @@ def compile_library_core(device: str, extra_cuda_cflags: list[str], extra_cflags
 
     handle_generated_files(build_directory, abs_lib_path, file_name, ext_name)
 
-    modify_record()
+    modify_record(build_directory)
 
 
 def compile_library() -> None:

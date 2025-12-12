@@ -228,12 +228,12 @@ exit /b %exit_code%
     if %errorlevel% neq 0 (
         exit /b 1
     )
-    call :_check_file_exists %WORKSPACE_ROOT_DIR%\quark\onnx\operators\custom_ops\lib\custom_ops.dll
+    call :_check_file_exists %LocalAppData%\torch_extensions\torch_extensions\Cache\%extension_subdir%\custom_ops\custom_ops.dll
     if %errorlevel% neq 0 (
         exit /b 1
     )
     @REM TODO: Uncomment the following line when the Windows build with GPU support is available
-    @REM call :_check_file_exists %WORKSPACE_ROOT_DIR%\quark\onnx\operators\custom_ops\lib\custom_ops_gpu.dll
+    @REM call :_check_file_exists %LocalAppData%\torch_extensions\torch_extensions\Cache\%extension_subdir%\custom_ops\custom_ops_gpu.dll
     goto :eof
 
 :clean_quark_torch_extensions_cache
@@ -247,10 +247,6 @@ exit /b %exit_code%
     echo "Cleaning the Quark's torch_extensions directory at %kernel_ext_dir%..."
     call :_delete_folder_if_exists %kernel_ext_dir%
 
-    set custom_ops_dir="%WORKSPACE_ROOT_DIR%\quark\onnx\operators\custom_ops\lib"
-    echo "Cleaning the Quark's custom ops at %custom_ops_dir%"
-    call :_delete_file_if_exists %custom_ops_dir%\custom_ops.dll
-    call :_delete_file_if_exists %custom_ops_dir%\custom_ops_gpu.dll
     goto :eof
 
 :_delete_file_if_exists

@@ -52,7 +52,7 @@ source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardwa
 
 check_kernel_binaries() {
     kernel_ext_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/kernel_ext"
-    libcustom_ops_dir="${workspace_root_dir}/quark/onnx/operators/custom_ops/lib"
+    libcustom_ops_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/custom_ops"
     file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )
     file -E ${libcustom_ops_dir}/libcustom_ops.so && echo "found libcustom_ops.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}" && exit 1 )
     file -E ${libcustom_ops_dir}/libcustom_ops_gpu.so && echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}" && exit 1 )

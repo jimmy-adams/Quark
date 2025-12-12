@@ -107,9 +107,6 @@ clean_quark_torch_extensions_cache() {
     kernel_ext_dir="${root_dir}/.cache/torch_extensions"
     echo "Cleaning the Quark's torch_extensions directory at ${kernel_ext_dir}"
     rm -rf ${kernel_ext_dir}/
-    custom_ops_dir="${root_dir}/quark/onnx/operators/custom_ops/lib/custom_ops*.so"
-    echo "Cleaning the Quark's custom ops at `dirname ${custom_ops_dir}`"
-    rm -f ${kernel_ext_dir}
 }
 
 install_quark_from_current_src() {
