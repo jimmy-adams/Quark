@@ -19,6 +19,7 @@ from typing import Any, Sequence
 import numpy as np
 import onnx
 import onnxruntime
+from joblib import Parallel, delayed  # type: ignore
 from onnx import numpy_helper
 from onnxruntime.quantization.calibrate import CalibraterBase, CalibrationDataReader, CalibrationMethod, TensorsData
 from onnxruntime.quantization.calibrate import HistogramCalibrater as OrtHistogramCalibrater
@@ -902,7 +903,15 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             tensors_ranges_percentiles.append(temp_ranges)
 
         baseline_tensors_range = tensors_ranges_percentiles[0]
-        for key in baseline_tensors_range:
+
+        def cal_layers_minmax(key: str) -> None:
+            """
+            Compute layer min-max values by finding the optimal percentile for a given tensor.
+            This function evaluates different percentile candidates for a tensor and selects
+            the one that minimizes the quantization error (MSE or MAE). It updates the
+            minmax_dict and percentile_dict with the best values found.
+            :param key: The tensor name/key to compute min-max values for.
+            """
             min_metric_value = 1000000.0
             for idx in range(len(tensors_ranges_percentiles)):
                 temp_value = tensors_ranges_percentiles[idx][key]
@@ -933,6 +942,14 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                     min_metric_value = temp_metric_value
                     self.minmax_dict[key] = temp_value
                     self.percentile_dict[key] = self.percentile_candidates[idx]
+
+        if self.worker_num > 1:
+            Parallel(n_jobs=self.worker_num, backend="threading")(
+                delayed(cal_layers_minmax)(key) for key in tqdm(baseline_tensors_range)
+            )
+        else:
+            for key in tqdm(baseline_tensors_range):
+                cal_layers_minmax(key)
 
     def compute_data(self) -> TensorsData:
         """

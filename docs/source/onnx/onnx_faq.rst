@@ -25,6 +25,25 @@ Error of NCHW or NHWC of "index: 1 Got: 244 Expected: 3 index: 2 Got: 3 Expected
 
 This error is caused by the calibration data is NCHW and the shape of model input is NHWC. Set ``ConvertNchwToNhwc=True`` in kwargs. For more detailed information, see :doc:`Tools <tools>`.
 
+Calibration Issues
+~~~~~~~~~~~~~~~~~~
+
+**Issue 1**:
+
+The calibration process is very slow, how can we accelerate it and what should we pay attention to?
+
+**Solution**:
+
+During calibration, multiple calibration datasets must be iterated over, and for each dataset the tensor ranges need to be collected and computed. To speed up this process, you can set ``CalibWorkerNum`` in ``extra_options`` to enable parallel computation and improve overall performance.
+
+**Notes**:
+
+A larger ``CalibWorkerNum`` consumes more memory. Avoid setting it too high to prevent potential OOM (Out of Memory) issues.
+
+Parallel computation introduces additional overhead for managing the pipeline, so a larger value is not always better.
+
+If sufficient memory is available, we recommend setting ``CalibWorkerNum`` to 8 or 16.
+
 Quantization Issues
 ~~~~~~~~~~~~~~~~~~~
 
@@ -47,4 +66,4 @@ Does XINT8 refer to INT8? What's the difference between XINT8 and A8W8?
 
 **Solution**:
 
-XINT8 and A8W8 are both INT8 Quantization. XINT8 and A8W8 are both very common quantization configurations in our Quark ONNX quantizer. A8W8 uses symmetric INT8 input_tensors and weights quantization with float scales. XINT8 uses symmetric INT8 input_tensors and weights quantization with power-of-two scales. A8W8 uses the MinMax method, and XINT8 uses MinMSE to improve quantization precision. XINT8 usually has greater advantages in hardware acceleration. For more detailed information about XINT8, see :doc:`Power-of-Two Scales (XINT8) Quantization <../supported_accelerators/ryzenai/tutorial_xint8_quantize>`. For more details information about A8W8, see :doc:`Float Scales (A8W8 and A16W8) Quantization <../supported_accelerators/ryzenai/tutorial_a8w8_and_a16w8_quantize>`.
+XINT8 and A8W8 are both INT8 Quantization. XINT8 and A8W8 are both very common quantization configurations in our Quark ONNX quantizer. A8W8 uses symmetric INT8 activation and weights quantization with float scales. XINT8 uses symmetric INT8 activation and weights quantization with power-of-two scales. A8W8 uses the MinMax method, and XINT8 uses MinMSE to improve quantization precision. XINT8 usually has greater advantages in hardware acceleration. For more detailed information about XINT8, see :doc:`Power-of-Two Scales (XINT8) Quantization <../supported_accelerators/ryzenai/tutorial_xint8_quantize>`. For more details information about A8W8, see :doc:`Float Scales (A8W8 and A16W8) Quantization <../supported_accelerators/ryzenai/tutorial_a8w8_and_a16w8_quantize>`.
