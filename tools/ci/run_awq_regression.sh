@@ -44,7 +44,7 @@ verify_quark_import_with_kernel_build
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
 cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
 pip install -r requirements.txt
-pip install -r ../llm_eval/requirements.txt
+pip install -r ../../../contrib/llm_eval/requirements.txt
 
 SECONDS=0
 python ./internal_scripts/awq_memory_test.py 2>&1 | tee -a "${LOG_DIR}/awq_memory_test.log"
