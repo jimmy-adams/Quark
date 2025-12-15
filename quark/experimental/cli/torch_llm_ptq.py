@@ -22,8 +22,8 @@ except ImportError:
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
+    from quark.contrib.llm_eval import ppl_eval
     from quark.experimental.cli import base_cli
-    from quark.experimental.cli.torch_llm.evaluation import ppl_eval
     from quark.torch import (
         LLMTemplate,
         ModelQuantizer,
