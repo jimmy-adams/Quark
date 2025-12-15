@@ -15,9 +15,22 @@ conda_env_name=${2}
 python_version=${3}
 onnxruntime_version=${4}
 torch_version=${5}
-extension_subdir=${6}
-hardware_type=${7}
-transformers_version=${8}
+hardware_type=${6}
+transformers_version=${7}
+extension_subdir=${8}
+
+echo "--------------------------------"
+echo "Username: $(whoami)"
+echo "HERE: ${HERE}"
+echo "workspace_root_dir: ${workspace_root_dir}"
+echo "conda_env_name: ${conda_env_name}"
+echo "python_version: ${python_version}"
+echo "onnxruntime_version: ${onnxruntime_version}"
+echo "torch_version: ${torch_version}"
+echo "hardware_type: ${hardware_type}"
+echo "transformers_version: ${transformers_version}"
+echo "extension_subdir: ${extension_subdir}"
+echo "--------------------------------"
 
 if [[ -z "${workspace_root_dir}" ]]; then
     echo "ERROR: The INPUT workspace_root_dir must be set, but is not set."
@@ -34,10 +47,6 @@ if [[ -z "${python_version}" ]]; then
     exit 1
 fi
 
-if [[ -z "${extension_subdir}" ]]; then
-    echo "ERROR: The INPUT extension_subdir must be set, but is not set."
-    exit 1
-fi
 if [[ -z "${hardware_type}" ]]; then
     echo "ERROR: The INPUT hardware_type must be set, but is not set."
     exit 1
@@ -50,12 +59,34 @@ fi
 # Common functions needed by the script
 source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
 
+# TODO: remove before merging
+apt update && apt install -y file
+
 check_kernel_binaries() {
-    kernel_ext_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/kernel_ext"
-    libcustom_ops_dir="${HOME}/.cache/torch_extensions/${extension_subdir}/custom_ops"
-    file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )
+    local detected_extension_subdir=${extension_subdir}
+    if [[ -z "${detected_extension_subdir}" ]]; then
+        echo "extension_subdir not provided, auto-detecting..."
+        detected_extension_subdir=$(detect_pytorch_extension_subdir)
+        if [[ -z "${detected_extension_subdir}" ]]; then
+            echo "ERROR: Failed to detect Pytorch's extension_subdir"
+            exit 1
+        fi
+        echo "Auto-detected extension_subdir: ${detected_extension_subdir}"
+    else
+        echo "Using provided extension_subdir: ${detected_extension_subdir}"
+    fi
+    # Uncomment to list the contents of the torch_extensions directory
+    echo "Listing the contents of ${HOME}/.cache/torch_extensions/..."
+    # ls -R ${HOME}/.cache/torch_extensions/
+
+    kernel_ext_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/kernel_ext"
+    libcustom_ops_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/custom_ops"
+
+    file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )    #  GPU checks are done if any of `nvidia-smi` or `rocm-smi` are available and return zero exit code
     file -E ${libcustom_ops_dir}/libcustom_ops.so && echo "found libcustom_ops.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}" && exit 1 )
-    file -E ${libcustom_ops_dir}/libcustom_ops_gpu.so && echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}" && exit 1 )
+    if nvidia-smi &> /dev/null || rocm-smi &> /dev/null; then
+        file -E ${libcustom_ops_dir}/libcustom_ops_gpu.so && echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}" && exit 1 )
+    fi
     echo "Quark's kernel build succeeded"
 }
 
@@ -65,4 +96,4 @@ install_quark_from_current_src "false" ${workspace_root_dir}
 verify_quark_basic_import
 clean_quark_torch_extensions_cache
 verify_quark_import_with_kernel_build
-check_kernel_binaries ${extension_subdir}
+check_kernel_binaries

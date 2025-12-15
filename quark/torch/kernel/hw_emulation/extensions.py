@@ -4,6 +4,7 @@
 #
 
 import os
+import platform
 import time
 import traceback
 from pathlib import Path
@@ -65,7 +66,9 @@ def compile_kernel(
     try:
         verbose_flag = False
         compile_dir = "" if compile_dir is None else compile_dir
-        compile_dir = _get_build_directory(kernel_name, verbose_flag) if compile_dir == "" else compile_dir
+        compile_dir = (
+            _get_build_directory(kernel_name, verbose_flag) if compile_dir is None or compile_dir == "" else compile_dir
+        )
 
         if not os.path.exists(compile_dir):
             os.makedirs(compile_dir)
@@ -75,6 +78,7 @@ def compile_kernel(
             str(path / "csrc/mx/funcs.cpp"),
             str(path / "csrc/tqt/tqt_op.cpp"),
         ]
+
         if torch.cuda.is_available():
             sources.append(str(path / "csrc/fake_tensor_cuda_hip.cu"))
             sources.append(str(path / "csrc/mx/funcs.cu"))
@@ -118,7 +122,7 @@ def compile_kernel(
 
 logger.info("C++ kernel compilation check start.")
 is_cuda_runtime = 1
-if torch.version.cuda:
+if torch.version.cuda or torch.version.hip:
     is_cuda_runtime = 1
 else:
     is_cuda_runtime = 0
@@ -127,7 +131,12 @@ extra_cuda_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
 extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
 if torch.cuda.is_available():
     if is_cuda_runtime == 1:
-        extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
+        # TODO: Verify --extended-lambda is needed for Linux.
+        # https://github.com/NVIDIA/MinkowskiEngine/issues/207
+        if platform.system().lower() == "windows":
+            extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
+        else:
+            extra_cuda_cflags.extend(["-O2"])
     else:
         extra_cuda_cflags.extend(["-O2"])
 

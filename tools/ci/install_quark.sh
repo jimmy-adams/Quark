@@ -106,7 +106,7 @@ clean_quark_torch_extensions_cache() {
 
     kernel_ext_dir="${root_dir}/.cache/torch_extensions"
     echo "Cleaning the Quark's torch_extensions directory at ${kernel_ext_dir}"
-    rm -rf ${kernel_ext_dir}/
+    rm -rfv ${kernel_ext_dir}/
 }
 
 install_quark_from_current_src() {
@@ -203,4 +203,34 @@ install_quark_from_wheel_file() {
 
     # QUARK_SITE_PACKAGES_DIRECTORY is used by CI scripts to find kernels compiled during quark import
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`
+}
+
+detect_pytorch_extension_subdir() {
+    # Function to detect extension_subdir based on Python version and PyTorch GPU support
+    # Returns extension_subdir in the format: py<major><minor>_cu<cuda_major><cuda_minor> or py<major><minor>_cpu
+    # Uses the detect_pytorch_extension_dir.py script for detection
+
+    echo "Detecting Pytorch extension_subdir..." >&2
+    echo "Python version: $(python --version)" >&2
+    echo "CUDA version: $(python -c "import torch; print(torch.version.cuda)")" >&2
+    echo "HIP version: $(python -c "import torch; print(torch.version.hip)")" >&2
+
+    # Get the script directory (same directory as this shell script)
+    THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    DETECT_SCRIPT="${THIS_DIR}/detect_pytorch_extension_dir.py"
+
+    if [[ ! -f "${DETECT_SCRIPT}" ]]; then
+        echo "ERROR: detect_pytorch_extension_dir.py not found at ${DETECT_SCRIPT}" >&2
+        exit 1
+    fi
+
+    # Call the Python script and capture output
+    extension_subdir=$(python "${DETECT_SCRIPT}" 2>&1)
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Python script failed to execute" >&2
+        exit 1
+    fi
+
+    echo "Detected Pytorch extension_subdir: ${extension_subdir}" >&2
+    echo "${extension_subdir}"
 }

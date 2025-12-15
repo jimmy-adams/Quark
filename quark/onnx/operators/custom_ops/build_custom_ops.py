@@ -11,6 +11,7 @@ import os
 import platform
 import site
 import time
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -209,7 +210,17 @@ def modify_record(library_dir: str) -> None:
     This ensures that all relevant library files are properly tracked.
     """
 
-    dist_info_dir = glob.glob(os.path.join(site.getsitepackages()[0], "amd_quark*.dist-info"))[0]
+    try:
+        dist_info_dir = glob.glob(os.path.join(site.getsitepackages()[0], "amd_quark*.dist-info"))[0]
+    except IndexError:
+        if len(site.getsitepackages()) > 1:
+            logger.warning(
+                f"No dist-info directory found for amd_quark*.dist-info in {site.getsitepackages()[0]}. Trying {site.getsitepackages()[1]}."
+            )
+            dist_info_dir = glob.glob(os.path.join(site.getsitepackages()[1], "amd_quark*.dist-info"))[0]
+        else:
+            raise
+
     record_path = os.path.join(dist_info_dir, "RECORD")
 
     with open(record_path, "r+") as record_file:
@@ -232,7 +243,7 @@ def compile_library_core(device: str, extra_cuda_cflags: list[str], extra_cflags
     abs_lib_path = get_library_path(device)
 
     if os.path.exists(abs_lib_path):
-        logger.info(f"The {device} version of custom ops library already exists.")
+        logger.info(f"The {device} version of custom ops library already exists at {abs_lib_path}.")
         logger.debug(f"Please reinstall Quark if the source code of {device} version custom ops library has updated.")
         return None
 
@@ -280,13 +291,15 @@ def compile_library() -> None:
 
         if torch.cuda.is_available():
             capability = torch.cuda.get_device_capability(0)
-            arch_list = f"{capability[0]}.{capability[1]}"
-            os.environ["TORCH_CUDA_ARCH_LIST"] = arch_list
+            arch_list = f"{capability[0]}.{capability[1]}" if capability else None
+            if arch_list and len(arch_list) > 0:
+                os.environ["TORCH_CUDA_ARCH_LIST"] = arch_list
 
             compile_library_core("GPU", extra_cuda_cflags, extra_cflags)
 
     except Exception as e:
         logger.warning(f"Custom ops library compilation failed: {e}.")
+        traceback.print_exc()
 
     logger.info("Checked custom ops library.")
 

@@ -35,13 +35,81 @@ jobs:
               - 'pyproject.toml'
               - 'requirements.txt'
               - 'setup.py'
-              - '.github/workflows/ci_build_with_kernels.yml'
               - 'quark/version.txt'
               - 'quark/onnx/operators/custom_ops/**'
               - 'quark/torch/kernel/**'
-              - 'tools/ci/install_quark.bat'
-              - 'tools/ci/test_kernel_build.bat'
-  install-quark-and-compile-kernels-ubuntu:
+              - 'tools/ci/install_torch.ps1'
+              - 'tools/ci/install_torch.sh'
+              - 'tools/ci/test_kernel_build.ps1'
+              - 'tools/ci/test_kernel_build.sh'
+              - 'tools/ci/install_onnxruntime.ps1'
+              - 'tools/ci/install_quark.ps1'
+  compile-kernels-ubuntu-cpu:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: true
+      matrix:
+        hardware-type: ["cpu"] # to be aligned with images names
+        python-version: ["3.12"]  # The latest version
+        onnxruntime-version: ["1.22.2"]  # The latest version
+        torch-version: ["2.9.0"]  # The latest version
+        os-version: ["ubuntu-22.04"]
+        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+    # runs-on:
+    #   group: enterpriseRunnerGroupAllOrgs
+    #   labels: [xco,Ubuntu]
+    runs-on: [Ubuntu, Ubuntu, 0_gpu_count]
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v3
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      run: |
+        docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+        image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> $GITHUB_OUTPUT
+        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+        else
+          docker pull ${image}
+        fi
+    - name: Install Quark and validate runtime kernel compilation
+      env:
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
+      run: |
+        echo "Running as $(whoami)"
+        conda_env_name="quark-env"
+        python_version=${{ matrix.python-version }}
+        docker run \
+        --rm \
+        --network=host \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        -v /scratch:/scratch \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e LOG_LEVEL=DEBUG \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
+          ${GITHUB_WORKSPACE} \
+          ${conda_env_name} \
+          ${{ matrix.python-version }} \
+          ${{ matrix.onnxruntime-version }} \
+          ${{ matrix.torch-version }} \
+          ${{ matrix.hardware-type }} \
+          ${{ matrix.transformers-version }}"
+  compile-kernels-ubuntu-rocm:
     needs: check-paths
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
@@ -87,6 +155,7 @@ jobs:
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
+        echo "Running as $(whoami)"
         conda_env_name="quark-env"
         python_version=${{ matrix.python-version }}
         docker run \
@@ -104,55 +173,348 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e LOG_LEVEL=DEBUG \
         ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh ${GITHUB_WORKSPACE} ${conda_env_name} ${{ matrix.python-version }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} py${python_version//./}_cpu ${{ matrix.hardware-type }} ${{ matrix.transformers-version }}"
-  install-quark-and-compile-kernels-windows:
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
+          ${GITHUB_WORKSPACE} \
+          ${conda_env_name} \
+          ${{ matrix.python-version }} \
+          ${{ matrix.onnxruntime-version }} \
+          ${{ matrix.torch-version }} \
+          ${{ matrix.hardware-type }} \
+          ${{ matrix.transformers-version }}"
+  # TODO: Add Runners and docker images with CUDA support
+  # compile-kernels-ubuntu-cuda:
+  #   needs: check-paths
+  #   if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+  #   strategy:
+  #     fail-fast: true
+  #     matrix:
+  #       hardware-type: ["cuda-12.8"] # to be aligned with images names
+  #       python-version: ["3.12"]  # The latest version
+  #       onnxruntime-version: ["1.22.2"]  # The latest version
+  #       torch-version: ["2.9.0"]  # The latest version
+  #       os-version: ["ubuntu-22.04"]
+  #       transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+  #   runs-on: [Ubuntu, CUDA]
+  #   steps:
+  #   - name: Check out source code
+  #     uses: actions/checkout@v3
+  #   - name: Set python
+  #     uses: actions/setup-python@v4
+  #     with:
+  #       python-version: ${{ matrix.python-version }}
+  #       token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+  #   - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+  #     id: select_cuda_gpus
+  #     run: |
+  #       ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+  #       echo "Selected GPU IDs: ${ids}"
+  #       echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+  #   - name: Configure Docker login (when needed) and pull image
+  #     id: docker-pull
+  #     run: |
+  #       docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+  #       image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+  #       echo "image=${image}" >> $GITHUB_OUTPUT
+  #       if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+  #         echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+  #         docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+  #         docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+  #       else
+  #         docker pull ${image}
+  #       fi
+  #   - name: Install Quark and validate runtime kernel compilation
+  #     env:
+  #       CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+  #       LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+  #       LOCAL_MODEL_CACHE: /group/amdneuralopt/
+  #     run: |
+  #       echo "Running as $(whoami)"
+  #       conda_env_name="quark-env"
+  #       python_version=${{ matrix.python-version }}
+  #       docker run \
+  #       --rm \
+  #       --network=host \
+  #       --device=/dev/kfd \
+  #       --device=/dev/dri \
+  #       --ipc=host \
+  #       --cap-add=SYS_PTRACE \
+  #       --security-opt seccomp=unconfined \
+  #       --shm-size 16G \
+  #       --group-add 1 \
+  #       --group-add 2 \
+  #       -v /scratch:/scratch \
+  #       -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+  #       -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+  #       -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+  #       -e LOG_LEVEL=DEBUG \
+  #       ${{ steps.docker-pull.outputs.image }} \
+  #       bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
+  #         ${GITHUB_WORKSPACE} \
+  #         ${conda_env_name} \
+  #         ${{ matrix.python-version }} \
+  #         ${{ matrix.onnxruntime-version }} \
+  #         ${{ matrix.torch-version }} \
+  #         ${{ matrix.hardware-type }} \
+  #         ${{ matrix.transformers-version }}"
+  compile-kernels-windows-cpu:
     needs: check-paths
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
+        hardware-type: ["cpu"] # Windows CPU runner - race condition on conda env names
         python-version: ["3.12"]
-        onnxruntime-version: ["1.22.1"]
+        onnxruntime-version: ["1.22.0"]
+        torch-version: ["2.9.0"]
+        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+    runs-on: [Windows, CPU-Only]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
+      # - name: Install PowerShell
+      #   uses: actions-ext/PSModule-install-powershell
+      #   with:
+      #     Version: 7.5.0
+      - name: Install Quark and validate runtime kernel compilation
+        shell: pwsh
+        run: |
+          cd ${env:GITHUB_WORKSPACE}
+          ${pythonVersion} = "${{ matrix.python-version }}"
+          ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+          ${torchVersion} = "${{ matrix.torch-version }}"
+          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${transformersVersion} = "${{ matrix.transformers-version }}"
+          ${workspaceRootDir} = "${{ github.workspace }}"
+          ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
+          # extension_subdir will be auto-detected, so leave it empty
+          ${extensionSubdir} = ""
+          ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          Write-Host "conda_dir: ${condaDir}"
+          Write-Host "workspace_root_dir: ${workspaceRootDir}"
+          Write-Host "conda_env_name: ${condaEnvName}"
+          Write-Host "python_version: ${pythonVersion}"
+          Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
+          Write-Host "torch_version: ${torchVersion}"
+          Write-Host "hardware_type: ${hardwareType}"
+          Write-Host "transformers_version: ${transformersVersion}"
+          Write-Host "extension_subdir: (will be auto-detected)"
+          ${testScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\test_kernel_build.ps1"
+          ${scriptArgs} = @{
+              CondaDir = ${condaDir}
+              WorkspaceRootDir = ${workspaceRootDir}
+              CondaEnvName = ${condaEnvName}
+              PythonVersion = ${pythonVersion}
+              OnnxRuntimeVersion = ${onnxruntimeVersion}
+              TorchVersion = ${torchVersion}
+              HardwareType = ${hardwareType}
+              TransformersVersion = ${transformersVersion}
+              ExtensionSubdir = ${extensionSubdir}
+          }
+          & "${testScriptPath}" @scriptArgs
+      - name: Clean environment
+        if: always()
+        shell: pwsh
+        run: |
+          cd ${env:GITHUB_WORKSPACE}
+          ${env:WORKSPACE_ROOT_DIR} = ${env:GITHUB_WORKSPACE}
+          ${pythonVersion} = "${{ matrix.python-version }}"
+          ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+          ${torchVersion} = "${{ matrix.torch-version }}"
+          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
+          & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
+          & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
+  compile-kernels-windows-cuda:
+    needs: check-paths
+    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: true
+      matrix:
+        hardware-type: ["cuda-12.8"] # Windows CUDA runner - adjust based on available CUDA version - race condition on conda env names
+        python-version: ["3.12"]
+        onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
         transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
     runs-on: [Windows, CUDA]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
+      # - name: Install PowerShell
+      #   uses: actions-ext/PSModule-install-powershell
+      #   with:
+      #     Version: 7.5.0
+      # - name: Setup Python
+      #   uses: actions/setup-python@v4
+      #   with:
+      #     python-version: ${{ matrix.python-version }}
+      # - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      #   id: select_cuda_gpus
+      #   shell: pwsh
+      #   run: |
+      #     ${ids} = python "${env:GITHUB_WORKSPACE}\.github\scripts\select_gpus.py" --required-gpus 1 --action generate_gpu_ids
+      #     Write-Host "Selected GPU IDs: ${ids}"
+      #     echo "ids=${ids}" >> ${env:GITHUB_OUTPUT}
       - name: Install Quark and validate runtime kernel compilation
-        shell: cmd /C CALL {0}
+        shell: pwsh
+        # env:
+        #   CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
         run: |
-          cd %GITHUB_WORKSPACE%
-          set python_version=${{ matrix.python-version }}
-          set onnxruntime_version=${{ matrix.onnxruntime-version }}
-          set torch_version=${{ matrix.torch-version }}
-          set transformers_version=${{ matrix.transformers-version }}
-          set workspace_root_dir=${{ github.workspace }}
-          set conda_dir=C:\Users\z1aieinfra\miniforge3
-          set extension_subdir=quark_reg_py%python_version:.=%
-          set conda_env_name=quark_reg_py%python_version:.=%
-          set conda_env_name=%conda_env_name%_onnxruntime%onnxruntime_version:.=%
-          set conda_env_name=%conda_env_name%_torch%torch_version:.=%
-          echo "conda_dir: %conda_dir%"
-          echo "workspace_root_dir: %workspace_root_dir%"
-          echo "conda_env_name: %conda_env_name%"
-          echo "python_version: %python_version%"
-          echo "onnxruntime_version: %onnxruntime_version%"
-          echo "torch_version: %torch_version%"
-          echo "transformers_version: %transformers_version%"
-          echo "extension_subdir: %extension_subdir%"
-          tools\ci\test_kernel_build.bat %conda_dir% %workspace_root_dir% %conda_env_name% %python_version% %onnxruntime_version% %torch_version% py%python_version:.=%_cpu %transformers_version%
+          cd ${env:GITHUB_WORKSPACE}
+          ${pythonVersion} = "${{ matrix.python-version }}"
+          ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+          ${torchVersion} = "${{ matrix.torch-version }}"
+          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${transformersVersion} = "${{ matrix.transformers-version }}"
+          ${workspaceRootDir} = "${{ github.workspace }}"
+          ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
+          # extension_subdir will be auto-detected, so leave it empty
+          ${extensionSubdir} = ""
+
+          ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+
+          Write-Host "conda_dir: ${condaDir}"
+          Write-Host "workspace_root_dir: ${workspaceRootDir}"
+          Write-Host "conda_env_name: ${condaEnvName}"
+          Write-Host "python_version: ${pythonVersion}"
+          Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
+          Write-Host "torch_version: ${torchVersion}"
+          Write-Host "hardware_type: ${hardwareType}"
+          Write-Host "transformers_version: ${transformersVersion}"
+          Write-Host "extension_subdir: (will be auto-detected)"
+
+          ${testScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\test_kernel_build.ps1"
+          ${scriptArgs} = @{
+              CondaDir = ${condaDir}
+              WorkspaceRootDir = ${workspaceRootDir}
+              CondaEnvName = ${condaEnvName}
+              PythonVersion = ${pythonVersion}
+              OnnxRuntimeVersion = ${onnxruntimeVersion}
+              TorchVersion = ${torchVersion}
+              HardwareType = ${hardwareType}
+              TransformersVersion = ${transformersVersion}
+              ExtensionSubdir = ${extensionSubdir}
+          }
+          & "${testScriptPath}" @scriptArgs
       - name: Clean environment
         if: always()
-        shell: cmd /C CALL {0}
+        shell: pwsh
         run: |
-          set python_version=${{ matrix.python-version }}
-          set onnxruntime_version=${{ matrix.onnxruntime-version }}
-          set torch_version=${{ matrix.torch-version }}
-          set conda_env_name=quark_reg_py%python_version:.=%
-          set conda_env_name=%conda_env_name%_onnxruntime%onnxruntime_version:.=%
-          set conda_env_name=%conda_env_name%_torch%torch_version:.=%
-          cd %GITHUB_WORKSPACE%
-          call tools\ci\install_quark.bat unset_conda C:\Users\z1aieinfra\miniforge3 %conda_env_name%
-          call tools\ci\install_quark.bat clean_quark_torch_extensions_cache
+          cd ${env:GITHUB_WORKSPACE}
+          ${env:WORKSPACE_ROOT_DIR} = ${env:GITHUB_WORKSPACE}
+          ${pythonVersion} = "${{ matrix.python-version }}"
+          ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+          ${torchVersion} = "${{ matrix.torch-version }}"
+          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+          ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
+          & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
+          & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
+  # TODO: Add runners with Windows and ROCm
+  # compile-kernels-windows-rocm:
+  #   needs: check-paths
+  #   if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+  #   strategy:
+  #     fail-fast: true
+  #     matrix:
+  #       hardware-type: ["rocm-6.4"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
+  #       python-version: ["3.12"]
+  #       onnxruntime-version: ["1.22.0"]
+  #       torch-version: ["2.9.0"]
+  #       transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+  #   runs-on: [Windows, ROCm]
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
+  #     #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
+  #     - name: Install PowerShell
+  #       uses: actions-ext/PSModule-install-powershell
+  #       with:
+  #         Version: 7.5.0
+  #     - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+  #       id: select_cuda_gpus
+  #       shell: pwsh
+  #       run: |
+  #         ${ids} = python "${env:GITHUB_WORKSPACE}\.github\scripts\select_gpus.py" --required-gpus 1 --action generate_gpu_ids
+  #         Write-Host "Selected GPU IDs: ${ids}"
+  #         echo "ids=${ids}" >> ${env:GITHUB_OUTPUT}
+  #     - name: Install Quark and validate runtime kernel compilation
+  #       shell: pwsh
+  #       env:
+  #         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+  #       run: |
+  #         cd ${env:GITHUB_WORKSPACE}
+  #         ${pythonVersion} = "${{ matrix.python-version }}"
+  #         ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+  #         ${torchVersion} = "${{ matrix.torch-version }}"
+  #         ${hardwareType} = "${{ matrix.hardware-type }}"
+  #         ${transformersVersion} = "${{ matrix.transformers-version }}"
+  #         ${workspaceRootDir} = "${{ github.workspace }}"
+  #         ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
+  #         # extension_subdir will be auto-detected, so leave it empty
+  #         ${extensionSubdir} = ""
+  #         ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+  #         ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
+  #         ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+  #         Write-Host "conda_dir: ${condaDir}"
+  #         Write-Host "workspace_root_dir: ${workspaceRootDir}"
+  #         Write-Host "conda_env_name: ${condaEnvName}"
+  #         Write-Host "python_version: ${pythonVersion}"
+  #         Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
+  #         Write-Host "torch_version: ${torchVersion}"
+  #         Write-Host "hardware_type: ${hardwareType}"
+  #         Write-Host "transformers_version: ${transformersVersion}"
+  #         Write-Host "extension_subdir: (will be auto-detected)"
+  #         ${testScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\test_kernel_build.ps1"
+  #         ${scriptArgs} = @{
+  #             CondaDir = ${condaDir}
+  #             WorkspaceRootDir = ${workspaceRootDir}
+  #             CondaEnvName = ${condaEnvName}
+  #             PythonVersion = ${pythonVersion}
+  #             OnnxRuntimeVersion = ${onnxruntimeVersion}
+  #             TorchVersion = ${torchVersion}
+  #             HardwareType = ${hardwareType}
+  #             TransformersVersion = ${transformersVersion}
+  #             ExtensionSubdir = ${extensionSubdir}
+  #         }
+  #         & "${testScriptPath}" @scriptArgs
+  #     - name: Clean environment
+  #       if: always()
+  #       shell: pwsh
+  #       run: |
+  #         cd ${env:GITHUB_WORKSPACE}
+  #         ${env:WORKSPACE_ROOT_DIR} = ${env:GITHUB_WORKSPACE}
+  #         ${pythonVersion} = "${{ matrix.python-version }}"
+  #         ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+  #         ${torchVersion} = "${{ matrix.torch-version }}"
+  #         ${hardwareType} = "${{ matrix.hardware-type }}"
+  #         ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+  #         ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
+  #         ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+  #         ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
+  #         & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
+  #         & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
