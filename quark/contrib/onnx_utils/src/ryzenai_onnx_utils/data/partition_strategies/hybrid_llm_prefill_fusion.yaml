@@ -22,6 +22,7 @@ attributes:
         - sequence_length_padded: 1792
         - sequence_length_padded: 2048
         - sequence_length_padded: 2304
+        - sequence_length_padded: 3072
         - sequence_length_padded: 4096
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order

@@ -41,10 +41,11 @@ def replacement(
 
 REPLACEMENT = replacement
 PATTERN = [
-    "CastAvx(?,a8)",
+    "CastAvx(?,a7)",
+    "MLADFRMSNORM([a7,?,?],a8)",
+    "MladfMatMul([a8,?,?,?,?],a25)",
     "MladfMatMul([a8,?,?,?,?],a15)",
     "MladfMatMul([a8,?,?,?,?],a20)",
-    "MladfMatMul([a8,?,?,?,?],a25)",
     "MLADFMHAROPE([a15,?],a28)",
     "MLADFMHAROPE([a20,?],a29)",
     "FLATMHATTFT([a29,a28,a25],a34)",
