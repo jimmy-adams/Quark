@@ -1,0 +1,9 @@
+#To be updated
+# Exclude workflows
+.github
+
+# Exclude submodules
+.gitmodules
+
+.git
+.pre-commit-config.yaml
