@@ -3,13 +3,19 @@
 # SPDX-License-Identifier: MIT
 #
 
-from onnxruntime.quantization.calibrate import (
-    CalibraterBase,
-    CalibrationDataReader,
-    CalibrationMethod,
-    MinMaxCalibrater,
-)
-from onnxruntime.quantization.quant_utils import QuantFormat, QuantizationMode, QuantType, write_calibration_table
+try:
+    from onnxruntime.quantization.calibrate import (
+        CalibraterBase,
+        CalibrationDataReader,
+        CalibrationMethod,
+        MinMaxCalibrater,
+    )
+    from onnxruntime.quantization.quant_utils import QuantFormat, QuantizationMode, QuantType, write_calibration_table
+
+except ModuleNotFoundError:
+    raise ImportError(
+        "Quark depends on ONNXRuntime. Please install ONNXRuntime by following the instructions at: https://onnxruntime.ai/docs/install/"
+    )
 
 from quark.onnx.calibration import (
     CachedDataReader,

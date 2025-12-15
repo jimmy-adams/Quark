@@ -689,6 +689,7 @@ Onnx
 ONNX's
 OnnxExporterConfig
 onnxruntime
+OnnxRuntime
 ONNXRuntime
 onnxruntime's
 ONNXRuntimeError

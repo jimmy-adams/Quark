@@ -170,7 +170,12 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
     nlls = []
 
     if file_format == "onnx_format":
-        import onnxruntime_genai as og
+        try:
+            import onnxruntime_genai as og
+        except ModuleNotFoundError:
+            raise ImportError(
+                "Quark depends on ONNX Runtime GenAI. Please install ONNX Runtime GenAI by following the instructions at: https://onnxruntime.ai/docs/genai/howto/install"
+            )
 
         params = og.GeneratorParams(model)
         params.try_graph_capture_with_max_batch_size(1)
