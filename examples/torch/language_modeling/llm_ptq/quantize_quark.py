@@ -439,6 +439,12 @@ if __name__ == "__main__":
 
     # Argument for evaluation
     parser.add_argument("--skip_evaluation", action="store_true")
+    parser.add_argument(
+        "--evaluation_dataset",
+        help="Dataset for evaluation",
+        default="wikitext",
+        choices=["wikitext", "wikitext_gpt_oss_120b"],
+    )
     parser.add_argument("--use_ppl_eval_model", action="store_true")
     parser.add_argument("--save_metrics_to_csv", action="store_true")
     parser.add_argument("--metrics_output_dir", default="metrics_output_dir", help="Output path of csv with metrics.")

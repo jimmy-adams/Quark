@@ -22,7 +22,7 @@ except ImportError:
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
-    from quark.contrib.llm_eval import ppl_eval
+    from quark.contrib.llm_eval import ppl_eval, ppl_eval_with_synthetic_dataset
     from quark.experimental.cli import base_cli
     from quark.torch import (
         LLMTemplate,
@@ -151,6 +151,12 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
 
         # Argument for evaluation
         parser.add_argument("--skip_evaluation", action="store_true")
+        parser.add_argument(
+            "--evaluation_dataset",
+            help="Dataset for evaluation",
+            default="wikitext",
+            choices=["wikitext", "wikitext_gpt_oss_120b"],
+        )
 
         parser.add_argument(
             "--no_trust_remote_code",
@@ -267,7 +273,12 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         if not args.skip_evaluation:
             print("\n[INFO]: Evaluating ...")
             # Prepare test data for perplexity evaluation
-            testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
-            testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")  # type: ignore[operator]
-            ppl = ppl_eval(model, testenc, main_device)
+            if args.evaluation_dataset == "wikitext":
+                testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+                testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")  # type: ignore[operator]
+                ppl = ppl_eval(model, testenc, main_device)
+            elif args.evaluation_dataset == "wikitext_gpt_oss_120b":
+                ppl = ppl_eval_with_synthetic_dataset(tokenizer, model, main_device)
+            else:
+                raise ValueError(f"Unsupported evaluation dataset: {args.evaluation_dataset}")
             print(f"\n[INFO] Perplexity: {ppl.item()}")

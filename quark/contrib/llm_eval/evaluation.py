@@ -77,7 +77,16 @@ def eval_model(
         )
     # eval model ppl
     elif args.use_ppl_eval_model:
-        ppl = ppl_eval(model, testenc, main_device)
+        if args.evaluation_dataset == "wikitext":
+            ppl = ppl_eval(model, testenc, main_device)
+        elif args.evaluation_dataset == "wikitext_gpt_oss_120b":
+            ppl = ppl_eval_with_synthetic_dataset(
+                tokenizer,
+                model,
+                main_device,
+            )
+        else:
+            raise ValueError(f"Unsupported evaluation_dataset: {args.evaluation_dataset}")
         print(f"\n[INFO] Perplexity: {ppl.item()}")
         metrics.append(["Perplexity", ppl.cpu().numpy()])
 
@@ -163,6 +172,33 @@ def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_fo
         nlls.append(neg_log_likelihood)
     ppl = torch.exp(torch.stack(nlls).sum() / (nsamples * seqlen_for_eval))
 
+    return ppl
+
+
+@torch.no_grad()
+def ppl_eval_with_synthetic_dataset(
+    tokenizer: AutoTokenizer,
+    model: nn.Module,
+    main_device: str,
+) -> torch.Tensor:
+    # load synthesis dataset
+    synthetic_data = load_dataset("amd/wikitext_gpt_oss_120b", split="test")
+
+    total_length = 0
+    nlls = []
+    for data in tqdm(synthetic_data):
+        text = data["full_sequence"]
+        generated_len = data["num_generated_tokens"]
+        batch = tokenizer(text, return_tensors="pt").input_ids.to(main_device)  # type: ignore
+        lm_logits = model(batch)
+        shift_logits = lm_logits["logits"][:, -generated_len - 1 : -1, :].contiguous()
+        shift_labels = batch[:, -generated_len:]
+        loss_fct = torch.nn.CrossEntropyLoss()
+        loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))
+        neg_log_likelihood = loss.float() * generated_len
+        total_length += generated_len
+        nlls.append(neg_log_likelihood)
+    ppl = torch.exp(torch.stack(nlls).sum() / total_length)
     return ppl
 
 
