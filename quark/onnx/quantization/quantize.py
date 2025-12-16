@@ -158,7 +158,9 @@ def quantize_static(
             use_external_data_format = True
             logger.warning("The model size is bigger than 2GB, have set use_external_data_format to True.")
 
-    check_static_quant_arguments(float_model, quant_format, activation_type, weight_type, calibrate_method)
+    check_static_quant_arguments(
+        float_model, quant_format, activation_type, weight_type, calibrate_method, extra_options
+    )
 
     if include_fast_ft and include_auto_mp is False:
         check_fast_fintune_arguments(activation_type, weight_type, extra_options)
@@ -286,16 +288,6 @@ def quantize_static(
             )
             return None
 
-    quantized_tensor_type = {}
-    if specific_tensor_precision:
-        if extra_options.get("MixedPrecisionTensor"):
-            for k, v in extra_options["MixedPrecisionTensor"].items():
-                for t in v:
-                    quantized_tensor_type[t] = k
-            if quantized_tensor_type:
-                logger.info("In the specific_tensor_precision mode, the quant_format will use ExtendedQuantFormat.QDQ")
-                quant_format = ExtendedQuantFormat.QDQ
-
     if extra_options.get("AlignEltwiseQuantType"):
         if (
             enable_npu_cnn is False
@@ -303,9 +295,15 @@ def quantize_static(
             and enable_dpu is False
             and quant_format == ExtendedQuantFormat.QDQ
         ):
+            if extra_options.get("TensorQuantOverrides") is None:
+                extra_options["TensorQuantOverrides"] = {}
             eltwise_tensors = get_eltwise_op(float_model)
             for tensor_name in eltwise_tensors:
-                quantized_tensor_type[tensor_name] = activation_type
+                if tensor_name in extra_options["TensorQuantOverrides"]:
+                    for override in extra_options["TensorQuantOverrides"][tensor_name]:
+                        override["quant_type"] = activation_type
+                else:
+                    extra_options["TensorQuantOverrides"][tensor_name] = [{"quant_type": activation_type}]
             logger.info(
                 "The parameter AlignEltwiseQuantType takes effect, "
                 "the weights of nodes will be quantized with the activation quant type "
@@ -317,6 +315,13 @@ def quantize_static(
                 "when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False "
                 "and enable_npu_transformer is False and enable_dpu is False."
             )
+
+    if extra_options.get("TensorQuantOverrides") and quant_format is QuantFormat.QDQ:
+        logger.warning(
+            "The option 'TensorQuantOverrides' is enabled, the quant_format will be forced to ExtendedQuantFormat.QDQ, "
+            "and flags enable_npu_cnn and enable_npu_transformer will be unavailable."
+        )
+        quant_format = ExtendedQuantFormat.QDQ
 
     # TODO: to remove this patch
     if (
@@ -397,7 +402,6 @@ def quantize_static(
             calibrate_method,
             use_external_data_format,
             execution_providers,
-            quantized_tensor_type,
             extra_options,
         )
         cached_data_reader.reset_iter()
@@ -434,7 +438,6 @@ def quantize_static(
             nodes_to_quantize,
             nodes_to_exclude,
             op_types_to_quantize,
-            quantized_tensor_type,
             extra_options,
         )
 

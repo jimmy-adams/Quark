@@ -113,7 +113,6 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
     :param list[str] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
     :param CalibrationMethod calibrate_method: Calibration method to use.
-    :param dict[Any, QuantType] quantized_tensor_type: Specify the quantization data type for a specific tensor. It's used for tensor-wise mixed precision quantization.
     :param Optional[dict[str, Any]] extra_options: Extra options for the quantizer.
     """
 
@@ -131,11 +130,9 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         nodes_to_exclude: list[str],
         op_types_to_quantize: list[str],
         calibrate_method: Any,
-        quantized_tensor_type: dict[Any, Any] = {},
         extra_options: dict[str, Any] | None = None,
     ):
         self.calibrate_method = calibrate_method
-        self.quantized_tensor_type = quantized_tensor_type
         OrtONNXQuantizer.__init__(
             self,
             model,
@@ -772,54 +769,41 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
 
     def calculate_quantization_params(self) -> Any:
         if self.tensors_range is None:
-            return
+            return None
+
         self.adjust_tensor_ranges()
 
         quantization_params = {}
-
         for tensor_name in self.tensors_range:
             td = self.tensors_range[tensor_name]
-
             if not isinstance(td, TensorData):
                 raise TypeError(f"Unexpected type {type(td)} for {tensor_name!r}.")
 
+            quant_type = self.activation_qType
             quant_overrides = self.tensor_quant_overrides.get_per_tensor_overrides(tensor_name, default_val={})
 
-            quant_type = self.activation_qType
             if "quant_type" in quant_overrides:
                 quant_type = quant_overrides["quant_type"].tensor_type
 
             if "scale" in quant_overrides and "zero_point" in quant_overrides:
                 zero, scale = quant_overrides["zero_point"], quant_overrides["scale"]
-
-            quant_type = self.activation_qType
-            if tensor_name in self.quantized_tensor_type:
-                quant_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
-                logger.info(
-                    f"The type of tensor {tensor_name} is {self.quantized_tensor_type[tensor_name]}: using specific tensor precision"
-                )
-
-            rmin = quant_overrides.get("rmin", td.range_value[0])
-            rmax = quant_overrides.get("rmax", td.range_value[1])
-            if quant_type in ONNX_FP_QTYPES_LIST:
-                qmin, qmax = get_qmin_qmax_for_qType(quant_type)
-                zero, scale = compute_scale_zp_fp(
-                    rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, self.is_activation_symmetric
-                )
-                quantization_params[tensor_name] = QuantizationParams(
-                    zero_point=zero, scale=scale, quant_type=quant_type
-                )
             else:
-                symmetric = self.is_activation_symmetric
+                rmin = quant_overrides.get("rmin", td.range_value[0])
+                rmax = quant_overrides.get("rmax", td.range_value[1])
+                symmetric = quant_overrides.get("symmetric", self.is_activation_symmetric)
+                reduce_range = quant_overrides.get("reduce_range", False)
 
-                qmin, qmax = get_qmin_qmax_for_qType(quant_type, symmetric=symmetric)
+                if quant_type in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
+                    qmin, qmax = get_qmin_qmax_for_qType(quant_type, reduce_range=reduce_range)
+                    zero, scale = compute_scale_zp_fp(
+                        rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, symmetric
+                    )
+                else:
+                    qmin, qmax = get_qmin_qmax_for_qType(quant_type, reduce_range=reduce_range, symmetric=symmetric)
+                    zero, scale = compute_scale_zp(
+                        rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, symmetric, self.use_power_of_2_scale
+                    )
 
-                zero, scale = compute_scale_zp(
-                    rmin, rmax, qmin, qmax, quant_type, self.calibrate_method, symmetric, self.use_power_of_2_scale
-                )
-
-                quantization_params[tensor_name] = QuantizationParams(
-                    zero_point=zero, scale=scale, quant_type=quant_type
-                )
+            quantization_params[tensor_name] = QuantizationParams(zero_point=zero, scale=scale, quant_type=quant_type)
 
         return quantization_params

@@ -51,7 +51,6 @@ def run_calibration(
     calibrate_method: CalibrationMethod | LayerWiseMethod | PowerOfTwoMethod = CalibrationMethod.MinMax,
     use_external_data_format: bool = False,
     execution_providers: list[str] | None = ["CPUExecutionProvider"],
-    quantized_tensor_type: dict[Any, Any] = {},
     extra_options: dict[str, Any] = {},
 ) -> TensorsData:
     """
@@ -68,6 +67,22 @@ def run_calibration(
 
     :return: Data range for each quantizing activation tensor.
     """
+    tensors_range: TensorsData | None = None
+
+    quantized_tensor_type: dict[str, QuantType] = {}
+    if len(extra_options.get("TensorQuantOverrides", {})):
+        for tensor_name, quant_overrides in extra_options["TensorQuantOverrides"].items():
+            if not isinstance(quant_overrides, list):
+                logger.warning(f"Invalid quant overrides {quant_overrides} for tensor {tensor_name}.")
+                continue
+
+            for override in quant_overrides:
+                if not isinstance(override, dict):
+                    logger.warning(f"The quant override {override} should be a dict.")
+                    continue
+
+                if "quant_type" in override:
+                    quantized_tensor_type[tensor_name] = override["quant_type"]
 
     # Mapping calibration extra options from the generic dict
     calib_extra_options = {
@@ -82,7 +97,6 @@ def run_calibration(
     )
     start_time = time.perf_counter()
 
-    tensors_range: TensorsData | None = None
     try:
         tensors_range = calibrate_model(
             model_input,

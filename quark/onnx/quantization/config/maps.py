@@ -310,6 +310,36 @@ def _map_layer_type_config(
     return tensor_data_type_dict, nodes_to_exclude
 
 
+def _map_mixed_precision_tensors(extra_options: dict[str, Any]) -> None:
+    """
+    Map the legacy format 'MixedPrecisionTensor' to 'TensorQuantOverrides'.
+
+    :param Dict[str, Any] extra_options: Extra options for quantization.
+
+    """
+    if extra_options.get("MixedPrecisionTensor") is None:
+        return None
+
+    logger.warning(
+        "The option 'MixedPrecisionTensor' will be deprecated in future versions, "
+        "please use 'TensorQuantOverrides' instead."
+    )
+
+    if extra_options.get("TensorQuantOverrides") is None:
+        extra_options["TensorQuantOverrides"] = {}
+
+    for k, v in extra_options["MixedPrecisionTensor"].items():
+        for tensor_name in v:
+            if tensor_name in extra_options["TensorQuantOverrides"]:
+                for override in extra_options["TensorQuantOverrides"][tensor_name]:
+                    assert isinstance(override, dict), f"The {override} should be a dict."
+                    override["quant_type"] = k
+            else:
+                extra_options["TensorQuantOverrides"][tensor_name] = [{"quant_type": k}]
+
+    extra_options.pop("MixedPrecisionTensor")
+
+
 # TODO: The _map_activation_calibration_method function is meant to map the new calibration method to the old one and to maintain compatibility between them. In the future, both this mapping function and the old calibration method will be removed.
 def _map_activation_calibration_method(
     calibrate_method: CalibMethod, scale_type: ScaleType
@@ -475,6 +505,7 @@ def _map_q_config(q_config: QConfig, model_input: str) -> dict[str, Any]:
     )
     if len(mapping["extra_options"]["MixedPrecisionTensor"]) > 0:
         mapping["extra_options"]["SpecificTensorPrecision"] = True
+        _map_mixed_precision_tensors(mapping["extra_options"])
     else:
         mapping["extra_options"]["SpecificTensorPrecision"] = False
     mapping["nodes_to_exclude"] += _map_layer_type_config(q_config.layer_type_config, model_input)[1]  # type: ignore

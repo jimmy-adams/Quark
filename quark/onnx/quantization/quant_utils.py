@@ -1016,7 +1016,7 @@ def quantize_data(
     qType: int,
     symmetric: bool,
     reduce_range: bool = False,
-    rmin_real_range: float | None = None,
+    min_real_range: float | None = None,
     rmin_override: np.ndarray[Any, Any] | None = None,
     rmax_override: np.ndarray[Any, Any] | None = None,
     method: PowerOfTwoMethod | Int16Method | ExtendedCalibrationMethod = PowerOfTwoMethod.NonOverflow,

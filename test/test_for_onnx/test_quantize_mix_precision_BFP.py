@@ -134,11 +134,8 @@ def prepare_tensorwise_config():
         quant_format=ExtendedQuantFormat.QDQ,
         activation_type=ExtendedQuantType.QBFloat16,
         weight_type=ExtendedQuantType.QBFloat16,
-        specific_tensor_precision=True,
         extra_options={
-            "MixedPrecisionTensor": {
-                ExtendedQuantType.QBFP: ["conv.weight"]  # This is a specific name
-            },
+            "TensorQuantOverrides": {"conv.weight": [{"quant_type": ExtendedQuantType.QBFP}]},
             "BFPAttributes": {
                 "bfp_method": "to_bfp",
                 "axis": 1,

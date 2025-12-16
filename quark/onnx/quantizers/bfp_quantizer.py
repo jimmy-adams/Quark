@@ -58,7 +58,6 @@ class BFPQDQQuantizer(BaseExtendedQDQQuantizer):
         nodes_to_exclude: list[str],
         op_types_to_quantize: list[str],
         calibrate_method: Any,
-        quantized_tensor_type: dict[Any, Any] = {},
         extra_options: dict[str, Any] | None = None,
     ):
         BaseExtendedQDQQuantizer.__init__(
@@ -75,7 +74,6 @@ class BFPQDQQuantizer(BaseExtendedQDQQuantizer):
             nodes_to_exclude,
             op_types_to_quantize,
             calibrate_method,
-            quantized_tensor_type,
             extra_options,
         )
 
@@ -137,7 +135,7 @@ class BFPQDQQuantizer(BaseExtendedQDQQuantizer):
         weight_name = weight_proto.name
         dq_output = add_dequant_output_suffix(weight_name)
         self.model.replace_input_of_all_nodes(weight_name, dq_output)
-        axis = 0 if len(weight_proto.dims) == 1 else None  # For scalar, the axis should be 0
+        axis = 0 if len(weight_proto.dims) <= 1 else None  # For scalar, the axis should be 0
         convert_to = 0  # Initializer is a constant, no conversion required
         self._create_fn_nodes(weight_name, dq_output, add_dequant_suffix(weight_name), axis, convert_to)
 

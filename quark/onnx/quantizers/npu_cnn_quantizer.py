@@ -60,7 +60,6 @@ class XINT8QDQQuantizer(BaseExtendedQDQQuantizer):
         nodes_to_exclude: list[str],
         op_types_to_quantize: list[str],
         calibrate_method: Any,
-        quantized_tensor_type: dict[Any, Any] = {},
         extra_options: dict[str, Any] | None = None,
     ):
         self.calibrate_method = calibrate_method
@@ -80,7 +79,6 @@ class XINT8QDQQuantizer(BaseExtendedQDQQuantizer):
             nodes_to_exclude,
             op_types_to_quantize,
             calibrate_method,
-            quantized_tensor_type,
             extra_options,
         )
         self.tensors_to_quantize = {}

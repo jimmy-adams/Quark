@@ -180,7 +180,16 @@ Quantization Configuration
       "HistCenter" (use ≤2048-bin histogram centers to minimize weighted MSE),
       "All" (use full data to minimize MSE).
       Unsupported options fall back to "Percentile". The default is "Percentile". (Note: options are case-sensitive.)
-   - **TensorQuantOverrides**: (dict[str, list[dict[str, Any]]] or None) Utility wrapper over the tensor quantization overrides passed via extra_options.
+   -  **TensorQuantOverrides**: (Dictionary[String, List[Dictionary[String, Any]]]) Set tensor quantization overrides, the default is {}. The key is a tensor name and the value is a list of dictionaries. For per-tensor quantization, the list contains a single dictionary. For per-channel quantization, the list contains a dictionary for each channel in the tensor. Each dictionary in the list contains optional overrides with the following keys and values. For example, this configuration extra_options['TensorQuantOverrides'] = { '/model/conv_1/weight' = [ {'quant_type': QuantType.Int8, 'axis': 1 }], '/model/conv_2/output_0': [ { 'quant_type': ExtendedQuantType.QBFP } ] } overrides a conv node's weight with Int8 per-channel quantization and another conv node's output with BFP data type.
+
+      -  **quant_type**: (QuantType | ExtendedQuantType) The tensor's quantization data type.
+      -  **axis**: (Int) The axis to perform per-channel quantization. Only available for integer data types.
+      -  **scale**: (Float) The scale value to use. Must also specify `zero_point` if set.
+      -  **zero_point**: (Int) The zero-point value to use. Must also specify `scale` is set.
+      -  **symmetric**: (Bool) If the tensor should use symmetric quantization. Invalid if also set `scale` or `zero_point`.
+      -  **reduce_range**: (Bool) If the quantization range should be reduced. Invalid if also set `scale` or `zero_point`.
+      -  **rmax**: (Float) Override the maximum real tensor value in calibration data. Invalid if also set `scale` or `zero_point`.
+      -  **rmin**: (Float) Override the minimum real tensor value in calibration data. Invalid if also set `scale` or `zero_point`.
 
 
 Table 7. Quantization Data Types can be selected

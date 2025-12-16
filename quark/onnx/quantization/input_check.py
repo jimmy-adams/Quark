@@ -53,6 +53,7 @@ def check_static_quant_arguments(
     activation_type: QuantType | ExtendedQuantType,
     weight_type: QuantType | ExtendedQuantType,
     calibrate_method: CalibrationMethod | PowerOfTwoMethod | Int16Method | LayerWiseMethod,
+    extra_options: dict[str, Any],
 ) -> None:
     quark_qwb_types = [
         ExtendedQuantType.QInt32,
@@ -72,6 +73,29 @@ def check_static_quant_arguments(
         raise ValueError(
             "Only the ORT official CalibrationMethod and QuantFormat can be used for int4/uint4 quantization."
         )
+
+    quark_fp_types = [
+        ExtendedQuantType.QFloat16,
+        ExtendedQuantType.QBFloat16,
+        ExtendedQuantType.QBFP,
+        ExtendedQuantType.QMX,
+    ]
+    if len(extra_options.get("TensorQuantOverrides", {})):
+        for tensor_name, quant_overrides in extra_options["TensorQuantOverrides"].items():
+            if not isinstance(quant_overrides, list):
+                raise ValueError(f"Invalid quant overrides {quant_overrides} for tensor {tensor_name}.")
+
+            for override in quant_overrides:
+                if not isinstance(override, dict):
+                    raise ValueError(f"The quant override {override} should be a dict.")
+
+                if "axis" in override:
+                    if (activation_type in quark_fp_types or weight_type in quark_fp_types) or (
+                        "quant_type" in override and override["quant_type"] in quark_fp_types
+                    ):
+                        logger.warning(
+                            f"The per-channel quant override {override} can not be applied on float quant types."
+                        )
 
     if not check_ir_version(model_input):
         logger.warning(

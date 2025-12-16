@@ -27,7 +27,7 @@ from .config.algorithm import (
 )
 from .config.config import Config, QConfig
 from .config.legacy import QuantizationConfig
-from .config.maps import _check_q_config, _map_q_config
+from .config.maps import _check_q_config, _map_mixed_precision_tensors, _map_q_config
 from .quant_utils import recursive_update
 from .quantize import quantize_dynamic, quantize_static
 
@@ -114,6 +114,9 @@ class ModelQuantizer:
             for algo in algorithms:
                 recursive_update(self.config.extra_options, algo._get_config(self.config.extra_options))
             if isinstance(self.config, QuantizationConfig):
+                if self.config.specific_tensor_precision:
+                    _map_mixed_precision_tensors(self.config.extra_options)
+
                 return quantize_static(
                     model_input=model_input,
                     model_output=model_output,

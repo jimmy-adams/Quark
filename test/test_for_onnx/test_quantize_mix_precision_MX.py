@@ -260,11 +260,8 @@ def prepare_tensorwise_config():
         quant_format=ExtendedQuantFormat.QDQ,
         activation_type=ExtendedQuantType.QBFloat16,
         weight_type=ExtendedQuantType.QBFloat16,
-        specific_tensor_precision=True,
         extra_options={
-            "MixedPrecisionTensor": {
-                ExtendedQuantType.QMX: ["/conv1/Conv_output_0"]  # This is a specific name
-            },
+            "TensorQuantOverrides": {"/conv1/Conv_output_0": [{"quant_type": ExtendedQuantType.QMX}]},
             "MXAttributes": {
                 "element_dtype": "int8",
                 "axis": 1,

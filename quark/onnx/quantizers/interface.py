@@ -23,11 +23,10 @@ from onnxruntime.quantization.quant_utils import (
 from onnxruntime.quantization.registry import IntegerOpsRegistry
 
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
-from quark.onnx.quantization.quant_utils import ExtendedQuantFormat, ExtendedQuantType
+from quark.onnx.quantization.quant_utils import ExtendedQuantFormat
 from quark.onnx.utils.system_utils import Profiler
 from quark.shares.utils.log import ScreenLogger, log_errors
 
-from .bfp_quantizer import BFPQDQQuantizer
 from .extended_quantizer import ExtendedQDQQuantizer
 from .matmul_nbits_quantizer import (
     DefaultWeightOnlyQuantConfig,
@@ -242,7 +241,6 @@ def create_static_quantizer(
     nodes_to_quantize: list[str] = [],
     nodes_to_exclude: list[str] = [],
     op_types_to_quantize: list[str] | None = None,
-    quantized_tensor_type: dict[str, Any] = {},
     extra_options: dict[str, Any] = {},
 ) -> Any:
     """
@@ -261,7 +259,6 @@ def create_static_quantizer(
     :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
     :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
-    :param Dict[str, Any] quantized_tensor_type: Assign quantization types to specific tensors. It's used to mixed precision quantization.
     :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
 
     :return: The quantizer instance.
@@ -270,24 +267,7 @@ def create_static_quantizer(
     mode = QuantizationMode.QLinearOps
     static = True
 
-    if weight_type == activation_type and weight_type in [ExtendedQuantType.QBFP, ExtendedQuantType.QMX]:
-        return BFPQDQQuantizer(
-            float_model,
-            per_channel,
-            reduce_range,
-            mode,
-            static,
-            weight_type,
-            activation_type,
-            tensors_range,
-            nodes_to_quantize,
-            nodes_to_exclude,
-            op_types_to_quantize,
-            calibrate_method,
-            quantized_tensor_type,
-            extra_options,
-        )
-    elif (calibrate_method in CalibrationMethod) or (calibrate_method in LayerWiseMethod):
+    if (calibrate_method in CalibrationMethod) or (calibrate_method in LayerWiseMethod):
         if quant_format is QuantFormat.QOperator:
             return ONNXQuantizer(
                 float_model,
@@ -333,7 +313,6 @@ def create_static_quantizer(
                     nodes_to_exclude,
                     op_types_to_quantize,
                     calibrate_method,
-                    quantized_tensor_type,
                     extra_options,
                 )
         elif quant_format is ExtendedQuantFormat.QDQ:
@@ -350,7 +329,6 @@ def create_static_quantizer(
                 nodes_to_exclude,
                 op_types_to_quantize,
                 calibrate_method,
-                quantized_tensor_type,
                 extra_options,
             )
         else:
@@ -370,7 +348,6 @@ def create_static_quantizer(
                 nodes_to_exclude,
                 op_types_to_quantize,
                 calibrate_method,
-                quantized_tensor_type,
                 extra_options,
             )
         elif quant_format is QuantFormat.QDQ:
@@ -388,7 +365,6 @@ def create_static_quantizer(
                     nodes_to_exclude,
                     op_types_to_quantize,
                     calibrate_method,
-                    quantized_tensor_type,
                     extra_options,
                 )
             else:
@@ -405,7 +381,6 @@ def create_static_quantizer(
                     nodes_to_exclude,
                     op_types_to_quantize,
                     calibrate_method,
-                    quantized_tensor_type,
                     extra_options,
                 )
         elif quant_format is ExtendedQuantFormat.QDQ:
@@ -422,7 +397,6 @@ def create_static_quantizer(
                 nodes_to_exclude,
                 op_types_to_quantize,
                 calibrate_method,
-                quantized_tensor_type,
                 extra_options,
             )
         else:
@@ -445,7 +419,6 @@ def run_static_quantization(
     nodes_to_quantize: list[str] = [],
     nodes_to_exclude: list[str] = [],
     op_types_to_quantize: list[str] | None = None,
-    quantized_tensor_type: dict[str, Any] = {},
     extra_options: dict[str, Any] = {},
 ) -> onnx.ModelProto:
     """
@@ -464,7 +437,6 @@ def run_static_quantization(
     :param list[str] nodes_to_quantize: List of nodes names to quantize. When this list is not None only the nodes in this list.
     :param list[str] nodes_to_exclude: List of nodes names to exclude. The nodes in this list will be excluded from quantization when it is not None.
     :param Optional[List[str]] op_types_to_quantize: Specify the types of operators to quantize. It quantizes all supported operators by default.
-    :param Dict[str, Any] quantized_tensor_type: Assign quantization types to specific tensors. It's used to mixed precision quantization.
     :param Dict[str, Any] extra_options: Extra options for quantization, it also contains additional options for quantizers.
 
     :return: The quantized model.
@@ -487,7 +459,6 @@ def run_static_quantization(
         nodes_to_quantize,
         nodes_to_exclude,
         op_types_to_quantize,
-        quantized_tensor_type,
         extra_options,
     )
 
