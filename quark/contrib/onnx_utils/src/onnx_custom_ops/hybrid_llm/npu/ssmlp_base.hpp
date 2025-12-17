@@ -13,6 +13,7 @@
 #include "hybrid_llm/ort/simplified_layer_norm.hpp"
 #include "hybrid_llm/ort/skip_simplified_layer_norm.hpp"
 #include "jit_node.hpp"
+#include "lora_op_interface.hpp"
 #include "npu_op.hpp"
 #include "npu_utils.hpp"
 #include "ops/elwmul/elwmul.hpp"
@@ -39,7 +40,7 @@ namespace fs = std::filesystem;
  * to reduce duplication and improve maintainability.
  */
 template <typename T>
-class SSMLPBase : public NpuOp, public JitNode<T> {
+class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
   using MatmulKernelPtr = std::shared_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>;
 
@@ -60,6 +61,7 @@ class SSMLPBase : public NpuOp, public JitNode<T> {
   void loadDataImpl(int idx) override;
   void unloadDataImpl(int idx) override {};
   void loadLoraData();
+  void LoadLora() override;
 
   void activation_execute(
     size_t gp_M, std::vector<xrt::bo> gate_outputs,

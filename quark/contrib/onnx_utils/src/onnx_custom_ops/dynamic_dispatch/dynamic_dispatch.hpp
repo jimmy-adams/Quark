@@ -39,7 +39,7 @@ std::string getCacheDirectory(
   const std::unordered_map<std::string, std::string>& session_configs
 );
 
-class DynamicDispatchKernelBase : public DynamicDispatchKernelInterface {
+class DynamicDispatchKernelBase : public LoraOpInterface {
  public:
   DynamicDispatchKernelBase(
     const OrtApi& ort_api, const OrtKernelInfo* info,

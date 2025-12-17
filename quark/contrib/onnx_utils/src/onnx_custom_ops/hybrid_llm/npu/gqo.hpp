@@ -16,6 +16,7 @@
 #include "hybrid_llm/ort/rotary_embedding.hpp"
 #include "hybrid_llm/ort/transpose.hpp"
 #include "jit_node.hpp"
+#include "lora_op_interface.hpp"
 #include "matmulnbits.hpp"
 #include "npu_op.hpp"
 #include "npu_utils.hpp"
@@ -120,7 +121,9 @@ struct GQAattrs {
   size_t v_num;
 };
 
-class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
+class AMDGQOKernel : public JitNode<AMDGQOKernel>,
+                     public NpuOp,
+                     public LoraOpInterface {
  public:
   AMDGQOKernel(
     const OrtKernelInfo* info, const OrtApi& api,
@@ -160,6 +163,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>, public NpuOp {
 
   void initializeLora();
   void loadLoraData();
+  void LoadLora() override;
 
  private:
   void initializeKernels() final;

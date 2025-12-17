@@ -11,6 +11,7 @@
 
 #include "common.hpp"
 #include "jit_node_impl.hpp"
+#include "lora.hpp"
 #include "profiling/profiling.hpp"
 #include "ssgmlp.hpp"
 #include "ssmlp.hpp"
@@ -469,6 +470,9 @@ SSMLPBase<T>::SSMLPBase(
   );
 
   initializeLora();
+
+  // Register for LoRA loading via LoraCompute/LoraComputeFromBuffer
+  Lora::addLoraOp(this);
 
   cnt_ = ss_->instances__++;
   // MY_LOG(2) << "SSMLP- Init MLP done";
@@ -1003,9 +1007,8 @@ void SSMLPBase<T>::loadOneLoraData(int idx) {
   ExternalTensorInfo jit_tensor_info =
     getExternalTensorInfo(Lora::prefillHeader(), name(), idx);
   if (jit_tensor_info.size > 0) {
-    loadBin(
-      lora_buffers_.data(idx), Lora::data().string(), jit_tensor_info.size,
-      jit_tensor_info.offset
+    Lora::loadBinData(
+      lora_buffers_.data(idx), jit_tensor_info.size, jit_tensor_info.offset
     );
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
@@ -1021,6 +1024,20 @@ void SSMLPBase<T>::loadLoraData() {
   loadOneLoraData(2);  // down proj
 
   lora_buffers_.syncLora();
+}
+
+template <typename T>
+void SSMLPBase<T>::LoadLora() {
+  const auto& lora_name = Lora::getLoraName();
+  if (lora_name != lora_buffers_.getLoraName()) {
+    lora_buffers_.setLora(lora_name);
+    if (lora_name != "base") {
+      loadLoraData();
+    } else {
+      lora_buffers_.zeroesAllLoraData();
+      lora_buffers_.syncLora();
+    }
+  }
 }
 
 template <typename T>
@@ -1265,21 +1282,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     this->readData();
     wait_for_data = true;
   }
-
-  PROFILING_START(LoadLoraData)
-  if (Lora::isEnabled()) {
-    const auto& lora_name = Lora::getLoraName();
-    if (lora_name != lora_buffers_.getLoraName()) {
-      lora_buffers_.setLora(lora_name);
-      if (lora_name != "base") {
-        loadLoraData();
-      } else {
-        lora_buffers_.zeroesAllLoraData();
-        lora_buffers_.syncLora();
-      }
-    }
-  }
-  PROFILING_END(LoadLoraData, false, name().c_str())
 
   Ort::KernelContext ctx(context);
   auto num_inputs = ctx.GetInputCount();

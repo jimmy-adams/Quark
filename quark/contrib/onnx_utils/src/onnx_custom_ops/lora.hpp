@@ -2,16 +2,17 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
-#include "dynamic_dispatch/dynamic_dispatch_interface.hpp"
 #include "external_data.hpp"
+#include "lora_op_interface.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
 
-using DDKernel = ryzenai::onnx_utils::DynamicDispatchKernelInterface;
-extern std::vector<DDKernel*> custom_dd_ops;
+using LoraOp = ryzenai::onnx_utils::LoraOpInterface;
 
 namespace ryzenai::RyzenMM {
 struct Allocator;
@@ -19,6 +20,9 @@ struct BufferRef;
 }  // namespace ryzenai::RyzenMM
 
 namespace ryzenai::onnx_utils {
+
+// Enum for LoRA data type (prefill or token phase)
+enum class LoraDataType { Prefill, Token };
 
 class Lora {
  public:
@@ -35,14 +39,45 @@ class Lora {
   static void releaseTokenHeader();
 
   static void setLoraAdapter(const std::string& lora_name);
+  static void setLoraAdapterFromBuffer(
+    const std::string& lora_name, const void* prefill_proto_ptr,
+    size_t prefill_proto_size, const void* prefill_bin_ptr,
+    size_t prefill_bin_size, const void* token_proto_ptr,
+    size_t token_proto_size, const void* token_bin_ptr, size_t token_bin_size
+  );
   static const std::string& getLoraName();
 
+  // Buffer-based data access
+  static bool isFromBuffer();
+
+  // Unified data loading (works with both file and buffer modes)
+  static void loadBinData(
+    void* dest, size_t size, uint64_t offset,
+    LoraDataType type = LoraDataType::Prefill
+  );
+
+  // LoRA op registration
+  static void addLoraOp(LoraOp* op);
+
  private:
+  // Trigger LoadLora on all registered ops
+  static void loadAllLoraOps();
   inline static bool enable_ = false;
   inline static std::string lora_name_ = "base";
   inline static std::filesystem::path model_dir_;
   inline static std::shared_ptr<proto::Header> prefill_header_{nullptr};
   inline static std::shared_ptr<proto::Header> token_header_{nullptr};
+
+  // Buffer-based lora data (pointers to external buffers - valid during
+  // LoraComputeFromBuffer)
+  inline static bool from_buffer_ = false;
+  inline static const void* prefill_bin_data_ = nullptr;
+  inline static size_t prefill_bin_size_ = 0;
+  inline static const void* token_bin_data_ = nullptr;
+  inline static size_t token_bin_size_ = 0;
+
+  // Registered LoRA ops
+  inline static std::vector<LoraOp*> lora_ops_;
 };
 
 class LoraInterface {

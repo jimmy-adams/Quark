@@ -18,6 +18,7 @@
 #include "external_data.hpp"
 #include "hybrid_llm/ort/cast.hpp"
 #include "jit_node.hpp"
+#include "lora_op_interface.hpp"
 #include "npu_op.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
@@ -48,7 +49,8 @@ struct MatMulNBitsAttributes {
 };
 
 struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
-                              public NpuOp {
+                              public NpuOp,
+                              public LoraOpInterface {
   AMDMatMulNBitsKernel(
     const OrtKernelInfo* info,
     const std::unordered_map<std::string, std::string>& session_configs
@@ -80,6 +82,7 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   void UpdateSharedBuffer(size_t kernel_size) final;
 
   void loadLoraData();
+  void LoadLora() override;
 
  private:
   void initializeKernels() final;

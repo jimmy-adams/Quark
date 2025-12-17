@@ -179,9 +179,7 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
     throw;
   }
 
-  if (Lora::isEnabled()) {
-    custom_dd_ops.push_back(this);
-  }
+  Lora::addLoraOp(this);
 }
 
 std::pair<std::string, OpsFusion::DDConfig> getConfig(
@@ -526,8 +524,7 @@ void DynamicDispatchKernelBase::loadLoraData() {
         );
         if (tensor_info.size > 0) {
           external_buffers_.loadLoraBin(
-            input_name, Lora::data("token").string(), tensor_info.offset,
-            tensor_info.size, meta_
+            input_name, tensor_info.offset, tensor_info.size, meta_
           );
         }
       }

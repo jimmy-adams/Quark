@@ -4,7 +4,7 @@
 
 namespace ryzenai::onnx_utils {
 
-class DynamicDispatchKernelInterface {
+class LoraOpInterface {
  public:
   virtual void LoadLora() = 0;
 };

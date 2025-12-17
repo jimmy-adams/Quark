@@ -79,7 +79,7 @@ class ExternalBuffers : public LoraInterface {
 
   void zeroesAllLoraData() const;
   void loadLoraBin(
-    std::string tensor_name, std::string bin_path, int bin_offset, int bin_size,
+    std::string tensor_name, int bin_offset, int bin_size,
     const OpsFusion::Metadata& meta
   );
   void syncLora(void* rt);

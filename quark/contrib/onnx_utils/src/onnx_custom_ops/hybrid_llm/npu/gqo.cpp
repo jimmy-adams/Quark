@@ -18,6 +18,7 @@
 #include "common.hpp"
 #include "external_data.hpp"
 #include "jit_node_impl.hpp"
+#include "lora.hpp"
 #include "ops/ops_common/matmul_matrix.hpp"
 #include "ort.hpp"
 #include "profiling/profiling.hpp"
@@ -1014,6 +1015,10 @@ AMDGQOKernel::AMDGQOKernel(
   }
 
   initializeLora();
+
+  // Register for LoRA loading via LoraCompute/LoraComputeFromBuffer
+  Lora::addLoraOp(this);
+
   cnt_ = ss_->instances_++;
 
 #ifdef NPU_GQO_PROFILE_EN
@@ -1040,9 +1045,8 @@ void AMDGQOKernel::loadLoraData() {
   ExternalTensorInfo jit_tensor_info =
     getExternalTensorInfo(Lora::prefillHeader(), name(), -1);
   if (jit_tensor_info.size > 0) {
-    loadBin(
-      lora_buffers_.data(0), Lora::data().string(), jit_tensor_info.size,
-      jit_tensor_info.offset
+    Lora::loadBinData(
+      lora_buffers_.data(0), jit_tensor_info.size, jit_tensor_info.offset
     );
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
@@ -1050,6 +1054,19 @@ void AMDGQOKernel::loadLoraData() {
     lora_buffers_.zeroesAllLoraData();
   }
   lora_buffers_.syncLora();
+}
+
+void AMDGQOKernel::LoadLora() {
+  const auto& lora_name = Lora::getLoraName();
+  if (lora_name != lora_buffers_.getLoraName()) {
+    lora_buffers_.setLora(lora_name);
+    if (lora_name != "base") {
+      loadLoraData();
+    } else {
+      lora_buffers_.zeroesLoraData(0);
+      lora_buffers_.syncLora();
+    }
+  }
 }
 
 void AMDGQOKernel::readDataImpl(int idx) {
@@ -3414,21 +3431,6 @@ void AMDGQOKernel::Compute(
     readData();
     wait_for_data_ = true;
   }
-
-  PROFILING_START(LoadLoraData)
-  if (Lora::isEnabled()) {
-    const auto& lora_name = Lora::getLoraName();
-    if (lora_name != lora_buffers_.getLoraName()) {
-      lora_buffers_.setLora(lora_name);
-      if (lora_name != "base") {
-        loadLoraData();
-      } else {
-        lora_buffers_.zeroesLoraData(0);
-        lora_buffers_.syncLora();
-      }
-    }
-  }
-  PROFILING_END(LoadLoraData, false, name().c_str())
 
   context_p_ = context;
 

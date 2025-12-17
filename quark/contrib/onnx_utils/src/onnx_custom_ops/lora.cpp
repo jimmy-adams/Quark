@@ -10,13 +10,21 @@
 
 namespace fs = std::filesystem;
 
-std::vector<DDKernel*> custom_dd_ops;
-
 void LoraCompute(const char* lora_name) {
   ryzenai::onnx_utils::Lora::setLoraAdapter(lora_name);
-  for (auto dd : custom_dd_ops) {
-    dd->LoadLora();
-  }
+}
+
+void LoraComputeFromBuffer(
+  const char* lora_name, const void* prefill_proto_ptr,
+  size_t prefill_proto_size, const void* prefill_bin_ptr,
+  size_t prefill_bin_size, const void* token_proto_ptr, size_t token_proto_size,
+  const void* token_bin_ptr, size_t token_bin_size
+) {
+  ryzenai::onnx_utils::Lora::setLoraAdapterFromBuffer(
+    lora_name, prefill_proto_ptr, prefill_proto_size, prefill_bin_ptr,
+    prefill_bin_size, token_proto_ptr, token_proto_size, token_bin_ptr,
+    token_bin_size
+  );
 }
 
 namespace ryzenai::onnx_utils {
@@ -67,6 +75,110 @@ void Lora::setLoraAdapter(const std::string& lora_name) {
 
   prefill_header_ = proto::getHeader(header_file.string());
   token_header_ = proto::getHeader(header("token").string());
+
+  // Reset buffer mode since we're loading from file
+  from_buffer_ = false;
+  prefill_bin_data_ = nullptr;
+  prefill_bin_size_ = 0;
+  token_bin_data_ = nullptr;
+  token_bin_size_ = 0;
+
+  loadAllLoraOps();
+}
+
+void Lora::setLoraAdapterFromBuffer(
+  const std::string& lora_name, const void* prefill_proto_ptr,
+  size_t prefill_proto_size, const void* prefill_bin_ptr,
+  size_t prefill_bin_size, const void* token_proto_ptr, size_t token_proto_size,
+  const void* token_bin_ptr, size_t token_bin_size
+) {
+  // Check if lora_name is "base" or all buffers are empty - this means "base"
+  // mode (unload LoRA)
+  bool is_base = (lora_name == "base");
+  bool all_empty = (prefill_proto_ptr == nullptr || prefill_proto_size == 0) &&
+                   (prefill_bin_ptr == nullptr || prefill_bin_size == 0) &&
+                   (token_proto_ptr == nullptr || token_proto_size == 0) &&
+                   (token_bin_ptr == nullptr || token_bin_size == 0);
+
+  if (is_base || all_empty) {
+    // Switch to base mode - unload LoRA
+    lora_name_ = "base";
+    from_buffer_ = false;
+    prefill_bin_data_ = nullptr;
+    prefill_bin_size_ = 0;
+    token_bin_data_ = nullptr;
+    token_bin_size_ = 0;
+    prefill_header_.reset();
+    token_header_.reset();
+    std::cout
+      << "--Successfully set to base model with no lora data (from buffer API)"
+      << std::endl;
+    loadAllLoraOps();
+    return;
+  }
+
+  // Validate all buffers are provided for LoRA mode
+  if (prefill_proto_ptr == nullptr || prefill_proto_size == 0) {
+    std::cerr << "--Failed to set LoRA adapter from buffer: invalid prefill "
+                 "proto buffer"
+              << std::endl;
+    return;
+  }
+
+  if (prefill_bin_ptr == nullptr || prefill_bin_size == 0) {
+    std::cerr
+      << "--Failed to set LoRA adapter from buffer: invalid prefill bin buffer"
+      << std::endl;
+    return;
+  }
+
+  if (token_proto_ptr == nullptr || token_proto_size == 0) {
+    std::cerr
+      << "--Failed to set LoRA adapter from buffer: invalid token proto buffer"
+      << std::endl;
+    return;
+  }
+
+  if (token_bin_ptr == nullptr || token_bin_size == 0) {
+    std::cerr
+      << "--Failed to set LoRA adapter from buffer: invalid token bin buffer"
+      << std::endl;
+    return;
+  }
+
+  // Parse prefill and token headers from buffers
+  prefill_header_ = proto::getHeader(prefill_proto_ptr, prefill_proto_size);
+  token_header_ = proto::getHeader(token_proto_ptr, token_proto_size);
+
+  // Store bin data pointers (data will be loaded during LoadLora() which is
+  // called next)
+  from_buffer_ = true;
+  prefill_bin_data_ = prefill_bin_ptr;
+  prefill_bin_size_ = prefill_bin_size;
+  token_bin_data_ = token_bin_ptr;
+  token_bin_size_ = token_bin_size;
+  lora_name_ = lora_name;
+
+  std::cout << "--Successfully set LoRA adapter '" << lora_name
+            << "' from buffer"
+            << " (prefill proto: " << prefill_proto_size << " bytes"
+            << ", prefill bin: " << prefill_bin_size << " bytes"
+            << ", token proto: " << token_proto_size << " bytes"
+            << ", token bin: " << token_bin_size << " bytes)" << std::endl;
+
+  loadAllLoraOps();
+}
+
+void Lora::addLoraOp(LoraOp* op) {
+  if (isEnabled()) {
+    lora_ops_.push_back(op);
+  }
+}
+
+void Lora::loadAllLoraOps() {
+  for (auto* op : lora_ops_) {
+    op->LoadLora();
+  }
 }
 
 const proto::Header* Lora::prefillHeader() { return prefill_header_.get(); }
@@ -86,6 +198,35 @@ void Lora::releaseTokenHeader() {
 }
 
 const std::string& Lora::getLoraName() { return lora_name_; }
+
+bool Lora::isFromBuffer() { return from_buffer_; }
+
+void Lora::loadBinData(
+  void* dest, size_t size, uint64_t offset, LoraDataType type
+) {
+  const bool is_prefill = (type == LoraDataType::Prefill);
+  const char* type_name = is_prefill ? "prefill" : "token";
+
+  if (from_buffer_) {
+    // Load from external buffer pointer
+    const void* bin_data = is_prefill ? prefill_bin_data_ : token_bin_data_;
+    size_t bin_size = is_prefill ? prefill_bin_size_ : token_bin_size_;
+
+    if (offset + size > bin_size) {
+      throw std::runtime_error(
+        std::string(
+          "Lora::loadBinData: offset + size exceeds buffer size for "
+          "type: "
+        ) +
+        type_name
+      );
+    }
+    memcpy(dest, static_cast<const uint8_t*>(bin_data) + offset, size);
+  } else {
+    // Load from file
+    loadBin(dest, data(type_name).string(), size, offset);
+  }
+}
 
 std::filesystem::path Lora::header(const std::string& type) {
   auto header_path = model_dir_ / (lora_name_ + "_" + type + ".pb.bin");

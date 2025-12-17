@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "external_data.hpp"
+#include "lora.hpp"
 #include "onnx.hpp"
 #include "ops/ops_common/dtype_utils.h"
 
@@ -135,7 +136,7 @@ void ExternalBuffers::zeroesAllLoraData() const {
 }
 
 void ExternalBuffers::loadLoraBin(
-  std::string tensor_name, std::string bin_path, int bin_offset, int bin_size,
+  const std::string tensor_name, int bin_offset, int bin_size,
   const OpsFusion::Metadata& meta
 ) {
   if (bin_size != meta.tensor_map.at(tensor_name).size_in_bytes) {
@@ -145,10 +146,10 @@ void ExternalBuffers::loadLoraBin(
       tensor_name
     );
   }
-  loadBin(
+  Lora::loadBinData(
     (int8_t*)(external_buffers_.at(kLoraBufIndex_).first) +
       meta.tensor_map.at(tensor_name).offset,
-    bin_path, bin_size, bin_offset
+    bin_size, bin_offset, LoraDataType::Token
   );
 }
 

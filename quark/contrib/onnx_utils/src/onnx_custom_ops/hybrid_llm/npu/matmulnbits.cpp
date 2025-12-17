@@ -3,6 +3,7 @@
 #include "matmulnbits.hpp"
 
 #include "jit_node_impl.hpp"
+#include "lora.hpp"
 #include "npu_utils.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
 #include "profiling/profiling.hpp"
@@ -500,6 +501,10 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   }
 
   initializeLora();
+
+  // Register for LoRA loading via LoraCompute/LoraComputeFromBuffer
+  Lora::addLoraOp(this);
+
   cnt = ss_->instances++;
   auto seq_len =
     info.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()[1];
@@ -601,9 +606,8 @@ void AMDMatMulNBitsKernel::loadLoraData() {
   ExternalTensorInfo jit_tensor_info =
     getExternalTensorInfo(Lora::prefillHeader(), name(), -1);
   if (jit_tensor_info.size > 0) {
-    loadBin(
-      lora_buffers_.data(0), Lora::data().string(), jit_tensor_info.size,
-      jit_tensor_info.offset
+    Lora::loadBinData(
+      lora_buffers_.data(0), jit_tensor_info.size, jit_tensor_info.offset
     );
   } else {
     // Need to clean up the previous lora buffers even if no new lora data is
@@ -611,6 +615,19 @@ void AMDMatMulNBitsKernel::loadLoraData() {
     lora_buffers_.zeroesLoraData(0);
   }
   lora_buffers_.syncLora();
+}
+
+void AMDMatMulNBitsKernel::LoadLora() {
+  const auto& lora_name = Lora::getLoraName();
+  if (lora_name != lora_buffers_.getLoraName()) {
+    lora_buffers_.setLora(lora_name);
+    if (lora_name != "base") {
+      loadLoraData();
+    } else {
+      lora_buffers_.zeroesAllLoraData();
+      lora_buffers_.syncLora();
+    }
+  }
 }
 
 // Kernel Compute
@@ -685,23 +702,6 @@ void AMDMatMulNBitsKernel::Compute(
     wait_for_data = true;
   }
 
-  PROFILING_START(loadLora);
-  if (Lora::isEnabled()) {
-    const auto& lora_name = Lora::getLoraName();
-    if (lora_name != lora_buffers_.getLoraName()) {
-      lora_buffers_.setLora(lora_name);
-      if (lora_name != "base") {
-        // PROFILING_START(loadLoraHeader)
-        //  auto header = proto::getHeader(Lora::header().string());
-        //_TOC__(loadLoraHeader, false, name().c_str())
-        loadLoraData();
-      } else {
-        lora_buffers_.zeroesAllLoraData();
-        lora_buffers_.syncLora();
-      }
-    }
-  }
-  PROFILING_END(loadLora, false, name().c_str())
   PROFILING_END(setup, false, name().c_str())
   PROFILING_START(input_format)
 
