@@ -69,7 +69,7 @@ For example, to quantize Llama 3-8B, both weights and activations, to int8 per t
    python quantize_quark.py \
       --model_dir meta-llama/Meta-Llama-3-8B \
       --quant_scheme int8 \
-      --quant_algo quarot
+      --quant_algo rotation
 
 Here are the results for the perplexity of the quantized model Llama-3-8B, with and without Quarot:
 

@@ -42,7 +42,7 @@ Use the following command to quantize the model:
 
     python3 quantize_quark.py --model_dir <llama checkpoint folder> \
                               --output_dir <quantized safetensor output dir> \
-                              --quant_scheme uint4_wo \
+                              --quant_scheme uint4_wo_128 \
                               --num_calib_data 128 \
                               --quant_algo awq \
                               --dataset pileval_for_awq_benchmark \
@@ -63,7 +63,7 @@ This will generate a directory containing the safe tensors at the specified ``<q
 
 .. note::
 
-    To specify a group size other than 128, such as 32, use the ``--group_size 32`` flag.
+    To specify a group size other than 128, such as 32, use ``--quant_scheme uint4_wo_32`` instead of ``--quant_scheme uint4_wo_128``. Available group sizes are 32, 64, and 128 (e.g., ``uint4_wo_32``, ``uint4_wo_64``, ``uint4_wo_128``).
 
 
 (Optional) Quark UINT4 Quantization with Different Group Sizes per Layer
@@ -76,7 +76,7 @@ For example, to quantize the model with 32 group size for lm_head, while 128 gro
 
     python3 quantize_quark.py --model_dir <llama checkpoint folder> \
                               --output_dir <quantized safetensor output dir> \
-                              --quant_scheme uint4_wo \
+                              --quant_scheme uint4_wo_128 \
                               --num_calib_data 128 \
                               --quant_algo awq \
                               --dataset pileval_for_awq_benchmark \
@@ -84,7 +84,6 @@ For example, to quantize the model with 32 group size for lm_head, while 128 gro
                               --model_export hf_format \
                               --data_type float16 \
                               --exclude_layers \
-                              --group_size 128 \
                               --layer_quant_scheme lm_head uint4_wo_32
 
 .. note::

@@ -42,8 +42,7 @@ AWQ determines optimal scaling factors for smooth through grid search and is wid
 .. code-block:: bash
 
    python3 quantize_quark.py --model_dir meta-llama/Llama-3.1-8B-Instruct \
-                             --quant_scheme uint4_wo \
-                             --group_size 128 \
+                             --quant_scheme uint4_wo_128 \
                              --dataset pileval_for_awq_benchmark \
                              --quant_algo awq
 
@@ -54,7 +53,7 @@ This method is primarily used for low-bit weight-only quantization (for example,
 .. code-block:: bash
 
    python3 quantize_quark.py --model_dir meta-llama/Llama-3.1-8B-Instruct \
-                             --quant_scheme uint4_wo \
+                             --quant_scheme uint4_wo_128 \
                              --dataset wikitext_for_gptq_benchmark \
                              --quant_algo gptq
 
