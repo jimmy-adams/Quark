@@ -9,7 +9,13 @@ attributes:
     is_bfp16: "flat"
     is_llm: true
     fuse_qk_mha: false
-
+    enable_ctrl_pkt: true
+    dynamic_shape_list:
+        - attention_mask_padded: 256
+        - attention_mask_padded: 512
+        - attention_mask_padded: 1024
+        - attention_mask_padded: 2048
+        - attention_mask_padded: 4096
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:
