@@ -17,12 +17,11 @@ target_include_directories(
   ${target}
   PRIVATE
     ${CUSTOM_OPS_INCLUDE_DIRS}
-    ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
     $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
 )
 target_link_libraries(
   ${target}
-  PUBLIC ${DYNAMIC_DISPATCH_LIBS} onnxruntime::onnxruntime
+  PUBLIC DynamicDispatch::dyn_dispatch_core onnxruntime::onnxruntime
   PRIVATE ryzen_mm::ryzen_mm XRT::xrt_coreutil
 )
 target_compile_options(

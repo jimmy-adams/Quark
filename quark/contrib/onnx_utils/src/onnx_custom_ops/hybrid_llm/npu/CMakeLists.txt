@@ -38,7 +38,6 @@ endif()
 
 target_include_directories(
   ${target}
-  PUBLIC ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
   PRIVATE
     $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
     ${HYBRID_LLM_INCLUDE_DIRS}
@@ -46,7 +45,7 @@ target_include_directories(
 target_link_libraries(
   ${target}
   PUBLIC
-    ${DYNAMIC_DISPATCH_LIBS}
+    DynamicDispatch::dyn_dispatch_core
     Eigen3::Eigen
     onnxruntime::onnxruntime
     external_data

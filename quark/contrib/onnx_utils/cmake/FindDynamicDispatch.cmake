@@ -2,10 +2,11 @@
 
 include(FetchContent)
 
+include(protobuf_utils)
+ryzenai_onnx_utils_resolve_protobuf()
+
 find_package(XRT REQUIRED)
-# disabling the use of using a pre-installed version of DD so that bumping up
-# the git hash for DD results in the correct files, and not use stale installed
-# ones find_package(DynamicDispatch CONFIG QUIET) if(NOT DynamicDispatch_FOUND)
+find_package(DynamicDispatch CONFIG QUIET)
 if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
   message(STATUS "Using DynamicDispatch from FetchContent")
   FetchContent_Declare(
@@ -33,37 +34,53 @@ else()
 endif()
 
 set(DD_USE_AVX512 ON)
-set(BUILD_SHARED_LIBS OFF)
-
-include(protobuf_utils)
-ryzenai_onnx_utils_resolve_protobuf()
+# if we found DD via find_package above, then assume it's built as shared
+# otherwise, configure this based on the CMake option configured.
+if(NOT DynamicDispatch_FOUND)
+  if(ONNX_UTILS_USE_STATIC_DD)
+    set(BUILD_SHARED_LIBS OFF)
+  else()
+    set(BUILD_SHARED_LIBS ON)
+  endif()
+else()
+  set(ONNX_UTILS_USE_STATIC_DD OFF)
+endif()
 
 FetchContent_MakeAvailable(DynamicDispatch)
-set(DynamicDispatch_FOUND TRUE)
 
-get_target_property(
-  DYNAMIC_DISPATCH_INCLUDE_DIRS
-  dyn_dispatch_core
-  INTERFACE_INCLUDE_DIRECTORIES
-)
-list(
-  APPEND
-  DYNAMIC_DISPATCH_INCLUDE_DIRS
-  ${DYNAMIC_DISPATCH_SRC}/src
-  ${DYNAMIC_DISPATCH_SRC}/include
-  ${XRT_INCLUDE_DIRS}
-)
-# the target's interface include directories link to internal build directories
-# which doesn't work so save the include_dir above and clear it here
-set_target_properties(
-  dyn_dispatch_core
-  PROPERTIES INTERFACE_INCLUDE_DIRECTORIES ""
-)
-# DD uses VS props for static code analysis but this propagates these rules
-# to Protobuf/Abseil if they're being compiled statically with the build.
-# This option clears the DD static checks so they don't apply here
-set_target_properties(dyn_dispatch_core PROPERTIES VS_USER_PROPS "")
-set(DYNAMIC_DISPATCH_LIBS dyn_dispatch_core)
-# else() set(DYNAMIC_DISPATCH_LIBS DynamicDispatch::dyn_dispatch_core)
-# list(APPEND DYNAMIC_DISPATCH_INCLUDE_DIRS ${DynamicDispatch_SOURCE_DIR}/src
-# ${DynamicDispatch_SOURCE_DIR}/include ${XRT_INCLUDE_DIRS}) endif()
+if(NOT DynamicDispatch_FOUND)
+  message(STATUS "Building DynamicDispatch from source")
+  set(DynamicDispatch_FOUND TRUE)
+
+  set_property(
+    TARGET dyn_dispatch_core
+    APPEND
+    PROPERTY
+      INTERFACE_INCLUDE_DIRECTORIES
+        ${DYNAMIC_DISPATCH_SRC}/src
+        ${DYNAMIC_DISPATCH_SRC}/include
+        ${XRT_INCLUDE_DIRS}
+  )
+
+  # DD uses VS props for static code analysis but this propagates these rules
+  # to Protobuf/Abseil if they're being compiled statically with the build.
+  # This option clears the DD static checks so they don't apply here
+  set_target_properties(dyn_dispatch_core PROPERTIES VS_USER_PROPS "")
+  # set(DYNAMIC_DISPATCH_LIBS dyn_dispatch_core)
+  add_library(DynamicDispatch::dyn_dispatch_core ALIAS dyn_dispatch_core)
+else()
+  message(STATUS "Using existing DynamicDispatch installation")
+  set_property(
+    TARGET DynamicDispatch::dyn_dispatch_core
+    APPEND
+    PROPERTY
+      INTERFACE_INCLUDE_DIRECTORIES
+        ${DYNAMIC_DISPATCH_SRC}/src
+        ${DYNAMIC_DISPATCH_SRC}/include
+        ${XRT_INCLUDE_DIRS}
+  )
+  set_target_properties(
+    DynamicDispatch::dyn_dispatch_core
+    PROPERTIES VS_USER_PROPS ""
+  )
+endif()

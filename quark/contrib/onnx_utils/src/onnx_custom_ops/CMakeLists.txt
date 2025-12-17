@@ -86,11 +86,11 @@ foreach(target_lib ${target_libs})
       onnxruntime::onnxruntime
       ryzen_mm::ryzen_mm
       external_data
+      DynamicDispatch::dyn_dispatch_core
   )
 
   target_include_directories(
     ${target_lib}
-    PRIVATE ${DYNAMIC_DISPATCH_INCLUDE_DIRS}
     PRIVATE $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
   )

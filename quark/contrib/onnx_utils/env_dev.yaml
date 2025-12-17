@@ -15,7 +15,7 @@ dependencies:
   - nanobind
   - nlohmann_json
   - spdlog
-  - xtensor=0.25.0
+  - xtensor=0.26.0
   - xtl
   - zlib
   # for hybrid LLM

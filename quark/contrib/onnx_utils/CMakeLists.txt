@@ -44,6 +44,7 @@ option(
 option(ONNX_UTILS_BUILD_EXAMPLES "Build examples" OFF)
 option(ONNX_UTILS_BUILD_TESTS "Build tests" OFF)
 option(ONNX_UTILS_USE_STATIC_PROTOBUF "Use static protobuf" ON)
+option(ONNX_UTILS_USE_STATIC_DD "Use static DynamicDispatch" ON)
 option(ONNX_UTILS_USE_RYZENAI_EP "Use RyzenAI EP" OFF)
 option(
   ONNX_UTILS_INSTALL_PROTOBUF
@@ -148,12 +149,10 @@ if(NOT DEFINED SKBUILD)
     else()
       set(SHARED_LIB_PATH lib)
     endif()
-    if(BUILD_SHARED_LIBS)
+    if(NOT ONNX_UTILS_USE_STATIC_DD)
       install(
-        IMPORTED_RUNTIME_ARTIFACTS
-          ${DYNAMIC_DISPATCH_LIBS}
-          DESTINATION
-          ${SHARED_LIB_PATH}
+        FILES $<TARGET_FILE:DynamicDispatch::dyn_dispatch_core>
+        DESTINATION ${SHARED_LIB_PATH}
       )
     endif()
     # even without building as a shared lib, if ZLIB is in the env, it may be
