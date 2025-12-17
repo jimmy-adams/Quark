@@ -1093,7 +1093,9 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   // step 5 - run gate_up matmul - plan for NPU offload
   std::uint16_t* output_gate_up_ptr = gate_output_bo.map<std::uint16_t*>();
 
-  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  const size_t gate_up_in_buf_size =
+    m * top_k_ * hidden_dim * sizeof(std::uint16_t);
+  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE, gate_up_in_buf_size, 0);
 
   const auto& load_expert_ids =
     hybrid_opt_qmoe_dynamic_experts_ ? sched_expert_ids : default_expert_ids_;
@@ -1126,7 +1128,9 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   );
 
   // TODO: can remove once general_activation on npu
-  gate_output_bo.sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+  const size_t gate_up_out_buf_size =
+    m * top_k_ * expert_attributes_[kFC1Idx].N_fc * sizeof(std::uint16_t);
+  gate_output_bo.sync(XCL_BO_SYNC_BO_FROM_DEVICE, gate_up_out_buf_size, 0);
 
   if (1 < hybrid_opt_qmoe_dynamic_experts_) {
     constexpr bool kGateUp = true;
@@ -1171,7 +1175,9 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   std::uint16_t* output_down_ptr = output_gate_up_ptr;
 
   // TODO: can remove once general_activation on npu
-  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  const size_t down_in_buf_size =
+    m * top_k_ * expert_attributes_[kFC2Idx].K_fc * sizeof(std::uint16_t);
+  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE, down_in_buf_size, 0);
 
   execute_batched_matmul(
     gate_input_bo, gate_output_bo, down_experts_, expert_to_seq_ids,
@@ -1180,8 +1186,9 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   );
 
   // need this with scatter on CPU
-  // TODO: use offset and size for sync
-  gate_output_bo.sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+  const size_t down_out_buf_size =
+    m * top_k_ * expert_attributes_[kFC2Idx].N_fc * sizeof(std::uint16_t);
+  gate_output_bo.sync(XCL_BO_SYNC_BO_FROM_DEVICE, down_out_buf_size, 0);
 
   if (1 < hybrid_opt_qmoe_dynamic_experts_) {
     constexpr bool kDown = false;
@@ -1223,7 +1230,9 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 
   // NOTE: this was added since random output was observed when other custom ops
   //       would use the same shared memory
-  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  const size_t scatter_out_buf_size =
+    m * top_k_ * hidden_dim * sizeof(std::uint16_t);
+  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE, scatter_out_buf_size, 0);
 
   // step 10 - copy to ORT output buffer
   // Output activation - single output and same dims as input activation
