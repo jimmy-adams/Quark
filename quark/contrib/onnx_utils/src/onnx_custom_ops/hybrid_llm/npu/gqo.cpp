@@ -4026,6 +4026,40 @@ const Ort::BFloat16_t* AMDGQOKernel::inputCast(
   return packed_qkv.GetTensorData<Ort::BFloat16_t>();
 }
 
+struct kv_cast_in_payload {
+  int64_t src_kv_sequence_length;
+  int64_t dst_kv_sequence_length;
+  int64_t curr_kv_seq_len;
+  int64_t head_size;
+  ONNXTensorElementDataType kv_src_dtype;
+  uint16_t* kv_cache_src;
+  float* kv_cache_dst;
+};
+
+static void kv_cast_row(void* data, size_t index) {
+  const kv_cast_in_payload* payload = (const kv_cast_in_payload*)data;
+
+  const auto kv_src_dtype = payload->kv_src_dtype;
+  const auto src_offset =
+    index * payload->src_kv_sequence_length * payload->head_size;
+  const auto dst_offset =
+    index * payload->dst_kv_sequence_length * payload->head_size;
+  const auto convert_size = payload->curr_kv_seq_len * payload->head_size;
+
+  if (kv_src_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
+    bfloat16_buffer_to_float(
+      payload->kv_cache_src + src_offset, convert_size,
+      payload->kv_cache_dst + dst_offset
+    );
+
+  } else if (kv_src_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+    float16_buffer_to_float(
+      payload->kv_cache_src + src_offset, convert_size,
+      payload->kv_cache_dst + dst_offset
+    );
+  }
+}
+
 RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
   Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data, uint16_t* past_v_data,
@@ -4042,7 +4076,7 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   }
 
   // how much of KV cache is currently populated
-  auto curr_kv_seq_len = total_seq_len - gqa_attrs.seq_len;
+  int64_t curr_kv_seq_len = total_seq_len - gqa_attrs.seq_len;
 
   // inputs: q, k, v, past_key and past_value
   auto float_q_data_converter =
@@ -4106,34 +4140,39 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
 
   // KV cache can be bfloat16/float16 or float32
   // if float32 pass models KV cache
-  for (int n = 0; n < kv_num_heads_; n++) {
-    size_t src_offset = n * past_sequence_length * gqa_attrs.head_size;
-    size_t dst_offset = n * kv_cache_shape.at(2) * gqa_attrs.head_size;
-    int convert_size = curr_kv_seq_len * gqa_attrs.head_size;
+  if ((gqa_attrs.present_k_data_type ==
+       ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) ||
+      (gqa_attrs.present_k_data_type ==
+       ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16)) {
+    Ort::KernelContext ctx{context};
 
-    RecordDuration(Metric::Casting, [&]() {
-      if (gqa_attrs.present_k_data_type ==
-          ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
-        bfloat16_buffer_to_float(
-          past_k_data + src_offset, convert_size,
-          float_past_k_data_converter.Data<float>() + dst_offset
-        );
-        bfloat16_buffer_to_float(
-          past_v_data + src_offset, convert_size,
-          float_past_v_data_converter.Data<float>() + dst_offset
-        );
-      } else if (gqa_attrs.present_k_data_type ==
-                 ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-        float16_buffer_to_float(
-          past_k_data + src_offset, convert_size,
-          float_past_k_data_converter.Data<float>() + dst_offset
-        );
-        float16_buffer_to_float(
-          past_v_data + src_offset, convert_size,
-          float_past_v_data_converter.Data<float>() + dst_offset
-        );
-      }
-    });
+    kv_cast_in_payload k_payload = {
+      past_sequence_length,
+      kv_cache_shape.at(2),
+      curr_kv_seq_len,
+      gqa_attrs.head_size,
+      gqa_attrs.present_k_data_type,
+      past_k_data,
+      float_past_k_data_converter.Data<float>()
+    };
+
+    ctx.ParallelFor(
+      kv_cast_row, static_cast<size_t>(kv_num_heads_), 0, &k_payload
+    );
+
+    kv_cast_in_payload v_payload = {
+      past_sequence_length,
+      kv_cache_shape.at(2),
+      curr_kv_seq_len,
+      gqa_attrs.head_size,
+      gqa_attrs.present_k_data_type,
+      past_v_data,
+      float_past_v_data_converter.Data<float>()
+    };
+
+    ctx.ParallelFor(
+      kv_cast_row, static_cast<size_t>(kv_num_heads_), 0, &v_payload
+    );
   }
 
   // Create single Ort tensors
