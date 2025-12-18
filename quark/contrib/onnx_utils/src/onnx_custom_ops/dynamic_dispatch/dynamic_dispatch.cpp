@@ -233,7 +233,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.model_name = "DPU_ELF";
       cfg.use_elf_flow = true;
       // cfg.eager_mode = true;
-      cfg.enable_preemption = preemption;
+      cfg.enable_preemption = false;
       if (!model_hash.empty()) cfg.const_iter_key = model_hash;
 
       break;
