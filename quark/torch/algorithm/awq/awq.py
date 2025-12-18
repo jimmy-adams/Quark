@@ -41,7 +41,7 @@ from quark.torch.utils import (
 )
 from quark.torch.utils.accelerate_helper import OffloadParameter, update_offload_parameter
 
-from .utils import get_filtered_kwargs
+from .utils import align_attention_mask_with_input
 
 __all__ = ["AwqProcessor"]
 logger = ScreenLogger(__name__)
@@ -187,10 +187,12 @@ class AwqProcessor(BaseAlgoProcessor):
         with torch.no_grad():
             if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
-                    _ = module(torch.cat(self.inps, dim=0), **self.module_kwargs)
+                    tmp_inp = torch.cat(self.inps, dim=0)
+                    tmp_kwargs = align_attention_mask_with_input(module, self.module_kwargs, tmp_inp)
+                    _ = module(tmp_inp, **tmp_kwargs)
                 fp16_output = hook_outputs["output"]
             else:
-                filtered_kwargs = get_filtered_kwargs(module2inspect, kwargs, inp)
+                filtered_kwargs = align_attention_mask_with_input(module2inspect, kwargs, inp)
                 fp16_output = module2inspect(inp, **filtered_kwargs)
 
             assert fp16_output is not None
@@ -290,10 +292,12 @@ class AwqProcessor(BaseAlgoProcessor):
             # W * X
             if is_attention_module(module2inspect):
                 with self._capture_layer_output(module2inspect) as hook_outputs:
-                    _ = module(torch.cat(self.inps, dim=0), **self.module_kwargs)
+                    tmp_inp = torch.cat(self.inps, dim=0)
+                    tmp_kwargs = align_attention_mask_with_input(module, self.module_kwargs, tmp_inp)
+                    _ = module(tmp_inp, **tmp_kwargs)
                 int_w_output = hook_outputs["output"]
             else:
-                filtered_kwargs = get_filtered_kwargs(module2inspect, kwargs, x)
+                filtered_kwargs = align_attention_mask_with_input(module2inspect, kwargs, x)
                 int_w_output = module2inspect(x, **filtered_kwargs)
 
             assert int_w_output is not None

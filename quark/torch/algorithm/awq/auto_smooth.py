@@ -34,7 +34,7 @@ from quark.torch.kernel import mx
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import QUARK_ALGO_DEBUG, assert_no_nan, get_op_name
 
-from .utils import get_filtered_kwargs
+from .utils import align_attention_mask_with_input
 
 if typing.TYPE_CHECKING:
     from quark.torch.quantization.config.config import QTensorConfig
@@ -170,7 +170,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
 
         # [STEP 2]: Compute output of module
         with torch.no_grad():
-            filtered_kwargs = get_filtered_kwargs(module2inspect, kwargs, inp)
+            filtered_kwargs = align_attention_mask_with_input(module2inspect, kwargs, inp)
             fp16_output = module2inspect(inp, **filtered_kwargs)
             if isinstance(fp16_output, tuple):
                 fp16_output = fp16_output[0]
@@ -215,7 +215,7 @@ class AutoSmoothQuantProcessor(BaseAlgoProcessor):
             x_q = self.pseudo_quantize_tensor(x_scale, fc, False, False)
 
             # W * X
-            filtered_kwargs = get_filtered_kwargs(module2inspect, kwargs, x_q)
+            filtered_kwargs = align_attention_mask_with_input(module2inspect, kwargs, x_q)
             int_w_output = module2inspect(x_q, **filtered_kwargs)
             if isinstance(int_w_output, tuple):
                 int_w_output = int_w_output[0]
