@@ -258,6 +258,12 @@ if __name__ == "__main__":
 
     # Argument for quantization
     parser.add_argument("--skip_quantization", action="store_true")
+    parser.add_argument(
+        "--evaluation_dataset",
+        help="Dataset for evaluation",
+        default="wikitext",
+        choices=["wikitext", "wikitext_gpt_oss_120b"],
+    )
     parser.add_argument("--group_size", help="Group size for per_group quantization.", type=int, default=128)
     parser.add_argument(
         "--group_size_per_layer",
