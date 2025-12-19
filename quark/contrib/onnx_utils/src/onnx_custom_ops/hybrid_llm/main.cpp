@@ -4,6 +4,7 @@
 
 #include "operators/cast.hpp"
 #include "operators/conv.hpp"
+#include "operators/conv_split_mul.hpp"
 #include "operators/gather.hpp"
 #include "operators/gqo.hpp"
 #include "operators/lut.hpp"
@@ -26,6 +27,7 @@ std::vector<const OrtCustomOp*> create_hybrid_llm_ops(
   std::vector<const OrtCustomOp*> hybrid_llm_ops;
   hybrid_llm_ops.emplace_back(GetCustomOp<Cast>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<Conv>(options));
+  hybrid_llm_ops.emplace_back(GetCustomOp<ConvSplitMul>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<Gather>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<GQO>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<Lut>(options));

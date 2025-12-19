@@ -5,12 +5,15 @@ set(
   srcs
   "ort_operator.cpp"
   "cast.cpp"
+  "concat.cpp"
   "conv.cpp"
   "gqa.cpp"
   "matmul.cpp"
   "rotary_embedding.cpp"
   "simplified_layer_norm.cpp"
   "skip_simplified_layer_norm.cpp"
+  "slice.cpp"
+  "split.cpp"
   "transpose.cpp"
 )
 

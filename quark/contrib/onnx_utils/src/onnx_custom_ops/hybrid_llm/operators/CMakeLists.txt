@@ -4,6 +4,7 @@ set(target onnx_custom_ops_hybrid_llm_operators)
 set(
   srcs
   "cast.cpp"
+  "conv_split_mul.cpp"
   "conv.cpp"
   "gather.cpp"
   "gqo.cpp"
@@ -14,8 +15,8 @@ set(
   "qmoe.cpp"
   "reducesum.cpp"
   "rope.cpp"
-  "ssgmlp.cpp"
   "slrn.cpp"
+  "ssgmlp.cpp"
   "sslrn.cpp"
   "ssmlp.cpp"
   "sub.cpp"
