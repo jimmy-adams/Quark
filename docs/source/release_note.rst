@@ -10,6 +10,86 @@ Release 0.11
 
    - The pre-quantization algorithms "rotation" and "quarot" are fused together into a single rotation algorithm. It can be configured using :py:class:`.RotationConfig`. By default, only ``R1`` rotation is applied.
 
+   -  Quark Torch Quantization Config Refactor
+
+      -  The quantization configuration classes have been renamed for better clarity and consistency:
+
+         -  ``QuantizationSpec`` is deprecated in favor of :py:class:`.QTensorConfig`.
+         -  ``QuantizationConfig`` is deprecated in favor of :py:class:`.QLayerConfig`.
+         -  ``Config`` is deprecated in favor of :py:class:`.QConfig`.
+
+      -  The deprecated class names (``QuantizationSpec``, ``QuantizationConfig``, ``Config``) are still available as aliases for backward compatibility, but will be removed in a future release.
+
+      -  Before Refactor:
+
+        .. code-block:: python
+
+           from quark.torch.quantization.config.config import Config, QuantizationConfig, QuantizationSpec
+
+           quant_spec = QuantizationSpec(dtype=Dtype.int8, ...)
+           quant_config = QuantizationConfig(weight=quant_spec, ...)
+           config = Config(global_quant_config=quant_config, ...)
+
+      -  After Refactor:
+
+        .. code-block:: python
+
+           from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
+
+           quant_spec = QTensorConfig(dtype=Dtype.int8, ...)
+           quant_config = QLayerConfig(weight=quant_spec, ...)
+           config = QConfig(global_quant_config=quant_config, ...)
+
+   -  ``quark torch-llm-ptq`` CLI Refactor and Simplification
+
+         The CLI has been significantly refactored to use the new :py:class:`.LLMTemplate` interface and remove redundant features:
+         -  Removed model-specific algorithm configuration files (e.g., ``awq_config.json``, ``gptq_config.json``, ``smooth_config.json``). Algorithm configurations are now automatically handled by :py:class:`.LLMTemplate`.
+         -  Removed unnecessary CLI arguments, retaining only a dozen or so essential arguments.
+         -  Simplified export: The CLI now only exports to Hugging Face safetensors format.
+         -  Simplified evaluation: Evaluation now uses perplexity (PPL) on wikitext-2 dataset instead of the previous multi-task evaluation framework.
+
+   -  Code Organization and Examples Refactor
+
+      -  Moved common utilities to ``quark.torch.utils``:
+
+         -  ``model_preparation.py`` and ``data_preparation.py`` are now available in ``quark.torch.utils`` for easier reuse across examples and applications.
+         -  ``module_replacement`` utilities are now located in ``quark.torch.utils.module_replacement``.
+
+      -  Moved LLM evaluation code to ``quark.contrib``:
+
+         -  The ``llm_eval`` module has been moved to ``quark.contrib.llm_eval`` and ``examples/contrib/llm_eval``.
+         -  Perplexity evaluation (``ppl_eval``) is now shared between CLI and examples via ``quark.contrib.llm_eval``.
+
+      -  Reorganized example scripts:
+
+         -  Removed model-specific algorithm configuration files (e.g., ``awq_config.json``, ``gptq_config.json``, ``smooth_config.json``). Algorithm configurations are now automatically handled by :py:class:`.LLMTemplate`.
+
+   - Extended ``quantize_quark.py`` example script and ``quark torch-llm-ptq`` CLI with new features:
+
+      - Support for custom model templates and quantization schemes registration (example script only).
+      - Support for per-layer quantization scheme configuration via ``--layer_quant_scheme`` argument.
+      - Support for custom algorithm configurations via ``--quant_algo_config_file`` argument (example script only).
+      - Simplified quantization scheme naming, directly use the built-in scheme names (see breaking changes below).
+
+   -  Deprecations and breaking changes
+
+      -  Quantization scheme names in ``examples/torch/language_modeling/llm_ptq/quantize_quark.py`` and ``quark torch-llm-ptq`` CLI have been simplified and renamed:
+
+         -  ``w_int4_per_group_sym`` is deprecated in favor of ``int4_wo_32``, ``int4_wo_64``, ``int4_wo_128`` (depending on group size).
+         -  ``w_uint4_per_group_asym`` is deprecated in favor of ``uint4_wo_32``, ``uint4_wo_64``, ``uint4_wo_128`` (depending on group size).
+         -  ``w_int8_a_int8_per_tensor_sym`` is deprecated in favor of ``int8``.
+         -  ``w_fp8_a_fp8`` is deprecated in favor of ``fp8``.
+         -  ``w_mxfp4_a_mxfp4`` is deprecated in favor of ``mxfp4``.
+         -  ``w_mxfp4_a_fp8`` is deprecated in favor of ``mxfp4_fp8``.
+         -  ``w_mxfp6_e3m2_a_mxfp6_e3m2`` is deprecated in favor of ``mxfp6_e3m2``.
+         -  ``w_mxfp6_e2m3_a_mxfp6_e2m3`` is deprecated in favor of ``mxfp6_e2m3``.
+         -  ``w_bfp16_a_bfp16`` is deprecated in favor of ``bfp16``.
+         -  ``w_mx6_a_mx6`` is deprecated in favor of ``mx6``.
+
+      -  The ``--group_size`` and ``--group_size_per_layer`` arguments in ``examples/torch/language_modeling/llm_ptq/quantize_quark.py`` and ``quark torch-llm-ptq`` CLI have been removed. Group size is now embedded in the scheme name (e.g., ``int4_wo_32``, ``int4_wo_64``, ``int4_wo_128``).
+
+      -  The ``--layer_quant_scheme`` argument format in ``examples/torch/language_modeling/llm_ptq/quantize_quark.py`` and ``quark torch-llm-ptq`` CLI has changed to repeated arguments with pattern and scheme pairs (e.g., ``--layer_quant_scheme lm_head int8 --layer_quant_scheme '*down_proj' fp8``).
+
 -  **Quark ONNX API Refactor**
 
    -  Before Refactor:
