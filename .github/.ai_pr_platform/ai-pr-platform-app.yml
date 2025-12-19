@@ -1,0 +1,55 @@
+assistantDefaults:
+  skip_draft: false
+  label_exclusions: []
+  exclude_pr_authors: []
+  exclude_comment_authors: []
+  filtered_ticket_ids: []
+  skip_comment_from_pr_author: false
+  post_info_reply_comment: false
+teams:
+  - name: quark
+    branches:
+      - main
+      - release/*
+      - feature/*
+      - user/*
+      - gh-pages
+    assistants:
+      - type: PRSummary
+        enabled: true
+        branches:
+          - main
+          - release/*
+          - feature/*
+          - user/*
+          - gh-pages
+      - type: CodingStandard
+        enabled: true
+        branches:
+          - main
+          - release/*
+          - feature/*
+          - user/*
+          - gh-pages
+      - type: AIReviewCommentFix
+        enabled: true
+        branches:
+          - main
+          - release/*
+          - feature/*
+          - user/*
+          - gh-pages
+      - type: CodeQLHistorical
+        enabled: false
+      - type: CodeQLScheduled
+        enabled: false
+        params:
+          schedule: 0 2 * * 1
+      - type: Coverity
+        enabled: false
+      - type: CoverityHistorical
+        enabled: false
+      - type: CodePorting
+        enabled: false
+      - type: CodePortingHistorical
+        enabled: false
