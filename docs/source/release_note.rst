@@ -14,9 +14,9 @@ Release 0.11
 
       -  The quantization configuration classes have been renamed for better clarity and consistency:
 
-         -  ``QuantizationSpec`` is deprecated in favor of :py:class:`.QTensorConfig`.
-         -  ``QuantizationConfig`` is deprecated in favor of :py:class:`.QLayerConfig`.
-         -  ``Config`` is deprecated in favor of :py:class:`.QConfig`.
+         -  ``QuantizationSpec`` is deprecated in favor of ``QTensorConfig``.
+         -  ``QuantizationConfig`` is deprecated in favor of ``QLayerConfig``.
+         -  ``Config`` is deprecated in favor of ``QConfig``.
 
       -  The deprecated class names (``QuantizationSpec``, ``QuantizationConfig``, ``Config``) are still available as aliases for backward compatibility, but will be removed in a future release.
 
@@ -42,8 +42,8 @@ Release 0.11
 
    -  ``quark torch-llm-ptq`` CLI Refactor and Simplification
 
-         The CLI has been significantly refactored to use the new :py:class:`.LLMTemplate` interface and remove redundant features:
-         -  Removed model-specific algorithm configuration files (e.g., ``awq_config.json``, ``gptq_config.json``, ``smooth_config.json``). Algorithm configurations are now automatically handled by :py:class:`.LLMTemplate`.
+         The CLI has been significantly refactored to use the new ``LLMTemplate`` interface and remove redundant features:
+         -  Removed model-specific algorithm configuration files (e.g., ``awq_config.json``, ``gptq_config.json``, ``smooth_config.json``). Algorithm configurations are now automatically handled by ``LLMTemplate``.
          -  Removed unnecessary CLI arguments, retaining only a dozen or so essential arguments.
          -  Simplified export: The CLI now only exports to Hugging Face safetensors format.
          -  Simplified evaluation: Evaluation now uses perplexity (PPL) on wikitext-2 dataset instead of the previous multi-task evaluation framework.
@@ -62,7 +62,7 @@ Release 0.11
 
       -  Reorganized example scripts:
 
-         -  Removed model-specific algorithm configuration files (e.g., ``awq_config.json``, ``gptq_config.json``, ``smooth_config.json``). Algorithm configurations are now automatically handled by :py:class:`.LLMTemplate`.
+         -  Removed model-specific algorithm configuration files (e.g., ``awq_config.json``, ``gptq_config.json``, ``smooth_config.json``). Algorithm configurations are now automatically handled by ``LLMTemplate``.
 
    - Extended ``quantize_quark.py`` example script and ``quark torch-llm-ptq`` CLI with new features:
 
