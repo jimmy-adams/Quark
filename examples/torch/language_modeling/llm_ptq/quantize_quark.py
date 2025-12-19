@@ -97,7 +97,7 @@ def main(args: argparse.Namespace) -> None:
         args.model_attn_implementation,
         trust_remote_code=args.trust_remote_code,
     )
-    prepare_for_moe_quant(model, args.quant_algo)
+    prepare_for_moe_quant(model)
 
     model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
     tokenizer = get_tokenizer(

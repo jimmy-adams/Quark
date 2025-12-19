@@ -173,12 +173,11 @@ def replace_gptoss_topkrouter_with_linear(
 
 
 @torch.no_grad()
-def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq: bool = False) -> None:
+def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts") -> None:
     """
     Convert fused gate+up experts in `GptOssExperts` into three separate Linear layers
-    per expert: `gate_proj`, `up_proj`, and `down_proj`.
+    per expert: `gate_up_proj` and `down_proj`.
     """
-    experts_module._use_awq: bool = use_awq
 
     # ----- Resolve properties and device/dtype -----
     num_experts: int = experts_module.num_experts
@@ -198,17 +197,9 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq:
     target_device_for_new = original_device if not is_meta else torch.device("meta")
     for expert_index in range(num_experts):
         expert_module = torch.nn.Module()
-        if use_awq:
-            expert_module.gate_proj = torch.nn.Linear(
-                hidden_size, expert_dim, bias=True, device=target_device_for_new, dtype=original_dtype
-            )
-            expert_module.up_proj = torch.nn.Linear(
-                hidden_size, expert_dim, bias=True, device=target_device_for_new, dtype=original_dtype
-            )
-        else:
-            expert_module.gate_up_proj = torch.nn.Linear(
-                hidden_size, expert_dim * 2, bias=True, device=target_device_for_new, dtype=original_dtype
-            )
+        expert_module.gate_up_proj = torch.nn.Linear(
+            hidden_size, expert_dim * 2, bias=True, device=target_device_for_new, dtype=original_dtype
+        )
         expert_module.down_proj = torch.nn.Linear(
             expert_dim, hidden_size, bias=True, device=target_device_for_new, dtype=original_dtype
         )
@@ -225,7 +216,7 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", use_awq:
 @torch.no_grad()
 def _gptoss_sync_weights_to_linear(module: nn.Module) -> bool:
     """
-    Split fused weights (even → gate, odd → up) and copy into per-expert Linear layers.
+    Copy fused weights into per-expert Linear layers.
     Returns True if synced; returns False if fused weights are still on 'meta' (not materialized).
     Reads fused tensors from:
         module._fused_gate_up, module._fused_gate_up_bias, module._fused_down, module._fused_down_bias
@@ -233,7 +224,6 @@ def _gptoss_sync_weights_to_linear(module: nn.Module) -> bool:
     """
     if getattr(module, "_weights_synced", False):
         return True
-    use_awq = getattr(module, "_use_awq", False)
 
     W_gate_up = getattr(module, "_fused_gate_up", getattr(module, "gate_up_proj", None))
     b_gate_up = getattr(module, "_fused_gate_up_bias", getattr(module, "gate_up_proj_bias", None))
@@ -256,24 +246,9 @@ def _gptoss_sync_weights_to_linear(module: nn.Module) -> bool:
         with torch.no_grad():
             for expert_index in range(module.num_experts):
                 expert_module = getattr(module, str(expert_index))
-                if use_awq:
-                    # Split along output channels: even → gate, odd → up
-                    W_gate_current = W_gate_up[expert_index][:, ::2]  # [hidden_size, expert_dim]
-                    W_up_current = W_gate_up[expert_index][:, 1::2]  # [hidden_size, expert_dim]
-                    b_gate_current = b_gate_up[expert_index][::2] if b_gate_up is not None else None
-                    b_up_current = b_gate_up[expert_index][1::2] if b_gate_up is not None else None
-
-                    expert_module.gate_proj.weight.data.copy_(W_gate_current.t().to(W_gate_up.device))
-                    if b_gate_current is not None:
-                        expert_module.gate_proj.bias.data.copy_(b_gate_current.to(W_gate_up.device))
-
-                    expert_module.up_proj.weight.data.copy_(W_up_current.t().to(W_gate_up.device))
-                    if b_up_current is not None:
-                        expert_module.up_proj.bias.data.copy_(b_up_current.to(W_gate_up.device))
-                else:
-                    expert_module.gate_up_proj.weight.data.copy_(W_gate_up[expert_index].t().to(W_gate_up.device))
-                    if b_gate_up is not None:
-                        expert_module.gate_up_proj.bias.data.copy_(b_gate_up[expert_index].to(b_gate_up.device))
+                expert_module.gate_up_proj.weight.data.copy_(W_gate_up[expert_index].t().to(W_gate_up.device))
+                if b_gate_up is not None:
+                    expert_module.gate_up_proj.bias.data.copy_(b_gate_up[expert_index].to(b_gate_up.device))
                 expert_module.down_proj.weight.data.copy_(W_down[expert_index].t().to(W_down.device))
                 if b_down is not None:
                     expert_module.down_proj.bias.data.copy_(b_down[expert_index].to(W_down.device))
@@ -291,14 +266,13 @@ def _gptoss_forward(
     router_indices: torch.Tensor | None = None,
     routing_weights: torch.Tensor | None = None,
 ) -> torch.Tensor:
-    """Forward using per-expert `gate_proj`, `up_proj`, `down_proj`."""
+    """Forward using per-expert `gate_up_proj` and `down_proj`."""
     synced = _gptoss_sync_weights_to_linear(self)
     if not synced:
         raise RuntimeError(
             "GptOssExperts weights are on 'meta' (not materialized). "
             "Move fused parameters to a real device first, then call forward."
         )
-    use_awq = getattr(self, "_use_awq", False)
     batch_size: int = hidden_states.shape[0]
     token_states: torch.Tensor = hidden_states.reshape(-1, self.hidden_size)  # [num_tokens, hidden_size]
     num_tokens: int = token_states.shape[0]
@@ -346,13 +320,8 @@ def _gptoss_forward(
     for i in range(expert_count):
         expert_module = getattr(self, str(i))
 
-        # Forward through gate_proj and up_proj
-        if use_awq:
-            gate_output = expert_module.gate_proj(token_states)  # [num_tokens, expert_dim]
-            up_output = expert_module.up_proj(token_states)  # [num_tokens, expert_dim]
-        else:
-            gate_up = expert_module.gate_up_proj(token_states)  # [num_tokens, expert_dim * 2]
-            gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
+        gate_up = expert_module.gate_up_proj(token_states)  # [num_tokens, expert_dim * 2]
+        gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
 
         # Apply activation and gating
         gate_output = gate_output.clamp(max=self.limit)

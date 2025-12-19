@@ -139,7 +139,6 @@ def qlora_training() -> None:
         trust_remote_code=quant_args.trust_remote_code,
     )
 
-    # prepare_for_moe_quant(model, quant_args.quant_algo)
     prepare_for_moe_quant(model)
 
     # model_type = get_model_type(model)

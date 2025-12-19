@@ -64,7 +64,7 @@ def get_tokenizer(
 
 
 # TODO: we should implement a proper model patcher in quark namespace, well tested, with well supported cases / modularity. This if/else design is not tractable.
-def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None) -> None:
+def prepare_for_moe_quant(model: nn.Module) -> None:
     if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
@@ -74,13 +74,12 @@ def prepare_for_moe_quant(model: nn.Module, quant_algo: list[str] | None = None)
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
     elif model.config.model_type == "gpt_oss":
-        use_awq = True if quant_algo is not None and "awq" in quant_algo else False
         for name, module in tqdm(
             model.named_modules(remove_duplicate=False),
             desc="Replacing GptOssExperts implementation to use torch.nn.Linear for quantization",
         ):
             if isinstance(module, GptOssExperts):
-                replace_gptoss_experts_with_linear(experts_module=module, use_awq=use_awq)
+                replace_gptoss_experts_with_linear(experts_module=module)
 
             if isinstance(module, GptOssTopKRouter):
                 replace_gptoss_topkrouter_with_linear(router=module)
