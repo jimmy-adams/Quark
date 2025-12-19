@@ -56,20 +56,20 @@ There's a handy API named ``ModelQuantizer`` in Quark. After initializing quanti
 
    # 2. Set quantization configuration
    from quark.torch.quantization.config.type import Dtype, ScaleType, RoundType, QSchemeType
-   from quark.torch.quantization.config.config import Config, QuantizationSpec, QuantizationConfig
+   from quark.torch.quantization.config.config import QConfig, QTensorConfig, QLayerConfig
    from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
-   DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QuantizationSpec(dtype=Dtype.uint4,
-                                                       observer_cls=PerChannelMinMaxObserver,
-                                                       symmetric=False,
-                                                       scale_type=ScaleType.float,
-                                                       round_method=RoundType.half_even,
-                                                       qscheme=QSchemeType.per_group,
-                                                       ch_axis=0,
-                                                       is_dynamic=False,
-                                                       group_size=32)
+   DEFAULT_UINT4_PER_GROUP_ASYM_SPEC = QTensorConfig(dtype=Dtype.uint4,
+                                                     observer_cls=PerChannelMinMaxObserver,
+                                                     symmetric=False,
+                                                     scale_type=ScaleType.float,
+                                                     round_method=RoundType.half_even,
+                                                     qscheme=QSchemeType.per_group,
+                                                     ch_axis=0,
+                                                     is_dynamic=False,
+                                                     group_size=32)
 
-   DEFAULT_W_UINT4_PER_GROUP_CONFIG = QuantizationConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
-   quant_config = Config(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
+   DEFAULT_W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=DEFAULT_UINT4_PER_GROUP_ASYM_SPEC)
+   quant_config = QConfig(global_quant_config=DEFAULT_W_UINT4_PER_GROUP_CONFIG)
 
    # 3. Define calibration dataloader (still need this step for weight only and dynamic quantization)
    from torch.utils.data import DataLoader

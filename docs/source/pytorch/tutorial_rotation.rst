@@ -186,7 +186,7 @@ In this example, ``meta-llama/Meta-Llama-3.1-8B-Instruct`` is used. All linear l
 SpinQuant: training orthogonal rotations
 ----------------------------------------
 
-AMD Quark supports training rotations, similar to the approach in `SpinQuant <https://arxiv.org/abs/2405.16406>`_ and `many others <https://scholar.google.com/scholar?cites=3818025736600094590>`_ and `OSTQuant <https://arxiv.org/abs/2501.13987>_`.
+AMD Quark supports training rotations, similar to the approach in `SpinQuant <https://arxiv.org/abs/2405.16406>`_ and `many others <https://scholar.google.com/scholar?cites=3818025736600094590>`_ and `OSTQuant <https://arxiv.org/abs/2501.13987>`_.
 
 The core idea is to train the equivalent (non-destructive) transform :math:`RR^{-1} = RR^T = I` that is inserted before quantization of weights and activations, where :math:`R` is an orthogonal matrix. Taking the linear layer :math:`y = xW^T`, we get:
 

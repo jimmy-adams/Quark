@@ -55,7 +55,13 @@ This will generate a directory containing the safe tensors at the specified ``<q
 
 .. note::
 
-    To include the ``lm_head`` layer in the quantization process, add the ``--exclude_layers`` flag. This overrides the default behavior of excluding the ``lm_head`` layer.
+    **About ``--exclude_layers``:**
+
+    - By default, certain layers (like ``lm_head``) are automatically excluded from quantization based on the model type.
+    - To include all layers in quantization (exclude nothing), use ``--exclude_layers`` without any arguments.
+    - To specify custom layers to exclude, use ``--exclude_layers "layer1" "layer2"`` (supports wildcards like ``"*down_proj*"``).
+
+    Example: ``--exclude_layers`` (includes lm_head in quantization)
 
 .. note::
 

@@ -318,18 +318,18 @@ At this phase, the original ``torch.nn.Module``` will be translated to `torch.fx
 
     # we adopt INT8, power of 2 format scale, symmetric configuration for weight, bias and activation.
     INT8_PER_TENSOR_SPEC = QTensorConfig(dtype=Dtype.int8,
-                                            qscheme=QSchemeType.per_tensor,
-                                            observer_cls=PerTensorPowOf2MinMaxObserver,
-                                            symmetric=True,
-                                            scale_type=ScaleType.float,
-                                            round_method=RoundType.half_even,
-                                            is_dynamic=False)
+                                         qscheme=QSchemeType.per_tensor,
+                                         observer_cls=PerTensorPowOf2MinMaxObserver,
+                                         symmetric=True,
+                                         scale_type=ScaleType.float,
+                                         round_method=RoundType.half_even,
+                                         is_dynamic=False)
     quant_config = QLayerConfig(weight=INT8_PER_TENSOR_SPEC,
-                                      input_tensors=INT8_PER_TENSOR_SPEC,
-                                      output_tensors=INT8_PER_TENSOR_SPEC,
-                                      bias=INT8_PER_TENSOR_SPEC)
-    quant_config = Config(global_quant_config=quant_config,
-                          quant_mode=QuantizationMode.fx_graph_mode)
+                                input_tensors=INT8_PER_TENSOR_SPEC,
+                                output_tensors=INT8_PER_TENSOR_SPEC,
+                                bias=INT8_PER_TENSOR_SPEC)
+    quant_config = QConfig(global_quant_config=quant_config,
+                           quant_mode=QuantizationMode.fx_graph_mode)
     quantizer = ModelQuantizer(quant_config)
 
 

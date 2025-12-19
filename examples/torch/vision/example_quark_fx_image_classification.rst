@@ -44,8 +44,8 @@ Initiate the **Config** to convey the quantization demand. Users need to specify
                             output_tensors=INT8_PER_TENSOR_FL, \
                             weight=INT8_PER_TENSOR_POW2, \
                             bias=INT8_PER_TENSOR_POW2)
-    quant_config = Config(global_quant_config=quant_glb_config, \
-                          quant_mode=QuantizationMode.fx_graph_mode)
+    quant_config = QConfig(global_quant_config=quant_glb_config, \
+                           quant_mode=QuantizationMode.fx_graph_mode)
 
 Initialize the **quantizer** and perform quantization:
 

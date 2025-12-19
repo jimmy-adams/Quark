@@ -129,7 +129,7 @@ In this section, we give an overall method of using the Quark Fx quantization to
           round_method=RoundType.half_even, is_dynamic=False)
       quant_config = QLayerConfig( weight=INT8_PER_TENSOR,input_tensors=INT8_PER_TENSOR,
            output_tensors=INT8_PER_TENSOR, bias=INT8_PER_TENSOR)
-      quant_config = Config(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
+      quant_config = QConfig(global_quant_config=quant_config, quant_mode=QuantizationMode.fx_graph_mode)
 
 3. Perform quantization (PTQ/QAT)
 

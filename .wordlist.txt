@@ -44,6 +44,7 @@ AlignReshape
 AlignSlice
 AlignTranspose
 allocator
+allenai
 amd
 api
 apis
@@ -385,6 +386,7 @@ gelu
 Gelu
 gemm
 Gemm
+gemma
 Gemma
 genai
 GenAI
@@ -433,6 +435,7 @@ Hw
 HW
 hyperparameter
 hyperparameters
+ibm
 idx
 ifeval
 IgnoreWarnings
@@ -455,6 +458,7 @@ inp
 InputDataset
 InstanceNorm
 InstanceNormalization
+Instella
 instanciating
 integrations
 INTK
@@ -697,6 +701,8 @@ onnxslim
 onnxutils
 onnxUtilsTree
 OOM
+OLMo
+openai
 opencv
 operatons
 OPs
@@ -1096,6 +1102,7 @@ VitisQuantFormat
 VitisQuantizeLinear
 VitisQuantType
 vLLM
+VL
 VLMs
 VMAF
 Wb

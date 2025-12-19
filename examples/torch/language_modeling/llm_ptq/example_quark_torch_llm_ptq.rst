@@ -14,17 +14,21 @@ Supported Models
 ----------------
 
 .. list-table:: Supported Models
-   :widths: 40 10 10 10 10 10 10
+   :widths: 35 8 8 8 8 8 10 10 8
    :header-rows: 1
 
    * - Model Name
      - FP8①
      - INT②
      - MX③
-     - AWQ/GPTQ(INT)④
+     - AWQ④
+     - GPTQ⑤
      - SmoothQuant
+     - AutoSmoothQuant
      - Rotation
-   * - meta-llama/Llama-2-\*-hf ⑤
+   * - meta-llama/Llama-2-\*-hf ⑥
+     - ✓
+     - ✓
      - ✓
      - ✓
      - ✓
@@ -38,7 +42,11 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     - ✓
    * - meta-llama/Llama-3.1-\*B(-Instruct)
+     - ✓
+     - ✓
      - ✓
      - ✓
      - ✓
@@ -52,12 +60,25 @@ Supported Models
      - ✓
      - ✓
      - ✓
-   * - meta-llama/Llama-3.2-\*B-Vision(-Instruct) ⑥
+     - ✓
+     - ✓
+   * - meta-llama/Llama-3.2-\*B-Vision(-Instruct) ⑦
      - ✓
      - ✓
      -
      -
      -
+     -
+     -
+     -
+   * - meta-llama/Llama-4-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     - ✓
      -
    * - facebook/opt-\*
      - ✓
@@ -65,6 +86,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - EleutherAI/gpt-j-6b
      - ✓
@@ -72,6 +95,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - THUDM/chatglm3-6b
      - ✓
@@ -79,6 +104,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - Qwen/Qwen-\*
      - ✓
@@ -86,6 +113,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - Qwen/Qwen1.5-\*
      - ✓
@@ -93,19 +122,43 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - Qwen/Qwen1.5-MoE-A2.7B
      - ✓
      - ✓
      - ✓
      - ✓
-     - ✓
+     -
+     -
+     -
      -
    * - Qwen/Qwen2-\*
      - ✓
      - ✓
      - ✓
      - ✓
+     - ✓
+     - ✓
+     -
+     -
+   * - Qwen/Qwen3-\*
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
+     -
+     -
+   * - Qwen/Qwen3-MoE-\*
+     - ✓
+     - ✓
+     -
+     -
+     -
+     -
      - ✓
      -
    * - microsoft/phi-2
@@ -114,6 +167,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - microsoft/Phi-3-mini-\*k-instruct
      - ✓
@@ -121,6 +176,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - microsoft/Phi-3.5-mini-instruct
      - ✓
@@ -128,6 +185,8 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - mistralai/Mistral-7B-v0.1
      - ✓
@@ -135,47 +194,88 @@ Supported Models
      - ✓
      - ✓
      - ✓
+     - ✓
+     -
      -
    * - mistralai/Mixtral-8x7B-v0.1
      - ✓
      - ✓
      -
-     -
-     -
+     - ✓
+     - ✓
+     - ✓
+     - ✓
      -
    * - hpcai-tech/grok-1
      - ✓
      - ✓
      -
      - ✓
+     - ✓
+     - ✓
      -
      -
-   * - CohereForAI/c4ai-command-r-plus-08-2024
+   * - google/gemma-2-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     -
+     -
+   * - google/gemma-3-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     -
+     -
+   * - allenai/OLMo-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     -
+     -
+   * - deepseek-ai/deepseek-moe-16b-chat
+     - ✓
+     -
+     -
+     -
+     - ✓
+     -
+     -
+     -
+   * - deepseek-ai/DeepSeek-V2-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     - ✓
+     -
+   * - deepseek-ai/DeepSeek-V3
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     - ✓
+     -
+   * - CohereForAI/c4ai-command-r-\*
      - ✓
      -
      -
      -
      -
-     -
-   * - CohereForAI/c4ai-command-r-08-2024
      - ✓
-     -
-     -
-     -
-     -
-     -
-   * - CohereForAI/c4ai-command-r-plus
-     - ✓
-     -
-     -
-     -
-     -
-     -
-   * - CohereForAI/c4ai-command-r-v01
-     - ✓
-     -
-     -
-     -
      -
      -
    * - databricks/dbrx-instruct
@@ -185,8 +285,39 @@ Supported Models
      -
      -
      -
-   * - deepseek-ai/deepseek-moe-16b-chat
+     -
+     -
+   * - ibm-granite/granite-\*
      - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     - ✓
+     -
+   * - openai/gpt-oss-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     - ✓
+     - ✓
+     -
+     -
+   * - AMD/Instella-\*
+     - ✓
+     - ✓
+     -
+     - ✓
+     -
+     -
+     -
+     -
+   * - Qwen/Qwen3-VL-MoE-\*
+     - ✓
+     - ✓
+     -
      -
      -
      -
@@ -198,6 +329,7 @@ Supported Models
    - FP8 means ``OCP fp8_e4m3`` data type quantization.
    - INT includes INT8, INT4, UINT4 data type quantization.
    - MX includes OCP data type MXFP4, MXFP6E3M2, MXFP6E2M3.
+   - AWQ supports INT4 and UINT4 weight-only quantization.
    - GPTQ only supports QuantScheme as 'PerGroup' and 'PerChannel'.
    - ``\*`` represents different model sizes, such as ``7b``.
    - meta-llama/Llama-3.2-\*B-Vision models only quantize language parts.
