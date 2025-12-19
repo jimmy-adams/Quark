@@ -136,6 +136,30 @@ Each check generate:
 * Code coverage reports (a URL is posted as a comment in the PR)
 * Document preview (a URL is posted as a comment in the PR)
 
+**Triggering Kernel Build Tests:**
+
+The kernel build tests (`ci_build_with_kernels.yml`) are automatically triggered when files related to kernel compilation are modified (e.g., files under `quark/torch/kernel/**`, `quark/onnx/operators/custom_ops/**`, etc.). However, you can also manually trigger these tests in two ways:
+
+**Option 1: Using GitHub Label**
+Add the `include-quark-kernel-build` label to your Pull Request. When this label is present, the kernel build tests will run regardless of which files were modified, allowing you to validate kernel compilation even when making changes to unrelated parts of the codebase.
+
+To trigger kernel builds using the label:
+
+1. Add the `include-quark-kernel-build` label to your Pull Request
+2. The workflow will automatically detect the label and trigger all kernel build jobs
+3. The label can be added or removed at any time; adding it will trigger a new workflow run
+
+**Option 2: Using GitHub Actions workflow_dispatch**
+You can manually trigger the kernel build workflow directly from the GitHub Actions interface:
+
+1. Go to the **Actions** tab in the GitHub repository
+2. Select the **Build and test Quark kernel compilation** workflow from the left sidebar
+3. Click **Run workflow** button
+4. Select the branch you want to run the workflow on (e.g., your feature branch or `main`)
+5. Click **Run workflow** to start the execution
+
+This method allows you to trigger kernel builds without creating a Pull Request or modifying any files.
+
 ##### Debugging CI warnings and errors
 
 The PR can raise warnings and/errors that must be addressed. Below is a summary of the main ones:

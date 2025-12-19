@@ -5,6 +5,7 @@ name: Build and test Quark kernel compilation
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     branches:
       - 'release/**'
       - 'main'
@@ -16,7 +17,7 @@ concurrency:
 
 permissions:
   contents: read       # Needed by actions/checkout
-  pull-requests: read  # Needed by actions-ext/dorny-paths-filter
+  pull-requests: read  # Needed by actions-ext/dorny-paths-filter and to read PR labels
 
 jobs:
   check-paths:
@@ -25,7 +26,7 @@ jobs:
       should-run: ${{ steps.filter.outputs.kernels }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - uses: actions-ext/dorny-paths-filter@v3
         id: filter
         with:
@@ -44,9 +45,52 @@ jobs:
               - 'tools/ci/test_kernel_build.sh'
               - 'tools/ci/install_onnxruntime.ps1'
               - 'tools/ci/install_quark.ps1'
+  check-github-label:
+    runs-on: [Ubuntu]
+    outputs:
+      has-include-quark-kernel-build-label: ${{ steps.check-include-quark-kernel-build-label.outputs.has-include-quark-kernel-build-label }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Check for include-quark-kernel-build label
+        id: check-include-quark-kernel-build-label
+        if: github.event_name == 'pull_request'
+        run: |
+          label_exists=false
+          # Check if this is a labeled event with the specific label.
+          # This check only works when the workflow is triggered by a "labeled" event type.
+          # For other PR events (synchronize, opened, reopened), github.event.label.name is empty.
+          if [ "${{ github.event.action }}" = "labeled" ] && [ "${{ github.event.label.name }}" = "include-quark-kernel-build" ]; then
+            label_exists=true
+          fi
+          # For all PR events (including synchronize, opened, reopened), we need to check PR labels via API.
+          # The github.event.label.name is only populated for "labeled" events, so for other events
+          # (like when a PR is updated via synchronize), we must query the GitHub API to check if
+          # the label exists on the PR. This ensures the label is detected regardless of which
+          # event triggered the workflow.
+          if [ -n "${{ github.event.pull_request.number }}" ]; then
+            # Fetch PR labels using GitHub API (github.api_url works for both github.com and GitHub Enterprise)
+            response=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+              -H "Accept: application/vnd.github.v3+json" \
+              "${{ github.api_url }}/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}")
+            # Use jq to parse JSON and check if the label exists in the labels array
+            # This is more reliable than grep as it properly handles JSON structure and whitespace
+            if command -v jq > /dev/null 2>&1; then
+              if echo "$response" | jq -e '.labels[] | select(.name == "include-quark-kernel-build")' > /dev/null 2>&1; then
+                label_exists=true
+              fi
+            else
+              # Fallback to grep if jq is not available (handles whitespace in JSON)
+              if echo "$response" | grep -o '"name"[[:space:]]*:[[:space:]]*"include-quark-kernel-build"' > /dev/null 2>&1; then
+                label_exists=true
+              fi
+            fi
+          fi
+          echo "[INFO]: has-include-quark-kernel-build-label=${label_exists}"
+          echo "has-include-quark-kernel-build-label=${label_exists}" >> $GITHUB_OUTPUT
   compile-kernels-ubuntu-cpu:
-    needs: check-paths
-    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+    needs: [check-paths, check-github-label]
+    if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
@@ -62,7 +106,7 @@ jobs:
     runs-on: [Ubuntu, Ubuntu, 0_gpu_count]
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -110,8 +154,8 @@ jobs:
           ${{ matrix.hardware-type }} \
           ${{ matrix.transformers-version }}"
   compile-kernels-ubuntu-rocm:
-    needs: check-paths
-    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+    needs: [check-paths, check-github-label]
+    if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
@@ -124,7 +168,7 @@ jobs:
     runs-on: [Ubuntu, ROCm]
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -185,8 +229,8 @@ jobs:
           ${{ matrix.transformers-version }}"
   # TODO: Add Runners and docker images with CUDA support
   # compile-kernels-ubuntu-cuda:
-  #   needs: check-paths
-  #   if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+  #   needs: [check-paths, check-github-label]
+  #   if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
   #   strategy:
   #     fail-fast: true
   #     matrix:
@@ -199,7 +243,7 @@ jobs:
   #   runs-on: [Ubuntu, CUDA]
   #   steps:
   #   - name: Check out source code
-  #     uses: actions/checkout@v3
+  #     uses: actions/checkout@v4
   #   - name: Set python
   #     uses: actions/setup-python@v4
   #     with:
@@ -259,8 +303,8 @@ jobs:
   #         ${{ matrix.hardware-type }} \
   #         ${{ matrix.transformers-version }}"
   compile-kernels-windows-cpu:
-    needs: check-paths
-    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+    needs: [check-paths, check-github-label]
+    if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
@@ -337,8 +381,8 @@ jobs:
           & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
           & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
   compile-kernels-windows-cuda:
-    needs: check-paths
-    if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+    needs: [check-paths, check-github-label]
+    if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: true
       matrix:
@@ -432,8 +476,8 @@ jobs:
           & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
   # TODO: Add runners with Windows and ROCm
   # compile-kernels-windows-rocm:
-  #   needs: check-paths
-  #   if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
+  #   needs: [check-paths, check-github-label]
+  #   if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
   #   strategy:
   #     fail-fast: true
   #     matrix:
