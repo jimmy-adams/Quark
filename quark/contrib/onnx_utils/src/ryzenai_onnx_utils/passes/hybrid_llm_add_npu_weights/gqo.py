@@ -1,10 +1,14 @@
 # Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -25,9 +29,16 @@ def replacement(
     lora = params.get_bool_attr("lora", False)
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
-    packed_weight_tensor, hash_val, _ = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-        node, num_gqa_inputs, extractor, k, n, block_size, bias_offset, lora
-    )
+    try:
+        packed_weight_tensor, hash_val, _ = (
+            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+                node, num_gqa_inputs, extractor, k, n, block_size, bias_offset, lora
+            )
+        )
+    except Exception:
+        _logger.error("Using dummy tensor to continue, the model will be invalid")
+        packed_weight_tensor = onnx.helper.make_tensor("dummy", onnx.TensorProto.UINT8, [1], [1])
+        hash_val = ""
     new_initializers = [packed_weight_tensor]
 
     npu_only = params.get_bool_attr("npu_only", False)

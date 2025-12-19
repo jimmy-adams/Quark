@@ -19,7 +19,7 @@ def generate_pattern(
 ) -> list[list[str]]:
     fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
     lora = params.get_bool_attr("lora", False)
-    hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA"}
+    hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA", "MLADFRMSNORM"}
     if lora:
         hints_key = {"MladfMatMul", "FlatRMSAdd", "FLATMHA", "SILU", "ELWMUL"}
     hints = ryzenai_onnx_utils.partitioner.make_hints(extractor, params, hints_key)

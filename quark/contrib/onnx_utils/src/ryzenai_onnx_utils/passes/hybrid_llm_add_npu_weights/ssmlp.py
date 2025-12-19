@@ -1,10 +1,14 @@
 # Copyright (C) 2024 - 2025 Advanced Micro Devices, Inc. All rights reserved.
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -65,11 +69,16 @@ def replacement(
         gate_n = onnx.helper.get_node_attr_value(node, f"{gate_label}_N")
         gate_block_size = onnx.helper.get_node_attr_value(node, f"{gate_label}_block_size")
         up_index, up_label = matmuls[1]
-        new_tensor, gate_hash_val, _ = (
-            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights_interleaved(
-                node, gate_index, up_index, extractor, gate_k, gate_n, gate_block_size, None, lora
+        try:
+            new_tensor, gate_hash_val = (
+                ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights_interleaved(
+                    node, gate_index, up_index, extractor, gate_k, gate_n, gate_block_size, None, lora
+                )
             )
-        )
+        except Exception:
+            _logger.error("Using dummy tensor to continue, the model will be invalid")
+            new_tensor = onnx.helper.make_tensor("dummy", onnx.TensorProto.UINT8, [1], [1])
+            gate_hash_val = ""
         hash_vals.append(gate_hash_val)
         new_initializers.append(new_tensor)
         new_inputs.append(new_tensor.name)
@@ -80,9 +89,14 @@ def replacement(
         down_k = onnx.helper.get_node_attr_value(node, f"{label}_K")
         down_n = onnx.helper.get_node_attr_value(node, f"{label}_N")
         block_size = onnx.helper.get_node_attr_value(node, f"{label}_block_size")
-        new_tensor, hash_val, _ = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
-            node, index, extractor, down_k, down_n, block_size, None, lora
-        )
+        try:
+            new_tensor, hash_val, _ = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+                node, index, extractor, down_k, down_n, block_size, None, lora
+            )
+        except Exception:
+            _logger.error("Using dummy tensor to continue, the model will be invalid")
+            new_tensor = onnx.helper.make_tensor("dummy", onnx.TensorProto.UINT8, [1], [1])
+            hash_val = ""
         hash_vals.append(hash_val)
         new_initializers.append(new_tensor)
         new_inputs.append(new_tensor.name)
@@ -93,11 +107,14 @@ def replacement(
             n = onnx.helper.get_node_attr_value(node, f"{label}_N")
 
             block_size = onnx.helper.get_node_attr_value(node, f"{label}_block_size")
-            new_tensor, hash_val, [real_K, real_N] = (
-                ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
+            try:
+                new_tensor, hash_val, _ = ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_packed_weights(
                     node, index, extractor, k, n, block_size, None, lora, True, enable_ctrl_pkt
                 )
-            )
+            except Exception:
+                _logger.error("Using dummy tensor to continue, the model will be invalid")
+                new_tensor = onnx.helper.make_tensor("dummy", onnx.TensorProto.UINT8, [1], [1])
+                hash_val = ""
             new_initializers.append(new_tensor)
             hash_vals.append(hash_val)
             new_inputs.append(new_tensor.name)

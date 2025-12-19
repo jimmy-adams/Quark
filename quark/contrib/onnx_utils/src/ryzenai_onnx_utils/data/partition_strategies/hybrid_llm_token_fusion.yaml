@@ -13,6 +13,7 @@ attributes:
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:
+    - fastgelu_to_gelu
     - normalize_matmulnbits
     - hybrid_llm_split_qkv
     - hybrid_llm_kv_cache_to_bf16
@@ -25,6 +26,7 @@ passes:
     - remove_parallel_casts
     - flatmha_external_bufs
     # - remove_io_casts
+    - hybrid_llm_try_reorder_qkv
     - dd.llm_token_to_dd
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]

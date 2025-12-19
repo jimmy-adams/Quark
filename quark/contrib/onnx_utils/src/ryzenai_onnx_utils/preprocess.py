@@ -659,7 +659,8 @@ def infer_shapes(
     location = f"{stem}.{external_data_extension}"
     if save_as_external:
         # delete existing data if it exists
-        output_path.with_suffix(f".{external_data_extension}").unlink(True)
+        if input_path != output_path:
+            output_path.with_suffix(f".{external_data_extension}").unlink(True)
         rename_external_location(extractor.model.graph, location)
 
     try:
@@ -765,8 +766,6 @@ def can_expr_be_resolved(expr: str, symbol_table: set[str]) -> bool:
 def infer_symbolic_shapes(model: onnx.ModelProto) -> onnx.ModelProto:
     # huisu: SymbolicShapeInference has bugs with nhwcconv with fixed shapes
     # cannot replace the existing shape inference with SymbolicShapeInference
-    if not has_dynamic_inputs(model.graph):
-        return model
     inferred_model: onnx.ModelProto | None = SymbolicShapeInference.infer_shapes(model, auto_merge=True, verbose=1)
     assert inferred_model is not None
     return inferred_model
@@ -782,7 +781,7 @@ def check_symbolic_completeness(model: onnx.ModelProto) -> set[str]:
 def dynamic_shape_infer(input_path: Path, output_path: Path, save_as_external: bool, location: str) -> None:
     model = onnx.load_model(input_path, load_external_data=save_as_external)
     inputs_static = not has_dynamic_inputs(model.graph)
-    if inputs_static or not check_symbolic_completeness(model):
+    if not check_symbolic_completeness(model):
         # No need to re-infer symbolic shapes
         if input_path != output_path:
             onnx.save_model(

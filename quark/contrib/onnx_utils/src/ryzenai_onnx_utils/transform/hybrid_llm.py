@@ -139,7 +139,7 @@ def preprocess_matmulnbits_packed_weights_interleaved(
     block_size: int,
     bias_offset: int | None,
     lora: bool = False,
-) -> onnx.TensorProto:
+) -> tuple[onnx.TensorProto, str]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, gate_start_index, extractor, n, bias_offset
     )
@@ -186,9 +186,9 @@ def preprocess_matmulnbits_packed_weights_interleaved(
         packed_weight.tobytes(),
         True,
     )
-    has_val = buffer_md5sum(packed_weight.tobytes())
+    hash_val = buffer_md5sum(packed_weight.tobytes())
 
-    return packed_weight_tensor, has_val
+    return packed_weight_tensor, hash_val
 
 
 def preprocess_matmulnbits_packed_weights(
@@ -202,7 +202,7 @@ def preprocess_matmulnbits_packed_weights(
     lora: bool = False,
     allow_pad: bool = False,
     enable_ctrl_pkt: bool = False,
-) -> tuple[onnx.TensorProto, str]:
+) -> tuple[onnx.TensorProto, str, tuple[int, int]]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
     )
@@ -248,7 +248,7 @@ def preprocess_matmulnbits_packed_weights(
     )
     hash_val = buffer_md5sum(packed_weight_bytes)
 
-    return packed_weight_tensor, hash_val, [real_K, real_N]
+    return packed_weight_tensor, hash_val, (real_K, real_N)
 
 
 def _extract_qmoe_arrays(
