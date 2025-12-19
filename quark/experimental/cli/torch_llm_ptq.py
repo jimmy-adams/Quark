@@ -177,6 +177,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         abspath = os.path.abspath(__file__)
         dname = os.path.dirname(abspath)
         dname += "/torch_llm/llm_ptq/"
+        os.makedirs(dname, exist_ok=True)
         os.chdir(dname)
         print("\n[INFO]: Working directory is now=" + dname)
 
