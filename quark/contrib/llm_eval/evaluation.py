@@ -79,11 +79,12 @@ def eval_model(
     elif args.use_ppl_eval_model:
         if args.evaluation_dataset == "wikitext":
             ppl = ppl_eval(model, testenc, main_device)
-        elif args.evaluation_dataset == "wikitext_gpt_oss_120b":
+        elif args.evaluation_dataset == "wikitext_gpt_oss_120b" or args.evaluation_dataset == "wikitext_gpt_oss_20b":
             ppl = ppl_eval_with_synthetic_dataset(
                 tokenizer,
                 model,
                 main_device,
+                dataset=args.evaluation_dataset,
             )
         else:
             raise ValueError(f"Unsupported evaluation_dataset: {args.evaluation_dataset}")
@@ -138,12 +139,7 @@ def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_fo
     nlls = []
 
     if file_format == "onnx_format":
-        try:
-            import onnxruntime_genai as og  # type: ignore
-        except ModuleNotFoundError:
-            raise ImportError(
-                "Quark depends on ONNX Runtime GenAI. Please install ONNX Runtime GenAI by following the instructions at: https://onnxruntime.ai/docs/genai/howto/install"
-            )
+        og = try_import_onnx_runtime_genai()  # type: ignore[no-untyped-call]
 
         params = og.GeneratorParams(model)
         params.try_graph_capture_with_max_batch_size(1)
@@ -175,14 +171,27 @@ def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_fo
     return ppl
 
 
+def try_import_onnx_runtime_genai():  # type: ignore[no-untyped-def]
+    try:
+        import onnxruntime_genai as og  # type: ignore
+    except ModuleNotFoundError:
+        raise ImportError(
+            "Quark depends on ONNX Runtime GenAI. Please install ONNX Runtime GenAI by following the instructions at: https://onnxruntime.ai/docs/genai/howto/install"
+        )
+
+    return og
+
+
 @torch.no_grad()
 def ppl_eval_with_synthetic_dataset(
     tokenizer: AutoTokenizer,
     model: nn.Module,
     main_device: str,
+    dataset: str,
+    is_onnx_model: bool = False,
 ) -> torch.Tensor:
     # load synthesis dataset
-    synthetic_data = load_dataset("amd/wikitext_gpt_oss_120b", split="test")
+    synthetic_data = load_dataset(f"amd/{dataset}", split="test")
 
     total_length = 0
     nlls = []
@@ -190,8 +199,19 @@ def ppl_eval_with_synthetic_dataset(
         text = data["full_sequence"]
         generated_len = data["num_generated_tokens"]
         batch = tokenizer(text, return_tensors="pt").input_ids.to(main_device)  # type: ignore
-        lm_logits = model(batch)
-        shift_logits = lm_logits["logits"][:, -generated_len - 1 : -1, :].contiguous()
+        if is_onnx_model:
+            og = try_import_onnx_runtime_genai()  # type: ignore[no-untyped-call]
+            params = og.GeneratorParams(model)
+            search_options = {}
+            search_options["max_length"] = batch.shape[1]
+            params.set_search_options(**search_options)
+            generator = og.Generator(model, params)
+            generator.append_tokens(batch.cpu().numpy())
+            lm_logits = generator.get_output("logits")[0][-generated_len - 1 : -1]
+            shift_logits = torch.tensor(lm_logits).unsqueeze(0).to(main_device)
+        else:
+            lm_logits = model(batch)
+            shift_logits = lm_logits["logits"][:, -generated_len - 1 : -1, :].contiguous()
         shift_labels = batch[:, -generated_len:]
         loss_fct = torch.nn.CrossEntropyLoss()
         loss = loss_fct(shift_logits.view(-1, shift_logits.size(-1)), shift_labels.view(-1))

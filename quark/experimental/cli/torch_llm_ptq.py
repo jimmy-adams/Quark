@@ -278,8 +278,10 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
                 testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")  # type: ignore[operator]
                 ppl = ppl_eval(model, testenc, main_device)
-            elif args.evaluation_dataset == "wikitext_gpt_oss_120b":
-                ppl = ppl_eval_with_synthetic_dataset(tokenizer, model, main_device)
+            elif (
+                args.evaluation_dataset == "wikitext_gpt_oss_20b" or args.evaluation_dataset == "wikitext_gpt_oss_120b"
+            ):
+                ppl = ppl_eval_with_synthetic_dataset(tokenizer, model, main_device, args.evaluation_dataset)
             else:
                 raise ValueError(f"Unsupported evaluation dataset: {args.evaluation_dataset}")
             print(f"\n[INFO] Perplexity: {ppl.item()}")

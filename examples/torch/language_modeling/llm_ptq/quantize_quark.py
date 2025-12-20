@@ -443,7 +443,7 @@ if __name__ == "__main__":
         "--evaluation_dataset",
         help="Dataset for evaluation",
         default="wikitext",
-        choices=["wikitext", "wikitext_gpt_oss_120b"],
+        choices=["wikitext", "wikitext_gpt_oss_120b", "wikitext_gpt_oss_20b"],
     )
     parser.add_argument("--use_ppl_eval_model", action="store_true")
     parser.add_argument("--save_metrics_to_csv", action="store_true")

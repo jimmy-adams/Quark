@@ -34,6 +34,7 @@ from quark.contrib.llm_eval import (
     rouge_eval,
     rouge_meteor_generations,
 )
+from quark.contrib.llm_eval.evaluation import ppl_eval_with_synthetic_dataset
 from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
@@ -227,6 +228,12 @@ def setup_parser_with_modelopt_args():
     quark_group.add_argument("--ppl", action="store_true")
     quark_group.add_argument("--use_ppl_eval_for_kv_cache", action="store_true")
     quark_group.add_argument(
+        "--ppl_eval_with_synthetic_dataset",
+        type=str,
+        required=False,
+        default=None,
+    )
+    quark_group.add_argument(
         "--use_ppl_eval_for_kv_cache_context_size",
         type=int,
         help="Context size used in PPL evaluation for KV cache.",
@@ -311,7 +318,9 @@ def setup_parser_with_modelopt_args():
 if __name__ == "__main__":
     parser = setup_parser_with_modelopt_args()
     args = parse_eval_args(parser)
-    model_args = utils.simple_parse_args_string(args.model_args)
+    model_args = (
+        args.model_args if isinstance(args.model_args, dict) else utils.simple_parse_args_string(args.model_args)
+    )
 
     quark_args = []
     for group in parser._action_groups:
@@ -338,7 +347,14 @@ if __name__ == "__main__":
         results = {}
 
         # PPL
-        if args.ppl or args.use_ppl_eval_for_kv_cache or args.rouge or args.meteor or args.mlperf_rouge:
+        if (
+            args.ppl
+            or args.use_ppl_eval_for_kv_cache
+            or args.rouge
+            or args.meteor
+            or args.mlperf_rouge
+            or args.ppl_eval_with_synthetic_dataset is not None
+        ):
             # load the model
             model_obj, tokenizer, testenc = prepare_model(
                 model_args["pretrained"],
@@ -348,7 +364,7 @@ if __name__ == "__main__":
                 args.seq_len,
                 args.device,
                 args.multi_gpu,
-                args.ppl,
+                args.ppl or args.ppl_eval_with_synthetic_dataset is not None,
                 args.trust_remote_code,
             )
 
@@ -385,6 +401,17 @@ if __name__ == "__main__":
             # eval model mlperf_rouge
             if args.mlperf_rouge:
                 mlperf_rouge_eval(args, model_obj, model_args["pretrained"], args.device, args.batch_size)
+
+            if args.ppl_eval_with_synthetic_dataset is not None:
+                ppl = ppl_eval_with_synthetic_dataset(
+                    tokenizer,
+                    model_obj,
+                    args.device,
+                    dataset=args.ppl_eval_with_synthetic_dataset,
+                    is_onnx_model=args.import_file_format == "onnx_format",
+                )
+                print(f"\n[INFO] Perplexity: {ppl.item()}")
+                quark_metrics["Perplexity"] = ppl.item()
 
         # LM EVAL HARNESS TASKS
         if args.tasks is not None:
