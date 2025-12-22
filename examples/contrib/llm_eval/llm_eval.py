@@ -353,7 +353,6 @@ if __name__ == "__main__":
         if lm_eval_args.tasks is not None:
             lm_eval_args.output_path = os.path.join(args.metrics_output_dir, current_time)
 
-    print("lm_eval_args.output_path here", lm_eval_args.output_path)
     # functionality for end-to-end model predictions and evaluation
     if args.mode == "standard":
         quark_metrics = {}

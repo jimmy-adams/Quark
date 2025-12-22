@@ -113,7 +113,6 @@ def is_triton_available() -> bool:  # pragma: no cover
 def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:
     _, package_version = _is_package_available(package_name)
 
-    print("package_version", package_version)
     if package_version != "N/A":
         return version.parse(package_version) <= version.parse(target_version)
     else:
