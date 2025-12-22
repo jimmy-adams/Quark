@@ -110,5 +110,15 @@ def is_triton_available() -> bool:  # pragma: no cover
     return _triton_available
 
 
+def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:
+    _, package_version = _is_package_available(package_name)
+
+    print("package_version", package_version)
+    if package_version != "N/A":
+        return version.parse(package_version) <= version.parse(target_version)
+    else:
+        return False
+
+
 def is_gguf_available_and_version_0_6_0() -> bool:  # pragma: no cover
     return _gguf_available and version.parse(_gguf_version) == version.parse("0.6.0")

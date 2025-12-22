@@ -6,15 +6,16 @@
 import argparse
 import json
 import os
+import shutil
 import sys
+from pathlib import Path
+from typing import Any
 
 import custom_lm_eval_harness
 import datasets
 import lm_eval
 import onnxruntime_genai as og
 from datasets import load_dataset
-from lm_eval import utils
-from lm_eval.__main__ import parse_eval_args, setup_parser
 from lm_eval.api.model import T
 from lm_eval.api.task import Task
 from lm_eval.evaluator_utils import get_task_list
@@ -35,11 +36,18 @@ from quark.contrib.llm_eval import (
     rouge_meteor_generations,
 )
 from quark.contrib.llm_eval.evaluation import ppl_eval_with_synthetic_dataset
+from quark.shares.utils.import_utils import is_package_lower_or_equal
 from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from quark.torch.utils.llm import get_model, get_tokenizer
+
+if is_package_lower_or_equal("lm_eval", "0.4.9.2"):
+    from lm_eval.__main__ import parse_eval_args, setup_parser
+    from lm_eval.utils import simple_parse_args_string
+else:
+    from lm_eval._cli import HarnessCLI
 
 
 # Get model for PPL
@@ -85,13 +93,10 @@ def prepare_model(
 
 
 # Save evaluation results to JSON file
-def save_evaluation_results(args: argparse.Namespace) -> None:
-    import shutil
-    from pathlib import Path
-
-    if args.tasks is not None:
-        output_path = Path(args.output_path)
-        json_files = list(output_path.glob("*.json"))
+def save_evaluation_results(output_path: str | Path, metrics_output_dir: str | Path, tasks: Any) -> None:
+    if tasks is not None:
+        output_path = Path(output_path)
+        json_files = list(output_path.glob("**/*.json"))
         with open(json_files[0]) as f:
             harness_results = json.load(f)
             results["harness_metrics"] = harness_results["results"]
@@ -100,7 +105,7 @@ def save_evaluation_results(args: argparse.Namespace) -> None:
     # for ppl, rouge, meteor
     results["quark_metrics"] = {}
     results["quark_metrics"].update(quark_metrics)
-    metric_output_dir = os.path.join(args.metrics_output_dir, current_time)
+    metric_output_dir = Path(metrics_output_dir, current_time)
     metric_output_dir = Path(metric_output_dir)
     metric_output_dir.mkdir(parents=True, exist_ok=True)
     metric_output_json_path = metric_output_dir / "evaluation_results.json"
@@ -209,7 +214,7 @@ def setup_parser_with_modelopt_args():
         --apply_chat_template (`str`): If True, apply chat template to the prompt. Default False.
     """
 
-    parser = setup_parser()
+    parser = argparse.ArgumentParser("Eval parser", allow_abbrev=False)
 
     # additional args in Quark
     quark_group = parser.add_argument_group("Quark options")
@@ -317,30 +322,38 @@ def setup_parser_with_modelopt_args():
 
 if __name__ == "__main__":
     parser = setup_parser_with_modelopt_args()
-    args = parse_eval_args(parser)
-    model_args = (
-        args.model_args if isinstance(args.model_args, dict) else utils.simple_parse_args_string(args.model_args)
-    )
 
-    quark_args = []
-    for group in parser._action_groups:
-        if group.title == "Quark options":
-            quark_args = [action.dest for action in group._group_actions]
+    args, remaining_args = parser.parse_known_args()
+    sys.argv = [sys.argv[0]] + remaining_args
 
-    if args.trust_remote_code:
+    # lm-evaluation-harness CLI was refactored in github.com/EleutherAI/lm-evaluation-harness/pull/3440
+    if is_package_lower_or_equal("lm_eval", "0.4.9.2"):
+        lm_eval_parser = setup_parser()
+        lm_eval_args = parse_eval_args(lm_eval_parser)
+        model_args = (
+            lm_eval_args.model_args
+            if isinstance(lm_eval_args.model_args, dict)
+            else simple_parse_args_string(lm_eval_args.model_args)
+        )
+    else:
+        lm_eval_parser = HarnessCLI()
+        lm_eval_args = lm_eval_parser.parse_args()
+
+        model_args = lm_eval_args.model_args
+
+    if getattr(lm_eval_args, "trust_remote_code", False):
         datasets.config.HF_DATASETS_TRUST_REMOTE_CODE = True
         model_args["trust_remote_code"] = True
-        args.trust_remote_code = None
-
-    args.model_args = model_args
+        lm_eval_args.trust_remote_code = None
 
     if args.metrics_output_dir is not None:
         from datetime import datetime
 
         current_time = datetime.now().strftime("%Y%m%d_%H%M%S")
-        if args.tasks is not None:
-            vars(args)["output_path"] = os.path.join(args.metrics_output_dir, current_time)
+        if lm_eval_args.tasks is not None:
+            lm_eval_args.output_path = os.path.join(args.metrics_output_dir, current_time)
 
+    print("lm_eval_args.output_path here", lm_eval_args.output_path)
     # functionality for end-to-end model predictions and evaluation
     if args.mode == "standard":
         quark_metrics = {}
@@ -362,16 +375,16 @@ if __name__ == "__main__":
                 args.import_file_format,
                 args.import_model_dir,
                 args.seq_len,
-                args.device,
+                lm_eval_args.device,
                 args.multi_gpu,
                 args.ppl or args.ppl_eval_with_synthetic_dataset is not None,
-                args.trust_remote_code,
+                lm_eval_args.trust_remote_code,
             )
 
             if args.ppl or args.use_ppl_eval_for_kv_cache:
                 # eval model ppl
                 if args.ppl:
-                    ppl = ppl_eval(model_obj, testenc, args.device, args.import_file_format)
+                    ppl = ppl_eval(model_obj, testenc, lm_eval_args.device, args.import_file_format)
                     print(f"\n[INFO] Perplexity: {ppl.item()}")
                     quark_metrics["Perplexity"] = ppl.item()
                 elif args.use_ppl_eval_for_kv_cache:
@@ -381,7 +394,7 @@ if __name__ == "__main__":
                         args.use_ppl_eval_for_kv_cache_context_size,
                         args.use_ppl_eval_for_kv_cache_sample_size,
                         args.use_ppl_eval_for_kv_cache_patch_size,
-                        args.device,
+                        lm_eval_args.device,
                     )
 
             # ROUGE and METEOR
@@ -400,7 +413,9 @@ if __name__ == "__main__":
 
             # eval model mlperf_rouge
             if args.mlperf_rouge:
-                mlperf_rouge_eval(args, model_obj, model_args["pretrained"], args.device, args.batch_size)
+                mlperf_rouge_eval(
+                    args, model_obj, model_args["pretrained"], lm_eval_args.device, lm_eval_args.batch_size
+                )
 
             if args.ppl_eval_with_synthetic_dataset is not None:
                 ppl = ppl_eval_with_synthetic_dataset(
@@ -414,43 +429,45 @@ if __name__ == "__main__":
                 quark_metrics["Perplexity"] = ppl.item()
 
         # LM EVAL HARNESS TASKS
-        if args.tasks is not None:
-            if args.model == "hf":
+        if lm_eval_args.tasks is not None:
+            if lm_eval_args.model == "hf":
                 model_args.update(
                     {
                         "model_reload": args.model_reload,
                         "import_file_format": args.import_file_format,
                         "import_model_dir": args.import_model_dir,
-                        "device": args.device,
+                        "device": lm_eval_args.device,
                         "parallelize": args.multi_gpu,
-                        "trust_remote_code": args.trust_remote_code,
+                        "trust_remote_code": lm_eval_args.trust_remote_code,
                     }
                 )
                 model_obj = custom_lm_eval_harness.LMEvalModelWrapper(**model_args)
-                args.model = model_obj
+                lm_eval_args.model = model_obj
             else:
-                lm_eval.api.registry.get_model(args.model).create_from_arg_obj = classmethod(create_from_arg_obj)
+                if lm_eval_args.model is None:
+                    raise ValueError("The argument --model need to be specified.")
+
+                lm_eval.api.registry.get_model(lm_eval_args.model).create_from_arg_obj = classmethod(
+                    create_from_arg_obj
+                )
                 model_args.update(
                     {
                         "model_reload": args.model_reload,
                         "import_file_format": args.import_file_format,
                         "import_model_dir": args.import_model_dir,
-                        "device": args.device,
+                        "device": lm_eval_args.device,
                         "parallelize": args.multi_gpu,
                     }
                 )
 
             # Prepare lm-eval-harness arguments.
-            lm_eval_kwargs = vars(args)
+            lm_eval_kwargs = vars(lm_eval_args)
 
-            seed = args.seed
-            seed[0] = lm_eval_kwargs.pop("random_seed")
-            seed[1] = lm_eval_kwargs.pop("numpy_random_seed")
-            seed[2] = lm_eval_kwargs.pop("torch_random_seed")
+            seed = lm_eval_args.seed if lm_eval_args.seed is not None else [0, 1234, 1234, 123]
+            seed[0] = args.random_seed
+            seed[1] = args.numpy_random_seed
+            seed[2] = args.torch_random_seed
             lm_eval_kwargs.pop("seed")
-
-            for quark_arg in quark_args:
-                lm_eval_kwargs.pop(quark_arg, None)
 
             lm_eval_entrypoint(**lm_eval_kwargs, seed=seed)
 
@@ -474,17 +491,13 @@ if __name__ == "__main__":
             args.model = eval_LM
 
             # Prepare lm-eval-harness arguments.
-            lm_eval_kwargs = argparse.Namespace(**vars(args))  # Avoid touching `args` itself.
-            lm_eval_kwargs = vars(lm_eval_kwargs)
+            lm_eval_kwargs = vars(lm_eval_args)
 
-            seed = args.seed
-            seed[0] = lm_eval_kwargs.pop("random_seed")
-            seed[1] = lm_eval_kwargs.pop("numpy_random_seed")
-            seed[2] = lm_eval_kwargs.pop("torch_random_seed")
+            seed = lm_eval_args.seed if lm_eval_args.seed is not None else [0, 1234, 1234, 123]
+            seed[0] = args.random_seed
+            seed[1] = args.numpy_random_seed
+            seed[2] = args.torch_random_seed
             lm_eval_kwargs.pop("seed")
-
-            for quark_arg in quark_args:
-                lm_eval_kwargs.pop(quark_arg, None)
 
             lm_eval_entrypoint(**lm_eval_kwargs, seed=seed)
 
@@ -499,4 +512,6 @@ if __name__ == "__main__":
 
     # save evaluation results
     if args.metrics_output_dir is not None:
-        save_evaluation_results(args)
+        save_evaluation_results(
+            output_path=lm_eval_args.output_path, metrics_output_dir=args.metrics_output_dir, tasks=lm_eval_args.tasks
+        )

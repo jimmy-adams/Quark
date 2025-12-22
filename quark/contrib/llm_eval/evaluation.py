@@ -312,7 +312,7 @@ def lm_eval_entrypoint(
         raise ValueError("Please provide `tasks` argument, got tasks=None.")
     elif tasks in ["list", "list_groups", "list_tags", "list_subtasks"]:
         raise ValueError(f"tasks={tasks} is not supported in AMD Quark. Please run `lm_eval --tasks {tasks}` instead.")
-    else:
+    elif isinstance(tasks, str):
         if os.path.isdir(tasks):
             import glob
 
@@ -340,6 +340,8 @@ def lm_eval_entrypoint(
                 raise ValueError(
                     f"Tasks not found: {missing}. Try `lm-eval --tasks {{list_groups,list_subtasks,list_tags,list}}` to list out all available names for task groupings; only (sub)tasks; tags; or all of the above, or pass '--verbosity DEBUG' to troubleshoot task registration issues."
                 )
+    else:
+        task_names = tasks
 
     if trust_remote_code:
         logger.info("Passed `--trust_remote_code`, setting environment variable `HF_DATASETS_TRUST_REMOTE_CODE=true`")

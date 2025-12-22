@@ -10,9 +10,10 @@ import warnings
 from pathlib import Path
 
 import torch
-from lm_eval.__main__ import try_parse_json
 from transformers import AutoProcessor
 
+from quark.contrib.llm_eval import eval_model
+from quark.shares.utils.import_utils import is_package_lower_or_equal
 from quark.torch import (
     ModelQuantizer,
     export_gguf,
@@ -24,15 +25,6 @@ from quark.torch import (
 )
 from quark.torch.export.api import _move_quantizer_to_dict
 from quark.torch.utils import TPDeviceManager
-
-# TODO: Using sys.path.append is bad practice.
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
-from customized_configuration import SUPPORTED_QUANT_SCHEME, get_config
-from model_preparation import get_model_type
-
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
-from quark.contrib.llm_eval import eval_model
 from quark.torch.utils.llm import (
     get_calib_dataloader,
     get_model,
@@ -40,6 +32,17 @@ from quark.torch.utils.llm import (
     prepare_for_moe_quant,
     revert_model_patching,
 )
+
+# TODO: Using sys.path.append is bad practice.
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from customized_configuration import SUPPORTED_QUANT_SCHEME, get_config
+from model_preparation import get_model_type
+
+if is_package_lower_or_equal("lm_eval", "0.4.9.2"):
+    from lm_eval.__main__ import try_parse_json
+else:
+    from lm_eval._cli.utils import try_parse_json
 
 
 def main(args: argparse.Namespace) -> None:
