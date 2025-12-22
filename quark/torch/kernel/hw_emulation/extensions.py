@@ -136,7 +136,10 @@ if torch.cuda.is_available():
         if platform.system().lower() == "windows":
             extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
         else:
-            extra_cuda_cflags.extend(["-O2"])
+            if (torch.version.hip is not None) and (os.getenv("PYTORCH_ROCM_ARCH") is None):
+                extra_cuda_cflags.extend(["-O2"])
+            else:
+                extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
     else:
         extra_cuda_cflags.extend(["-O2"])
 
