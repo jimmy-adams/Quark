@@ -64,10 +64,16 @@ except ImportError:
     exit(1)
 
 # Subcommand parsers, defined in separate files.
-from quark.experimental.cli import torch_llm_ptq
+from quark.experimental.cli import onnx_adapter, torch_llm_ptq
+from quark.experimental.cli.quark_onnx.export_oga import ExportOGA_CLI
+from quark.experimental.cli.quark_onnx.export_onnx import ExportONNX_CLI
+from quark.experimental.cli.quark_onnx.onnx_prepare_data import ONNXPrepareData_CLI
+from quark.experimental.cli.quark_onnx.onnx_ptq import OnnxPTQ_CLI
+from quark.experimental.cli.quark_onnx.onnx_ptq_autosearch import OnnxAutoSearch_CLI
+from quark.experimental.cli.quark_onnx.onnx_validate import ONNXValidate_CLI
 
 
-def get_cli_parser(only_torch_mode: bool = False) -> argparse.ArgumentParser:
+def get_cli_parser() -> argparse.ArgumentParser:
     """
     This function registers all subcommand parsers with the central parser, and return the master parser.
     Subcommand parsers are defined in separate files.
@@ -83,49 +89,39 @@ def get_cli_parser(only_torch_mode: bool = False) -> argparse.ArgumentParser:
         help="-h after command for additional help",
     )
 
+    onnx_ptq_parser = subparsers.add_parser("onnx-ptq", help="ONNX workflow Post-Training Quantization")
+    OnnxPTQ_CLI.register_subcommand(onnx_ptq_parser)
+    onnx_ptq_parser.set_defaults(func=OnnxPTQ_CLI)
+
+    onnx_autosearch_parser = subparsers.add_parser(
+        "onnx-autosearch", help="Automatically sample config space to quantize ONNX models"
+    )
+    OnnxAutoSearch_CLI.register_subcommand(onnx_autosearch_parser)
+    onnx_autosearch_parser.set_defaults(func=OnnxAutoSearch_CLI)
+
+    export_onnx_parser = subparsers.add_parser("export-onnx", help="Create ONNX model")
+    ExportONNX_CLI.register_subcommand(export_onnx_parser)
+    export_onnx_parser.set_defaults(func=ExportONNX_CLI)
+
+    export_oga_parser = subparsers.add_parser("export-oga", help="Create AWQ-quantized ONNX model")
+    ExportOGA_CLI.register_subcommand(export_oga_parser)
+    export_oga_parser.set_defaults(func=ExportOGA_CLI)
+
+    onnx_validate_parser = subparsers.add_parser("onnx-validate", help="Test the accuracy of the ONNX model")
+    ONNXValidate_CLI.register_subcommand(onnx_validate_parser)
+    onnx_validate_parser.set_defaults(func=ONNXValidate_CLI)
+
+    onnx_prepare_data_parser = subparsers.add_parser("onnx-prepare-data", help="Prepare data for ONNX model")
+    ONNXPrepareData_CLI.register_subcommand(onnx_prepare_data_parser)
+    onnx_prepare_data_parser.set_defaults(func=ONNXPrepareData_CLI)
+
     torch_llm_ptq_parser = subparsers.add_parser("torch-llm-ptq", help="PyTorch LLM Post-Training Quantization")
     torch_llm_ptq.TorchLLM_PTQ_CLI.register_subcommand(torch_llm_ptq_parser)
     torch_llm_ptq_parser.set_defaults(func=torch_llm_ptq.TorchLLM_PTQ_CLI)
 
-    if not only_torch_mode:
-        # Subcommand parsers, defined in separate files.
-        from quark.experimental.cli import onnx_adapter
-        from quark.experimental.cli.quark_onnx.export_oga import ExportOGA_CLI
-        from quark.experimental.cli.quark_onnx.export_onnx import ExportONNX_CLI
-        from quark.experimental.cli.quark_onnx.onnx_prepare_data import ONNXPrepareData_CLI
-        from quark.experimental.cli.quark_onnx.onnx_ptq import OnnxPTQ_CLI
-        from quark.experimental.cli.quark_onnx.onnx_ptq_autosearch import OnnxAutoSearch_CLI
-        from quark.experimental.cli.quark_onnx.onnx_validate import ONNXValidate_CLI
-
-        onnx_ptq_parser = subparsers.add_parser("onnx-ptq", help="ONNX workflow Post-Training Quantization")
-        OnnxPTQ_CLI.register_subcommand(onnx_ptq_parser)
-        onnx_ptq_parser.set_defaults(func=OnnxPTQ_CLI)
-
-        onnx_autosearch_parser = subparsers.add_parser(
-            "onnx-autosearch", help="Automatically sample config space to quantize ONNX models"
-        )
-        OnnxAutoSearch_CLI.register_subcommand(onnx_autosearch_parser)
-        onnx_autosearch_parser.set_defaults(func=OnnxAutoSearch_CLI)
-
-        export_onnx_parser = subparsers.add_parser("export-onnx", help="Create ONNX model")
-        ExportONNX_CLI.register_subcommand(export_onnx_parser)
-        export_onnx_parser.set_defaults(func=ExportONNX_CLI)
-
-        onnx_validate_parser = subparsers.add_parser("onnx-validate", help="Test the accuracy of the ONNX model")
-        ONNXValidate_CLI.register_subcommand(onnx_validate_parser)
-        onnx_validate_parser.set_defaults(func=ONNXValidate_CLI)
-
-        onnx_prepare_data_parser = subparsers.add_parser("onnx-prepare-data", help="Prepare data for ONNX model")
-        ONNXPrepareData_CLI.register_subcommand(onnx_prepare_data_parser)
-        onnx_prepare_data_parser.set_defaults(func=ONNXPrepareData_CLI)
-
-        onnx_adapter_parser = subparsers.add_parser("onnx-adapter", help="ONNX Adapter workflows")
-        onnx_adapter.ONNXAdapter_CLI.register_subcommand(onnx_adapter_parser)
-        onnx_adapter_parser.set_defaults(func=onnx_adapter.ONNXAdapter_CLI)
-
-        export_oga_parser = subparsers.add_parser("export-oga", help="Create AWQ-quantized ONNX model")
-        ExportOGA_CLI.register_subcommand(export_oga_parser)
-        export_oga_parser.set_defaults(func=ExportOGA_CLI)
+    onnx_adapter_parser = subparsers.add_parser("onnx-adapter", help="ONNX Adapter workflows")
+    onnx_adapter.ONNXAdapter_CLI.register_subcommand(onnx_adapter_parser)
+    onnx_adapter_parser.set_defaults(func=onnx_adapter.ONNXAdapter_CLI)
 
     return parser
 
@@ -136,11 +132,7 @@ def main(raw_args: list[str] | None = None) -> None:
     and feeds those forward into the appropriate subcommand's parser.
     """
 
-    only_torch_mode = False
-    if "onnx" not in str(raw_args):
-        only_torch_mode = True
-
-    parser = get_cli_parser(only_torch_mode)
+    parser = get_cli_parser()
     args, unknown_args = parser.parse_known_args(raw_args)
 
     assert hasattr(args, "func")  # Check if my_subparser.set_defaults(func=my_function) is set up properly.

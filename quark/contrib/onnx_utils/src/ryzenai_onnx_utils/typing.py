@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeGuard, TypeVar, overload
+from typing import Any, TypeGuard, TypeVar, Union, overload
 
 import onnx
 
@@ -165,6 +165,9 @@ StrictPassOutputArgs = tuple[list[onnx.NodeProto], list[onnx.TensorProto], list[
 PassFunction = Callable[[onnx.utils.Extractor, str, list[onnx.NodeProto], ReplaceParams], PassOutputArgs]
 PatternType = str | list[str] | list[SubPass]
 ShapeType = Sequence[int | str | None]
-DtypeType = onnx.TensorProto.DataType | int
+# newer versions of ONNX have onnx.TensorProto.DataType with a custom metaclass
+# from Protobuf that doesn't implement | support in Protobuf<=5.28. Using Union
+# is a workaround to prevent TypeError in this case
+DtypeType = Union[onnx.TensorProto.DataType, int]  # noqa: UP007
 
 TupleInts4 = tuple[int, int, int, int]
