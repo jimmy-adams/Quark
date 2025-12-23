@@ -254,12 +254,16 @@ def fake_calibration(model_input: str | Path | onnx.ModelProto) -> TensorsData:
     """
 
     def _get_fake_tensor_range(model: onnx.ModelProto) -> dict[str, tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]]:
+        initializer_names = set(init.name for init in model.graph.initializer)
+
         fake_tensor_range = {}
         for node in model.graph.node:
-            for input_ in node.input:
-                fake_tensor_range[input_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
-            for output_ in node.output:
-                fake_tensor_range[output_] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
+            for inp in node.input:
+                if inp not in initializer_names and inp not in fake_tensor_range:
+                    fake_tensor_range[inp] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
+            for out in node.output:
+                if out not in initializer_names and out not in fake_tensor_range:
+                    fake_tensor_range[out] = (np.array([0.0]).astype(np.float32), np.array([1.0]).astype(np.float32))
         return fake_tensor_range
 
     model = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)

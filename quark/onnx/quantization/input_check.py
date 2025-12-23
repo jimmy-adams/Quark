@@ -89,13 +89,9 @@ def check_static_quant_arguments(
                 if not isinstance(override, dict):
                     raise ValueError(f"The quant override {override} should be a dict.")
 
-                if "axis" in override:
-                    if (activation_type in quark_fp_types or weight_type in quark_fp_types) or (
-                        "quant_type" in override and override["quant_type"] in quark_fp_types
-                    ):
-                        logger.warning(
-                            f"The per-channel quant override {override} can not be applied on float quant types."
-                        )
+                quant_type = override.get("quant_type", weight_type)
+                if "axis" in override and quant_type in quark_fp_types:
+                    raise ValueError(f"The per-channel quant override {override} can not be applied on {quant_type}.")
 
     if not check_ir_version(model_input):
         logger.warning(
