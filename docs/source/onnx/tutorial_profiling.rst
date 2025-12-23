@@ -87,7 +87,7 @@ This generates a memory usage plot similar to the one shown below (example figur
    :width: 600px
    :align: center
 
-1. **GPU memory profiling(ROCM)**
+3. **GPU memory profiling(ROCM)**
 
 For workflows involving ROCMExecutionProvider or any GPU-based quantization step, Quark ONNX offers a lightweight tool to monitor ROCm GPU memory usage in real time.
 
@@ -107,7 +107,7 @@ This utility records GPU memory usage at fixed intervals and saves the result as
    :align: center
 
 
-1. **Profiling the Layer with the Largest Estimated Memory Usage**
+4. **Profiling the Layer with the Largest Estimated Memory Usage**
 
 When performing quantization with finetuning, profiling every layer can be time-consuming. To accelerate the process, Quark ONNX allows you to profile only the layer with the highest estimated memory usage.
 

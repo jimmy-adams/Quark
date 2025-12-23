@@ -90,6 +90,39 @@ Release 0.11
 
       -  The ``--layer_quant_scheme`` argument format in ``examples/torch/language_modeling/llm_ptq/quantize_quark.py`` and ``quark torch-llm-ptq`` CLI has changed to repeated arguments with pattern and scheme pairs (e.g., ``--layer_quant_scheme lm_head int8 --layer_quant_scheme '*down_proj' fp8``).
 
+-  **AMD Quark for ONNX**
+
+   -  New Features:
+
+      -  Auto Search Pro
+
+         -  Hierarchical Search: Support for conditional and nested hyperparameter trees for advanced search strategies.
+         -  Custom Objectives: Support custom evaluation logic that perfectly aligns with specific needs.
+         -  Sampler Flexibility: Various samplers ('TPE', 'Grid Search', etc) are available .
+         -  Parallel search: Take advantage of parallelization to run multiple searches simultaneously, reducing time to solution.
+         -  Checkpoint: Resume interrupted hyperparameter optimization from the last checkpoint.
+         -  Visualization: View real-time visualizations that show your optimization performance and feature importance, making it easier to interpret results.
+         -  Output Saving: Automatically save the best configuration, study database, and generated plots for your analysis.
+
+      -  Latency and memory usage profiling
+
+         -  Latency Profiling: Each quantization stage performs specific operations that contribute to the overall quantization pipeline, and their individual latency are reported in the profiling results.
+         -  Memory profiling
+
+            -  CPU Memory Profiling: By wrapping the Python script with mprof, we can record detailed memory traces during execution.
+            -  ROCM GPU Memory Profiling:  For workflows involving ROCMExecutionProvider or any GPU-based quantization step, Quark ONNX offers a lightweight tool to monitor ROCm GPU memory usage in real time.
+
+      -  Tensor-wise per-channel versus per-tensor support: Add support for setting tensor-wise per-channel or per-tensor choice.
+
+   -  Enhancements:
+
+      -  Significantly speedup the calibration process using parallel computation.
+      -  Fixed seed for FastFinetune.
+
+   -  Bug fixes and minor improvements:
+
+      -  Fixed percentile value selection for LayerwisePercentile.
+
 -  **Quark ONNX API Refactor**
 
    -  Before Refactor:
