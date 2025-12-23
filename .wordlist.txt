@@ -993,6 +993,10 @@ subblock
 subblocks
 subclasses
 subclassing
+Subcommand
+Subcommands
+subcommand
+subcommands
 subfolder
 subgraph
 subgraphs
