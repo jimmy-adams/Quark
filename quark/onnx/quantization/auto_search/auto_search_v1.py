@@ -1157,7 +1157,7 @@ class AutoSearch:
         lr = "LearningRate"
         results = []
         for item_config in all_configs:
-            _, _, l3_conf = split_config_levels(item_config)
+            *_, l3_conf = split_config_levels(item_config)
             if numiter_lr_key in l3_conf:
                 item_config["extra_options"]["FastFinetune"][numiter] = l3_conf[numiter_lr_key][0]
                 item_config["extra_options"]["FastFinetune"][lr] = l3_conf[numiter_lr_key][1]

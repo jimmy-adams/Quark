@@ -1359,12 +1359,10 @@ def get_output_nodes_of_node(node: NodeProto, model: GraphProto) -> list[NodePro
     output_nodes_list = []
     for output in node.output:
         for one_node in model.node:
-            for one_node_in in one_node.input:
-                if one_node_in == output:
-                    if one_node and one_node.name not in output_nodes_list:
-                        output_nodes_list.append(one_node)
-                    else:
-                        logger.info(f"the output_node:{one_node.name} already in list")
+            if output in one_node.input and one_node.name not in output_nodes_list:
+                output_nodes_list.append(one_node)
+            elif output in one_node.input:
+                logger.info(f"the output_node:{one_node.name} already in list")
     return output_nodes_list
 
 
@@ -1452,7 +1450,7 @@ def check_relu_like_node(model: ModelProto, node: NodeProto) -> bool:
     if node.op_type == "Relu":
         return True
     elif node.op_type == "Clip":
-        min_value, _, _ = get_clip_min_max(model, node)
+        min_value, *_ = get_clip_min_max(model, node)
         if min_value == 0:
             return True
     return False

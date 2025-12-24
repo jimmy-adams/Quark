@@ -313,7 +313,7 @@ def compute_minmse_worker(
             upper_limit = np.percentile(d, 100 - (100 - percentile) / 2)
         d = d[(d >= lower_limit) & (d <= upper_limit)]
 
-        rmin_mse, rmax_mse, _, _, _ = quantize_data(
+        rmin_mse, rmax_mse, *_ = quantize_data(
             data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
         )
         return (rmin_mse, rmax_mse)
@@ -328,7 +328,7 @@ def compute_minmse_worker(
         else:
             raise ValueError("The dims of samples do not match exactly!")
 
-        rmin_mse, rmax_mse, _, _, _ = quantize_data(
+        rmin_mse, rmax_mse, *_ = quantize_data(
             data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
         )
         return (rmin_mse, rmax_mse)

@@ -388,7 +388,7 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         if input_name in self.quantized_value_map:
             input_scale_name = self.quantized_value_map[input_name].scale_name
         elif input_name in self.quantization_params:
-            _, input_scale_name, _, _, _ = self._get_quantization_params(input_name)
+            _, input_scale_name, *_ = self._get_quantization_params(input_name)
         else:
             raise ValueError(f"Expected {input_name} to be in quantized value map for static quantization")
 
@@ -608,7 +608,7 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
         # Update packed weight, zero point, and scale initializers
         weight_data = tensor_proto_to_array(weight)
 
-        _, _, zero_point, scale, q_weight_data = quantize_data(
+        *_, zero_point, scale, q_weight_data = quantize_data(
             data=weight_data.flatten(),
             qType=qType,
             symmetric=self.is_weight_symmetric,

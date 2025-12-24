@@ -100,11 +100,8 @@ class BiasCorrection:
                 if len(node.input) == 3:
                     bias_tensor_name = node.input[2]
                 node_bias_corr_output_map[node.name] = (sub_model_input, sub_model_output, bias_tensor_name)
-                if sub_model_input not in all_sub_model_in_out:
-                    all_sub_model_in_out.append(sub_model_input)
-                if sub_model_output not in all_sub_model_in_out:
-                    all_sub_model_in_out.append(sub_model_output)
-        for inter_output in all_sub_model_in_out:
+                all_sub_model_in_out.extend([sub_model_input, sub_model_output])
+        for inter_output in set(all_sub_model_in_out):
             if inter_output not in model_original_outputs:
                 logger.debug(f"output:{value_infos[inter_output]}")
                 model.graph.output.append(value_infos[inter_output])
@@ -211,7 +208,7 @@ def bias_correction(
             bc_node_start = float_node_obj_map[bc_node_name]
             bc_node_end = float_node_obj_map[bc_node_name]
             node_output_nodes1 = get_output_nodes_of_node(bc_node_start, model.graph)
-            while len(node_output_nodes1) > 0:
+            while node_output_nodes1:
                 if node_output_nodes1[0].op_type in linear_and_quant_node_type:
                     inter_node = node_output_nodes1[0]
                     bc_node_end = inter_node
@@ -219,27 +216,24 @@ def bias_correction(
                 else:
                     break
 
-            quant_in_out_bias_tensor = bc_in_out_bias_tensor
-            bc_input_tensor_name = quant_in_out_bias_tensor[0]
-            bc_output_tensor_name = quant_in_out_bias_tensor[1]
-            quant_node_bias_name = quant_in_out_bias_tensor[2]
-            quant_input = quant_clean_merged_dict[bc_input_tensor_name]
+            bc_input_tensor_name = bc_in_out_bias_tensor[0]
+            bc_output_tensor_name = bc_in_out_bias_tensor[1]
+            quant_node_bias_name = bc_in_out_bias_tensor[2]
+            quant_in_tensor = quant_clean_merged_dict[bc_input_tensor_name]
             quant_output = quant_clean_merged_dict[bc_output_tensor_name]
-            quant_in_tensor = quant_input
             float_output = inference_sub_model_with_data(model, {bc_node_name: quant_in_tensor}, [bc_node_end.name])
 
             quant_out_tensor = np.array(quant_output)
             float_out_tensor = np.array(float_output)
             if quant_out_tensor.ndim == 5:
                 axis_reduce_4dim = (0, 1, 3, 4)
-                float_quant_diff = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_4dim)
+                float_quant_diff_mean = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_4dim)
             elif quant_out_tensor.ndim == 3:
                 axis_reduce_2dim = (0, 1)
-                float_quant_diff = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_2dim)
+                float_quant_diff_mean = np.mean((float_out_tensor - quant_out_tensor), axis=axis_reduce_2dim)
             else:
                 logger.warning("the bias correction only support ndim 2 or 4")
                 continue
-            float_quant_diff_mean = float_quant_diff
             if quant_node_bias_name:
                 quant_bias_node = quant_output_tensor_node_map[quant_node_bias_name]
                 bias_name = quant_bias_node.input[0]
@@ -266,7 +260,7 @@ def bias_correction(
                     symmetric = (
                         False if "ActivationSymmetric" not in extra_options else extra_options["ActivationSymmetric"]
                     )
-                    _, _, zp, scale, quantized_data = quantize_data(
+                    *_, quantized_data = quantize_data(
                         data=bias_data_bc, qType=bias_init.data_type, symmetric=symmetric, method=calibrate_method
                     )
                 elif calibrate_method in [CalibrationMethod.MinMax, CalibrationMethod.Percentile]:

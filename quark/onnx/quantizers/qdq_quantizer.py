@@ -959,7 +959,7 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
             assert isinstance(scale, np.ndarray), f"Unexpected type {type(scale)}"
 
         else:
-            _, _, zero_point, scale, q_weight_data = quantize_data(
+            *_, zero_point, scale, q_weight_data = quantize_data(
                 weight_data.flatten(),
                 qType,
                 quant_overrides.get("symmetric", self.is_weight_symmetric),
@@ -1126,7 +1126,7 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                 )
 
             else:
-                _, _, zero_point, scale, quantized_per_channel_data = quantize_data(
+                *_, zero_point, scale, quantized_per_channel_data = quantize_data(
                     per_channel_data.flatten(),
                     weight_qType,
                     symmetric,
