@@ -65,9 +65,7 @@ clean_quark_torch_extensions_cache
 verify_quark_import_with_kernel_build
 
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
-cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
-pip install -r requirements.txt
-pip install -r ../../../contrib/llm_eval/requirements.txt
+pip install -r quark/experimental/cli/requirements.txt
 cd ${WORKSPACE_ROOT_DIR}
 
 OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_cli"
