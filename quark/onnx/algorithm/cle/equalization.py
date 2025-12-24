@@ -462,7 +462,28 @@ class Equalization(Optimizer):
                 if node not in nodes_to_remove:
                     nodes_to_remove.append(node)
                 for init in init_min_max:
-                    if init not in init_to_remove:
+
+                    def _check_init_for_clip(model: ModelProto, init_name: str) -> bool:
+                        """Check if an initializer is only used by Clip nodes.
+
+                        Args:
+                            model: The ONNX model to check.
+                            init_name: The name of the initializer to check.
+
+                        Returns:
+                            bool: True if the initializer is only used by Clip nodes, False otherwise.
+                        """
+                        flag_clip = True
+                        for node in model.graph.node:
+                            if node.op_type == "Clip":
+                                continue
+                            if init_name in node.input:
+                                flag_clip = False
+                                break
+                        return flag_clip
+
+                    flag_clip = _check_init_for_clip(self.model, init)
+                    if init not in init_to_remove and flag_clip:
                         init_to_remove.append(init)
         self.model = remove_nodes(self.model, nodes_to_remove)
         self.model = remove_initializers(self.model, init_to_remove)
