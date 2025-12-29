@@ -34,6 +34,9 @@ def generate_pattern(
 
     matmul_0 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][1])
     matmul_0.inputs[0] = "b0"
+    if "MLADFRMSNORM" in patterns[0][1]:
+        patterns[0][1] = str(matmul_0)
+        return patterns
     patterns[0][1] = str(matmul_0)
     matmul_1 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][2])
     matmul_1.inputs[0] = "b0"

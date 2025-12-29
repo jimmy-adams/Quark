@@ -43,7 +43,7 @@ def replacement(
 
     rms_norm = onnx.helper.make_node(
         "MLADFRMSNORM",
-        inputs=[input_cast_0[0].output[0], gamma_bf.name],
+        inputs=[input_cast_0[0].output[0], gamma_bf.name, eps_tensor.name],
         outputs=[output_cast_1[0].input[0]],
         name=f"rms_norm_{pass_id}",
         domain=domain,

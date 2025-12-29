@@ -80,7 +80,8 @@ def replacement(
     else:
         input_cast_1 = input_cast_0
         # return subgraph, [], None
-
+    eps = onnx.helper.get_node_attr_value(ssln, "epsilon")
+    eps_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(np.array([eps]), f"eps_{pass_id}")
     # input_cast_1, input_tvi_1 = add_cast_dtype_to_bfloat16_auto(ssln.input[1], pass_id, domain, extractor)
     # new_nodes.extend(input_cast_1)
     # new_tvis.extend(input_tvi_1)
@@ -93,7 +94,7 @@ def replacement(
     gamma = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(ssln.input[2], extractor)
     gamma_bf = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(gamma, ssln.input[2] + ".bf")
     new_initializers.append(gamma_bf)
-
+    new_initializers.append(eps_tensor)
     output_cast_0, output_tvi_0 = add_cast_bfloat16_to_dtype_auto(ssln.output[0], pass_id, domain, extractor)
     new_nodes.extend(output_cast_0)
     new_tvis.extend(output_tvi_0)
@@ -115,7 +116,7 @@ def replacement(
 
     rmsadd = onnx.helper.make_node(
         "FlatRMSAdd",
-        inputs=[input_cast_0[0].output[0], input_cast_1[0].output[0], gamma_bf.name],
+        inputs=[input_cast_0[0].output[0], input_cast_1[0].output[0], gamma_bf.name, eps_tensor.name],
         outputs=new_outputs,
         name=f"FlatRMSAdd_{pass_id}",
         domain=domain,

@@ -22,10 +22,6 @@ def replacement(
 
     op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
 
-    if op_version == "flat":
-        # currently token fusion does not have standalone rmsnorm kernel
-        return subgraph, [], None
-
     new_nodes = []
     new_tvis = []
     eps = onnx.helper.get_node_attr_value(sln_0, "epsilon")
