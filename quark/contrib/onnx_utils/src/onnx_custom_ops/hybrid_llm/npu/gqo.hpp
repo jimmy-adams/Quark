@@ -301,7 +301,10 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   float scale_;
   int64_t head_size_ = 0;
   Ort::Logger m_logger{nullptr};
-  std::vector<size_t> flash_mha_granularity_ = {128, 256, 512, 768, 1024, 2048};
+  std::vector<size_t> flash_mha_granularity_ = {128,  256,  512,  640,
+                                                1024, 1152, 1280, 1536,
+                                                1664, 2048, 2176, 2304,
+                                                2560, 2816, 3072, 4096};
 
   static constexpr size_t kHeadSinkIdx = 11;
   // threshold over which we will calculate attention in chunks
