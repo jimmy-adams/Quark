@@ -5,7 +5,7 @@ name: Quark Coverity scan
 
 on:
  schedule:
-     - cron: "30 3 * * 3"
+     - cron: "30 3 * * 0"
  pull_request:
     branches:
       - 'release/**'
