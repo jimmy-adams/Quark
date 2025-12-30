@@ -47,6 +47,9 @@ def replacement(
         domain=domain,
     )
 
+    enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    if enable_ctrl_pkt:
+        ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "enable_ctrl_pkt", True)
     ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", op_version)
     new_nodes.append(rms_norm)
     new_nodes.extend(output_cast_0)
