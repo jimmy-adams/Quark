@@ -19,7 +19,7 @@ def replacement(
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below
-    subpass_index = int(pass_id.split("_")[1])
+    subpass_index = int(pass_id.split("_")[1]) % 2
     match_index = int(pass_id.split("_")[2])
     buffer_offset = (subpass_index + match_index) * 4
     alias_offset = (subpass_index + match_index) * 2
@@ -76,5 +76,19 @@ PATTERN = [
         "MladfMatMul([a1,?,?,?,?,?], ?)",
         "FLATMHA([a0,a2,?,?,?,?], [?,?])",
     ],
+    [
+        "MLADFRMSNORM([?,?], a1)",
+        "MladfMatMul([a1,?,?,?,?,?], a0)",
+        "MladfMatMul([a1,?,?,?,?,?], a2)",
+        "MladfMatMul([a1,?,?,?,?,?], ?)",
+        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
+    ],
+    [
+        "FlatRMSAdd([?,?], [?, a1])",
+        "MladfMatMul([a1,?,?,?,?,?], a0)",
+        "MladfMatMul([a1,?,?,?,?,?], a2)",
+        "MladfMatMul([a1,?,?,?,?,?], ?)",
+        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
+    ],
 ]
-REPLACEMENT = [replacement] * 2
+REPLACEMENT = [replacement] * 4
