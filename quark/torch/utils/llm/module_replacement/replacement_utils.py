@@ -54,7 +54,7 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
     num_experts = config.num_local_experts
     intermediate_size = config.intermediate_size
 
-    print("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
+    logger.info("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
     with init_empty_weights():
         new_experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
 
@@ -120,7 +120,7 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
                     layer = getattr(mlp_expert, layer_name)
                     add_hook_to_module(layer, quark_hook)
                 else:
-                    print(f"Warning: Llama4TextMLP expert {i} missing {layer_name} layer during weight transfer.")
+                    logger.warning(f"Llama4TextMLP expert {i} missing {layer_name} layer during weight transfer.")
 
         else:
             if hasattr(mlp_expert, "gate_proj") and mlp_expert.gate_proj is not None:
@@ -141,7 +141,7 @@ def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Lla
 
     # Replace the experts module in the MoE model
     moe_model.experts = new_experts
-    print("Successfully replaced experts in the model with SequentialLlama4TextExperts.")
+    logger.info("Successfully replaced experts in the model with SequentialLlama4TextExperts.")
 
     # Optional: Explicitly delete the old experts object reference
     # The memory will be freed by GC if no other references exist
@@ -256,7 +256,7 @@ def _gptoss_sync_weights_to_linear(module: nn.Module) -> bool:
             module._weights_synced = True
             return True
     except Exception as e:
-        print(f"Warning: Failed to sync weights: {e}")
+        logger.warning(f"Failed to sync weights: {e}")
         return False
 
 
@@ -464,7 +464,7 @@ def replace_granite_moe_experts_with_linear(moe_module: Any) -> None:
         delattr(moe_module, "input_linear")
         delattr(moe_module, "output_linear")
 
-    print(f"Successfully replaced {num_experts} experts with separate linear layers")
+    logger.info(f"Successfully replaced {num_experts} experts with separate linear layers")
 
 
 @torch.no_grad()
@@ -563,7 +563,7 @@ def replace_qwen3vlmoe_experts_with_linear(experts_module: "Qwen3VLMoeTextExpert
     Convert fused gate+up experts in `Qwen3VLMoeTextExperts` into three separate Linear layers
     per expert: `gate_proj`, `up_proj`, and `down_proj`.
     """
-    print("Converting Qwen3VLMoeTextExperts to use separate gate up down Linear layers...")
+    logger.info("Converting Qwen3VLMoeTextExperts to use separate gate/up/down Linear layers...")
 
     # ----- Resolve properties and device/dtype -----
     num_experts: int = experts_module.num_experts
@@ -667,7 +667,7 @@ def _qwen3vlmoe_sync_weights_to_linear(module: nn.Module) -> bool:
             module._weights_synced = True
             return True
     except Exception as e:
-        print(f"Warning: Failed to sync weights: {e}")
+        logger.warning(f"Failed to sync weights: {e}")
         return False
 
 

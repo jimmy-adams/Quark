@@ -42,7 +42,8 @@ class DuplicateFilter(logging.Filter):
         self.msgs: set[str] = set()
 
     def filter(self, record: LogRecord) -> bool:
-        allow_duplicate = getattr(record, "allow_duplicate", False)
+        # Default to allowing duplicates unless a caller explicitly disables them.
+        allow_duplicate = getattr(record, "allow_duplicate", True)
         if allow_duplicate or record.msg not in self.msgs:
             self.msgs.add(record.msg)
             return True
@@ -62,11 +63,17 @@ class ScreenLogger:
 
     def __init__(self, name: str) -> None:
         self.logger = logging.getLogger(f"{name}_screen")
-        console_handler = logging.StreamHandler()
         self.logger.propagate = False
-        console_formatter = CustomFormatter()
-        console_handler.setFormatter(console_formatter)
-        self.logger.addHandler(console_handler)
+        # Ensure we don't accumulate duplicate handlers/filters across repeated imports.
+        if not any(isinstance(h, logging.StreamHandler) for h in self.logger.handlers):
+            console_handler = logging.StreamHandler()
+            console_formatter = CustomFormatter()
+            console_handler.setFormatter(console_formatter)
+            self.logger.addHandler(console_handler)
+
+        if not any(isinstance(f, DuplicateFilter) for f in self.logger.filters):
+            self.logger.addFilter(DuplicateFilter())
+
         self.logger.setLevel(self._shared_level)
         self._instances.append(self)
 

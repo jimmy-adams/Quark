@@ -24,6 +24,7 @@ except ImportError:
 try:
     from quark.contrib.llm_eval import ppl_eval, ppl_eval_with_synthetic_dataset
     from quark.experimental.cli import base_cli
+    from quark.shares.utils.log import ScreenLogger
     from quark.torch import (
         LLMTemplate,
         ModelQuantizer,
@@ -38,6 +39,8 @@ try:
 except ImportError:
     print("AMD Quark needs to be installed with e.g. `pip3 install amd-quark`.")
     exit(1)
+
+logger = ScreenLogger(__name__)
 
 
 class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
@@ -179,10 +182,10 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         dname += "/torch_llm/llm_ptq/"
         os.makedirs(dname, exist_ok=True)
         os.chdir(dname)
-        print("\n[INFO]: Working directory is now=" + dname)
+        logger.info(f"Working directory is now={dname}")
 
         # 1. Define original model
-        print("\n[INFO]: Loading model ...")
+        logger.info("Loading model ...")
 
         # We currently use CPU memory to load large models because GPU memory is typically smaller.
         # The model will be dispatched to different GPUs based on the total number of GPUs specified by torchrun --nproc-per-node.
@@ -210,7 +213,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
             processor.save_pretrained(args.output_dir)
 
         # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
-        print("\n[INFO]: Loading dataset ...")
+        logger.info("Loading dataset ...")
         # When the model is small, accelerate will place it on the last device
         main_device = model.device if hasattr(model, "device") else args.device
         calib_dataloader = get_calib_dataloader(
@@ -259,7 +262,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         model = quantizer.freeze(model)
 
         # 6. (Optional) Model exporting
-        print("\n[INFO]: Exporting hugging face format safetensors...")
+        logger.info("Exporting hugging face format safetensors...")
         with torch.no_grad():
             export_safetensors(
                 model=model,
@@ -272,7 +275,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 tokenizer.save_pretrained(args.output_dir)  # type: ignore[attr-defined]
 
         if not args.skip_evaluation:
-            print("\n[INFO]: Evaluating ...")
+            logger.info("Evaluating ...")
             # Prepare test data for perplexity evaluation
             if args.evaluation_dataset == "wikitext":
                 testdata = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
@@ -284,4 +287,4 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
                 ppl = ppl_eval_with_synthetic_dataset(tokenizer, model, main_device, args.evaluation_dataset)
             else:
                 raise ValueError(f"Unsupported evaluation dataset: {args.evaluation_dataset}")
-            print(f"\n[INFO] Perplexity: {ppl.item()}")
+            logger.info(f"Perplexity: {ppl.item()}")

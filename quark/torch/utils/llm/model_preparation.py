@@ -33,6 +33,8 @@ import psutil  # type: ignore[import-untyped]
 import torch
 import torch.nn as nn
 
+from quark.shares.utils.log import ScreenLogger
+
 from ..torch_utils import setattr_recursive
 from .module_replacement.dbrx_expert import DbrxExperts_
 from .module_replacement.replacement_utils import (
@@ -43,11 +45,13 @@ from .module_replacement.replacement_utils import (
     replace_qwen3vlmoe_experts_with_linear,
 )
 
+logger = ScreenLogger(__name__)
+
 
 def get_tokenizer(
     ckpt_path: str, max_seq_len: int = 2048, model_type: str | None = None, trust_remote_code: bool = True
 ) -> AutoTokenizer:
-    print(f"Initializing tokenizer from {ckpt_path}")
+    logger.info(f"Initializing tokenizer from {ckpt_path}")
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path, padding_side="left", trust_remote_code=trust_remote_code)  # type: ignore[no-untyped-call]
     if model_type and model_type in ["qwen", "qwen2"]:
         # qwen2 use token id 151643 as pad and eos tokens
@@ -58,7 +62,8 @@ def get_tokenizer(
         tokenizer.pad_token = tokenizer.eos_token
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    assert tokenizer.pad_token is not None, f"Pad token for {model_type} cannot be set!"
+    if tokenizer.pad_token is None:
+        raise ValueError(f"Pad token cannot be resolved (model_type={model_type}, ckpt_path={ckpt_path}).")
 
     return tokenizer
 
@@ -70,7 +75,7 @@ def prepare_for_moe_quant(model: nn.Module) -> None:
             if isinstance(module, DbrxExperts):
                 new_experts = DbrxExperts_.from_float(module)
                 setattr_recursive(model, name, new_experts)
-                print(f"Module {name} has been replaced")
+                logger.info(f"Module replaced for quantization: {name} ({type(module)} -> {type(new_experts)})")
             elif isinstance(module, Llama4TextMoe):
                 replace_llama4_experts_with_sequential(module, model.config.text_config)
     elif model.config.model_type == "gpt_oss":
@@ -136,7 +141,7 @@ def get_model(
     elif data_type == "auto":
         model_dtype = data_type
     else:
-        raise ValueError(f"{data_type} not support for current model")
+        raise ValueError(f"Unsupported data_type={data_type}. Expected one of: float16, bfloat16, float32, auto.")
     config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=trust_remote_code)
     max_memory = None
     if multi_device:
@@ -200,6 +205,11 @@ def get_model(
                 attn_implementation=attn_implementation,
             )  # type: ignore[no-untyped-call]
         except Exception:
+            # Some models / transformers versions do not accept attn_implementation.
+            logger.exception(
+                "AutoModelForCausalLM.from_pretrained failed with attn_implementation=%s, retrying without it.",
+                attn_implementation,
+            )
             model = AutoModelForCausalLM.from_pretrained(
                 ckpt_path,
                 device_map=device,
@@ -215,7 +225,7 @@ def get_model(
         ):
             model.register_for_auto_class("AutoModelForCausalLM")  # type: ignore[no-untyped-call]
     if multi_device and hasattr(model, "hf_device_map"):
-        print("device_map:", model.hf_device_map)
+        logger.info(f"hf_device_map: {model.hf_device_map}")
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
     model.config._name_or_path = ckpt_path
 
@@ -230,9 +240,9 @@ def save_model(model: nn.Module, tokenizer: AutoTokenizer | None, save_dir: str)
     if tokenizer is None and getattr(model.config, "_name_or_path", None):  # type: ignore[attr-defined]
         try:
             tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)  # type: ignore[attr-defined,no-untyped-call]
-            print(f"Save the tokenizer from pretrained: {model.config._name_or_path}")  # type: ignore[attr-defined]
-        except Exception as e:
-            print(f"An error occurred when loading tokenizer: {e}")
+            logger.info(f"Saving tokenizer from pretrained: {model.config._name_or_path}")  # type: ignore[attr-defined]
+        except Exception:
+            logger.exception("Failed to load tokenizer for saving.")
     if tokenizer is not None:
         tokenizer.save_pretrained(save_dir)  # type: ignore[attr-defined]
 
@@ -242,7 +252,8 @@ def set_seed(seed: int) -> None:
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    torch.cuda.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.deterministic = True
 
 

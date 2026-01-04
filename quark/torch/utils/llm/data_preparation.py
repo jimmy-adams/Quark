@@ -20,6 +20,10 @@ from transformers import (  # type: ignore[attr-defined]
     default_data_collator,
 )
 
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
 
 def get_pileval(
     tokenizer: PreTrainedTokenizer, nsamples: int, seqlen: int, device: str | None, seed: int = 0
@@ -84,8 +88,8 @@ def get_calib_dataloader_for_benchmark(
     if dataset_name == "pileval_for_awq_benchmark":
         samples = get_pileval(tokenizer, num_calib_data, seqlen, device, seed=42)
         if batch_size != len(samples):
-            print(
-                f"[INFO-Warning] For AWQ benchmark, batch_size should be {len(samples)}. Changing batch_size to {len(samples)}."
+            logger.warning(
+                f"For AWQ benchmark, batch_size should be {len(samples)}. Changing batch_size to {len(samples)}."
             )
             batch_size = len(samples)
     elif dataset_name == "wikitext_for_gptq_benchmark":
@@ -300,12 +304,12 @@ def get_trainer_dataset(
     if max_train_samples:
         max_train_samples = min(len(train_dataset), max_train_samples)
         train_dataset = train_dataset.select(range(max_train_samples))
-        print(f"select {max_train_samples} from training data to build train dataset ...")
+        logger.info(f"select {max_train_samples} from training data to build train dataset ...")
 
     if max_eval_samples:
         max_eval_samples = min(len(eval_dataset), max_eval_samples)
         eval_dataset = eval_dataset.select(range(max_eval_samples))
-        print(f"select {max_eval_samples} from test data to build eval dataset ...")
+        logger.info(f"select {max_eval_samples} from test data to build eval dataset ...")
 
     train_dataset = train_dataset.map(tokenize_add_label, remove_columns=list(train_dataset.features))
     train_dataset = ConcatDataset(train_dataset, seqlen)  # type: ignore[no-untyped-call]
