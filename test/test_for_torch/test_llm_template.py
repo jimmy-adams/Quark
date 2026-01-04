@@ -116,6 +116,7 @@ def test_supported_schemes():
         "uint4_wo_128",
         "uint4_wo_per_channel",
         "mxfp4",
+        "mxfp4_mxfp6_e2m3",
         "mxfp4_fp8",
         "mxfp6_e3m2",
         "mxfp6_e2m3",

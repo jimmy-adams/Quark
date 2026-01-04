@@ -169,6 +169,19 @@ class MXFP6E2M3Scheme(QuantizationScheme):
         return QLayerConfig(weight=spec, input_tensors=spec_dynamic)
 
 
+class MXFP4_MXFP6E2M3Scheme(QuantizationScheme):
+    """Scheme for MXFP4 weight and MXFP6E2M3 activation input quantization."""
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+        input_spec = OCP_MXFP6E2M3Spec(ch_axis=-1, is_dynamic=True).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class MX6Scheme(QuantizationScheme):
     """Scheme for MX6 quantization."""
 
@@ -255,6 +268,7 @@ class QuantizationSchemeCollection:
         self._schemes["mxfp4"] = MXFP4Scheme()
         self._schemes["mxfp6_e3m2"] = MXFP6E3M2Scheme()
         self._schemes["mxfp6_e2m3"] = MXFP6E2M3Scheme()
+        self._schemes["mxfp4_mxfp6_e2m3"] = MXFP4_MXFP6E2M3Scheme()
         self._schemes["mxfp4_fp8"] = MXFP4_FP8Scheme()
 
         # MX6 quantization schemes
