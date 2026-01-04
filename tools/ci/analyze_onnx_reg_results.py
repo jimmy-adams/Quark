@@ -22,11 +22,9 @@ weekly_config_list = [
     "mixed_precision",
     "layerwise",
     "bfp",
-    "mixed_precision",
     "crypto_mode",
     "huggingface_timm",
     "ryzen_ai_resnet50",
-    "ryzen_ai_yolov8",
 ]
 
 llm_config_list = ["gptq", "smooth_quant"]
@@ -159,7 +157,7 @@ def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_fil
     diff_count = 0
     for model in model_list:
         for config in config_list:
-            log_files = glob.glob(f"{log_dir}/{config}_{model}_validate*.log")
+            log_files = glob.glob(f"{log_dir}/{config}_validate*.log")
             if len(log_files) == 1:
                 log_file = log_files[0]
                 with open(log_file) as f:
