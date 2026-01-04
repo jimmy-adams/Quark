@@ -660,8 +660,9 @@ class ModelOptimizer:
         :param params: Optimization parameters
         """
         # Warning for the two advanced features that are currently not supported
-        if len(params.lr_adjust) != 0:
-            logger.warning("Adjusting lr is not supported currently in this optimizer")
+        if params.lr_adjust is not None:
+            if len(params.lr_adjust) != 0:
+                logger.warning("Adjusting lr is not supported currently in this optimizer")
 
         if params.selective_update:
             logger.warning("Selective update is not supported currently in this optimizer")
