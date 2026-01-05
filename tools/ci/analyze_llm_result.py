@@ -27,7 +27,7 @@ def extract_ppl_and_time(log_path):
     if not os.path.exists(log_path):
         return "N/A", "N/A"
 
-    ppl_re = re.compile(r"\[INFO\]\s*Perplexity:\s*([0-9.]+)")
+    ppl_re = re.compile(r"\[(?:[A-Z]+-)?INFO\]:?\s*Perplexity:\s*([0-9.]+)")
     time_re = re.compile(r"Time elapsed:\s*([\d:]+)")
 
     ppl_list = []
