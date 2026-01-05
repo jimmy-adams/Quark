@@ -52,8 +52,8 @@ class GqaKernelInfo {
                                                        1024, 1152, 1280, 1536,
                                                        1664, 2048, 2176, 2304,
                                                        2560, 2816, 3072, 4096};
-  const static inline std::set<int> kSupportedNumHeads{2,  4,  8,  12,
-                                                       16, 24, 28, 32};
+  const static inline std::set<int> kSupportedNumHeads{2,  3,  4,  8,  9,
+                                                       12, 16, 24, 28, 32};
 
   std::set<int> supported_seqlen_;
 };
