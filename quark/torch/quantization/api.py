@@ -6,7 +6,6 @@
 
 import json
 import time
-from dataclasses import fields
 from typing import Any, Iterable
 
 import torch
@@ -21,7 +20,7 @@ from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
-from quark.torch.quantization.config.config_verification import init_quantization_config
+from quark.torch.quantization.config.config_verification import ConfigVerifier
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import (
@@ -94,12 +93,9 @@ class ModelQuantizer:
 
     def __init__(self, config: QConfig, multi_device: bool = False) -> None:
         self.config = config
-        self.is_all_dynamic: bool | None = None
-        self.is_weight_only: bool | None = None
-        self.is_act_dynamic: bool | None = None
-        self.is_act_contain_scale_per_tensor: bool | None = None
         self._is_accelerate: bool | None = None
         self.multi_device: bool = multi_device
+        self.config_verifier = ConfigVerifier(config)
         self.init_config()
 
     @gpu_memory_profiled(tag=" QuantizeModel")  # type: ignore[arg-type]
@@ -187,7 +183,7 @@ class ModelQuantizer:
             log_dir.mkdir(parents=True, exist_ok=True)
 
             stats: dict[str, Any] = {}
-            dataloader = dataloader if not self.is_all_dynamic else None
+            dataloader = dataloader if not self.config_verifier.is_all_dynamic else None
 
             with insert_stats_hooks(model, stats, log_dir):
                 collect_quantization_statistics(model, dataloader, stats, log_dir)
@@ -401,9 +397,11 @@ class ModelQuantizer:
         | None = None,
     ) -> nn.Module:
         # just calib, turn off quantize
-        if self.is_all_dynamic:  # TODO: to be deperated
+        if self.config_verifier.is_all_dynamic:  # TODO: to be deperated
             logger.info("Dynamic quantization, no calibration.")
-        elif self.is_weight_only or (self.is_act_dynamic and not self.is_act_contain_scale_per_tensor):
+        elif self.config_verifier.is_weight_only or (
+            self.config_verifier.is_act_dynamic and not self.config_verifier.is_act_contain_scale_per_tensor
+        ):
             logger.info("Weight calibration start.")
             for module in model.modules():
                 if isinstance(module, ScaledFakeQuantize):
@@ -551,29 +549,12 @@ class ModelQuantizer:
 
     def init_config(self) -> None:
         logger.info("Configuration checking start.")
-        config = self.config
         # TODO: Verify quant algo
-
-        for field in fields(QConfig):
-            if field.name in ["global_quant_config"]:
-                quantization_config = getattr(config, field.name)
-                self.is_all_dynamic, self.is_weight_only, self.is_act_dynamic, self.is_act_contain_scale_per_tensor = (
-                    init_quantization_config(quantization_config)
-                )
-            elif field.name in ["layer_type_quant_config", "layer_quant_config"]:
-                quantization_config_list = getattr(config, field.name)
-                for quantization_config in quantization_config_list.values():
-                    (
-                        self.is_all_dynamic,
-                        self.is_weight_only,
-                        self.is_act_dynamic,
-                        self.is_act_contain_scale_per_tensor,
-                    ) = init_quantization_config(quantization_config)
-
-        if self.is_weight_only:
+        self.config_verifier.verify_config()
+        if self.config_verifier.is_weight_only:
             config_parsing_result = "weight only quantization"
         else:
-            if self.is_act_dynamic:
+            if self.config_verifier.is_act_dynamic:
                 config_parsing_result = "weight quantization and activation dynamic quantization"
             else:
                 config_parsing_result = "weight quantization and activation static quantization"
