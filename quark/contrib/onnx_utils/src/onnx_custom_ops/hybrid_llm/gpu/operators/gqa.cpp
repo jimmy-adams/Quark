@@ -32,9 +32,6 @@ void GQAOperator::CreateGQAOperator(
   std::shared_ptr<DmlTensorDesc>& dmlDescOutMatmul
 ) {
   DmlTensorDesc dmlInputValueFromMatmul = {};
-  ConvertTensorDesc(
-    *m_inputTensorDescVec[interMatmulValue], &dmlInputValueFromMatmul
-  );
 
   DmlTensorDesc dmlPastInputKey = {};    // Caching not used in GQA for DML
   DmlTensorDesc dmlPastInputValue = {};  // Caching not used in GQA for DML
@@ -78,10 +75,6 @@ void GQAOperator::CreateGQAOperator(
     *m_inputTensorDescVec[interMatmulValue],
     &dmlInputValueFromMatmul
   );  // value
-  // ConvertTensorDesc(*m_inputTensorDescVec[3], &dmlPastInputKey); // Past key
-  // ConvertTensorDesc(*m_inputTensorDescVec[4], &dmlPastInputValue); // Past
-  // value ConvertTensorDesc(*m_inputTensorDescVec[subCast], &dmlSubCastInput);
-  // ConvertTensorDesc(*m_inputTensorDescVec[gatherCast], &dmlGatherCastInput);
 
   ConvertTensorDesc(*m_outputTensorDescVec[output], dmlTensorOutput.get());
   ConvertTensorDesc(
@@ -135,6 +128,7 @@ void GQAOperator::CreateGQAOperator(
   valueCastOpDesc.OutputTensor = &valueCastDmlTensorDesc.desc;
   DML_OPERATOR_DESC valueCastDmlDesc = {DML_OPERATOR_CAST, &valueCastOpDesc};
 
+  // output
   DmlTensorDesc outputCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
     DML_TENSOR_DATA_TYPE_FLOAT32, *dmlTensorOutput.get(),
@@ -145,6 +139,7 @@ void GQAOperator::CreateGQAOperator(
   outputCastOpDesc.OutputTensor = &dmlTensorOutput.get()->desc;
   DML_OPERATOR_DESC outputCastDmlDesc = {DML_OPERATOR_CAST, &outputCastOpDesc};
 
+  // output key
   DmlTensorDesc outputPresentKeyCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
     DML_TENSOR_DATA_TYPE_FLOAT32, dmlPresentKeyOutput,
@@ -158,6 +153,7 @@ void GQAOperator::CreateGQAOperator(
     DML_OPERATOR_CAST, &outputPresentKeyCastOpDesc
   };
 
+  // output value
   DmlTensorDesc outputPresentValueCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
     DML_TENSOR_DATA_TYPE_FLOAT32, dmlPresentValueOutput,
@@ -183,6 +179,10 @@ void GQAOperator::CreateGQAOperator(
     L"PastSequenceLengths", L"C", DML_TENSOR_DATA_TYPE_INT32,
     pastSequenceLengthsShape, {1}
   );
+
+  // create local resource for past sequence lengths for properly tracking local
+  // attention
+  m_inputTensorDescVec[pastSequenceLength]->createResource = true;
   ConvertTensorDesc(
     *m_inputTensorDescVec[pastSequenceLength], &pastSequenceLengthsDmlTensorDesc
   );
@@ -195,6 +195,7 @@ void GQAOperator::CreateGQAOperator(
   mhaDesc.ValueTensor =
     isFp16 ? &valueCastDmlTensorDesc.desc : &dmlInputValueFromMatmul.desc;
   mhaDesc.PastSequenceLengthsTensor = &pastSequenceLengthsDmlTensorDesc.desc;
+
   mhaDesc.OutputTensor =
     isFp16 ? &outputCastDmlTensorDesc.desc : &dmlTensorOutput.get()->desc;
   mhaDesc.OutputPresentKeyTensor = isFp16
@@ -466,9 +467,6 @@ void GQAOperator::SharedInit() {
 
   m_inputTensorDescVec.resize(inputCount);
 
-  // m_inputTensorDescVec[qkvInput] = CreateTensorDesc(L"QKVPackedInputTensor",
-  // L"DHW", m_dataType, m_gqoParams.qkvPackedInputShape, strides);
-
   m_inputTensorDescVec[ropeQuery] = CreateTensorDesc(
     L"InputToGQAFromRopeQ", L"DHW", m_dataType, m_gqaParams.inputQueryShape,
     strides
@@ -484,18 +482,10 @@ void GQAOperator::SharedInit() {
     m_gqaParams.inputValueShape, strides
   );
 
-  // m_inputTensorDescVec[pastKey] = CreateTensorDesc(L"PastInputKeyShape",
-  // L"DHW", m_dataType, m_gqoParams.gqa.inputPastKeyShape, strides4d);
-
-  // m_inputTensorDescVec[pastKey] = CreateTensorDesc(L"PastInputValueShape",
-  // L"DHW", m_dataType, m_gqoParams.gqa.inputPastValueShape, strides4d);
-
-  // m_inputTensorDescVec[subCast] = CreateTensorDesc(L"InputSubCastShape",
-  // L"DHW", m_dataType, m_gqaParams.inputSubCastShape, strides2d);
-
-  // m_inputTensorDescVec[gatherCast] =
-  // CreateTensorDesc(L"InputGatherCastShape", L"DHW",
-  // DML_TENSOR_DATA_TYPE_INT32, {m_gqaParams.inputGatherCastShape}, {-1});
+  m_inputTensorDescVec[interMatmulValue] = CreateTensorDesc(
+    L"InputToGQAFromintMatmulV", L"DHW", m_dataType,
+    m_gqaParams.inputValueShape, strides
+  );
 
   // Outputs
   m_outputTensorDescVec.resize(outputCount);
@@ -505,14 +495,22 @@ void GQAOperator::SharedInit() {
      m_gqaParams.inputQueryShape[2]},
     strides
   );
+
+  std::vector<int64_t> outputKVShape = m_gqaParams.outputKeyShape;
+  bool isLocalAttention =
+    (m_gqaParams.local_window_size > -1) &&
+    (m_gqaParams.outputKeyShape[2] > m_gqaParams.local_window_size);
+  if (isLocalAttention) {
+    outputKVShape[2] =
+      m_gqaParams.local_window_size;  // set seq length to local window size
+  }
+
   // Shape for KV will match past KV shape
   m_outputTensorDescVec[outputPresentKey] = CreateTensorDesc(
-    L"OutputPresentKeyTensor", L"DHW", m_dataType,
-    m_gqaParams.inputPastKeyShape, strides4d
+    L"OutputPresentKeyTensor", L"DHW", m_dataType, outputKVShape, strides4d
   );
   m_outputTensorDescVec[outputPresentValue] = CreateTensorDesc(
-    L"OutputPresentValueTensor", L"DHW", m_dataType,
-    m_gqaParams.inputPastValueShape, strides4d
+    L"OutputPresentValueTensor", L"DHW", m_dataType, outputKVShape, strides4d
   );
 }
 

@@ -62,6 +62,10 @@ GQOKernel::GQOKernel(
 
       attrForGQO.rotary_embedding_dim =
         getAttribute<int64_t>("rotary_embedding_dim", 0);
+      attrForGQO.head_size = getAttribute<int64_t>("head_size", 0);
+      attrForGQO.local_window_size =
+        getAttribute<int64_t>("local_window_size", -1);
+      attrForGQO.softcap = getAttribute<float>("softcap", 0.0f);
 
       // TODO: need update to support input schema with head_sink
       auto gpu_input_count = input_count > 10 ? 10 : input_count;

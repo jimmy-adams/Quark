@@ -185,6 +185,16 @@ void Tensor::SetResource(
   }
 }
 
+// =====================================================================================================================
+void Tensor::UpdateResourceData(uint32 data) {
+  if (m_pMappedResource != nullptr) {
+    uint32* rsrc = (uint32*)m_pMappedResource;
+    *rsrc = data;
+  } else {
+    throw std::runtime_error("Mapped resource is null, cannot update data.");
+  }
+}
+
 void Tensor::CreateResource(Context* pContext) {
   // Create a default heap resource to accelerate GPU access during model
   // execution. We create it as a placed resources so that we can do things like
@@ -253,6 +263,7 @@ void Tensor::CreateResource(Context* pContext) {
         "Failed to map the system memory placed resource."
       );
     }
+    ZeroMemory(m_pMappedResource, m_desc.totalBytes);
   } else {
     if (pContext->GetInfo().noPaging == false) {
       // Kick off an async make resident so that we can keep doing work while

@@ -46,6 +46,9 @@ void GQOOperator::DynamicInitialization(
   m_gqoParams.gqa.inputPastValueShape = gqoParams->gqa.inputPastValueShape;
   m_gqoParams.gqa.inputSubCastShape = gqoParams->gqa.inputSubCastShape;
   m_gqoParams.gqa.inputGatherCastShape = gqoParams->gqa.inputGatherCastShape;
+  m_gqoParams.gqa.outputKeyShape = gqoParams->gqa.outputKeyShape;
+  m_gqoParams.gqa.outputValueShape = gqoParams->gqa.outputValueShape;
+  m_gqoParams.gqa.outputQueryShape = gqoParams->gqa.outputQueryShape;
 
   constexpr bool useGraph = true;
   // create Rotary Embedding GQA MatmulNBit constructors
@@ -738,8 +741,6 @@ GQOOperator::GQOOperator(
 
   m_gqoParams.gqa.inputQueryShape = m_gqoParams.rotEmbQuery.inputShape;
   m_gqoParams.gqa.inputKeyShape = m_gqoParams.rotEmbKey.inputShape;
-
-  // m_fusedOps.resize(4);
 }
 
 // =====================================================================================================================

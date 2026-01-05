@@ -94,7 +94,9 @@ struct AttributeForSSMLP {
 
 struct AttributeForGQO {
   int64 do_rotary;
+  int64 head_size;
   int64 kv_num_heads;
+  int64 local_window_size = -1;
   int64 num_heads;
   int64 o_proj_bits;
   int64 o_proj_block_size;
@@ -103,6 +105,7 @@ struct AttributeForGQO {
   int64 rotary_interleaved = 0;
   int64 rotary_embedding_dim = 0;
   float scale;
+  float softcap;
 };
 
 struct AttributeForSlrn {

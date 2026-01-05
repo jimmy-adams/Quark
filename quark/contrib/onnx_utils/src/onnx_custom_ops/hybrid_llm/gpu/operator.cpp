@@ -800,8 +800,18 @@ void DmlOperator::BuildBufferBindDesc(
   if (pTensor != nullptr) {
     pBinding->Buffer =
       pTensor->IsJitConst() ? m_jitResource : pTensor->Resource();
-    pBinding->Offset = pTensor->ResourceOffset();
-    pBinding->SizeInBytes = pTensor->Desc().totalBytes;
+    pBinding->Offset =
+      pTensor->ResourceOffset() + pTensor->GetLocalWindowOffset();
+
+    uint64_t sizeInBytes = 0;
+    if (pTensor->UseLocalWindowAttn()) {
+      // For local window attention, only bind the window size
+      sizeInBytes = pTensor->GetAttentionWindowSize();
+    } else {
+      sizeInBytes = pTensor->Desc().totalBytes;
+    }
+
+    pBinding->SizeInBytes = sizeInBytes;
     pDesc->Type = DML_BINDING_TYPE_BUFFER;
     pDesc->Desc = pBinding;
   } else {

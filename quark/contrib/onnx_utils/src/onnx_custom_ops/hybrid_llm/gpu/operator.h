@@ -198,6 +198,9 @@ class DmlOperator {
 
   void MarkRepackIfOddDim(std::shared_ptr<TensorDesc>& pDesc, bool isGpuJit);
 
+  // Local Window Attention related
+  virtual const int32 GetLocalWindowSize() const { return 0; }
+
  protected:
   // Helper functions used by child classes.
   static hstring DataTypeToString(DML_TENSOR_DATA_TYPE dataType);

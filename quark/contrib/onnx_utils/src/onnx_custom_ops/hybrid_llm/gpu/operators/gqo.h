@@ -35,6 +35,10 @@ class GQOOperator : public DmlOperator {
   );
   bool IsFirstRun() { return m_firstRun; }
 
+  const int32 GQOOperator::GetLocalWindowSize() const {
+    return (int32)m_gqoParams.gqa.local_window_size;
+  }
+
  private:
   bool m_firstRun = true;
   GQOParams m_gqoParams;

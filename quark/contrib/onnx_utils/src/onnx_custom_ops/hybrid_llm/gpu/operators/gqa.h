@@ -13,8 +13,6 @@ enum GQAInputs : uint32_t {
   ropeQuery,
   ropeKey,
   interMatmulValue,
-  // pastKey,
-  // pastValue,
   pastSequenceLength,
   inputCount,
 };
@@ -42,11 +40,17 @@ struct GQAParams {
   std::vector<int64_t> inputPastKeyShape;
   std::vector<int64_t> inputPastValueShape;
   std::vector<int64_t> inputSubCastShape;  // sequence_k
-  int32 inputGatherCastShape;              // total sequence length
+
+  std::vector<int64_t> outputKeyShape;
+  std::vector<int64_t> outputValueShape;
+  std::vector<int64_t> outputQueryShape;
+  int32 inputGatherCastShape;  // total sequence length
   int64 do_rotary = 1;
   int64 kv_num_heads = 1;
   int64 num_heads = 1;
+  int64 local_window_size = -1;
   float scale = 1.0f;
+  float softcap = 0.0f;
   hstring dataType = L"Float16";
 };
 

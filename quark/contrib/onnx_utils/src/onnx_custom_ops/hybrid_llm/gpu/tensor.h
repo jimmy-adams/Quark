@@ -85,6 +85,7 @@ class Tensor {
     uint64_t d3dRescOffset, Context* pContext = nullptr,
     bool ignoreExternalResource = false
   );
+  void UpdateResourceData(uint32 data);
 
   void CreateResource(Context* pContext);
 
@@ -117,6 +118,19 @@ class Tensor {
     m_pMappedResource = nullptr;
   }
 
+  // Local Window Attention related
+  void SetAttnOffsetAndSize(const uint64_t offset, const uint64_t size) {
+    m_localWindowOffset = offset;
+    m_useLocalWindowAttention = true;
+    m_AttnWindowSizeInBytes = size;
+  }
+  uint64_t GetLocalWindowOffset() const { return m_localWindowOffset; }
+
+  bool UseLocalWindowAttn() const { return m_useLocalWindowAttention; }
+  // void SetAttentionWindowSize(uint64_t size) { m_AttnWindowSizeInBytes =
+  // size; }
+  uint64_t GetAttentionWindowSize() const { return m_AttnWindowSizeInBytes; }
+
  private:
   const TensorDesc m_desc;  // The tensor's descriptor.
   // Use a single persistently mapped system memory allocation.
@@ -142,6 +156,11 @@ class Tensor {
 
   // repack
   bool m_tensorRepacked = false;
+
+  // local window attention
+  bool m_useLocalWindowAttention = false;
+  uint64_t m_localWindowOffset = 0;
+  uint64_t m_AttnWindowSizeInBytes = 0;
 };
 
 }  // namespace ryzenai::onnx_utils

@@ -1160,6 +1160,8 @@ void DMLOps::CreateGQOOp(
                      // This value is always true for GPU implementation
   params.gqa.kv_num_heads = attr.kv_num_heads;
   params.gqa.num_heads = attr.num_heads;
+  params.gqa.local_window_size = attr.local_window_size;
+  params.gqa.softcap = attr.softcap;
 
   params.matMulNBits.hasC = false;
   params.matMulNBits.hasZeroPoint = true;  // based on the llama3 fused graph
@@ -1202,6 +1204,10 @@ void DMLOps::GQOOpDynamicInitialization(
   params.gqa.inputSubCastShape = pTensorDescInput[3].shape;
   params.gqa.inputGatherCastShape = pTensorDescInput[4].shape[0];
   params.gqa.dataType = pTensorDescInput[0].dataType;
+
+  params.gqa.outputKeyShape = pTensorDescOutput[0].shape;
+  params.gqa.outputValueShape = pTensorDescOutput[1].shape;
+  params.gqa.outputQueryShape = pTensorDescOutput[2].shape;
 
   params.matMulNBits.hasC = false;
   params.matMulNBits.hasZeroPoint = true;  // based on the llama3 fused graph
@@ -1479,10 +1485,8 @@ void DMLOps::InitializeGQO(
   );
 
   // past sequence length
-  SetTensorResource(
-    inputs[6], pTensorDescInput[3], pTensorDescInput[3].offsetInBytes
-  );
-  inputs[6]->UpdateTensorBuffer(pTensorDescInput[3].pExternalBuffer);
+  uint32_t seqLen = *(uint32*)pTensorDescInput[3].pCpuMappedD3DResc;
+  inputs[6]->UpdateResourceData(seqLen);
 
   // weights
   SetTensorResource(
@@ -1698,6 +1702,9 @@ void DMLOps::ComputeGQOGPU(
       memcpy(dst_ptr, pBufInput[0].pExternalBuffer, totalBytesToCopy);
     }
 
+    uint32_t seqLen = *(uint32_t*)pBufInput[3].pCpuMappedD3DResc;
+    inputs[6]->UpdateResourceData(seqLen);
+
     if (rebindIO) {
       inputs[0]->SetResource(
         pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
@@ -1715,10 +1722,6 @@ void DMLOps::ComputeGQOGPU(
         pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
         pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
       );  // value
-      inputs[6]->SetResource(
-        pBufInput[3].d3dResource, pBufInput[3].pCpuMappedD3DResc,
-        pBufInput[3].offsetInBytes
-      );  // past seq length
     }
 
     // Inputs 0, 4 and 5 use same memory with different offsets
@@ -1741,6 +1744,37 @@ void DMLOps::ComputeGQOGPU(
         );
       }
       outputs[i]->UpdateTensorBuffer(pBufOutput[i].pExternalBuffer);
+    }
+
+    auto localWindow = pOperator->GetLocalWindowSize();
+
+    // current sequence length after this token is generated
+    int32_t currentSeqLen = seqLen + 1;
+    bool useLocalWindow = (localWindow > -1) && (currentSeqLen > localWindow);
+    if (useLocalWindow) {
+      // Token start position for kv cache in the local window
+      const uint32_t winStart =
+        static_cast<uint32_t>(currentSeqLen) - localWindow;
+
+      const auto& kOutCache = pOperator->GetOutputTensorVector().at(0);
+
+      // offset in bytes for the attention computation
+      uint64_t offsetInBytes =
+        winStart * kOutCache->Desc().dims.back().size *
+        kOutCache->ElementSize(kOutCache->Desc().dataType);
+
+      // size in bytes for the attention computation
+      uint64_t attnSizeBytes =
+        localWindow * kOutCache->Desc().dims.back().size *
+        kOutCache->ElementSize(kOutCache->Desc().dataType);
+
+      // Set the offset and size of KV buffers for attention computation
+      outputs[0]->SetAttnOffsetAndSize(offsetInBytes, attnSizeBytes);
+      outputs[1]->SetAttnOffsetAndSize(offsetInBytes, attnSizeBytes);
+
+      // Update the past sequence length input for next token
+      inputs[6]->UpdateResourceData(localWindow - 1);
+      rebindIO = true;
     }
 
     UpdateBindings(opName, pBufInput, pBufOutput, rebindIO, false);
