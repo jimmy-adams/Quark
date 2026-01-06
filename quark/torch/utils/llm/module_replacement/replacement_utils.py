@@ -5,25 +5,36 @@
 from types import MethodType
 from typing import TYPE_CHECKING, Any
 
-import torch
-import torch.nn as nn
-from accelerate import init_empty_weights
-from accelerate.hooks import AlignDevicesHook, add_hook_to_module
-from accelerate.utils import PrefixedDataset
+from quark.shares.utils.import_utils import (
+    is_accelerate_available,
+    is_torch_available,
+    is_transformers_available,
+    is_transformers_version_higher_or_equal,
+)
 
-from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+if is_torch_available():
+    import torch
+    import torch.nn as nn
+
+if is_accelerate_available():
+    from accelerate import init_empty_weights
+    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+    from accelerate.utils import PrefixedDataset
+
 from quark.shares.utils.log import ScreenLogger
 
-if is_transformers_version_higher_or_equal("4.57.0"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
-from transformers.models.llama4.modeling_llama4 import (  # type: ignore[attr-defined]
-    Llama4TextConfig,
-    Llama4TextExperts,
-    Llama4TextMoe,
-)
-from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
 
-if is_transformers_version_higher_or_equal("4.55.1") and TYPE_CHECKING:
+if is_transformers_available():
+    from transformers.models.llama4.modeling_llama4 import (  # type: ignore[attr-defined]
+        Llama4TextConfig,
+        Llama4TextExperts,
+        Llama4TextMoe,
+    )
+    from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1") and TYPE_CHECKING:
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
 
 

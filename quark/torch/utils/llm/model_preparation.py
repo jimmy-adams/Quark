@@ -7,31 +7,43 @@ import random
 
 import numpy as np
 from tqdm import tqdm
-from transformers import (
-    AutoConfig,
-    AutoModelForCausalLM,
-    AutoTokenizer,
-    Llama4ForCausalLM,
-    Llama4ForConditionalGeneration,
-    MllamaForConditionalGeneration,
+
+from quark.shares.utils.import_utils import (
+    is_psutil_available,
+    is_torch_available,
+    is_transformers_available,
+    is_transformers_version_higher_or_equal,
 )
-from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
-from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
-from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
+if is_psutil_available():
+    import psutil  # type: ignore[import-untyped]
 
-if is_transformers_version_higher_or_equal("4.55.1"):
+if is_torch_available():
+    import torch
+    import torch.nn as nn
+
+if is_transformers_available():
+    from transformers import (
+        AutoConfig,
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        Llama4ForCausalLM,
+        Llama4ForConditionalGeneration,
+        MllamaForConditionalGeneration,
+    )
+    from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
+    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
+
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config  # type: ignore[attr-defined]
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
     from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
 
-if is_transformers_version_higher_or_equal("4.57.0"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
     from transformers import Qwen3VLMoeForConditionalGeneration  # type: ignore[attr-defined]
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
-import psutil  # type: ignore[import-untyped]
-import torch
-import torch.nn as nn
 
 from quark.shares.utils.log import ScreenLogger
 

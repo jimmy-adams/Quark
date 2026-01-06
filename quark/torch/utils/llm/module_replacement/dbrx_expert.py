@@ -3,9 +3,17 @@
 # SPDX-License-Identifier: MIT
 #
 
-import torch
-from torch import nn
-from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts
+from quark.shares.utils.import_utils import (
+    is_torch_available,
+    is_transformers_available,
+)
+
+if is_torch_available():
+    import torch
+    import torch.nn as nn
+
+if is_transformers_available():
+    from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts
 
 
 class DbrxExpertGLU_(nn.Module):

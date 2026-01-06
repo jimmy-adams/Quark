@@ -39,8 +39,8 @@ def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cove
             # Primary method to get the package version
             package_version = importlib.metadata.version(pkg_name)
         except importlib.metadata.PackageNotFoundError:
-            # Fallback method: Only for "torch"/"triton"
-            if pkg_name in ["torch", "triton"]:
+            # Fallback method: Only for "torch"/"triton"/"PIL"
+            if pkg_name in ["torch", "triton", "PIL"]:
                 try:
                     package = importlib.import_module(pkg_name)
                     temp_version = getattr(package, "__version__", "N/A")
@@ -64,6 +64,12 @@ _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cov
 _safetensors_available, _ = _is_package_available("safetensors")  # pragma: no cover
 _triton_available, _ = _is_package_available("triton")  # pragma: no cover
 _gguf_available, _gguf_version = _is_package_available("gguf")  # pragma: no cover
+
+
+_pil_available, _pil_version = _is_package_available("PIL")  # pragma: no cover
+_datasets_available, _datasets_version = _is_package_available("datasets")  # pragma: no cover
+_requests_available, _requests_version = _is_package_available("requests")  # pragma: no cover
+_psutil_available, _psutil_version = _is_package_available("psutil")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
@@ -108,6 +114,22 @@ def is_safetensors_available() -> bool:  # pragma: no cover
 
 def is_triton_available() -> bool:  # pragma: no cover
     return _triton_available
+
+
+def is_pil_available() -> bool:  # pragma: no cover
+    return _pil_available
+
+
+def is_datasets_available() -> bool:  # pragma: no cover
+    return _datasets_available
+
+
+def is_requests_available() -> bool:  # pragma: no cover
+    return _requests_available
+
+
+def is_psutil_available() -> bool:  # pragma: no cover
+    return _psutil_available
 
 
 def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:

@@ -8,21 +8,35 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-import requests  # type: ignore[import-untyped]
-import torch
-from datasets import load_dataset
-from PIL import Image
-from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
-from transformers import (  # type: ignore[attr-defined]
-    AutoProcessor,
-    AutoTokenizer,
-    PreTrainedTokenizer,
-    default_data_collator,
+from quark.shares.utils.import_utils import (
+    is_datasets_available,
+    is_pil_available,
+    is_requests_available,
+    is_torch_available,
+    is_transformers_available,
 )
-
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
+if is_requests_available():
+    import requests  # type: ignore[import-untyped]
+
+if is_datasets_available():
+    from datasets import load_dataset
+
+if is_pil_available():
+    from PIL import Image
+
+if is_torch_available():
+    import torch
+    from torch.utils.data import DataLoader, Dataset, Subset, TensorDataset
+if is_transformers_available():
+    from transformers import (  # type: ignore[attr-defined]
+        AutoProcessor,
+        AutoTokenizer,
+        PreTrainedTokenizer,
+        default_data_collator,
+    )
 
 
 def get_pileval(
