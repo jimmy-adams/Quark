@@ -10,6 +10,7 @@ from onnxruntime.transformers.fusion_options import FusionOptions
 
 import ryzenai_onnx_utils
 import ryzenai_onnx_utils.preprocess
+from ryzenai_onnx_utils.preprocess import has_dynamic_inputs
 
 
 def pre_optimize_passes() -> list[str]:
@@ -124,7 +125,10 @@ def optimize(
     stem = output_model_path.stem
 
     model = onnx.load_model(output_model_path)
-    symbolic_model = ryzenai_onnx_utils.preprocess.infer_symbolic_shapes(model)
+    if has_dynamic_inputs(model.graph):
+        symbolic_model = ryzenai_onnx_utils.preprocess.infer_symbolic_shapes(model)
+    else:
+        symbolic_model = model
 
     if save_as_external:
         location_path = output_model_path.parent / f"{stem}.{external_data_extension}"

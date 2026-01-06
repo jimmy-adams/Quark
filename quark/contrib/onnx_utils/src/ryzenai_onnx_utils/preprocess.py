@@ -738,7 +738,12 @@ def extract_all_dim_params_from_onnx(model: onnx.ModelProto) -> set[str]:
     graph = model.graph
     process_value_info(graph.input)
     process_value_info(graph.output)
-    process_value_info(graph.value_info)
+    used_tensors = set()
+    for node in graph.node:
+        used_tensors.update(node.input)
+        used_tensors.update(node.output)
+    filtered_value_info = [vi for vi in graph.value_info if vi.name in used_tensors]
+    process_value_info(filtered_value_info)
     # if hasattr(graph, "sparse_initializer"):
     #     process_value_info(graph.sparse_initializer)
 
