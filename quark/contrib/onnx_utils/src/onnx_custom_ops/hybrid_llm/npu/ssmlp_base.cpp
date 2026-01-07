@@ -2076,7 +2076,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point mlp_0_end = Clock::now();
 #endif
-  uint16_t* sln2_output_bo;
+  uint16_t* sln2_output_bo = nullptr;
   std::vector<xrt::bo> rms_norm4_outputs;
   if (is_ssgmlp_) {
     static bool sln2_cpu = false;
@@ -2296,7 +2296,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     PROFILING_END(output_format, false, name().c_str())
 
   } else {
-    uint16_t* dp_output_bo;
+    uint16_t* dp_output_bo = nullptr;
     if (!is_ssgmlp_) {
       // syncing DP OUTPUT from MLP
 

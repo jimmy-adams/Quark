@@ -393,9 +393,11 @@ void AMDConvSplitMulKernel::Compute(OrtKernelContext* context) {
                            cpu_mem_info, split_in_ptr, split_sz, split_in_dim, 3
     )
                            .GetConst();
+    auto out0 = ort_split0.GetUnowned();
+    auto out1 = ort_split1.GetUnowned();
+    auto out2 = ort_split2.GetUnowned();
     ss_->ort_split_.execute(
-      ort_split_in0, split_sizes, ort_split0.GetUnowned(),
-      ort_split1.GetUnowned(), ort_split2.GetUnowned(), context
+      ort_split_in0, split_sizes, out0, out1, out2, context
     );
   }
 
@@ -449,9 +451,9 @@ void AMDConvSplitMulKernel::Compute(OrtKernelContext* context) {
         cpu_mem_info, concat_in0_ptr, concat_in0_sz, concat_in0_dim, 3
       )
         .GetConst();
+    auto out = ort_concat_out.GetUnowned();
     ss_->ort_concat_.execute(
-      ort_concat_in0, ort_split0.GetConst(), ort_concat_out.GetUnowned(),
-      context
+      ort_concat_in0, ort_split0.GetConst(), out, context
     );
   }
 
