@@ -1,7 +1,8 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
-from typing import Any, cast
+from typing import Any
 
+import ml_dtypes
 import numpy as np
 import numpy.typing as npt
 import onnx
@@ -12,84 +13,65 @@ from ryzenai_onnx_utils.transform.reshape import add_reshape
 from ryzenai_onnx_utils.typing import PassOutputArgs, StrictPassOutputArgs
 
 
-def float_to_bfloat16(x: npt.NDArray[np.float32]) -> np.uint16:
-    val = np.frombuffer(np.float32(x).tobytes(), dtype=np.uint32)[0]
-    return np.uint16(val >> 16)
-
-
-def bfloat16_to_float(x_bf16: npt.NDArray[np.uint16]) -> np.float32:
-    # Shift to upper 16 bits of 32-bit int
-    i = np.uint32(x_bf16) << 16
-    # View bits as float32
-    bits = np.frombuffer(i.tobytes(), dtype=np.float32)
-    return cast(np.float32, bits[0])
-
-
 def trig_cache_builder(
     cos_data: npt.NDArray[Any], sin_data: npt.NDArray[Any], rotary_interleaved: bool = False
-) -> tuple[npt.NDArray[np.uint16], npt.NDArray[np.uint16]]:
-    # Shape: [shape_cs_0, shape_cs_1]
-    shape_cs_0, shape_cs_1 = cos_data.shape
-    M_stride = shape_cs_1 * 4
-    diff_offset = shape_cs_1 * 2
+) -> tuple[npt.NDArray[np.dtype("bfloat16")], npt.NDArray[np.dtype("bfloat16")]]:
+    cos_shape_0, cos_shape_1 = cos_data.shape
+    m_stride = cos_shape_1 * 4
+    diff_offset = cos_shape_1 * 2
+
     # Flatten for indexing
-    cos_data_flat = cos_data.reshape(-1)
-    sin_data_flat = sin_data.reshape(-1)
+    cos_data_flat = cos_data.reshape(-1).astype(np.float32)
+    sin_data_flat = sin_data.reshape(-1).astype(np.float32)
 
     # Preallocate output buffers
-    total_len = shape_cs_0 * M_stride  # include diff_offset
-    cos_cache = np.zeros((total_len,), dtype=np.uint16)
-    sin_cache = np.zeros((total_len,), dtype=np.uint16)
+    total_len = cos_shape_0 * m_stride  # include diff_offset
+    cos_cache = np.zeros((total_len,), dtype=ml_dtypes.bfloat16)
+    sin_cache = np.zeros((total_len,), dtype=ml_dtypes.bfloat16)
 
-    for i in range(shape_cs_0):
-        offset = i * M_stride
-        for j in range(shape_cs_1):
-            idx = i * shape_cs_1 + j
+    for i in range(cos_shape_0):
+        offset = i * m_stride
+        for j in range(cos_shape_1):
+            idx = i * cos_shape_1 + j
 
-            cos_val = float(cos_data_flat[idx])
-            sin_val = float(sin_data_flat[idx])
+            cos_val = cos_data_flat[idx]
+            sin_val = sin_data_flat[idx]
 
-            # Convert to bfloat16 (truncation)
-            cos_bf16 = float_to_bfloat16(np.array([cos_val], dtype=np.float32))
-            sin_bf16 = float_to_bfloat16(np.array([sin_val], dtype=np.float32))
+            cos_bf16 = ml_dtypes.bfloat16(cos_val)
+            sin_bf16 = ml_dtypes.bfloat16(sin_val)
 
-            # Convert back to float
-            cos_trunc = bfloat16_to_float(np.array([cos_bf16], dtype=np.uint16))
-            sin_trunc = bfloat16_to_float(np.array([sin_bf16], dtype=np.uint16))
+            cos_trunc = np.float32(cos_bf16)
+            sin_trunc = np.float32(sin_bf16)
 
-            # Residual loss and convert to bf16
-            loss_cos = cos_val - cos_trunc
-            loss_sin = sin_val - sin_trunc
+            loss_cos = ml_dtypes.bfloat16(cos_val - cos_trunc)
+            loss_sin = ml_dtypes.bfloat16(sin_val - sin_trunc)
 
-            cos_bf16_low = float_to_bfloat16(np.array([loss_cos], dtype=np.float32))
-            sin_bf16_low = float_to_bfloat16(np.array([loss_sin], dtype=np.float32))
-
-            # Flip sign bit if needed
-            neg_sin_bf16 = 0 if sin_bf16 == 0 else (sin_bf16 ^ (1 << 15))
-            neg_sin_bf16_low = 0 if sin_bf16 == 0 else (sin_bf16_low ^ (1 << 15))
+            neg_sin_bf16 = ml_dtypes.bfloat16(0) if sin_bf16 == 0 else -sin_bf16
+            neg_loss_sin = ml_dtypes.bfloat16(0) if loss_sin == 0 else -loss_sin
 
             if not rotary_interleaved:
                 cos_cache[offset + j] = cos_bf16
-                cos_cache[offset + shape_cs_1 + j] = cos_bf16
-                cos_cache[offset + diff_offset + j] = cos_bf16_low
-                cos_cache[offset + diff_offset + shape_cs_1 + j] = cos_bf16_low
+                cos_cache[offset + cos_shape_1 + j] = cos_bf16
+                cos_cache[offset + diff_offset + j] = loss_cos
+                cos_cache[offset + diff_offset + cos_shape_1 + j] = loss_cos
 
                 sin_cache[offset + j] = sin_bf16
-                sin_cache[offset + shape_cs_1 + j] = sin_bf16
-                sin_cache[offset + diff_offset + j] = sin_bf16_low
-                sin_cache[offset + diff_offset + shape_cs_1 + j] = sin_bf16_low
+                sin_cache[offset + cos_shape_1 + j] = sin_bf16
+                sin_cache[offset + diff_offset + j] = loss_sin
+                sin_cache[offset + diff_offset + cos_shape_1 + j] = loss_sin
             else:
                 cos_cache[offset + 2 * j] = cos_bf16
                 cos_cache[offset + 2 * j + 1] = cos_bf16
-                cos_cache[offset + diff_offset + 2 * j] = cos_bf16_low
-                cos_cache[offset + diff_offset + 2 * j + 1] = cos_bf16_low
+                cos_cache[offset + diff_offset + 2 * j] = loss_cos
+                cos_cache[offset + diff_offset + 2 * j + 1] = loss_cos
 
                 sin_cache[offset + 2 * j] = neg_sin_bf16
                 sin_cache[offset + 2 * j + 1] = sin_bf16
-                sin_cache[offset + diff_offset + 2 * j] = neg_sin_bf16_low
-                sin_cache[offset + diff_offset + 2 * j + 1] = sin_bf16_low
-    cos_cache = cos_cache.reshape(shape_cs_0, -1)
-    sin_cache = sin_cache.reshape(shape_cs_0, -1)
+                sin_cache[offset + diff_offset + 2 * j] = neg_loss_sin
+                sin_cache[offset + diff_offset + 2 * j + 1] = loss_sin
+
+    cos_cache = cos_cache.reshape(cos_shape_0, -1)
+    sin_cache = sin_cache.reshape(cos_shape_0, -1)
     return cos_cache, sin_cache
 
 
