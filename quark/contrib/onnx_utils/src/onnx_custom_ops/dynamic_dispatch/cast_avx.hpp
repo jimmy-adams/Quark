@@ -12,15 +12,7 @@
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"
 #include "operator.hpp"
-
-#if __has_include("ops/matmul_noqdq/bfp.hpp")
-#include "ops/matmul_noqdq/bfp.hpp"
-#ifndef DD_COMPUTEX
-#define DD_COMPUTEX
-#endif  // DD_COMPUTEX
-#else
 #include "ops/ops_common/dtype_utils.h"
-#endif  // __has_include("ops/matmul_noqdq/bfp.hpp")
 
 namespace ryzenai::onnx_utils {
 
@@ -50,31 +42,18 @@ struct CastAvxKernel : ExecutionProviderExtensions {
     auto* output_data = output_tensor.GetTensorMutableRawData();
     if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
         to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
-#ifdef DD_COMPUTEX
-      bfp::float_buffer_to_bfloat16_avx(
-        (float*)input_data, elements, (uint16_t*)output_data
-      );
-#else
       RecordDuration(Metric::Casting, [&]() {
         ryzenai::float_buffer_to_bfloat16(
           (float*)input_data, elements, (uint16_t*)output_data
         );
       });
-#endif  // DD_COMPUTEX
     } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16 &&
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
-#ifdef DD_COMPUTEX
-      bfp::bfloat16_buffer_to_float_avx(
-        (uint16_t*)input_data, elements, (float*)output_data
-      );
-#else
       RecordDuration(Metric::Casting, [&]() {
         ryzenai::bfloat16_buffer_to_float(
           (uint16_t*)input_data, elements, (float*)output_data
         );
       });
-#endif  // DD_COMPUTEX
-#ifndef DD_COMPUTEX
     } else if (input_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16 &&
                to_ == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
       RecordDuration(Metric::Casting, [&]() {
@@ -96,7 +75,6 @@ struct CastAvxKernel : ExecutionProviderExtensions {
           (uint16_t*)input_data, elements, (float*)output_data
         );
       });
-#endif
     } else {
       throw std::invalid_argument(
         "Unsupported CastAvx type from " +

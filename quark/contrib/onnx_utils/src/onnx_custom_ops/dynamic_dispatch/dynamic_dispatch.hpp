@@ -24,13 +24,6 @@
 #include "ops/ops_common/dtype_utils.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
-#if __has_include("ops/matmul_noqdq/bfp.hpp")
-#include "iconv_padding.hpp"
-#ifndef DD_COMPUTEX
-#define DD_COMPUTEX
-#endif  // DD_COMPUTEX
-#endif  // __has_include("ops/matmul_noqdq/bfp.hpp")
-
 namespace fs = std::filesystem;
 
 namespace ryzenai::onnx_utils {
@@ -92,17 +85,6 @@ class DynamicDispatchKernelBase : public LoraOpInterface {
     std::vector<bool>& is_dynamic
   );
 };
-
-#ifdef DD_COMPUTEX
-
-class DynamicDispatchConvPadded : public DynamicDispatchKernelBase {
- public:
-  using DynamicDispatchKernelBase::DynamicDispatchKernelBase;
-
-  void Compute(OrtKernelContext* context);
-};
-
-#endif  // DD_COMPUTEX
 
 class DynamicDispatchKernel : public DynamicDispatchKernelBase,
                               ExecutionProviderExtensions {

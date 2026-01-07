@@ -281,22 +281,9 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
 ) {
   if (rt_ == nullptr) {
     auto dd_cache = cache_directory_ + "/.cache";
-    const fs::path combined_meta_json = dd_cache + "/meta.json";
-    if (fs::exists(combined_meta_json)) {
-#ifdef DD_COMPUTEX
-      meta_ =
-        OpsFusion::load_meta_json(combined_meta_json.string(), node_name_);
-#else
-      throw std::runtime_error(
-        "Cannot use a combined metadata file without DD computex-2024 "
-        "branch"
-      );
-#endif  // DD_COMPUTEX
-    } else {
-      const auto op_dir = dd_cache + "/" + node_name_;
-      const auto meta_json = op_dir + "_meta.json";
-      meta_ = OpsFusion::load_meta_json(meta_json);
-    }
+    const auto op_dir = dd_cache + "/" + node_name_;
+    const auto meta_json = op_dir + "_meta.json";
+    meta_ = OpsFusion::load_meta_json(meta_json);
 
     bool preemption_default =
       session_configs.at("hybrid_opt_enable_npu_preemption") == "1";
@@ -477,33 +464,6 @@ int64_t DynamicDispatchKernelBase::find_dynamic_shape_list(
   return -1;  // no full match found
 }
 
-#ifdef DD_COMPUTEX
-
-void DynamicDispatchConvPadded::Compute(OrtKernelContext* context) {
-  auto ctx = Ort::KernelContext(context);
-
-  auto input_num = input_shapes_.size();
-  std::vector<::Tensor> input_Tensor;
-  input_Tensor.reserve(input_num);
-  auto output_num = output_shapes_.size();
-  std::vector<::Tensor> output_Tensor;
-  output_Tensor.reserve(output_num);
-  bool is_3x3_conv = false;
-  if (node_name_.find("Conv_padding_3x3") != std::string::npos) {
-    is_3x3_conv = true;
-  }
-  auto input_tensor = getInputTensor(ctx, 0, input_shapes_[0]);
-  auto output_tensor = getOutputTensor(ctx, 0, output_shapes_[0]);
-  conv_padding(input_tensor, output_tensor, is_3x3_conv);
-  input_Tensor.push_back(input_tensor);
-  output_Tensor.push_back(output_tensor);
-  rt_->execute(input_Tensor, output_Tensor);
-  auto out_tensor = getOutputTensor(ctx, 0, output_shapes_[0]);
-  conv_output_padding(output_tensor, out_tensor, is_3x3_conv);
-}
-
-#endif  // DD_COMPUTEX
-
 void DynamicDispatchKernelBase::loadLoraData() {
   static const std::map<std::string, int> lora_tensor_map = {
     {"q_proj_lora", -1},    {"k_proj_lora", -1},    {"v_proj_lora", -1},
@@ -648,15 +608,6 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       }
     }
 
-#ifdef DD_COMPUTEX
-    if (!inp_shapes_padding_.empty() && input_Tensor.empty()) {
-      bool is_3x3_conv = false;
-      if (node_name_.find("Conv3x3_inpadding") != std::string::npos) {
-        is_3x3_conv = true;
-      }
-      conv_padding(input_tensor, inp_shapes_padding_, is_3x3_conv);
-    }
-#endif  // DD_COMPUTEX
     input_Tensor.push_back(input_tensor);
     tensor_idx++;
   }
@@ -686,15 +637,6 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       }
       output_tensor = getOutputTensor(ctx, index, output_shape);
     }
-#ifdef DD_COMPUTEX
-    if (!out_shapes_padding_.empty() && output_Tensor.empty()) {
-      bool is_3x3_conv = false;
-      if (node_name_.find("Conv3x3_outpadding") != std::string::npos) {
-        is_3x3_conv = true;
-      }
-      conv_padding(output_tensor, out_shapes_padding_, is_3x3_conv);
-    }
-#endif  // DD_COMPUTEX
     output_Tensor.push_back(output_tensor);
   }
 
@@ -737,17 +679,6 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     }
   }
 
-#ifdef DD_COMPUTEX
-  if (!out_shapes_padding_.empty()) {
-    auto out_tensor =
-      getOutputTensor(ctx, output_indices[0], output_shapes_[0]);
-    bool is_3x3_conv = false;
-    if (node_name_.find("Conv3x3_outpadding") != std::string::npos) {
-      is_3x3_conv = true;
-    }
-    conv_output_padding(output_Tensor[0], out_tensor, is_3x3_conv);
-  }
-#endif  // DD_COMPUTEX
   PROFILING_END(Compute, false, "fusionruntime")
 }
 

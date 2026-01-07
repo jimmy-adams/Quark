@@ -8,7 +8,6 @@ add_library(
   dynamic_dispatch.cpp
   dynamic_pad.cpp
   external_buffers.cpp
-  iconv_padding.cpp
   main.cpp
   onnx.cpp
   pad_input_ids.cpp
