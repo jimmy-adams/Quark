@@ -263,7 +263,7 @@ void AMDMatMulNBitsKernel::execute(
       for (size_t idx = 0; idx < output_M; idx++) {
         MemCpy(
           output_data + idx * m_N, mm_out + offset + idx * wts_shape[1],
-          wts_shape[1] * sizeof(std::uint16_t)
+          m_N * sizeof(std::uint16_t)
         );
       }
 
