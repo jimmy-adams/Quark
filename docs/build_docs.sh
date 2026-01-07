@@ -14,31 +14,66 @@ install_jupyter_notebooks_dependencies() {
 }
 
 enforce_jupyter_notebook_are_stored_on_tutorials_folder() {
-    # Define the allowed subfolder path.
-    ALLOWED_DIR=${1:-"*/tutorials/*"}
+    # Define the allowed subfolder path patterns (comma-separated, e.g., "./_docs/tutorials/*,./source/tutorials/*")
+    ALLOWED_DIRS=${1}
 
-    # Check if the allowed directory exists (optional, but good practice)
-    if [ ! -d "$ALLOWED_DIR" ]; then
-        echo "Warning: The allowed directory '$ALLOWED_DIR' does not exist."
+    # Find all notebooks first
+    local ALL_NOTEBOOKS=$(find . -type f -name "*.ipynb" 2>/dev/null)
+
+    # If no notebooks found, exit successfully
+    if [ -z "${ALL_NOTEBOOKS}" ]; then
+        echo "Success: No Jupyter notebooks found."
+        return 0
     fi
 
-    # Find all violating files and store them in a variable.
-    # -not -path "$ALLOWED_DIR/*" excludes files within the allowed directory.
-    # We use 'local' here to ensure the VIOLATIONS variable is scoped to the function.
-    local VIOLATIONS=$(find . -type f -name "*.ipynb" -not -path "$ALLOWED_DIR" 2>/dev/null)
+    # Convert comma-separated directories to array
+    IFS=',' read -ra DIR_PATTERNS <<< "${ALLOWED_DIRS}"
+    local VIOLATIONS=""
+
+    # Check each notebook file against allowed directories
+    while IFS= read -r notebook_file; do
+        if [ -z "${notebook_file}" ]; then
+            continue
+        fi
+
+        local is_allowed=0
+        # Check if notebook is in any of the allowed directories
+        for dir_pattern in "${DIR_PATTERNS[@]}"; do
+            # Trim leading and trailing whitespace from directory pattern using native Bash
+            dir_pattern="${dir_pattern#"${dir_pattern%%[![:space:]]*}"}"  # Remove leading whitespace
+            dir_pattern="${dir_pattern%"${dir_pattern##*[![:space:]]}"}"  # Remove trailing whitespace
+            # Check if notebook path matches the pattern (using glob matching)
+            case "${notebook_file}" in
+                ${dir_pattern})
+                    is_allowed=1
+                    break
+                    ;;
+            esac
+        done
+
+        # If notebook is not in any allowed directory, add to violations
+        if [ ${is_allowed} -eq 0 ]; then
+            if [ -z "${VIOLATIONS}" ]; then
+                VIOLATIONS="${notebook_file}"
+            else
+                VIOLATIONS="${VIOLATIONS}"$'\n'"${notebook_file}"
+            fi
+        fi
+    done <<< "${ALL_NOTEBOOKS}"
 
     # Check if the VIOLATIONS variable is non-empty (-n)
     if [ -n "$VIOLATIONS" ]; then
         echo "--- VIOLATION FOUND ---"
-        echo "Error: Found *.ipynb files outside the allowed subfolder '$ALLOWED_DIR/':"
+        echo "Error: Found *.ipynb files outside the allowed directory(ies): ${ALLOWED_DIRS}"
         echo ""
         echo "$VIOLATIONS"
         echo ""
+        echo "All Jupyter notebooks must be in one of the allowed directories (which get copied from root 'tutorials/' folder)."
         echo "Returning status 1 (Failure)."
         # In a function, use return to set the exit status
         exit 1
     else
-        echo "Success: All *.ipynb files are either in '$ALLOWED_DIR/' or not present."
+        echo "Success: All *.ipynb files are in the allowed directory(ies): ${ALLOWED_DIRS}"
         echo "Returning status 0 (Success)."
     fi
 }
@@ -51,11 +86,23 @@ build_docs() {
     fi
 
     echo `pwd`
+
+    # Copy tutorials from root to docs/source/tutorials before copying source to _docs
+    echo "[QUARK-INFO] Copying tutorials from root to docs/source/tutorials..."
+    if [ -d "../tutorials" ]; then
+        # Remove existing tutorials folder to avoid mixing old and new files
+        rm -rf ./source/tutorials
+        cp -r ../tutorials ./source/tutorials
+    else
+        echo "Warning: tutorials folder not found at root. Expected: ../tutorials"
+    fi
+
     cp -r ./source _docs
     # Delete unused files
     rm -f ./_docs/readme_for_zip.md
 
-    enforce_jupyter_notebook_are_stored_on_tutorials_folder "*/tutorials/*"
+    # Enforce that all Jupyter notebooks are stored in the allowed Sphinx directories
+    enforce_jupyter_notebook_are_stored_on_tutorials_folder "./source/tutorials/*,./_docs/tutorials/*"
 
     # Install pandoc binary required by nbconvert
     python -c "from pypandoc.pandoc_download import download_pandoc; download_pandoc()"
@@ -91,10 +138,10 @@ build_docs() {
 
             if [[ -n "${QUARK_DOC_MODIFIED_TUTORIALS}" ]]; then
                 # The notebook path in the find command is relative to the current directory (e.g., ./_docs/tutorials/...)
-                # QUARK_DOC_MODIFIED_TUTORIALS contains paths relative to the repo root (e.g., docs/source/tutorials/...)
+                # QUARK_DOC_MODIFIED_TUTORIALS contains paths relative to the repo root (e.g., tutorials/...)
                 # We need to check if the notebook file path is present in the list of modified tutorials.
                 relative_notebook_file=${notebook_file#./_docs/} # remove ./_docs/ prefix
-                relative_notebook_file="docs/source/${relative_notebook_file}" # prepend docs/
+                # relative_notebook_file="tutorials/${relative_notebook_file}" # prepend tutorials/
                 echo "[QUARK-INFO] relative_notebook_file=${relative_notebook_file}"
                 modified_by_pr=0
                 for modified_tutorial in ${QUARK_DOC_MODIFIED_TUTORIALS}; do

@@ -149,6 +149,7 @@ quantized_info.csv
 # document generation
 _docs_build
 /docs/_docs
+/docs/source/tutorials # Copied from /tutorials during doc build
 
 # Build files
 *_hip.cc

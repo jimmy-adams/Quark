@@ -227,10 +227,15 @@ Quark uses [reStructuredText and Sphinx](https://www.sphinx-doc.org/en/master/us
 
 ### Writing tutorials using Jupyter Notebooks
 
-Tutorials are written as Jupyter Notebooks (`.ipynb` files), and placed under `docs/source/tutorials/`.
+Tutorials are written as Jupyter Notebooks (`.ipynb` files), and placed under `tutorials/` at the root of the project.
 Quark's tutorials are compiled to `.rst` and finally to HTML pages by Sphinx with the rest of the documentation build.
 Tutorials are published to Quark's web documentation, and appear under the Tutorials subsection in the navigation panel.
 Notebooks are also executed by the CI. This will help show code snippets that need to be updated when Quark's API is updated.
+
+> [!IMPORTANT] During the documentation build process, the `tutorials/` folder is copied from the project root to `docs/source/tutorials/` before Sphinx processes the files. This means:
+> Tutorial files are stored at the root (`tutorials/`) for better visibility to developers
+> During build, they are copied to `docs/source/tutorials/` where Sphinx expects them
+> When referencing tutorials in hyperlinks or paths within notebooks, use paths relative to `docs/source/tutorials/` (e.g., `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`) rather than the root `tutorials/` path, since that's where they will be located in the built documentation
 
 * Each tutorial should be hosted on folder of its own
 * If your notebooks require `pip` packages, such as `matplotlib`, create a `requirements.txt` file inside the tutorial folder with all dependencies needed.
@@ -268,10 +273,26 @@ Notebooks are also executed by the CI. This will help show code snippets that ne
 
 Quark build is integrated with [MyST-NB](https://myst-nb.readthedocs.io/en/latest/) extension to leverage Sphinx and Docutils for compiling Jupyter Notebooks into high quality documentation formats.
 
+#### Build Process
+
+The tutorial build process works as follows:
+
+1. **Source Location**: Tutorial files are stored in the `tutorials/` folder at the project root for better visibility and accessibility to developers.
+
+2. **Build-time Copy**: During the documentation build (via `docs/build_docs.sh`), the entire `tutorials/` folder is copied from the root to `docs/source/tutorials/` before Sphinx processes the files. This ensures Sphinx can find all tutorial files in the expected location.
+
+3. **Sphinx Processing**: Sphinx then processes the tutorials from `docs/source/tutorials/` and compiles them into the final documentation.
+
+**CI Build Runners**: When Jupyter notebooks need to be executed during the documentation build (either because they were modified or because the build is forced), the CI workflow uses GitHub Runners with the `build_jupyter_notebooks` label. These runners provide more compute resources than the standard documentation build runners, as notebook execution requires significant computational power to run the code cells, download datasets, and load models.
+
+**Hyperlink Guidelines**: When creating hyperlinks or referencing other tutorials within notebook files, always use paths relative to `docs/source/tutorials/` (e.g., `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`) rather than the root `tutorials/` path. This is because the built documentation will have tutorials located at `docs/source/tutorials/`, and links need to work in the final HTML output.
+
+#### Build Options
+
 Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build. When the build is skipped,
 the CI scripts convert the *.ipynb Jupyter Notebooks into ReStructedText documentation pages without actually executing the
 notebook. This simple conversion creates documentation pages that do not execute the notebook source-code, but still produces documentation with the text content of the tutorials.
-By default, tutorials are not built by the CI, unless the PR itself modifies files under `quark/docs/tutorials` folder.
+By default, tutorials are not built by the CI, unless the PR itself modifies files under the `tutorials/` folder.
 
 For each jupyter notebook, update the [docs/source/jupyter_notebook_index.rst_](docs/source/jupyter_notebook_index.rst_) file and add a new entry. This is an example:
 

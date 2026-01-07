@@ -52,6 +52,7 @@ jobs:
               - '.github/workflows/ci_doc.yml'
               - 'quark/**'
               - 'docs/**'
+              - 'tutorials/**'
               - '**.rst'
               - '**.ipynb'
   parse_workflow_inputs:
@@ -59,8 +60,30 @@ jobs:
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     outputs:
       must_force_jupyter_notebook_build: ${{ steps.get_force_jupyter_notebook_build.outputs.must_force_jupyter_notebook_build }}
+      check_if_jupyter_notebooks_will_be_executed: ${{ steps.check_if_jupyter_notebooks_will_be_executed.outputs.check_if_jupyter_notebooks_will_be_executed }}
+      changed_notebooks_all_changed_files: ${{ steps.changed-jupyter-notebooks-files-check.outputs.all_changed_files }}
+      changed_notebooks_any_changed: ${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}
     runs-on: [Ubuntu]
     steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+    - name: Get all changed Jupyter Notebook files
+      id: changed-jupyter-notebooks-files-check
+      uses: actions-ext/tj-actions-changed-files@v46.0.5
+      with:
+        files: |
+          tutorials/**
+    - name: Check if Jupyter Notebooks will be executed
+      id: check_if_jupyter_notebooks_will_be_executed
+      run: |
+        # Check if notebooks were changed or if notebooks are forced to be built (not skipped)
+        if [[ -n "${{ steps.changed-jupyter-notebooks-files-check.outputs.all_changed_files }}" ]] || \
+           [[ "${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}" == "true" ]] || \
+           [[ "${{ inputs.force_jupyter_notebook_build }}" == "true" ]]; then
+          echo "check_if_jupyter_notebooks_will_be_executed=true" >> ${GITHUB_OUTPUT}
+        else
+          echo "check_if_jupyter_notebooks_will_be_executed=false" >> ${GITHUB_OUTPUT}
+        fi
     - name: Select whether to force Jupyter Notebook build
       id: get_force_jupyter_notebook_build
       run: |
@@ -119,7 +142,8 @@ jobs:
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
         transformers-version: ["4.57"]  # Policy: Use expected transformers version to be supported along next Quark public release
-    runs-on: [Ubuntu,ROCm,xco]
+    runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && 'build_jupyter_notebooks' || 'Ubuntu,ROCm' }}
+    timeout-minutes: 10080
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
     steps:
@@ -138,17 +162,10 @@ jobs:
           ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
           echo "Selected GPU IDs: ${ids}"
           echo "ids=${ids}" >> ${GITHUB_OUTPUT}
-      - name: Get all changed Jupyter Notebook files
-        id: changed-jupyter-notebooks-files
-        uses: actions-ext/tj-actions-changed-files@v46.0.5
-        with:
-          # Avoid using single or double quotes for multiline patterns
-          files: |
-            docs/source/tutorials/**
       - name: List all changed Jupyter Notebook files
-        if: steps.changed-jupyter-notebooks-files.outputs.any_changed == 'true'
+        if: needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed == 'true'
         env:
-          ALL_CHANGED_FILES: ${{ steps.changed-jupyter-notebooks-files.outputs.all_changed_files }}
+          ALL_CHANGED_FILES: ${{ needs.parse_workflow_inputs.outputs.changed_notebooks_all_changed_files }}
         run: |
           echo "List all the files that have changed in this PR/commit. Note this will trigger the Jupyter Notebook build step."
           for file in ${ALL_CHANGED_FILES}; do
@@ -171,13 +188,13 @@ jobs:
         id: pages
         uses: actions/configure-pages@v2
       - name: Build docs with sphinx
+        id: build_docs_with_sphinx
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
           HF_HOME: /group/amdneuralopt/huggingface/
           HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE: /group/amdneuralopt/
-        timeout-minutes: 1440
         run: |
           docker run \
           --rm \
@@ -200,8 +217,8 @@ jobs:
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e IMAGENET_CACHE=${IMAGENET_CACHE} \
           -e QUARK_DOC_FAIL_ON_WARNING=1 \
-          -e QUARK_DOC_MODIFIED_TUTORIALS="${{ steps.changed-jupyter-notebooks-files.outputs.all_changed_files }}" \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ steps.changed-jupyter-notebooks-files.outputs.any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
+          -e QUARK_DOC_MODIFIED_TUTORIALS="${{ needs.parse_workflow_inputs.outputs.changed_notebooks_all_changed_files }}" \
+          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.hardware-type }}"
       - name: Save branch name for deployment

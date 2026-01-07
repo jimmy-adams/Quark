@@ -359,8 +359,18 @@ jobs:
         git show
 
         # Copy documentation source-code from <quark_git_repo>/docs to <quark-public>/docs
+        # Note: tutorials are copied from root to docs/source/tutorials/ during build, then included in _docs/
         rm -rf docs/source/*
         cp -r ../quark-local-copy/docs/_docs/* docs/source/
+
+        # Verify tutorials folder was copied (tutorials are now at root in source repo, copied to _docs during build)
+        if [ ! -d "docs/source/tutorials" ]; then
+          echo "ERROR: tutorials folder not found in docs/source/ after copying from _docs/"
+          echo "This indicates the build process did not include tutorials properly."
+          exit 1
+        fi
+        echo "Verified: tutorials folder exists in docs/source/"
+
         git add docs
 
         # Keep .gitignore at github.com in sync with the internal docs's .gitignore
