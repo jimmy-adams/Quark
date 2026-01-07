@@ -16,7 +16,7 @@ import onnx
 import onnx.external_data_helper
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.proto.external_data_pb2 as external_data
+import ryzenai_onnx_utils.proto as proto
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
 
@@ -80,7 +80,7 @@ def is_offloaded(initializer_name: str, enable_jit_npu: bool, enable_jit_gpu: bo
 
 
 def save_weights(
-    header: external_data.Header,
+    header: proto.external_data.Header,
     enable_jit: bool,
     jit_enabled: Callable[[str], bool],
     jit_enabled_any: Callable[[str], bool],
@@ -145,7 +145,7 @@ def save_weights(
 
 
 def save_qmoe(
-    header: external_data.Header,
+    header: proto.external_data.Header,
     offload_qmoe: bool,
     extractor: onnx.utils.Extractor,
     weights_file: Path,
@@ -202,7 +202,7 @@ def save_qmoe(
 
 
 def save_embedding(
-    header: external_data.Header,
+    header: proto.external_data.Header,
     offload_embedding: bool,
     extractor: onnx.utils.Extractor,
     weights_file: Path,
@@ -259,7 +259,7 @@ def save_jit_weights(
     enable_jit_any = jit_gpu or jit_npu
 
     layers = []
-    header = external_data.Header()
+    header = proto.external_data.Header()
 
     header_file_name = f"{output_model_path.stem}.pb.bin"
     weights_file_name = f"{output_model_path.stem}.bin"
@@ -286,7 +286,7 @@ def save_jit_weights(
         if layer_id is None or layer_id not in layers:
             layers.append(layer_id)
 
-        operator = external_data.Operator(op_type=node.op_type)
+        operator = proto.external_data.Operator(op_type=node.op_type)
 
         for input_name in node.input:
             if ryzenai_onnx_utils.matcher.is_initializer(input_name, extractor):
@@ -383,9 +383,7 @@ def save_jit_weights(
 
     header.external_data.embedding = offset_w_embedding != offset_w_qmoe
 
-    header_bytes = header.SerializeToString()
-    with open(output_model_path.parent / header_file_name, "wb") as f:
-        f.write(header_bytes)
+    proto.save_header(header, output_model_path.parent / header_file_name)
 
 
 @global_pass

@@ -37,7 +37,7 @@ import onnx
 # from safetensors import safe_open
 import safetensors
 
-import ryzenai_onnx_utils.proto.external_data_pb2 as external_data
+import ryzenai_onnx_utils.proto as proto
 
 LORA_K_SV_DIM = 32
 LORA_N_SV_DIM = 64
@@ -277,12 +277,7 @@ def test_written_file(
     """Test function to verify written files by reading back and comparing with original data"""
     print("\n=== Testing written files ===")
 
-    # Read header file
-    with open(header_file_name, "rb") as f:
-        header_bytes = f.read()
-
-    header = external_data.Header()
-    header.ParseFromString(header_bytes)
+    header = proto.open_header(header_file_name)
 
     # Read weights file
     with open(bin_file_name, "rb") as f:
@@ -327,7 +322,7 @@ def test_written_file(
                 print(f"Max diff: {np.max(np.abs(expected_tensor.astype(float) - read_tensor.astype(float)))}")
 
 
-def print_header_content(header: external_data.Header) -> None:
+def print_header_content(header: proto.external_data.Header) -> None:
     """Print the content of the header for debugging purposes"""
     print("\n=== Header Content ===")
     for op_name, op_data in header.operators.items():
@@ -341,7 +336,7 @@ def print_header_content(header: external_data.Header) -> None:
             print(f"    Shape: {list(data.shape)}")
 
 
-def get_operator_name_prefix(args: argparse.Namespace, base_header: external_data.Header) -> list[Sequence[Any]]:
+def get_operator_name_prefix(args: argparse.Namespace, base_header: proto.external_data.Header) -> list[Sequence[Any]]:
     """Get the prefix for operator names based on the base model header"""
     prefixes = []
 
@@ -445,7 +440,7 @@ def write_operator(
     args: argparse.Namespace,
     k: str,
     bfp_data_list: list[npt.NDArray[Any] | None],
-    header: external_data.Header,
+    header: proto.external_data.Header,
     bin_file_name: str,
 ) -> None:
     if args.verbose:
@@ -529,7 +524,7 @@ def lora(args: argparse.Namespace) -> None:
         args.lora_type = "v2"
     if args.mode == "token":
         args.lora_type = "flat"
-    header = external_data.Header()
+    header = proto.external_data.Header()
     header_file_name: str = args.output_dir + f"/{args.lora_name}_{args.mode}.pb.bin"
     bin_file_name: str = args.output_dir + f"/{args.lora_name}_{args.mode}.bin"
     os.makedirs(args.output_dir, exist_ok=True)
@@ -541,13 +536,8 @@ def lora(args: argparse.Namespace) -> None:
 
     header.external_data.npu = True
 
-    with open(args.base_model_header, "rb") as f:
-        header_bytes = f.read()
-        base_header = external_data.Header()
-        base_header.ParseFromString(header_bytes)
-        mm_prefix, ssmlp_prefix, gqo_prefix, mm_names, ssmlp_names, gqo_names = get_operator_name_prefix(
-            args, base_header
-        )
+    base_header = proto.open_header(args.base_model_header)
+    mm_prefix, ssmlp_prefix, gqo_prefix, mm_names, ssmlp_names, gqo_names = get_operator_name_prefix(args, base_header)
     print(f"Reading node names from base model header: {args.base_model_header}...")
     print(
         f"-- Found {len(mm_names)} MatMulNBits operators, {len(ssmlp_names)} SSMLP operators, and {len(gqo_names)} GQO operators."
@@ -690,9 +680,7 @@ def lora(args: argparse.Namespace) -> None:
                 write_operator(args, ssmlp_name, lora_data_bfp[ssmlp_name], header, bin_file_name)
                 written_tensors.append(ssmlp_name)
 
-    header_bytes = header.SerializeToString()
-    with open(header_file_name, "wb") as f:
-        f.write(header_bytes)
+    proto.save_header(header, header_file_name)
     print("Processed LoRA data successfully.")
     print(f"-- Header written to {header_file_name}")
     print(f"-- Binary data written to {bin_file_name}")
