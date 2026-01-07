@@ -15,7 +15,7 @@ from ryzenai_onnx_utils.passes.sd3.mul_add_to_sd_mul_add import SDMulAddPass
 from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
     register_whitebox_pass,
 )
-from ryzenai_onnx_utils.transform.cast import add_sd_cast_bf16_to_bfp, add_sd_cast_bfp_to_bf16
+from ryzenai_onnx_utils.passes.sd_bfp.bfp_cast import add_sd_cast_bf16_to_bfp, add_sd_cast_bfp_to_bf16
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 

@@ -10,7 +10,7 @@ from ryzenai_onnx_utils.matcher import (
     set_attribute,
 )
 from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
-from ryzenai_onnx_utils.transform.cast import add_sd_cast_bf16_to_bfp, add_sd_cast_bfp_to_bf16
+from ryzenai_onnx_utils.passes.sd_bfp.bfp_cast import add_sd_cast_bf16_to_bfp, add_sd_cast_bfp_to_bf16
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
