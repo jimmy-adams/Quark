@@ -165,7 +165,7 @@ Key Features
    :maxdepth: 1
 
    PyTorch FAQ <pytorch/pytorch_faq>
-   ONNX FAQ <onnx/onnx_faq>
+   ONNX Troubleshooting <onnx/onnx_troubleshooting>
 
 .. toctree::
    :hidden:

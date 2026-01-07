@@ -1,7 +1,7 @@
 .. Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 
-Frequently Asked Questions (FAQ)
-================================
+Troubleshooting
+===============
 
 AMD Quark for ONNX
 ------------------
