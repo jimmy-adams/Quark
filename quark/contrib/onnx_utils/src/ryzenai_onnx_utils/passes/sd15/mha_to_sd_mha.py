@@ -75,6 +75,8 @@ class SDMHAPass(WhiteboxBasePass):
                 ],
                 "v2": [
                     # sd15
+                    (1024, 640, 1024, 640, 1024, 640, 8),  # count 5
+                    (256, 1280, 256, 1280, 256, 1280, 8),  # count 5
                     (4096, 320, 4096, 320, 4096, 320, 8),  # count 5
                     # sd2.1-base, sd-turbo
                     (4096, 320, 4096, 320, 4096, 320, 5),  # count 5
@@ -156,21 +158,21 @@ class SDMHAPass(WhiteboxBasePass):
 
 
 def get_op_version(B, M, K, N, num_heads, attributes):
-    force_flatmha = [
-        # sd15
-        (2, 1024, 640, 1024, 8),
-        (2, 256, 1280, 256, 8),
-        # sd2.1-base, sd-turbo
-        (2, 1024, 640, 1024, 10),
-        (2, 256, 1280, 256, 20),
-        (1, 1024, 640, 1024, 10),
-        (1, 256, 1280, 256, 20),
-        # sd2.1-v
-        (2, 576, 1280, 576, 20),
-    ]
+    # deprecated, pdi swap it no longer needed for flash mha for the latest prebuilt design.
+    #
+    # force_flatmha = [
+    #     # # sd15
+    #     # (2, 1024, 640, 1024, 8),
+    #     # (2, 256, 1280, 256, 8),
+    #     # sd2.1-base, sd-turbo
+    #     (2, 1024, 640, 1024, 10),
+    #     (2, 256, 1280, 256, 20),
+    #     (1, 1024, 640, 1024, 10),
+    #     (1, 256, 1280, 256, 20),
+    #     # sd2.1-v
+    #     (2, 576, 1280, 576, 20),
+    # ]
     if "dynamic_shape_list" not in attributes:
-        if (B, M, K, N, num_heads) in force_flatmha:
-            return "v1.1"
         return "v2" if (M >= 256 and N >= 128) else "v1.1"
     else:
         candidates = get_dynamic_shape_candidate([(M, N)], attributes)
@@ -179,7 +181,17 @@ def get_op_version(B, M, K, N, num_heads, attributes):
 
 
 def get_sd_node_type(op_version):
-    return "SDFlatMHA" if op_version == "v1.1" else "SDMHA"
+    op_version_list = ["v1.0", "v1.1", "v2"]
+    if op_version not in op_version_list:
+        raise ValueError(f"Unsupported op_version: {op_version}. Expected one of: {op_version_list}")
+    if op_version == "v1.0":
+        return "SDMHA_VAE"
+    elif op_version == "v1.1":
+        return "SDFlatMHA"
+    elif op_version == "v2":
+        return "SDMHA"
+    else:
+        raise ValueError(f"Unsupported op_version: {op_version}")
 
 
 def make_sd_mha_node(
@@ -245,8 +257,10 @@ def make_sd_mha_node(
 
     mha_output = mha_node.output[0] + f".out{pass_id}"
 
+    op_type = get_sd_node_type(op_version)
+
     sd_mha_node = onnx.helper.make_node(
-        get_sd_node_type(op_version),
+        op_type,
         inputs=new_inputs,
         outputs=[mha_output],
         domain=domain,
@@ -254,7 +268,7 @@ def make_sd_mha_node(
     )
     copy_attributes(mha_node, sd_mha_node)
     add_attribute(sd_mha_node, "input_shape", [B, M, K, N])
-    add_attribute(sd_mha_node, "in_dtypes", ["bfloat16", "bfloat16", "bfloat16"])
+    add_attribute(sd_mha_node, "in_dtypes", ["bfloat16", "bfloat16"])
     add_attribute(sd_mha_node, "out_dtypes", ["bfloat16"])
     set_attribute(sd_mha_node, "op_version", op_version)
     if op_version == "v1.1":

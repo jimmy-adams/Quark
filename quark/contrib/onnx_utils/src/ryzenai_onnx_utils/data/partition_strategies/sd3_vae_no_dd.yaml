@@ -4,15 +4,13 @@
 attributes:
     # domain to use for new ops
     domains: com.ryzenai
-    xclbins: "stx_SD_vae_fastpm_2x4x4"
+    xclbins: "stx_SD_unified_fastpm_2x4x4"
     op_namespaces: "sd3"
     model_type: SD30_VAE
     op_config: "ops-config.json"
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 passes:
-# silu
-    - sd15.sigmoid_mul_to_sd_silu
 # conv
     - sd3.pad_conv_ic
     - sd3.pad_conv_to_conv
@@ -25,8 +23,6 @@ passes:
     - sd15.concat_to_sd_concat
 # resize
     - sd15.resize_to_sd_resize
-# mul
-    - sd15.mul_to_sd_mul
 # add
     - sd15.add_to_sd_add
 # matmul
@@ -35,6 +31,10 @@ passes:
     - sd15.mha_to_sd_mha
 # groupnorm
     - sd15.groupnorm_to_sd_groupnorm
+# silu
+    - sd15.sigmoid_mul_to_sd_silu
+# mul
+    - sd15.mul_to_sd_mul
 # whitebox_checker
     - sd3.whitebox_checker
 # generate unsupported shape txn

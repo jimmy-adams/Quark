@@ -161,7 +161,13 @@ def replacement(
 
     if not is_groupnorm_supported_pattern(extractor, groupnorm):
         return subgraph, [], None
+
+    nonlinear = "Silu" if len(subgraph) == 3 and subgraph[1].op_type == "Sigmoid" else ""
     input_shape = ryzenai_onnx_utils.matcher.get_shape(groupnorm.input[0], extractor)
+
+    # if nonlinear == "Silu" and input_shape[0] == 1:
+    #     return subgraph, [], None
+
     output_shape = ryzenai_onnx_utils.matcher.get_shape(groupnorm.output[0], extractor)
     gamma_shape = ryzenai_onnx_utils.matcher.get_shape(groupnorm.input[1], extractor)
     beta_shape = ryzenai_onnx_utils.matcher.get_shape(groupnorm.input[2], extractor)
@@ -205,6 +211,8 @@ def replacement(
     add_attribute(groupnorm_node, "out_dtypes", ["bfloat16"])
     add_attribute(groupnorm_node, "gamma_shape", gamma_shape)
     add_attribute(groupnorm_node, "beta_shape", beta_shape)
+    if nonlinear:
+        add_attribute(groupnorm_node, "nonlinear", nonlinear)
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         groupnorm_output,
         subgraph[-1].output[0],
@@ -218,5 +226,9 @@ def replacement(
     return new_nodes, initializers, tvis
 
 
-PATTERN = [["GroupNorm([?,?,?], b0)", "Reshape([b0,?], b1)"], ["GroupNorm([?,?,?], ?)"]]
-REPLACEMENT = [replacement, replacement]
+PATTERN = [
+    ["GroupNorm([?,?,?], b0)", "Sigmoid([b0], b1)", "Mul([b0,b1], b2)"],
+    ["GroupNorm([?,?,?], b0)", "Reshape([b0,?], b1)"],
+    ["GroupNorm([?,?,?], ?)"],
+]
+REPLACEMENT = [replacement] * len(PATTERN)

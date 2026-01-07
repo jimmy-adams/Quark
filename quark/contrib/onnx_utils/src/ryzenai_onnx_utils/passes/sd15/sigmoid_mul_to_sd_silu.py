@@ -112,6 +112,7 @@ class SDSiluPass(WhiteboxBasePass):
             },
             "sd3": {
                 # mmdit
+                (1, 1536),  # count 3
                 (2, 1536),  # count 3
                 # vae decoder 512
                 (1, 64, 64, 512),  # count 10

@@ -1,26 +1,82 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
 
+from typing import Any
+
 import ml_dtypes
 import numpy as np
 import onnx
 from ryzenai_dynamic_dispatch import sd
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.matcher import add_attribute
+from ryzenai_onnx_utils.matcher import add_attribute, get_attribute
+from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
+from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
+    WhiteboxBasePass,
+)
 from ryzenai_onnx_utils.passes.sd15.matmul_add_to_sd_gemm import get_matmul_params
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype,
     add_cast_dtype_to_bfloat16,
 )
+from ryzenai_onnx_utils.typing import TupleInts4
 from ryzenai_onnx_utils.utils import float_numpy_to_bfloat_tensor
 
 
-def _get_matmul_params(matmul, extractor):
+def _get_matmul_params(
+    matmul: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    params: ryzenai_onnx_utils.ReplaceParams,
+) -> list[TupleInts4]:
     input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[0], extractor)
     weight_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[1], extractor)
     output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.output[0], extractor)
-    return get_matmul_params(input_shape, weight_shape, output_shape)
+    if any(isinstance(x, str) for x in input_shape):
+        input_output_shape_lists = get_dynamic_shape_candidate(
+            [tuple(x for x in input_shape), tuple(x for x in output_shape)], params.attributes
+        )
+        BMKNS = [
+            get_matmul_params(input_output_shape[0], weight_shape, input_output_shape[1])
+            for input_output_shape in input_output_shape_lists
+        ]
+        return list(set(BMKNS))
+    else:
+        return [get_matmul_params(input_shape, weight_shape, output_shape)]
+
+
+# @register_whitebox_pass("SDDITTBBFP16")
+class SDDit160FusionPass(WhiteboxBasePass):
+    whitebox_flow_op_type: str = "tb160"
+    force_whitelist: bool = True
+
+    @staticmethod
+    def is_supported_shape(op_namespace: str, check_shapes: dict[str, Any]) -> bool:
+        supported_shapes = {
+            "sd3": {
+                ((2, 160, 1536), (2, 1536), (2, 160, 1536)),
+                ((1, 160, 1536), (1, 1536), (1, 160, 1536)),
+            },
+        }
+        input_shape = tuple(check_shapes["input_shape"][0])
+        input_shape1 = tuple(check_shapes["input_shape"][1])
+        input_shape2 = tuple(check_shapes["input_shape"][2])
+        return (input_shape, input_shape1, input_shape2) in supported_shapes[op_namespace]
+
+    @staticmethod
+    def get_input_output_shapes(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> dict[str, Any]:
+        inputs_shape = [
+            list(get_attribute(node, "input_shape")),
+            list(get_attribute(node, "input_shape1")),
+            list(get_attribute(node, "input_shape2")),
+            list(ryzenai_onnx_utils.matcher.get_shape(node.input[3], extractor)),
+        ]
+        outputs_shape = [list(ryzenai_onnx_utils.matcher.get_shape(node.output[-1], extractor))]
+        print("inputs_shape: ", inputs_shape)
+        print("outputs_shape: ", outputs_shape)
+        return {
+            "input_shape": inputs_shape,
+            "output_shape": outputs_shape,
+        }
 
 
 def is_dit160_fusion_supported(
@@ -36,8 +92,17 @@ def is_dit160_fusion_supported(
         "sd15": {},
         "sd3": {
             ((2, 160, 1536), (2, 160, 1536)),
+            ((1, 160, 1536), (1, 160, 1536)),
         },
     }
+    if any(isinstance(x, str) for x in input_shape):
+        shape_candidates = get_dynamic_shape_candidate(
+            [tuple(x for x in input_shape), tuple(x for x in output_shape)], params.attributes
+        )
+        return all(
+            (tuple(input_shape), tuple(output_shape)) in supported_shapes[op_namespace]
+            for input_shape, output_shape in shape_candidates
+        )
     return (input_shape, output_shape) in supported_shapes[op_namespace]
 
 
@@ -54,6 +119,7 @@ def get_dit160_fusion_wsize(
         "sd15": {},
         "sd3": {
             ((2, 160, 1536), (2, 160, 1536)),
+            ((1, 160, 1536), (1, 160, 1536)),
         },
     }
     wsize = {
@@ -70,17 +136,36 @@ def get_dit160_fusion_wsize(
             2703360,
             2703360,
         ],
+        "sd3_1_160_1536_1_160_1536": [
+            2703360,
+            2703360,
+            6144,
+            2703360,
+            2703360,
+            10813440,
+            10764288,
+            2703360,
+            6144,
+            2703360,
+            2703360,
+        ],
     }
-
-    if (isp, osp) in supported_shapes[npns]:
-        return wsize[f"{npns}_{isp[0]}_{isp[1]}_{isp[2]}_{osp[0]}_{osp[1]}_{osp[2]}"]
-    return None
+    if any(isinstance(x, str) for x in isp):
+        shape_candidates = get_dynamic_shape_candidate(
+            [tuple(x for x in isp), tuple(x for x in osp)], params.attributes
+        )
+        for isp, osp in shape_candidates:
+            if (tuple(isp), tuple(osp)) in supported_shapes[npns]:
+                return wsize[f"{npns}_{isp[0]}_{isp[1]}_{isp[2]}_{osp[0]}_{osp[1]}_{osp[2]}"]
+        raise ValueError(f"Unsupported shape: {isp}, {osp}")
+    return wsize[f"{npns}_{isp[0]}_{isp[1]}_{isp[2]}_{osp[0]}_{osp[1]}_{osp[2]}"]
 
 
 def dit160_fusion_attrs(
     extractor: onnx.utils.Extractor,
     subgraph: list[onnx.NodeProto],
-):
+    params: ryzenai_onnx_utils.ReplaceParams,
+) -> list[tuple[str, Any]]:
     kvs = []
     gemm0 = ["SDGemm_bfp", subgraph[0], subgraph[1]]
     gemm1 = ["SDGemm", subgraph[2], subgraph[3]]
@@ -131,7 +216,11 @@ def dit160_fusion_attrs(
         meant2b = node[0]
         if meant2b == "SDGemm_bfp" or meant2b == "SDGemm":
             matmul = node[1]
-            B, M, K, N = _get_matmul_params(matmul, extractor)
+            input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[0], extractor)
+            output_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.output[0], extractor)
+            weight_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[1], extractor)
+            B, M, K = input_shape[0], input_shape[1], weight_shape[1]
+            N = output_shape[-1]
             kvs.append([f"gemm{gemm_dix}_input_shape", [B, M, K]])
             kvs.append([f"gemm{gemm_dix}_output_shape", [B, M, N]])
             kvs.append([f"gemm{gemm_dix}_weight_shape", [K, N]])
@@ -199,8 +288,9 @@ def dit160_fusion_attrs(
 
 
 def weights_shuffle_dit160fusion(
-    nodes,
+    nodes: list[str | onnx.NodeProto],
     extractor: onnx.utils.Extractor,
+    params: ryzenai_onnx_utils.ReplaceParams,
     preemption: bool,
 ):
     sd_dit_type = "tb_bfp16"
@@ -208,7 +298,7 @@ def weights_shuffle_dit160fusion(
     if meant2be == "SDGemm" or meant2be == "SDGemm_bfp":
         # gemm
         matmul = nodes[1]
-        B, M, K, N = _get_matmul_params(matmul, extractor)
+        BMKNS = _get_matmul_params(matmul, extractor, params)
         add = nodes[2]
         nonlinear = ""
         if len(nodes) == 4:
@@ -221,18 +311,36 @@ def weights_shuffle_dit160fusion(
             b_name = add.input[1]
         weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(w_name, extractor)
         bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(b_name, extractor)
-        weight_bfp: np.ndarray = sd.dit_fusion_gemm_to_bfp16(
+        B0, M0, K0, N0 = BMKNS[0]
+        weight_bfp_0 = sd.dit_fusion_gemm_to_bfp16(
             weight.astype(np.float32),
             bias.astype(np.float32),
             meant2be,
-            np.array([B, M, K], dtype=np.int32),
+            np.array([B0, M0, K0], dtype=np.int32),
             True,
             nonlinear,
             sd_dit_type,
             True,
             preemption,
         )
-        return weight_bfp
+        if len(BMKNS) > 1:
+            for B, M, K, _N in BMKNS:
+                weight_bfp: np.ndarray = sd.dit_fusion_gemm_to_bfp16(
+                    weight.astype(np.float32),
+                    bias.astype(np.float32),
+                    meant2be,
+                    np.array([B, M, K], dtype=np.int32),
+                    True,
+                    nonlinear,
+                    sd_dit_type,
+                    True,
+                    preemption,
+                )
+                if np.any(weight_bfp != weight_bfp_0):
+                    raise ValueError("Weight mismatch, between different BMKNS")
+            return weight_bfp_0
+        else:
+            return weight_bfp_0
 
     if meant2be == "SDLayerNorm":
         # ln
@@ -434,7 +542,7 @@ def replacement(
     wts_len = get_dit160_fusion_wsize(extractor, subgraph, params)
     dit160_fusion_w = np.array([], dtype=np.uint8)
     for i in range(len(nodes)):
-        weights = weights_shuffle_dit160fusion(nodes[i], extractor, preemption)
+        weights = weights_shuffle_dit160fusion(nodes[i], extractor, params, preemption)
         assert weights is not None
         assert weights.shape[0] == wts_len[i]
         sub_size.extend([weights.shape])
@@ -482,7 +590,7 @@ def replacement(
     add_attribute(dit160_fusion, "in_dtypes", ["bfp16ebs8", "bfp16ebs8"])
     add_attribute(dit160_fusion, "out_dtypes", ["bfp16ebs8"])
     add_attribute(dit160_fusion, "sd_dit_type", ["tb_bfp16"])
-    kvs = dit160_fusion_attrs(extractor, subgraph)
+    kvs = dit160_fusion_attrs(extractor, subgraph, params)
     for i in range(len(kvs)):
         add_attribute(dit160_fusion, kvs[i][0], kvs[i][1])
 

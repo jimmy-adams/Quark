@@ -14,6 +14,7 @@ import logging.handlers
 import os
 import shutil
 import sys
+import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from types import ModuleType
@@ -103,6 +104,7 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> None:
         "--attributes",
         metavar="KEY=VALUE",
         nargs="+",
+        action="extend",
         help="Specify and override any strategy attributes as key=value pairs",
     )
     partition_parser.add_argument(
@@ -389,6 +391,7 @@ def partition(
         }
         current_pass = cast(PassModule, importlib.import_module(f"ryzenai_onnx_utils.passes.{pass_name}"))
         _logger.info(f"Starting pass {pass_name} ({pass_index + 1} of {len(passes)})...")
+        start_time = time.perf_counter()
         if (
             current_pass.PATTERN  # ensure that there's at least one pattern
             and not callable(current_pass.PATTERN)  # and it's not a callable
@@ -462,6 +465,8 @@ def partition(
             if replaced_num < 0:
                 any_global_passes = True
             total_replaced_num += max(replaced_num, 0)
+        elapsed = time.perf_counter() - start_time
+        _logger.info(f"Finished pass: {elapsed:.6f} s ({elapsed * 1000:.2f} ms)")
 
     if any_global_passes:
         # if any global passes ran, set the minimum node replacement count to 1

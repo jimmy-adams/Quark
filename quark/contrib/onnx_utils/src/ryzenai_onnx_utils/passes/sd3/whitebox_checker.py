@@ -223,14 +223,15 @@ class WhiteboxChecker:
                 op_type = "SDGemmTrans"
             if op_type == "SDGemm_bfp" and has_attribute(node, "trans_head"):
                 op_type = "SDGemmTrans_bfp"
-            if op_type == "SDFlatMHA":
+            if op_type == "SDFlatMHA" or op_type == "SDMHA_VAE":
                 op_type = "SDMHA"
+            if op_type == "SDFlatMHA_bfp":
+                op_type = "SDMHA_bfp"
             if op_type not in PASS_REGISTRY:
                 if op_type not in missing_op_types:
                     _logger.warning(f"[WhiteboxChecker] No Pass registered for: {op_type}")
                     missing_op_types.add(op_type)
                 continue
-
             pass_cls: type[WhiteboxBasePass] = PASS_REGISTRY[op_type]
             whitebox_op_type: str = pass_cls.whitebox_flow_op_type
             op_infos: list[dict[str, Any]] = self.shape_checker(node, pass_cls)

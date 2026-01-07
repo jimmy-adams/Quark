@@ -7,7 +7,6 @@ from typing import Any
 import onnx
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.preprocess
 from ryzenai_onnx_utils.matcher import (
     add_attribute,
     copy_attributes,

@@ -5,7 +5,7 @@ attributes:
     # domain to use for new ops
     domains: com.ryzenai
     # multiple xclbins for SDMatmul and SDConv. xclbins will be merged into one later
-    xclbins: "stx_SD_unet_fastpm_2x4x4"
+    xclbins: "stx_SD_unified_fastpm_2x4x4"
     op_namespaces: "sd15"
     model_type: SD15_UNET
     op_config: "ops-config.json"

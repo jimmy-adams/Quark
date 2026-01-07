@@ -31,6 +31,7 @@ def replacement(
 
     num_heads = onnx.helper.get_node_attr_value(gemm_concat_node, "head_num")
     trans_head = get_attribute(gemm_concat_node, "trans_head", 0)
+
     (
         input_name_0,
         input_name_1,
@@ -45,23 +46,68 @@ def replacement(
     weights_data_1 = get_initializer_as_numpy(weights_name_1, extractor)
     bias_data_1 = get_initializer_as_numpy(bias_name_1, extractor)
 
-    gemm0_bmkn = get_shape(input_name_0, extractor) + get_shape(bias_name_0, extractor)
-    gemm1_bmkn = get_shape(input_name_1, extractor) + get_shape(bias_name_1, extractor)
+    weights_shape_0 = get_shape(weights_name_0, extractor)
+    bias_shape_0 = get_shape(bias_name_0, extractor)
+    weights_shape_1 = get_shape(weights_name_1, extractor)
+    bias_shape_1 = get_shape(bias_name_1, extractor)
+
+    gemm0_bmkn = get_shape(input_name_0, extractor) + bias_shape_0
+    gemm1_bmkn = get_shape(input_name_1, extractor) + bias_shape_1
     preemption = params.get_bool_attr("preemption", False)
 
-    if any(isinstance(x, str) for x in gemm0_bmkn) or any(isinstance(x, str) for x in gemm1_bmkn):
-        gemm0_bmkn_candidates = get_dynamic_shape_candidate([gemm0_bmkn], params.attributes)
-        gemm1_bmkn_candidates = get_dynamic_shape_candidate([gemm1_bmkn], params.attributes)
-        assert (
-            len(gemm0_bmkn_candidates) == len(gemm1_bmkn_candidates)
-            or len(gemm0_bmkn_candidates) == 1
-            or len(gemm1_bmkn_candidates) == 1
+    gemm0_bmkn_candidates = get_dynamic_shape_candidate([gemm0_bmkn], params.attributes)
+    gemm1_bmkn_candidates = get_dynamic_shape_candidate([gemm1_bmkn], params.attributes)
+    assert len(gemm0_bmkn_candidates) == len(gemm1_bmkn_candidates)
+
+    gemm0_bmkn_candidates_golden = gemm0_bmkn_candidates[0][0]
+    gemm1_bmkn_candidates_golden = gemm1_bmkn_candidates[0][0]
+
+    layer_params_golden = sd.gemm_concat_to_bfp16_layer_params_ctrlpkt_preempt(
+        gemm_concat_node.op_type,
+        np.array(weights_shape_0, dtype=np.int32),
+        np.array(weights_shape_1, dtype=np.int32),
+        np.array(bias_shape_0, dtype=np.int32),
+        np.array(bias_shape_1, dtype=np.int32),
+        np.array(gemm0_bmkn_candidates_golden, dtype=np.int32),
+        np.array(gemm1_bmkn_candidates_golden, dtype=np.int32),
+        trans_head,
+        num_heads,
+        True,  # ctrl_packet
+        preemption,  # preemption
+    )
+
+    for gemm0_bmkn_candidate, gemm1_bmkn_candidate in zip(gemm0_bmkn_candidates, gemm1_bmkn_candidates, strict=False):
+        if (
+            gemm0_bmkn_candidate[0] == gemm0_bmkn_candidates_golden
+            and gemm1_bmkn_candidate[0] == gemm1_bmkn_candidates_golden
+        ):
+            continue
+
+        layer_params = sd.gemm_concat_to_bfp16_layer_params_ctrlpkt_preempt(
+            gemm_concat_node.op_type,
+            np.array(weights_shape_0, dtype=np.int32),
+            np.array(weights_shape_1, dtype=np.int32),
+            np.array(bias_shape_0, dtype=np.int32),
+            np.array(bias_shape_1, dtype=np.int32),
+            np.array(gemm0_bmkn_candidate[0], dtype=np.int32),
+            np.array(gemm1_bmkn_candidate[0], dtype=np.int32),
+            trans_head,
+            num_heads,
+            True,  # ctrl_packet
+            preemption,  # preemption
         )
+        if layer_params_golden != layer_params:
+            _logger.error(
+                "Layer parameter mismatch detected.\n"
+                f"  curr_gemm_bmkn: {gemm0_bmkn_candidate[0]} and {gemm1_bmkn_candidate[0]}\n"
+                f"golden_gemm_bmkn: {gemm0_bmkn_candidates_golden} and {gemm1_bmkn_candidates_golden}\n"
+                f"  curr_layer_params: {layer_params}\n"
+                f"golden_layer_params: {layer_params_golden}\n"
+                "Warning: Weight alignment may mismatch for dynamic shapes."
+            )
 
-        gemm0_bmkn_candidates_golden = gemm0_bmkn_candidates[0][0]
-        gemm1_bmkn_candidates_golden = gemm1_bmkn_candidates[0][0]
-
-        new_wts_golden = sd.gemm_concat_to_bfp16_preempt(
+    try:
+        new_wts = sd.gemm_concat_to_bfp16_preempt(
             gemm_concat_node.op_type,
             weights_data_0.astype(np.float32),
             bias_data_0.astype(np.float32),
@@ -72,73 +118,15 @@ def replacement(
             trans_head,
             num_heads,
             True,  # ctrl_packet
-            preemption,
+            preemption,  # preemption
         )
-
-        for idx in range(max(len(gemm0_bmkn_candidates), len(gemm1_bmkn_candidates))):
-            gemm0_bmkn_candidates_current = (
-                gemm0_bmkn_candidates[idx][0] if len(gemm0_bmkn_candidates) != 1 else gemm0_bmkn_candidates[0][0]
-            )
-            gemm1_bmkn_candidates_current = (
-                gemm1_bmkn_candidates[idx][0] if len(gemm1_bmkn_candidates) != 1 else gemm1_bmkn_candidates[0][0]
-            )
-
-            new_wts = sd.gemm_concat_to_bfp16_preempt(
-                gemm_concat_node.op_type,
-                weights_data_0.astype(np.float32),
-                bias_data_0.astype(np.float32),
-                weights_data_1.astype(np.float32),
-                bias_data_1.astype(np.float32),
-                np.array(gemm0_bmkn_candidates_current, dtype=np.int32),
-                np.array(gemm1_bmkn_candidates_current, dtype=np.int32),
-                trans_head,
-                num_heads,
-                True,  # ctrl_packet
-                preemption,
-            )
-
-            if (gemm0_bmkn_candidates_current == gemm0_bmkn_candidates_golden) and (
-                gemm1_bmkn_candidates_current == gemm1_bmkn_candidates_golden
-            ):
-                continue
-            is_equal = new_wts.shape == new_wts_golden.shape and np.all(new_wts == new_wts_golden)
-            lhs = (
-                gemm0_bmkn_candidates_current,
-                gemm1_bmkn_candidates_current,
-                new_wts.shape,
-            )
-            rhs = (
-                gemm0_bmkn_candidates_golden,
-                gemm1_bmkn_candidates_golden,
-                new_wts_golden.shape,
-            )
-            _logger.debug(f"{lhs} -> {new_wts.shape} is equal to {rhs} -> {new_wts_golden.shape} {is_equal}")
-            # ([2, 160, 1536, 1536], [2, 4096, 1536, 1536], (5419008,)) -> (5419008,) is equal to ([2, 160, 1536, 1536], [2, 1024, 1536, 1536], (5394432,)) -> (5394432,) False
-            # WARNING:root:set weight_bfp of the last arg, ([2, 160, 1536, 1536], [2, 4096, 1536, 1536], (5419008,)) -> (5419008,)
-            if not is_equal:
-                _logger.warning(f"set weight_bfp of the last arg, {lhs} -> {new_wts.shape}")
-    else:
-        try:
-            new_wts = sd.gemm_concat_to_bfp16_preempt(
-                gemm_concat_node.op_type,
-                weights_data_0.astype(np.float32),
-                bias_data_0.astype(np.float32),
-                weights_data_1.astype(np.float32),
-                bias_data_1.astype(np.float32),
-                np.array(gemm0_bmkn, dtype=np.int32),
-                np.array(gemm1_bmkn, dtype=np.int32),
-                trans_head,
-                num_heads,
-                True,  # ctrl_packet
-                preemption,
-            )
-        except RuntimeError as e:
-            _logger.error("Weights shuffle failed: %s", e)
-            return subgraph, [], None
+    except RuntimeError as e:
+        _logger.error("Weights shuffle failed: %s", e)
+        return subgraph, [], None
 
     wts_bytes = new_wts.tobytes()
     op_type = gemm_concat_node.op_type
-    if op_type == "SDGemmRNConcat":
+    if op_type == "SDGemmRNConcat" or op_type == "SDGemmRNConcat_bfp":
         scale_f_0 = get_initializer_as_numpy(gemm_concat_node.input[-2], extractor)
         scale_f_1 = get_initializer_as_numpy(gemm_concat_node.input[-1], extractor)
         scale_bf = np.concatenate([scale_f_0, scale_f_1]).astype(ml_dtypes.bfloat16)
@@ -172,5 +160,6 @@ PATTERN = [
     ["SDGemmConcat([?,?,?,?,?,?], ?)"],
     ["SDGemmRNConcat([?,?,?,?,?,?,?,?], ?)"],
     ["SDGemmConcat_bfp([?,?,?,?,?,?], ?)"],
+    ["SDGemmRNConcat_bfp([?,?,?,?,?,?,?,?], ?)"],
 ]
 REPLACEMENT = [replacement] * len(PATTERN)

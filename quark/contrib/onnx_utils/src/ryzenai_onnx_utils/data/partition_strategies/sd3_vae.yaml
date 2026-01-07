@@ -4,7 +4,7 @@
 attributes:
     # domain to use for new ops
     domains: com.ryzenai
-    xclbins: "stx_SD_vae_fastpm_2x4x4"
+    xclbins: "stx_SD_unified_fastpm_2x4x4"
     op_namespaces: "sd3"
     model_type: SD30_VAE
     op_config: "ops-config.json"

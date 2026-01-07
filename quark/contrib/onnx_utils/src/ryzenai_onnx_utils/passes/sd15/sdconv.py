@@ -9,7 +9,7 @@ import onnx
 from ryzenai_dynamic_dispatch import sd
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.matcher import set_attribute
+from ryzenai_onnx_utils.matcher import get_attribute, set_attribute
 from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
@@ -35,7 +35,7 @@ def replacement(
     conv = subgraph[0]
     op_type = conv.op_type
 
-    activation_shape = onnx.helper.get_node_attr_value(conv, "input_shape")
+    ifm_shape = onnx.helper.get_node_attr_value(conv, "input_shape")
     ofm_shape = onnx.helper.get_node_attr_value(conv, "output_shape")
     op_namespace = params.get_subgraph_op_namespace(subgraph)
     preemption = params.get_bool_attr("preemption", False)
@@ -48,84 +48,83 @@ def replacement(
             ryzenai_onnx_utils.matcher.get_shape(conv.input[1], extractor)[0],
             dtype=np.float32,
         )
+    weights_shape = ryzenai_onnx_utils.matcher.get_shape(conv.input[1], extractor)
+    bias_shape = ryzenai_onnx_utils.matcher.get_shape(conv.input[2], extractor)
 
-    weight_bfp: npt.NDArray[np.uint8]
-    if any(isinstance(x, bytes) for x in activation_shape) and any(isinstance(x, bytes) for x in ofm_shape):
-        candidates = get_dynamic_shape_candidate(
-            [tuple(x.decode() for x in activation_shape), tuple(x.decode() for x in ofm_shape)],
-            params.attributes,
+    ifm_shape_candidates = get_dynamic_shape_candidate([ifm_shape], params.attributes)
+    ofm_shape_candidates = get_dynamic_shape_candidate([ofm_shape], params.attributes)
+    ifm_shape_golden = ifm_shape_candidates[0][0]
+    ofm_shape_golden = ofm_shape_candidates[0][0]
+    _, yi, xi, _ = ifm_shape_golden
+    _, yo, xo, _ = ofm_shape_golden
+    ifm_shape1_golden = get_attribute(conv, "input_shape1", [yi, xi, yo, xo])
+    bfp_converter_shape = np.array([yi, xi, yo, xo, ifm_shape_golden[0]], dtype=np.int32)
+
+    layer_params_golden = sd.conv_to_bfp16_layer_params_ctrlpkt_preempt(
+        np.array(weights_shape, dtype=np.int32),
+        np.array(bias_shape, dtype=np.int32),
+        op_type,
+        bfp_converter_shape,
+        np.array(ifm_shape_golden, dtype=np.int32),
+        True,  # ctrl_packet
+        preemption,  # preemption
+    )
+
+    for ifm_shape_candidate, ofm_shape_candidate in zip(ifm_shape_candidates, ofm_shape_candidates, strict=False):
+        if ifm_shape_candidate[0] == ifm_shape_golden and ofm_shape_candidate[0] == ofm_shape_golden:
+            continue
+
+        _, yi, xi, _ = ifm_shape_candidate[0]
+        _, yo, xo, _ = ofm_shape_candidate[0]
+        ifm_shape1_candidate = np.array([yi, xi, yo, xo], dtype=np.int32)
+        bfp_converter_shape_candidate = np.array([yi, xi, yo, xo, ifm_shape_candidate[0][0]], dtype=np.int32)
+        layer_params = sd.conv_to_bfp16_layer_params_ctrlpkt_preempt(
+            np.array(weights_shape, dtype=np.int32),
+            np.array(bias_shape, dtype=np.int32),
+            op_type,
+            bfp_converter_shape_candidate,
+            ifm_shape1_candidate,
+            True,  # ctrl_packet
+            preemption,  # preemption
         )
-        activation_shape_0, ofm_shape_0 = candidates[0]
-        yi0, xi0 = get_activation_params(activation_shape_0)
-        yo0, xo0 = get_activation_params(ofm_shape_0)
-        bfp_converter_shape_0 = np.array([yi0, xi0, yo0, xo0, activation_shape_0[0]], dtype=np.int32)
-        try:
-            activation_shape1_0 = np.array(onnx.helper.get_node_attr_value(conv, "input_shape1"), dtype=np.int32)
-        except ValueError:
-            activation_shape1_0 = np.array([yi0, xi0, yo0, xo0], dtype=np.int32)
-        if op_namespace == "sd15" or op_namespace == "sd3":
-            weight_bfp_golden: npt.NDArray[np.uint8] = sd.conv_to_bfp16_ctrlpkt_preempt(
-                weight.astype(np.float32),
-                bias.astype(np.float32),
-                op_type,
-                bfp_converter_shape_0,
-                activation_shape1_0,
-                True,  # enable ctrl_packet
-                preemption,
+
+        if layer_params_golden != layer_params:
+            _logger.error(
+                "Layer parameter mismatch detected.\n"
+                f"  curr_ifm_shape: {ifm_shape_candidate[0]}\n"
+                f"golden_ifm_shape: {ifm_shape_golden}\n"
+                f"  curr_layer_params: {layer_params}\n"
+                f"golden_layer_params: {layer_params_golden}\n"
+                "Warning: Weight alignment may mismatch for dynamic shapes."
             )
 
-        for activation_shape_iter, ofm_shape_iter in candidates:
-            _, yi, xi, _ = activation_shape_iter
-            _, yo, xo, _ = ofm_shape_iter
-            activation_shape1 = np.array([yi, xi, yo, xo], dtype=np.int32)
-            bfp_converter_shape = np.array([yi, xi, yo, xo, activation_shape_iter[0]], dtype=np.int32)
-            if op_namespace == "sd15" or op_namespace == "sd3":
-                weight_bfp = sd.conv_to_bfp16_ctrlpkt_preempt(
-                    weight.astype(np.float32),
-                    bias.astype(np.float32),
-                    op_type,
-                    bfp_converter_shape,
-                    activation_shape1,
-                    True,  # enable ctrl_packet
-                    preemption,
-                )
-            if activation_shape_iter == candidates[0][0] and ofm_shape_iter == candidates[0][1]:
-                continue
-            actual = (activation_shape_iter, weight_bfp.shape, ofm_shape_iter)
-            expected = (candidates[0][0], weight_bfp_golden.shape, candidates[0][1])
-            equal = weight_bfp.shape == weight_bfp_golden.shape and np.all(weight_bfp == weight_bfp_golden)
-            _logger.debug(f"{actual} -> {weight_bfp.shape} is equal to {expected} -> {weight_bfp_golden.shape} {equal}")
-            if not equal:
-                _logger.warning(f"set weight_bfp of the last arg, {actual} -> {weight_bfp.shape}")
-                # return subgraph, [], []
-
-    elif all(isinstance(x, int) for x in activation_shape) and all(isinstance(x, int) for x in ofm_shape):
-        yi, xi = get_activation_params(activation_shape)
-        yo, xo = get_activation_params(ofm_shape)
+    weight_bfp: npt.NDArray[np.uint8]
+    if op_namespace == "sd15" or op_namespace == "sd3":  # fastpm
         try:
-            activation_shape1 = np.array(onnx.helper.get_node_attr_value(conv, "input_shape1"), dtype=np.int32)
-        except ValueError:
-            activation_shape1 = np.array([yi, xi, yo, xo], dtype=np.int32)
-        if op_namespace == "sd15" or op_namespace == "sd3":  # fastpm
-            bfp_converter_shape = np.array([yi, xi, yo, xo, activation_shape[0]], dtype=np.int32)
             weight_bfp = sd.conv_to_bfp16_ctrlpkt_preempt(
                 weight.astype(np.float32),
                 bias.astype(np.float32),
                 op_type,
                 bfp_converter_shape,
-                activation_shape1,
+                np.array(ifm_shape1_golden, dtype=np.int32),
                 True,  # enable ctrl_packet
                 preemption,
             )
-        elif op_namespace == "phi3.5":  # non-fastpm
-            bfp_converter_shape = np.array([yi, xi, yo, xo, activation_shape[0]], dtype=np.int32)
+        except RuntimeError as e:
+            _logger.error("Weights shuffle failed: %s", e)
+            return subgraph, [], []
+    elif op_namespace == "phi3.5":  # non-fastpm
+        try:
             weight_bfp = sd.conv_to_bfp16(
                 weight.astype(np.float32),
                 bias.astype(np.float32),
                 op_type,
                 bfp_converter_shape,
-                activation_shape1,
+                np.array(ifm_shape1_golden, dtype=np.int32),
             )
+        except RuntimeError as e:
+            _logger.error("Weights shuffle failed: %s", e)
+            return subgraph, [], []
 
     weight_bfp_name = conv.input[1]
     weight_bfp_tensor = onnx.helper.make_tensor(

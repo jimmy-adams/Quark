@@ -3,6 +3,7 @@
 #include "main.hpp"
 
 #include "cast_avx.hpp"
+#include "cast_mul_avx.hpp"
 #include "dynamic_dispatch.hpp"
 #include "dynamic_pad.hpp"
 #include "pad_input_ids.hpp"
@@ -16,6 +17,9 @@ std::vector<const OrtCustomOp*> create_dynamic_dispatch_ops(
   // is unloaded.
 
   const auto* cast_avx = GetCustomOp<CastAvx>(options);
+
+  // Fused Cast+Mul AVX operation
+  const auto* cast_mul_avx = GetCustomOp<CastMulAvx>(options);
 
   // this is only for compatibility with legacy LLM prefill models. If we drop
   // support for those, we should remove this
@@ -43,10 +47,14 @@ std::vector<const OrtCustomOp*> create_dynamic_dispatch_ops(
     GetCustomOp<DynamicDispatch<dd_name, DynamicDispatchKernel>>(options);
 
   return {
-    cast_avx, dd, pad,
+    cast_avx,
+    cast_mul_avx,
+    dd,
+    pad,
     dynamic_pad
 #ifdef DD_COMPUTEX
-      dd_conv_padded
+    ,
+    dd_conv_padded
 #endif  // DD_COMPUTEX
   };
 }

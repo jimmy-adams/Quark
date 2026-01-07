@@ -246,6 +246,7 @@ def replacement(
         name=add3.output[0] + "_" + sd_dit_op_name + f"_fusedop_{pass_id}",
     )
     matmul1_input_shape = ryzenai_onnx_utils.matcher.get_shape(matmul1.input[0], extractor)
+    add_attribute(dittbib, "slice_shape", slice0_input_shape)
     add_attribute(dittbib, "input_shape", mamtul0_input_shape)
     add_attribute(dittbib, "input_shape1", matmul1_input_shape)
     add_attribute(dittbib, "input_shape2", add0_input_shape)
@@ -254,7 +255,7 @@ def replacement(
         add_attribute(dittbib, "output_shape1", add2_output_shape)
     add_attribute(dittbib, "in_dtypes", ["bfloat16", "bfp16ebs8"])
     add_attribute(dittbib, "out_dtypes", ["bfloat16"])
-    add_attribute(dittbib, "sd_dit_type", ["sib_bf16"])
+    add_attribute(dittbib, "sd_dit_type", ["ib_bf16"])
     new_nodes.append(dittbib)
 
     (add2_out_shape,) = ryzenai_onnx_utils.matcher.get_shapes(add2.output, extractor)
