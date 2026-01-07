@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib
 import logging
 import os
@@ -388,6 +389,7 @@ def fix_input_output_shapes(
             onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
         ]
         model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
+        (Path(local_output_path).parent / location).unlink(True)
         onnx.save_model(
             model,
             local_output_path,
@@ -431,7 +433,9 @@ def optimize_model(
     )
 
 
-def all_io_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor, io_type: str) -> bool:
+def all_io_inferred(
+    node: onnx.NodeProto, extractor: onnx.utils.Extractor, io_type: str, require_integers: bool
+) -> bool:
     assert io_type in ["input", "output"]
     is_output = io_type == "output"
     io = getattr(node, io_type)
@@ -441,7 +445,8 @@ def all_io_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor, io_ty
         if (name not in extractor.vimap) and (name not in extractor.wmap):
             return False
         if (
-            name in extractor.vimap
+            require_integers
+            and name in extractor.vimap
             and not ryzenai_onnx_utils.matcher.is_initializer(name, extractor)
             and not check_tensor_shape_dims(extractor.vimap[name], is_output)
         ):
@@ -449,12 +454,12 @@ def all_io_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor, io_ty
     return True
 
 
-def all_inputs_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> bool:
-    return all_io_inferred(node, extractor, "input")
+def all_inputs_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor, require_integers: bool) -> bool:
+    return all_io_inferred(node, extractor, "input", require_integers)
 
 
-def all_outputs_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> bool:
-    return all_io_inferred(node, extractor, "output")
+def all_outputs_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor, require_integers: bool) -> bool:
+    return all_io_inferred(node, extractor, "output", require_integers)
 
 
 def infer_outputs(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> None:
@@ -473,6 +478,7 @@ def _infer_shapes(
     iterations = 0
     infinite_loop_condition = 10000
     processed_nodes = set()
+    require_integers = True
     while wavefront:
         iterations += 1
         edge = wavefront.pop(0)
@@ -485,8 +491,10 @@ def _infer_shapes(
         for node in nodes:
             if node.name in processed_nodes:
                 continue
-            if all_inputs_inferred(node, extractor) or all_outputs_inferred(node, extractor):
-                if not all_outputs_inferred(node, extractor):
+            if all_inputs_inferred(node, extractor, require_integers) or all_outputs_inferred(
+                node, extractor, require_integers
+            ):
+                if not all_outputs_inferred(node, extractor, require_integers):
                     infer_outputs(node, extractor)
                 processed_nodes.add(node.name)
                 wavefront.extend(node.output)
@@ -495,7 +503,11 @@ def _infer_shapes(
                     wavefront.append(edge)
                 break
         if iterations > infinite_loop_condition:
-            raise ValueError("Possible infinite loop when trying to infer shapes")
+            if not require_integers:
+                raise ValueError("Possible infinite loop when trying to infer shapes")
+            # before exiting, try shape inference without requiring integer shapes
+            iterations = 0
+            require_integers = False
 
 
 def do_infer_shapes(extractor: onnx.utils.Extractor, inputs: list[str] | None = None) -> onnx.GraphProto:
@@ -659,8 +671,12 @@ def infer_shapes(
     location = f"{stem}.{external_data_extension}"
     if save_as_external:
         # delete existing data if it exists
-        if input_path != output_path:
-            output_path.with_suffix(f".{external_data_extension}").unlink(True)
+        output_external_data = output_path.with_suffix(f".{external_data_extension}")
+        if output_external_data.exists():
+            if input_path != output_path:
+                output_external_data.unlink(True)
+            else:
+                output_external_data.rename(output_path.parent / f"temp_external.{external_data_extension}")
         rename_external_location(extractor.model.graph, location)
 
     try:
@@ -676,16 +692,23 @@ def infer_shapes(
         onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
     ]
     model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
-    onnx.save_model(
-        model,
-        output_path,
-        save_as_external_data=save_as_external,
-        location=location,
-    )
+    with contextlib.chdir(output_path.parent):
+        onnx.save_model(
+            model,
+            output_path,
+            save_as_external_data=save_as_external,
+            location=location,
+        )
     # for some reason, the step above doesn't save a new external file so
     # rename the old one to the new name
-    if Path.exists(input_path.parent / old_external_location):
-        os.rename(input_path.parent / old_external_location, output_path.parent / location)
+    if save_as_external and not output_external_data.exists():
+        for path in [
+            input_path.parent / old_external_location,
+            input_path.parent / f"temp_external.{external_data_extension}",
+        ]:
+            if path.exists():
+                os.rename(path, output_path.parent / location)
+                break
 
 
 def complete_node_names(input_path: Path, output_path: Path) -> None:

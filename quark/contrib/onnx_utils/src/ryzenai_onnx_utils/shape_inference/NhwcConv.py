@@ -10,11 +10,15 @@ from ryzenai_onnx_utils.typing import is_static_shape
 
 def infer_outputs(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> None:
     activation_shape = ryzenai_onnx_utils.matcher.get_shape(node.input[0], extractor)
-    assert is_static_shape(activation_shape)
+    if not is_static_shape(activation_shape):
+        # not currently supported
+        return
     weight_shape = ryzenai_onnx_utils.matcher.get_shape(node.input[1], extractor)
     dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[0], extractor)
 
-    assert len(activation_shape) == 4
+    if len(activation_shape) != 4:
+        # not currently supported
+        return
     [batch, height, width, _] = activation_shape
     pads = onnx.helper.get_node_attr_value(node, "pads")
     dilations = onnx.helper.get_node_attr_value(node, "dilations")
