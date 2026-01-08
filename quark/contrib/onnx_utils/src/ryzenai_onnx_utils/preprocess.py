@@ -695,7 +695,7 @@ def infer_shapes(
     with contextlib.chdir(output_path.parent):
         onnx.save_model(
             model,
-            output_path,
+            output_path.name,
             save_as_external_data=save_as_external,
             location=location,
         )
