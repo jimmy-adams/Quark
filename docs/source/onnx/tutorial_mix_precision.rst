@@ -104,10 +104,10 @@ In this configuration, Int16 is assigned to the 'Softmax' operator.
 
 .. code-block:: python
 
-   from quark.onnx import QConfig, QLayerConfig, Int16Spec, Int8Spec, ModelQuantizer, Int16
+   from quark.onnx import QConfig, QLayerConfig, Int16Spec, Int8Spec, ModelQuantizer
 
    global_config = QLayerConfig(input_tensors=Int8Spec(), weight=Int8Spec())
-   layer_type_config = { Int16: ['Softmax'] }
+   layer_type_config = {QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec(), biast=Int16Spec(), output_tensors=Int16Spec()): ['Softmax']}
    quant_config = QConfig(global_config=global_config, layer_type_config=layer_type_config)
 
 
@@ -117,10 +117,10 @@ This is one of the common configurations for deploying models on hardware device
 
 .. code-block:: python
 
-   from quark.onnx import QConfig, QLayerConfig, Int16Spec, Int8Spec, ModelQuantizer, Int16
+   from quark.onnx import QConfig, QLayerConfig, Int16Spec, Int8Spec, ModelQuantizer
 
    global_config = QLayerConfig(input_tensors=Int8Spec(), weight=Int8Spec())
-   specific_layer_config = { Int16: ['/model/conv_1', '/model/gemm_1'] }
+   specific_layer_config = {QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec(), biast=Int16Spec(), output_tensors=Int16Spec()): ['/model/conv_1', '/model/gemm_1']}
    quant_config = QConfig(global_config=global_config, specific_layer_config=specific_layer_config)
 
 

@@ -11,7 +11,7 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import Int16, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
+from quark.onnx import Int16Spec, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
@@ -153,19 +153,25 @@ def tensor_quantize(output_dir, specify_layer_types):
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_subgraph(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, {Int16: [(["/conv1/Conv"], ["/conv2/Conv"])]})
+        output = tensor_quantize(
+            tmpdir, {QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec()): [(["/conv1/Conv"], ["/conv2/Conv"])]}
+        )
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
     @use_temporary_directory
     def test_single_nodes(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, {Int16: ["/conv1/Conv", "/conv2/Conv"]})
+        output = tensor_quantize(
+            tmpdir, {QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec()): ["/conv1/Conv", "/conv2/Conv"]}
+        )
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
 
     @use_temporary_directory
     def test_pattern(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, {Int16: ["^/conv1/.*", "^/conv2/.*"]})
+        output = tensor_quantize(
+            tmpdir, {QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec()): ["^/conv1/.*", "^/conv2/.*"]}
+        )
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
 

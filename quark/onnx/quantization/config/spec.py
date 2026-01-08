@@ -405,36 +405,23 @@ class QLayerConfig:
     """
     Layer-level quantization configuration.
 
+    :param QTensorConfig input_tensors: Quantization spec for input_tensors.
     :param QTensorConfig activation: Quantization spec for activations.
     :param QTensorConfig weight: Quantization spec for weights.
+    :param QTensorConfig bias: Quantization spec for bias.
+    :param QTensorConfig output_tensors: Quantization spec for output_tensors.
     """
-
-    _initialized = False
 
     def __init__(
         self,
+        input_tensors: QTensorConfig | None = None,
         activation: QTensorConfig | None = None,
         weight: QTensorConfig | None = None,
-        input_tensors: QTensorConfig | None = None,
+        bias: QTensorConfig | None = None,
+        output_tensors: QTensorConfig | None = None,
     ):
-        if activation is not None and input_tensors is not None:
-            raise ValueError("Both `activation` and `input_tensors` are provided. Please use only one of them.")
-
-        if activation is None and input_tensors is None:
-            raise ValueError("You must specify `input_tensors`.")
-
-        if activation is not None and input_tensors is None:
-            if not QLayerConfig._initialized:
-                QLayerConfig._initialized = True
-                self._print_warning_log()
-
-        if weight is None:
-            raise ValueError("You must specify either `weight`.")
-
-        self.activation = activation if activation is not None else input_tensors
+        self.input_tensors = input_tensors
+        self.activation = activation
         self.weight = weight
-
-    def _print_warning_log(self) -> None:
-        logger.warning(
-            "The api `activation` has been replaced with `input_tensors` and will be removed in the next release."
-        )
+        self.bias = bias
+        self.output_tensors = output_tensors

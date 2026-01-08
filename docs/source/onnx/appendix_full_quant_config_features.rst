@@ -34,8 +34,8 @@ Quantization Configuration
 
     quant_config = QConfig(
        global_config = QLayerConfig(input_tensors=Int8Spec(), weight=Int8Spec()),
-       specific_layer_config: dict[DataType, list[str]] | None = None,
-       layer_type_config: dict[DataType | None, list[str]] | None = None,
+       specific_layer_config: dict[QLayerConfig, list[str]] | None = None,
+       layer_type_config: dict[QLayerConfig | None, list[str]] | None = None,
        exclude: list[Union[str, list[tuple[list[str]]]]] | None = None,
        algo_config: list[AlgoConfig] | None = None,
        use_external_data_format: bool = False,
@@ -51,8 +51,8 @@ Quantization Configuration
       - calibration_method (CalibMethod): The calibration method of QTensorConfigs like Int8Spec. The options are CalibMethod.MinMax, CalibMethod.MinMSE, CalibMethod.Percentile, CalibMethod.Entropy, CalibMethod.LayerwisePercentile and CalibMethod.Distribution.
       - quant_granularity (QuantGranularity): The quantization granularity of QTensorConfigs like Int8Spec. The options are QuantGranularity.Tensor, QuantGranularity.Channel and QuantGranularity.Group.
 
-*  **specific_layer_config**: (Dictionary or None) Dictionary that maps layer identifiers to quantization data types (for example, Int16 or BFloat16). Individual layer specification: {Int16: ["/conv1/Conv", "/conv2/Conv"]}; layer name pattern specification: {Int16: ["^/conv1/.*", "^/conv2/.*"]}; subgraph specification {Int16: [(["Conv1", "Conv2"], ["Relu9", "MatMul10"])]}, where the subgraph starts with "Conv1" and "Conv2" and ends with "Relu9" and "MatMul10". Defaults to None.
-*  **layer_type_config**: (Dictionary or None) Dictionary mapping all nodes to the given operation type to their quantizaiton data type like {Int16: ["Conv", "ConvTranspose"], None: ["MatMul", "Gemm"]}. Data type is None means excluding all nodes of these operation types. Defaults to None.
+*  **specific_layer_config**: (Dictionary or None) Dictionary that maps layer identifiers to specific quantization. For example: Individual layer specification: {QLayerConfig(input_tensors=Int8Spec(), weight=Int16Spec(), bias=Int16Spec(), output_tensors=Int8Spec()): ["/conv1/Conv", "/conv2/Conv"]}; layer name pattern specification: {QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec(), bias=Int16Spec(), output_tensors=Int16Spec()): ["^/conv1/.*", "^/conv2/.*"]}; subgraph specification {QLayerConfig(input_tensors=Int16Spec(), weight=Int8Spec(), bias=Int8Spec(), output_tensors=Int16Spec()): [(["Conv1", "Conv2"], ["Relu9", "MatMul10"])]}, where the subgraph starts with "Conv1" and "Conv2" and ends with "Relu9" and "MatMul10". Defaults to None. **Note**: For example, if "/conv1/Conv"'s output tensor is "/conv2/Conv"'s input_tensor, the quantization of "/conv1/Conv"'s output tensor will be reset by "/conv2/Conv"'s input_tensor because "/conv2/Conv" is written behind by "/conv1/Conv".
+*  **layer_type_config**: (Dictionary or None) Dictionary mapping all nodes to the given operation type to their specific quantizaiton like {QLayerConfig(input_tensors=Int8Spec(), weight=Int16Spec(), bias=Int16Spec(), output_tensors=Int16Spec()): ["Conv", "ConvTranspose"], None: ["MatMul", "Gemm"]}. Key is None means excluding all nodes of these operation types. Defaults to None.
 *  **exclude**: (List or None) Excludes the nodes specified, nodes matched by regular expressions (Must start with ^ and contain the .* characters), and the specified subgraphs from quantization. "/conv1/Conv" is the name of a node; "^/layer0/.*" is a regular expression pattern; (["Conv1", "Conv2"], ["Relu9", "MatMul10"]) is a subgraph that starts with "Conv1" and "Conv2" and ends with "Relu9" and "MatMul10". Defaults to None.
 *  **algo_config**: (List) Each element in this list is an instance of an algorithm class like [CLEConfig(cle_steps=2), AdaRoundConfig(learning_rate=0.1, num_iterations=100)]. Defaults to None.
 *  **use_external_data_format**: (Boolean) This option is used for large size (>2GB) model. The model proto and data will be stored in separate files. The default is False.

@@ -13,7 +13,7 @@ import torch.nn as nn
 from onnx import TensorProto, helper, numpy_helper
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.onnx import CLEConfig, Int16, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
+from quark.onnx import CLEConfig, Int16Spec, ModelQuantizer, QConfig, QLayerConfig, XInt8Spec
 from quark.shares.utils.testing_utils import use_temporary_directory
 
 
@@ -335,7 +335,9 @@ def prepare_config():
     cle_algo = CLEConfig(cle_steps=2)
     quant_config = QConfig(
         global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),
-        specific_layer_config={Int16: ["/conv1/Conv", "/conv2/Conv"]},
+        specific_layer_config={
+            QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec()): ["/conv1/Conv", "/conv2/Conv"]
+        },
         layer_type_config={None: ["Gemm"]},
         algo_config=[cle_algo],
         extra_options={"SimplifyModel": False, "Int32Bias": False},

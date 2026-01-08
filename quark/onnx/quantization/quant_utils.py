@@ -2124,13 +2124,3 @@ def recursive_update(base: dict[str, Any], new: dict[str, Any]) -> None:
             recursive_update(base[k], v)
         else:
             base[k] = v
-
-
-def get_node_input_output(input_model: str | Path | ModelProto, node_name_list: list[str]) -> list[str]:
-    model = input_model if isinstance(input_model, ModelProto) else onnx.load(input_model)
-
-    target_items: set[str] = set()
-    for node in model.graph.node:
-        if node.name in node_name_list:
-            target_items.update(list(node.input) + list(node.output))
-    return list(target_items)
