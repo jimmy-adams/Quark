@@ -60,7 +60,7 @@ verify_quark_basic_import
 verify_quark_import_with_kernel_build
 
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
-cd "${WORKSPACE_ROOT_DIR}/docs/source/tutorials/onnx/${NOTEBOOK_PATH}"
+cd "${WORKSPACE_ROOT_DIR}/tutorials/onnx/${NOTEBOOK_PATH}"
 LOG_FILE="${LOG_DIR}/${NOTEBOOK_NAME}.log"
 
 
