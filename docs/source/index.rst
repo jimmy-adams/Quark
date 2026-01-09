@@ -164,7 +164,7 @@ Key Features
    :caption: Troubleshooting and Support
    :maxdepth: 1
 
-   PyTorch FAQ <pytorch/pytorch_faq>
+   PyTorch Troubleshooting <pytorch/pytorch_troubleshooting>
    ONNX Troubleshooting <onnx/onnx_troubleshooting>
 
 .. toctree::
