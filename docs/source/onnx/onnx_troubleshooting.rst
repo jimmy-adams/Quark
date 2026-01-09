@@ -44,6 +44,23 @@ Error of "index: 1 Got: 224 Expected: 3"
 
 This is usually caused by a mismatch between the input data shape and the model’s expected shape. Please check the input data shape format. If the error is caused by the calibration data is NHWC and the shape of model input is NCHW. Set ``ConvertNCHWToNHWC`` as True in extra_options. For more detailed information, see :doc:`Tools <tools>` or :doc:`Full List of Quantization Config Features <appendix_full_quant_config_features>`.
 
+**Issue 3**:
+
+Error of "onnxruntime.capi.onnxruntime_pybind11_state.InvalidGraph: [ONNXRuntimeError] : 10 : INVALID_GRAPH : Load model from demo.onnx failed:This is an invalid model. In Node, ("", BFPQuantizeDequantize, "com.amd.quark", -1) : ("input": tensor(float),) -> ("out": tensor(float),)"
+
+**Solution**:
+
+This is usually caused by that you do not regirster customized ops when you infer a BF16/BFP16/MX model. The solution is like below:
+
+.. code-block:: python
+
+    import onnxruntime
+    from quark.onnx.operators.custom_ops import get_library_path
+
+    so = onnxruntime.SessionOptions()
+    so.register_custom_ops_library(get_library_path())
+    ort_session = onnxruntime.InferenceSession(onnx_model_path, so)
+
 Quantization Error for Detection Models
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
