@@ -20,7 +20,7 @@ jobs:
           app-id: ${{ vars.GH_APP_QUARK_PAT_GENERATOR_ID }}
           private-key: ${{ secrets.GH_APP_QUARK_PAT_GENERATOR_PRIVATE_KEY }}
       - name: Slash Command Dispatch
-        uses: actions-ext/peter-evans-slash-command-dispatch@v3
+        uses: actions-ext/peter-evans-slash-command-dispatch@v5
         with:
           token: ${{ steps.app-token.outputs.token }}
           commands: rebase
