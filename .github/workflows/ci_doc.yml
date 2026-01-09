@@ -142,7 +142,7 @@ jobs:
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
         transformers-version: ["4.57"]  # Policy: Use expected transformers version to be supported along next Quark public release
-    runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && 'build_jupyter_notebooks' || 'Ubuntu,ROCm' }}
+    runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm"]') }}
     timeout-minutes: 10080
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
