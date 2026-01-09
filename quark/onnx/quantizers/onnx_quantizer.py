@@ -782,15 +782,17 @@ class ExtendedONNXQuantizer(OrtONNXQuantizer):  # type: ignore
             quant_type = self.activation_qType
             quant_overrides = self.tensor_quant_overrides.get_per_tensor_overrides(tensor_name, default_val={})
 
+            symmetric = quant_overrides.get("symmetric", self.is_activation_symmetric)
             if "quant_type" in quant_overrides:
                 quant_type = quant_overrides["quant_type"].tensor_type
+                if quant_type in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
+                    symmetric = quant_overrides.get("symmetric", True)
 
             if "scale" in quant_overrides and "zero_point" in quant_overrides:
                 zero, scale = quant_overrides["zero_point"], quant_overrides["scale"]
             else:
                 rmin = quant_overrides.get("rmin", td.range_value[0])
                 rmax = quant_overrides.get("rmax", td.range_value[1])
-                symmetric = quant_overrides.get("symmetric", self.is_activation_symmetric)
                 reduce_range = quant_overrides.get("reduce_range", False)
 
                 if quant_type in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:

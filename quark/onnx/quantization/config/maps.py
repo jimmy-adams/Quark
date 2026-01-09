@@ -507,21 +507,11 @@ def _map_weight_calibration_method(calibrate_method: CalibMethod, extra_options:
 
     Returns:
         extra_options (Dict[str, Any]): The kwargs of QConfig.
-
-    Raises:
-        ValueError: If the calibration method is invalid.
     """
-    if calibrate_method == CalibMethod.MinMax:
-        extra_options["WeightCalibrateMethod"] = CalibrationMethod.MinMax
-    elif calibrate_method in [CalibMethod.MinMSE, CalibMethod.Percentile]:
+    if calibrate_method == CalibMethod.MinMSE:
         extra_options["WeightCalibrateMethod"] = ExtendedCalibrationMethod.MinMSE
-    elif calibrate_method in [CalibMethod.LayerwisePercentile, CalibMethod.Distribution, CalibMethod.Entropy]:
-        extra_options["WeightCalibrateMethod"] = ExtendedCalibrationMethod.MinMSE
-        logger.warning(
-            "The weight calibration method has been automatically set to MinMSE. For details, please refer to the MinMSEModeFloatScale parameter."
-        )
     else:
-        raise ValueError("The calibration method is invalid.")
+        extra_options["WeightCalibrateMethod"] = CalibrationMethod.MinMax
     return extra_options
 
 

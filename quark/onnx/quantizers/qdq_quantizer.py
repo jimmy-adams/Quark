@@ -530,7 +530,7 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         self.activation_quant_type = activation_qType
 
         # Scale weight and activation for floating point data types' quantization
-        self.is_weight_scaled = True
+        self.is_weight_scaled = False
         if weight_qType in (
             ExtendedQuantType.QFloat16,
             ExtendedQuantType.QBFloat16,
@@ -543,7 +543,7 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                 else extra_options["WeightScaled"]
             )
 
-        self.is_activation_scaled = True
+        self.is_activation_scaled = False
         if activation_qType in (
             ExtendedQuantType.QFloat16,
             ExtendedQuantType.QBFloat16,
@@ -1234,15 +1234,18 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
         user-provided overrides.
         """
         quant_type = self.activation_qType
+
+        symmetric = quant_overrides.get("symmetric", self.is_activation_symmetric)
         if "quant_type" in quant_overrides:
             quant_type = quant_overrides["quant_type"].tensor_type
+            if quant_type in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
+                symmetric = quant_overrides.get("symmetric", True)
 
         if "scale" in quant_overrides and "zero_point" in quant_overrides:
             zero, scale = quant_overrides["zero_point"], quant_overrides["scale"]
         else:
             rmin = quant_overrides.get("rmin", tensor_data.range_value[0])
             rmax = quant_overrides.get("rmax", tensor_data.range_value[1])
-            symmetric = quant_overrides.get("symmetric", self.is_activation_symmetric)
 
             if quant_type in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
                 reduce_range = quant_overrides.get("reduce_range", self.is_activation_scaled)

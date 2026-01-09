@@ -288,9 +288,9 @@ class ExtendedQuantFormat(Enum):
         return self.name
 
     @staticmethod
-    def from_string(format: str) -> Any:
+    def from_string(f: str) -> Any:
         try:
-            return VitisQuantFormat[format]
+            return ExtendedQuantFormat[f]
         except KeyError:
             raise ValueError()
 
@@ -306,9 +306,9 @@ class VitisQuantFormat(Enum):
         return self.name
 
     @staticmethod
-    def from_string(format: str) -> Any:
+    def from_string(f: str) -> Any:
         try:
-            return VitisQuantFormat[format]
+            return VitisQuantFormat[f]
         except KeyError:
             raise ValueError()
 
@@ -1078,8 +1078,8 @@ def quantize_data(
     scale = np.array(1.0, dtype=data.dtype)
 
     if qType in ONNX_FP_QTYPES_LIST + ONNX_BFP_QTYPES_LIST:
-        reduce_range = use_scaling  # If scale the activation, it will use a reduced range
-        qmin, qmax = get_qmin_qmax_for_qType(qType, reduce_range=reduce_range)
+        # For floating-point quant types, use_scaling means reducing the numeric range
+        qmin, qmax = get_qmin_qmax_for_qType(qType, reduce_range=use_scaling)
         zero_point, scale = compute_scale_zp_fp(
             rmin, rmax, qmin, qmax, qType, method, symmetric=symmetric, use_scaling=use_scaling
         )
