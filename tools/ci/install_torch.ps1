@@ -4,12 +4,12 @@
 #
 # install_torch.ps1 - PyTorch installation script for Windows
 #
-# This script installs PyTorch and torchvision for the specified hardware type
+# This script installs PyTorch and torchvision for the specified accelerator version
 # and version. Supports CPU, CUDA (11.8, 12.1, 12.4, 12.6, 12.8, 13.0), and
 # ROCm (6.1, 6.2, 6.3, 6.4) variants. Uses pip from the activated conda environment.
 #
 # Usage:
-#   .\install_torch.ps1 -TorchVersion <version> -HardwareType <type> `
+#   .\install_torch.ps1 -TorchVersion <version> -AcceleratorVersion <type> `
 #     [-CondaEnvName <name>] [-WorkspaceRootDir <path>]
 #
 
@@ -18,7 +18,7 @@ param(
     [string]$TorchVersion,
 
     [Parameter(Mandatory=$true)]
-    [string]$HardwareType,
+    [string]$AcceleratorVersion,
 
     [Parameter(Mandatory=$false)]
     [string]$CondaEnvName = "",
@@ -34,16 +34,16 @@ if ([string]::IsNullOrEmpty(${TorchVersion})) {
     exit 1
 }
 
-if ([string]::IsNullOrEmpty(${HardwareType})) {
-    Write-Error "hardware_type must be set"
+if ([string]::IsNullOrEmpty(${AcceleratorVersion})) {
+    Write-Error "accelerator_version must be set"
     exit 1
 }
 
-Write-Host "Installing PyTorch ${TorchVersion} for ${HardwareType}..."
+Write-Host "Installing PyTorch ${TorchVersion} for ${AcceleratorVersion}..."
 
-${hardwareTypeLower} = ${HardwareType}.ToLower()
+${acceleratorVersionLower} = ${AcceleratorVersion}.ToLower()
 
-# Define PyTorch installation configurations for each hardware type and version
+# Define PyTorch installation configurations for each accelerator version and version
 # Each entry specifies: torch version constraint, torchvision version, and pip index URL
 ${torchConfigs} = @{
     "cpu" = @{
@@ -92,35 +92,35 @@ ${torchConfigs} = @{
     }
 }
 
-# Determine hardware type key for lookup in configuration table
+# Determine accelerator version key for lookup in configuration table
 ${hwKey} = $null
-if (${hardwareTypeLower} -eq "cpu") {
+if (${acceleratorVersionLower} -eq "cpu") {
     ${hwKey} = "cpu"
-} elseif (${hardwareTypeLower} -match '^cuda-') {
+} elseif (${acceleratorVersionLower} -match '^cuda-') {
     # Extract CUDA version (e.g., cuda-12.8 -> cuda-12.8)
-    ${hwKey} = ${hardwareTypeLower}
-} elseif (${hardwareTypeLower} -match '^rocm-') {
+    ${hwKey} = ${acceleratorVersionLower}
+} elseif (${acceleratorVersionLower} -match '^rocm-') {
     # Extract ROCm version (e.g., rocm-6.4 -> rocm-6.4)
-    ${hwKey} = ${hardwareTypeLower}
+    ${hwKey} = ${acceleratorVersionLower}
 } else {
-    Write-Error "Invalid hardware type: ${HardwareType}"
+    Write-Error "Invalid accelerator version: ${AcceleratorVersion}"
     Write-Host "Supported values: cpu, cuda-11.8, cuda-12.1, cuda-12.4, cuda-12.6, cuda-12.8, cuda-13.0, rocm-6.1, rocm-6.2, rocm-6.3, rocm-6.4"
     exit 1
 }
 
-# Look up configuration for this hardware type and PyTorch version
+# Look up configuration for this accelerator version and PyTorch version
 if (-not ${torchConfigs}.ContainsKey(${hwKey})) {
-    Write-Error "Unsupported hardware type: ${HardwareType}"
+    Write-Error "Unsupported accelerator version: ${AcceleratorVersion}"
     exit 1
 }
 
 if (-not ${torchConfigs}[${hwKey}].ContainsKey(${TorchVersion})) {
-    Write-Error "Invalid pytorch version ${TorchVersion} for ${HardwareType}"
+    Write-Error "Invalid pytorch version ${TorchVersion} for ${AcceleratorVersion}"
     exit 1
 }
 
 ${config} = ${torchConfigs}[${hwKey}][${TorchVersion}]
-Write-Host "Installing PyTorch for ${HardwareType}"
+Write-Host "Installing PyTorch for ${AcceleratorVersion}"
 
 # Get pip path from conda environment (MUST use conda env pip, no fallback)
 if (-not ${env:CONDA_PREFIX}) {
@@ -131,8 +131,8 @@ ${pipCmd} = "${env:CONDA_PREFIX}\Scripts\pip.exe"
 
 & "${pipCmd}" install "$(${config}.torch)" "$(${config}.torchvision)" --index-url ${config}.index
 if (${LASTEXITCODE} -ne 0) {
-    Write-Error "Failed to install PyTorch ${TorchVersion} for ${HardwareType}"
+    Write-Error "Failed to install PyTorch ${TorchVersion} for ${AcceleratorVersion}"
     exit 1
 }
 
-Write-Host "Successfully installed PyTorch ${TorchVersion} for ${HardwareType}"
+Write-Host "Successfully installed PyTorch ${TorchVersion} for ${AcceleratorVersion}"

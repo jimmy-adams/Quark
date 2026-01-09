@@ -21,9 +21,9 @@ if [[ -z "${workspace_root_dir}" ]]; then
     exit 1
 fi
 
-hardware_type=${3,,}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${3,,}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -33,7 +33,7 @@ set_conda() {
     workspace_root_dir=${3}   # e.g., /root/github/quark
     onnxruntime_version=${4}  # e.g., 1.19.2
     torch_version=${5}        # e.g., 2.5.1 or 2.6
-    hardware_type=${6}        # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
+    accelerator_version=${6}        # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
     transformers_version=${7} # e.g., 4.50.0
     conda_env_command=${8}    # e.g., one of "activate", "create" or "clone"
                               #       "activate", means only activate the existed conda env named ${conda_env_name}
@@ -72,10 +72,10 @@ set_conda() {
 
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     source ${THIS_DIR}/install_torch.sh
-    install_torch ${torch_version} ${hardware_type} ${conda_env_name} ${workspace_root_dir}
+    install_torch ${torch_version} ${accelerator_version} ${conda_env_name} ${workspace_root_dir}
 
     source ${THIS_DIR}/install_onnxruntime.sh
-    install_onnxruntime ${onnxruntime_version} ${hardware_type} ${python_version} ${conda_env_name} ${workspace_root_dir}
+    install_onnxruntime ${onnxruntime_version} ${accelerator_version} ${python_version} ${conda_env_name} ${workspace_root_dir}
 
     pip install -r ${workspace_root_dir}/requirements.txt
     pip install -r ${workspace_root_dir}/test/requirements.txt

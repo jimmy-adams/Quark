@@ -4,13 +4,13 @@
 #
 # install_onnxruntime.ps1 - ONNX Runtime installation script for Windows
 #
-# This script installs ONNX Runtime for the specified hardware type and version.
+# This script installs ONNX Runtime for the specified accelerator version and version.
 # Supports CPU, CUDA (11.x, 12.x), and ROCm variants. For CPU and CUDA 12.x,
 # attempts to install from PyPI first, falling back to Artifactory if needed.
 # For CUDA 11.x and ROCm, installs from custom indices or Artifactory.
 #
 # Usage:
-#   .\install_onnxruntime.ps1 install_onnxruntime <version> <hardware_type> `
+#   .\install_onnxruntime.ps1 install_onnxruntime <version> <accelerator_version> `
 #     <python_version> <conda_env_name> <workspace_root_dir>
 #
 
@@ -35,8 +35,8 @@ ${ErrorActionPreference} = "Stop"
 .PARAMETER OnnxRuntimeVersion
     ONNX Runtime version to install (e.g., "1.22.0").
 
-.PARAMETER HardwareType
-    Hardware type (e.g., "cpu", "cuda-12.8", "rocm-6.4").
+.PARAMETER AcceleratorVersion
+    Accelerator version (e.g., "cpu", "cuda-12.8", "rocm-6.4").
 
 .PARAMETER OnnxRuntimeFlavor
     ONNX Runtime package name (e.g., "onnxruntime", "onnxruntime_rocm").
@@ -47,17 +47,17 @@ ${ErrorActionPreference} = "Stop"
 function Install-OnnxRuntimeFromArtifactory {
     param(
         [string]$OnnxRuntimeVersion,
-        [string]$HardwareType,
+        [string]$AcceleratorVersion,
         [string]$OnnxRuntimeFlavor,
         [string]$PythonVersion
     )
 
-    Write-Host "Calling Install-OnnxRuntimeFromArtifactory ${OnnxRuntimeVersion} ${HardwareType} ${OnnxRuntimeFlavor} ${PythonVersion}"
+    Write-Host "Calling Install-OnnxRuntimeFromArtifactory ${OnnxRuntimeVersion} ${AcceleratorVersion} ${OnnxRuntimeFlavor} ${PythonVersion}"
 
     # Construct Artifactory API URL for querying available wheels
     ${baseUrl} = "https://xcoartifactory.xilinx.com/artifactory"
     ${searchUrl} = "/api/storage"
-    ${basePartUrl} = "/uai-pip-local/onnxruntime/${HardwareType}"
+    ${basePartUrl} = "/uai-pip-local/onnxruntime/${AcceleratorVersion}"
 
     # Convert Python version format (3.12 -> 312) for wheel filename matching
     ${pythonVersionNoDots} = ${PythonVersion} -replace '\.', ''
@@ -123,10 +123,10 @@ function Install-OnnxRuntimeFromArtifactory {
 
 <#
 .SYNOPSIS
-    Installs ONNX Runtime for the specified hardware type and version.
+    Installs ONNX Runtime for the specified accelerator version and version.
 
 .DESCRIPTION
-    Installs ONNX Runtime from PyPI (preferred) or Artifactory based on hardware type:
+    Installs ONNX Runtime from PyPI (preferred) or Artifactory based on accelerator version:
     - CPU: PyPI first, fallback to Artifactory
     - CUDA 11.x: Custom Visual Studio index
     - CUDA 12.x: PyPI
@@ -137,8 +137,8 @@ function Install-OnnxRuntimeFromArtifactory {
 .PARAMETER OnnxRuntimeVersion
     ONNX Runtime version to install (e.g., "1.22.0").
 
-.PARAMETER HardwareType
-    Hardware type (e.g., "cpu", "cuda-12.8", "rocm-6.4").
+.PARAMETER AcceleratorVersion
+    Accelerator version (e.g., "cpu", "cuda-12.8", "rocm-6.4").
 
 .PARAMETER PythonVersion
     Python version (e.g., "3.12").
@@ -152,13 +152,13 @@ function Install-OnnxRuntimeFromArtifactory {
 function Install-OnnxRuntime {
     param(
         [string]$OnnxRuntimeVersion,
-        [string]$HardwareType,
+        [string]$AcceleratorVersion,
         [string]$PythonVersion,
         [string]$CondaEnvName,
         [string]$WorkspaceRootDir
     )
 
-    Write-Host "Calling Install-OnnxRuntime ${OnnxRuntimeVersion} ${HardwareType} ${PythonVersion} ${CondaEnvName} ${WorkspaceRootDir}"
+    Write-Host "Calling Install-OnnxRuntime ${OnnxRuntimeVersion} ${AcceleratorVersion} ${PythonVersion} ${CondaEnvName} ${WorkspaceRootDir}"
 
     if ([string]::IsNullOrEmpty(${OnnxRuntimeVersion})) {
         Write-Host "WARNING: onnxruntime_version is not provided. Skipping ONNXRuntime installation."
@@ -177,8 +177,8 @@ function Install-OnnxRuntime {
     }
     ${pipCmd} = "${env:CONDA_PREFIX}\Scripts\pip.exe"
 
-    ${hardwareTypeLower} = ${HardwareType}.ToLower()
-    if (${hardwareTypeLower} -eq "cpu") {
+    ${acceleratorVersionLower} = ${AcceleratorVersion}.ToLower()
+    if (${acceleratorVersionLower} -eq "cpu") {
         # Check if exact version is available on PyPI (preferred source)
         ${versionsOutput} = & "${pipCmd}" index versions onnxruntime 2>&1 | Out-String
         if (${versionsOutput} -match ${OnnxRuntimeVersion}) {
@@ -190,13 +190,13 @@ function Install-OnnxRuntime {
             }
         } else {
             Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for CPU from xcoartifactory.xilinx.com"
-            Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -HardwareType "cpu" -OnnxRuntimeFlavor "onnxruntime" -PythonVersion ${PythonVersion}
+            Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -AcceleratorVersion "cpu" -OnnxRuntimeFlavor "onnxruntime" -PythonVersion ${PythonVersion}
             if (${LASTEXITCODE} -ne 0) {
                 Write-Error "Failed to install ONNXRuntime ${OnnxRuntimeVersion} from Artifactory"
                 exit 1
             }
         }
-    } elseif (${hardwareTypeLower} -match '^cuda-11') {
+    } elseif (${acceleratorVersionLower} -match '^cuda-11') {
         Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for CUDA 11.x"
         # Check if exact version is available from CUDA 11.x custom index
         ${indexUrl} = "https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-11/pypi/simple/"
@@ -211,7 +211,7 @@ function Install-OnnxRuntime {
             Write-Error "ONNXRuntime version ${OnnxRuntimeVersion} not found for CUDA 11.x. Available versions: ${versionsOutput}"
             exit 1
         }
-    } elseif (${hardwareTypeLower} -match '^cuda-12') {
+    } elseif (${acceleratorVersionLower} -match '^cuda-12') {
         Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for CUDA 12.x"
         # Check if exact version is available on PyPI
         ${versionsOutput} = & "${pipCmd}" index versions onnxruntime-gpu 2>&1 | Out-String
@@ -225,15 +225,15 @@ function Install-OnnxRuntime {
             Write-Error "ONNXRuntime version ${OnnxRuntimeVersion} not found for CUDA 12.x on PyPI. Available versions: ${versionsOutput}"
             exit 1
         }
-    } elseif (${hardwareTypeLower} -match '^rocm') {
+    } elseif (${acceleratorVersionLower} -match '^rocm') {
         Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for ROCM"
-        Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -HardwareType ${HardwareType} -OnnxRuntimeFlavor "onnxruntime_rocm" -PythonVersion ${PythonVersion}
+        Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -AcceleratorVersion ${AcceleratorVersion} -OnnxRuntimeFlavor "onnxruntime_rocm" -PythonVersion ${PythonVersion}
         if (${LASTEXITCODE} -ne 0) {
             Write-Error "Failed to install ONNXRuntime ${OnnxRuntimeVersion} for ROCM"
             exit 1
         }
     } else {
-        Write-Error "Invalid hardware type ${HardwareType}"
+        Write-Error "Invalid accelerator version ${AcceleratorVersion}"
         exit 1
     }
 
@@ -244,10 +244,10 @@ function Install-OnnxRuntime {
 try {
     switch (${FunctionName}.ToLower()) {
         "_install_onnxruntime_from_artifactory" {
-            Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${Arguments}[0] -HardwareType ${Arguments}[1] -OnnxRuntimeFlavor ${Arguments}[2] -PythonVersion ${Arguments}[3]
+            Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${Arguments}[0] -AcceleratorVersion ${Arguments}[1] -OnnxRuntimeFlavor ${Arguments}[2] -PythonVersion ${Arguments}[3]
         }
         "install_onnxruntime" {
-            Install-OnnxRuntime -OnnxRuntimeVersion ${Arguments}[0] -HardwareType ${Arguments}[1] -PythonVersion ${Arguments}[2] -CondaEnvName ${Arguments}[3] -WorkspaceRootDir ${Arguments}[4]
+            Install-OnnxRuntime -OnnxRuntimeVersion ${Arguments}[0] -AcceleratorVersion ${Arguments}[1] -PythonVersion ${Arguments}[2] -CondaEnvName ${Arguments}[3] -WorkspaceRootDir ${Arguments}[4]
         }
         default {
             Write-Error "Unknown function: ${FunctionName}"

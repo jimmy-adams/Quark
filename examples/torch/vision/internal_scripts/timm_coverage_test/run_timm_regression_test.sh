@@ -33,9 +33,9 @@ if [[ -z "${onnxruntime_version}" ]]; then
     exit 1
 fi
 
-hardware_type=${5,,}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${5,,}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -46,7 +46,7 @@ if [[ -z "${transformers_version}" ]]; then
 fi
 
 source ${workspace_root_dir}/tools/ci/utils.sh
-source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+source ${workspace_root_dir}/tools/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${accelerator_version}
 
 configure_env_vars() {
     # In the CI under the docker image based on ubuntu 20.04, we need to link
@@ -70,7 +70,7 @@ conda_env_name="quark-env"
 cd ${workspace_root_dir}
 mkdir -p ${workspace_root_dir}/logs_regression_test
 
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
 install_quark_from_current_src "false" ${workspace_root_dir}
 
 verify_quark_basic_import

@@ -38,9 +38,9 @@ if [[ -z "${transformers_version}" ]]; then
     exit 1
 fi
 
-hardware_type=${6,,}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${6,,}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -82,7 +82,7 @@ else
     zip --version || mv /etc/apt/sources.list.d/ /etc/apt/sources.list.d.bkp && sudo apt-get update && sudo apt-get install -y zip && mv /etc/apt/sources.list.d.bkp /etc/apt/sources.list.d
 
     echo "Compiling Sphinx documentation..."
-    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${transformers_version} ${hardware_type})
+    (cd docs && ./build_docs_with_conda.sh ${python_version} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${transformers_version} ${accelerator_version})
     echo "Documentation build succeeded..."
 
     target_dir=${tar_base_name}

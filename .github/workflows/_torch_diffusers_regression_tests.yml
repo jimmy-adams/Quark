@@ -29,11 +29,11 @@ on:
         type: string
         default: "2.8.0"
         description: PyTorch version
-      hardware_type:
+      accelerator_version:
         required: true
         type: string
         default: "rocm-6.4"
-        description: Hardware type for the test environment
+        description: Accelerator version for the test environment
       transformers_version:
         required: true
         type: string
@@ -93,7 +93,7 @@ jobs:
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
-        docker_image=amd_quark:latest-${{ inputs.hardware_type }}-base-py${{ inputs.python_version }}-torch${{ inputs.torch_version }}-onnxruntime${{ inputs.onnxruntime_version }}-${{ inputs.os_version }}
+        docker_image=amd_quark:latest-${{ inputs.accelerator_version }}-base-py${{ inputs.python_version }}-torch${{ inputs.torch_version }}-onnxruntime${{ inputs.onnxruntime_version }}-${{ inputs.os_version }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
         echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -120,7 +120,7 @@ jobs:
           '${{ inputs.python_version }}' \
           '${{ inputs.onnxruntime_version }}' \
           '${{ inputs.torch_version }}' \
-          '${{ inputs.hardware_type }}' \
+          '${{ inputs.accelerator_version }}' \
           '${{ inputs.transformers_version }}'"
         docker run \
         --rm \

@@ -5,7 +5,7 @@
 set -eo pipefail
 
 if [ "$#" -lt 7 ]; then
-    echo "Usage: $0 <model_name> <weights_url> [python_version] [onnxruntime_version] [pytorch_version] [hardware_type] [transformers_version]"
+    echo "Usage: $0 <model_name> <weights_url> [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version]"
     exit 1
 fi
 
@@ -14,7 +14,7 @@ WEIGHTS_URL="$2"
 PYTHON_VERSION="$3"
 ONNXRUNTIME_VERSION="$4"
 PYTORCH_VERSION="$5"
-HARDWARE_TYPE="$6"
+ACCELERATOR_VERSION="$6"
 TRANSFORMERS_VERSION="$7"
 PATH_OR_URL_TO_QUARK_WHEEL=${8:-""}
 
@@ -23,7 +23,7 @@ LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"
 
 source ${WORKSPACE_ROOT_DIR}/tools/ci/utils.sh
-source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${HARDWARE_TYPE}
+source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${ACCELERATOR_VERSION}
 conda_env_name="quark-env"
 
 if [ "$GITHUB_ACTIONS" = "True" ]; then
@@ -43,7 +43,7 @@ else
     echo "Not running on GitHub Actions"
 fi
 
-set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${HARDWARE_TYPE} ${TRANSFORMERS_VERSION} "activate"
+set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} ${TRANSFORMERS_VERSION} "activate"
 if [[ -n "${PATH_OR_URL_TO_QUARK_WHEEL}" ]]; then
     echo "Installing Quark from local wheel without code-coverage analysis..."
     if ! is_path "${PATH_OR_URL_TO_QUARK_WHEEL}"; then

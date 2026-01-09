@@ -97,8 +97,8 @@ function Invoke-WithVisualStudio {
 .PARAMETER TorchVersion
     PyTorch version to install.
 
-.PARAMETER HardwareType
-    Hardware type (e.g., "cpu", "cuda-12.8", "rocm-6.4").
+.PARAMETER AcceleratorVersion
+    Accelerator version (e.g., "cpu", "cuda-12.8", "rocm-6.4").
 
 .PARAMETER TransformersVersion
     Transformers library version to install.
@@ -110,11 +110,11 @@ function Set-Conda {
         [string]$CondaEnvName,
         [string]$OnnxRuntimeVersion,
         [string]$TorchVersion,
-        [string]$HardwareType,
+        [string]$AcceleratorVersion,
         [string]$TransformersVersion
     )
 
-    Write-Host "Calling Set-Conda ${CondaDir} ${PythonVersion} ${CondaEnvName} ${OnnxRuntimeVersion} ${TorchVersion} ${HardwareType} ${TransformersVersion}"
+    Write-Host "Calling Set-Conda ${CondaDir} ${PythonVersion} ${CondaEnvName} ${OnnxRuntimeVersion} ${TorchVersion} ${AcceleratorVersion} ${TransformersVersion}"
     ${workspaceRootDir} = if (${env:WORKSPACE_ROOT_DIR}) { ${env:WORKSPACE_ROOT_DIR} } else { (Resolve-Path "${HERE}\..\..\").Path }
 
     ${condaBin} = "${CondaDir}\condabin\conda.bat"
@@ -131,12 +131,12 @@ function Set-Conda {
     ${env:CONDA_DEFAULT_ENV} = "${CondaEnvName}"
     ${env:CONDA_PREFIX} = "${CondaDir}\envs\${CondaEnvName}"
 
-    # Install PyTorch first to ensure correct hardware variant is selected
+    # Install PyTorch first to ensure correct accelerator variant is selected
     # This must happen before other dependencies that may depend on PyTorch
     ${torchScript} = "${workspaceRootDir}\tools\ci\install_torch.ps1"
 
-    Write-Host "Installing PyTorch ${TorchVersion} for ${HardwareType}..."
-    & "${torchScript}" -TorchVersion ${TorchVersion} -HardwareType ${HardwareType} -CondaEnvName ${CondaEnvName} -WorkspaceRootDir ""
+    Write-Host "Installing PyTorch ${TorchVersion} for ${AcceleratorVersion}..."
+    & "${torchScript}" -TorchVersion ${TorchVersion} -AcceleratorVersion ${AcceleratorVersion} -CondaEnvName ${CondaEnvName} -WorkspaceRootDir ""
     if (${LASTEXITCODE} -ne 0) {
         Write-Error "Failed to install PyTorch"
         exit 1
@@ -147,7 +147,7 @@ function Set-Conda {
     if (-not [string]::IsNullOrEmpty(${OnnxRuntimeVersion})) {
         ${onnxScript} = "${workspaceRootDir}\tools\ci\install_onnxruntime.ps1"
 
-        & "${onnxScript}" install_onnxruntime ${OnnxRuntimeVersion} ${HardwareType} ${PythonVersion} ${CondaEnvName} ${env:WORKSPACE_ROOT_DIR}
+        & "${onnxScript}" install_onnxruntime ${OnnxRuntimeVersion} ${AcceleratorVersion} ${PythonVersion} ${CondaEnvName} ${env:WORKSPACE_ROOT_DIR}
         if (${LASTEXITCODE} -ne 0) {
             Write-Error "Failed to install ONNXRuntime"
             exit 1
@@ -647,7 +647,7 @@ print(site.getsitepackages()[0])
 try {
     switch (${FunctionName}.ToLower()) {
         "set_conda" {
-            Set-Conda -CondaDir ${Arguments}[0] -PythonVersion ${Arguments}[1] -CondaEnvName ${Arguments}[2] -OnnxRuntimeVersion ${Arguments}[3] -TorchVersion ${Arguments}[4] -HardwareType ${Arguments}[5] -TransformersVersion ${Arguments}[6]
+            Set-Conda -CondaDir ${Arguments}[0] -PythonVersion ${Arguments}[1] -CondaEnvName ${Arguments}[2] -OnnxRuntimeVersion ${Arguments}[3] -TorchVersion ${Arguments}[4] -AcceleratorVersion ${Arguments}[5] -TransformersVersion ${Arguments}[6]
         }
         "unset_conda" {
             Unset-Conda -CondaDir ${Arguments}[0] -CondaEnvName ${Arguments}[1]

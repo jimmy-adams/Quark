@@ -80,7 +80,7 @@ jobs:
   build-and-publish-docker-image:
     runs-on: [ AMDNeuralOpt, Ubuntu ]  # AMDNeuralOpt is needed because XCO Enterprise runenrs do not support Docker Build Secrets
     outputs:
-      hardware_type: ${{ steps.build_docker_image.outputs.hardware_type }}
+      accelerator_version: ${{ steps.build_docker_image.outputs.accelerator_version }}
       docker_image: ${{ steps.build_docker_image.outputs.docker_image }}
       docker_registry: "${{ steps.build_docker_image.outputs.docker_registry }}"
       docker_username: "${{ steps.build_docker_image.outputs.docker_username }}"
@@ -129,15 +129,15 @@ jobs:
         case "${{ inputs.accelerator-version }}" in
           cpu)
             # If the input is exactly "cpu"
-            hardware_type="cpu"
+            accelerator_version="cpu"
             ;;
           cuda-*)
             # If the input starts with "cuda-"
-            hardware_type="cuda"
+            accelerator_version="cuda"
             ;;
           rocm-*)
             # If the input starts with "rocm-"
-            hardware_type="rocm"
+            accelerator_version="rocm"
             ;;
           *)
             # If the input doesn't match any known pattern
@@ -145,7 +145,7 @@ jobs:
             exit 1
             ;;
         esac
-        echo "hardware_type=${hardware_type}" >> ${GITHUB_OUTPUT}
+        echo "accelerator_version=${accelerator_version}" >> ${GITHUB_OUTPUT}
 
         cd ${GITHUB_WORKSPACE}/tools/ci/docker
         docker_image_and_tag_file=$(mktemp)
@@ -201,7 +201,7 @@ jobs:
       required-cuda-devices: 1
       runs-on: ${{ inputs.test-runs-on || 'Ubuntu' }}  # Although this is optional, the workflow always need a valid `runs-on` value
       docker-image: ${{ needs.build-and-publish-docker-image.outputs.docker_image }}
-      hardware-type: ${{ needs.build-and-publish-docker-image.outputs.hardware_type }}
+      accelerator-version: ${{ needs.build-and-publish-docker-image.outputs.accelerator_version }}
     secrets:
       XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"
       XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"

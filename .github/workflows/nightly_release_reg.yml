@@ -100,7 +100,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       transformers_version: 4.57
-      hardware_type: rocm-6.4
+      accelerator_version: rocm-6.4
       os_version: ubuntu-22.04
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}

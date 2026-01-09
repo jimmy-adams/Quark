@@ -59,9 +59,9 @@ if [[ -z "${branch}" ]]; then
     exit 1
 fi
 
-hardware_type=${9,,}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${9,,}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -84,7 +84,7 @@ fi
 
 # Common functions needed by the unit test script
 source ${THIS_DIR}/utils.sh
-source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${accelerator_version}
 
 configure_env_vars() {
     # In the CI under the docker image based on ubuntu 20.04, we need to link
@@ -615,9 +615,9 @@ generate_code_coverage() {
 configure_env_vars
 
 # Set-up env for quark with ORT ${onnxruntime_version}
-# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <hardware_type> <transformers_version> <conda_env_command> <conda_env_clone_from_env>
+# set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <accelerator_version> <transformers_version> <conda_env_command> <conda_env_clone_from_env>
 conda_env_name="quark-env"
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
 
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     echo "Installing Quark from source in editable mode with code-coverage analysis..."

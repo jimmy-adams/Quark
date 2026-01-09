@@ -52,10 +52,10 @@ on:
         required: true
         type: string
         description: "Docker image to run tests on."
-      hardware-type:
+      accelerator-version:
         required: true
         type: string
-        description: "Type of hardware to set docker run properly. One of cpu, cuda or rocm."
+        description: "Accelerator version to set docker run properly. One of cpu, cuda or rocm."
       runs-on:
         required: true
         type: string
@@ -170,7 +170,7 @@ jobs:
         echo "CUSTOM_CI_TINY_MODELS_CACHE: $CUSTOM_CI_TINY_MODELS_CACHE"
         echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
         echo "Include slow tests: ${{ inputs.include-slow-tests }}"
-        echo "Hardware type: ${{ inputs.hardware-type }}"
+        echo "Accelerator version: ${{ inputs.accelerator-version }}"
         echo "Debug mode: ${{ inputs.debug }}"
         echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
         echo "Github Workspace: ${{ github.workspace }}"
@@ -184,12 +184,12 @@ jobs:
         fi
 
         docker_run_gpu_args=""
-        if [[ ${{ inputs.hardware-type }} == "cpu" ]]; then
+        if [[ ${{ inputs.accelerator-version }} == "cpu" ]]; then
           echo "Using docker run with CPU-only support."
-        elif [[ ${{ inputs.hardware-type }} =~ ^rocm* ]]; then
+        elif [[ ${{ inputs.accelerator-version }} =~ ^rocm* ]]; then
         echo "Using docker run with ROCm support."
           docker_run_gpu_args="--group-add 1 --group-add 2 --device=/dev/kfd --device=/dev/dri"
-        elif [[ ${{ inputs.hardware-type }} =~ ^cuda* ]]; then
+        elif [[ ${{ inputs.accelerator-version }} =~ ^cuda* ]]; then
           echo "Using docker run with CUDA support."
           docker_run_gpu_args="--group-add 1 --group-add 2 --gpus all"
         fi
@@ -222,7 +222,7 @@ jobs:
                    ${{ inputs.test-quark-component}} \
                    ${{ inputs.with-code-coverage }} \
                    ${{ inputs.branch-name }} \
-                   ${{ inputs.hardware-type }} \
+                   ${{ inputs.accelerator-version }} \
                    ${{ inputs.debug }}"
     - name: Prepare code coverage files for upload as artifact
       if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}

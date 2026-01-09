@@ -40,7 +40,7 @@ env:
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
   PYTORCH_VERSION: 2.9.0       # The latest version
   TRANSFORMERS_VERSION: 4.57   # Policy: Use chosen stable version for upcoming quark release
-  HARDWARE_TYPE: rocm-6.4
+  ACCELERATOR_VERSION: rocm-6.4
   OS_VERSION: ubuntu-22.04
 
 jobs:
@@ -115,7 +115,7 @@ jobs:
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
-        docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        docker_image=amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
         echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -156,7 +156,7 @@ jobs:
                 ${{ env.ONNXRUNTIME_VERSION }} \
                 ${{ env.PYTORCH_VERSION }} \
                 ${{ env.TRANSFORMERS_VERSION }} \
-                ${{ env.HARDWARE_TYPE }} \
+                ${{ env.ACCELERATOR_VERSION }} \
                 output_whl"
         elif [[ ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == customer/* ]]; then
           echo "Building quark package for customer drop using ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
@@ -169,7 +169,7 @@ jobs:
               ${{ env.ONNXRUNTIME_VERSION }} \
               ${{ env.PYTORCH_VERSION }} \
               ${{ env.TRANSFORMERS_VERSION }} \
-              ${{ env.HARDWARE_TYPE }} \
+              ${{ env.ACCELERATOR_VERSION }} \
               output_whl"
         else
           echo "Quark CI only build and upload release branches or tags!"
@@ -215,7 +215,7 @@ jobs:
             all \
             true \
             ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} \
-            ${{ env.HARDWARE_TYPE }}"
+            ${{ env.ACCELERATOR_VERSION }}"
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
@@ -282,7 +282,7 @@ jobs:
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
-        docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        docker_image=amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
         echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -317,7 +317,7 @@ jobs:
             ${{ env.ONNXRUNTIME_VERSION }} \
             ${{ env.PYTORCH_VERSION }} \
             ${{ env.TRANSFORMERS_VERSION }} \
-            ${{ env.HARDWARE_TYPE }}"
+            ${{ env.ACCELERATOR_VERSION }}"
 
     - name: Rename Quark repo's .git/ subfolder
       run: |

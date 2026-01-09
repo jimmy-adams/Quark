@@ -15,10 +15,10 @@ on:
         required: true
         type: string
         description: "ONNX Runtime version, which must be a git tag (e.g. v1.22.2)"
-      hardware-type:
+      accelerator-version:
         required: true
         type: string
-        description: "Type of hardware to set docker run properly (e.g. cpu, cuda-12.1, rocm-6.2)."
+        description: "Accelerator version to set docker run properly (e.g. cpu, cuda-12.1, rocm-6.2)."
       overwrite-wheel:
         description: 'Overwrite the wheel in the repository'
         type: boolean
@@ -33,7 +33,7 @@ env:
   PYTHON_VERSION: 3.12
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.hardware-type }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.accelerator-version }}
   cancel-in-progress: true
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
     outputs:
       python_version: ${{ steps.get_python_version.outputs.python_version }}
       onnxruntime_version: ${{ steps.get_onnxruntime_version.outputs.onnxruntime_version }}
-      hardware_type: ${{ steps.get_hardware_type.outputs.hardware_type }}
+      accelerator_version: ${{ steps.get_accelerator_version.outputs.accelerator_version }}
       overwrite_wheel: ${{ steps.get_overwrite_wheel.outputs.overwrite_wheel }}
       runs_on: ${{ steps.get_runs_on.outputs.runs_on }}
     runs-on: [Ubuntu]
@@ -56,11 +56,11 @@ jobs:
       run: |
         echo "onnxruntime_version=${{ inputs.onnxruntime-version || 'v1.22.2' }}" >> ${GITHUB_OUTPUT}
         echo "Setting onnxruntime_version=$(grep 'onnxruntime_version' ${GITHUB_OUTPUT})"
-    - name: Select Hardware type
-      id: get_hardware_type
+    - name: Select Accelerator version
+      id: get_accelerator_version
       run: |
-        echo "hardware_type=${{ inputs.hardware-type || 'rocm-6.4' }}" >> ${GITHUB_OUTPUT}
-        echo "Setting hardware_type=$(grep 'hardware_type' ${GITHUB_OUTPUT})"
+        echo "accelerator_version=${{ inputs.accelerator-version || 'rocm-6.4' }}" >> ${GITHUB_OUTPUT}
+        echo "Setting accelerator_version=$(grep 'accelerator_version' ${GITHUB_OUTPUT})"
     - name: Select whether to overwrite ONNXRuntime's wheel package
       id: get_overwrite_wheel
       run: |
@@ -86,15 +86,15 @@ jobs:
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Build ONNXRuntime wheel package
       run: |
-        hardware_type="${{ needs.parse_workflow_inputs.outputs.hardware_type }}"
-        if [[ ! ${hardware_type} =~ ^rocm && ! ${hardware_type} =~ cpu ]]; then
-            echo "Only ONNXRuntime for ROCm and CPU platforms are supported. ${hardware_type} is not supported."
+        accelerator_version="${{ needs.parse_workflow_inputs.outputs.accelerator_version }}"
+        if [[ ! ${accelerator_version} =~ ^rocm && ! ${accelerator_version} =~ cpu ]]; then
+            echo "Only ONNXRuntime for ROCm and CPU platforms are supported. ${accelerator_version} is not supported."
             exit 1
         fi
 
-        if [[ ${hardware_type} =~ ^rocm ]]; then
-          # Extract version from hardware_type (e.g., rocm-6.2 -> 6.2)
-          rocm_version=${hardware_type#rocm-}
+        if [[ ${accelerator_version} =~ ^rocm ]]; then
+          # Extract version from accelerator_version (e.g., rocm-6.2 -> 6.2)
+          rocm_version=${accelerator_version#rocm-}
 
           # Define supported ROCm versions
           supported_versions=("6.2" "6.2.2" "6.2.4" "6.3" "6.3.1" "6.3.2" "6.3.3" "6.3.4" "6.4" "6.4.1")
@@ -103,10 +103,10 @@ jobs:
           if [[ " ${supported_versions[*]} " =~ " ${rocm_version} " ]]; then
             docker_image="rocm/dev-ubuntu-22.04:${rocm_version}-complete"
           fi
-        elif [[ ${hardware_type} =~ ^cpu ]]; then
+        elif [[ ${accelerator_version} =~ ^cpu ]]; then
             docker_image="ubuntu:22.04"
         else
-            echo "${hardware_type} is not supported."
+            echo "${accelerator_version} is not supported."
             exit 1
         fi
 
@@ -123,7 +123,7 @@ jobs:
           bash -c "${GITHUB_WORKSPACE}/tools/ci/build_onnxruntime_wheel.sh \
               ${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }} \
               ${{ needs.parse_workflow_inputs.outputs.python_version }} \
-              ${{ needs.parse_workflow_inputs.outputs.hardware_type }} \
+              ${{ needs.parse_workflow_inputs.outputs.accelerator_version }} \
               ${GITHUB_WORKSPACE}"
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
@@ -144,7 +144,7 @@ jobs:
         echo "Wheel package to be uploaded: ${wheel_file}"
 
         # check if there is a ${wheel_file} at the jf repository
-        export ARTIFACTORY_DIR=${REPO_ROOT}/${{ needs.parse_workflow_inputs.outputs.hardware_type }}
+        export ARTIFACTORY_DIR=${REPO_ROOT}/${{ needs.parse_workflow_inputs.outputs.accelerator_version }}
         echo "Artifactory path to be used: ${ARTIFACTORY_DIR}"
 
         # e.g., jf rt s --count uai-pip-local/onnxruntime/rocm-6.2/onnxruntime_rocm-1.22.2-cp311-cp311-linux_x86_64.whl

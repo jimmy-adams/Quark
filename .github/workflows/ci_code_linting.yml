@@ -20,7 +20,7 @@ env:
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
   TORCH_VERSION: 2.9.0  # The latest version
   TRANSFORMERS_VERSION: 4.57  # Policy: Use expected transformers version to be supported along next Quark public release
-  HARDWARE_TYPE: rocm-6.4
+  ACCELERATOR_VERSION: rocm-6.4
   OS_VERSION: ubuntu-22.04
 
 jobs:
@@ -33,7 +33,7 @@ jobs:
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
-        docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        docker_image=amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
         echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -67,8 +67,8 @@ jobs:
                 bash -c "cd ${GITHUB_WORKSPACE} && \
                   git clean -fdx && \
                   mkdir -p /tmp/conda_cache /tmp/pip_cache /tmp/.ruff_cache /tmp/.mypy_cache && \
-                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${{env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.HARDWARE_TYPE }} && \
-                  set_conda ${{ env.PYTHON_VERSION }} ${conda_env_name} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.HARDWARE_TYPE }} ${{ env.TRANSFORMERS_VERSION }} "activate"
+                  source ${GITHUB_WORKSPACE}/tools/ci/install_quark.sh ${{env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ACCELERATOR_VERSION }} && \
+                  set_conda ${{ env.PYTHON_VERSION }} ${conda_env_name} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }} "activate"
                   pip install -e .[lint] && \
                   pre-commit run --verbose --show-diff-on-failure --color=always --all-files && \
                   mypy quark --config-file=pyproject.toml"

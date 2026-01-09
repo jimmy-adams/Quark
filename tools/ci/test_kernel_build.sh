@@ -15,7 +15,7 @@ conda_env_name=${2}
 python_version=${3}
 onnxruntime_version=${4}
 torch_version=${5}
-hardware_type=${6}
+accelerator_version=${6}
 transformers_version=${7}
 extension_subdir=${8}
 
@@ -27,7 +27,7 @@ echo "conda_env_name: ${conda_env_name}"
 echo "python_version: ${python_version}"
 echo "onnxruntime_version: ${onnxruntime_version}"
 echo "torch_version: ${torch_version}"
-echo "hardware_type: ${hardware_type}"
+echo "accelerator_version: ${accelerator_version}"
 echo "transformers_version: ${transformers_version}"
 echo "extension_subdir: ${extension_subdir}"
 echo "--------------------------------"
@@ -47,8 +47,8 @@ if [[ -z "${python_version}" ]]; then
     exit 1
 fi
 
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The INPUT hardware_type must be set, but is not set."
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The INPUT accelerator_version must be set, but is not set."
     exit 1
 fi
 if [[ -z "${transformers_version}" ]]; then
@@ -57,7 +57,7 @@ if [[ -z "${transformers_version}" ]]; then
 fi
 
 # Common functions needed by the script
-source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+source ${HERE}/install_quark.sh ${python_version} ${workspace_root_dir} ${accelerator_version}
 
 # TODO: remove before merging
 apt update && apt install -y file
@@ -91,7 +91,7 @@ check_kernel_binaries() {
 }
 
 # Set-up env for quark
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
 install_quark_from_current_src "false" ${workspace_root_dir}
 verify_quark_basic_import
 clean_quark_torch_extensions_cache

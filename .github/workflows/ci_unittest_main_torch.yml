@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        hardware-type: ["rocm-6.4"]
+        accelerator-version: ["rocm-6.4"]
         # To not run the same test twice, remove python, onnxruntime and torch versions
         # already tested at .github/workflows/ci_build_and_unittest_all_with_coverage.yml
         python-version: ["3.10", "3.11"]  # The **TWO** last minor releases (not patch versions - e.g. 3.11.1 and 3.11.2) BEFORE the latest release (e.g., 3.12)
@@ -63,8 +63,8 @@ jobs:
       branch-name: ${{ github.ref_name }}
       required-cuda-devices: 1
       include-slow-tests: "0"
-      docker-image: amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
-      hardware-type: ${{ matrix.hardware-type }}
+      docker-image: amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+      accelerator-version: ${{ matrix.accelerator-version }}
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}

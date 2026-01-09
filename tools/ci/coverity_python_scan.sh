@@ -27,9 +27,9 @@ if [[ -z "${github_run_number}" ]]; then
     exit 1
 fi
 
-hardware_type=${4}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${4}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -58,13 +58,13 @@ apt install -y bind9-host
 
 source ${THIS_DIR}/install_quark.sh ${python_version} \
                                     ${workspace_root_dir} \
-                                    ${hardware_type}
+                                    ${accelerator_version}
 cd ${workspace_root_dir}
 echo "Github Workspace: ${workspace_root_dir}"
 source ${workspace_root_dir}/tools/ci/coverity_install_quark.sh ${python_version} \
                                                                 ${workspace_root_dir} \
                                                                 ${github_run_number} \
-                                                                ${hardware_type} \
+                                                                ${accelerator_version} \
                                                                 ${onnxruntime_version} \
                                                                 ${torch_version} \
                                                                 ${transformers_version}

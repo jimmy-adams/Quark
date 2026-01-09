@@ -15,7 +15,7 @@
 # Usage:
 #   .\test_kernel_build.ps1 -CondaDir <path> -WorkspaceRootDir <path> `
 #     -CondaEnvName <name> -PythonVersion <version> -OnnxRuntimeVersion <version> `
-#     -TorchVersion <version> -HardwareType <type> -TransformersVersion <version> `
+#     -TorchVersion <version> -AcceleratorVersion <type> -TransformersVersion <version> `
 #     [-ExtensionSubdir <subdir>]
 #
 
@@ -39,7 +39,7 @@ param(
     [string]$TorchVersion,
 
     [Parameter(Mandatory=$true)]
-    [string]$HardwareType,
+    [string]$AcceleratorVersion,
 
     [Parameter(Mandatory=$true)]
     [string]$TransformersVersion,
@@ -61,7 +61,7 @@ if ([string]::IsNullOrEmpty(${ExtensionSubdir})) {
 }
 
 # Step 1: Create and activate conda environment with all dependencies
-& "${HERE}\install_quark.ps1" set_conda ${CondaDir} ${PythonVersion} ${CondaEnvName} ${OnnxRuntimeVersion} ${TorchVersion} ${HardwareType} ${TransformersVersion}
+& "${HERE}\install_quark.ps1" set_conda ${CondaDir} ${PythonVersion} ${CondaEnvName} ${OnnxRuntimeVersion} ${TorchVersion} ${AcceleratorVersion} ${TransformersVersion}
 if (${LASTEXITCODE} -ne 0) {
     Write-Error "Failed to set up conda environment"
     exit 1

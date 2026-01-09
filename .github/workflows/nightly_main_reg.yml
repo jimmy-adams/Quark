@@ -1221,7 +1221,7 @@ jobs:
       python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
-      hardware_type: rocm-6.4
+      accelerator_version: rocm-6.4
       transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit
@@ -1404,7 +1404,7 @@ jobs:
       python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
-      hardware_type: rocm-6.4
+      accelerator_version: rocm-6.4
       transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit
@@ -1447,7 +1447,7 @@ jobs:
       python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
-      hardware_type: rocm-6.4
+      accelerator_version: rocm-6.4
       transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit
@@ -1514,7 +1514,7 @@ jobs:
       python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
-      hardware_type: rocm-6.4
+      accelerator_version: rocm-6.4
       transformers_version: 4.57
       os_version: ubuntu-22.04
     secrets: inherit

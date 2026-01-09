@@ -53,9 +53,9 @@ if [[ -z "${transformers_version}" ]]; then
     echo "ERROR: The input transformers_version must be set, but is not set."
     exit 1
 fi
-hardware_type=${6,,}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${6,,}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 branch=${7,,}
@@ -78,11 +78,11 @@ fi
 
 # Common functions needed by the unit test script
 source ${THIS_DIR}/ci/utils.sh
-source ${THIS_DIR}/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+source ${THIS_DIR}/ci/install_quark.sh ${python_version} ${workspace_root_dir} ${accelerator_version}
 
 # Configure conda environment
 conda_env_name="quark_reg_py${python_version//./}_onnxruntime${onnxruntime_version//./}_torch${torch_version//./}"
-set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "create"
+set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "create"
 install_quark_from_current_src "true" ${workspace_root_dir}
 pip install coverage diff-cover
 

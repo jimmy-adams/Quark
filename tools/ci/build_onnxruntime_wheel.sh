@@ -23,9 +23,9 @@ if [[ -z "${python_version}" ]]; then
     exit 1
 fi
 
-hardware_type=${3,,}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${3,,}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -66,7 +66,7 @@ create_conda_env() {
 
 build_onnxruntime_wheel() {
     onnxruntime_version=${1}  # A GIT branch, commit or tag with the appropriate version. E.g., v1.22.0
-    hardware_type=${2}        # e.g., cpu, cuda-11.8, rocm-6.2
+    accelerator_version=${2}        # e.g., cpu, cuda-11.8, rocm-6.2
     workspace_root_dir=${3}   # e.g., /root/github/quark
     conda_env_name=${4}       # e.g., quark_ort_py310
 
@@ -89,7 +89,7 @@ build_onnxruntime_wheel() {
     sed -i 's/5ea4d05e62d7f954a46b3213f9b2535bdd866803/51982be81bbe52572b54180454df11a3ece9a934/g' ${workspace_root_dir}/onnxruntime/cmake/deps.txt  # TODO: Known issue on ONNX Runtime 1.22.0
     # bash ./onnxruntime/dockerfiles/scripts/install_common_deps.sh
     cd onnxruntime
-    if [[ ${hardware_type} =~ ^rocm* ]]; then
+    if [[ ${accelerator_version} =~ ^rocm* ]]; then
         bash ./build.sh \
             --allow_running_as_root \
             --config Release \
@@ -101,7 +101,7 @@ build_onnxruntime_wheel() {
             --cmake_extra_defines ONNXRUNTIME_VERSION=$(cat ./VERSION_NUMBER) \
             --use_rocm \
             --rocm_home=/opt/rocm  # TODO: May not be true for different Docker Images
-    elif [[ ${hardware_type} == "cpu" ]]; then
+    elif [[ ${accelerator_version} == "cpu" ]]; then
         bash ./build.sh \
             --allow_running_as_root \
             --config Release \
@@ -124,4 +124,4 @@ setup_ubuntu
 # TODO: ./onnxruntime/dockerfiles/scripts/install_common_deps.sh  installs conda already
 install_miniforge ${workspace_root_dir}
 create_conda_env ${conda_env_name} ${python_version}
-build_onnxruntime_wheel ${onnxruntime_version} ${hardware_type} ${workspace_root_dir} ${conda_env_name}
+build_onnxruntime_wheel ${onnxruntime_version} ${accelerator_version} ${workspace_root_dir} ${conda_env_name}

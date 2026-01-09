@@ -27,9 +27,9 @@ if [[ -z "${github_run_number}" ]]; then
     exit 1
 fi
 
-hardware_type=${4}
-if [[ -z "${hardware_type}" ]]; then
-    echo "ERROR: The input hardware_type must be set, but is not set."
+accelerator_version=${4}
+if [[ -z "${accelerator_version}" ]]; then
+    echo "ERROR: The input accelerator_version must be set, but is not set."
     exit 1
 fi
 
@@ -51,11 +51,11 @@ if [[ -z "${transformers_version}" ]]; then
     exit 1
 fi
 
-source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${hardware_type}
+source ${THIS_DIR}/install_quark.sh ${python_version} ${workspace_root_dir} ${accelerator_version}
 
 run_quark_for_coverity(){
     conda_env_name="quark-env"
-    set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${hardware_type} ${transformers_version} "activate"
+    set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
     install_quark_from_current_src "true"
     verify_quark_basic_import
     clean_quark_torch_extensions_cache

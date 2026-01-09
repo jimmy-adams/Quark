@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        hardware-type: ["cpu"] # to be aligned with images names
+        accelerator-version: ["cpu"] # to be aligned with images names
         python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
@@ -115,7 +115,7 @@ jobs:
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
-        docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+        docker_image=amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
         echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -151,7 +151,7 @@ jobs:
           ${{ matrix.python-version }} \
           ${{ matrix.onnxruntime-version }} \
           ${{ matrix.torch-version }} \
-          ${{ matrix.hardware-type }} \
+          ${{ matrix.accelerator-version }} \
           ${{ matrix.transformers-version }}"
   compile-kernels-ubuntu-rocm:
     needs: [check-paths, check-github-label]
@@ -159,13 +159,14 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        hardware-type: ["rocm-6.4"] # to be aligned with images names
-        python-version: ["3.12"]  # The latest version
-        onnxruntime-version: ["1.22.2"]  # The latest version
-        torch-version: ["2.9.0"]  # The latest version
+        github-runner-gpu-label: ["MI210", "MI250", "MI300"]
+        accelerator-version: ["rocm-6.4"]
+        python-version: ["3.12"]
+        onnxruntime-version: ["1.22.2"]
+        torch-version: ["2.9.0"]
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
-    runs-on: [Ubuntu, ROCm]
+        transformers-version: ["4.57"]
+    runs-on: ${{ fromJSON(format('["Ubuntu", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
@@ -183,7 +184,7 @@ jobs:
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       run: |
-        docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+        docker_image=amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
         image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
         echo "image=${image}" >> $GITHUB_OUTPUT
         if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -225,7 +226,7 @@ jobs:
           ${{ matrix.python-version }} \
           ${{ matrix.onnxruntime-version }} \
           ${{ matrix.torch-version }} \
-          ${{ matrix.hardware-type }} \
+          ${{ matrix.accelerator-version }} \
           ${{ matrix.transformers-version }}"
   # TODO: Add Runners and docker images with CUDA support
   # compile-kernels-ubuntu-cuda:
@@ -234,7 +235,7 @@ jobs:
   #   strategy:
   #     fail-fast: true
   #     matrix:
-  #       hardware-type: ["cuda-12.8"] # to be aligned with images names
+  #       accelerator-version: ["cuda-12.8"] # to be aligned with images names
   #       python-version: ["3.12"]  # The latest version
   #       onnxruntime-version: ["1.22.2"]  # The latest version
   #       torch-version: ["2.9.0"]  # The latest version
@@ -258,7 +259,7 @@ jobs:
   #   - name: Configure Docker login (when needed) and pull image
   #     id: docker-pull
   #     run: |
-  #       docker_image=amd_quark:latest-${{ matrix.hardware-type }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+  #       docker_image=amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
   #       image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
   #       echo "image=${image}" >> $GITHUB_OUTPUT
   #       if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
@@ -300,7 +301,7 @@ jobs:
   #         ${{ matrix.python-version }} \
   #         ${{ matrix.onnxruntime-version }} \
   #         ${{ matrix.torch-version }} \
-  #         ${{ matrix.hardware-type }} \
+  #         ${{ matrix.accelerator-version }} \
   #         ${{ matrix.transformers-version }}"
   compile-kernels-windows-cpu:
     needs: [check-paths, check-github-label]
@@ -308,7 +309,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        hardware-type: ["cpu"] # Windows CPU runner - race condition on conda env names
+        accelerator-version: ["cpu"] # Windows CPU runner - race condition on conda env names
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
@@ -329,7 +330,7 @@ jobs:
           ${pythonVersion} = "${{ matrix.python-version }}"
           ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
           ${torchVersion} = "${{ matrix.torch-version }}"
-          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
           ${transformersVersion} = "${{ matrix.transformers-version }}"
           ${workspaceRootDir} = "${{ github.workspace }}"
           ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
@@ -338,15 +339,15 @@ jobs:
           ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
-          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
           Write-Host "conda_dir: ${condaDir}"
           Write-Host "workspace_root_dir: ${workspaceRootDir}"
           Write-Host "conda_env_name: ${condaEnvName}"
           Write-Host "python_version: ${pythonVersion}"
           Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
           Write-Host "torch_version: ${torchVersion}"
-          Write-Host "hardware_type: ${hardwareType}"
+          Write-Host "accelerator_version: ${acceleratorVersion}"
           Write-Host "transformers_version: ${transformersVersion}"
           Write-Host "extension_subdir: (will be auto-detected)"
           ${testScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\test_kernel_build.ps1"
@@ -357,7 +358,7 @@ jobs:
               PythonVersion = ${pythonVersion}
               OnnxRuntimeVersion = ${onnxruntimeVersion}
               TorchVersion = ${torchVersion}
-              HardwareType = ${hardwareType}
+              AcceleratorVersion = ${acceleratorVersion}
               TransformersVersion = ${transformersVersion}
               ExtensionSubdir = ${extensionSubdir}
           }
@@ -371,12 +372,12 @@ jobs:
           ${pythonVersion} = "${{ matrix.python-version }}"
           ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
           ${torchVersion} = "${{ matrix.torch-version }}"
-          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
           ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
-          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
           ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
           & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
           & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
@@ -386,12 +387,14 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        hardware-type: ["cuda-12.8"] # Windows CUDA runner - adjust based on available CUDA version - race condition on conda env names
+        # github-runner-gpu-label: ["V100", "H100", "H200"]  # TODO: Uncomment this when H100 and H200 are available
+        github-runner-gpu-label: ["V100"]
+        accelerator-version: ["cuda-12.8"]
         python-version: ["3.12"]
         onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
-        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
-    runs-on: [Windows, CUDA]
+        transformers-version: ["4.57"]
+    runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -420,7 +423,7 @@ jobs:
           ${pythonVersion} = "${{ matrix.python-version }}"
           ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
           ${torchVersion} = "${{ matrix.torch-version }}"
-          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
           ${transformersVersion} = "${{ matrix.transformers-version }}"
           ${workspaceRootDir} = "${{ github.workspace }}"
           ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
@@ -430,8 +433,8 @@ jobs:
           ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
-          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
 
           Write-Host "conda_dir: ${condaDir}"
           Write-Host "workspace_root_dir: ${workspaceRootDir}"
@@ -439,7 +442,7 @@ jobs:
           Write-Host "python_version: ${pythonVersion}"
           Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
           Write-Host "torch_version: ${torchVersion}"
-          Write-Host "hardware_type: ${hardwareType}"
+          Write-Host "accelerator_version: ${acceleratorVersion}"
           Write-Host "transformers_version: ${transformersVersion}"
           Write-Host "extension_subdir: (will be auto-detected)"
 
@@ -451,7 +454,7 @@ jobs:
               PythonVersion = ${pythonVersion}
               OnnxRuntimeVersion = ${onnxruntimeVersion}
               TorchVersion = ${torchVersion}
-              HardwareType = ${hardwareType}
+              AcceleratorVersion = ${acceleratorVersion}
               TransformersVersion = ${transformersVersion}
               ExtensionSubdir = ${extensionSubdir}
           }
@@ -465,12 +468,12 @@ jobs:
           ${pythonVersion} = "${{ matrix.python-version }}"
           ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
           ${torchVersion} = "${{ matrix.torch-version }}"
-          ${hardwareType} = "${{ matrix.hardware-type }}"
+          ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
           ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
           ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-          ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
-          ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+          ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+          ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
           ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
           & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
           & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
@@ -481,7 +484,7 @@ jobs:
   #   strategy:
   #     fail-fast: true
   #     matrix:
-  #       hardware-type: ["rocm-6.4"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
+  #       accelerator-version: ["rocm-6.4"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
   #       python-version: ["3.12"]
   #       onnxruntime-version: ["1.22.0"]
   #       torch-version: ["2.9.0"]
@@ -511,7 +514,7 @@ jobs:
   #         ${pythonVersion} = "${{ matrix.python-version }}"
   #         ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
   #         ${torchVersion} = "${{ matrix.torch-version }}"
-  #         ${hardwareType} = "${{ matrix.hardware-type }}"
+  #         ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
   #         ${transformersVersion} = "${{ matrix.transformers-version }}"
   #         ${workspaceRootDir} = "${{ github.workspace }}"
   #         ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
@@ -520,15 +523,15 @@ jobs:
   #         ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
   #         ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
   #         ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-  #         ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
-  #         ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+  #         ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+  #         ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
   #         Write-Host "conda_dir: ${condaDir}"
   #         Write-Host "workspace_root_dir: ${workspaceRootDir}"
   #         Write-Host "conda_env_name: ${condaEnvName}"
   #         Write-Host "python_version: ${pythonVersion}"
   #         Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
   #         Write-Host "torch_version: ${torchVersion}"
-  #         Write-Host "hardware_type: ${hardwareType}"
+  #         Write-Host "accelerator_version: ${acceleratorVersion}"
   #         Write-Host "transformers_version: ${transformersVersion}"
   #         Write-Host "extension_subdir: (will be auto-detected)"
   #         ${testScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\test_kernel_build.ps1"
@@ -539,7 +542,7 @@ jobs:
   #             PythonVersion = ${pythonVersion}
   #             OnnxRuntimeVersion = ${onnxruntimeVersion}
   #             TorchVersion = ${torchVersion}
-  #             HardwareType = ${hardwareType}
+  #             AcceleratorVersion = ${acceleratorVersion}
   #             TransformersVersion = ${transformersVersion}
   #             ExtensionSubdir = ${extensionSubdir}
   #         }
@@ -553,12 +556,12 @@ jobs:
   #         ${pythonVersion} = "${{ matrix.python-version }}"
   #         ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
   #         ${torchVersion} = "${{ matrix.torch-version }}"
-  #         ${hardwareType} = "${{ matrix.hardware-type }}"
+  #         ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
   #         ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
   #         ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
   #         ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
-  #         ${hardwareTypeSanitized} = ${hardwareType} -replace '\.', '' -replace '-', ''
-  #         ${condaEnvName} = "${condaEnvName}_${hardwareTypeSanitized}"
+  #         ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+  #         ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
   #         ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
   #         & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
   #         & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache

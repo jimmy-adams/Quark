@@ -6,10 +6,10 @@ name: (Reusable) Build and test Quark for python compatibility verification
 on:
   workflow_call:
     inputs:
-      hardware-type:
+      accelerator-version:
         required: true
         type: string
-        description: "Type of hardware to set docker run properly. One of cpu, cuda or rocm."
+        description: "Accelerator version to set docker run properly. One of cpu, cuda or rocm."
       python-version:
         required: true
         type: string
@@ -139,4 +139,4 @@ jobs:
                               ${{ inputs.test-quark-component }} \
                               ${{ inputs.with-code-coverage }} \
                               ${{ inputs.branch-name }} \
-                              ${{ inputs.hardware-type }}"
+                              ${{ inputs.accelerator-version }}"
