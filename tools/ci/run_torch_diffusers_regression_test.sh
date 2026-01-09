@@ -89,38 +89,65 @@ NEW_MODEL_NAME="${MODEL_NAME//\//_}"
 LOG_FILE="${LOG_DIR}/diffusers_${NEW_MODEL_NAME}_${CONFIG}.log"
 if [[ "$CONFIG" == "float" ]]; then
     # Run test without quantization
+    CONTROLNET_ARG=""
+    if [[ -n "$CONTROLNET_ID" && "$CONTROLNET_ID" != "None" ]]; then
+        CONTROLNET_ARG="--controlnet_id $CONTROLNET_ID"
+    fi
     python quantize_diffusers.py \
         --model_id "$MODEL_NAME" \
-        --controlnet_id "$CONTROLNET_ID" \
+        $CONTROLNET_ARG \
         --skip_quantization \
-        --export_path ./ \
         --test \
         --test_size 50 \
         --test_prompts "$test_image" 2>&1 | tee -a "$LOG_FILE"
 else
-    # Calibration phase
-    python quantize_diffusers.py \
-        --model_id "$MODEL_NAME" \
-        --controlnet_id "$CONTROLNET_ID" \
-        --quant_config_file_path "$QCFILE" \
-        --dump_data_folder coco2014_calib_data \
-        --calib_prompts "$calib_image" \
-        --export_path ./ \
-        --export safetensor \
-        --calib_size 50 2>&1 | tee -a "$LOG_FILE"
+    if [[ -n "$CONTROLNET_ID" && "$CONTROLNET_ID" != "None" ]]; then
+        # 1. Quantization and export to satetensors
+        python quantize_diffusers.py \
+            --model_id "$MODEL_NAME" \
+            --controlnet_id "$CONTROLNET_ID" \
+            --quant_config_file_path "$QCFILE" \
+            --calib_prompts "$calib_image" \
+            --calib_size 50 \
+            --dump_data_folder coco2014_calib_data \
+            --export safetensor \
+            --export_path ./quantized_models 2>&1 | tee -a "$LOG_FILE"
 
-        # Test phase
-    python quantize_diffusers.py \
-        --model_id "$MODEL_NAME" \
-        --model_name unet \
-        --controlnet_id "$CONTROLNET_ID" \
-        --quant_config_file_path "$QCFILE" \
-        --load \
-        --export_path ./ \
-        --test \
-        --test_size 50 \
-        --test_prompts "$test_image" 2>&1 | tee -a "$LOG_FILE"
+        # 2. Load and test
+        python quantize_diffusers.py \
+            --model_id "$MODEL_NAME" \
+            --model_name unet \
+            --controlnet_id "$CONTROLNET_ID" \
+            --load \
+            --export_path ./quantized_models \
+            --test \
+            --test_prompts "$test_image" \
+            --test_size 50 2>&1 | tee -a "$LOG_FILE"
+
+        # 3. Load and run
+        python quantize_diffusers.py \
+            --model_id "$MODEL_NAME" \
+            --model_name unet \
+            --controlnet_id "$CONTROLNET_ID" \
+            --load \
+            --export_path ./quantized_models \
+            --prompt "A city at night with people walking around." 2>&1 | tee -a "$LOG_FILE"
+    else
+        # Quantization and export to onnx format
+        python quantize_diffusers.py \
+            --model_id "$MODEL_NAME" \
+            --quant_config_file_path "$QCFILE" \
+            --calib_prompts "$calib_image" \
+            --calib_size 50 \
+            --dump_data_folder coco2014_calib_data \
+            --export safetensor \
+            --export_path ./quantized_models \
+            --test \
+            --test_prompts "$test_image" \
+            --test_size 50 2>&1 | tee -a "$LOG_FILE"
+    fi
 fi
+
 
 # Calculate elapsed time
 duration=$SECONDS

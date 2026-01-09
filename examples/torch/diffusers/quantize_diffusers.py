@@ -427,6 +427,7 @@ def get_image_by_prompt(prompt, pipe, latents=None):
             image = image[:, :, None]
             image = np.concatenate([image, image, image], axis=2)
             image = Image.fromarray(image)
+            os.makedirs(g_args.export_path, exist_ok=True)
             image.save(os.path.join(g_args.export_path, "sd15_canny_control.png"))
         elif "diffusers/controlnet-canny-sdxl-1.0" in g_args.controlnet_id:
             # load image: input str or PIL.Image.Image

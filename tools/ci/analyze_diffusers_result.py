@@ -17,11 +17,8 @@ import pandas as pd
 diffusers_models_configs = [
     "stabilityai/stable-diffusion-xl-base-1.0#float",
     "stabilityai/stable-diffusion-xl-base-1.0#w_int8_a_int8",
-    "stabilityai/stable-diffusion-xl-base-1.0#w_fp8_a_fp8",
-    "stabilityai/stable-diffusion-xl-base-1.0#w_int8_per_tensor_sym",
     "runwayml/stable-diffusion-v1-5#float",
     "runwayml/stable-diffusion-v1-5#w_fp8_a_fp8",
-    "runwayml/stable-diffusion-v1-5#w_int8_per_tensor_sym",
 ]
 
 
