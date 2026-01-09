@@ -169,6 +169,8 @@ The PR can raise warnings and/errors that must be addressed. Below is a summary 
 If you see "This branch is out-of-date with the base branch" in the PR status, it means the target branch of your PR has been updated after you created the PR.
 Please use "Update with rebase" instead of "Update branch" or "Update with merge commit".
 
+Alternatively, users can use the `/rebase` slash command by commenting `/rebase` on the pull request. This will automatically rebase the PR branch onto the base branch. The workflow will add a hooray reaction to your comment when the rebase is successful.
+
 **Needs Reviewers:**
 
 Each PR must be reviewed by at least one other code owner. Please refer to `./CODEOWNERS` file.
