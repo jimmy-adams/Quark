@@ -56,6 +56,7 @@ src/ryzenai_onnx_utils
 !src/ryzenai_onnx_utils/typing.py
 !src/ryzenai_onnx_utils/utils.py
 !src/ryzenai_onnx_utils/vaiml.py
+!src/ryzenai_onnx_utils/proto/__init__.py
 
 # vaiml
 !src/ryzenai_onnx_utils/data/vaiml/*
