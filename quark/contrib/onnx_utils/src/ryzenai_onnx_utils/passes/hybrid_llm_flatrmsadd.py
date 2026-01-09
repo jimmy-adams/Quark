@@ -5,8 +5,6 @@ This pass replaces an SkipSimplifiedLayerNorm with a DD FlatRMSAdd operator for
 DD fusion.
 """
 
-import math
-
 import numpy as np
 import onnx
 
@@ -131,8 +129,6 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "is_gamma_ifm", [1])
     if lora:
         ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "lora", lora)
-        if math.isclose(onnx.helper.get_node_attr_value(ssln, "epsilon"), 0.99999999e-6, abs_tol=1e-14):
-            ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "eps_version", "eps6")
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
     if enable_ctrl_pkt:
         ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "enable_ctrl_pkt", True)

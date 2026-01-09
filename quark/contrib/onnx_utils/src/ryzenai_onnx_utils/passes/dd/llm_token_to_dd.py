@@ -21,7 +21,7 @@ def generate_pattern(
     lora = params.get_bool_attr("lora", False)
     hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA", "MLADFRMSNORM"}
     if lora:
-        hints_key = {"MladfMatMul", "FlatRMSAdd", "FLATMHA", "SILU", "ELWMUL"}
+        hints_key = {"MladfMatMul", "FlatRMSAdd", "FLATMHA", "SILU", "ELWMUL", "MLADFRMSNORM"}
     hints = ryzenai_onnx_utils.partitioner.make_hints(extractor, params, hints_key)
     engine = pg.PartitionGraph(extractor, hints, hints_key)
     engine.partition()
