@@ -19,14 +19,14 @@ jobs:
         with:
           app-id: ${{ vars.GH_APP_QUARK_PAT_GENERATOR_ID }}
           private-key: ${{ secrets.GH_APP_QUARK_PAT_GENERATOR_PRIVATE_KEY }}
-      - uses: actions-ext/peter-evans-rebase@v4
+      - uses: actions-int/peter-evans-rebase@c5279086a5785d9dc80fa310e6d872578f90fd9f  # v4 + GHE patch
         id: rebase
         with:
           token: ${{ steps.app-token.outputs.token }}
           head: ${{ github.event.client_payload.pull_request.head.label }}
       - name: Add reaction
         if: steps.rebase.outputs.rebased-count == 1
-        uses: actions-int/peter-evans-create-or-update-comment@3884ce313a48d5dcdcd064b1b7379d26e8034c5a # v5 + GHE patch
+        uses: actions-int/peter-evans-create-or-update-comment@3884ce313a48d5dcdcd064b1b7379d26e8034c5a  # v5 + GHE patch
         with:
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.github.payload.repository.full_name }}
