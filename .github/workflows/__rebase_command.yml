@@ -7,6 +7,11 @@ on:
   repository_dispatch:
     types: [rebase-command]
 
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
 jobs:
   rebase:
     runs-on:
@@ -31,4 +36,4 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           repository: ${{ github.event.client_payload.github.payload.repository.full_name }}
           comment-id: ${{ github.event.client_payload.github.payload.comment.id }}
-          reaction-type: hooray
+          reactions: rocket
