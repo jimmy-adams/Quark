@@ -85,7 +85,7 @@ python llm_eval.py \
     --model_args pretrained=$MODEL_DIR \
     --rouge \
     --meteor\
-    --dataset xsum\
+    --datasets xsum\
     --trust_remote_code \
     --batch_size 1 \
     --num_eval_data 10 \
@@ -133,7 +133,7 @@ python llm_eval.py \
     --import_model_dir "../../torch/language_modeling/llm_ptq/$QUANTIZED_MODEL_DIR_TORCH" \
     --rouge \
     --meteor \
-    --dataset xsum \
+    --datasets xsum \
     --trust_remote_code \
     --batch_size 1 \
     --num_eval_data 10 \
@@ -246,7 +246,7 @@ echo "lm-evaluation-harness oga_references"
 python llm_eval.py \
     --mode offline \
     --oga_references \
-    --inputs example_files/tinyGSM8k_inputs_limit-None.json \
+    --inputs_path example_files/tinyGSM8k_inputs_limit-None.json \
     --import_model_dir ./export_onnx/ \
     --import_file_format onnx_format \
     --tasks tinyGSM8k \
