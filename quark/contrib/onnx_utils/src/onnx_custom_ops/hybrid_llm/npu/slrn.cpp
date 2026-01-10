@@ -130,7 +130,6 @@ AMDSLRNKernel::AMDSLRNKernel(
 
   int is_constant = 0;
   m_weights = info.GetTensorConstantInput(1, &is_constant);
-  const auto* wts_data_ort = m_weights.GetTensorData<float>();
 
   auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
@@ -140,8 +139,17 @@ AMDSLRNKernel::AMDSLRNKernel(
   );
 
   wts_data_.reserve(num_el);
-  for (int i = 0; i < num_el; i++) {
-    wts_data_.push_back(wts_data_ort[i]);
+  if (m_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+    const auto* wts_data_ort = m_weights.GetTensorData<Ort::Float16_t>();
+    for (int i = 0; i < num_el; i++) {
+      wts_data_.push_back(wts_data_ort[i].ToFloat());
+    }
+  } else {
+    const auto* wts_data_ort = m_weights.GetTensorData<float>();
+    for (int i = 0; i < num_el; i++) {
+      wts_data_.push_back(wts_data_ort[i]);
+    }
   }
 
   wts_ =
