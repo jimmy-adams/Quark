@@ -83,7 +83,7 @@ def preprocess_matmulnbits_weights(
     attr.set("asymmetric_quant", asymmetric_quant)
     attr.set("bias_en", bias_enable)
     attr.set("block_size", block_size)
-    attr.set("verify", False)
+    attr.set("verify", True)
 
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(
