@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import onnx
 import ryzenai_dynamic_dispatch as dd
@@ -16,6 +17,11 @@ import ryzenai_onnx_utils.partitioner
 import ryzenai_onnx_utils.preprocess
 import ryzenai_onnx_utils.utils
 from ryzenai_onnx_utils.matcher import add_attribute, delete_attribute
+
+if TYPE_CHECKING:
+    import collections.abc
+
+_logger = logging.getLogger(__name__)
 
 
 def build_dd_node(
@@ -173,6 +179,36 @@ def build_dd_node(
     dd.fuse.save_tensors_to_json(meta_json_name, *metainfo)
 
     return dd_node
+
+
+def split_dd_node(
+    subgraph: list[onnx.NodeProto], split_count: int, extractor: onnx.utils.Extractor
+) -> collections.abc.Generator[tuple[list[onnx.NodeProto], list[str]], None, None]:
+    chunk_inputs = set()
+    splits = ryzenai_onnx_utils.matcher.split_subgraph(subgraph, split_count)
+    subgraph_chunks = reversed(splits)
+    global_inputs = {inp.name for inp in extractor.model.graph.input}
+    for split in subgraph_chunks:
+        extra_outputs = []
+        if chunk_inputs:
+            _, outputs = ryzenai_onnx_utils.matcher._find_io_by_nodes(split)
+            to_remove = set()
+            for inp in chunk_inputs:
+                if inp in outputs:
+                    extra_outputs.append(inp)
+                    to_remove.add(inp)
+            chunk_inputs.difference_update(to_remove)
+
+        include_global_inputs = False
+        include_initializers = False
+        chunk_inputs.update(
+            ryzenai_onnx_utils.matcher.find_inputs_by_nodes(
+                split, extractor, include_global_inputs, include_initializers
+            )
+        )
+        chunk_inputs.difference_update(global_inputs)
+
+        yield split, extra_outputs
 
 
 def write_to_bin(file_name: os.PathLike[Any], file_size: int, bin_file: os.PathLike[Any]) -> int:

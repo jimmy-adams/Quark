@@ -6,7 +6,7 @@ import ryzenai_onnx_utils
 import ryzenai_onnx_utils.partitioner
 import ryzenai_onnx_utils.pattern
 import ryzenai_onnx_utils.pattern_generator as pg
-from ryzenai_onnx_utils.transform.dd import build_dd_node
+from ryzenai_onnx_utils.transform.dd import build_dd_node, split_dd_node
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from . import ModelType
@@ -22,6 +22,11 @@ def generate_pattern(
     hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA", "MLADFRMSNORM"}
     if lora:
         hints_key = {"MladfMatMul", "FlatRMSAdd", "FLATMHA", "SILU", "ELWMUL", "MLADFRMSNORM"}
+
+    # topological sort before pattern generation to support splitting by layers
+    # accurately
+    ryzenai_onnx_utils.matcher.graph_topological_sort(extractor, True)
+
     hints = ryzenai_onnx_utils.partitioner.make_hints(extractor, params, hints_key)
     engine = pg.PartitionGraph(extractor, hints, hints_key)
     engine.partition()
@@ -47,6 +52,7 @@ def generate_pattern(
         matmul_2 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][idx])
         matmul_2.inputs[0] = "b0"
         patterns[0][idx] = str(matmul_2)
+
     return patterns
 
 
@@ -56,21 +62,27 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    dd_node = build_dd_node(
-        extractor,
-        subgraph[1:],
-        params,
-    )
+    new_nodes = [subgraph[0]]
 
-    # must match with ModelType enum for Llm_Token in dynamic_dispatch.hpp
-    ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))
-    if "model_hash" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_hash", params.attributes["model_hash"])
-    lora = params.get_bool_attr("lora", False)
-    if lora:
-        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "input_num", len(dd_node.input))
+    split_count = int(params.attributes.get("split_dd_fusion", 1))
+    for split, extra_outputs in split_dd_node(subgraph[1:], split_count, extractor):
+        dd_node = build_dd_node(
+            extractor,
+            split,
+            params,
+            extra_outputs=extra_outputs,
+        )
 
-    return [subgraph[0], dd_node], [], None
+        # must match with ModelType enum for Llm_Token in dynamic_dispatch.hpp
+        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))
+        if "model_hash" in params.attributes:
+            ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_hash", params.attributes["model_hash"])
+        lora = params.get_bool_attr("lora", False)
+        if lora:
+            ryzenai_onnx_utils.matcher.add_attribute(dd_node, "input_num", len(dd_node.input))
+        new_nodes.append(dd_node)
+
+    return new_nodes, [], None
 
 
 PATTERN = generate_pattern

@@ -7,7 +7,7 @@ import ryzenai_onnx_utils
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.partitioner
 import ryzenai_onnx_utils.pattern_generator as pg
-from ryzenai_onnx_utils.transform.dd import build_dd_node
+from ryzenai_onnx_utils.transform.dd import build_dd_node, split_dd_node
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from . import ModelType
@@ -38,6 +38,10 @@ def generate_pattern(
                 ryzenai_onnx_utils.matcher.add_attribute(node, "pdi_id", int(pdi_id))
             hints["Llama"].append(node)
 
+    # topological sort before pattern generation to support splitting by layers
+    # accurately
+    ryzenai_onnx_utils.matcher.graph_topological_sort(extractor, True)
+
     engine = pg.PartitionGraph(extractor, hints, {hints_key})
     engine.partition()
     pattern_ = pg.PatternGenerator(engine)
@@ -58,37 +62,34 @@ def replacement(
     if not all(node in extractor.graph.node for node in subgraph):
         return subgraph, [], None
 
-    extra_outputs = []
-    for node in subgraph:
-        if node.op_type in ["MladfMatMul", "MLADFMHAROPE"]:
-            output_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(node.output[0], extractor.graph)
-            if len(output_nodes) > 1:
+    new_nodes = []
+
+    split_count = int(params.attributes.get("split_dd_fusion", 1))
+    global_outputs = {outp.name for outp in extractor.model.graph.output}
+    for split, extra_outputs in split_dd_node(subgraph[1:], split_count, extractor):
+        # in prefill fusion, k_rope and v_matmul produce present_k and present_v,
+        # respectively, which are both global and internal outputs. These need to be
+        # added to the extra outputs of the DD node.
+        for node in subgraph:
+            if node.op_type in ["MladfMatMul", "MLADFMHAROPE"] and node.output[0] in global_outputs:
                 extra_outputs.append(node.output[0])
 
-    for node in subgraph:
-        output = node.output[0]
-        output_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(output, extractor.graph)
-        if not (
-            all(output_node in subgraph for output_node in output_nodes)
-            or all(output_node not in subgraph for output_node in output_nodes)
-        ):
-            return subgraph, [], None
+        dd_node = build_dd_node(
+            extractor,
+            split,
+            params,
+            extra_outputs=extra_outputs,
+            extra_inputs=["sequence_length"],
+        )
 
-    dd_node = build_dd_node(
-        extractor,
-        subgraph,
-        params,
-        extra_outputs=extra_outputs,
-        extra_inputs=["sequence_length"],
-    )
+        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "input_num", len(dd_node.input) - 1)
+        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "seq_len", len(dd_node.input) - 1)
 
-    ryzenai_onnx_utils.matcher.add_attribute(dd_node, "input_num", len(dd_node.input) - 1)
-    ryzenai_onnx_utils.matcher.add_attribute(dd_node, "seq_len", len(dd_node.input) - 1)
+        # must match with ModelType enum for Llm_Prefill in dynamic_dispatch.hpp
+        ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_PREFILL))
+        new_nodes.append(dd_node)
 
-    # must match with ModelType enum for Llm_Prefill in dynamic_dispatch.hpp
-    ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_PREFILL))
-
-    return [dd_node], [], None
+    return new_nodes, [], None
 
 
 PATTERN = generate_pattern

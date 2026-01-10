@@ -30,7 +30,7 @@ passes:
     - hybrid_llm_to_dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs_split_qk
+    - flatmha_external_bufs
     # - remove_io_casts
     - hybrid_llm_try_reorder_qkv
     - dd.llm_token_to_dd

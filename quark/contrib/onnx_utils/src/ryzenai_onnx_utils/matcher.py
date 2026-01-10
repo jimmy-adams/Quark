@@ -10,6 +10,7 @@ import hashlib
 import itertools
 import logging
 import os
+import re
 import sys
 from collections.abc import Iterable, MutableSequence, Sequence
 from pathlib import Path
@@ -956,6 +957,70 @@ def build_tvi(
     new_shape = shape if shape is not None else old_shape
 
     return onnx.helper.make_tensor_value_info(new_name, new_dtype, new_shape)
+
+
+def split_sequence(seq: Iterable[Any], n: int) -> collections.abc.Generator[list[onnx.NodeProto], None, None]:
+    """Yield n number of sequential chunks from seq."""
+    d, r = divmod(len(seq), n)
+    for i in range(n):
+        si = (d + 1) * (i if i < r else r) + d * (0 if i < r else i - r)
+        yield seq[si : si + (d + 1 if i < r else d)]
+
+
+def _split_subgraph_by_count(subgraph: list[onnx.NodeProto], split_count: int) -> list[list[onnx.NodeProto]]:
+    return list(split_sequence(subgraph, split_count))
+
+
+def split_subgraph(subgraph: list[onnx.NodeProto], split_count: int) -> list[list[onnx.NodeProto]]:
+    """
+    Split a list of nodes either by count or by layer
+    Args:
+        subgraph (list[onnx.NodeProto]): Nodes to split
+        split_count (int): Positive integers to split by layer, negative integers to split by count
+    Returns:
+        list[list[onnx.NodeProto]]: Split subgraph
+    """
+    assert split_count != 0, "split_count cannot be zero"
+    if split_count in {-1, 1}:
+        return [subgraph]
+
+    if split_count < 0:
+        # in this case, split by number of nodes so that each chunk has roughly
+        # equal number of nodes
+        return _split_subgraph_by_count(subgraph, abs(split_count))
+
+    # otherwise, try to match based on layers to split at a more predicatable
+    # node boundary. Go through the nodes and track when the layer ID changes
+    layer_count = -1
+    cross_over = {}
+    for idx, node in enumerate(subgraph):
+        matches = re.findall(r"layer[s]*\.(\d+)", node.name)
+        if matches:
+            layer_id = int(matches[0])
+            if layer_id != layer_count:
+                layer_count = max(layer_count, layer_id)
+                cross_over[layer_id] = max(idx, cross_over.get(layer_id, idx))
+
+    if layer_count == -1:
+        _logger.warning("Could not determine layer count for dynamic splitting, defaulting to numeric split")
+        return _split_subgraph_by_count(subgraph, split_count)
+
+    if not all(cross_over[x] < cross_over[x + 1] for x in range(layer_count - 1)):
+        _logger.warning("Layer indices are not strictly increasing for dynamic splitting, defaulting to numeric split")
+        return _split_subgraph_by_count(subgraph, split_count)
+
+    layers_per_chunk, leftover = divmod(layer_count, split_count)
+    print(f"Splitting {layer_count} layers into {split_count} chunks of {layers_per_chunk} layers each")
+    splits = [
+        subgraph[cross_over[i * layers_per_chunk] : cross_over[(i + 1) * layers_per_chunk]]
+        for i in range(0, split_count)
+    ]
+    if cross_over[split_count * layers_per_chunk] < len(subgraph):
+        splits[-1].extend(subgraph[cross_over[split_count * layers_per_chunk] :])
+    if cross_over[0] > 0:
+        # add any leading nodes that were before the first layer
+        splits[0][:0] = subgraph[0 : cross_over[0]]
+    return splits
 
 
 def make_slice_nodes(
