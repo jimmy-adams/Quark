@@ -88,7 +88,7 @@ void AMDMatMulNBitsKernel::initialize(
     (uint8_t*)preformat_consts, consts_shape_dd, "uint8"
   };
   NPUTensor weight_tensor = {
-    nullptr, {static_cast<size_t>(m_K), static_cast<size_t>(m_N)}, "int4"
+    nullptr, {static_cast<size_t>(npu_k), static_cast<size_t>(npu_n)}, "int4"
   };
   std::vector<NPUTensor> constant_tensors = {
     weight_tensor, packed_const_tensor
