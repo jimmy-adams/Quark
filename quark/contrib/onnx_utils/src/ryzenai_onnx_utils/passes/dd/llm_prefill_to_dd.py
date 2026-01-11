@@ -66,7 +66,7 @@ def replacement(
 
     split_count = int(params.attributes.get("split_dd_fusion", 1))
     global_outputs = {outp.name for outp in extractor.model.graph.output}
-    for split, extra_outputs in split_dd_node(subgraph[1:], split_count, extractor):
+    for split, extra_outputs in split_dd_node(subgraph, split_count, extractor):
         # in prefill fusion, k_rope and v_matmul produce present_k and present_v,
         # respectively, which are both global and internal outputs. These need to be
         # added to the extra outputs of the DD node.

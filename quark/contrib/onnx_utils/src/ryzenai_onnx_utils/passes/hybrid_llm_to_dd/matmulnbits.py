@@ -90,11 +90,24 @@ def replacement(
         )
     except RuntimeError:
         _logger.warning(f"MatMulNBits {matmul.name} not supported for fusion. Reverting to CPU MatMulNBits")
+        matmul_node = onnx.helper.make_node(
+            "MatMulNBits",
+            inputs=matmul.input,
+            outputs=matmul.output,
+            domain="com.microsoft",
+            name=matmul.name,
+        )
+        # these attributes are the only ones allowed for CPU MatMulNBits
+        attributes_to_copy = ["accuracy_level", "bits", "block_size", "K", "N"]
+        for key in attributes_to_copy:
+            if ryzenai_onnx_utils.matcher.has_attribute(matmul, key):
+                value = ryzenai_onnx_utils.matcher.get_attribute(matmul, key)
+                ryzenai_onnx_utils.matcher.add_attribute(matmul_node, key, value)
         # new_weights = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[1], extractor)
         # new_scales = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[2], extractor)
         # new_zeros = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[3], extractor)
         # new_bias = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[5], extractor)
-        return subgraph, [], None
+        return [matmul_node], [], None
     finally:
         # this is not used for in fusion nodes or on CPU nodes
         ryzenai_onnx_utils.matcher.delete_attribute(matmul, "is_bfp16")
