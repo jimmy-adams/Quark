@@ -699,6 +699,7 @@ ONNXRuntime
 onnxruntime's
 ONNXRuntimeError
 onnxslim
+OnnxSlim
 onnxutils
 onnxUtilsTree
 OOM
@@ -725,6 +726,7 @@ oss
 osscar
 OSSCAR
 OSSCARConfig
+OSTQuant
 OutputIndex
 OutputQDQ
 overfitting
@@ -963,6 +965,7 @@ SiLU
 SILU
 simp
 SimpleConv
+Simplifier
 SimplifyModel
 SimulateDPU
 SmoothAlpha
