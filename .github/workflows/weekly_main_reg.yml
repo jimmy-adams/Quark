@@ -714,7 +714,7 @@ jobs:
         path: ${{ github.workspace }}/logs_regression_test/*
   llm_qat:
     if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_qat' }}
-    runs-on: [ROCm, 4_gpu_count]
+    runs-on: [MI250, 4_gpu_count]
     steps:
     - name: Check out source code
       uses: actions/checkout@v3
