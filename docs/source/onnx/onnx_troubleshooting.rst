@@ -50,7 +50,7 @@ Error of "onnxruntime.capi.onnxruntime_pybind11_state.InvalidGraph: [ONNXRuntime
 
 **Solution**:
 
-This is usually caused by that you do not regirster customized ops when you infer a BF16/BFP16/MX model. The solution is like below:
+This is usually caused by that you do not register customized ops when you infer a BF16/BFP16/MX model. The solution is like below:
 
 .. code-block:: python
 
