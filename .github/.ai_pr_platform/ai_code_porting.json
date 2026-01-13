@@ -1,11 +1,21 @@
 {
-  "main": {
-    "target_branches": [
-      "release/0.11",
-      "release/0.10",
-      "release/0.9",
-      "release/0.8"
-    ],
-    "target_selection": true
+  "quark": {
+    "branches": {
+      "main": {
+        "target_selection": true,
+        "target_branches": [
+          "release/*",
+          "feature/*",
+          "user/*"
+        ]
+      },
+      "feature/*": {
+        "target_selection": true,
+        "target_branches": [
+          "main",
+          "user/*"
+        ]
+      }
+    }
   }
 }

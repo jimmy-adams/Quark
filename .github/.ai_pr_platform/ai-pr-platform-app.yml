@@ -1,3 +1,6 @@
+error_notifications:
+  recipients:
+    - Quark.Devops@amd.com
 assistantDefaults:
   skip_draft: false
   label_exclusions: []
@@ -5,7 +8,7 @@ assistantDefaults:
   exclude_comment_authors: []
   filtered_ticket_ids: []
   skip_comment_from_pr_author: false
-  post_info_reply_comment: false
+  post_info_reply_comment: true
 teams:
   - name: quark
     branches:
@@ -50,6 +53,14 @@ teams:
       - type: CoverityHistorical
         enabled: false
       - type: CodePorting
-        enabled: false
+        enabled: true
+        branches:
+          - main
+          - release/*
+          - feature/*
       - type: CodePortingHistorical
-        enabled: false
+        enabled: true
+        branches:
+          - main
+          - release/*
+          - feature/*
