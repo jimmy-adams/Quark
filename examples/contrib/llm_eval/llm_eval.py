@@ -61,6 +61,7 @@ def prepare_model(
     multi_gpu: bool,
     ppl: bool,
     trust_remote_code: bool,
+    num_eval_data: int,
 ) -> tuple[nn.Module, AutoTokenizer, tokenization_utils_base.BatchEncoding]:
     model, model_dtype = get_model(model_dir, device=device, multi_gpu=multi_gpu, trust_remote_code=trust_remote_code)
     model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
@@ -85,8 +86,8 @@ def prepare_model(
         model_dir, max_seq_len=seq_len, model_type=model_type, trust_remote_code=trust_remote_code
     )
 
-    if args.num_eval_data != -1:
-        testenc = tokenizer("\n\n".join(testdata["text"][: args.num_eval_data]), return_tensors="pt")
+    if num_eval_data != -1:
+        testenc = tokenizer("\n\n".join(testdata["text"][:num_eval_data]), return_tensors="pt")
     else:
         testenc = tokenizer("\n\n".join(testdata["text"]), return_tensors="pt")
     return model_obj, tokenizer, testenc
@@ -157,7 +158,7 @@ def get_dataset(
 
     task_manager = TaskManager("INFO")
     task_dict = get_task_dict(task_name, task_manager)
-    task_dict = _adjust_config(task_dict, num_fewshot=args.num_fewshot)
+    task_dict = _adjust_config(task_dict, num_fewshot=num_fewshot)
 
     eval_tasks = get_task_list(task_dict)
     for task_output in eval_tasks:
@@ -339,7 +340,7 @@ if __name__ == "__main__":
         lm_eval_parser = HarnessCLI()
         lm_eval_args = lm_eval_parser.parse_args()
 
-        model_args = lm_eval_args.model_args
+        model_args = lm_eval_args.model_args if lm_eval_args.model_args is not None else {}
 
     if getattr(lm_eval_args, "trust_remote_code", False):
         datasets.config.HF_DATASETS_TRUST_REMOTE_CODE = True
@@ -378,6 +379,7 @@ if __name__ == "__main__":
                 args.multi_gpu,
                 args.ppl or args.ppl_eval_with_synthetic_dataset is not None,
                 lm_eval_args.trust_remote_code,
+                num_eval_data=args.num_eval_data,
             )
 
             if args.ppl or args.use_ppl_eval_for_kv_cache:
@@ -400,7 +402,19 @@ if __name__ == "__main__":
             if args.rouge or args.meteor:
                 requested_datasets = args.datasets.split(",")
                 for dataset in requested_datasets:
-                    generations = rouge_meteor_generations(args, dataset, model_obj, tokenizer)
+                    generations = rouge_meteor_generations(
+                        dataset=dataset,
+                        model=model_obj,
+                        tokenizer=tokenizer,
+                        num_eval_data=args.num_eval_data,
+                        import_file_format=args.import_file_format,
+                        import_model_dir=args.import_model_dir,
+                        model_args=model_args,
+                        batch_size=lm_eval_args.batch_size,
+                        device=lm_eval_args.device,
+                        max_new_toks=args.max_new_toks,
+                        seq_len=args.seq_len,
+                    )
                     if args.rouge:
                         rouge_scores = rouge_eval(dataset, generations)
                         print(f"\n[INFO] {dataset} ROUGE: {rouge_scores}")
@@ -413,14 +427,19 @@ if __name__ == "__main__":
             # eval model mlperf_rouge
             if args.mlperf_rouge:
                 mlperf_rouge_eval(
-                    args, model_obj, model_args["pretrained"], lm_eval_args.device, lm_eval_args.batch_size
+                    eval_data_dir=args.eval_data_dir,
+                    num_eval_data=args.num_eval_data,
+                    model=model_obj,
+                    model_dir=model_args["pretrained"],
+                    main_device=lm_eval_args.device,
+                    batch_size=lm_eval_args.batch_size,
                 )
 
             if args.ppl_eval_with_synthetic_dataset is not None:
                 ppl = ppl_eval_with_synthetic_dataset(
                     tokenizer,
                     model_obj,
-                    args.device,
+                    lm_eval_args.device,
                     dataset=args.ppl_eval_with_synthetic_dataset,
                     is_onnx_model=args.import_file_format == "onnx_format",
                 )
@@ -472,13 +491,13 @@ if __name__ == "__main__":
 
     # decoupled predictions and evaluations
     elif args.mode == "offline":
-        if "," in args.tasks:
+        if "," in lm_eval_args.tasks:
             raise ValueError("Please provide only 1 task")
 
-        task_name = args.tasks
+        task_name = lm_eval_args.tasks
         if args.retrieve_dataset:
             print("Retrieving dataset...")
-            get_dataset(task_name, num_fewshot=args.num_fewshot, limit=args.limit)
+            get_dataset(task_name, num_fewshot=lm_eval_args.num_fewshot, limit=lm_eval_args.limit)
 
         if args.eval_mode:
             print("In eval mode...")
@@ -487,7 +506,7 @@ if __name__ == "__main__":
 
             model_args.update({"outputs_path": args.outputs_path, "eor": args.eor})
             eval_LM = custom_lm_eval_harness.LMEvalModelGenWrapper(**model_args)
-            args.model = eval_LM
+            lm_eval_args.model = eval_LM
 
             # Prepare lm-eval-harness arguments.
             lm_eval_kwargs = vars(lm_eval_args)
@@ -505,9 +524,20 @@ if __name__ == "__main__":
             # parse the inputs.json file
             with open(str(args.inputs_path)) as f:
                 inputs = json.load(f)
-            filename = f"{args.model_name}_{args.tasks}_limit-{args.limit}_{args.case}.txt"
+            filename = f"{args.model_name}_{lm_eval_args.tasks}_limit-{lm_eval_args.limit}_{args.case}.txt"
             if args.import_file_format == "onnx_format":
-                references = oga_generation(args, inputs, args.import_model_dir, filename)
+                references = oga_generation(
+                    case=args.case,
+                    tasks=lm_eval_args.tasks,
+                    import_model_dir=args.import_model_dir,
+                    eor=args.eor,
+                    inputs=inputs,
+                    model_dir=args.import_model_dir,
+                    filename=filename,
+                    random_seed=args.random_seed,
+                    numpy_random_seed=args.numpy_random_seed,
+                    torch_random_seed=args.torch_random_seed,
+                )
 
     # save evaluation results
     if args.metrics_output_dir is not None:

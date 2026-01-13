@@ -93,7 +93,14 @@ def eval_model(
 
     # eval model mlperf_rouge
     if args.use_mlperf_rouge:
-        mlperf_rouge_eval(args, model, args.model_dir, main_device, args.eval_batch_size)
+        mlperf_rouge_eval(
+            eval_data_dir=args.eval_data_dir,
+            num_eval_data=args.num_eval_data,
+            model=model,
+            model_dir=args.model_dir,
+            main_device=main_device,
+            batch_size=args.eval_batch_size,
+        )
 
     # eval tasks
     if args.tasks is not None:
@@ -685,26 +692,36 @@ def ppl_eval_for_kv_cache(
 
 
 def rouge_meteor_generations(
-    args: argparse.Namespace, dataset: str, model: nn.Module, tokenizer: "PreTrainedTokenizer"
+    dataset: str,
+    model: nn.Module,
+    tokenizer: "PreTrainedTokenizer",
+    num_eval_data: int,
+    import_file_format: str,
+    import_model_dir: str,
+    model_args: dict[str, Any],
+    batch_size: int,
+    device: str,
+    max_new_toks: int,
+    seq_len: int,
 ) -> Dataset:
-    def get_generation(args: argparse.Namespace, sample: dict[str, Any], input_field: str) -> dict[str, Any]:
+    def get_generation(sample: dict[str, Any], input_field: str) -> dict[str, Any]:
         inputs = tokenizer(  # type: ignore
             sample[input_field],
             return_tensors="pt",
-            max_length=args.seq_len,
+            max_length=seq_len,
             truncation=True,
         )
 
-        if args.import_file_format == "onnx_format" and "chatglm3-6b" in args.model_args["pretrained"].lower():
-            with open(args.import_model_dir + "/genai_config.json") as f:
+        if import_file_format == "onnx_format" and "chatglm3-6b" in model_args["pretrained"].lower():
+            with open(import_model_dir + "/genai_config.json") as f:
                 genai_config = json.load(f)
-            config = AutoConfig.from_pretrained(args.model_args["pretrained"], trust_remote_code=True)
+            config = AutoConfig.from_pretrained(model_args["pretrained"], trust_remote_code=True)
             config.num_key_value_heads = genai_config["model"]["decoder"]["num_key_value_heads"]
             past_key_values = [
                 (
                     torch.zeros(
                         (
-                            args.batch_size,
+                            batch_size,
                             config.num_key_value_heads,
                             inputs["input_ids"].shape[1],
                             config.hidden_size // config.num_attention_heads,
@@ -712,7 +729,7 @@ def rouge_meteor_generations(
                     ),
                     torch.zeros(
                         (
-                            args.batch_size,
+                            batch_size,
                             config.num_key_value_heads,
                             inputs["input_ids"].shape[1],
                             config.hidden_size // config.num_attention_heads,
@@ -724,24 +741,24 @@ def rouge_meteor_generations(
             model.past_key_values = past_key_values
 
             output_ids = model.generate(  # type: ignore
-                inputs["input_ids"].to(args.device),
-                max_new_tokens=args.max_new_toks,
+                inputs["input_ids"].to(device),
+                max_new_tokens=max_new_toks,
                 pad_token_id=tokenizer.eos_token_id,  # type: ignore
                 past_key_values=past_key_values,
             )
         else:
             output_ids = model.generate(  # type: ignore
-                inputs["input_ids"].to(args.device),
-                max_new_tokens=args.max_new_toks,
+                inputs["input_ids"].to(device),
+                max_new_tokens=max_new_toks,
                 pad_token_id=tokenizer.eos_token_id,  # type: ignore
             )
 
         sample["predicted"] = tokenizer.decode(output_ids[0], skip_special_tokens=True)  # type: ignore
         return sample
 
-    def get_dataset_sample(dataset: Dataset) -> Dataset:
-        if args.num_eval_data != -1:
-            return Dataset.from_dict(dataset[: args.num_eval_data])  # type: ignore
+    def get_dataset_sample(dataset: Dataset, num_eval_data: int) -> Dataset:
+        if num_eval_data != -1:
+            return Dataset.from_dict(dataset[:num_eval_data])  # type: ignore
         else:
             return dataset
 
@@ -750,23 +767,23 @@ def rouge_meteor_generations(
     dataset_generations: Dataset
     if dataset == "xsum":
         dataset_loaded = load_dataset("knkarthick/xsum", split="test")
-        dataset_loaded = get_dataset_sample(dataset_loaded)  # type: ignore
+        dataset_loaded = get_dataset_sample(dataset_loaded, num_eval_data)  # type: ignore
         print("Generating predictions for XSUM Dataset")
-        dataset_generations = dataset_loaded.map(lambda x: get_generation(args, x, input_field="dialogue"))  # type: ignore
+        dataset_generations = dataset_loaded.map(lambda x: get_generation(x, input_field="dialogue"))  # type: ignore
     elif dataset == "cnn_dm":
         dataset_loaded = load_dataset(
             "abisee/cnn_dailymail",
             "3.0.0",
             split="test",
         )
-        dataset_loaded = get_dataset_sample(dataset_loaded)  # type: ignore
+        dataset_loaded = get_dataset_sample(dataset_loaded, num_eval_data)  # type: ignore
         print("Generating predictions for CNN_DM Dataset")
-        dataset_generations = dataset_loaded.map(lambda x: get_generation(args, x, input_field="article"))  # type: ignore
+        dataset_generations = dataset_loaded.map(lambda x: get_generation(x, input_field="article"))  # type: ignore
     elif dataset == "samsum":
         dataset_loaded = load_dataset("knkarthick/samsum", split="test")
-        dataset_loaded = get_dataset_sample(dataset_loaded)  # type: ignore
+        dataset_loaded = get_dataset_sample(dataset_loaded, num_eval_data)  # type: ignore
         print("Generating predictions for SAMSUM Dataset")
-        dataset_generations = dataset_loaded.map(lambda x: get_generation(args, x, input_field="dialogue"))  # type: ignore
+        dataset_generations = dataset_loaded.map(lambda x: get_generation(x, input_field="dialogue"))  # type: ignore
     else:
         raise ValueError(f"Unknown dataset: {dataset}")
 
@@ -836,11 +853,11 @@ def evaluate_openorca(df: pd.DataFrame, result_keys: dict[str, str]) -> dict[str
 
 @torch.no_grad()
 def mlperf_rouge_infer(
-    args: argparse.Namespace, model: nn.Module, model_dir: str, main_device: str, batch_size: str
+    eval_data_dir: str | Path, num_eval_data: int, model: nn.Module, model_dir: str, main_device: str, batch_size: str
 ) -> pd.DataFrame:
     G_MAX_OUTPUT_SEQLEN = 1024
 
-    df = pd.read_pickle(args.eval_data_dir)
+    df = pd.read_pickle(eval_data_dir)
 
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(  # type: ignore
         model_dir,
@@ -870,7 +887,7 @@ def mlperf_rouge_infer(
     output_texts = []
 
     tic = time.time()
-    n_samples = min(len(df), args.num_eval_data)
+    n_samples = min(len(df), num_eval_data)
     for idx in range(0, n_samples, BS):
         tac = time.time()
         print(f"Processing {idx}/{n_samples}, time: {tac - tic}s")
@@ -916,9 +933,16 @@ def mlperf_rouge_infer(
 
 
 def mlperf_rouge_eval(
-    args: argparse.Namespace, model: nn.Module, model_dir: str, main_device: str, batch_size: str
+    eval_data_dir: str | Path, num_eval_data: int, model: nn.Module, model_dir: str, main_device: str, batch_size: str
 ) -> None:
     nltk.download("punkt_tab")
     result_keys = {"result": "ref_output", "length": "tok_ref_output_length"}
-    df = mlperf_rouge_infer(args, model, model_dir, main_device, batch_size)
+    df = mlperf_rouge_infer(
+        eval_data_dir=eval_data_dir,
+        num_eval_data=num_eval_data,
+        model=model,
+        model_dir=model_dir,
+        main_device=main_device,
+        batch_size=batch_size,
+    )
     evaluate_openorca(df, result_keys)

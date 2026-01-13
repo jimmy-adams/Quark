@@ -75,23 +75,30 @@ def _adjust_config(
     return adjusted_task_dict
 
 
-def set_seeds(args: Any) -> None:
-    random.seed(args.random_seed)
-    np.random.seed(args.numpy_random_seed)
-    torch.manual_seed(args.torch_random_seed)
-
-
 def oga_generation(
-    args: Any, inputs: list[str], model_dir: str, filename: str, seq_len: int = 512, max_seq_len: int = 1024
+    case: str,
+    tasks: str,
+    import_model_dir: str,
+    eor: str,
+    inputs: list[str],
+    model_dir: str,
+    filename: str,
+    random_seed: int = 0,
+    numpy_random_seed: int = 1234,
+    torch_random_seed: int = 1234,
+    seq_len: int = 512,
+    max_seq_len: int = 1024,
 ) -> list[str]:
     # defined PSU prompt
     PSU_PROMPT = "Please solve following problem and explain it to me. Then give me final answer at the end with a single number preceded by string '#### '. "
     # load the eos_token_id
-    with open(str(args.import_model_dir + "genai_config.json")) as f:
+    with open(str(import_model_dir + "genai_config.json")) as f:
         config = json.load(f)
     eos_token_id = config["model"]["eos_token_id"]
 
-    set_seeds(args)
+    random.seed(random_seed)
+    np.random.seed(numpy_random_seed)
+    torch.manual_seed(torch_random_seed)
 
     def model_load(model_dir: str) -> Any:
         model = og.Model(model_dir)
@@ -107,9 +114,9 @@ def oga_generation(
     outputs = []
     with open(filename, "w") as file:
         for i in tqdm(range(len(inputs))):
-            if args.case == "default":
+            if case == "default":
                 prompt = inputs[i]
-            elif (args.case == "psu_prompt" or args.case == "psu_prompt_eos_stop") and args.tasks == "tinyGSM8k":
+            elif (case == "psu_prompt" or case == "psu_prompt_eos_stop") and tasks == "tinyGSM8k":
                 # preprending PSU Prompt
                 prompt = PSU_PROMPT + inputs[i]
 
@@ -131,7 +138,7 @@ def oga_generation(
                 new_token = generator.get_next_tokens()[0]
 
                 # early stopping w/eos
-                if args.case == "psu_prompt_eos_stop" and (new_token == eos_token_id).any():
+                if case == "psu_prompt_eos_stop" and (new_token == eos_token_id).any():
                     print(f"****eos triggered, {new_token}****")
                     break
                 tokens.append(new_token)
@@ -140,7 +147,7 @@ def oga_generation(
             del generator
 
             # saving OGA generations
-            file.write(response + f"\n{args.eor}\n")
+            file.write(response + f"\n{eor}\n")
             file.flush()
             outputs.append(response)
     return outputs
