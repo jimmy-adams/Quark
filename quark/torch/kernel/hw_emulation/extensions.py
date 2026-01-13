@@ -4,7 +4,6 @@
 #
 
 import os
-import platform
 import time
 import traceback
 from pathlib import Path
@@ -121,25 +120,14 @@ def compile_kernel(
 
 
 logger.info("C++ kernel compilation check start.")
-is_cuda_runtime = 1
-if torch.version.cuda or torch.version.hip:
-    is_cuda_runtime = 1
-else:
-    is_cuda_runtime = 0
+is_cuda_runtime = torch.version.cuda
+is_gpu_mode = torch.cuda.is_available()
 
 extra_cuda_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
 extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
-if torch.cuda.is_available():
-    if is_cuda_runtime == 1:
-        # TODO: Verify --extended-lambda is needed for Linux.
-        # https://github.com/NVIDIA/MinkowskiEngine/issues/207
-        if platform.system().lower() == "windows":
-            extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
-        else:
-            if (torch.version.hip is not None) and (os.getenv("PYTORCH_ROCM_ARCH") is None):
-                extra_cuda_cflags.extend(["-O2"])
-            else:
-                extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
+if is_gpu_mode:
+    if is_cuda_runtime:
+        extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
     else:
         extra_cuda_cflags.extend(["-O2"])
 
