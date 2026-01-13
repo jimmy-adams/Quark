@@ -290,6 +290,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     bool preemption =
       getAttribute<int64_t>(info, "preemption", preemption_default) == 1;
     auto model_hash = getAttribute<std::string>(info, "model_hash", "");
+    local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
 
     auto [kernel_name, cfg] =
       model_type_ == ModelType::Unknown
@@ -554,9 +555,18 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         });
         PROFILING_END(external_buffers_syncForDevice, false, "fusionruntime")
       }
-
-      if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
+      bool local_window_enabled = local_window_size_ > 0;
+      // TODO confirm if second state can work, so always set state for sliding
+      // window
+      if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1 ||
+          (local_window_enabled && (seq_len > local_window_size_))) {
         std::vector<uint32_t> state_table = {seq_len};  // prompt length
+        if (local_window_enabled) {
+          uint32_t seq_len_present = (seq_len > local_window_size_)
+                                       ? (seq_len - local_window_size_ + 1)
+                                       : 0;
+          state_table.push_back(seq_len_present);
+        }
         if (model_type_ == ModelType::Llm_Token) {
           rt_->initialize_state_table(state_table);
         }

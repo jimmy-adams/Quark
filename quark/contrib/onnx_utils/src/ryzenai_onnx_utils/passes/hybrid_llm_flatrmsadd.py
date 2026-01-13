@@ -57,9 +57,7 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     domain = params.get_domain("FlatRMSAdd")
-
     ssln = subgraph[0]
-
     new_nodes = []
     new_initializers = []
     new_tvis = []
@@ -132,10 +130,13 @@ def replacement(
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
     if enable_ctrl_pkt:
         ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "enable_ctrl_pkt", True)
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(rmsadd, "pdi_id", int(pdi_id))
     return new_nodes, new_initializers, new_tvis
 
 
 PATTERN = [
-    "SkipSimplifiedLayerNormalization([?,?,?], [?,?,?,?])",
+    ["SkipSimplifiedLayerNormalization([?,?,?], [?,?,?,?])"],
 ]
 REPLACEMENT = replacement

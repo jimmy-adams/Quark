@@ -10,7 +10,11 @@ import ryzenai_onnx_utils.matcher
 
 
 def postprocess_three(
-    input_model_path: list[Path], output_model_path: Path, external_data_extension: str, size_threshold: int
+    input_model_path: list[Path],
+    output_model_path: Path,
+    external_data_extension: str,
+    size_threshold: int,
+    input_name: str,
 ) -> None:
     """
     Post-process three models. This assumes the first model will be the
@@ -30,8 +34,7 @@ def postprocess_three(
 
     new_nodes = []
     new_tvis = []
-
-    input_node = onnx.helper.make_node("Shape", inputs=["input_ids"], outputs=["shape"], start=1, end=2)
+    input_node = onnx.helper.make_node("Shape", inputs=[input_name], outputs=["shape"], start=1, end=2)
     new_nodes.append(input_node)
 
     constant_node = onnx.helper.make_node("Constant", inputs=[], outputs=["comparison"], value_int=1)
@@ -80,6 +83,7 @@ def postprocess_three(
 def postprocess(
     args: argparse.Namespace, input_model_path: list[Path], output_model_path: Path, options: dict[str, Any]
 ) -> None:
+    input_name = options.get("input_name", "input_ids")
     if len(input_model_path) == 2:
         # assume TPS fusion (so eager prefill) and use that as the reference model
         postprocess_three(
@@ -87,10 +91,15 @@ def postprocess(
             output_model_path,
             options["external_data_extension"],
             args.external_data_threshold,
+            input_name,
         )
     elif len(input_model_path) == 3:
         postprocess_three(
-            input_model_path, output_model_path, options["external_data_extension"], args.external_data_threshold
+            input_model_path,
+            output_model_path,
+            options["external_data_extension"],
+            args.external_data_threshold,
+            input_name,
         )
     else:
         raise ValueError(f"Unexpected number of input graphs passed: {len(input_model_path)}")

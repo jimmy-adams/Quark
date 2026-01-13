@@ -52,7 +52,7 @@ class GqaKernelInfo {
                                                        1024, 1152, 1280, 1536,
                                                        1664, 2048, 2176, 2304,
                                                        2560, 2816, 3072, 4096};
-  const static inline std::set<int> kSupportedNumHeads{2,  3,  4,  8,  9,
+  const static inline std::set<int> kSupportedNumHeads{1,  2,  3,  4,  8, 9,
                                                        12, 16, 24, 28, 32};
 
   std::set<int> supported_seqlen_;
@@ -385,7 +385,13 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   OrtCast<Ort::BFloat16_t, float> ort_cast_bf16_to_fp32_;
   OrtCast<Ort::Float16_t, float> ort_cast_fp16_to_fp32_;
   OrtGQA ort_gqa_;
-
+  RyzenMM::BufferRef sink_data_;
+  xrt::bo flash_out_;
+  std::string rope_cache_name_;
+  xrt::bo sink_bo_;
+  std::unique_ptr<ryzenai::dynamic_dispatch::transformer::flash_mha<
+    uint16_t, uint16_t, uint16_t>>
+    flash_mha_{nullptr};
 #ifdef NPU_GQO_PROFILE_EN
   std::vector<Duration> measurements_;
 #endif
@@ -403,9 +409,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     std::unique_ptr<ryzenai::mha_rope<uint16_t, uint16_t, uint16_t>> rope_{
       nullptr
     };
-    std::unique_ptr<ryzenai::dynamic_dispatch::transformer::flash_mha<
-      uint16_t, uint16_t, uint16_t>>
-      flash_mha_{nullptr};
+
     // aie kernel bos
     std::vector<xrt::bo> rope_inbos_{};
     std::vector<xrt::bo> rope_outbos_{};
@@ -432,6 +436,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     int instances_ = 0;
     std::vector<float> cos_cache_fp32_, sin_cache_fp32_;
     Ort::Value cos_cache_fp32_tensor_, sin_cache_fp32_tensor_;
+    std::string rope_name_;
   };
 
   SessionState<State> ss_;

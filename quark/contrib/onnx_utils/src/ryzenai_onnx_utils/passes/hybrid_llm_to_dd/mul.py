@@ -50,7 +50,9 @@ def replacement(
     if lora:
         op_version = "flat"
         ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "lora", lora)
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(mul, "pdi_id", int(pdi_id))
     ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "op_version", op_version)
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
     if enable_ctrl_pkt:

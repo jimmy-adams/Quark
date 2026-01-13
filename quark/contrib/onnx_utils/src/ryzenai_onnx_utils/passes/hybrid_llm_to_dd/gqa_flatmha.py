@@ -144,7 +144,9 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.add_attribute(mha, "use_gm", "v2")
     match_index = int(pass_id.split("_")[-1])
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(mha, "pdi_id", int(pdi_id))
     # controls how many outputs are being converted to external. 4 if past k/v
     # and present k/v; 2 if just present k/v
     buffer_factor = params.attributes.get("buffer_factor", 4)

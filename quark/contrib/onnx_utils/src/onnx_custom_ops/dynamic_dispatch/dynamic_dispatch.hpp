@@ -68,6 +68,7 @@ class DynamicDispatchKernelBase : public LoraOpInterface {
   ExternalBuffers external_buffers_;
   OpsFusion::Metadata meta_;
   uint32_t past_seq_len_ = 0;
+  int64_t local_window_size_ = 0;
   int64_t seq_len_index_ = -1;
   std::vector<OpsFusion::DynamicShapeInfo> dynamic_dim_maps_;
   int64_t find_dynamic_shape_list(

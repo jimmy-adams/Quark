@@ -33,9 +33,6 @@ def generate_pattern(
             "SILU",
             "ELWMUL",
         ]:
-            pdi_id = int(params.attributes.get("pdi_id", 0))
-            if pdi_id != 0:
-                ryzenai_onnx_utils.matcher.add_attribute(node, "pdi_id", int(pdi_id))
             hints["Llama"].append(node)
 
     # topological sort before pattern generation to support splitting by layers

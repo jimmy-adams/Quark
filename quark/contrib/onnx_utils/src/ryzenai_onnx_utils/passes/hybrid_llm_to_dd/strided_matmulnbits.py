@@ -63,7 +63,7 @@ def replacement(
     try:
         new_weights, new_bias, new_scales, new_zeros = (
             ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
-                matmul, 1, extractor, k, n, block_size, bias_offset, lora
+                matmul, 1, extractor, k, n, block_size, bias_offset, lora, enable_ctrl_pkt
             )
         )
     except RuntimeError:
@@ -132,7 +132,9 @@ def replacement(
             "update_tensor_offsets",
             [5 + lora_addition, 0, mul_func, present_v_shape[-1] * 2],
         )
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "pdi_id", int(pdi_id))
     new_nodes.append(matmul_node)
 
     return new_nodes, new_initializers, tvis

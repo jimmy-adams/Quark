@@ -239,7 +239,9 @@ def create_rope(
         name=f"rope_{pass_id}",
         domain=domain,
     )
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "pdi_id", int(pdi_id))
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "transpose", "input")
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "op_version", "v2")
     if is_k:

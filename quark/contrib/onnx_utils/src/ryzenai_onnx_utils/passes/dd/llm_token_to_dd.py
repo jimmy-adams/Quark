@@ -35,8 +35,8 @@ def generate_pattern(
     assert len(patterns) == 1
     # for LLMs, we have a "floating" v_matmul on the front that doesn't match
     # otherwise so insert a parent cast so we can match correctly
-    patterns[0].insert(0, "CastAvx(?, b0)")
 
+    patterns[0].insert(0, "CastAvx(?, b0)")
     matmul_0 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][1])
     matmul_0.inputs[0] = "b0"
     if "MLADFRMSNORM" in patterns[0][1]:
@@ -72,6 +72,11 @@ def replacement(
             params,
             extra_outputs=extra_outputs,
         )
+
+        mha = subgraph[6] if params.get_bool_attr("fuse_qk_mha", True) else subgraph[7]
+        local_window_size = ryzenai_onnx_utils.matcher.get_attribute(mha, "local_window_size", -1)
+        if local_window_size > 0:
+            ryzenai_onnx_utils.matcher.add_attribute(dd_node, "local_window_size", local_window_size)
 
         # must match with ModelType enum for Llm_Token in dynamic_dispatch.hpp
         ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))

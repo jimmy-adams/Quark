@@ -38,6 +38,9 @@ def replacement(
     prune_config(sigmoid, silu, params)
     op_version = "v2"
     lora = params.get_bool_attr("lora", False)
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(silu, "pdi_id", int(pdi_id))
     if lora:
         op_version = "flat"
         ryzenai_onnx_utils.matcher.add_attribute(silu, "lora", lora)

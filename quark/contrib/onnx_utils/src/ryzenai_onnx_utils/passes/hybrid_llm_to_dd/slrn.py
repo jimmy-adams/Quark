@@ -18,8 +18,12 @@ def replacement(
     domain = params.get_domain("MLADFRMSNORM")
 
     reshape_0 = subgraph[0]
-    ssln = subgraph[1]
-    reshape_1 = subgraph[2]
+    if len(subgraph) == 3:
+        ssln = subgraph[1]
+        reshape_1 = subgraph[2]
+    else:
+        ssln = subgraph[2]
+        reshape_1 = subgraph[4]
 
     new_nodes = []
     new_tvis = []
@@ -54,6 +58,9 @@ def replacement(
         if "is_bfp16" in params.attributes and params.attributes["is_bfp16"]
         else "weights"
     )
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "pdi_id", int(pdi_id))
     op_version = "v2" if bfp16 == "weights" else "flat"
     ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", op_version)
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
@@ -65,8 +72,17 @@ def replacement(
 
 
 PATTERN = [
-    "Reshape([?, ?], [a1])",
-    "SimplifiedLayerNormalization([a1,?], a2)",
-    "Reshape([a2, ?], [?])",
+    [
+        "Reshape([?, ?], [a1])",
+        "SimplifiedLayerNormalization([a1,?], a2)",
+        "Reshape([a2, ?], [?])",
+    ],
+    [
+        "Reshape([?, ?], [a1])",
+        "Cast([a1], [a11])",
+        "SimplifiedLayerNormalization([a11,?], a2)",
+        "Cast([a2], [a22])",
+        "Reshape([a22, ?], [?])",
+    ],
 ]
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * 2

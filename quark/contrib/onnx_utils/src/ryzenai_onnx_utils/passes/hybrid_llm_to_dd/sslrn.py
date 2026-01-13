@@ -59,7 +59,9 @@ def replacement(
 
     ryzenai_onnx_utils.matcher.add_attribute(add, "op_version", "v2")
     new_nodes.append(add)
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(add, "pdi_id", int(pdi_id))
     output_cast_1, output_cast_1_tvis = cast.add_cast_bfloat16_to_dtype_auto(
         ssln_0.output[0], pass_id, domain, extractor
     )
@@ -80,7 +82,9 @@ def replacement(
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
     if enable_ctrl_pkt:
         ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "enable_ctrl_pkt", True)
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "pdi_id", int(pdi_id))
     ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", "v2")
     new_nodes.append(rms_norm)
 

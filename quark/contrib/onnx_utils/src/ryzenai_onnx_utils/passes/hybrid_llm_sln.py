@@ -20,9 +20,14 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    reshape_in = subgraph[0]
-    sln_node = subgraph[1]
-    reshape_out = subgraph[2]
+    if len(subgraph) == 3:
+        reshape_in = subgraph[0]
+        sln_node = subgraph[1]
+        reshape_out = subgraph[2]
+    else:
+        reshape_in = subgraph[0]
+        sln_node = subgraph[2]
+        reshape_out = subgraph[4]
     domain = params.get_domain(sln_node.op_type)
 
     new_nodes = []
@@ -59,9 +64,14 @@ def replacement(
     return new_nodes, [], tvis
 
 
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * 2
 PATTERN = [
-    "Reshape([?, ?], [a1])",
-    "SimplifiedLayerNormalization([a1,?], a2)",
-    "Reshape([a2, ?], [?])",
+    ["Reshape([?, ?], [a1])", "SimplifiedLayerNormalization([a1,?], a2)", "Reshape([a2, ?], [?])"],
+    [
+        "Reshape([?, ?], [a1])",
+        "Cast([a1], [a11])",
+        "SimplifiedLayerNormalization([a11,?], a2)",
+        "Cast([a2], [a22])",
+        "Reshape([a22, ?], [?])",
+    ],
 ]

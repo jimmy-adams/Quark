@@ -17,7 +17,9 @@ std::vector<OpsFusion::Metadata::TensorInfo> get_external_tensors(
 ) {
   std::vector<OpsFusion::Metadata::TensorInfo> external_buffers;
 
-  std::array<std::string, 2> ext_buf_names = {"ext_buf_0", "ext_buf_1"};
+  std::array<std::string, 3> ext_buf_names = {
+    "ext_buf_0", "ext_buf_1", "ext_buf_2"
+  };
 
   for (const auto& ext_buf_name : ext_buf_names) {
     if (meta.fused_tensors.find(ext_buf_name) == meta.fused_tensors.end()) {

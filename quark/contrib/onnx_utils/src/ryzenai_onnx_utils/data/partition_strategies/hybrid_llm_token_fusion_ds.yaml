@@ -21,6 +21,7 @@ attributes:
 passes:
     - fastgelu_to_gelu
     - normalize_matmulnbits
+    - normalize_rotaryembedding
     - hybrid_llm_kv_cache_to_bf16
     - hybrid_llm_pad_attention_mask
     - hybrid_llm_gqa

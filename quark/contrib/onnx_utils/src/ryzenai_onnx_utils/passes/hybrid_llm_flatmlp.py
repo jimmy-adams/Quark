@@ -14,7 +14,7 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype_auto,
     add_cast_dtype_to_bfloat16_auto,
 )
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
 def get_gate_up_attributes(
@@ -56,10 +56,16 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("FlatRMSAdd")
     assert params.get_domain("FlatMLP") == domain
-
-    gate_proj = subgraph[0]
-    up_proj = subgraph[3]
-    mul = subgraph[4]
+    enable_gelu_activation = False
+    if len(subgraph) == 4:
+        gate_proj = subgraph[0]
+        up_proj = subgraph[2]
+        mul = subgraph[3]
+        enable_gelu_activation = True
+    else:
+        gate_proj = subgraph[0]
+        up_proj = subgraph[3]
+        mul = subgraph[4]
 
     # assuming all matmulnbits have weights, scales, and zero points and bias
     assert len(gate_proj.input) == 6
@@ -91,6 +97,9 @@ def replacement(
         outputs=[output_cast[0].input[0]],
         name=f"FlatMLP_{pass_id}",
     )
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "pdi_id", int(pdi_id))
     new_nodes.append(flatmlp)
 
     ryzenai_onnx_utils.matcher.add_attribute(
@@ -100,6 +109,8 @@ def replacement(
     block_size_1 = onnx.helper.get_node_attr_value(up_proj, "block_size")
     assert block_size_0 == block_size_1
     ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "group_size", block_size_0)
+    if enable_gelu_activation:
+        ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "enable_gelu_activation", True)
     ryzenai_onnx_utils.matcher.add_attribute(
         flatmlp,
         "in_dtypes",
@@ -123,10 +134,24 @@ def replacement(
 
 
 PATTERN = [
-    "MatMulNBits([?,?,?,?], [a2])",
-    "Sigmoid(a2, a3)",
-    "Mul([a2,a3], a4)",
-    "MatMulNBits([?,?,?,?], [a5])",
-    "Mul([a4,a5], ?)",
+    SubPass(
+        "Basic",
+        [
+            "MatMulNBits([?,?,?,?], [a2])",
+            "Sigmoid(a2, a3)",
+            "Mul([a2,a3], a4)",
+            "MatMulNBits([?,?,?,?], [a5])",
+            "Mul([a4,a5], ?)",
+        ],
+    ),
+    SubPass(
+        "Gelu_pattern",
+        [
+            "MatMulNBits([?,?,?,?], [a2])",
+            "Gelu(a2, a3)",
+            "MatMulNBits([?,?,?,?], [a5])",
+            "Mul([a3,a5], ?)",
+        ],
+    ),
 ]
 REPLACEMENT = replacement

@@ -85,7 +85,7 @@ def replacement(
     try:
         new_weights, new_bias, new_scales, new_zeros = (
             ryzenai_onnx_utils.transform.hybrid_llm.preprocess_matmulnbits_weights(
-                matmul, 1, extractor, k, n, block_size, bias_offset, lora
+                matmul, 1, extractor, k, n, block_size, bias_offset, lora, enable_ctrl_pkt
             )
         )
     except RuntimeError:
@@ -137,7 +137,9 @@ def replacement(
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
-
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "pdi_id", int(pdi_id))
     if lora:
         add_attribute(matmul_node, "lora", lora)
         external_buffers = []

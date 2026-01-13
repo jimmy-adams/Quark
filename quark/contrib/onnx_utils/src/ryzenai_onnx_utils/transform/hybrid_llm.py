@@ -62,6 +62,7 @@ def preprocess_matmulnbits_weights(
     block_size: int,
     bias_offset: int,
     lora: bool,
+    enable_ctrl_pkt: bool = False,
 ) -> tuple[onnx.TensorProto, onnx.TensorProto, onnx.TensorProto, onnx.TensorProto]:
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
@@ -83,8 +84,12 @@ def preprocess_matmulnbits_weights(
     attr.set("asymmetric_quant", asymmetric_quant)
     attr.set("bias_en", bias_enable)
     attr.set("block_size", block_size)
+    attr.set("enable_ctrl_pkt", enable_ctrl_pkt)
     attr.set("verify", True)
-
+    if mladf_version == "flat":
+        attr.set("max_m", 1)
+    else:
+        attr.set("max_m", 4096)
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(
             weight.astype(np.uint8),

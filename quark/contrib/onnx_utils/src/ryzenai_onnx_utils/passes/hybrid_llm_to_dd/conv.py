@@ -107,6 +107,9 @@ def replacement(
         name=conv.name,
         domain=domain,
     )
+    pdi_id = int(params.attributes.get("pdi_id", 0))
+    if pdi_id != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(new_conv, "pdi_id", int(pdi_id))
     ryzenai_onnx_utils.matcher.add_attribute(new_conv, "op_version", op_version)
     ryzenai_onnx_utils.matcher.add_attribute(new_conv, "in_dtypes", ["bfloat16", "bfloat16", "bfloat16", "bfloat16"])
     ryzenai_onnx_utils.matcher.add_attribute(new_conv, "out_dtypes", ["bfloat16", "bfloat16"])

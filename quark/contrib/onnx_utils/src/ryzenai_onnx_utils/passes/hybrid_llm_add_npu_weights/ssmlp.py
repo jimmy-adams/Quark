@@ -49,7 +49,8 @@ def replacement(
         if node.op_type == "SSMLP":
             new_inputs = [*node.input[:bias_offset], *[""] * 9, node.input[12]]
         else:
-            new_inputs = [*node.input[:bias_offset], *[""] * 9, node.input[13:15]]
+            new_inputs = [*node.input[:bias_offset], *[""] * 9]
+            new_inputs.extend(node.input[13:15])
         for i in range(bias_offset, bias_offset + 9):
             dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[i], extractor)
             new_name = node.input[i] + ".empty"

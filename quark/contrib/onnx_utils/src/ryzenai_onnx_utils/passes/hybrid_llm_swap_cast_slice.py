@@ -22,7 +22,11 @@ def swap_slice(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     cast = subgraph[0]
-    slice = subgraph[1]
+    if len(subgraph) == 3:
+        matmul = subgraph[1]
+        slice = subgraph[2]
+    else:
+        slice = subgraph[1]
 
     if ryzenai_onnx_utils.matcher.has_multiple_successors(cast.output[0], extractor.graph):
         _logger.debug(f"Skipping CastAvx-Slice swap: multiple child nodes of CastAvx {cast.name}")
@@ -34,22 +38,47 @@ def swap_slice(
     # original_shape = ryzenai_onnx_utils.matcher.get_shape(slice.input[0], extractor)
     new_shape = ryzenai_onnx_utils.matcher.get_shape(slice.output[0], extractor)
 
-    new_slice = onnx.helper.make_node(
-        "Slice",
-        inputs=[cast.input[0], *slice.input[1:]],
-        outputs=cast.output,
-        name=slice.name,
-        domain=slice.domain,
-    )
-
-    new_cast = onnx.helper.make_node(
-        "CastAvx",
-        inputs=[slice.input[0]],
-        outputs=slice.output,
-        to=new_dtype,
-        name=cast.name,
-        domain=cast.domain,
-    )
+    if len(subgraph) != 3:
+        new_slice = onnx.helper.make_node(
+            "Slice",
+            inputs=[cast.input[0], *slice.input[1:]],
+            outputs=cast.output,
+            name=slice.name,
+            domain=slice.domain,
+        )
+        new_cast = onnx.helper.make_node(
+            "CastAvx",
+            inputs=[slice.input[0]],
+            outputs=slice.output,
+            to=new_dtype,
+            name=cast.name,
+            domain=cast.domain,
+        )
+        new_nodes = [new_slice, new_cast]
+    else:
+        new_slice = onnx.helper.make_node(
+            "Slice",
+            inputs=[cast.input[0], *slice.input[1:]],
+            outputs=[cast.input[0] + "slice"],
+            name=slice.name,
+            domain=slice.domain,
+        )
+        new_cast = onnx.helper.make_node(
+            "CastAvx",
+            inputs=[cast.input[0] + "slice"],
+            outputs=[matmul.input[0]],
+            to=new_dtype,
+            name=cast.name,
+            domain=cast.domain,
+        )
+        new_matmul = onnx.helper.make_node(
+            "MatmulNbits",
+            inputs=matmul.input,
+            outputs=slice.output,
+            name=matmul.name,
+            domain=matmul.domain,
+        )
+        new_nodes = [new_slice, new_cast, new_matmul]
 
     new_tvis = []
     new_tvis.append(onnx.helper.make_tensor_value_info(new_slice.output[0], original_dtype, new_shape))
@@ -61,8 +90,11 @@ def swap_slice(
 
     _logger.debug(f"Swapped order of CastAvx {cast.name} and Slice {slice.name}")
 
-    return [new_slice, new_cast], [], new_tvis
+    return new_nodes, [], new_tvis
 
 
 REPLACEMENT = swap_slice
-PATTERN = ["CastAvx(?, a0)", "Slice([a0,?,?,?,?], ?)"]
+PATTERN = [
+    ["CastAvx(?, a0)", "Slice([a0,?,?,?,?], ?)"],
+    ["CastAvx(?, a0)", "MatMulNBits([a0,?,?,?,?,?], [b0])", "Slice([b0,?,?,?,?], ?)"],
+]
