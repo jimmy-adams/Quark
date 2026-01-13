@@ -1,0 +1,275 @@
+name: "GitHub Actions Environment & Workspace Debugger"
+description: "Safely prints runner identity, filesystem, shell, git, workspace, and optional GPU diagnostics for Linux/macOS and Windows runners"
+
+# This action prints comprehensive diagnostic information about the GitHub Actions runner environment.
+# It is designed to help debug CI failures by providing visibility into:
+# - User identity and permissions
+# - Filesystem paths and environment variables
+# - Shell configuration
+# - Git configuration (with origins)
+# - Workspace contents and permissions
+# - GPU availability (NVIDIA/ROCm) - best effort, non-blocking
+#
+# Usage:
+#   - uses: ./.github/actions/print_runner_environment
+#
+#   Or with optional inputs:
+#   - uses: ./.github/actions/print_runner_environment
+#     with:
+#       include_gpu: true
+#       max_workspace_depth: 3
+#
+# This action works on:
+#   - Linux runners (Ubuntu)
+#   - macOS runners
+#   - Windows runners (PowerShell)
+
+inputs:
+  include_gpu:
+    description: "Whether to include GPU diagnostics (NVIDIA/ROCm). Defaults to true."
+    required: false
+    default: "true"
+  max_workspace_depth:
+    description: "Maximum depth for workspace directory listing (0 = unlimited). Useful for large repositories. Defaults to 0 (unlimited)."
+    required: false
+    default: "0"
+
+runs:
+  using: "composite"
+  steps:
+    # =========================================================
+    # Linux / macOS
+    # =========================================================
+    - name: Run Linux/macOS Diagnostics
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        INCLUDE_GPU: ${{ inputs.include_gpu }}
+        MAX_DEPTH: ${{ inputs.max_workspace_depth }}
+      run: |
+        set -euo pipefail
+
+        echo "======================================"
+        echo "### 🧑 USER & IDENTITY"
+        echo "whoami: $(whoami)"
+        echo "uid: $(id -u) | gid: $(id -g)"
+        echo "groups: $(id -Gn)"
+        echo
+
+        echo "======================================"
+        echo "### 📁 FILESYSTEM & PATHS"
+        echo "pwd: $(pwd)"
+        echo "HOME: $HOME"
+        echo "RUNNER_TEMP: ${RUNNER_TEMP:-<not set>}"
+        echo "GITHUB_WORKSPACE: $GITHUB_WORKSPACE"
+        echo "GITHUB_ACTION_PATH: ${GITHUB_ACTION_PATH:-<not set>}"
+        echo "GITHUB_ACTIONS: ${GITHUB_ACTIONS:-<not set>}"
+        echo "GITHUB_ACTOR: ${GITHUB_ACTOR:-<not set>}"
+        echo "GITHUB_REPOSITORY: ${GITHUB_REPOSITORY:-<not set>}"
+        echo "GITHUB_REF: ${GITHUB_REF:-<not set>}"
+        echo "GITHUB_SHA: ${GITHUB_SHA:-<not set>}"
+        echo "RUNNER_OS: ${RUNNER_OS:-<not set>}"
+        echo "RUNNER_ARCH: ${RUNNER_ARCH:-<not set>}"
+        echo "RUNNER_NAME: ${RUNNER_NAME:-<not set>}"
+        echo
+
+        echo "======================================"
+        echo "### 🐚 SHELL DETAILS"
+        echo "SHELL: ${SHELL:-<not set>}"
+        echo "BASH_VERSION: ${BASH_VERSION:-<not set>}"
+        echo "PATH: $PATH"
+        echo
+
+        echo "======================================"
+        echo "### ⚙️ GIT CONFIG (WITH ORIGINS)"
+        echo "Git version: $(git --version 2>&1 || echo 'git not available')"
+        echo ""
+        echo "System config:"
+        git config --list --show-origin --scope system 2>&1 || echo "  (no system config or git not available)"
+        echo ""
+        echo "Global config:"
+        git config --list --show-origin --scope global 2>&1 || echo "  (no global config or git not available)"
+        echo ""
+        echo "Local config (if in a repo):"
+        git config --list --show-origin --scope local 2>&1 || echo "  (not in a git repository)"
+        echo
+
+        echo "======================================"
+        echo "### 🔒 WORKSPACE CONTENTS & PERMISSIONS"
+        if [ -d "$GITHUB_WORKSPACE" ]; then
+          if [ "$MAX_DEPTH" = "0" ] || [ -z "$MAX_DEPTH" ]; then
+            echo "Listing all contents (unlimited depth)..."
+            ls -laR "$GITHUB_WORKSPACE" 2>&1 || echo "  (error listing workspace contents)"
+          else
+            echo "Listing contents (max depth: $MAX_DEPTH)..."
+            find "$GITHUB_WORKSPACE" -maxdepth "$MAX_DEPTH" -exec ls -ld {} \; 2>&1 || echo "  (error listing workspace contents)"
+          fi
+        else
+          echo "Workspace directory does not exist: $GITHUB_WORKSPACE"
+        fi
+        echo
+
+        if [ "$INCLUDE_GPU" = "true" ]; then
+          echo "======================================"
+          echo "### 🏎️ GPU DIAGNOSTICS (BEST EFFORT)"
+          echo "Checking NVIDIA..."
+          if command -v nvidia-smi >/dev/null 2>&1; then
+            nvidia-smi 2>&1 || echo "  (nvidia-smi command failed)"
+          else
+            echo "NVIDIA-SMI not available (expected on non-GPU runners)"
+          fi
+          echo
+          echo "Checking ROCm..."
+          if command -v rocm-smi >/dev/null 2>&1; then
+            rocm-smi 2>&1 || echo "  (rocm-smi command failed)"
+          else
+            echo "ROCm-SMI not available (expected on non-ROCm runners)"
+          fi
+        else
+          echo "======================================"
+          echo "### 🏎️ GPU DIAGNOSTICS"
+          echo "Skipped (include_gpu=false)"
+        fi
+    # =========================================================
+    # Windows
+    # =========================================================
+    - name: Run Windows Diagnostics
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        INCLUDE_GPU: ${{ inputs.include_gpu }}
+        MAX_DEPTH: ${{ inputs.max_workspace_depth }}
+      run: |
+        $ErrorActionPreference = "Continue"
+
+        Write-Host "======================================"
+        Write-Host "### 🧑 USER & IDENTITY"
+        Write-Host "User: $env:USERNAME"
+        try {
+          whoami
+        } catch {
+          Write-Host "  (whoami command failed: $_)"
+        }
+        try {
+          whoami /groups
+        } catch {
+          Write-Host "  (whoami /groups command failed: $_)"
+        }
+        Write-Host ""
+
+        Write-Host "======================================"
+        Write-Host "### 📁 FILESYSTEM & PATHS"
+        Write-Host "pwd: $(Get-Location)"
+        Write-Host "HOME: $env:USERPROFILE"
+        Write-Host "RUNNER_TEMP: $env:RUNNER_TEMP"
+        Write-Host "GITHUB_WORKSPACE: $env:GITHUB_WORKSPACE"
+        Write-Host "GITHUB_ACTION_PATH: $env:GITHUB_ACTION_PATH"
+        Write-Host "GITHUB_ACTIONS: $env:GITHUB_ACTIONS"
+        Write-Host "GITHUB_ACTOR: $env:GITHUB_ACTOR"
+        Write-Host "GITHUB_REPOSITORY: $env:GITHUB_REPOSITORY"
+        Write-Host "GITHUB_REF: $env:GITHUB_REF"
+        Write-Host "GITHUB_SHA: $env:GITHUB_SHA"
+        Write-Host "RUNNER_OS: $env:RUNNER_OS"
+        Write-Host "RUNNER_ARCH: $env:RUNNER_ARCH"
+        Write-Host "RUNNER_NAME: $env:RUNNER_NAME"
+        Write-Host ""
+
+        Write-Host "======================================"
+        Write-Host "### 🐚 SHELL DETAILS"
+        Write-Host "Shell: PowerShell"
+        Write-Host "PowerShell Version: $($PSVersionTable.PSVersion)"
+        Write-Host "PATH: $env:PATH"
+        Write-Host ""
+
+        Write-Host "======================================"
+        Write-Host "### ⚙️ GIT CONFIG (WITH ORIGINS)"
+        try {
+          $gitVersion = git --version 2>&1
+          Write-Host "Git version: $gitVersion"
+        } catch {
+          Write-Host "Git version: (git not available)"
+        }
+        Write-Host ""
+        Write-Host "System config:"
+        try {
+          git config --list --show-origin --scope system 2>&1
+        } catch {
+          Write-Host "  (no system config or git not available)"
+        }
+        Write-Host ""
+        Write-Host "Global config:"
+        try {
+          git config --list --show-origin --scope global 2>&1
+        } catch {
+          Write-Host "  (no global config or git not available)"
+        }
+        Write-Host ""
+        Write-Host "Local config (if in a repo):"
+        try {
+          git config --list --show-origin --scope local 2>&1
+        } catch {
+          Write-Host "  (not in a git repository)"
+        }
+        Write-Host ""
+
+        Write-Host "======================================"
+        Write-Host "### 🔒 WORKSPACE CONTENTS & PERMISSIONS"
+        if (Test-Path $env:GITHUB_WORKSPACE) {
+          try {
+            if ([string]::IsNullOrEmpty($env:MAX_DEPTH) -or $env:MAX_DEPTH -eq "0") {
+              Write-Host "Listing all contents (unlimited depth)..."
+              Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -ErrorAction SilentlyContinue |
+                Select-Object Mode, LastWriteTime, Length, FullName |
+                Format-Table -AutoSize
+            } else {
+              Write-Host "Listing contents (max depth: $env:MAX_DEPTH)..."
+              $depth = [int]$env:MAX_DEPTH
+              # PowerShell -Depth parameter: 0 = current level only, 1 = current + 1 level down, etc.
+              # So for max_depth=3, we want -Depth 2 (0-indexed: 0, 1, 2 = 3 levels)
+              # Note: -Depth requires PowerShell 5.0+ or PowerShell Core 6.0+ (available on GitHub Actions runners)
+              Get-ChildItem -Path $env:GITHUB_WORKSPACE -Depth ($depth - 1) -ErrorAction SilentlyContinue |
+                Select-Object Mode, LastWriteTime, Length, FullName |
+                Format-Table -AutoSize
+            }
+          } catch {
+            Write-Host "  (error listing workspace contents: $_)"
+            # Fallback: try without depth limit if -Depth parameter is not supported
+            Write-Host "  (attempting fallback: listing without depth limit)..."
+            Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -ErrorAction SilentlyContinue |
+              Select-Object Mode, LastWriteTime, Length, FullName |
+              Format-Table -AutoSize
+          }
+        } else {
+          Write-Host "Workspace directory does not exist: $env:GITHUB_WORKSPACE"
+        }
+        Write-Host ""
+
+        if ($env:INCLUDE_GPU -eq "true") {
+          Write-Host "======================================"
+          Write-Host "### 🏎️ GPU DIAGNOSTICS (BEST EFFORT)"
+          Write-Host "Checking NVIDIA..."
+          if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+            try {
+              nvidia-smi 2>&1
+            } catch {
+              Write-Host "  (nvidia-smi command failed: $_)"
+            }
+          } else {
+            Write-Host "NVIDIA-SMI not available (expected on non-GPU runners)"
+          }
+          Write-Host ""
+          Write-Host "Checking ROCm..."
+          if (Get-Command rocm-smi -ErrorAction SilentlyContinue) {
+            try {
+              rocm-smi 2>&1
+            } catch {
+              Write-Host "  (rocm-smi command failed: $_)"
+            }
+          } else {
+            Write-Host "ROCm-SMI not available (expected on non-ROCm runners)"
+          }
+        } else {
+          Write-Host "======================================"
+          Write-Host "### 🏎️ GPU DIAGNOSTICS"
+          Write-Host "Skipped (include_gpu=false)"
+        }
