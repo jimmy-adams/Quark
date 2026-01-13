@@ -29,15 +29,13 @@ AMD Quark provides advanced tools for model quantization. This documentation wil
 Here you will find references on how you can leverage Quark to seamlessly run quantized models on the Ryzen AI NPU.
 Ryzen AI leverages ONNX models to represent models and execute them through ONNX Runtime.
 
-To help you get started, we also have examples at the :ref:`ONNX Examples <ryzenai_onnx_examples>` page!
-
 .. toctree::
    :caption: Resources
    :maxdepth: 1
 
    Quick Start for Ryzen AI <tutorial_quick_start_for_ryzenai.rst>
    Best Practice for Ryzen AI in AMD Quark ONNX <ryzen_ai_best_practice.rst>
-   Auto-Search for Ryzen AI ONNX Model Quantization <../../tutorials/onnx/ryzen_ai/resnet50/onnx_ryzen_ai_resnet50_tutorial>
+   Auto-Search for Ryzen AI ONNX Model Quantization <../../tutorials/onnx/ryzen_ai/auto_search_for_ryzen_ai/auto_search_resnet50/onnx_ryzen_ai_auto_search_resnet50_tutorial>
    Quantizing LLMs for ONNX Runtime GenAI <tutorial_uint4_oga>
    FP32/FP16 to BF16 Model Conversion <tutorial_convert_fp32_or_fp16_to_bf16.rst>
    Power-of-Two Scales (XINT8) Quantization <tutorial_xint8_quantize.rst>
