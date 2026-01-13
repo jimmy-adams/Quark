@@ -68,4 +68,4 @@ PATTERN = [
     ["Cast(?, a1)", "SimplifiedLayerNormalization([a1, ?], [?])"],
     ["SimplifiedLayerNormalization([?, ?], [?])"],
 ]
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * 3
