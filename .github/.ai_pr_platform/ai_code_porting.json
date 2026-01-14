@@ -4,16 +4,14 @@
       "main": {
         "target_selection": true,
         "target_branches": [
-          "release/*",
-          "feature/*",
-          "user/*"
+          "release/0.11",
+          "release/0.10"
         ]
       },
       "feature/*": {
         "target_selection": true,
         "target_branches": [
-          "main",
-          "user/*"
+          "main"
         ]
       }
     }
