@@ -125,7 +125,7 @@ def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
                 else:
                     try:
                         if model == "mobilenetv2":
-                            base_val = decimal.Decimal(str(ptq_curr_val)) + decimal.Decimal("3")
+                            base_val = decimal.Decimal(str(ptq_curr_val)) + decimal.Decimal("14")
                             comp_val = curr_val
                         else:
                             base_val = ptq_curr_val

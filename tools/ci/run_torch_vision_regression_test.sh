@@ -75,7 +75,7 @@ else
 fi
 
 SECONDS=0
-CMD="python3 quantize.py --save_dir=./quant_result --model_name=$MODEL_NAME --pretrained="./"$filename --data_dir=${LOCAL_DATA_CACHE}/Imagenet --qat --early_stop"
+CMD="python3 quantize.py --save_dir=./quant_result --model_name=$MODEL_NAME --pretrained="./"$filename --data_dir=${LOCAL_DATA_CACHE}/Imagenet --qat --early_stop --non_overflow"
 echo "cmd"$CMD
 eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
 duration=$SECONDS
