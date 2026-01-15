@@ -1,0 +1,36 @@
+name: "Select GPUs for CUDA_VISIBLE_DEVICES"
+description: "Selects GPU IDs for CUDA_VISIBLE_DEVICES environment variable based on required GPU count and runner configuration"
+
+inputs:
+  required-gpus:
+    description: "Number of GPUs required to run the test. 0 means CPU only."
+    required: true
+  stride:
+    description: "Optional stride for GPU selection. If not provided, stride will be calculated automatically based on available GPUs."
+    required: false
+    default: ""
+
+outputs:
+  ids:
+    description: "Comma-separated list of GPU IDs to be used for CUDA_VISIBLE_DEVICES"
+    value: ${{ steps.select_gpus.outputs.ids }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_gpus
+      shell: bash
+      run: |
+        required_gpus="${{ inputs.required-gpus }}"
+        stride="${{ inputs.stride }}"
+
+        if [ -z "$stride" ]; then
+          # Calculate stride automatically
+          stride=$(.github/scripts/select_gpus.py --required-gpus ${required_gpus} --action get_stride)
+        fi
+
+        # Generate GPU IDs
+        ids=$(.github/scripts/select_gpus.py --required-gpus ${required_gpus} --stride ${stride} --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}

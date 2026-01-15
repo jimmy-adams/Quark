@@ -72,29 +72,23 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
-      id: select_cuda_gpus
-      run: |
-        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
-        echo "Selected GPU IDs: ${ids}"
-        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_gpus
+      uses: ./.github/actions/select_gpus
+      with:
+        required-gpus: 1
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
-      run: |
-        docker_image=amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-        image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
-        echo "image=${image}" >> $GITHUB_OUTPUT
-        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
-          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
-          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
-          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
-        else
-          docker pull ${image}
-        fi
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
+        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Build nightly wheel for ${{ github.ref_name }} branch
       id: build_nightly_wheel
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
       run: |
         echo "Building quark nightly package using ${{ github.ref_name }} branch"
         docker run \
@@ -165,7 +159,7 @@ jobs:
       # each push on release branch will trigger unit tests, so skip the unit tests here.
       if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
       env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
       run: |
         wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
         wheel_name=$(basename ${wheel_file})
