@@ -84,6 +84,8 @@ jobs:
       run: |
         echo "must_use_branch_name=${{ inputs.branch_name || 'release/0.9' }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_use_branch_name=$(grep 'must_use_branch_name' ${GITHUB_OUTPUT})"
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
 
   build_and_publish_binaries:
     if: ${{ needs.parse_workflow_inputs.outputs.must_update_docs_only == 'false' }}
@@ -93,6 +95,8 @@ jobs:
     steps:
     - name: Check out quark with CI scripts
       uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Check out quark on a subfolder to build the user-specified branch
       uses: actions/checkout@v4
       with:
@@ -253,6 +257,8 @@ jobs:
     steps:
     - name: Check out quark with CI scripts
       uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Check out quark on a subfolder to build the user-specified branch
       uses: actions/checkout@v4
       with:

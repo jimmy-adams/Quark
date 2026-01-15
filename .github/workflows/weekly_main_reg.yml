@@ -39,9 +39,11 @@ jobs:
     runs-on: [MI325]
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: ${{ github.ref_name }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -125,9 +127,11 @@ jobs:
     timeout-minutes: 1440  # default is 360
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: ${{ github.ref_name }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -188,6 +192,12 @@ jobs:
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -565,9 +575,11 @@ jobs:
     runs-on: [ROCm]
     steps:
       - name: Check out source code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set python
         uses: actions/setup-python@v4
         with:
@@ -626,9 +638,11 @@ jobs:
     timeout-minutes: 2880  # default is 360
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: ${{ github.ref_name }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -690,9 +704,11 @@ jobs:
     runs-on: [MI250, 4_gpu_count]
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: ${{ github.ref_name }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -757,6 +773,12 @@ jobs:
     needs: [vllm_test, timm_examples, llm_ptq, llm_eval, llm_qat]
     runs-on: [Ubuntu]
     steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Download all weekly regression logs
       uses: actions/download-artifact@v4
       with:

@@ -35,7 +35,9 @@ jobs:
       should-run: ${{ steps.filter.outputs.coverity }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - uses: actions-ext/dorny-paths-filter@v3
         id: filter
         with:
@@ -52,6 +54,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
         id: select_gpus
         uses: ./.github/actions/select_gpus
@@ -128,6 +132,12 @@ jobs:
     needs: [check-paths, coverity]
     if: always() && (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')  # Ensures notification is sent even if Coverity fails
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Send Teams Notification
         uses: actions-ext/neonidian-teams-notify-build-status@v4
         with:

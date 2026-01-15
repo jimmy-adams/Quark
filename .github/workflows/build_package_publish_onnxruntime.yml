@@ -71,13 +71,16 @@ jobs:
       run: |
         echo "runs_on=${{ inputs.runs-on || 'ROCm' }}" >> ${GITHUB_OUTPUT}
         echo "Setting runs_on=$(grep 'runs_on' ${GITHUB_OUTPUT})"
+
   build_and_publish_binaries:
     needs:
       - parse_workflow_inputs
     runs-on: ${{ needs.parse_workflow_inputs.outputs.runs_on }}
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:

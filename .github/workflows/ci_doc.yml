@@ -43,7 +43,9 @@ jobs:
       should-run: ${{ steps.filter.outputs.docs }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - uses: actions-ext/dorny-paths-filter@v3
         id: filter
         with:
@@ -67,6 +69,8 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Get all changed Jupyter Notebook files
       id: changed-jupyter-notebooks-files-check
       uses: actions-ext/tj-actions-changed-files@v46.0.5
@@ -96,7 +100,9 @@ jobs:
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Fetch config
         shell: sh
         run: |
@@ -112,7 +118,9 @@ jobs:
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Fetch config
         if: ${{ ! contains( github.repository, 'rocm-docs-core') }}
         shell: sh
@@ -148,9 +156,11 @@ jobs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
     steps:
       - name: Check out source code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set python
         uses: actions/setup-python@v4
         with:
@@ -242,7 +252,9 @@ jobs:
     steps:
       # using the actions in "./.github/actions" from current branch
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Deploy docs
         uses: ./.github/actions/download_and_deploy

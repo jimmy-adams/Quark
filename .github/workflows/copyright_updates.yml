@@ -58,6 +58,8 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ matrix.target_branch }}
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Run action
         uses: ACAS-DevOps/actions/composite_actions/update_copyright_headers@main

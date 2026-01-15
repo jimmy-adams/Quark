@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - uses: actions-ext/dorny-paths-filter@v3
         id: filter
         with:
@@ -52,6 +54,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Check for include-quark-kernel-build label
         id: check-include-quark-kernel-build-label
         if: github.event_name == 'pull_request'
@@ -107,6 +111,8 @@ jobs:
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -165,6 +171,8 @@ jobs:
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:
@@ -234,6 +242,8 @@ jobs:
   #   steps:
   #   - name: Check out source code
   #     uses: actions/checkout@v4
+  #   - name: Print Runner Environment
+  #     uses: ./.github/actions/print_runner_environment
   #   - name: Set python
   #     uses: actions/setup-python@v4
   #     with:
@@ -302,6 +312,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
       # - name: Install PowerShell
       #   uses: actions-ext/PSModule-install-powershell
@@ -382,6 +394,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
       # - name: Install PowerShell
       #   uses: actions-ext/PSModule-install-powershell
@@ -478,6 +492,8 @@ jobs:
   #     - name: Checkout
   #       uses: actions/checkout@v4
   #     #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
+  #     - name: Print Runner Environment
+  #       uses: ./.github/actions/print_runner_environment
   #     - name: Install PowerShell
   #       uses: actions-ext/PSModule-install-powershell
   #       with:

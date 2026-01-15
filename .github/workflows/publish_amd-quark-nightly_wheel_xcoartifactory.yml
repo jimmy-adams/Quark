@@ -54,6 +54,8 @@ jobs:
       run: |
         echo "must_skip_tests=${{ inputs.skip_tests || true }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
 
   build_and_publish_binaries:
     needs:
@@ -63,9 +65,11 @@ jobs:
       wheel_filename:  ${{ steps.build_nightly_wheel.outputs.wheel_filename }}
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: ${{ github.ref_name }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:

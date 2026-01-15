@@ -29,7 +29,9 @@ jobs:
     if: github.event.pull_request.draft == false
     steps:
     - name: Checkout code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       uses: ./.github/actions/docker_login_and_pull
@@ -73,7 +75,9 @@ jobs:
     if: github.event.pull_request.draft == false
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Fetch config
         if: ${{ ! contains( github.repository, 'rocm-docs-core') }}
         shell: sh

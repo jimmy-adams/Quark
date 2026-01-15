@@ -30,6 +30,12 @@ jobs:
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -95,7 +101,7 @@ jobs:
     timeout-minutes: 1440
     steps:
     - name: Checkout quark
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: ${{ github.sha }}
     - name: Set python
@@ -168,7 +174,9 @@ jobs:
     runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
     steps:
     - name: Checkout quark
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Download all logs
       uses: actions/download-artifact@v3
       with:

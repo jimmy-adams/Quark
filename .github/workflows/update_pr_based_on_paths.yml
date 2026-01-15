@@ -24,7 +24,9 @@ jobs:
       any_modified: ${{ steps.changed-files.outputs.any_modified }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Get changed files
         id: changed-files
@@ -38,7 +40,9 @@ jobs:
         labels: [xco,Ubuntu]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -86,7 +90,7 @@ jobs:
         labels: [xco,Ubuntu]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Setup Python
         uses: actions/setup-python@v4

@@ -25,7 +25,9 @@ jobs:
       should-run: ${{ steps.filter.outputs.clean }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - uses: actions-ext/dorny-paths-filter@v3
         id: filter
         with:
@@ -40,11 +42,13 @@ jobs:
     if: ${{ needs.check-paths.outputs.should-run == 'true' && github.event_name == 'pull_request' && github.event.pull_request.merged == true }}
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         fetch-depth: 0
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Check out gh-pages
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
       with:
         ref: gh-pages
         path: gh-pages

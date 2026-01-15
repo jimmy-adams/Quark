@@ -4,14 +4,14 @@ A composite GitHub Action that prints comprehensive diagnostic information about
 
 ## Features
 
-This action collects and displays:
+This action collects and displays (all sections can be individually enabled/disabled):
 
 - **User & Identity**: User name, UID/GID, groups, and permissions
 - **Filesystem & Paths**: Current directory, workspace paths, and GitHub Actions environment variables
 - **Shell Details**: Shell type, version, and PATH configuration
 - **Git Configuration**: Git version and configuration (system, global, and local) with origins
-- **Workspace Contents**: Directory listing with permissions and metadata
-- **GPU Diagnostics**: Optional NVIDIA and ROCm GPU availability checks (non-blocking)
+- **Workspace Contents**: Directory listing with permissions and metadata (configurable depth)
+- **GPU Diagnostics**: Optional NVIDIA and ROCm GPU availability checks (non-blocking, best-effort)
 
 ## Supported Platforms
 
@@ -36,8 +36,10 @@ Add this step to your workflow to print all diagnostic information:
 - name: Print Runner Environment
   uses: ./.github/actions/print_runner_environment
   with:
-    include_gpu: true          # Include GPU diagnostics (default: true)
-    max_workspace_depth: 3     # Limit workspace listing depth (default: 0 = unlimited)
+    print_gpu_info: true           # Include GPU diagnostics (default: true)
+    max_workspace_depth: 3         # Limit workspace listing depth (default: 3, 0 = unlimited)
+    print_workspace_content: false # Skip workspace contents section
+    print_git_info: false          # Skip git config section
 ```
 
 ### Example Workflow
@@ -52,13 +54,15 @@ jobs:
   debug:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
         with:
-          include_gpu: true
+          print_gpu_info: true
           max_workspace_depth: 2
+          print_workspace_content: true
+          print_git_info: true
 
       # Your other steps here...
 ```
@@ -67,26 +71,33 @@ jobs:
 
 | Input | Description | Required | Default |
 |-------|-------------|----------|---------|
-| `include_gpu` | Whether to include GPU diagnostics (NVIDIA/ROCm). Set to `false` to skip GPU checks. | No | `"true"` |
-| `max_workspace_depth` | Maximum depth for workspace directory listing. Set to `0` for unlimited depth. Useful for large repositories to reduce output size. | No | `"0"` |
+| `print_user_info` | Whether to print user identity section. | No | `"true"` |
+| `print_filesystem_info` | Whether to print filesystem & paths section. | No | `"true"` |
+| `print_shell_info` | Whether to print shell details section. | No | `"true"` |
+| `print_git_info` | Whether to print git config section. | No | `"true"` |
+| `print_workspace_content` | Whether to print workspace contents & permissions section. | No | `"true"` |
+| `print_gpu_info` | Whether to print GPU diagnostics section (NVIDIA/ROCm). Set to `false` to skip GPU checks. | No | `"true"` |
+| `max_workspace_depth` | Maximum depth for workspace directory listing. Set to `0` for unlimited depth. Useful for large repositories to reduce output size. | No | `"3"` |
 
 ## Output
 
-The action prints diagnostic information to the workflow logs in the following sections:
+The action prints diagnostic information to the workflow logs in the following sections (all can be individually enabled/disabled):
 
 1. **🧑 USER & IDENTITY**: User account information and permissions
 2. **📁 FILESYSTEM & PATHS**: Current directory, workspace paths, and GitHub Actions environment variables
 3. **🐚 SHELL DETAILS**: Shell type, version, and PATH
 4. **⚙️ GIT CONFIG (WITH ORIGINS)**: Git version and configuration with file origins
-5. **🔒 WORKSPACE CONTENTS & PERMISSIONS**: Directory listing with file permissions and metadata
-6. **🏎️ GPU DIAGNOSTICS**: GPU availability checks (if enabled)
+5. **🔒 WORKSPACE CONTENTS & PERMISSIONS**: Directory listing with file permissions and metadata (configurable depth)
+6. **🏎️ GPU DIAGNOSTICS**: GPU availability checks (if enabled, best-effort, non-blocking)
 
 ## Notes
 
-- **Non-blocking**: GPU diagnostics are best-effort and will not fail the workflow if GPU tools are unavailable
+- **Selective Output**: Each section can be individually enabled/disabled using the corresponding `print_*` input
+- **Non-blocking**: GPU diagnostics are best-effort and will not fail the workflow if GPU tools are unavailable (expected on CPU-only runners)
 - **Error Handling**: All commands are wrapped in error handling to prevent the action from failing due to missing tools or permissions
-- **Large Workspaces**: For very large repositories, consider setting `max_workspace_depth` to limit output size
+- **Large Workspaces**: Default workspace depth is 3 levels. For very large repositories, consider reducing `max_workspace_depth` or disabling `print_workspace_content` entirely
 - **Security**: This action prints environment variables and file listings. Be cautious when using in public repositories or with sensitive data
+- **Git Compatibility**: Works with older Git versions (uses `--system`, `--global`, `--local` flags instead of `--scope`)
 
 ## Troubleshooting
 
@@ -101,14 +112,16 @@ The action uses error handling to prevent failures, but if you encounter issues:
 
 If the workspace listing is too verbose:
 
-- Set `max_workspace_depth` to a smaller value (e.g., `2` or `3`)
-- This limits the recursive directory listing depth
+- Set `max_workspace_depth` to a smaller value (e.g., `1` or `2`)
+- Or disable the workspace contents section entirely: `print_workspace_content: false`
+- You can also disable other sections you don't need (e.g., `print_git_info: false`, `print_shell_info: false`)
 
 ### GPU diagnostics not showing
 
-- Ensure `include_gpu: true` is set (or omitted, as it's the default)
+- Ensure `print_gpu_info: true` is set (or omitted, as it's the default)
 - GPU diagnostics are only available on runners with GPU hardware
-- The action gracefully handles missing GPU tools without failing
+- The action gracefully handles missing GPU tools without failing (expected on CPU-only runners)
+- On CPU-only servers, you'll see messages like "NVIDIA-SMI not available (expected on non-GPU runners)" - this is normal and the action will not fail
 
 ## License
 

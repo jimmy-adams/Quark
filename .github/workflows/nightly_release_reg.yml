@@ -22,7 +22,9 @@ jobs:
       selected_branch_names: ${{ steps.select_branch_for_regression.outputs.selected_branch_names }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Get Manually triggered Branch name
         id: select_branch_from_workflow_dispatch
         if:  ${{ github.event_name }} == "workflow_dispatch"
@@ -30,7 +32,7 @@ jobs:
           echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
           echo "Branch to run regression: ${{ github.ref_name }}"
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: gh-pages
@@ -65,6 +67,8 @@ jobs:
     outputs:
       is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
     steps:
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Check Manual User Permission
       id: check_run_authorization
       if: github.event_name == 'workflow_dispatch'

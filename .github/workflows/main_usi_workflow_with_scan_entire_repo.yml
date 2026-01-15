@@ -34,6 +34,8 @@ jobs:
           persist-credentials: false
           clean: false
           ref: ${{ github.ref }}
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Check Repo Variable
         env:
@@ -80,7 +82,6 @@ jobs:
              fi
              echo "SCAN_FOLDER_NAME=${SCAN_FOLDER_NAME}" >> $GITHUB_OUTPUT
         shell: sh
-
       - name: Prepare USI scan submit input directory
         uses:  ./composite-workflows/USI/usi-scan-input/git-input
         with:

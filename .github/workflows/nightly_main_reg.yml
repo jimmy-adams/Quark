@@ -25,9 +25,11 @@ jobs:
       selected_branch_name: ${{ steps.select_branch_for_regression.outputs.selected_branch_name }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           branch: ${{ github.ref }}
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Get Manually triggered Branch name
         id: select_branch_from_workflow_dispatch
         if:  ${{ github.event_name }} == "workflow_dispatch"
@@ -35,7 +37,7 @@ jobs:
             echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
             echo "Branch to run regression: ${{ github.ref_name }}"
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           ref: gh-pages
       - name: Check whether main branch has changed since last regression
@@ -68,6 +70,12 @@ jobs:
     outputs:
       is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
     steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Check Manual User Permission
       id: check_run_authorization
       if: github.event_name == 'workflow_dispatch'
@@ -95,6 +103,8 @@ jobs:
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
     steps:
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -1233,6 +1243,12 @@ jobs:
     outputs:
       cli_matrix_yaml: ${{ steps.set-matrix.outputs.cli_matrix_yaml }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -1459,6 +1475,12 @@ jobs:
     outputs:
       diffusers_matrix_yaml: ${{ steps.set-diffusers-matrix.outputs.diffusers_matrix_yaml }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
@@ -1514,7 +1536,9 @@ jobs:
     runs-on: [Ubuntu]
     steps:
     - name: Checkout quark
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Download all logs
       uses: actions/download-artifact@v3
       with:

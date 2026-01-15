@@ -87,7 +87,9 @@ jobs:
       docker_secret: "${{ steps.build_docker_image.outputs.docker_secret }}"
     steps:
     - name: Check out source code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
     - name: Set python
       uses: actions/setup-python@v4
       with:

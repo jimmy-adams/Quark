@@ -25,6 +25,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Set up Python
         uses: actions/setup-python@v4
@@ -418,7 +420,6 @@ jobs:
 
           echo "Combined recipients: ${all_recipients}"
           echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
-
       - name: Send email notification
         if: steps.get_pr_info.outputs.is_merged == 'true' && steps.get_pr_info.outputs.failed_checks_count != '0'
         uses: actions-ext/dawidd6-action-send-mail@v6

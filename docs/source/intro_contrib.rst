@@ -180,7 +180,7 @@ Here's an example of how a contribution workflow might be structured:
       test:
         runs-on: contrib-my-component-cpu
         steps:
-          - uses: actions/checkout@v3
+          - uses: actions/checkout@v4
           # ... your test steps here
 
 Creating Reusable Actions

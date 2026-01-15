@@ -70,10 +70,8 @@ jobs:
         with:
           fetch-depth: 0  # Need full history to get commits from last N hours
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.12'
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
 
       - name: Get recent commits
         id: get_commits
@@ -100,7 +98,6 @@ jobs:
 
           echo "Combined recipients: ${all_recipients}"
           echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
-
       - name: Generate email HTML
         run: |
           python << 'EOF'
