@@ -86,10 +86,7 @@ def preprocess_matmulnbits_weights(
     attr.set("block_size", block_size)
     attr.set("enable_ctrl_pkt", enable_ctrl_pkt)
     attr.set("verify", True)
-    if mladf_version == "flat":
-        attr.set("max_m", 1)
-    else:
-        attr.set("max_m", 4096)
+
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(
             weight.astype(np.uint8),
@@ -224,10 +221,6 @@ def preprocess_matmulnbits_packed_weights(
     attr.set("bias_en", bias_enable)
     attr.set("block_size", block_size)
     attr.set("enable_ctrl_pkt", enable_ctrl_pkt)
-    if mladf_version == "flat":
-        attr.set("max_m", 1)
-    else:
-        attr.set("max_m", 4096)
 
     try:
         packed_weight: npt.NDArray[Any]
