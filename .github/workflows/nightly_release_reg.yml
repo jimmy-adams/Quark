@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
       - name: Get Manually triggered Branch name
@@ -67,6 +69,10 @@ jobs:
     outputs:
       is_user_authorized: ${{ steps.check_run_authorization.outputs.is_user_authorized }}
     steps:
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
     - name: Check Manual User Permission

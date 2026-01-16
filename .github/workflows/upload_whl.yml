@@ -84,6 +84,10 @@ jobs:
       run: |
         echo "must_use_branch_name=${{ inputs.branch_name || 'release/0.9' }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_use_branch_name=$(grep 'must_use_branch_name' ${GITHUB_OUTPUT})"
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
 

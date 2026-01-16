@@ -54,6 +54,10 @@ jobs:
       run: |
         echo "must_skip_tests=${{ inputs.skip_tests || true }}" >> ${GITHUB_OUTPUT}
         echo "Setting must_skip_tests=$(grep 'must_skip_tests' ${GITHUB_OUTPUT})"
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
 

@@ -26,6 +26,8 @@ This action collects and displays (all sections can be individually enabled/disa
 Add this step to your workflow to print all diagnostic information:
 
 ```yaml
+- name: Checkout source-code
+  uses: actions/checkout@v4
 - name: Print Runner Environment
   uses: ./.github/actions/print_runner_environment
 ```
@@ -33,6 +35,8 @@ Add this step to your workflow to print all diagnostic information:
 ### With Custom Options
 
 ```yaml
+- name: Checkout source-code
+  uses: actions/checkout@v4
 - name: Print Runner Environment
   uses: ./.github/actions/print_runner_environment
   with:
@@ -54,8 +58,8 @@ jobs:
   debug:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
+      - name: Checkout source-code
+        uses: actions/checkout@v4
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
         with:
@@ -100,6 +104,14 @@ The action prints diagnostic information to the workflow logs in the following s
 - **Git Compatibility**: Works with older Git versions (uses `--system`, `--global`, `--local` flags instead of `--scope`)
 
 ## Troubleshooting
+
+### Error: Can't find 'action.yml', 'action.yaml' or 'Dockerfile'
+
+If the workspace fails with "Error: Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under '*/.github/actions/print_runner_environment'. Did you forget to run actions/checkout before running your local action?"
+
+The action requires actions/checkout Github Action to be run before it so that the action's files are present in the runner's workspace.
+
+- Make sure the Github Workflow runs the `actions/checkout` before running the action. E.g., add `uses: actions/checkout@v4` to yourt yaml.
 
 ### Action fails with permission errors
 

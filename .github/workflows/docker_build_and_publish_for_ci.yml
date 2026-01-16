@@ -94,6 +94,10 @@ jobs:
       run: |
         echo "selected_image_version=\"${{ inputs.image-version || steps.get_current_date.outputs.current_date }}\"" >> ${GITHUB_OUTPUT}
         echo "Setting selected_image_version=$(grep 'selected_image_version' ${GITHUB_OUTPUT})"
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
     - name: Print Runner Environment
       uses: ./.github/actions/print_runner_environment
   build-docker-images:
