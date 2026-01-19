@@ -48,6 +48,10 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("MladfMatMul")
     (matmul,) = subgraph
+
+    if "lm_head" in matmul.name and params.get_bool_attr("skip_lm_head", False):
+        return subgraph, [], None
+
     lora = params.get_bool_attr("lora", False)
     is_ttft = params.get_bool_attr("is_ttft", False)
     match_index = int(pass_id.split("_")[-1])
