@@ -41,8 +41,10 @@ def replacement(
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
         ryzenai_onnx_utils.matcher.add_attribute(silu, "pdi_id", int(pdi_id))
+    is_ttft = params.get_bool_attr("is_ttft", False)
     if lora:
-        op_version = "flat"
+        if not is_ttft:
+            op_version = "flat"
         ryzenai_onnx_utils.matcher.add_attribute(silu, "lora", lora)
     ryzenai_onnx_utils.matcher.add_attribute(silu, "op_version", op_version)
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)

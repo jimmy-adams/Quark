@@ -49,6 +49,7 @@ def replacement(
     domain = params.get_domain("MladfMatMul")
     (matmul,) = subgraph
     lora = params.get_bool_attr("lora", False)
+    is_ttft = params.get_bool_attr("is_ttft", False)
     match_index = int(pass_id.split("_")[-1])
 
     assert len(matmul.input) == 6
@@ -149,7 +150,8 @@ def replacement(
         layer_num = len([i for i in extractor.graph.output if "present" in i.name and "key" in i.name])
         # first buffer is for sincos cache,
         # then v_matmul lora buffers (number equal to layer num), then this buffer
-        buf_idx = 1 + layer_num + match_index
+        base_buf_idx = 0 if is_ttft else 1
+        buf_idx = base_buf_idx + layer_num + match_index
         external_buffers.extend([lora_input_index, ext_buf_index, buf_idx, buf_idx])
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
 

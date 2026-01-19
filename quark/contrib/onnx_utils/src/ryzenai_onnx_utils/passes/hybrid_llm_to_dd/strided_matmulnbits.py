@@ -31,6 +31,7 @@ def replacement(
 
     lora = params.get_bool_attr("lora", False)
     lora_addition = int(lora)
+    is_ttft = params.get_bool_attr("is_ttft", False)
 
     assert len(matmul.input) == 6
 
@@ -115,14 +116,13 @@ def replacement(
     external_buffers = []
     if lora:
         # first buffer is for sincos cache, then this buffer
-        buf_idx = 1 + match_index
+        base_buf_idx = 0 if is_ttft else 1
+        buf_idx = base_buf_idx + match_index
         external_buffers.extend([lora_input_index, 1, buf_idx, buf_idx])
     # present v
     present_v_index = 5 + lora_addition
     external_buffers.extend([present_v_index, 0, buffer_offset + (buffer_factor - 1), alias_offset + 1])
     ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
-
-    is_ttft = params.get_bool_attr("is_ttft", False)
 
     if not is_ttft:
         present_v_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node.output[0], extractor)

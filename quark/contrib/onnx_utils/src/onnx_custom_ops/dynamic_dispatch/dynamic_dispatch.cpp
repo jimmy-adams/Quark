@@ -481,7 +481,9 @@ void DynamicDispatchKernelBase::loadLoraData() {
 
       if (lora_tensor_map.count(lora_key)) {
         ExternalTensorInfo tensor_info = getExternalTensorInfo(
-          Lora::tokenHeader(), input_name, lora_tensor_map.at(lora_key)
+          (model_type_ == ModelType::Llm_Prefill) ? Lora::prefillHeader()
+                                                  : Lora::tokenHeader(),
+          input_name, lora_tensor_map.at(lora_key)
         );
         if (tensor_info.size > 0) {
           external_buffers_.loadLoraBin(
@@ -579,10 +581,14 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     PROFILING_START(LoadLoraData)
     const auto& lora_name = Lora::getLoraName();
     if (lora_name != external_buffers_.getLoraName()) {
-      Lora::releasePrefillHeader();
+      if (model_type_ == ModelType::Llm_Token) {
+        Lora::releasePrefillHeader();
+      }
       external_buffers_.setLora(lora_name);
       external_buffers_.syncLora((void*)rt_.get());
-      Lora::releaseTokenHeader();
+      if (model_type_ == ModelType::Llm_Token) {
+        Lora::releaseTokenHeader();
+      }
     }
     PROFILING_END(LoadLoraData, false, "fusionruntime")
   }
@@ -617,7 +623,6 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         );
       }
     }
-
     input_Tensor.push_back(input_tensor);
     tensor_idx++;
   }

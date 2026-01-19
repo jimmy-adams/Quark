@@ -48,7 +48,6 @@ def replacement(
     op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
     lora = params.get_bool_attr("lora", False)
     if lora:
-        op_version = "flat"
         ryzenai_onnx_utils.matcher.add_attribute(elw_mul, "lora", lora)
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
