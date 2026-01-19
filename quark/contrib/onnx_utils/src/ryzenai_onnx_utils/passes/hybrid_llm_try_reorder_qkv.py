@@ -2,9 +2,7 @@
 
 import onnx
 
-import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.transform
-import ryzenai_onnx_utils.transform.reshape
+import ryzenai_onnx_utils
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
@@ -15,7 +13,22 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     # TODO This is to make prefill fusion DD ops have correct order, with this pass, it can help correct qkv list before rope
-    return subgraph, [], []
+
+    # reorder qkv matmuls to q, k, v, if they're not already
+    proj_map = [-1, -1, -1]
+    for i in range(1, 4):
+        if "q_proj" in subgraph[i].name:
+            proj_map[0] = i
+        elif "k_proj" in subgraph[i].name:
+            proj_map[1] = i
+        elif "v_proj" in subgraph[i].name:
+            proj_map[2] = i
+
+    if all(idx != -1 for idx in proj_map):
+        new_subgraph = [subgraph[0], *[subgraph[i] for i in proj_map], *subgraph[4:]]
+    else:
+        new_subgraph = subgraph
+    return new_subgraph, [], []
 
 
 PATTERN = [

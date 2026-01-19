@@ -54,6 +54,7 @@ def build_dd_node(
     op_name: str | None = None,
     extra_attributes: dict[str, Any] | None = None,
     extra_inputs: list[str] | None = None,
+    meta_name: str | None = None,
 ) -> onnx.NodeProto:
     include_global_inputs = True
     include_initializers = False
@@ -78,8 +79,9 @@ def build_dd_node(
 
     inputs_num = len(inputs)
     outputs_num = len(outputs)
-
-    filename = ryzenai_onnx_utils.utils.get_valid_filename(subgraph[0].name)
+    if meta_name is None:
+        meta_name = ""
+    filename = meta_name + ryzenai_onnx_utils.utils.get_valid_filename(subgraph[0].name)
     if not filename:
         raise ValueError("Cannot use an empty filename: node has no name")
     if op_name is None:

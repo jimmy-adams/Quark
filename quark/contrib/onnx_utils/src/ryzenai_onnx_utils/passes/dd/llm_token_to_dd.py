@@ -71,6 +71,7 @@ def replacement(
             split,
             params,
             extra_outputs=extra_outputs,
+            meta_name="Token_",
         )
 
         mha = subgraph[6] if params.get_bool_attr("fuse_qk_mha", True) else subgraph[7]

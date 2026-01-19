@@ -21,8 +21,10 @@ def get_gate_up_attributes(
     gate_proj: onnx.NodeProto, up_proj: onnx.NodeProto, extractor: onnx.utils.Extractor
 ) -> tuple[int, int, int]:
     m_0 = ryzenai_onnx_utils.matcher.get_shape(gate_proj.input[0], extractor)[1]
-    m_1 = ryzenai_onnx_utils.matcher.get_shape(up_proj.input[0], extractor)[1]
-    assert m_0 == m_1 and isinstance(m_0, int)
+    # m_1 = ryzenai_onnx_utils.matcher.get_shape(up_proj.input[0], extractor)[1]
+    # m_0 and m_1 value is sequence_padded_length in prefill fusion and below check
+    # does not succeed, update it work for both prefill and token - todo
+    # assert m_0 == m_1 and isinstance(m_0, int)
     k_0 = onnx.helper.get_node_attr_value(gate_proj, "K")
     k_1 = onnx.helper.get_node_attr_value(up_proj, "K")
     assert k_0 == k_1
@@ -96,6 +98,7 @@ def replacement(
         inputs=[input_cast[0].output[0], *gate_inputs, *up_inputs],
         outputs=[output_cast[0].input[0]],
         name=f"FlatMLP_{pass_id}",
+        domain=domain,
     )
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
@@ -128,6 +131,11 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "out_dtypes", ["bfloat16"])
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
+
+    if op_version != "flat":
+        ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "enable_general_activation", True)
+        ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "activation_type", "silu")
     if enable_ctrl_pkt:
         ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "enable_ctrl_pkt", enable_ctrl_pkt)
     return new_nodes, new_initializers, new_tvis

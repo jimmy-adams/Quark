@@ -36,6 +36,7 @@ passes:
     - hybrid_llm_kv_cache_to_bf16:
         attributes:
             convert_kv_cache: false
+    #- hybrid_llm_flatmlp
     - hybrid_llm_to_dd
     #- initializers_to_bfloat16
     - remove_parallel_casts

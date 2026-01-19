@@ -32,6 +32,7 @@ def generate_pattern(
             "MLADFRMSNORM",
             "SILU",
             "ELWMUL",
+            "FlatMLP",
         ]:
             hints["Llama"].append(node)
 
