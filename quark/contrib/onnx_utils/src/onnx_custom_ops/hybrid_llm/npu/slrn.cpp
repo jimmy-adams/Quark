@@ -6,7 +6,7 @@
  * other OSI-approved open source license.
  *
  * Copyright (C) 2022 Xilinx, Inc. All rights reserved.
- * Copyright (C) 2022 - 2025 Advanced Micro Devices, Inc. All rights reserved.
+ * Copyright (C) 2022 - 2026 Advanced Micro Devices, Inc. All rights reserved.
  *
  *      Redistribution and use in binary form only, without modification, is
  * permitted provided that the following conditions are met:
