@@ -290,6 +290,8 @@ void NpuOp::setMladfVersion(const Ort::ConstKernelInfo& info) {
 
   if (is_bfp16 == "weights") {
     mladf_version_ = "v2";
+  } else if (is_bfp16 == "aie4_v1") {
+    mladf_version_ = "aie4_v1";
   } else if (is_bfp16.empty()) {
     mladf_version_ = "v1";
   } else {

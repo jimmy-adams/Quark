@@ -356,7 +356,8 @@ void getHeadSink(
 
 std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
   RyzenMM::Allocator* allocator, Ort::ConstValue& cos_tensor,
-  Ort::ConstValue& sin_tensor, bool rotary_interleaved
+  Ort::ConstValue& sin_tensor, bool rotary_interleaved,
+  const std::string& mladf_version
 ) {
   auto cos_shape = cos_tensor.GetTensorTypeAndShapeInfo().GetShape();
   const auto cache_dtype =
@@ -433,31 +434,51 @@ std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
         (sin_val_bfloat16 == 0) ? (0) : (sin_val_bfloat16_low ^ (1U << 15));
 
       // Duplicate the values for second half
-      if (!rotary_interleaved) {
-        cos_cache_dest[offset + j] = cos_val_bfloat16;
-        cos_cache_dest[offset + shape_cs_1 + j] = cos_val_bfloat16;
-        cos_cache_dest[offset + diff_offset + j] = cos_val_bfloat16_low;
-        cos_cache_dest[offset + diff_offset + shape_cs_1 + j] =
-          cos_val_bfloat16_low;
-
-        sin_cache_dest[offset + j] = sin_val_bfloat16;
-        sin_cache_dest[offset + shape_cs_1 + j] = sin_val_bfloat16;
-        sin_cache_dest[offset + diff_offset + j] = sin_val_bfloat16_low;
-        sin_cache_dest[offset + diff_offset + shape_cs_1 + j] =
-          sin_val_bfloat16_low;
-      } else {
-        cos_cache_dest[offset + (2 * j)] = cos_val_bfloat16;
-        cos_cache_dest[offset + (2 * j + 1)] = cos_val_bfloat16;
-        cos_cache_dest[offset + diff_offset + (2 * j)] = cos_val_bfloat16_low;
+      if (mladf_version == "aie4_v1") {
+        cos_cache_dest[offset + (2 * j)] =
+          uint16_t(*(uint32_t*)&cos_val) & 0xFFFF;
+        cos_cache_dest[offset + (2 * j + 1)] =
+          uint16_t(((*(uint32_t*)&cos_val) & 0xFFFF0000) >> 16);
+        cos_cache_dest[offset + diff_offset + (2 * j)] =
+          cos_cache_dest[offset + (2 * j)];
         cos_cache_dest[offset + diff_offset + (2 * j + 1)] =
-          cos_val_bfloat16_low;
+          cos_cache_dest[offset + (2 * j + 1)];
 
-        sin_cache_dest[offset + (2 * j)] = neg_sin_val_bfloat16;
-        sin_cache_dest[offset + (2 * j + 1)] = sin_val_bfloat16;
+        sin_cache_dest[offset + (2 * j)] =
+          uint16_t(*(uint32_t*)&sin_val) & 0xFFFF;
+        sin_cache_dest[offset + (2 * j + 1)] =
+          uint16_t(((*(uint32_t*)&sin_val) & 0xFFFF0000) >> 16);
         sin_cache_dest[offset + diff_offset + (2 * j)] =
-          neg_sin_val_bfloat16_low;
+          sin_cache_dest[offset + (2 * j)];
         sin_cache_dest[offset + diff_offset + (2 * j + 1)] =
-          sin_val_bfloat16_low;
+          sin_cache_dest[offset + (2 * j + 1)];
+      } else {
+        if (!rotary_interleaved) {
+          cos_cache_dest[offset + j] = cos_val_bfloat16;
+          cos_cache_dest[offset + shape_cs_1 + j] = cos_val_bfloat16;
+          cos_cache_dest[offset + diff_offset + j] = cos_val_bfloat16_low;
+          cos_cache_dest[offset + diff_offset + shape_cs_1 + j] =
+            cos_val_bfloat16_low;
+
+          sin_cache_dest[offset + j] = sin_val_bfloat16;
+          sin_cache_dest[offset + shape_cs_1 + j] = sin_val_bfloat16;
+          sin_cache_dest[offset + diff_offset + j] = sin_val_bfloat16_low;
+          sin_cache_dest[offset + diff_offset + shape_cs_1 + j] =
+            sin_val_bfloat16_low;
+        } else {
+          cos_cache_dest[offset + (2 * j)] = cos_val_bfloat16;
+          cos_cache_dest[offset + (2 * j + 1)] = cos_val_bfloat16;
+          cos_cache_dest[offset + diff_offset + (2 * j)] = cos_val_bfloat16_low;
+          cos_cache_dest[offset + diff_offset + (2 * j + 1)] =
+            cos_val_bfloat16_low;
+
+          sin_cache_dest[offset + (2 * j)] = neg_sin_val_bfloat16;
+          sin_cache_dest[offset + (2 * j + 1)] = sin_val_bfloat16;
+          sin_cache_dest[offset + diff_offset + (2 * j)] =
+            neg_sin_val_bfloat16_low;
+          sin_cache_dest[offset + diff_offset + (2 * j + 1)] =
+            sin_val_bfloat16_low;
+        }
       }
     }
   }
@@ -984,8 +1005,9 @@ AMDGQOKernel::AMDGQOKernel(
 
   // requires setUseAieRope to have been called
   if (use_aie_rope_ && is_const_cache && !ss_->cos_sin_cache_) {
-    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) =
-      getRopeCache(&allocator_, const_cos_, const_sin_, rotary_interleaved_);
+    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) = getRopeCache(
+      &allocator_, const_cos_, const_sin_, rotary_interleaved_, mladfVersion()
+    );
   }
 
   //  Get weights
@@ -1731,7 +1753,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     ss_->gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
   }
 
-  if (mladfVersion() == "v2") {
+  if (has_scratch_buffer_) {
     if (auto rebind = shared_buffer_.Validate(
           "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
@@ -1787,7 +1809,7 @@ void AMDGQOKernel::executeMatMulNBitsAie(
     ss_->gemm_->create_bo(rebind->ptr, rebind->len, 1, kGemmBOsSelector);
   }
 
-  if (mladfVersion() == "v2") {
+  if (has_scratch_buffer_) {
     if (auto rebind = shared_buffer_.Validate(
           "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
@@ -1843,7 +1865,10 @@ void AMDGQOKernel::executeMatMulNBitsAie(
       } else {
         std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
         if (Lora::isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
-        ss_->gemm_->execute(o_in, mm_outputs_, !continueOnException());
+        ss_->gemm_->execute(
+          o_in, mm_outputs_,
+          mladfVersion() == "aie4_v1" ? true : !continueOnException()
+        );
       }
     });
   });
@@ -3316,12 +3341,15 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
   const auto bmm2_size = std::max(bmm2_output, size_map_gemm["in0"]);
   shared_buffer_reqs.emplace_back("bmm2_out", alignTo4096(bmm2_size));
   // TODO this scratch buffer can be reused with bmm1 bos
-  if (mladfVersion() == "v2") {
+  if (size_map_gemm.find("scratch") != size_map_gemm.end()) {
     // TODO(gaoyue): scratch shares same space with bmm but current design make
     // it not able to share inside one group_name and the *2 factor is needed
     shared_buffer_reqs.emplace_back(
       "scratch", alignTo4096(size_map_gemm["scratch"] * 2)
     );
+    has_scratch_buffer_ = true;
+  } else {
+    has_scratch_buffer_ = false;
   }
 
   shared_buffer_reqs.emplace_back(
@@ -3496,8 +3524,9 @@ void AMDGQOKernel::Compute(
   if (use_aie_rope_ &&
       (!ss_->cos_sin_cache_ ||
        ((ss_->rope_name_ != rope_cache_name_) && is_prefill))) {
-    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) =
-      getRopeCache(&allocator_, cos_cache, sin_cache, rotary_interleaved_);
+    std::tie(ss_->cos_sin_cache_, ss_->cos_shape_) = getRopeCache(
+      &allocator_, cos_cache, sin_cache, rotary_interleaved_, mladfVersion()
+    );
   } else if (ss_->cos_shape_.empty()) {
     ss_->cos_shape_ = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
   }

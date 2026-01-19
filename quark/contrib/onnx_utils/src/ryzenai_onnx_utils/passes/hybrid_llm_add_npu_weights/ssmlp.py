@@ -62,6 +62,7 @@ def replacement(
     hash_vals = []
     fuse_mlp = params.get_bool_attr("fuse_mlp", False)
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
+    fuse_ssmlp = params.get_bool_attr("fuse_ssmlp", False)
 
     if fuse_mlp:
         # gate/up
@@ -101,7 +102,14 @@ def replacement(
         hash_vals.append(hash_val)
         new_initializers.append(new_tensor)
         new_inputs.append(new_tensor.name)
-
+    elif fuse_ssmlp:
+        ryzenai_onnx_utils.matcher.add_attribute(node, "fuse_ssmlp", fuse_ssmlp)
+        tensors, names, hash_val, packed_weights = (
+            ryzenai_onnx_utils.transform.hybrid_llm.preprocess_ssmlp_packed_weights(node, extractor)
+        )
+        new_initializers.extend(tensors)
+        new_inputs.extend(names)
+        hash_vals.append(hash_val)
     else:
         for index, label in matmuls:
             k = onnx.helper.get_node_attr_value(node, f"{label}_K")
@@ -120,6 +128,8 @@ def replacement(
             hash_vals.append(hash_val)
             new_inputs.append(new_tensor.name)
 
+    if fuse_ssmlp:
+        node.op_type = "SSMLP_FUSE"
     new_node = onnx.helper.make_node(
         node.op_type,
         inputs=new_inputs,
@@ -134,6 +144,8 @@ def replacement(
         if fuse_mlp:
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "gate_up_wts_hash", hash_vals[0])
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "down_wts_hash", hash_vals[1])
+        elif fuse_ssmlp:
+            ryzenai_onnx_utils.matcher.add_attribute(new_node, "ssmlp_wts_hash", hash_vals[0])
         else:
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "gate_wts_hash", hash_vals[0])
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "up_wts_hash", hash_vals[1])

@@ -5,15 +5,154 @@ import logging
 import math
 from typing import Any
 
+import ml_dtypes
 import numpy as np
 import numpy.typing as npt
 import onnx
-from ryzenai_dynamic_dispatch import Attributes, matmulnbits
+from ryzenai_dynamic_dispatch import Attributes, matmulnbits, ssmlpbits
 
 import ryzenai_onnx_utils
 import ryzenai_onnx_utils.utils
 
 _logger = logging.getLogger(__name__)
+
+
+def _extract_ssmlp_arrays(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> dict[str, np.ndarray]:
+    """
+    Extract all SSMLP related arrays from node.inputs[] and node attributes.
+    Fully self-contained: reads gate/up/down K/N, block_size, epsilon, norms, etc.
+    """
+
+    arrays = {}
+
+    # epsilon
+    epsilon = onnx.helper.get_node_attr_value(node, "epsilon")
+    epsilon_fp32 = np.array(epsilon, dtype=np.float32)
+    arrays["epsilon_arr"] = np.array(epsilon_fp32.astype(ml_dtypes.bfloat16).view(np.uint16))
+
+    # norm_0
+    norm_0 = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[2], extractor)
+    norm_0_fp32 = np.array(norm_0, dtype=np.float32)
+    arrays["norm_0_arr"] = norm_0_fp32.astype(ml_dtypes.bfloat16).view(np.uint16)
+
+    # gate arrays
+    gate_weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[3], extractor)
+    gate_scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[4], extractor)
+    gate_zeros = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[5], extractor)
+    gate_n = onnx.helper.get_node_attr_value(node, "gate_N")
+    gate_bias = np.zeros((gate_n, 1), dtype=np.float32)
+
+    arrays.update(
+        {
+            "gate_weight_arr": gate_weight.astype(np.uint8),
+            "gate_scales_arr": gate_scales.astype(np.float32),
+            "gate_zeros_arr": gate_zeros.astype(np.uint8),
+            "gate_bias_arr": gate_bias,
+        }
+    )
+
+    # up arrays
+    up_weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[6], extractor)
+    up_scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[7], extractor)
+    up_zeros = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[8], extractor)
+    up_n = onnx.helper.get_node_attr_value(node, "up_N")
+    up_bias = np.zeros((up_n, 1), dtype=np.float32)
+
+    arrays.update(
+        {
+            "up_weight_arr": up_weight.astype(np.uint8),
+            "up_scales_arr": up_scales.astype(np.float32),
+            "up_zeros_arr": up_zeros.astype(np.uint8),
+            "up_bias_arr": up_bias,
+        }
+    )
+
+    # down arrays
+    down_weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[9], extractor)
+    down_scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[10], extractor)
+    down_zeros = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[11], extractor)
+    down_n = onnx.helper.get_node_attr_value(node, "down_N")
+    down_bias = np.zeros((down_n, 1), dtype=np.float32)
+
+    arrays.update(
+        {
+            "down_weight_arr": down_weight.astype(np.uint8),
+            "down_scales_arr": down_scales.astype(np.float32),
+            "down_zeros_arr": down_zeros.astype(np.uint8),
+            "down_bias_arr": down_bias,
+        }
+    )
+
+    # norm_1
+    norm_1 = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[12], extractor)
+    norm_1_fp32 = np.array(norm_1, dtype=np.float32)
+    arrays["norm_1_arr"] = norm_1_fp32.astype(ml_dtypes.bfloat16).view(np.uint16)
+
+    # K/N attributes
+    arrays["up_K"] = onnx.helper.get_node_attr_value(node, "up_K")
+    arrays["up_N"] = onnx.helper.get_node_attr_value(node, "up_N")
+    arrays["block_size"] = 128
+
+    return arrays
+
+
+def preprocess_ssmlp_packed_weights(
+    node: onnx.NodeProto, extractor: onnx.utils.Extractor, hidden_size: int = 512, mladf_version: str = "aie4_v1"
+):
+    """
+    Fully standalone SSMLP preprocessing:
+    - extract all arrays from node.inputs[] and node attributes
+    - pack them using ssmlp_pack_const_float32
+    - generate 3 packed weight tensors
+    """
+    arr = _extract_ssmlp_arrays(node, extractor)
+
+    packed_weights = ssmlpbits.ssmlp_pack_const_float32(
+        arr["epsilon_arr"],
+        arr["norm_0_arr"],
+        arr["gate_bias_arr"],
+        arr["gate_scales_arr"],
+        arr["gate_weight_arr"],
+        arr["gate_zeros_arr"],
+        arr["up_bias_arr"],
+        arr["up_scales_arr"],
+        arr["up_weight_arr"],
+        arr["up_zeros_arr"],
+        arr["down_bias_arr"],
+        arr["down_scales_arr"],
+        arr["down_weight_arr"],
+        arr["down_zeros_arr"],
+        arr["norm_1_arr"],
+        hidden_size,
+        arr["up_K"],
+        arr["up_N"],
+        arr["block_size"],
+        mladf_version,
+    )
+
+    tensors = []
+    names = []
+    for i in range(3):
+        if i in (1, 2):
+            packed_bytes = b""
+            tensor_shape = [0]
+        else:
+            packed_bytes = packed_weights.tobytes()
+            tensor_shape = packed_weights.shape
+        # name = f"{node.name}.const.data.packed.{i}"
+        name = node.input[i * 3 + 3] + ".packed"
+        tensor = onnx.helper.make_tensor(
+            name,
+            onnx.TensorProto.UINT8,
+            tensor_shape,
+            packed_bytes,
+            True,
+        )
+        tensors.append(tensor)
+        names.append(name)
+
+    hash_val = buffer_md5sum(packed_bytes)
+    return tensors, names, hash_val, packed_weights
 
 
 def _extract_arrays(
@@ -45,6 +184,8 @@ def _extract_arrays(
             mladf_version = "v2"
         elif is_bfp16 == "flat":
             mladf_version = "flat"
+        elif is_bfp16 == "aie4_v1":
+            mladf_version = "aie4_v1"
         elif not is_bfp16:
             mladf_version = "v1"
         else:

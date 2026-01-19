@@ -364,6 +364,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   int64_t rotary_embedding_dim_ = 0;
   bool wait_for_data_;
   int cnt_;
+  bool has_scratch_buffer_{false};
 
   // attention provider
   std::unique_ptr<AttnMaskProvider> atten_mask_provider_;
