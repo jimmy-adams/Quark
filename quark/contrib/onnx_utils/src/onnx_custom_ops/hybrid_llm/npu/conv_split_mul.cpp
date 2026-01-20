@@ -56,7 +56,12 @@ AMDConvSplitMulKernel::AMDConvSplitMulKernel(
 
     const auto group = info2.GetAttribute<int64_t>("group");
     auto kernel_shape = info2.GetAttributes<int64_t>("kernel_shape");
-    auto pads = info2.GetAttributes<int64_t>("pads");
+    std::vector<int64_t> pads;
+    try {
+      pads = info2.GetAttributes<int64_t>("pads");
+    } catch (...) {
+      // some models (like LFM2.5-1.2B-Thinking-ONNX) dont have it
+    }
 
     ss_->kw_ = kernel_shape[0];
     ss_->ort_trans_.construct(info2, {0, 2, 1});
