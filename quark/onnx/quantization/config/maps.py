@@ -35,7 +35,6 @@ from .spec import (
     QTensorConfig,
     QuantGranularity,
     ScaleType,
-    XInt8Spec,
 )
 
 logger = ScreenLogger(__name__)
@@ -676,7 +675,7 @@ def _map_q_config(q_config: QConfig, model_input: str) -> dict[str, Any]:
     if "EnableNPUCnn" in q_config.extra_options:
         mapping["extra_options"]["EnableNPUCnn"] = q_config.extra_options["EnableNPUCnn"]
     else:
-        if type(input_tensors_instance) == XInt8Spec and type(weight_instance) == XInt8Spec:
+        if input_tensors_instance.scale_type == ScaleType.PowerOf2 and weight_instance.scale_type == ScaleType.PowerOf2:
             mapping["extra_options"]["EnableNPUCnn"] = True
         else:
             mapping["extra_options"]["EnableNPUCnn"] = False

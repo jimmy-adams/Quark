@@ -5,9 +5,11 @@
 """Quark Quantization Algorithm Config API for ONNX"""
 
 from abc import ABC
-from typing import Any
+from typing import Any, Callable
 
 from quark.shares.utils.log import ScreenLogger
+
+from .utils import config_to_dict
 
 logger = ScreenLogger(__name__)
 
@@ -15,6 +17,9 @@ logger = ScreenLogger(__name__)
 class AlgoConfig(ABC):
     def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError()
+
+    def to_dict(self) -> dict[str, Any]:
+        return config_to_dict(self)
 
 
 class SmoothQuantConfig(AlgoConfig):
@@ -782,3 +787,50 @@ def _resolove_algo_conflict(algorithms: list[AlgoConfig]) -> list[AlgoConfig]:
             continue
         new_algorithms.add(algo)
     return list(new_algorithms)
+
+
+ALGO_NAME_TO_CLASS = {
+    "smooth_quant": SmoothQuantConfig,
+    "cle": CLEConfig,
+    "bias_correction": BiasCorrectionConfig,
+    "gptq": GPTQConfig,
+    "auto_mixprecision": AutoMixprecisionConfig,
+    "adaround": AdaRoundConfig,
+    "adaquant": AdaQuantConfig,
+    "quarot": QuarotConfig,
+}
+
+
+def from_dict(d: dict[str, Any]) -> AlgoConfig:
+    """
+    Convert a dictionary into an algorithm configuration object.
+
+    The dictionary must contain a valid algorithm name that maps
+    to a supported algorithm configuration class.
+
+    :param dict[str, Any] d: Dictionary representation of an algorithm config.
+    :return: Constructed AlgoConfig instance.
+    :raises ValueError: If the algorithm name is missing or unknown.
+    """
+    if "name" not in d:
+        raise ValueError("Algo config dict must contain field 'name'.")
+
+    name = d["name"]
+
+    if name not in ALGO_NAME_TO_CLASS:
+        raise ValueError(f"Unknown algo name: {name}")
+
+    Cls = ALGO_NAME_TO_CLASS[name]
+
+    kwargs = {k: v for k, v in d.items() if k != "name"}
+
+    return Cls(**kwargs)
+
+
+def add_method_to_subclasses(base_cls: type[AlgoConfig], method_name: str, method: Callable[..., Any]) -> None:
+    for cls in base_cls.__subclasses__():
+        setattr(cls, method_name, method)
+        add_method_to_subclasses(cls, method_name, method)
+
+
+add_method_to_subclasses(AlgoConfig, "from_dict", from_dict)

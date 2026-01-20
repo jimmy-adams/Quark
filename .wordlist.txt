@@ -267,6 +267,9 @@ DeQuantizeLinear
 dequantizing
 DeQuantStub
 desc
+Deserialization
+deserialize
+deserialized
 dev
 devel
 DevOps

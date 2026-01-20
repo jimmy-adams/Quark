@@ -183,3 +183,44 @@ class MXInt8(BaseMXInt8):
 
     onnx_proto_dtype = TensorProto.UNDEFINED
     map_onnx_format = ExtendedQuantType.QMX
+
+
+dt_name_map = {
+    Int4: "Int4",
+    UInt4: "UInt4",
+    Int8: "Int8",
+    UInt8: "UInt8",
+    Int16: "Int16",
+    UInt16: "UInt16",
+    Int32: "Int32",
+    UInt32: "UInt32",
+    Float16: "Float16",
+    BFloat16: "BFloat16",
+    BFP16: "BFP16",
+    MX4: "MX4",
+    MX6: "MX6",
+    MX9: "MX9",
+    MXFP4E2M1: "MXFP4E2M1",
+    MXFP6E3M2: "MXFP6E3M2",
+    MXFP6E2M3: "MXFP6E2M3",
+    MXFP8E5M2: "MXFP8E5M2",
+    MXFP8E4M3: "MXFP8E4M3",
+    MXInt8: "MXInt8",
+}
+
+name_dt_map = {}
+for k, v in dt_name_map.items():
+    name_dt_map[v] = k
+
+
+def parse_data_type(dtype_name: str) -> BaseDataType:
+    """
+    Parse a data type name into a BaseDataType instance.
+
+    :param str dtype_name: Name of the data type.
+    :return: Instantiated data type object.
+    """
+    if dtype_name is None:
+        return None
+    cls = name_dt_map[dtype_name]
+    return cls()

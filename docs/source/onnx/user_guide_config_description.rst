@@ -98,7 +98,8 @@ Besides the default configurations in AMD Quark for ONNX, you can also customize
    :hidden:
    :maxdepth: 1
 
-   Calibration datasets <config/calibration_datasets.rst>
+   Quantization Configuration Serialization and Deserialization <config/quantization_configuration_serialization_and_deserialization.rst>
+   Calibration Datasets <config/calibration_datasets.rst>
    Quantization Strategies <config/quantization_strategies.rst>
    Quantization Schemes <config/quantization_schemes.rst>
    Quantization Configuration <config/quantization_configuration.rst>
