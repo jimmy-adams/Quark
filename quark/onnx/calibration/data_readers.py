@@ -40,11 +40,15 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
         self._data_cache = []
         self.quantize_fp16 = quantize_fp16
         n = 1
+        total_nbytes = 0
         while True:
             inputs = dr.get_next()
             if not inputs or self.data_size is not None and n > self.data_size:
                 break
             n = n + 1
+            for input_name, input_array in inputs.items():
+                assert isinstance(input_array, np.ndarray), "The input should be a numpy array."
+                total_nbytes += input_array.nbytes
             if self.quantize_fp16:
                 new_inputs = {}
                 for input_name, input_array in inputs.items():
@@ -77,7 +81,9 @@ class CachedDataReader(CalibrationDataReader):  # type: ignore
         if len(self._data_cache) == 0:
             raise ValueError("No data in the input calibration data reader")
         else:
-            logger.debug(f"Obtained calibration data with {len(self._data_cache)} iters")
+            logger.info(
+                f"Totally {len(self._data_cache)} samples were cached using {total_nbytes / (1024**3):.2f}GB of memory."
+            )
 
         self.enum_data_dicts = iter(self._data_cache)
 

@@ -90,7 +90,10 @@ def run_calibration(
     }
 
     calib_data_size = calib_extra_options.get("data_size")
-    calib_data_reader = CachedDataReader(data_reader, calib_data_size)
+    calib_data_reader = data_reader
+    if not isinstance(data_reader, CachedDataReader) or calib_data_size and calib_data_size < len(data_reader):
+        calib_data_reader = CachedDataReader(data_reader, calib_data_size)
+    calib_data_reader.reset_iter()
 
     logger.info(
         f"Start running calibration on {len(calib_data_reader)} samples with extra options {calib_extra_options}..."
