@@ -258,9 +258,6 @@ class SafetensorsExporter(BaseExporter):
         self.model.config.__dict__.clear()
         self.model.config.__dict__.update(original_config)
 
-        # Reset model to original state
-        processor.reset_model()
-
         logger.info(f"Successfully exported model to Safetensors format in {self.custom_mode} mode: {self.output_dir}")
 
 

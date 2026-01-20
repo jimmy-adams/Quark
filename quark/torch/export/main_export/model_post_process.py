@@ -27,7 +27,6 @@ class ModelPostProcessor:
         self._config = export_config
         self.custom_mode = custom_mode
         self.output_quant = output_quant
-        self._name_module_map: dict[str, nn.Module] = {}
 
     @property
     def model(self) -> nn.Module:
@@ -62,7 +61,6 @@ class ModelPostProcessor:
             logger.info("Real_quantized: Doing real quantization for operators...")
             for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantLinear):
-                    self._name_module_map[name] = module
                     # In export flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.
                     module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
                     # w b at cpu, scale zero_point at gpu
@@ -76,7 +74,6 @@ class ModelPostProcessor:
             logger.info("Fake_quantized: save float_w, scale and zero_point for operators...")
             for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantLinear):
-                    self._name_module_map[name] = module
                     # In export flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.
                     module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
@@ -85,18 +82,6 @@ class ModelPostProcessor:
             self._merge_params_for_DbrxExperts()
 
         logger.info("Model post process end")
-        return self._model
-
-    def reset_model(self) -> nn.Module:
-        if hasattr(self, "name_dbrxexperts_map"):
-            for name, module in self.name_dbrxexperts_map.items():
-                setattr_recursive(self._model, name, module)
-
-        logger.info("Resetting model to frozen model...")
-        for name, module in self._name_module_map.items():
-            if self._config.weight_format == "real_quantized":
-                setattr_recursive(self._model, name, module)
-            module.export_enabled[0] = 0
         return self._model
 
     def _virtual_merge_weight_matrix(self) -> None:
@@ -281,7 +266,6 @@ class ModelPostProcessor:
 
     def _merge_params_for_DbrxExperts(self) -> None:
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
-        self.name_dbrxexperts_map: dict[str, nn.Module] = {}
         for name, module in tqdm(named_modules.items()):
             if module.__class__.__name__ == "DbrxExperts_":
                 export_experts = torch.nn.Module()
@@ -345,4 +329,3 @@ class ModelPostProcessor:
                     w2_output_scale_concat = torch.stack(w2_output_scale_tensors)
                     export_experts.mlp.w2_output_scale = torch.nn.Parameter(w2_output_scale_concat, requires_grad=False)
                 setattr_recursive(self._model, name, export_experts)
-                self.name_dbrxexperts_map[name] = module

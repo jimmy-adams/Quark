@@ -425,6 +425,11 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
             qbias = self._get_qbias(self.bias)
             if qbias is not None:
                 qbias = qbias.to(dtype)
+            # Ensure qweight and qbias are on the same device as qinput
+            if qweight.device != qinput.device:
+                qweight = qweight.to(qinput.device)
+            if qbias is not None and qbias.device != qinput.device:
+                qbias = qbias.to(qinput.device)
             qoutput = F.linear(qinput, qweight, bias=qbias)
             quant_output = self._get_qoutput(qoutput).to(dtype)
 

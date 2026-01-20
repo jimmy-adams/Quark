@@ -32,6 +32,10 @@ class RealQuantizerBase(ABC, nn.Module):
         self.is_dynamic = qspec.is_dynamic
         self.is_scale_quant = qspec.is_scale_quant
 
+    @property
+    def quant_spec(self) -> QTensorConfig:
+        return self.qspec
+
     @abstractmethod
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         pass
@@ -183,6 +187,11 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
             # for weight, bias
             X = self.unpack_tensor(X)
             scale, zero_point = self.unpack_params()
+            # Ensure scale and zero_point are on the same device as X
+            if scale.device != X.device:
+                scale = scale.to(X.device)
+            if zero_point is not None and zero_point.device != X.device:
+                zero_point = zero_point.to(X.device)
             with implicit_replication():
                 X = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
                     self.qspec.dtype.value,
@@ -196,6 +205,11 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
         else:
             # X = self.unpack_tensor(X)
             scale, zero_point = self.unpack_params()
+            # Ensure scale and zero_point are on the same device as X
+            if scale.device != X.device:
+                scale = scale.to(X.device)
+            if zero_point is not None and zero_point.device != X.device:
+                zero_point = zero_point.to(X.device)
             with implicit_replication():
                 X = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
                     self.qspec.dtype.value,
@@ -233,7 +247,6 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
             dtype, param, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method, qscheme_str_name
         )
         w_res = self.pack_method.pack(w_res, self.reorder)
-        w_res = w_res.to("cpu")
         torch.cuda.empty_cache()
         return w_res
 
@@ -319,7 +332,6 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
             param, dtype, mx_element_dtype, axis, block_size
         )
         w_res = self.pack_method.pack(w_res, self.reorder)
-        w_res = w_res.to("cpu")
         torch.cuda.empty_cache()
         return w_res
 
@@ -415,11 +427,18 @@ class DynamicScaledQuantizer(RealQuantizerBase):
         self.update_dynamic_params(X)
         # Do fake quantize
         mx_element_dtype = None if self.mx_element_dtype is None else self.mx_element_dtype.value
+        # Ensure scale and zero_point are on the same device as X
+        scale = self.scale
+        zero_point = self.zero_point
+        if scale is not None and scale.device != X.device:
+            scale = scale.to(X.device)
+        if zero_point is not None and zero_point.device != X.device:
+            zero_point = zero_point.to(X.device)
         X_quantized: torch.Tensor = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
             self.dtype.value,
             X,
-            self.scale,
-            self.zero_point.to(torch.int) if self.zero_point is not None else None,
+            scale,
+            zero_point.to(torch.int) if zero_point is not None else None,
             self.ch_axis,
             self.group_size,
             self.quant_min,
