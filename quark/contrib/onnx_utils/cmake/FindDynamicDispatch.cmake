@@ -7,6 +7,12 @@ ryzenai_onnx_utils_resolve_protobuf()
 
 find_package(XRT REQUIRED)
 find_package(DynamicDispatch CONFIG QUIET)
+
+if(DynamicDispatch_FOUND)
+  message(STATUS "Using pre-built DynamicDispatch")
+  return()
+endif()
+
 if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
   message(STATUS "Using DynamicDispatch from FetchContent")
   FetchContent_Declare(
@@ -15,7 +21,7 @@ if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
     GIT_REPOSITORY
       "https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch.git"
     # current latest tag of main
-    GIT_TAG "79bf2126e919d9ca4b215a1d1fe5c202e8e1127e"
+    GIT_TAG "90aae655a1cbe59444c333b9526d93efd1ffad68"
     SYSTEM
   )
   set(

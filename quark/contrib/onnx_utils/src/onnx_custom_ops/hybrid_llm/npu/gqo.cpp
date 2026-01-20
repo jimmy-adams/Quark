@@ -19,7 +19,7 @@
 #include "external_data.hpp"
 #include "jit_node_impl.hpp"
 #include "lora.hpp"
-#include "ops/ops_common/matmul_matrix.hpp"
+#include "ops/ops_common/matmul_matrix_public.hpp"
 #include "ort.hpp"
 #include "profiling/profiling.hpp"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
