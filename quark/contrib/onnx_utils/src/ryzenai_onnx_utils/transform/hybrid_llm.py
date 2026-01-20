@@ -391,11 +391,12 @@ def preprocess_matmulnbits_packed_weights(
 
 
 def _extract_qmoe_arrays(
-    node: onnx.NodeProto, start_index: int, bits: int, extractor: onnx.utils.Extractor
+    node: onnx.NodeProto, start_index: int, zp_index: int, bits: int, extractor: onnx.utils.Extractor
 ) -> tuple[npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], int, int, int, int, bool, str]:
     weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index], extractor)
     scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + 1], extractor)
     bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + 2], extractor)
+    zero_point = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[zp_index], extractor)
 
     (num_experts, n, k_packed) = weight.shape
 
@@ -424,13 +425,6 @@ def _extract_qmoe_arrays(
         # need to change from [num_experts, n] to [num_experts, n, k/block_size]
         # by repeating innermost dim
         scales = np.repeat(scales[:, :, np.newaxis], k // block_size, axis=2)
-
-    # spec does not have zero-point for QMoE currently
-    # insert our own one
-    # assuming uint8 zero points and 4 bit packing.
-    # Use default value of 2**(bits-1) = 8, packed value 0x88
-    zp_k_packed = (k // block_size) // (8 // bits)
-    zero_point = np.full((num_experts, n, zp_k_packed), 0x88, dtype=np.uint8)
 
     # TODO: update
     asymmetric_quant = True
@@ -464,9 +458,11 @@ def preprocess_qmoe_packed_weights(
     # 2: FC1 weights
     EXPERT_WEIGHT_START_INDEX = 2
 
-    # weights, scale, bias
-    # for now spec does not have zero point
+    # weights, scale, bias are clustered together
     NUM_CONST_PER_EXPERT = 3
+
+    # zero points, if available are at end in order of FC1, FC2, FC3
+    ZP_START_INDEX = 11
 
     # have FC1 and FC2 by default, optionally might have FC3
     MAX_NUM_EXPERTS = 3
@@ -486,7 +482,9 @@ def preprocess_qmoe_packed_weights(
     for i in range(MAX_NUM_EXPERTS):
         try:
             (weight, scales, zero_point, bias, k, n, num_experts, block_size, asymmetric_quant, mladf_version) = (
-                _extract_qmoe_arrays(node, EXPERT_WEIGHT_START_INDEX + NUM_CONST_PER_EXPERT * i, bits, extractor)
+                _extract_qmoe_arrays(
+                    node, EXPERT_WEIGHT_START_INDEX + NUM_CONST_PER_EXPERT * i, ZP_START_INDEX + i, bits, extractor
+                )
             )
         except KeyError:
             num_experts = 0

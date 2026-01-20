@@ -19,7 +19,8 @@ def replacement(
     if node.domain != domain:
         return subgraph, [], None
 
-    assert len(node.input) == 11, f"QMoE {node.name} has {len(node.input)} inputs, expected 11"
+    NUM_INPUTS = 14
+    assert len(node.input) == NUM_INPUTS, f"QMoE {node.name} has {len(node.input)} inputs, expected {NUM_INPUTS}"
     assert len(node.output) == 1, f"QMoE {node.name} has {len(node.output)} outputs, expected 1"
 
     # num_experts = onnx.helper.get_node_attr_value(node, "k")
@@ -76,12 +77,17 @@ def replacement(
     # 8 - optional FC3 weight
     # 9 - optional FC3 scale
     # 10 - optional FC3 bias
+    # 11 - optional FC1 zp
+    # 12 - optional FC2 zp
+    # 13 - optional FC3 zp
 
     # make weights/scale/zp/bias empty to avoid 2 sets
     new_inputs = [node.input[0], node.input[1]]
     new_initializers = []
 
-    for i in range(2, 11):
+    CONST_START_INDEX = 2
+
+    for i in range(CONST_START_INDEX, NUM_INPUTS):
         curr_input_name = node.input[i]
 
         if curr_input_name == "":
