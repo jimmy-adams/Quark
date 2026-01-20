@@ -14,6 +14,8 @@ attributes:
     is_ttft: true
     total_seq_len: 4096
     prune_logits: true
+    enable_model_hash: true
+    offload_embedding: true
     dynamic_shape_list:
         - sequence_length_padded: 128
         - sequence_length_padded: 256
@@ -29,6 +31,7 @@ attributes:
 passes:
     - fastgelu_to_gelu
     - hybrid_llm_pad_input_ids
+    - hybrid_llm_embedding
     - hybrid_llm_depad_lmhead
     - hybrid_llm_prune_logits
     - normalize_matmulnbits
@@ -43,8 +46,9 @@ passes:
     - hybrid_llm_try_reorder_qkv
     - dd.llm_prefill_to_dd
     - remove_obsolete_lora_inputs
-    - hybrid_llm_swap_cast_slice
+    - promote_slices
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
     - hybrid_llm_dynamic_pad_update
+    - hybrid_llm_jit
