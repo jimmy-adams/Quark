@@ -382,6 +382,8 @@ FuseL
 FuseLayerNorm
 fx
 FX
+gds
+GDS
 gelu
 Gelu
 gemm

@@ -410,6 +410,7 @@ class AdaRoundConfig(AlgoConfig):
                             - >0 enables multi-process data loading, which can significantly speed up data pipeline when dataset and transforms are heavy.
                             Note: Using multiple workers increases CPU usage and may require careful handling of worker-safe code.
     :param bool pin_memory: If True, the DataLoader will copy tensors into CUDA pinned memory before returning them.
+    :param bool use_gds: If True, with optim_device equals to 'cuda' and mem_opt_level equals to 2  on special GPU, the GDS (GPU Direct Storage) pipeline will be built to speedup the fine tuning process.
     """
 
     def __init__(
@@ -449,6 +450,7 @@ class AdaRoundConfig(AlgoConfig):
         select_max_mem_layer: bool = False,
         num_workers: int = 1,
         pin_memory: bool = False,
+        use_gds: bool = False,
     ) -> None:
         self.name: str = "adaround"
         self.optim_device = optim_device
@@ -479,6 +481,7 @@ class AdaRoundConfig(AlgoConfig):
         self.select_max_mem_layer = select_max_mem_layer
         self.num_workers = num_workers
         self.pin_memory = pin_memory
+        self.use_gds = use_gds
 
     def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
         adaround_config: dict[str, Any] = dict()
@@ -529,6 +532,8 @@ class AdaRoundConfig(AlgoConfig):
             adaround_config["FastFinetune"]["NumWorkers"] = self.num_workers
         if "PinMemory" not in extra_options["FastFinetune"]:
             adaround_config["FastFinetune"]["PinMemory"] = self.pin_memory
+        if "UseGDS" not in extra_options["FastFinetune"]:
+            adaround_config["FastFinetune"]["UseGDS"] = self.use_gds
         return adaround_config
 
 
@@ -588,6 +593,7 @@ class AdaQuantConfig(AlgoConfig):
                             - >0 enables multi-process data loading, which can significantly speed up data pipeline when dataset and transforms are heavy.
                             Note: Using multiple workers increases CPU usage and may require careful handling of worker-safe code.
     :param bool pin_memory: If True, the DataLoader will copy tensors into CUDA pinned memory before returning them.
+    :param bool use_gds: If True, with optim_device equals to 'cuda' and mem_opt_level equals to 2  on special GPU, the GDS (GPU Direct Storage) pipeline will be built to speedup the fine tuning process.
     """
 
     def __init__(
@@ -627,6 +633,7 @@ class AdaQuantConfig(AlgoConfig):
         select_max_mem_layer: bool = False,
         num_workers: int = 1,
         pin_memory: bool = False,
+        use_gds: bool = False,
     ) -> None:
         self.name: str = "adaquant"
         self.optim_device = optim_device
@@ -657,6 +664,7 @@ class AdaQuantConfig(AlgoConfig):
         self.select_max_mem_layer = select_max_mem_layer
         self.num_workers = num_workers
         self.pin_memory = pin_memory
+        self.use_gds = use_gds
 
     def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
         adaquant_config: dict[str, Any] = dict()
@@ -707,6 +715,8 @@ class AdaQuantConfig(AlgoConfig):
             adaquant_config["FastFinetune"]["NumWorkers"] = self.num_workers
         if "PinMemory" not in extra_options["FastFinetune"]:
             adaquant_config["FastFinetune"]["PinMemory"] = self.pin_memory
+        if "UseGDS" not in extra_options["FastFinetune"]:
+            adaquant_config["FastFinetune"]["UseGDS"] = self.use_gds
         return adaquant_config
 
 

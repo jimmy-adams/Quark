@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import onnx
+import torch
 from tqdm import tqdm
 
 from quark.onnx.algorithm.finetuning.torch_utils import estimate_largest_mem_layer
@@ -150,8 +151,21 @@ def fast_finetune(
         start_time = time.perf_counter()
 
         try:
+            use_gds = extra_options.get("FastFinetune", {}).get("UseGDS", False)
+            mem_opt_level = extra_options.get("FastFinetune", {}).get("MemOptLevel", 1)
+            gpu_is_available = (
+                extra_options.get("FastFinetune", {}).get("OptimDevice", "cpu").startswith("cuda")
+                and torch.cuda.is_available()
+            )
+            if use_gds and mem_opt_level != 2:
+                logger.warning("GDS works only when 'mem_opt_level' equals to 2 and GDS will be disabled!")
+                use_gds = False
+            if use_gds and not gpu_is_available:
+                logger.warning("Please check if GPU is available for GDS and it will be disabled!")
+                use_gds = False
+            gds_info = {"use_gds": use_gds}
             opt_weight, opt_bias = optimize_module(
-                module, f_weight, f_bias, q_input_data, f_input_data, f_output_data, extra_options
+                module, f_weight, f_bias, q_input_data, f_input_data, f_output_data, extra_options, gds_info
             )
             optimized_module_flag = True
 
