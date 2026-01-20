@@ -202,7 +202,7 @@ def add_sd_cast_bf16_to_bfp(
         inputs=[input_name, cast_bfp_wts],
         outputs=[output_name],
         domain=domain,
-        name=f"{input_name}_SDCastBf2Bfp_{output_name}",
+        name=f"{input_name}_SDCastBf2Bfp",
     )
     add_attribute(node, "input_shape", shape)
     add_attribute(node, "output_shape", shape)
@@ -235,7 +235,7 @@ def add_sd_cast_bfp_to_bf16(
         inputs=[input_name, cast_bfp_wts],
         outputs=[output_name],
         domain=domain,
-        name=f"{input_name}_SDCastBfp2Bf_{output_name}",
+        name=f"{input_name}_SDCastBfp2Bf",
     )
     add_attribute(node, "input_shape", shape)
     add_attribute(node, "output_shape", shape)
