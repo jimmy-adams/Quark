@@ -192,8 +192,8 @@ void AMDSSMlpFuseKernel::UpdateSharedBuffer(size_t kernel_size) {
   auto size_map_add = get_NPU_tensor_size(
     ss_->add_->get_buffer_reqs(inputs_add, outputs_add), mladfVersion()
   );
-  std::vector<size_t> a_shape = {2, ssmlp_seq_len_, ssmlp_K_};
-  std::vector<size_t> out_shape = {2, ssmlp_seq_len_, ssmlp_K_};
+  std::vector<size_t> a_shape = {2, kernel_size, ssmlp_K_};
+  std::vector<size_t> out_shape = {2, kernel_size, ssmlp_K_};
   Tensor input0_tensor = {nullptr, a_shape, "bfloat16"};
   Tensor input1_tensor = {nullptr, {ssmlp_K_}, "bfloat16"};
   Tensor input2_tensor = {nullptr, {ssmlp_K_ * 2, ssmlp_N_}, "bfloat16"};
@@ -245,6 +245,11 @@ void AMDSSMlpFuseKernel::execute_ssmlp(
   memcpy(
     (void*)skip_bo_map, (void*)skip_data, skip_elements * sizeof(uint16_t)
   );
+  Tensor input_tensor = {
+    input_bo_map, {2, ssmlp_seq_len_, ssmlp_K_}, "bfloat16"
+  };
+  ss_->ssmlp_->pad_input(input_tensor);
+
   ss_->ssmlp_inputs_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
   ss_->ssmlp_weights_[run_cnt].sync(XCL_BO_SYNC_BO_TO_DEVICE);
 
@@ -276,6 +281,11 @@ void AMDSSMlpFuseKernel::execute_ssmlp(
   PROFILING_END(execute_ssmlp, false, name().c_str())
 
   ss_->ssmlp_outputs_.sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+  uint16_t* output_bo_map = ss_->ssmlp_outputs_.map<uint16_t*>();
+  Tensor output_tensor = {
+    output_bo_map, {2, ssmlp_seq_len_, ssmlp_K_}, "bfloat16"
+  };
+  ss_->ssmlp_->pad_output(output_tensor);
 }
 
 // Kernel Compute
