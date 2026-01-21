@@ -18,6 +18,24 @@ def get_op_name(root_module: nn.Module, op: nn.Module) -> str:
     raise ValueError(f"Cannot find op {op} in module {root_module}")
 
 
+def infer_decoder_layers_path(model: nn.Module) -> str:
+    """Auto-detect the path to decoder layers (e.g., 'model.layers')."""
+    modulelist_paths = [name for name, module in model.named_modules() if isinstance(module, nn.ModuleList)]
+
+    # Keep only root-level ModuleList paths, filtering out nested ones.
+    # Example: ["model.layers", "model.layers.1.mlp.experts", ...] -> ["model.layers"]
+    def _filter_root_paths(paths: list[str]) -> list[str]:
+        sorted_paths = sorted({p for p in paths if p}, key=lambda s: (s.count("."), len(s), s))
+        roots: list[str] = []
+        for path in sorted_paths:
+            if not any(path == r or path.startswith(r + ".") for r in roots):
+                roots.append(path)
+        return roots
+
+    root_paths = _filter_root_paths(modulelist_paths)
+    return root_paths[0] if root_paths else ""
+
+
 def resolve_star(submodule_names: list[str] | str, model: nn.Module) -> list[str]:
     """
     Resolves e.g. ``["model.layers.*.mlp.experts.*.gate_proj"]``
