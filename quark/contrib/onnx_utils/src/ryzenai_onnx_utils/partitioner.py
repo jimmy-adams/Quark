@@ -110,7 +110,7 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> None:
     partition_parser.add_argument(
         "--dd-files-path",
         type=Path,
-        default=Path(".cache"),
+        default=Path("cache"),
         help="Path to create DD files in, either absolute or relative to output_path",
     )
     partition_parser.add_argument("--model-name", default="replaced", help="Name of the new onnx model")

@@ -48,7 +48,7 @@ class DynamicDispatchKernelBase : public LoraOpInterface {
   virtual void LoadLora();
 
   ModelType model_type_ = ModelType::Unknown;
-  std::string cache_directory_;
+  std::string model_directory_;
   std::string dd_root_;
   std::string xclbin_;
   std::string node_name_;

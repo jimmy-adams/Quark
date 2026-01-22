@@ -124,33 +124,67 @@ size_t getStackSize(
 
 }  // namespace
 
-std::string getCacheDirectory(
+std::string getModelDirectory(
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
+  // 1. dd_cache explicitly provided
   if (const auto& dd_cache_config = session_configs.at("dd_cache");
       !dd_cache_config.empty()) {
-    // Need to remove ".cache" at the end of the string if it's present as on
-    // legacy models
-    auto pos = dd_cache_config.find(".cache");
-    if (pos != std::string::npos) {
-      return dd_cache_config.substr(0, pos - 1);
+    fs::path p(dd_cache_config);
+    p = p.lexically_normal();
+
+    // dd_cache must be an existing directory
+    if (!fs::exists(p) || !fs::is_directory(p)) {
+      throw std::runtime_error(
+        "dd_cache must be an existing directory: " + p.string()
+      );
     }
-    return dd_cache_config;
+
+    // If dd_cache points to cache/.cache, return its parent as base directory
+    const auto name = p.filename().string();
+    if (name == "cache" || name == ".cache") {
+      return p.parent_path().string();
+    }
+
+    // Otherwise treat dd_cache as base cache directory
+    return p.string();
   }
 
-  std::string model_directory;
+  // 2. Infer from external_data_file
   if (const auto& external_data_file = session_configs.at("external_data_file");
       !external_data_file.empty()) {
-    auto external_data_path = fs::path(external_data_file);
-    if (fs::is_directory(external_data_path)) {
-      return external_data_file;
+    fs::path external_data_path(external_data_file);
+
+    if (fs::exists(external_data_path) &&
+        fs::is_directory(external_data_path)) {
+      return external_data_path.lexically_normal().string();
     }
-    return external_data_path.parent_path().string();
+
+    // external_data_file is a file, use its parent directory
+    return external_data_path.parent_path().lexically_normal().string();
   }
 
   throw std::runtime_error(
     "At least one of external_data_file and dd_cache session options must be "
     "set"
+  );
+}
+
+std::string getCacheDirectory(
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
+  auto model_directory = getModelDirectory(session_configs);
+
+  // Resolve actual cache directory: <base>/cache or <base>/.cache
+  for (const auto& sub : {"cache", ".cache"}) {
+    fs::path p = fs::path(model_directory) / sub;
+    if (fs::exists(p) && fs::is_directory(p)) {
+      return p.string();
+    }
+  }
+
+  throw std::runtime_error(
+    "No valid cache directory found under: " + model_directory
   );
 }
 
@@ -164,7 +198,7 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   auto info_ptr = Ort::ConstKernelInfo(info);
 
   node_name_ = info_ptr.GetNodeName();
-  cache_directory_ = getCacheDirectory(session_configs);
+  model_directory_ = getModelDirectory(session_configs);
   read_attributes(info_ptr);
   Lora::enableLora(session_configs);
 
@@ -280,7 +314,9 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
   if (rt_ == nullptr) {
-    auto dd_cache = cache_directory_ + "/.cache";
+    // Resolve actual cache directory: <base>/cache or <base>/.cache
+    auto dd_cache = getCacheDirectory(session_configs);
+
     const auto op_dir = dd_cache + "/" + node_name_;
     const auto meta_json = op_dir + "_meta.json";
     meta_ = OpsFusion::load_meta_json(meta_json);
@@ -296,7 +332,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       model_type_ == ModelType::Unknown
         ? getConfig(model_type_, preemption, model_hash)
         : getConfig(model_type_, preemption, model_hash);
-    cfg.cache_dir = cache_directory_;
+    cfg.cache_dir = model_directory_;
     if (auto xclbin_path = dd_root_ + xclbin_;
         xclbin_[0] == '/' && fs::exists(fs::path(xclbin_path))) {
       // legacy name and external xclbin file exists
@@ -320,7 +356,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     const auto metastate_filename = "dd_metastate_" +
                                     ModelTypeToString(model_type_) + "_" +
                                     node_name_ + ".state";
-    const auto metastate_filepath = cache_directory_ + "/" + metastate_filename;
+    const auto metastate_filepath = model_directory_ + "/" + metastate_filename;
     bool force_compile =
       !compile_fusion_rt_.empty() && compile_fusion_rt_ == "1";
     if (force_compile || !fs::exists(fs::path(metastate_filepath))) {
