@@ -23,7 +23,7 @@ from quark.torch.algorithm.qronos.qronos import QronosProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.utils.auto_config import add_auto_config, is_auto_config_needed
 from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
-from quark.torch.pruning.config import Config as Pruning_Config
+from quark.torch.pruning.config import PConfig as Pruning_Config
 from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 

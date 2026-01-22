@@ -12,7 +12,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 if TYPE_CHECKING:
-    from quark.torch.pruning.config import BlockwiseTuningConfig
+    from quark.torch.algorithm.config import BlockwiseTuningConfig
 from tqdm import tqdm
 
 from quark.shares.utils.log import ScreenLogger
