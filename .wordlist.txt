@@ -697,6 +697,7 @@ ok
 onnx
 Onnx
 ONNX's
+ONNXAdapterPass
 OnnxExporterConfig
 onnxruntime
 OnnxRuntime

@@ -10,13 +10,14 @@ from onnx import ModelProto
 from onnxruntime.transformers.fusion_gelu import FusionGelu
 from onnxruntime.transformers.onnx_model import OnnxModel
 
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class ONNXFuseGeluPass(ONNXAdapterPass):
     """
     An ONNX adapter pass that performs GELU fusion by identifying GELU-related

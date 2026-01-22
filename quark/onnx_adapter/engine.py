@@ -8,30 +8,7 @@ from typing import Any
 
 import onnx
 
-from .onnx_adapter_pass import ONNXAdapterPass
-from .passes import (
-    ONNXConvertBNToConvPass,
-    ONNXConvertClipToReluPass,
-    ONNXConvertFP16ToFP32Pass,
-    ONNXConvertNCHWToNHWCPass,
-    ONNXConvertOpsetVersionPass,
-    ONNXConvertReduceMeanToGlobalAvgPoolPass,
-    ONNXConvertSplitToSlicePass,
-    ONNXCopyBiasInitPass,
-    ONNXCopySharedInitPass,
-    ONNXFixShapesPass,
-    ONNXFoldBatchNormAfterConcatPass,
-    ONNXFoldBatchNormPass,
-    ONNXFuseGeluPass,
-    ONNXFuseInstanceNormPass,
-    ONNXFuseL2NormPass,
-    ONNXFuseLayerNormPass,
-    ONNXOptimizeWithORTPass,
-    ONNXRemoveInputInitPass,
-    ONNXSimplifyPass,
-    ONNXSplitLargeKernelPoolPass,
-    RemoveQDQ,
-)
+from .onnx_adapter_pass import REGISTRY, ONNXAdapterPass
 
 
 class Engine:
@@ -48,29 +25,8 @@ class Engine:
     def initialize(self) -> None:
         """Initialize engine state. This should be done before running the registered passes."""
 
-        # TODO: write code to iterate over the passes folder and call self.register with the first argument as the filename without extension as string and second argument is the object obtained from instantiating the class that inherits from ONNXAdapterPass
-        # e.g. `self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass())` for passes/onnx_convert_opset_version.py which contains `ONNXConvertOpsetVersionPass(ONNXAdapterPass)` class
-        self.register("onnx_convert_opset_version", ONNXConvertOpsetVersionPass)
-        self.register("onnx_convert_nchw_to_nhwc", ONNXConvertNCHWToNHWCPass)
-        self.register("onnx_simplify", ONNXSimplifyPass)
-        self.register("onnx_convert_bn_to_conv", ONNXConvertBNToConvPass)
-        self.register("onnx_convert_clip_to_relu", ONNXConvertClipToReluPass)
-        self.register("onnx_convert_fp16_to_fp32", ONNXConvertFP16ToFP32Pass)
-        self.register("onnx_remove_input_init", ONNXRemoveInputInitPass)
-        self.register("onnx_copy_shared_init", ONNXCopySharedInitPass)
-        self.register("onnx_copy_bias_init", ONNXCopyBiasInitPass)
-        self.register("onnx_fix_shapes", ONNXFixShapesPass)
-        self.register("onnx_fold_batch_norm", ONNXFoldBatchNormPass)
-        self.register("onnx_fold_batch_norm_after_concat", ONNXFoldBatchNormAfterConcatPass)
-        self.register("onnx_optimize_with_ort", ONNXOptimizeWithORTPass)
-        self.register("onnx_fuse_gelu", ONNXFuseGeluPass)
-        self.register("onnx_fuse_l2_norm", ONNXFuseL2NormPass)
-        self.register("onnx_fuse_layer_norm", ONNXFuseLayerNormPass)
-        self.register("onnx_fuse_instance_norm", ONNXFuseInstanceNormPass)
-        self.register("onnx_convert_reduce_mean_to_global_avg_pool", ONNXConvertReduceMeanToGlobalAvgPoolPass)
-        self.register("onnx_split_large_kernel_pool", ONNXSplitLargeKernelPoolPass)
-        self.register("onnx_convert_split_to_slice", ONNXConvertSplitToSlicePass)
-        self.register("remove_qdq", RemoveQDQ)
+        for name, cls in REGISTRY.items():
+            self.register(name, cls)
 
         self._initialized = True
 

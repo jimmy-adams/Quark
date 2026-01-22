@@ -3,13 +3,83 @@
 # SPDX-License-Identifier: MIT
 #
 
+import inspect
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Any
 
 import onnx
 from pydantic.dataclasses import dataclass
 
 from quark.contrib.onnx_utils import ryzenai_onnx_utils
+from quark.shares.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
+
+REGISTRY: dict[str, type] = {}
+
+
+def register_pass(cls: Any) -> Any:
+    """Decorator for registering ONNX adapter passes.
+
+    This decorator automatically registers a pass class in the global REGISTRY
+    dictionary. The pass name is derived from the filename of the module where
+    the class is defined.
+
+    **Naming Convention:**
+    The pass name is automatically extracted from the module's filename by:
+    1. Getting the `__file__` attribute from the calling module
+    2. Extracting the filename (without directory path)
+    3. Removing the `.py` extension
+
+    For example:
+    - File: `quark/onnx_adapter/passes/onnx_convert_bn_to_conv.py`
+    - Registered name: `onnx_convert_bn_to_conv`
+
+    This convention ensures a direct mapping between the pass implementation file
+    and its name in the registry, making it easier to locate and identify passes.
+
+    Args:
+        cls: The pass class to register (must be a subclass of ONNXAdapterPass).
+
+    Returns:
+        The same class, unchanged.
+
+    Raises:
+        RuntimeError: If the decorator cannot determine the module filename.
+        ValueError: If the class is not a subclass of ONNXAdapterPass.
+    """
+    # Get the calling frame to access the module's __file__
+    frame = inspect.currentframe()
+    if frame is None or frame.f_back is None:
+        raise RuntimeError("register_pass decorator could not determine the calling module")
+
+    calling_frame = frame.f_back
+    module_file = calling_frame.f_globals.get("__file__")
+
+    if module_file is None:
+        raise RuntimeError(
+            "register_pass decorator could not find __file__ in the calling module. "
+            "Make sure the pass class is defined in a file, not in an interactive session."
+        )
+
+    # Extract filename without extension
+    filename = Path(module_file).stem
+    pass_name = filename
+
+    # Validate the class
+    if not issubclass(cls, ONNXAdapterPass):
+        logger.error(
+            f"Only ONNXAdapterPass subclasses can be registered as Passes, "
+            f"but type {type(cls)} was used for class '{cls.__name__}'."
+        )
+        raise ValueError(f"Class '{cls.__name__}' must be a subclass of ONNXAdapterPass")
+
+    # Register the pass
+    REGISTRY[pass_name] = cls
+    logger.debug(f"Registered pass '{pass_name}' from file '{Path(module_file).name}'")
+
+    return cls
 
 
 class ONNXAdapterPass(ABC):

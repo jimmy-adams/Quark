@@ -9,13 +9,14 @@ from numpy.typing import NDArray
 from onnx import ModelProto
 from onnxruntime.quantization.onnx_model import ONNXModel
 
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class ONNXFoldBatchNormAfterConcatPass(ONNXAdapterPass):
     """
     Pass that folds BatchNormalization nodes into their upstream Conv, ConvTranspose,

@@ -9,13 +9,14 @@ import onnx
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
-from quark.onnx_adapter.onnx_adapter_pass import PatternConfig, PatternPass
+from quark.onnx_adapter.onnx_adapter_pass import PatternConfig, PatternPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class RemoveQDQ(PatternPass):
     """
     This pass removes redundant back-to-back DequantizeLinear and QuantizeLinear

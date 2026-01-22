@@ -13,13 +13,14 @@ import onnxruntime as ort
 from onnx import ModelProto, helper
 
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class ONNXFixShapesPass(ONNXAdapterPass):
     """ONNX adapter pass that fixes model input/output shapes and infers all
     intermediate tensor shapes via ONNX Runtime execution.

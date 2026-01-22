@@ -95,6 +95,116 @@ Passes are the blocks of `Quark ONNX Adapter`. As shown below, it supports 20 pr
 
    -  **remove_input_init**: (bool). Whether to remove initializers from the model input.
 
+Adding New Passes
+------------------
+
+The `Quark ONNX Adapter` uses an automatic pass registration system that discovers and registers passes dynamically. To add a new pass, simply create a new Python file in the ``quark/onnx_adapter/passes/`` directory following the conventions below.
+
+Naming Conventions
+~~~~~~~~~~~~~~~~~~
+
+**File Naming:**
+The filename (without the ``.py`` extension) becomes the pass name in the registry and is used in YAML configuration files.
+
+* Example: File ``onnx_convert_bn_to_conv.py`` → Pass name: ``onnx_convert_bn_to_conv``
+* This creates a direct mapping between the implementation file and the registry name, making it easy to locate passes.
+* **Important:** Files starting with ``_`` (underscore) are automatically skipped during discovery. This follows Python convention for private/internal modules. For example, ``_helper.py`` or ``__init__.py`` will not be processed as pass modules.
+
+**Class Naming:**
+Pass classes must end with ``Pass`` (e.g., ``ONNXConvertBNToConvPass``, ``ONNXSimplifyPass``).
+
+**Important:** Only classes ending with ``Pass`` are automatically discovered and included in the module's ``__all__`` list.
+
+Pass Implementation Requirements
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Subclass ONNXAdapterPass:** Your pass class must inherit from ``ONNXAdapterPass``.
+
+2. **Use the @register_pass decorator:** Apply the decorator directly to your class (no parameters needed). The decorator automatically extracts the pass name from the filename.
+
+3. **Implement required methods:**
+   * ``_default_config()``: Return a dictionary of ``PassConfigParam`` objects defining the pass configuration parameters.
+   * ``_run_for_config(model, config)``: Implement the actual pass logic that transforms the ONNX model.
+
+Example Implementation
+~~~~~~~~~~~~~~~~~~~~~~
+
+Here's a minimal example of a new pass:
+
+.. code-block:: python
+
+    #
+    # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
+    # SPDX-License-Identifier: MIT
+    #
+
+    import onnx
+    from onnx import ModelProto
+
+    from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
+    from quark.onnx_adapter.pass_config import PassConfigParam
+    from quark.shares.utils.log import ScreenLogger
+
+    logger = ScreenLogger(__name__)
+
+
+    @register_pass
+    class ONNXMyCustomPass(ONNXAdapterPass):
+        """Description of what this pass does."""
+
+        def _default_config(self) -> dict[str, PassConfigParam]:
+            """Return the default configuration for the pass."""
+            config = {
+                "enable_feature": PassConfigParam(
+                    type_=bool,
+                    default_value=True,
+                    required=True,
+                    description="Whether to enable the custom feature.",
+                )
+            }
+            config.update(self.config)
+            return config
+
+        def _run_for_config(self, model: ModelProto, config: dict[str, PassConfigParam]) -> ModelProto:
+            """Run the pass logic using the provided configuration."""
+            if config.get("enable_feature", {}).get("value", False):
+                # Implement your pass logic here
+                logger.info("Applying custom pass transformation")
+                # ... transform the model ...
+            return model
+
+**File Location:** ``quark/onnx_adapter/passes/onnx_my_custom_pass.py``
+
+**Usage in YAML:**
+
+.. code-block:: yaml
+
+    passes:
+      onnx_my_custom_pass:
+        enable_feature: true
+
+Automatic Registration
+~~~~~~~~~~~~~~~~~~~~~~
+
+The pass registration system automatically:
+
+* Discovers all ``.py`` files in the ``quark/onnx_adapter/passes/`` directory
+* Imports each module (triggering the ``@register_pass`` decorator)
+* Registers passes using the filename (without ``.py``) as the registry key
+* Makes pass classes available through the ``quark.onnx_adapter.passes`` module
+
+**No manual registration required:** Simply create your pass file with the ``@register_pass`` decorator, and it will be automatically discovered and registered when the passes module is imported.
+
+Pattern-Based Passes
+~~~~~~~~~~~~~~~~~~~~~
+
+For passes that match and replace graph patterns, you can subclass ``PatternPass`` instead of ``ONNXAdapterPass``. Pattern passes require implementing:
+
+* ``_pattern()``: Return a list of ``PatternConfig`` objects defining the patterns to match
+* ``_run_for_pattern()``: Implement the replacement logic for matched patterns
+
+See existing pattern-based passes like ``remove_qdq.py`` for examples.
+
 Usage of Quark ONNX Adapter
 ----------------------------
 

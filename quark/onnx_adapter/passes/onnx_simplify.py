@@ -6,7 +6,7 @@
 import onnxslim  # type: ignore
 from onnx import ModelProto
 
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.import_utils import _is_package_available
 from quark.shares.utils.log import ScreenLogger
@@ -14,6 +14,7 @@ from quark.shares.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class ONNXSimplifyPass(ONNXAdapterPass):
     """A pass that simplifies ONNX models using the `onnxslim` library.
 

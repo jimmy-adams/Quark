@@ -6,13 +6,14 @@
 
 from onnx import ModelProto, version_converter
 
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class ONNXConvertOpsetVersionPass(ONNXAdapterPass):
     """ "Convert an ONNX model from its original opset version to a target opset version."""
 

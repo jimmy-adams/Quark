@@ -11,13 +11,14 @@ from onnx import ModelProto
 from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
 
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
 
+@register_pass
 class ONNXOptimizeWithORTPass(ONNXAdapterPass):
     """ONNX Adapter pass that optimizes an ONNX model using ONNXRuntime.
 

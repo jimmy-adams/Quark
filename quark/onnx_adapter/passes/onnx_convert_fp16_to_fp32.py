@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 from onnx import ModelProto, helper, numpy_helper
 from onnx import onnx_pb as onnx_proto
 
-from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass
+from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
 from quark.shares.utils.log import ScreenLogger
 
@@ -52,6 +52,7 @@ DEFAULT_OP_BLOCK_LIST_FP16 = [
 DEFAULT_OP_BLOCK_LIST_FP32: list[str] = []
 
 
+@register_pass
 class ONNXConvertFP16ToFP32Pass(ONNXAdapterPass):
     """
     Pass to convert ONNX models from FP16 to FP32 for tensors and nodes.
