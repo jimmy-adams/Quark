@@ -47,6 +47,7 @@ passes:
     - hybrid_llm_add_npu_weights
     # to remove castavx insertions
     - hybrid_llm_reshape_bfloat16
+    - hybrid_llm_transpose_matmul
     - hybrid_llm_prune_logits_matmulnbits
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
