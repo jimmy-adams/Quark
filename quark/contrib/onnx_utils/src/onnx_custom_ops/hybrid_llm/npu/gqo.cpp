@@ -1044,9 +1044,15 @@ AMDGQOKernel::AMDGQOKernel(
         loadFirstData();
       }
     }
+    std::vector<size_t> flash_mha_granularity;
+    if (mladfVersion() == "v2") {
+      flash_mha_granularity = kFlashMhaGranularityAie2_;
+    } else {
+      flash_mha_granularity = kFlashMhaGranularityAie4_;
+    }
     q_seq_len_ = getNPUKernelGranularity(
       getInitPromptSize(session_configs),
-      use_flash_mha_ ? flash_mha_granularity_
+      use_flash_mha_ ? flash_mha_granularity
                      : std::vector<size_t>{1024, 2048, 3072, 4096}
     );
     npu_kernel_size_q_ = q_seq_len_;
@@ -3549,6 +3555,14 @@ void AMDGQOKernel::Compute(
     total_seq_len, use_flash_mha_ ? flash_mha_granularity_
                                   : std::vector<size_t>{1024, 2048, 3072, 4096}
   );
+
+  const auto is_supported =
+    mha_aie_kernel_info_.isSeqSupported(gqa_attrs.seq_len);
+  if (mladfVersion() == "aie4_v1" && !is_supported) {
+    // TODO: The output is incorrect when both RoPE and FlashMHA are enabled,
+    // and TXN padding is required on AIE4.
+    use_aie_rope_ = 0;
+  }
 
   npu_kernel_size_q_ = getNPUKernelGranularity(seq_len);
   context_chunk_size_ =
