@@ -29,13 +29,19 @@ jobs:
       - name: Checkout main repository
         uses: actions/checkout@v4
         with:
+          fetch-depth: 1
+
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+        with:
           path: ${{ steps.set_repo_name.outputs.repo_name }}
           fetch-depth: 0
           persist-credentials: false
           clean: false
           ref: ${{ github.ref }}
-      - name: Print Runner Environment
-        uses: ./.github/actions/print_runner_environment
 
       - name: Check Repo Variable
         env:
