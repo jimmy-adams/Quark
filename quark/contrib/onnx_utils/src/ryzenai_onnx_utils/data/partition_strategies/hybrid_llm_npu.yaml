@@ -43,7 +43,6 @@ passes:
     # - hybrid_llm_add_cast_attributes
     - hybrid_llm_add_empty_cast_attributes
     - hybrid_llm_prune_logits
-    - hybrid_llm_prune_logits_matmulnbits
     - simplify_matmulnbits
     - hybrid_llm_cast_logits
     - hybrid_llm_prune_validate

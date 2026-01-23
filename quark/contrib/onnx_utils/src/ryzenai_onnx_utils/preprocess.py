@@ -372,6 +372,17 @@ def check_dynamic_inputs(
     return graphs, has_dynamic_inputs, input_map, multiple_shapes
 
 
+def get_opsets(model: onnx.ModelProto) -> list[onnx.OperatorSetIdProto]:
+    if not model.opset_import:
+        opsets = [
+            onnx.OperatorSetIdProto(domain="ai.onnx", version=14),
+            onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
+        ]
+    else:
+        opsets = list(model.opset_import)
+    return opsets
+
+
 def fix_input_output_shapes(
     extractor: onnx.utils.Extractor,
     output_path: Path,
@@ -384,10 +395,7 @@ def fix_input_output_shapes(
     for index, graph in enumerate(graphs):
         local_output_path = output_path.parent / (stem + f"_{index}.onnx")
         location = f"{stem}_{index}.{external_data_extension}"
-        opsets = [
-            onnx.OperatorSetIdProto(domain="ai.onnx", version=14),
-            onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
-        ]
+        opsets = get_opsets(extractor.model)
         model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
         (Path(local_output_path).parent / location).unlink(True)
         onnx.save_model(
@@ -664,7 +672,7 @@ def infer_shapes(
     old_external_location: str,
     external_data_extension: str,
 ) -> None:
-    extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, False)
+    extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, True)
 
     # the location is only used if save_as_external is True
     stem = output_path.stem
@@ -687,10 +695,7 @@ def infer_shapes(
     except ValueError:
         _logger.warning("shape infer infinite loop, continue.")
         graph = extractor.graph
-    opsets = [
-        onnx.OperatorSetIdProto(domain="ai.onnx", version=14),
-        onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
-    ]
+    opsets = get_opsets(extractor.model)
     model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
     with contextlib.chdir(output_path.parent):
         onnx.save_model(
@@ -699,16 +704,14 @@ def infer_shapes(
             save_as_external_data=save_as_external,
             location=location,
         )
-    # for some reason, the step above doesn't save a new external file so
-    # rename the old one to the new name
-    if save_as_external and not output_external_data.exists():
-        for path in [
-            input_path.parent / old_external_location,
-            input_path.parent / f"temp_external.{external_data_extension}",
-        ]:
-            if path.exists():
-                os.rename(path, output_path.parent / location)
-                break
+
+    if save_as_external:
+        temp_path = output_path.parent / f"temp_external.{external_data_extension}"
+        if temp_path.exists():
+            if not output_external_data.exists():
+                temp_path.rename(output_path.parent / location)
+            else:
+                temp_path.unlink(True)
 
 
 def complete_node_names(input_path: Path, output_path: Path) -> None:
@@ -932,6 +935,7 @@ def main(args: argparse.Namespace) -> None:
             save_as_external_data=save_as_external,
             location=location,
         )
+
     _logger.info("Inferring shapes...")
     if args.optimize is None:
         tmp_model_1 = tmp_model_0
@@ -965,6 +969,13 @@ def main(args: argparse.Namespace) -> None:
                 f"{args.output_path.stem}.{args.external_data_extension}",
                 optimizer.finalize(),
                 args.size_threshold,
+            )
+            infer_shapes(
+                args.output_path,
+                args.output_path,
+                save_as_external,
+                f"{args.output_path.stem}.{args.external_data_extension}",
+                args.external_data_extension,
             )
     dynamic_shape_infer(
         args.output_path,

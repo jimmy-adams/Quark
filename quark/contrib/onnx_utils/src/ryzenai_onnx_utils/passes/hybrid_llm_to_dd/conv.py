@@ -92,7 +92,7 @@ def replacement(
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below
     # +1 for sin_cos cache
-    match_index = int(pass_id.split("_")[2]) + 1
+    match_index = int(pass_id.split("_")[-1]) + 1
 
     weights = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(conv.input[1], extractor)
     weights_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(

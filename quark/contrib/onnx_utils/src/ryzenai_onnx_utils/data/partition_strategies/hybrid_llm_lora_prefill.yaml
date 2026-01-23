@@ -40,11 +40,12 @@ passes:
     - initializers_to_float16
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
-    - hybrid_llm_prune_logits_matmulnbits
+    - hybrid_llm_prune_logits
     - remove_parallel_casts
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
     - simplify_matmulnbits
+    - hybrid_llm_prune_validate
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:

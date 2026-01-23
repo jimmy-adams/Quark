@@ -18,10 +18,18 @@ def generate_pattern(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> list[list[str]]:
     fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
-    lora = params.get_bool_attr("lora", False)
-    hints_key = {"MladfMatMul", "FlatMLP", "FlatRMSAdd", "FLATMHA", "MLADFRMSNORM"}
-    if lora:
-        hints_key = {"MladfMatMul", "FlatRMSAdd", "FLATMHA", "SILU", "ELWMUL", "MLADFRMSNORM"}
+    hints_key = {
+        "MladfMatMul",
+        "FlatMLP",
+        "FlatRMSAdd",
+        "FLATMHA",
+        "MLADFADD",
+        "SILU",
+        "ELWMUL",
+        "MLADFRMSNORM",
+        "LiquidAILFM2GemmBf16",
+        "LiquidAILFM2MulConv1d",
+    }
 
     # topological sort before pattern generation to support splitting by layers
     # accurately
@@ -32,7 +40,7 @@ def generate_pattern(
     engine.partition()
     pattern_ = pg.PatternGenerator(engine)
     patterns = pattern_.get_patterns()
-    assert len(patterns) == 1
+    assert len(patterns) == 1, f"Expected one pattern, got {len(patterns)}"
     # for LLMs, we have a "floating" v_matmul on the front that doesn't match
     # otherwise so insert a parent cast so we can match correctly
 

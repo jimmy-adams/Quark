@@ -41,8 +41,9 @@ passes:
     - simplify_casts
     # - hybrid_llm_add_cast_attributes
     - hybrid_llm_add_empty_cast_attributes
-    - hybrid_llm_prune_logits_matmulnbits
+    - hybrid_llm_prune_logits
     - simplify_matmulnbits
+    - hybrid_llm_prune_validate
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:

@@ -1,10 +1,14 @@
 # Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -33,8 +37,6 @@ def replacement(
     except ValueError:
         block_size = 0
 
-    allow_unsupported = params.get_bool_attr("allow_unsupported", False)
-
     if "is_bfp16" in params.attributes:
         ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
 
@@ -47,9 +49,7 @@ def replacement(
             ryzenai_onnx_utils.transform.hybrid_llm.preprocess_qmoe_packed_weights(node, extractor, bits, block_size)
         )
     except RuntimeError:
-        if not allow_unsupported:
-            raise
-        print(f"Skip packing weights for QMoE {node.name}")
+        _logger.error(f"Skipping packing weights for QMoE {node.name}, the model will be invalid")
 
         qmoe_node = onnx.helper.make_node(
             "QMoE",

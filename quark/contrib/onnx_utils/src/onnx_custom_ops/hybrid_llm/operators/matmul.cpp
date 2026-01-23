@@ -118,7 +118,7 @@ void MatMulKernel::Compute(OrtKernelContext* context) {
 
   std::uint8_t* out_data_ptr = output_0.GetTensorMutableData<std::uint8_t>();
 
-  // need to implement/verfiy NPU/GPU path
+  // need to implement/verify NPU/GPU path
   auto backend = Backend::Cpu;  // getBackend(ctx);
 
   switch (backend) {

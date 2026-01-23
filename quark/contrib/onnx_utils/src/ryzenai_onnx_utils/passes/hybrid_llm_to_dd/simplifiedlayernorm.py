@@ -18,7 +18,9 @@ def replacement(
     # assuming all in same domain for now
     domain = params.get_domain("MLADFRMSNORM")
     first_in = subgraph[0]
-    sln_0 = subgraph[0] if len(subgraph) == 1 else subgraph[1]
+    for node in subgraph:
+        if node.op_type == "SimplifiedLayerNormalization":
+            sln_0 = node
     last_node = subgraph[-1]
     op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
 
@@ -65,7 +67,11 @@ def replacement(
 PATTERN = [
     ["Cast(?, a1)", "SimplifiedLayerNormalization([a1, ?], [a2])", "Cast([a2],?)"],
     # Gemma3-4B has casts around SLN in the MLP block
+    [
+        "SimplifiedLayerNormalization([?, ?], [a1])",
+        "Cast([a1], ?)",
+    ],
     ["Cast(?, a1)", "SimplifiedLayerNormalization([a1, ?], [?])"],
     ["SimplifiedLayerNormalization([?, ?], [?])"],
 ]
-REPLACEMENT = [replacement] * 3
+REPLACEMENT = [replacement] * 4

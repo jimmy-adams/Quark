@@ -5,12 +5,14 @@
 from __future__ import annotations
 
 import collections.abc
+import contextlib
 import copy
 import hashlib
 import itertools
 import logging
 import os
 import re
+import shutil
 import sys
 from collections.abc import Iterable, MutableSequence, Sequence
 from pathlib import Path
@@ -23,6 +25,7 @@ import onnx
 import onnx.external_data_helper
 import onnx.onnx_cpp2py_export.checker as c_checker
 
+import ryzenai_onnx_utils.proto as proto
 from ryzenai_onnx_utils.typing import DtypeType, PassFunction, ReplaceParams, ShapeType, is_sequence_of, is_static_shape
 
 from .lexer import Lexer
@@ -408,7 +411,7 @@ def load_tensor(name: str, extractor: onnx.utils.Extractor) -> None:
         return
     if name in extractor.wmap_loaded:  # type: ignore[attr-defined]
         return
-    props = extractor.model.metadata_props
+    props = extractor.model.graph.metadata_props
     path = None
     for prop in props:
         if prop.key == "onnx_utils_load":
@@ -503,6 +506,17 @@ def is_initializer(name: str, graph_or_extractor: onnx.utils.Extractor | onnx.Gr
     return any(initializer.name == name for initializer in graph_or_extractor.initializer)
 
 
+def is_initializer_or_const(name: str, graph_or_extractor: onnx.utils.Extractor | onnx.Graph) -> bool:
+    if is_initializer(name, graph_or_extractor):
+        return True
+
+    graph = graph_or_extractor.graph if isinstance(graph_or_extractor, onnx.utils.Extractor) else graph_or_extractor
+    parent_node = find_nodes_by_output(name, graph)[0]
+    return parent_node.op_type == "Constant" or (
+        len(parent_node.input) == 1 and is_initializer(parent_node.input[0], graph_or_extractor)
+    )
+
+
 def get_initializer(
     initializer_name: str,
     graph_or_extractor: onnx.GraphProto | onnx.utils.Extractor,
@@ -522,7 +536,7 @@ def get_initializer(
 def get_external_base_dir(extractor: onnx.utils.Extractor) -> str:
     path = os.getcwd()
     try:
-        props = extractor.model.metadata_props
+        props = extractor.model.graph.metadata_props
         for prop in props:
             if prop.key == "onnx_utils_load":
                 path = prop.value
@@ -532,6 +546,16 @@ def get_external_base_dir(extractor: onnx.utils.Extractor) -> str:
         if extractor.model is not None:
             raise
     return path
+
+
+def tensor_dtype_to_np_dtype(dtype: int) -> npt.DTypeLike:
+    np_dtype: npt.DTypeLike = onnx.helper.tensor_dtype_to_np_dtype(dtype)
+    if dtype == onnx.TensorProto.BFLOAT16:
+        np_dtype = ml_dtypes.bfloat16
+    elif dtype == onnx.TensorProto.INT4:
+        # INT4 data is read as UINT8
+        np_dtype = np.uint8
+    return np_dtype
 
 
 def get_initializer_as_numpy(
@@ -554,12 +578,7 @@ def get_initializer_as_numpy(
     path = get_external_base_dir(extractor)
     assert is_initializer(tensor.name, extractor)
     data = get_external_data_for_tensor(tensor, path)
-    np_dtype: npt.DTypeLike = onnx.helper.tensor_dtype_to_np_dtype(tensor.data_type)
-    if tensor.data_type == onnx.TensorProto.BFLOAT16:
-        np_dtype = ml_dtypes.bfloat16
-    elif tensor.data_type == onnx.TensorProto.INT4:
-        # INT4 data is read as UINT8
-        np_dtype = np.uint8
+    np_dtype = tensor_dtype_to_np_dtype(tensor.data_type)
 
     if do_reshape:
         assert tensor.data_type != onnx.TensorProto.INT4
@@ -581,7 +600,26 @@ def get_initializer_or_const(
     parent_node = find_nodes_by_output(name, extractor.graph)[0]
     if parent_node.op_type == "Constant":
         return get_initializer_as_numpy(parent_node.attribute[0].t, extractor, do_reshape)
-    raise ValueError(f"{name} is neither an initializer nor from a Constant node")
+    elif len(parent_node.input) == 1 and is_initializer(parent_node.input[0], extractor):
+        return get_initializer_as_numpy(parent_node.input[0], extractor, do_reshape)
+    raise ValueError(f"{name} is neither an initializer nor from a Constant/Constant-like node")
+
+
+def get_commutative_initializer_indices(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> tuple[int]:
+    """
+    For commutative binary operators, an initializer may be in index 0 or index
+    1. This function will check that only a single input is constant and return
+    the index of (non_initializer, initializer)
+    """
+    if len(node.input) != 2:
+        raise ValueError(f"Expected exactly two inputs for commutative operator, got {len(node.input)}")
+    if is_initializer_or_const(node.input[0], extractor) and is_initializer_or_const(node.input[1], extractor):
+        raise ValueError("Both inputs are initializers, expected only one")
+    if is_initializer_or_const(node.input[0], extractor):
+        return (1, 0)
+    if is_initializer_or_const(node.input[1], extractor):
+        return (0, 1)
+    raise ValueError(f"Neither input of {node.name} is an initializer")
 
 
 def convert_to_external(
@@ -656,35 +694,58 @@ def save_external_data(tensor: onnx.TensorProto, base_path: str, data: bytes) ->
         set_external_data(tensor, info.location, offset, data_file.tell() - offset)
 
 
-def save_external_data_with_extractor(
-    model: onnx.ModelProto,
+def save_initializers_with_extractor(
     extractor: onnx.utils.Extractor,
-    external_data_name: str,
     output_path: Path,
-    save_as_external: bool,
+    external_data_name: str,
     alias_shared_tensors: bool = False,
     size_threshold: int = 1024,
 ) -> None:
     if external_data_name:
         assert output_path.is_dir()
         (output_path / external_data_name).unlink(True)
-    offset = 0
     tensor_addresses: dict[str, tuple[int, int, npt.DTypeLike]] = {}
 
-    def append_external_data(
+    def recurse(
         extractor: onnx.utils.Extractor,
-        external_data_name: str,
         output_path: Path,
-        save_as_external: bool,
+        external_data_name: str,
+        alias_shared_tensors: bool,
+        size_threshold: int,
         offset: int,
-    ) -> tuple[list[onnx.TensorProto], int]:
+    ) -> int:
+        for node in extractor.graph.node:
+            for attr in node.attribute:
+                if attr.type == onnx.AttributeProto.GRAPH:
+                    offset = recurse(
+                        get_extractor(attr.g),
+                        output_path,
+                        external_data_name,
+                        alias_shared_tensors,
+                        size_threshold,
+                        offset,
+                    )
+                elif attr.type == onnx.AttributeProto.GRAPHS:
+                    for subgraph in attr.graphs:
+                        offset = recurse(
+                            get_extractor(subgraph),
+                            output_path,
+                            external_data_name,
+                            alias_shared_tensors,
+                            size_threshold,
+                            offset,
+                        )
+
+        del extractor.graph.initializer[:]
+
         unused_inits = []
         inits = []
         for init_name, init in extractor.wmap.items():
-            if is_used_initializer(init.name, extractor.model.graph):
-                np_data = get_initializer_as_numpy(init_name, extractor, do_reshape=False)
+            if is_used_initializer(init.name, extractor.graph):
+                with contextlib.chdir(output_path):
+                    np_data = get_initializer_as_numpy(init_name, extractor, do_reshape=False)
                 length = np_data.size * np_data.itemsize
-                if length > size_threshold and save_as_external:
+                if length > size_threshold and external_data_name:
                     init.ClearField("raw_data")
                     if alias_shared_tensors and init_name in tensor_addresses:
                         saved_length = tensor_addresses[init_name][1]
@@ -713,62 +774,73 @@ def save_external_data_with_extractor(
                         )
                         offset += length
                     save_external_data(init, str(output_path), np_data.tobytes())
-                    model.graph.initializer.append(init)
+                    extractor.graph.initializer.append(init)
                     inits.append(init)
                 else:
                     load_tensor(init_name, extractor)
                     del init.external_data[:]
                     init.data_location = onnx.TensorProto.DEFAULT
-                    model.graph.initializer.append(init)
+                    extractor.graph.initializer.append(init)
                     inits.append(init)
             else:
                 unused_inits.append(init_name)
         for init_name in unused_inits:
             del extractor.wmap[init_name]
-        return inits, offset
-
-    def recurse(subgraph: onnx.GraphProto, offset: int) -> int:
-        sub_model = onnx.helper.make_model(subgraph, producer_name="from_subgraph")
-        sub_extractor = get_extractor(sub_model)
-        del subgraph.initializer[:]
-        inits, offset = append_external_data(
-            sub_extractor,
-            external_data_name,
-            output_path,
-            save_as_external,
-            offset,
-        )
-        subgraph.initializer.extend(inits)
         return offset
 
-    for node in model.graph.node:
-        for attr in node.attribute:
-            if attr.type == onnx.AttributeProto.GRAPH:
-                offset = recurse(attr.g, offset)
-            elif attr.type == onnx.AttributeProto.GRAPHS:
-                for subgraph in attr.graphs:
-                    offset = recurse(subgraph, offset)
-    del model.graph.initializer[:]
-    append_external_data(extractor, external_data_name, output_path, save_as_external, offset)
+    recurse(extractor, output_path, external_data_name, alias_shared_tensors, size_threshold, 0)
+
+
+def delete_custom_metadata_props(model: onnx.ModelProto) -> None:
+    for prop in reversed(model.graph.metadata_props):
+        if prop.key == "onnx_utils_load":
+            model.graph.metadata_props.remove(prop)
 
 
 def save_model_without_external_data(model: onnx.ModelProto, f: Path) -> None:
     """
     This is a snippet of onnx.save_model but only the part that serializes the
     onnx model, assuming the external data has already been saved with
-    save_external_data_with_extractor()
+    save_initializers_with_extractor()
     Args:
         model (onnx.ModelProto): Model to save
         f (Path): Path to save it to
     """
+    delete_custom_metadata_props(model)
+
     serialized = onnx._get_serializer(None, f).serialize_proto(model)
     onnx._save_bytes(serialized, f)
 
 
-def delete_model(model_path: Path, external_data_extension: str) -> None:
-    model_path.unlink(True)
-    model_path.with_suffix(f".{external_data_extension}").unlink(True)
-    model_path.with_suffix(".pb.bin").unlink(True)
+def delete_model(
+    model_path: Path,
+    external_data_extension: str,
+    model: bool = True,
+    onnx_external_data: bool = True,
+    header: bool = True,
+    external_data: bool = True,
+) -> None:
+    _logger.debug("Deleting model and associated files at %s", model_path)
+    missing_ok = True
+    if model:
+        model_path.unlink(missing_ok)
+    if onnx_external_data:
+        model_path.with_suffix(f".{external_data_extension}").unlink(missing_ok)
+    if header:
+        model_path.with_suffix(".pb.bin").unlink(missing_ok)
+    if external_data:
+        model_path.with_suffix(".bin").unlink(missing_ok)
+
+
+def rename_external_data_file(original_model: Path, final_model: Path) -> None:
+    _logger.debug("Renaming external data file from %s to %s", original_model.stem, final_model.stem)
+    original_header = original_model.with_suffix(".pb.bin")
+    new_header = final_model.with_suffix(".pb.bin")
+    new_external_data = final_model.with_suffix(".bin")
+    proto.rename_external_data_file(original_header, new_external_data.name, new_header)
+    external_data_file = original_model.with_suffix(".bin")
+    if external_data_file.exists():
+        shutil.copyfile(external_data_file, new_external_data)
 
 
 def get_initializers(
@@ -1009,8 +1081,7 @@ def split_subgraph(subgraph: list[onnx.NodeProto], split_count: int) -> list[lis
         _logger.warning("Layer indices are not strictly increasing for dynamic splitting, defaulting to numeric split")
         return _split_subgraph_by_count(subgraph, split_count)
 
-    layers_per_chunk, leftover = divmod(layer_count, split_count)
-    print(f"Splitting {layer_count} layers into {split_count} chunks of {layers_per_chunk} layers each")
+    layers_per_chunk, _leftover = divmod(layer_count, split_count)
     splits = [
         subgraph[cross_over[i * layers_per_chunk] : cross_over[(i + 1) * layers_per_chunk]]
         for i in range(0, split_count)
@@ -1315,6 +1386,9 @@ def get_extractor(m: onnx.ModelProto | onnx.GraphProto) -> onnx.utils.Extractor:
         extractor.graph = m
     extractor.wmap = extractor._build_name2obj_dict(extractor.graph.initializer)  # type: ignore[no-untyped-call]
     extractor.vimap = extractor._build_name2obj_dict(extractor.graph.value_info)  # type: ignore[no-untyped-call]
+    with contextlib.suppress(AttributeError):
+        # older onnx versions don't have this function so skip it
+        extractor.outmap = extractor._build_output_dict(extractor.graph)
 
     extractor.wmap_loaded = set()  # type: ignore[attr-defined]
     return extractor
@@ -1328,8 +1402,9 @@ def load_model(path: Path | str, load_external_data: bool, infer_shapes: bool = 
         onnx.shape_inference.infer_shapes_path(path)
     model = onnx.load_model(path, load_external_data=load_external_data)
 
+    delete_custom_metadata_props(model)
     if not load_external_data:
-        model.metadata_props.add(key="onnx_utils_load", value=str(path.parent))
+        model.graph.metadata_props.add(key="onnx_utils_load", value=str(path.parent))
     return model
 
 

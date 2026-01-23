@@ -46,12 +46,13 @@ passes:
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
     # to remove castavx insertions
-    - hybrid_llm_reshape_bfloat16
+    - hybrid_llm_simplify_reshape
     - hybrid_llm_transpose_matmul
-    - hybrid_llm_prune_logits_matmulnbits
+    - hybrid_llm_prune_logits
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
     - simplify_matmulnbits
+    - hybrid_llm_prune_validate
     - hybrid_llm_cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:

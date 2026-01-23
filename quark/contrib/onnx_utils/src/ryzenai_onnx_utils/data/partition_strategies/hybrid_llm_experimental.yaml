@@ -30,7 +30,7 @@ passes:
     - hybrid_llm_gqa_rotary_dim
     - hybrid_llm_add_npu_weights
     - hybrid_llm_transpose_matmul
-    - hybrid_llm_prune_logits_matmulnbits
+    - hybrid_llm_prune_logits
     - remove_parallel_casts
     - hybrid_llm_simplify_casts
     - hybrid_llm_add_cast_attributes

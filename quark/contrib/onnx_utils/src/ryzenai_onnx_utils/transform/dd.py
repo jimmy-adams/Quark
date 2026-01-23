@@ -13,8 +13,6 @@ import onnx
 import ryzenai_dynamic_dispatch as dd
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.partitioner
-import ryzenai_onnx_utils.preprocess
 import ryzenai_onnx_utils.utils
 from ryzenai_onnx_utils.matcher import add_attribute, delete_attribute
 

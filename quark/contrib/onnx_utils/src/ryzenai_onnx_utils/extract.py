@@ -203,6 +203,7 @@ def extract_supported_nodes(
 
         # exclude initializer inputs
         inputs = [x for x in node.input if x not in extractor.wmap]
+        inputs = list(filter(None, inputs))  # remove empty strings
         outputs = node.output
 
         # remove any global model inputs from the new outputs

@@ -19,13 +19,9 @@ def replacement(
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below
-    subpass_index = int(pass_id.split("_")[1])
-    # matched patterns occur in pairs so correct the external buffer index for later matched patterns
-    subpass_index = int(pass_id.split("_")[1]) % 2
-
-    match_index = int(pass_id.split("_")[2])
-    buffer_offset = (subpass_index + match_index) * 4
-    alias_offset = (subpass_index + match_index) * 2
+    match_index = int(pass_id.split("_")[1])
+    buffer_offset = match_index * 4
+    alias_offset = match_index * 2
 
     if ryzenai_onnx_utils.matcher.has_attribute(mha, "external_buffers"):
         return subgraph, [], None
@@ -48,9 +44,9 @@ def replacement(
     # first is the onnx arg index (inputs + outputs) and second is buffer index,
     # third is index in the buffer, fourth is an alias index
     if window_offset > 0:
-        external_buffers.extend([4 + ort_offset, 1, 0, 0])  # sin/cos cache
-    else:
         external_buffers.extend([4 + ort_offset, 2, 0, 0])  # sin/cos cache
+    else:
+        external_buffers.extend([4 + ort_offset, 1, 0, 0])  # sin/cos cache
     external_buffers.extend([1 + ort_offset, 0, buffer_offset + 0, alias_offset + 0])  # past k
     external_buffers.extend([2 + ort_offset, 0, buffer_offset + 1, alias_offset + 1])  # past v
     external_buffers.extend(
@@ -84,52 +80,5 @@ def replacement(
     return subgraph, [], None
 
 
-PATTERN = [
-    [
-        "CastAvx(?, a1)",
-        "MladfMatMul([a1,?,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?,?], ?)",
-        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
-    ],
-    [
-        "FlatRMSAdd([?,?], [?, a1])",
-        "MladfMatMul([a1,?,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?,?], ?)",
-        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
-    ],
-    [
-        "MLADFRMSNORM([?,?], a1)",
-        "MladfMatMul([a1,?,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?,?], ?)",
-        "MLADFRMSNORM([a0,?], a3)",
-        "MLADFRMSNORM([a2,?], a4)",
-        "FLATMHA([a3,a4,?,?,?,?,?,?], [?,?])",
-    ],
-    [
-        "FlatRMSAdd([?,?], [?, a1])",
-        "MladfMatMul([a1,?,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?,?], ?)",
-        "MLADFRMSNORM([a0,?], a3)",
-        "MLADFRMSNORM([a2,?], a4)",
-        "FLATMHA([a3,a4,?,?,?,?,?,?], [?,?])",
-    ],
-    [
-        "MLADFRMSNORM([?,?], a1)",
-        "MladfMatMul([a1,?,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?,?], ?)",
-        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
-    ],
-    [
-        "FlatRMSAdd([?,?], [?, a1])",
-        "MladfMatMul([a1,?,?,?,?,?], a0)",
-        "MladfMatMul([a1,?,?,?,?,?], a2)",
-        "MladfMatMul([a1,?,?,?,?,?], ?)",
-        "FLATMHA([a0,a2,?,?,?,?], [?,?])",
-    ],
-]
-REPLACEMENT = [replacement] * 6
+PATTERN = ["FLATMHA([a0,?,?,?,?], [?,?])"]
+REPLACEMENT = replacement

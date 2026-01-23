@@ -15,7 +15,7 @@ from ryzenai_onnx_utils.typing import PassOutputArgs, StrictPassOutputArgs
 
 def trig_cache_builder(
     cos_data: npt.NDArray[Any], sin_data: npt.NDArray[Any], rotary_interleaved: bool = False
-) -> tuple[npt.NDArray[np.dtype("bfloat16")], npt.NDArray[np.dtype("bfloat16")]]:
+) -> tuple[npt.NDArray[np.generic], npt.NDArray[np.generic]]:
     cos_shape_0, cos_shape_1 = cos_data.shape
     m_stride = cos_shape_1 * 4
     diff_offset = cos_shape_1 * 2

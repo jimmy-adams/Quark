@@ -58,6 +58,7 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("FlatRMSAdd")
     ssln = subgraph[0]
+    output = subgraph[-1]
     new_nodes = []
     new_initializers = []
     new_tvis = []
@@ -91,7 +92,7 @@ def replacement(
     gamma_bf = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(gamma, ssln.input[2] + ".bf")
     new_initializers.append(gamma_bf)
     new_initializers.append(eps_tensor)
-    output_cast_0, output_tvi_0 = add_cast_bfloat16_to_dtype_auto(ssln.output[0], pass_id, domain, extractor)
+    output_cast_0, output_tvi_0 = add_cast_bfloat16_to_dtype_auto(output.output[0], pass_id, domain, extractor)
     new_nodes.extend(output_cast_0)
     new_tvis.extend(output_tvi_0)
 
@@ -137,6 +138,7 @@ def replacement(
 
 
 PATTERN = [
+    ["SkipSimplifiedLayerNormalization([?,?,?], [a1,?,?,?])", "Cast([a1], ?)"],
     ["SkipSimplifiedLayerNormalization([?,?,?], [?,?,?,?])"],
 ]
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * 2

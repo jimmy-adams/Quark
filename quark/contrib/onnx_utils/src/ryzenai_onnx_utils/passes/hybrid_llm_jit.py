@@ -52,7 +52,7 @@ def is_npu_weight(initializer_name: str) -> bool:
 
 
 def is_gpu_weight(initializer_name: str) -> bool:
-    return "MatMulNBits" in initializer_name and not is_npu_weight(initializer_name)
+    return "MatMul" in initializer_name and not is_npu_weight(initializer_name)
 
 
 def is_embedding(initializer_name: str, op_type: str) -> bool:

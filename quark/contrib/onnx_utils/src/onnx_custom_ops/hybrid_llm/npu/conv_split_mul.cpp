@@ -2,6 +2,9 @@
 
 #include "conv_split_mul.hpp"
 
+#include <cassert>
+#include <vector>
+
 #include "common.hpp"
 #include "npu_utils.hpp"
 #include "ops/ops_common/dtype_utils.h"
@@ -44,7 +47,7 @@ AMDConvSplitMulKernel::AMDConvSplitMulKernel(
   : NpuOp(info, session_configs), ss_(session_configs) {
   if (ss_->instances__ == 0) {
     Ort::ConstKernelInfo info2(info);
-    // auto header = initializeNpuOp("ConvSplitMul", session_configs, info2);
+    auto header = initializeNpuOp("ConvSplitMul", session_configs, info2);
 
     std::map<std::string, std::any> attr{
       {"pdi_name", std::string("DPU_7")},
@@ -92,7 +95,8 @@ AMDConvSplitMulKernel::AMDConvSplitMulKernel(
       );
 
     // ss_->shared_buffer_ = SharedBuffer::Client("CSM", session_id_, name());
-    const int max_seq_len = 3072;  // max input seq len the LFM2 model supported
+    const int max_seq_len =
+      maxSeqLength();  // max input seq len the LFM2 model supported
     initBufBos(max_seq_len);
   }
   ss_->instances__++;
@@ -137,6 +141,64 @@ void AMDConvSplitMulKernel::ConvNpu(
   ss_->dd_conv_->execute(inp_tensors, out_tensors);
 }
 
+// input  : [N, W, C]
+// weight : [M, C/G, kw]
+// bias   : [M] (optional)
+// output : [N, W_out, M]
+void AMDConvSplitMulKernel::Conv1DSim(
+  const uint16_t* input, const uint16_t* weight, const uint16_t* bias,
+  uint16_t* output, int N, int W, int C, int M, int kw, int groups, int stride,
+  int padding, int dilation
+) {
+  assert(C % groups == 0);
+  assert(M % groups == 0);
+
+  const int Cg = C / groups;
+  const int Mg = M / groups;
+
+  const int W_out = (W + 2 * padding - dilation * (kw - 1) - 1) / stride + 1;
+
+  auto in_idx = [&](int n, int w, int c) { return n * W * C + w * C + c; };
+
+  auto wt_idx = [&](int m, int c, int k) {
+    // weight layout: [M, Cg, kw]
+    return m * Cg * kw + c * kw + k;
+  };
+
+  auto out_idx = [&](int n, int w, int m) {
+    if (w > 0) {  // slice out first row.
+      return n * (W_out - 1) * M + (w - 1) * M + m;
+    } else {
+      return n * (W_out - 1) * M + w * M + m;
+    }
+  };
+
+  for (int n = 0; n < N; ++n) {
+    for (int w_out = 0; w_out < W_out; ++w_out) {
+      for (int g = 0; g < groups; ++g) {
+        const int c_base = g * Cg;
+        const int m_base = g * Mg;
+
+        for (int m = 0; m < Mg; ++m) {
+          const int m_idx = m_base + m;
+          float sum = bias ? bias[m_idx] : 0.0f;
+
+          for (int k = 0; k < kw; ++k) {
+            const int w_in = w_out * stride + k * dilation - padding;
+            if (w_in < 0 || w_in >= W) continue;
+
+            for (int c = 0; c < Cg; ++c) {
+              sum += bfloat16_to_float(input[in_idx(n, w_in, c_base + c)]) *
+                     bfloat16_to_float(weight[wt_idx(m_idx, c, k)]);
+            }
+          }
+          output[out_idx(n, w_out, m_idx)] = float_to_bfloat16(sum);
+        }
+      }
+    }
+  }
+}
+
 void AMDConvSplitMulKernel::ConvCpu(
   Ort::MemoryInfo const& cpu_mem_info, uint16_t* inp_bf16_ptr,
   uint16_t* wts_bf16_ptr, uint16_t* conv_out_ptr, std::vector<int64_t> inp_dims,
@@ -175,8 +237,9 @@ void AMDConvSplitMulKernel::ConvCpu(
   PROFILING_END(cpu_trans_before, false, name().c_str())
 
   PROFILING_START(cast_wts)
+  // reuse conv_in_ptr + split0_ptr for conv float output
   float* wts_fp_ptr =
-    (float*)ss_->split1_ptr_ + 4 * conv_out_dims[2] * sizeof(float);
+    (float*)ss_->split2_ptr_ + 4 * conv_out_dims[2] * sizeof(float);
   ryzenai::bfloat16_buffer_to_float(wts_bf16_ptr, wts_elems, wts_fp_ptr);
   PROFILING_END(cast_wts, false, name().c_str())
 
@@ -478,10 +541,20 @@ void AMDConvSplitMulKernel::Compute(OrtKernelContext* context) {
   };
 
   if (conv_cpu_en || seq_len <= 256) {
-    ConvCpu(
-      cpu_mem_info, ss_->conv_in_ptr_, wts_ptr, (uint16_t*)ss_->transpose_ptr_,
-      conv_inp_dims, conv_wts_dims, conv_out_dims, context
-    );
+    bool cpu_sim_en = true;
+    if (cpu_sim_en) {
+      Conv1DSim(
+        ss_->conv_in_ptr_, wts_ptr, nullptr, (uint16_t*)ss_->transpose_ptr_,
+        conv_inp_dims[0], conv_inp_dims[1], conv_inp_dims[2], conv_wts_dims[0],
+        conv_wts_dims[2], 2048
+      );
+    } else {
+      ConvCpu(
+        cpu_mem_info, ss_->conv_in_ptr_, wts_ptr,
+        (uint16_t*)ss_->transpose_ptr_, conv_inp_dims, conv_wts_dims,
+        conv_out_dims, context
+      );
+    }
   } else {
     ConvNpu(
       ss_->conv_in_ptr_, wts_ptr, (uint16_t*)ss_->transpose_ptr_, conv_inp_dims,
