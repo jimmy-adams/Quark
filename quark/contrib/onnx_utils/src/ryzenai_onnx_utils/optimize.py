@@ -60,6 +60,7 @@ class LlmArgs(OptimizeArgs):
         self.jit: bool | None = args.jit
         self.lora: bool | None = args.lora
         self.max_seq_len: int | None = args.max_seq_len
+        self.mladf_version: str = args.mladf_version
         self.model_type: str = args.model_type
         self.prune_logits: bool | None = args.prune_logits
         self.shared_weights: bool | None = args.shared_weights
@@ -187,6 +188,14 @@ def configure_parser(subparser: argparse._SubParsersAction):
         "--max-seq-len",
         type=int,
         help="Set the maximum sequence length for models using NPU fusion",
+    )
+
+    llm_parser.add_argument(
+        "--mladf-version",
+        type=str,
+        choices=[e.value for e in strategy_builder.MladfVersion],
+        default=strategy_builder.MladfVersion.AIE2,
+        help="Set the mladf_version for the model.",
     )
 
     llm_parser.add_argument(

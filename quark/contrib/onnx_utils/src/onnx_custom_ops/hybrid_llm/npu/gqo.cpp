@@ -3551,8 +3551,14 @@ void AMDGQOKernel::Compute(
 
   const int32_t* seq_len_k = seqlens_k.GetTensorData<int32_t>();
   int total_seq_len = seq_len_k[0] + 1;
+  std::vector<size_t> flash_mha_granularity;
+  if (mladfVersion() == "v2") {
+    flash_mha_granularity = kFlashMhaGranularityAie2_;
+  } else {
+    flash_mha_granularity = kFlashMhaGranularityAie4_;
+  }
   npu_kernel_size_ = getNPUKernelGranularity(
-    total_seq_len, use_flash_mha_ ? flash_mha_granularity_
+    total_seq_len, use_flash_mha_ ? flash_mha_granularity
                                   : std::vector<size_t>{1024, 2048, 3072, 4096}
   );
 

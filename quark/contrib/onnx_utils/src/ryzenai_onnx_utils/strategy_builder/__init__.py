@@ -17,9 +17,15 @@ class Priority(enum.StrEnum):
     DEFAULT = "default"
 
 
+class MladfVersion(enum.StrEnum):
+    AIE2 = "v2"
+    AIE4_V1 = "aie4_v1"
+    FLAT = "flat"
+
+
 class StrategyBuilder(abc.ABC):
     @abc.abstractmethod
     def save(self, output_strategy_path: Path): ...
 
 
-__all__ = ["PassBuilder", "StrategyBuilder", "ModelType", "Priority"]
+__all__ = ["PassBuilder", "StrategyBuilder", "ModelType", "Priority", "MladfVersion"]
