@@ -21,9 +21,20 @@ import json_parser
 
 
 def tag_docker_image(source_tag: str, destination_tag: str) -> None:
-    logger.info(f"Creating docker image tag '{destination_tag}' from '{source_tag}'...")
+    """Tag a Docker image with a new tag name.
+
+    Args:
+        source_tag: The existing Docker image tag to copy from.
+        destination_tag: The new tag name to apply to the image.
+
+    Raises:
+        subprocess.CalledProcessError: If the docker tag command fails.
+    """
+    logger.info(f"Tagging docker image: '{source_tag}' -> '{destination_tag}'")
     tag_command = ["docker", "tag", source_tag, destination_tag]
+    logger.debug(f"Executing command: {' '.join(tag_command)}")
     subprocess.run(tag_command, check=True)
+    logger.debug(f"Successfully tagged image '{destination_tag}'")
 
 
 def build_docker_image(
@@ -40,12 +51,55 @@ def build_docker_image(
     git_token_from_env: str | None,
     no_cache: bool,
 ) -> str:
+    """Build a Docker image for Quark with specified configuration.
+
+    This function builds a Docker image using the appropriate Dockerfile template
+    based on the OS and accelerator type. It configures build arguments for
+    Python, PyTorch, ONNX Runtime versions, and optionally includes Quark
+    installation from source or pip.
+
+    Args:
+        tag: The Docker image tag to assign to the built image.
+        accelerator_version: Accelerator type and version (e.g., 'cpu', 'rocm-6.2.4', 'cuda-11.8.0').
+        image_type: Type of image to build ('base', 'devel', or 'runtime').
+        os_version: Operating system version (e.g., 'ubuntu-22.04').
+        python_version: Python version to install (e.g., '3.11').
+        pytorch_version: PyTorch version to install (e.g., '2.6.0').
+        onnxruntime_version: ONNX Runtime version to install (e.g., '1.22.0').
+        quark_version: Quark version to install (git tag, branch, or commit hash).
+                       Required if image_type is not 'base'.
+        quark_from_source: If True, install Quark from source; otherwise use pip.
+        git_token: Git token for accessing private repositories when installing from source.
+        git_token_from_env: Environment variable name containing the git token.
+        no_cache: If True, build without using Docker layer cache.
+
+    Returns:
+        The tag name of the built image (same as input tag parameter).
+
+    Raises:
+        subprocess.CalledProcessError: If the docker build command fails.
+        FileNotFoundError: If the Dockerfile template is not found.
+    """
+    logger.debug("Starting docker image build with parameters:")
+    logger.debug(f"  tag: {tag}")
+    logger.debug(f"  accelerator_version: {accelerator_version}")
+    logger.debug(f"  image_type: {image_type}")
+    logger.debug(f"  os_version: {os_version}")
+    logger.debug(f"  python_version: {python_version}")
+    logger.debug(f"  pytorch_version: {pytorch_version}")
+    logger.debug(f"  onnxruntime_version: {onnxruntime_version}")
+    logger.debug(f"  quark_version: {quark_version}")
+    logger.debug(f"  quark_from_source: {quark_from_source}")
+    logger.debug(f"  no_cache: {no_cache}")
+
     dockerfile = json_parser.get_dockerfile(os_version, accelerator_version)
     base_image = json_parser.get_dockerfile_base_image(os_version, accelerator_version, image_type)
+    logger.info(f"Using dockerfile: {dockerfile} and base image: {base_image}")
+
     logger.info(f"Building docker image '{tag}'...")
     if quark_version is not None:
         from_source_str = "from source" if quark_from_source else "from pip install"
-        logger.info(f"Quark version: {quark_version} {from_source_str}")
+        logger.info(f"Quark version: {quark_version} ({from_source_str})")
 
     build_args = [
         "--build-arg",
@@ -76,20 +130,42 @@ def build_docker_image(
             if git_token:
                 git_token_env_name = "GIT_TOKEN"
                 os.environ[git_token_env_name] = git_token
+                logger.debug("Using git token from --git-token argument")
             else:
                 git_token_env_name = git_token_from_env
+                logger.debug(f"Using git token from environment variable: {git_token_from_env}")
             build_args += ["--secret", f"id=git_token,env={git_token_env_name}"]
 
-    build_args += ["--no-cache"] if no_cache else []
+    if no_cache:
+        logger.debug("Building with --no-cache flag (cache disabled)")
+        build_args += ["--no-cache"]
+    else:
+        logger.debug("Building with cache enabled")
+
     build_args += [".."]
     build_env = os.environ.copy()
     build_env["DOCKER_BUILDKIT"] = "1"
     build_env["BUILDKIT_PROGRESS"] = "plain"
 
-    subprocess.run(["docker", "build"] + build_args, check=True, env=build_env)
+    docker_build_command = ["docker", "build"] + build_args
+    logger.debug(f"Executing docker build command with {len(build_args)} arguments: {' '.join(docker_build_command)}")
+    subprocess.run(docker_build_command, check=True, env=build_env)
+    logger.debug(f"Docker build completed successfully for '{tag}'")
 
 
 def docker_login(registry: str, username: str, password: str) -> None:
+    """Authenticate with a Docker registry.
+
+    Args:
+        registry: Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local').
+        username: Username for registry authentication.
+        password: Password or token for registry authentication.
+
+    Raises:
+        subprocess.CalledProcessError: If the docker login command fails.
+    """
+    logger.debug(f"Preparing docker login to registry: {registry}")
+    logger.debug(f"Using username: {username}")
     login_command = [
         "docker",
         "login",
@@ -101,15 +177,40 @@ def docker_login(registry: str, username: str, password: str) -> None:
     logger.info(f"Logging in to registry {registry}...")
     logger.debug(f"Docker login command: {' '.join(login_command)}")
     subprocess.run(login_command, input=f"{password}\n", text=True, check=True)
+    logger.debug(f"Successfully logged in to registry {registry}")
 
 
 def push_docker_image(image_name: str) -> None:
-    logger.info(f"Pushing image {image_name}...")
+    """Push a Docker image to a registry.
+
+    Args:
+        image_name: Full image name including registry (e.g.,
+                   'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:tag').
+
+    Raises:
+        subprocess.CalledProcessError: If the docker push command fails.
+    """
+    logger.info(f"Preparing to push image {image_name}...")
     push_command = ["docker", "push", f"{image_name}"]
+    logger.debug(f"Executing command: {' '.join(push_command)}")
     subprocess.run(push_command, check=True)
+    logger.debug(f"Successfully pushed image '{image_name}'")
 
 
 def cli_parser() -> argparse.Namespace:
+    """Parse command-line arguments and validate them.
+
+    This function sets up the argument parser with all available options for
+    building, pushing, listing, and deleting Docker images. It also performs
+    validation to ensure required arguments are provided and combinations are valid.
+
+    Returns:
+        Parsed and validated command-line arguments.
+
+    Raises:
+        AssertionError: If required arguments are missing or invalid combinations
+                       are provided.
+    """
     parser = argparse.ArgumentParser(description="Build Docker images for Quark.")
     parser.add_argument(
         "--list-supported-images",
@@ -302,101 +403,197 @@ def cli_parser() -> argparse.Namespace:
 
 
 def delete_remote_image(docker_registry: str, tag: str):
-    logger.info(f"Trying to delete Docker image '{tag}'...")
+    """Delete a Docker image from a remote registry.
+
+    Uses JFrog CLI (jf) to search for and delete the specified image from the
+    registry. The image is only deleted if it exists in the registry.
+
+    Args:
+        docker_registry: Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local').
+        tag: Image tag or path to delete (e.g., 'amd_quark/20250523-cpu-base-py3.11-torch2.6.0-ubuntu22.04').
+
+    Raises:
+        subprocess.CalledProcessError: If the jf CLI commands fail.
+    """
+    logger.info(f"Trying to delete Docker image '{tag}' from registry: {docker_registry}...")
     tag = tag if tag.endswith("/") else tag + "/"
     _, repository_path = docker_registry.split("/", maxsplit=1) if "/" in docker_registry else ["", docker_registry]
+    logger.debug(f"Repository path: {repository_path}")
 
     # Check whether the repository_path exists in the remote
     jf_rt_s_count_command = ["jf", "rt", "s", "--count", tag]
+    logger.debug(f"Checking if image exists: {' '.join(jf_rt_s_count_command)}")
     result = subprocess.run(jf_rt_s_count_command, check=True, capture_output=True)
     found_image = int(result.stdout) > 0
+    logger.debug(f"Image search result: {result.stdout.decode().strip()} (found: {found_image})")
 
     # Only delete image when it is found
     if found_image:
         logger.info(f"Docker image '{tag}' found. Deleting it...")
         jf_rt_del_command = ["jf", "rt", "del", "--quiet", tag]
+        logger.debug(f"Executing delete command: {' '.join(jf_rt_del_command)}")
         result = subprocess.run(jf_rt_del_command, check=True, capture_output=True)
-        logger.info(result.stdout)
+        logger.debug(f"Delete command output: {result.stdout.decode().strip()}")
+        logger.info(result.stdout.decode().strip() if result.stdout else "Image deleted successfully")
     else:
-        logger.info(f"Docker image '{tag}' not found...")
+        logger.warning(f"Docker image '{tag}' not found in registry. Skipping deletion.")
 
 
 def list_remote_images(docker_registry: str, image_name: str):
-    logger.info(f"Listing remote Docker images from '{docker_registry}'...")
+    """List Docker images available in a remote registry.
+
+    Uses JFrog CLI (jf) to search for images matching the specified name pattern
+    and displays them using the json_parser.list_remote_images function.
+
+    Args:
+        docker_registry: Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local').
+        image_name: Image name pattern to search for (e.g., 'amd_quark').
+
+    Raises:
+        subprocess.CalledProcessError: If the jf CLI command fails.
+    """
+    logger.info(f"Listing remote Docker images from registry: {docker_registry}")
+    logger.debug(f"Image name pattern: {image_name}")
     _, repository_path = docker_registry.split("/", maxsplit=1) if "/" in docker_registry else ["", docker_registry]
+    logger.debug(f"Repository path: {repository_path}")
 
     jf_rt_s_command = ["jf", "rt", "s", f"{repository_path}/{image_name}/*/manifest.json"]
+    logger.debug(f"Executing search command: {' '.join(jf_rt_s_command)}")
     result = subprocess.run(jf_rt_s_command, check=True, capture_output=True)
+    logger.debug(f"Found {len(json.loads(result.stdout))} images matching pattern")
     json_parser.list_remote_images(result.stdout)
 
 
 def delete_remote_image_older_than(older_than: str, docker_registry: str, pattern: str = None):
+    """Delete Docker images older than a specified date from a remote registry.
+
+    Searches for images matching the optional pattern, filters by creation date,
+    and deletes those older than the specified date. Images are processed one by one.
+
+    Args:
+        older_than: Cutoff date in format 'YYYY/MM/DD' (e.g., '2025/05/27').
+        docker_registry: Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local').
+        pattern: Optional image name pattern to filter by (e.g., 'amd_quark/*cpu-base').
+                 If None, all images are considered.
+
+    Raises:
+        subprocess.CalledProcessError: If the jf CLI commands fail.
+        ValueError: If the date format is invalid.
+    """
     pattern = pattern if pattern else ""
+    logger.debug("Starting deletion of old images with parameters:")
+    logger.debug(f"  pattern: '{pattern}'")
+    logger.debug(f"  older_than: {older_than}")
+    logger.debug(f"  registry: {docker_registry}")
     logger.info(
         f"Trying to delete Docker images with pattern '{pattern}' older than {older_than} from {docker_registry}..."
     )
     _, repository_path = docker_registry.split("/", maxsplit=1) if "/" in docker_registry else ["", docker_registry]
+    logger.debug(f"Repository path: {repository_path}")
 
     older_than_timestamp = datetime.strptime(older_than, "%Y/%m/%d").timestamp()
+    logger.debug(f"Cutoff timestamp: {older_than_timestamp} ({older_than})")
     jf_rt_s_command = ["jf", "rt", "s", f"{repository_path}/{pattern}*/manifest.json"]
+    logger.debug(f"Executing search command: {' '.join(jf_rt_s_command)}")
     try:
         result = subprocess.run(jf_rt_s_command, check=True, capture_output=True)
-    except subprocess.CalledProcessError:
-        logger.warning(result.stdout.decode())
-        logger.error(result.stderr.decode())
+    except subprocess.CalledProcessError as e:
+        logger.warning(f"Search command failed with stdout: {e.stdout.decode() if e.stdout else 'N/A'}")
+        logger.error(f"Search command failed with stderr: {e.stderr.decode() if e.stderr else 'N/A'}")
         raise
 
     images_json = json.loads(result.stdout)
+    logger.debug(f"Found {len(images_json)} images matching pattern")
+    deleted_count = 0
+    skipped_count = 0
     for image_meta in images_json:
+        image_path = image_meta["path"].replace("/manifest.json", "")
         created_timestamp = datetime.fromisoformat(image_meta["created"]).timestamp()
+        created_date = datetime.fromisoformat(image_meta["created"]).strftime("%Y-%m-%d")
+        logger.debug(f"Image {image_path}: created={created_date}, timestamp={created_timestamp}")
         if created_timestamp < older_than_timestamp:
-            delete_remote_image(docker_registry, image_meta["path"].replace("/manifest.json", ""))
+            logger.debug(f"Image {image_path} is older than cutoff, deleting...")
+            delete_remote_image(docker_registry, image_path)
+            deleted_count += 1
         else:
-            logger.info(f"Skipping deletion of {image_meta['path'].replace('/manifest.json', '')}")
+            logger.debug(f"Skipping deletion of {image_path} (created {created_date}, not older than {older_than})")
+            skipped_count += 1
+    logger.info(f"Deletion complete: {deleted_count} deleted, {skipped_count} skipped")
 
 
 def main():
+    """Main entry point for the Docker image management script.
+
+    Handles different operation modes:
+    - List supported images
+    - List remote images
+    - Delete images (single or by date)
+    - Build and optionally push images
+
+    The function orchestrates the workflow based on command-line arguments,
+    including Docker registry authentication, image building, tagging, and pushing.
+    """
+    logger.debug("Starting main execution")
     args = cli_parser()
+    logger.debug("Parsed CLI arguments, operation mode determined")
+
     if args.list_supported_images:
+        logger.debug("Operation: list supported images")
         json_parser.list_supported_images()
     elif args.list_remote_images:
+        logger.debug("Operation: list remote images")
+        logger.debug(f"Registry: {args.docker_registry}, Image name: {args.image_name}")
         list_remote_images(args.docker_registry, args.image_name)
     elif args.delete is not None or args.delete_older_than:
+        logger.debug("Operation: delete images")
+        logger.debug(f"Delete pattern: {args.delete}, Delete older than: {args.delete_older_than}")
         # Login is optional, but must be done before docker build when base_image is private
         if args.docker_username and args.docker_secret:
-            logger.info(f"Logging in to registry {args.docker_registry}...")
+            logger.debug("Docker credentials provided, attempting login")
             docker_username = (
                 args.docker_username if not args.docker_credentials_from_env else os.environ.get(args.docker_username)
             )
             docker_secret = (
                 args.docker_secret if not args.docker_credentials_from_env else os.environ.get(args.docker_secret)
             )
+            logger.debug(f"Using credentials from {'environment' if args.docker_credentials_from_env else 'arguments'}")
             docker_login(registry=args.docker_registry, username=docker_username, password=docker_secret)
+        else:
+            logger.debug("No docker credentials provided, skipping login")
         if args.delete_older_than:
             delete_remote_image_older_than(args.delete_older_than, args.docker_registry, args.delete)
         else:
             delete_remote_image(args.docker_registry, args.delete)
     else:
+        logger.debug("Operation: build/push images")
         tag = f"{args.image_name}:{args.image_version}-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
         latest_tag = f"{args.image_name}:latest-{args.accelerator_version.replace('-', '')}-{args.image_type}-py{args.python_version}-torch{args.pytorch_version}-onnxruntime{args.onnxruntime_version}-{args.os_version.replace('-', '')}"
+        logger.debug(f"Generated image tag: {tag}")
+        if args.tag_as_latest:
+            logger.debug(f"Generated latest tag: {latest_tag}")
 
         if args.save_image_name_to_file:
+            logger.debug(f"Saving image name to file: {args.save_image_name_to_file}")
             with open(args.save_image_name_to_file, "w") as f:
                 f.write(tag)
             logger.info(f"Image name '{tag}' saved to {args.save_image_name_to_file}.")
 
         # Login is optional, but must be done before docker build when base_image is private
         if args.docker_username and args.docker_secret:
-            logger.info(f"Logging in to registry {args.docker_registry}...")
+            logger.debug("Docker credentials provided, attempting login")
             docker_username = (
                 args.docker_username if not args.docker_credentials_from_env else os.environ.get(args.docker_username)
             )
             docker_secret = (
                 args.docker_secret if not args.docker_credentials_from_env else os.environ.get(args.docker_secret)
             )
+            logger.debug(f"Using credentials from {'environment' if args.docker_credentials_from_env else 'arguments'}")
             docker_login(registry=args.docker_registry, username=docker_username, password=docker_secret)
+        else:
+            logger.debug("No docker credentials provided, skipping login")
 
         if not args.skip_build:
+            logger.debug("Build step enabled, proceeding with docker build")
             build_docker_image(
                 tag=tag,
                 accelerator_version=args.accelerator_version,
@@ -413,25 +610,37 @@ def main():
             )
             logger.info(f"Docker image '{tag}' was built successfully.")
             if args.tag_as_latest:
+                logger.debug("Tagging image as latest")
                 tag_docker_image(source_tag=tag, destination_tag=latest_tag)
                 logger.info(f"Docker image '{latest_tag}' was tagged as latest successfully.")
+        else:
+            logger.debug("Build step skipped (--skip-build specified)")
 
         if args.push:
+            logger.debug("Push step enabled, proceeding with docker push")
             logger.info(f"Pushing Docker image '{tag}'...")
             image_name = f"{args.docker_registry}/{tag}"
+            logger.debug(f"Tagging image for registry: {tag} -> {image_name}")
             tag_docker_image(source_tag=tag, destination_tag=image_name)
             push_docker_image(image_name=image_name)
             logger.info(f"Push docker image '{tag}' to {args.docker_registry} successfully.")
             if args.tag_as_latest:
+                logger.debug("Pushing latest tag")
                 latest_image_name = f"{args.docker_registry}/{latest_tag}"
+                logger.debug(f"Tagging latest image for registry: {latest_tag} -> {latest_image_name}")
                 tag_docker_image(source_tag=latest_tag, destination_tag=latest_image_name)
                 push_docker_image(image_name=latest_image_name)
                 logger.info(f"Push docker image '{latest_tag}' to {args.docker_registry} successfully.")
+        else:
+            logger.debug("Push step skipped (--push not specified)")
+
+    logger.debug("Main execution completed")
 
 
 if __name__ == "__main__":
-    log_level = os.environ.get("LOG_LEVEL", "DEBUG").upper()
+    log_level = os.environ.get("LOG_LEVEL", "INFO").upper()
     logger = logging.getLogger(__name__)
-    logging.basicConfig(level=log_level)
+    logging.basicConfig(level=log_level, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    logger.debug(f"Logging initialized with level: {log_level}")
 
     main()

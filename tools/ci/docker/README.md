@@ -23,33 +23,43 @@ docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:0.8.1-rocm6.2.4
 
 In addition, non-official (development) images are also hosted for debugging/testing purposes:
 
-* amd_quark:YYYYMMDD-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04   # Nightly development image with Quark latest main branch build from MM/DD/YYYY for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cuda11.8.0-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04  # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cpu-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04         # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CPU-only, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-rocm6.4-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04   # Nightly development image with Quark latest main branch build from MM/DD/YYYY for ROCm 6.4, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cuda12.6.3-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04  # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CUDA 12.6.3, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cpu-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04         # Nightly development image with Quark latest main branch build from MM/DD/YYYY for CPU-only, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
 
-To pull a non-official image, e.g., amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04, run the following:
+To pull a non-official image, e.g., amd_quark:20250515-rocm6.4-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.4-devel-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
 ```
 
 Lastly, for CI usage, the following images without Quark installed are available:
 
-* amd_quark:YYYYMMDD-rocm6.2.4-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04         # Nightly image base build without Quark from MM/DD/YYYY for ROCm 6.2.4, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cuda11.8.0-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04        # Nightly image base build without Quark from MM/DD/YYYY for CUDA 11.8.0, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
-* amd_quark:YYYYMMDD-cpu-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04               # Nightly image base build without Quark from MM/DD/YYYY for cpu-ONLY, Python 3.11, PyTorch 2.6.0, ONNX Runtime 1.22.0 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-rocm6.4-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04         # Nightly image base build without Quark from MM/DD/YYYY for ROCm 6.4, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cuda12.6.3-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04        # Nightly image base build without Quark from MM/DD/YYYY for CUDA 12.6.3, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
+* amd_quark:YYYYMMDD-cpu-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04               # Nightly image base build without Quark from MM/DD/YYYY for cpu-ONLY, Python 3.11, PyTorch 2.9.0, ONNX Runtime 1.22.2 and Ubuntu 22.04
 
-To pull a CI image (without Quark), e.g., amd_quark:20250515-rocm6.2.4-devel-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04, run the following:
+To pull a CI image (without Quark), e.g., amd_quark:20250515-rocm6.4-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04, run the following:
 
 ```shell
 docker login xcoartifactory.xilinx.com/uai-docker-local
-docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.2.4-base-py3.11-torch2.6.0-onnxruntime1.22.0-ubuntu22.04
+docker pull xcoartifactory.xilinx.com/uai-docker-local/amd_quark:20250515-rocm6.4-base-py3.11-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
 ```
+
+## Tools Overview
+
+This directory contains two main Python modules:
+
+* **`manage_docker_image.py`**: Main script for building, pushing, listing, and deleting Docker images. It handles the complete workflow from building images to publishing them to registries.
+
+* **`json_parser.py`**: Configuration parser that reads `supported_images.json` to validate build parameters and determine appropriate Dockerfile templates and base images. It provides functions to query supported combinations of OS versions, accelerators, Python versions, PyTorch versions, and ONNX Runtime versions.
 
 ## Building a Docker Image
 
-The `manage_docker_image.py` script automates the process of building a Docker image for Quark.  It uses different template Dockerfiles for different environments (e.g., `images/Dockerfile.cpu`, `images/Dockerfile.cuda` and `images/Dockerfile.rocm`) and allows customization through command-line arguments.
+The `manage_docker_image.py` script automates the process of building a Docker image for Quark. It uses different template Dockerfiles for different environments (e.g., `images/Dockerfile.cpu`, `images/Dockerfile.cuda` and `images/Dockerfile.rocm`) and allows customization through command-line arguments.
+
+The script uses `supported_images.json` to validate that the specified combination of OS, accelerator, Python, PyTorch, and ONNX Runtime versions is supported. Use `--list-supported-images` to see all available combinations.
 
 ### Usage
 
@@ -70,7 +80,7 @@ options:
   --os-version OS_VERSION
                         Operating system for the image with its version (e.g., ubuntu-22.04). See options through --list-supported-images.
   --accelerator-version ACCELERATOR_VERSION
-                        The accelerator with the specified runtime version following the format <accelerator>[-<version>]. (e.g. cpu, rocm-6.2.4, cuda-11.8.0). The cpu accelerator does not require version. See options through --list-supported-images.
+                        The accelerator with the specified runtime version following the format <accelerator>[-<version>]. (e.g. cpu, rocm-6.4, cuda-12.6.3). The cpu accelerator does not require version. See options through --list-supported-images.
   --image-type {base,devel,runtime}
                         Image type for the image (e.g., devel). One of base, devel, runtime. devel images include quark and extra packages for development and testing. runtime images do not include extra packages. base does not include quark nor extra packages.
   --python-version PYTHON_VERSION
@@ -106,11 +116,12 @@ options:
   --delete DELETE       Optional: Delete the specified image from the registry. Can be used with --delete-dolder-than to specify a date range for deletion in addition to the name pattern.
   --delete-older-than DELETE_OLDER_THAN
                         Optional: Delete the all images from the registry older than the specified date using format YYYY/MM/DD. Can be used with --delete to specify a name pattern for deletion in addition to the date.
+  --tag-as-latest       Optional: Tag the built image as 'latest' in addition to the specified --image-version.
 ```
 
 **Example:**
 
-To build a Quark runtime image named amd_quark:<myusername> based on CPU, PyTorch 2.6.0, Python 3.11 and Ubuntu-22.04, run the following:
+To build a Quark runtime image named amd_quark:<myusername> based on CPU, PyTorch 2.9.0, Python 3.11 and Ubuntu-22.04, run the following:
 
 ```shell
 python manage_docker_image.py \
@@ -119,14 +130,14 @@ python manage_docker_image.py \
   --image-type runtime \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
-  --pytorch-version 2.6.0 \
-  --onnxruntime-version 1.22.0 \
+  --pytorch-version 2.9.0 \
+  --onnxruntime-version 1.22.2 \
   --image-name amd_quark \
   --image-version `whoami` \
   --quark-version main
 ```
 
-To build a Quark runtime image based on ROCm 6.2.4, PyTorch 2.6.0,  Python 3.11 and Ubuntu 22.04, run the following:
+To build a Quark runtime image based on ROCm 6.4, PyTorch 2.9.0,  Python 3.11 and Ubuntu 22.04, run the following:
 
 ```shell
 python manage_docker_image.py \
@@ -135,11 +146,29 @@ python manage_docker_image.py \
   --image-type runtime \
   --os-version ubuntu-22.04 \
   --python-version 3.11 \
-  --pytorch-version 2.6.0 \
-  --onnxruntime-version 1.22.0 \
+  --pytorch-version 2.9.0 \
+  --onnxruntime-version 1.22.2 \
   --image-name amd_quark \
   --image-version `whoami` \
   --quark-version main
+```
+
+To build and tag an image as 'latest' in addition to the version tag:
+
+```shell
+python manage_docker_image.py \
+  --quark-from-source \
+  --accelerator-version cpu \
+  --image-type runtime \
+  --os-version ubuntu-22.04 \
+  --python-version 3.11 \
+  --pytorch-version 2.9.0 \
+  --onnxruntime-version 1.22.2 \
+  --image-name amd_quark \
+  --image-version 0.8.1 \
+  --quark-version v0.8.1 \
+  --tag-as-latest \
+  --push
 ```
 
 To list existing remote images from xcoartifactory.xilinx.com
@@ -152,11 +181,11 @@ python manage_docker_image.py \
   --docker-secret=...
 ```
 
-To delete a Quark image named amd_quark/20250523-cpu-base-py3.11-torch2.6.0-ubuntu22.04 from xcoartifactory.xilinx.com/uai-docker-local:
+To delete a Quark image named amd_quark/20250523-cpu-base-py3.11-torch2.9.0-ubuntu22.04 from xcoartifactory.xilinx.com/uai-docker-local:
 
 ```shell
 python manage_docker_image.py \
-  --delete uai-docker-local/amd_quark/20250523-cpu-base-py3.11-torch2.6.0-ubuntu22.04 \
+  --delete uai-docker-local/amd_quark/20250523-cpu-base-py3.11-torch2.9.0-ubuntu22.04 \
   --docker-registry xcoartifactory.xilinx.com \
   --docker-username=... \
   --docker-secret=...
@@ -196,6 +225,42 @@ The Dockerfile is a template used by the manage_docker_image.py script. It uses 
 * BASE_IMAGE: Base OS for the image. It depends on the hardware in which the image will be executed (e.g. CPU, ROCm or CUDA).
 
 The Dockerfile installs Miniforge, creates a conda environment named quark-env, and installs the Quark repository (when applicable). The default shell is `/bin/bash`, allowing you to enter the container and activate the conda environment.
+
+## Logging
+
+Both `manage_docker_image.py` and `json_parser.py` include comprehensive logging to help with debugging. The logging system uses Python's standard `logging` module with the following levels:
+
+* **INFO** (default): Important operations and milestones (e.g., "Building docker image...", "Pushing image...")
+* **DEBUG**: Detailed flow information including parameters, commands, and intermediate steps
+* **WARNING**: Recoverable issues (e.g., image not found when deleting)
+* **ERROR**: Failures and exceptions with context
+
+To enable debug logging for detailed troubleshooting, set the `LOG_LEVEL` environment variable:
+
+```shell
+LOG_LEVEL=DEBUG python manage_docker_image.py --list-supported-images
+```
+
+The default log level is `INFO`, which provides useful information without excessive output. When debugging issues, setting `LOG_LEVEL=DEBUG` will show:
+
+* All function entry points with parameters
+* Command construction and execution details
+* Configuration lookups and validation steps
+* Dataflow through the execution paths
+* Detailed error context
+
+## Configuration File
+
+The `supported_images.json` file defines all supported combinations of:
+
+* Operating systems and versions (e.g., `ubuntu-22.04`)
+* Accelerator types and versions (e.g., `cpu`, `rocm-6.4`, `cuda-12.6.3`)
+* Image types (`base`, `runtime`, `devel`)
+* Python versions (e.g., `3.10`, `3.11`, `3.12`)
+* PyTorch versions (e.g., `2.9.0`)
+* ONNX Runtime versions (e.g., `1.21.1`, `1.22.2`)
+
+The `json_parser.py` module validates build parameters against this configuration and provides helper functions to query supported combinations. The `manage_docker_image.py` script automatically validates all parameters before building.
 
 <!--
 ## License
