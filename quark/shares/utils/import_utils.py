@@ -70,10 +70,15 @@ _pil_available, _pil_version = _is_package_available("PIL")  # pragma: no cover
 _datasets_available, _datasets_version = _is_package_available("datasets")  # pragma: no cover
 _requests_available, _requests_version = _is_package_available("requests")  # pragma: no cover
 _psutil_available, _psutil_version = _is_package_available("psutil")  # pragma: no cover
+_is_vllm_available, _ = _is_package_available("vllm")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
     return _torch_available
+
+
+def is_vllm_available() -> bool:  # pragma: no cover
+    return _is_vllm_available
 
 
 def is_torch_greater_or_equal_2_5() -> bool:

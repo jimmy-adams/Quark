@@ -916,7 +916,7 @@ def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: s
     """
     named_modules = dict(model.named_modules(remove_duplicate=False))
 
-    layers_online_rotation = set()
+    layers_online_rotation = []
     rotation_config = quantization_config.get_rotation_config()
     if rotation_config is not None:
         layers_online_rotation = RotationProcessor.get_online_rotation_layers(rotation_config, model)
