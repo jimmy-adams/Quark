@@ -187,7 +187,7 @@ jobs:
           docker_run_gpu_args="--group-add 1 --group-add 2 --device=/dev/kfd --device=/dev/dri"
         elif [[ ${{ inputs.accelerator-version }} =~ ^cuda* ]]; then
           echo "Using docker run with CUDA support."
-          docker_run_gpu_args="--group-add 1 --group-add 2 --gpus all"
+          docker_run_gpu_args="--gpus all"
         fi
 
         docker run \
