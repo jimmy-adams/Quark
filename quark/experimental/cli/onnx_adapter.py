@@ -9,6 +9,10 @@ import argparse
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
+    import quark.onnx_adapter.passes
+
+    _ = quark.onnx_adapter.passes
+
     from quark.experimental.cli import base_cli
     from quark.onnx_adapter import Engine, LoadConfigFromFileOrDict
     from quark.shares.utils.log import ScreenLogger
