@@ -19,10 +19,10 @@ from . import SUPPORTED_LLM_OPERATORS, LlmMode, LlmModel, genai_config
 _logger = logging.getLogger(__name__)
 
 
-def _conditional_true(explicit_bool: bool | None, condition: bool | None) -> bool:
+def _conditional_true(explicit_bool: bool | None, condition: bool) -> bool:
     if explicit_bool is not None:
         return explicit_bool
-    return condition is not None
+    return condition
 
 
 class LlmModelBase:

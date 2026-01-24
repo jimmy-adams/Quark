@@ -18,7 +18,7 @@ class Priority(enum.StrEnum):
 
 
 class MladfVersion(enum.StrEnum):
-    AIE2 = "v2"
+    AIE2 = "weights"
     AIE4_V1 = "aie4_v1"
     FLAT = "flat"
 
