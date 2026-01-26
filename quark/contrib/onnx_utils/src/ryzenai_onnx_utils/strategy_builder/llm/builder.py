@@ -217,7 +217,7 @@ class LlmModelBase:
         return operators
 
     def _set_token_fusion_attributes(self) -> None:
-        self._set_attribute("is_bfp16", strategy_builder.MladfVersion.FLAT)
+        self._set_attribute("is_bfp16", str(strategy_builder.MladfVersion.FLAT))
         self._set_attribute("is_llm", True)
 
         if self.args.dynamic_attention_mask is None:
