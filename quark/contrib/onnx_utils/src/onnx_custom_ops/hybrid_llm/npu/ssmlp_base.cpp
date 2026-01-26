@@ -1307,12 +1307,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // passing true to execute causes it to wait
   const bool execute_sync = !continueOnException();
 #ifdef _WIN32
-  bool execute_async = false;
-
-  // this is a known issue for AIE4.
-  if (mladfVersion() == "aie4_v1") {
-    execute_async = true;
-  }
+  // AIE4 is not able to run async mode
+  const bool execute_async = mladfVersion() == "aie4_v1";
 #else
   // on Linux, cannot execute in async mode: xrt::run objects go out of scope
   // in DD eager execute. Windows makes a copy unlike Linux

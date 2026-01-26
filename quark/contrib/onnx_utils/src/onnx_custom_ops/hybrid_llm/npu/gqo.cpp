@@ -2871,7 +2871,8 @@ void AMDGQOKernel::aie_execute(
       // on Linux, cannot execute in async mode: xrt::run objects go out of
       // scope in DD eager execute. Windows makes a copy unlike Linux
 #ifdef _WIN32
-      const bool wait = false;
+      // AIE4 is not able to run async mode
+      const bool wait = mladfVersion() == "aie4_v1";
 #else
       const bool wait = true;
 #endif  // _WIN32
