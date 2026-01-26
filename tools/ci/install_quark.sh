@@ -89,7 +89,7 @@ set_conda() {
     echo "Installing transformers==${transformers_version}..."
     pip install transformers==${transformers_version}
 
-    pip install setuptools wheel
+    pip install build setuptools wheel
 }
 
 verify_quark_basic_import() {
@@ -121,7 +121,7 @@ install_quark_from_current_src() {
         pip install -e .
     else
         echo "Installing quark from locally built wheel"
-        python setup.py sdist bdist_wheel -d output_whl
+        python -m build . --sdist --wheel --outdir output_whl
         pip install output_whl/*.whl
     fi
     export QUARK_SITE_PACKAGES_DIRECTORY=`python -c "import site; print(site.getsitepackages()[0])"`

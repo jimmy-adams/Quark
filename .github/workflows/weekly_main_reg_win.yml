@@ -60,7 +60,7 @@ jobs:
         pip install torch==2.3.0+cpu -f https://download.pytorch.org/whl/torch_stable.html
         pip install -r requirements.txt
         pip install -r test\requirements.txt
-        pip install setuptools wheel
+        pip install build setuptools wheel
         pip install transformers==4.51.0
     - name: Install quark from artifactory
       if: github.event_name == 'schedule'
@@ -88,7 +88,7 @@ jobs:
       run: |
         echo ${env:PATH}
         $env:QUARK_NIGHTLY = "TRUE"
-        python setup.py sdist bdist_wheel -d output_whl --python-tag py39
+        python -m build . --sdist --wheel --outdir output_whl -C"--python-tag=py39"
         Get-ChildItem "output_whl\*.whl"
         pip install (Get-ChildItem "output_whl\*.whl").FullName
     - name: Record env

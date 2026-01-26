@@ -266,9 +266,9 @@ function Install-Requirements {
         exit 1
     }
 
-    & "${pipCmd}" install setuptools wheel
+    & "${pipCmd}" install build setuptools wheel
     if (${LASTEXITCODE} -ne 0) {
-        Write-Error "Failed to install setuptools wheel"
+        Write-Error "Failed to install build setuptools wheel"
         exit 1
     }
 
@@ -613,7 +613,7 @@ function Install-QuarkFromCurrentSrc {
     } else {
         Write-Host "Installing quark in package mode"
         # Build wheel package
-        ${vsCommand} = "`"${pythonCmd}`" setup.py sdist bdist_wheel -d output_whl"
+        ${vsCommand} = "`"${pythonCmd}`" -m build --sdist --wheel --outdir output_whl"
         Invoke-WithVisualStudio -Command ${vsCommand}
 
         # Find and install the built wheel

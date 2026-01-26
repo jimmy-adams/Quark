@@ -56,15 +56,16 @@ skip_doc_build=${8:-"0"}
 echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
-    QUARK_RELEASE=${QUARK_RELEASE} python setup.py sdist bdist_wheel --dist-dir ${package_dir}
+
+    QUARK_RELEASE=${QUARK_RELEASE} python -m build . --sdist --wheel --outdir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 elif [[ -n "${QUARK_NIGHTLY}" && ( "${QUARK_NIGHTLY}" == "1" || "${QUARK_NIGHTLY,,}" == "true" || "${QUARK_NIGHTLY,,}" == "yes" ) ]]; then
     echo "Building nightly wheel..."
-    QUARK_NIGHTLY=${QUARK_NIGHTLY} python setup.py sdist bdist_wheel --dist-dir ${package_dir}
+    QUARK_NIGHTLY=${QUARK_NIGHTLY} python -m build . --sdist --wheel --outdir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+" # "name-version"
 else
     echo "Building regular wheel..."
-    python setup.py sdist bdist_wheel --dist-dir ${package_dir}
+    python -m build . --sdist --wheel --outdir ${package_dir}
     tar_base_name_regex="^[^-]+-[^-]+\+[^-]+" # "name-version+build"
 fi
 

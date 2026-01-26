@@ -56,7 +56,7 @@ RUN --mount=type=secret,id=git_token,env=GIT_TOKEN \
     if [[ -n "${INCLUDE_QUARK_VERSION}" ]]; then \
         echo "Installing Quark..."; \
         source /opt/conda/bin/activate ${CONDA_ENV} && \
-        pip install --no-cache-dir setuptools wheel && \
+        pip install --no-cache-dir build setuptools wheel && \
         conda install -y -c conda-forge libstdcxx-ng && \
         git clone https://${GIT_TOKEN}@gitenterprise.xilinx.com/AMDNeuralOpt/Quark.git /opt/amd_quark_repo && \
         cd /opt/amd_quark_repo && \
