@@ -2915,8 +2915,8 @@ void AMDGQOKernel::aie_execute(
       PROFILING_START(execute_bmm2)
       execute_bmm2(
         bmm2_cpu_en, ss_->bmm2_.get(), *this, ss_->bmm2_inputs_,
-        ss_->bmm2_outputs_, y2Casted, B, N, S_q, H, kv_num_heads_, S_k, true,
-        continueOnException(), name()
+        ss_->bmm2_outputs_, y2Casted, B, N, S_q, H, kv_num_heads_, S_k,
+        bmm2_wait, continueOnException(), name()
       );
       PROFILING_END(execute_bmm2, false, name().c_str())
     }
@@ -3865,7 +3865,6 @@ void AMDGQOKernel::Compute(
       sin_cache_fp32, past_sequence_length, seq_len_k,
       past_present_share_buffer, with_custom_allocator, context
     );
-    mm_inp = ss_->bmm2_outputs_[0].map<uint16_t*>();
   } else {
     output_ptr1 = runCpuGqa(
       gqa_attrs, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data, past_v_data,
