@@ -42,6 +42,7 @@ jobs:
               - '.github/workflows/_ci_build_and_unittest.yml'
               - '.github/workflows/ci_build_and_unittest_cli.yml'
               - 'quark/experimental/cli/**'
+              - 'quark/onnx_adapter/**'
               - 'quark/torch/**'
               - 'quark/onnx/**'
               - 'quark/shares/**'
