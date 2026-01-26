@@ -13,6 +13,8 @@ attributes:
 # in order
 passes:
 # conv
+    - sd3.pad_conv_ic
+    - sd3.pad_conv_to_conv
     - sd15.conv_to_sd_conv2d
 # gemm
     - sd15.matmul_add_to_sd_gemm
