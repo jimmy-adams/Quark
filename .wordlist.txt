@@ -228,6 +228,7 @@ CUDAExecutionProvider
 customizable
 CustomizableDetector
 CustomizableDetector's
+customqdq
 cv
 cvtColor
 cxx
@@ -1112,7 +1113,6 @@ vitis
 VitisDequantizeLinear
 VitisInstanceNormalization
 VitisLSTM
-vitisqdq
 VitisQDQ
 VitisQuantFormat
 VitisQuantizeLinear
