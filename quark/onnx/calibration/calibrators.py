@@ -29,7 +29,7 @@ from tqdm import tqdm
 
 from quark.onnx.quantization.quant_utils import ExtendedQuantType
 from quark.onnx.utils.file_utils import save_quantized_info
-from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
+from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, sanitize_model_outputs
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .collectors import OverridedHistogramCollector, PowOfTwoCollector
@@ -150,6 +150,31 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
                 self.augmented_model_path,
                 save_as_external_data=self.use_external_data_format,
             )
+
+    def collect_data(self, data_reader: CalibrationDataReader) -> None:
+        """
+        Collect intermediate outputs from the model using the provided data_reader,
+        and prepare data for calibration.
+        """
+        while True:
+            inputs = data_reader.get_next()
+            if not inputs:
+                break
+            self.intermediate_outputs.append(self.infer_session.run(None, inputs))
+            if (
+                self.max_intermediate_outputs is not None
+                and len(self.intermediate_outputs) == self.max_intermediate_outputs
+            ):
+                self.clear_collected_data()
+
+        if not self.intermediate_outputs and self.calibrate_tensors_range is None:
+            raise ValueError("No data is collected.")
+
+        sanitize_model_outputs(self.intermediate_outputs[0])
+
+        t = self.compute_data()
+        if not isinstance(t, TensorsData):
+            raise TypeError(f"compute_data must return a TensorsData not {type(t)}.")
 
     def create_inference_session(self) -> None:
         """
@@ -305,6 +330,8 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
             outputs = self.infer_session.run(None, inputs)
             collect_data_onnx_infer_time = time.perf_counter()
+
+            sanitize_model_outputs(outputs)
 
             fixed_outputs = []
             for output_index, output in enumerate(outputs):
@@ -682,6 +709,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                 break
             outputs = self.infer_session.run(None, inputs)
 
+            sanitize_model_outputs(outputs)
+
             fixed_outputs: list[Any] = []
 
             cached_mem = 0
@@ -850,6 +879,9 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             self.intermediate_outputs.append(self.infer_session.run(None, inputs))
 
             output_names = [self.infer_session.get_outputs()[i].name for i in range(len(self.intermediate_outputs[0]))]
+
+            sanitize_model_outputs(self.intermediate_outputs[0])
+
             output_dicts_list = [
                 dict(zip(output_names, intermediate_output, strict=False))
                 for intermediate_output in self.intermediate_outputs
