@@ -38,6 +38,10 @@ void Buffer::release() {
 #endif
 }
 
+int64_t HandleNegativeBlockAxis(int64_t axis, int64_t tensor_rank) {
+  return axis < 0 ? axis + tensor_rank : axis;
+}
+
 BFPFixNeuronKernel::BFPFixNeuronKernel(
   const OrtApi& ort_api, const OrtKernelInfo* k_info, std::string bfp_method,
   int64_t axis, int64_t bit_width, int64_t block_size, int64_t rounding_mode,
@@ -129,12 +133,20 @@ void BFPFixNeuronKernel::Compute(OrtKernelContext* context) {
     auto bfp_tensor = do_bfp(padded_tensor);
     ret = slice(context, bfp_tensor, dimensions[0]);
   } else {
+    int64_t tensor_rank = static_cast<int64_t>(dimensions.size());
+    if ((axis_ >= -tensor_rank && axis_ <= tensor_rank - 1) == false)
+      ORT_CXX_API_THROW(
+        "The axis of BFP should be in the valid range.",
+        OrtErrorCode::ORT_INVALID_GRAPH
+      );
+    const int64_t axis_no_neg = HandleNegativeBlockAxis(axis_, tensor_rank);
+
     auto transposed_tensor =
-      transpose(context, input_tensor, axis_, dimensions.size() - 1);
+      transpose(context, input_tensor, axis_no_neg, dimensions.size() - 1);
     auto padded_tensor = pad(context, transposed_tensor, block_size_);
     auto bfp_tensor = do_bfp(padded_tensor);
-    auto sliced_tensor = slice(context, bfp_tensor, dimensions[axis_]);
-    ret = transpose(context, sliced_tensor, axis_, dimensions.size() - 1);
+    auto sliced_tensor = slice(context, bfp_tensor, dimensions[axis_no_neg]);
+    ret = transpose(context, sliced_tensor, axis_no_neg, dimensions.size() - 1);
   }
 #ifdef USE_CUDA
   cudaDeviceSynchronize();

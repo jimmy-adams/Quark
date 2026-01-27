@@ -143,13 +143,21 @@ void MXFixNeuronKernel::Compute(OrtKernelContext* context) {
     auto mx_tensor = do_mx(padded_tensor);
     ret = slice(context, mx_tensor, dimensions[0]);
   } else {
+    int64_t tensor_rank = static_cast<int64_t>(dimensions.size());
+    if ((axis_ >= -tensor_rank && axis_ <= tensor_rank - 1) == false)
+      ORT_CXX_API_THROW(
+        "The axis of MX should be in the valid range.",
+        OrtErrorCode::ORT_INVALID_GRAPH
+      );
+    const int64_t axis_no_neg = HandleNegativeBlockAxis(axis_, tensor_rank);
+
     auto transposed_tensor =
-      transpose(context, input_tensor, axis_, dimensions.size() - 1);
+      transpose(context, input_tensor, axis_no_neg, dimensions.size() - 1);
     auto padded_tensor = pad(context, transposed_tensor, block_size_);
     auto mx_tensor = do_mx(padded_tensor);
     // auto mx_tensor = std::move(padded_tensor);
-    auto sliced_tensor = slice(context, mx_tensor, dimensions[axis_]);
-    ret = transpose(context, sliced_tensor, axis_, dimensions.size() - 1);
+    auto sliced_tensor = slice(context, mx_tensor, dimensions[axis_no_neg]);
+    ret = transpose(context, sliced_tensor, axis_no_neg, dimensions.size() - 1);
   }
 #ifdef USE_CUDA
   cudaDeviceSynchronize();

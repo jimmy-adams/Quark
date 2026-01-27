@@ -18,6 +18,8 @@ struct Buffer {
   char* data_;
 };
 
+int64_t HandleNegativeBlockAxis(int64_t axis, int64_t tensor_rank);
+
 struct BFPFixNeuronKernel {
   BFPFixNeuronKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info, std::string bfp_method,

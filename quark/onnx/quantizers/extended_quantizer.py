@@ -31,7 +31,7 @@ from onnxruntime.quantization.quant_utils import (
     ms_domain,
 )
 
-from quark.onnx.postprocess import align_quantize_info, simulate_transforms
+from quark.onnx.postprocess import align_quantize_info, refine_block_axis, simulate_transforms
 from quark.onnx.quantization.quant_utils import (
     BFP_OP_DEFAULT_ATTRS,
     COP_BFP_OP_NAME,
@@ -40,6 +40,7 @@ from quark.onnx.quantization.quant_utils import (
     COP_MX_OP_NAME,
     COP_QUANT_OP_NAME,
     MX_OP_DEFAULT_ATTRS,
+    ExtendedQuantType,
     __producer__,
     __version__,
     get_annotate_tensors,
@@ -139,6 +140,7 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
             self._quantize_refine()
 
         self._convert_qdq_nodes()
+        self._refine_fn_nodes()
 
         self.model.clean_initializers()
 
@@ -660,3 +662,15 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
 
         if converted_num > 0:
             logger.info(f"Converted {converted_num} custom QDQs to MS contributed QDQs")
+
+    def _refine_fn_nodes(self) -> None:
+        """
+        This function is used to refine the quantization nodes for BFP and MX.
+        """
+        target_quant_types = (ExtendedQuantType.QBFP, ExtendedQuantType.QMX)
+
+        refine_axis = False
+        if self.weight_quant_type in target_quant_types or self.activation_quant_type in target_quant_types:
+            refine_axis = True
+        if self.extra_options.get("RefineBlockAxis", refine_axis):
+            refine_block_axis(self.model.model)

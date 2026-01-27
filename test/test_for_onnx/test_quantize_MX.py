@@ -376,7 +376,7 @@ input_tensor = np.array(
     ]
 ).astype(np.float32)
 
-output_tensor = np.array(
+output_tensor_conv = np.array(
     [
         [
             [
@@ -388,6 +388,9 @@ output_tensor = np.array(
         ]
     ]
 ).astype(np.float32)
+
+
+output_tensor_matmul = np.array([0.21484375]).astype(np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -418,7 +421,22 @@ class SimpleConvModel(nn.Module):
         return x
 
 
-def prepare_model(output_dir):
+class SimpleMatMulModel(nn.Module):
+    def __init__(self):
+        super(SimpleMatMulModel, self).__init__()
+        self.weight = nn.Parameter(torch.randn(4, 4))
+        self.fc = nn.Linear(4, 1)
+
+    def forward(self, x):
+        matmul_with_weight = torch.matmul(x[:, 0], self.weight)
+        matmul_without_weight = torch.matmul(x[:, 1], x[:, 2])
+        combined_output = matmul_with_weight + matmul_without_weight
+        output = self.fc(combined_output)
+        output = output.sum()
+        return output
+
+
+def prepare_conv_model(output_dir):
     torch.manual_seed(42)
     model = SimpleConvModel()
 
@@ -429,6 +447,28 @@ def prepare_model(output_dir):
     torch.onnx.export(
         model,
         dummy_input,
+        onnx_model_path,
+        input_names=["input"],
+        output_names=["output"],
+        opset_version=17,
+        dynamo=False,
+    )
+
+    print(f"Model has been saved to {onnx_model_path}")
+    return onnx_model_path, onnx_quantized_model_path
+
+
+def prepare_matmul_model(output_dir):
+    torch.manual_seed(42)
+    model = SimpleMatMulModel()
+
+    dummy_input_x = torch.randn(1, 3, 4, 4)
+
+    onnx_model_path = Path(output_dir, "simple_matmul_model.onnx").as_posix()
+    onnx_quantized_model_path = Path(output_dir, "simple_matmul_model_quantized.onnx").as_posix()
+    torch.onnx.export(
+        model,
+        dummy_input_x,
         onnx_model_path,
         input_names=["input"],
         output_names=["output"],
@@ -504,10 +544,20 @@ def infer_quantized_model(quantized_model_path, device="CPU"):
     return output
 
 
-def tensor_quantize(output_dir):
-    input_model_path, output_model_path = prepare_model(output_dir)
+def tensor_quantize_conv_model(output_dir):
+    input_model_path, output_model_path = prepare_conv_model(output_dir)
     data_reader = prepare_data()
     quant_config = prepare_config("fp4_e2m1")
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path)
+    return output
+
+
+def tensor_quantize_matmul_model(output_dir):
+    input_model_path, output_model_path = prepare_matmul_model(output_dir)
+    data_reader = prepare_data()
+    quant_config = prepare_config("int8")
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
@@ -517,9 +567,15 @@ def tensor_quantize(output_dir):
 class TestTensorQuantize(unittest.TestCase):
     # By default, we test the MXINT8 quantization running on CPU
     @use_temporary_directory
-    def test_quantize_MX(self, tmpdir: str):
-        output = tensor_quantize(tmpdir)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
+    def test_quantize_conv_model(self, tmpdir: str):
+        output = tensor_quantize_conv_model(tmpdir)
+        comp_equal = np.allclose(output, output_tensor_conv, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_matmul_model(self, tmpdir: str):
+        output = tensor_quantize_matmul_model(tmpdir)
+        comp_equal = np.allclose(output, output_tensor_matmul, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
 

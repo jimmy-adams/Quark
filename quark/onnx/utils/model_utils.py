@@ -20,7 +20,12 @@ from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import add_infer_metadata
 
 from quark.onnx.operators.custom_ops import get_library_path
-from quark.onnx.quantization.quant_utils import DEQUANT_OP_TYPES, QUANT_OP_TYPES, load_model_with_shape_infer
+from quark.onnx.quantization.quant_utils import (
+    DEQUANT_OP_TYPES,
+    FN_OP_TYPES,
+    QUANT_OP_TYPES,
+    load_model_with_shape_infer,
+)
 from quark.onnx.utils.system_utils import create_tmp_dir
 from quark.shares.utils.log import ScreenLogger, log_errors
 
@@ -379,7 +384,14 @@ class ONNXQuantizedModel:
         self.out_name_to_node = self.onnx_model.output_name_to_node()
 
     def _find_node_input_qdq(self, node: NodeProto, tensor_name: str) -> tuple[NodeProto | None, NodeProto | None]:
-        """Find qdq nodes on input tensor, dq always exits but q may be folded"""
+        """
+        Find qdq nodes on input tensor. Note that dq always exists, but q sometimes is folded.
+
+        :param onnx.NodeProto node: The target node.
+        :param str tensor_name: Name of the tensor, which should be one of the target node's inputs.
+
+        :return: The DQ and Q nodes quantizing the tensor.
+        """
         if tensor_name not in self.out_name_to_node:
             logger.debug(f"input {tensor_name} of {node.name} came from initializer")
             return None, None
@@ -400,7 +412,14 @@ class ONNXQuantizedModel:
         return dq_candidate, q_candidate  # Note that DQ came first
 
     def _find_node_output_qdq(self, node: NodeProto, tensor_name: str) -> tuple[NodeProto | None, NodeProto | None]:
-        """Find qdq nodes on output tensor"""
+        """
+        Find qdq nodes on output tensor.
+
+        :param onnx.NodeProto node: The target node.
+        :param str tensor_name: Name of the tensor, which should be one of the target node's outputs.
+
+        :return: The DQ and Q nodes quantizing the tensor.
+        """
         if tensor_name not in self.in_name_to_nodes:
             logger.debug(f"output {tensor_name} of {node.name} was a isolate node")
             return None, None
@@ -424,8 +443,13 @@ class ONNXQuantizedModel:
         return q_candidate, dq_candidate  # Note that Q came first
 
     def find_target_op_type_qdqs(self, target_op_type: list[str]) -> dict[str, Any]:
-        """Get the qdqs on all inputs and outputs of the target node,
+        """
+        Get the qdqs on all inputs and outputs of the target node,
         which is the first node with a target op type.
+
+        :param list[str] target_op_type: The target op types.
+
+        :return: The extracted structure containing input and output QDQs.
         """
         node_struct: dict[str, Any] = {"node": None, "input_qdqs": [], "output_qdqs": []}
 
@@ -450,7 +474,13 @@ class ONNXQuantizedModel:
         return node_struct
 
     def find_target_node_qdqs(self, target_node: NodeProto) -> dict[str, Any]:
-        """Get the qdqs on all inputs and outputs of the target node."""
+        """
+        Get the qdqs on all inputs and outputs of the target node.
+
+        :param NodeProto target_node: The target node.
+
+        :return: The extracted structure containing input and output QDQs.
+        """
         node_struct: dict[str, Any] = {
             "node": None,
             "input_qdqs": [],
@@ -458,7 +488,7 @@ class ONNXQuantizedModel:
         }
 
         for node in self.model.graph.node:
-            if node == target_node:
+            if node is target_node:
                 node_struct["node"] = node
 
                 input_qdqs = []  # This contains weight/bias qdqs
@@ -466,14 +496,73 @@ class ONNXQuantizedModel:
                     dq, q = self._find_node_input_qdq(node, tensor_name)
                     input_qdqs.append((dq, q))
                 node_struct["input_qdqs"] = input_qdqs
-                temp_input_dqs = [item[0] for item in input_qdqs]
-                if None in temp_input_dqs:
-                    break
 
                 output_qdqs = []
                 for tensor_name in node.output:
                     q, dq = self._find_node_output_qdq(node, tensor_name)
                     output_qdqs.append((dq, q))
+                node_struct["output_qdqs"] = output_qdqs
+
+                break  # Got the target node and break
+
+        return node_struct
+
+    def _find_node_input_fn(self, node: NodeProto, tensor_name: str) -> NodeProto | None:
+        """
+        Find the quantization node on the input tensor.
+
+        :param onnx.NodeProto node: The target node.
+        :param str tensor_name: Name of the tensor, which should be one of the target node's inputs.
+
+        :return: The node that is quantizing the tensor.
+        """
+        if tensor_name in self.out_name_to_node and self.out_name_to_node[tensor_name].op_type in FN_OP_TYPES:
+            return self.out_name_to_node[tensor_name]
+
+        return None
+
+    def _find_node_output_fn(self, node: NodeProto, tensor_name: str) -> NodeProto | None:
+        """
+        Find the quantization node on the output tensor.
+
+        :param onnx.NodeProto node: The target node.
+        :param str tensor_name: Name of the tensor, which should be one of the target node's outputs.
+
+        :return: The node that is quantizing the tensor.
+        """
+        if tensor_name in self.in_name_to_nodes and self.in_name_to_nodes[tensor_name][0].op_type in FN_OP_TYPES:
+            return self.in_name_to_nodes[tensor_name][0]
+
+        return None
+
+    def find_target_node_fns(self, target_node: NodeProto) -> dict[str, Any]:
+        """
+        Get the qdqs on all inputs and outputs of the target node.
+
+        :param NodeProto target_node: The target node.
+
+        :return: The extracted structure containing input and output quantization nodes.
+        """
+        node_struct: dict[str, Any] = {
+            "node": None,
+            "input_qdqs": [],
+            "output_qdqs": [],
+        }
+
+        for node in self.model.graph.node:
+            if node is target_node:
+                node_struct["node"] = node
+
+                input_qdqs = []  # This contains weight/bias qdqs
+                for tensor_name in node.input:
+                    fn = self._find_node_input_fn(node, tensor_name)
+                    input_qdqs.append((fn,))  # Be consistent with QDQ
+                node_struct["input_qdqs"] = input_qdqs
+
+                output_qdqs = []
+                for tensor_name in node.output:
+                    fn = self._find_node_output_fn(node, tensor_name)
+                    output_qdqs.append((fn,))  # Single output may have dedicate quant nodes
                 node_struct["output_qdqs"] = output_qdqs
 
                 break  # Got the target node and break

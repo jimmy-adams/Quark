@@ -972,3 +972,81 @@ def align_quantize_info(
             manager.adjust_bias_scale()
 
     return manager.model
+
+
+def refine_block_axis(model: ModelProto) -> ModelProto:
+    """
+    This function is used to refine the axis of block floating-point data types,
+    because the hardware scaled MFMA instructions are expecting the block axes
+    to be the reduced K dimension.
+
+    Taking 'MatMul' nodes for example:
+    The shape of input A is (M, K) and input B is (K, N), the shape of the matrix
+    multiply result should be (M, N) and K dimension will be reduced. The axis of
+    input A's BFP/MX should be 1 and input B's should be 0, both on dimension K.
+
+    For "Gemm" nodes, it also needs to check its attributes to determine the axis.
+    """
+
+    target_ops = ["Gemm", "MatMul"]
+
+    def _get_attr(node: NodeProto, attr_name: str, default_value: Any) -> Any:
+        """
+        Retrieve the attribute value from the node, and return the default value if the attribute is not found.
+
+        :param NodeProto node: The node proto.
+        :param str attr_name: The name of the attribute.
+        :param Any default_value: The default value.
+
+        :return: The attribute value.
+        """
+        for a in node.attribute:
+            if a.name == attr_name:
+                return helper.get_attribute_value(a)
+        return default_value
+
+    def _set_attr(node: NodeProto, attr_name: str, attr_value: Any) -> None:
+        """
+        Set the attribute value for the node.
+
+        :param NodeProto node: The node proto.
+        :param str attr_name: The name of the attribute.
+        :param Any attr_value: The attribute value.
+        """
+        for a in node.attribute:
+            if a.name == attr_name:
+                node.attribute.remove(a)
+        node.attribute.append(helper.make_attribute(attr_name, attr_value))
+
+    parser = ONNXQuantizedModel(model)
+
+    for node in model.graph.node:
+        if node.op_type not in target_ops:
+            continue
+
+        node_struct = parser.find_target_node_fns(node)
+        if len(node_struct["input_qdqs"]) < 2:
+            continue
+
+        fn_a = node_struct["input_qdqs"][0][0]
+        fn_b = node_struct["input_qdqs"][1][0]
+
+        if node.op_type == "MatMul":
+            # Assuming that the ranks of both inputs are greater than 1 here,
+            # since rank-1 is rare in neural nets (the axis can also be ignored).
+            if fn_a is not None:
+                init_a = parser.onnx_model.get_initializer(fn_a.input[0])
+                _set_attr(fn_a, "axis", len(init_a.dims) - 1 if init_a and len(init_a.dims) else -1)
+            if fn_b is not None:
+                init_b = parser.onnx_model.get_initializer(fn_b.input[0])
+                _set_attr(fn_b, "axis", len(init_b.dims) - 2 if init_b and len(init_b.dims) else -2)
+
+        elif node.op_type == "Gemm":
+            if fn_a is not None:
+                trans_a = _get_attr(node, "transA", 0)
+                _set_attr(fn_a, "axis", 0 if trans_a else 1)
+            if fn_b is not None:
+                trans_b = _get_attr(node, "transB", 0)
+                _set_attr(fn_b, "axis", 1 if trans_b else 0)
+
+    return model
