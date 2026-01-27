@@ -54,14 +54,14 @@ class LlmArgs(OptimizeArgs):
         super().__init__(args)
         self.prefill: str = args.prefill
         self.token: str = args.token
-        self.priority: str = args.priority
-        self.genai_config: str = args.genai_config
+        self.priority: strategy_builder.Priority = args.priority
+        self.genai_config: llm_strategy_builder.GenaiMode = args.genai_config
         self.genai_config_model: str = args.genai_config_model
         self.jit: bool | None = args.jit
         self.lora: bool | None = args.lora
         self.max_seq_len: int | None = args.max_seq_len
-        self.mladf_version: str = args.mladf_version
-        self.model_type: str = args.model_type
+        self.mladf_version: strategy_builder.MladfVersion = args.mladf_version
+        self.model_type: llm_strategy_builder.LlmModel = args.model_type
         self.prune_logits: bool | None = args.prune_logits
         self.shared_weights: bool | None = args.shared_weights
         self.dynamic_attention_mask: bool | None = args.dynamic_attention_mask
@@ -192,9 +192,9 @@ def configure_parser(subparser: argparse._SubParsersAction):
 
     llm_parser.add_argument(
         "--mladf-version",
-        type=str,
+        type=strategy_builder.MladfVersion,
         choices=[e.value for e in strategy_builder.MladfVersion],
-        default=strategy_builder.MladfVersion.AIE2,
+        default=strategy_builder.MladfVersion.AIE2_V2,
         help="Set the mladf_version for the model.",
     )
 

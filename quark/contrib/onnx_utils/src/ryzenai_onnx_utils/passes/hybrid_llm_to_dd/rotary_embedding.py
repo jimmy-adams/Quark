@@ -9,6 +9,7 @@ import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as transform_cast
+from ryzenai_onnx_utils.strategy_builder import MladfVersion
 from ryzenai_onnx_utils.transform.reshape import add_reshape
 from ryzenai_onnx_utils.typing import PassOutputArgs, StrictPassOutputArgs
 
@@ -243,7 +244,7 @@ def create_rope(
     if pdi_id != 0:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "pdi_id", int(pdi_id))
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "transpose", "input")
-    ryzenai_onnx_utils.matcher.add_attribute(new_node, "op_version", "v2")
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "op_version", str(MladfVersion.AIE2_V2))
     if is_k:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "use_gm", "v2")
         total_seq_len = int(params.attributes["total_seq_len"])

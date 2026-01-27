@@ -58,8 +58,7 @@ def replacement(
     add_attribute(new_sln, "shape_in", shape_in)
     add_attribute(new_sln, "shape_out", shape_out)
 
-    if "is_bfp16" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(new_sln, "is_bfp16", params.attributes["is_bfp16"])
+    ryzenai_onnx_utils.matcher.add_attribute(new_sln, "mladf_version", params.attributes["mladf_version"])
 
     return new_nodes, [], tvis
 

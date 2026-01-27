@@ -162,11 +162,18 @@ bool GqaKernelInfo::isNumHeadsSupported(int num_head) const {
   return (kSupportedNumHeads.find(num_head) != kSupportedNumHeads.end());
 }
 
-void GqaKernelInfo::setVersion(const std::string& version) {
-  if (version == "v2") {
-    supported_seqlen_ = kSupportedSeqLenV2;
-  } else {
-    supported_seqlen_ = kSupportedSeqLenV1;
+void GqaKernelInfo::setVersion(const MladfVersion& version) {
+  switch (version) {
+    case MladfVersion::v1:
+      supported_seqlen_ = kSupportedSeqLenV1;
+      break;
+    case MladfVersion::v2:
+      supported_seqlen_ = kSupportedSeqLenV2;
+      break;
+    default:
+      throw std::invalid_argument(
+        "Unsupported MLADF version: " + version.str()
+      );
   }
 }
 
@@ -357,7 +364,7 @@ void getHeadSink(
 std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
   RyzenMM::Allocator* allocator, Ort::ConstValue& cos_tensor,
   Ort::ConstValue& sin_tensor, bool rotary_interleaved,
-  const std::string& mladf_version
+  const MladfVersion& mladf_version
 ) {
   auto cos_shape = cos_tensor.GetTensorTypeAndShapeInfo().GetShape();
   const auto cache_dtype =
@@ -434,7 +441,7 @@ std::pair<RyzenMM::BufferRef, std::vector<int64_t>> getRopeCache(
         (sin_val_bfloat16 == 0) ? (0) : (sin_val_bfloat16_low ^ (1U << 15));
 
       // Duplicate the values for second half
-      if (mladf_version == "aie4_v1") {
+      if (mladf_version == MladfVersion::aie4_v1) {
         cos_cache_dest[offset + (2 * j)] =
           uint16_t(*(uint32_t*)&cos_val) & 0xFFFF;
         cos_cache_dest[offset + (2 * j + 1)] =
@@ -884,6 +891,18 @@ void AMDGQOKernel::initializeMatMulNBits(
   ss_->gemm_->initialize_const_params(constant_tensors, attrs);
 }
 
+const std::vector<size_t>& AMDGQOKernel::setFlashMhaGranularity() const {
+  const auto& version = mladfVersion();
+  switch (version) {
+    case MladfVersion::v2:
+      return kFlashMhaGranularityAie2_;
+    case MladfVersion::aie4_v1:
+      return kFlashMhaGranularityAie4_;
+    default:
+      throw std::runtime_error("Unsupported MLADF version: " + version.str());
+  }
+}
+
 AMDGQOKernel::AMDGQOKernel(
   const OrtKernelInfo* k_info, const OrtApi& api,
   const std::unordered_map<std::string, std::string>& session_configs
@@ -1044,12 +1063,7 @@ AMDGQOKernel::AMDGQOKernel(
         loadFirstData();
       }
     }
-    std::vector<size_t> flash_mha_granularity;
-    if (mladfVersion() == "v2") {
-      flash_mha_granularity = kFlashMhaGranularityAie2_;
-    } else {
-      flash_mha_granularity = kFlashMhaGranularityAie4_;
-    }
+    const auto& flash_mha_granularity = setFlashMhaGranularity();
     q_seq_len_ = getNPUKernelGranularity(
       getInitPromptSize(session_configs),
       use_flash_mha_ ? flash_mha_granularity
@@ -1873,7 +1887,8 @@ void AMDGQOKernel::executeMatMulNBitsAie(
         if (Lora::isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
         ss_->gemm_->execute(
           o_in, mm_outputs_,
-          mladfVersion() == "aie4_v1" ? true : !continueOnException()
+          mladfVersion() == MladfVersion::aie4_v1 ? true
+                                                  : !continueOnException()
         );
       }
     });
@@ -2872,7 +2887,7 @@ void AMDGQOKernel::aie_execute(
       // scope in DD eager execute. Windows makes a copy unlike Linux
 #ifdef _WIN32
       // AIE4 is not able to run async mode
-      const bool wait = mladfVersion() == "aie4_v1";
+      const bool wait = mladfVersion() == MladfVersion::aie4_v1;
 #else
       const bool wait = true;
 #endif  // _WIN32
@@ -3552,12 +3567,7 @@ void AMDGQOKernel::Compute(
 
   const int32_t* seq_len_k = seqlens_k.GetTensorData<int32_t>();
   int total_seq_len = seq_len_k[0] + 1;
-  std::vector<size_t> flash_mha_granularity;
-  if (mladfVersion() == "v2") {
-    flash_mha_granularity = kFlashMhaGranularityAie2_;
-  } else {
-    flash_mha_granularity = kFlashMhaGranularityAie4_;
-  }
+  const auto& flash_mha_granularity = setFlashMhaGranularity();
   npu_kernel_size_ = getNPUKernelGranularity(
     total_seq_len, use_flash_mha_ ? flash_mha_granularity
                                   : std::vector<size_t>{1024, 2048, 3072, 4096}
@@ -3565,7 +3575,7 @@ void AMDGQOKernel::Compute(
 
   const auto is_supported =
     mha_aie_kernel_info_.isSeqSupported(gqa_attrs.seq_len);
-  if (mladfVersion() == "aie4_v1" && !is_supported) {
+  if (mladfVersion() == MladfVersion::aie4_v1 && !is_supported) {
     // TODO: The output is incorrect when both RoPE and FlashMHA are enabled,
     // and TXN padding is required on AIE4.
     use_aie_rope_ = 0;

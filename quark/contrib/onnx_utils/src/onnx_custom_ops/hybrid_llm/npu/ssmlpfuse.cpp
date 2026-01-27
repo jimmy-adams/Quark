@@ -149,7 +149,8 @@ void AMDSSMlpFuseKernel::loadDataImpl(int idx) {
 void AMDSSMlpFuseKernel::initializeKernels() {
   if (!ss_->ssmlp_) {
     auto attr_ssmlp = getCommonAttrs();
-    attr_ssmlp["op_version"] = std::string("aie4_v1");
+    const MladfVersion version = MladfVersion::aie4_v1;
+    attr_ssmlp["op_version"] = version.str();
     attr_ssmlp["activation_type"] = std::string("silu");
     attr_ssmlp["activation_alpha"] = 0;
     attr_ssmlp["activation_beta"] = 0;

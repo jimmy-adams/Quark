@@ -53,12 +53,11 @@ def replacement(
     block_size = onnx.helper.get_node_attr_value(matmul, "block_size")
     bias_offset = 4
     # this is needed for mladf version determination during weight preprocessing
-    if "is_bfp16" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(matmul, "is_bfp16", params.attributes["is_bfp16"])
+    op_version = params.attributes["mladf_version"]
+    ryzenai_onnx_utils.matcher.add_attribute(matmul, "mladf_version", op_version)
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
     if enable_ctrl_pkt:
         add_attribute(matmul, "enable_ctrl_pkt", enable_ctrl_pkt)
-    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
     # lora uses flat op version
     add_attribute(matmul, "op_version", op_version)
     try:
@@ -74,7 +73,7 @@ def replacement(
         new_zeros = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[3], extractor)
         new_bias = ryzenai_onnx_utils.matcher.get_initializer(matmul.input[5], extractor)
     # this is not used for in fusion nodes
-    ryzenai_onnx_utils.matcher.delete_attribute(matmul, "is_bfp16")
+    ryzenai_onnx_utils.matcher.delete_attribute(matmul, "mladf_version")
     new_initializers = [new_weights, new_bias, new_scales, new_zeros]
     new_inputs.extend((new_weights.name, new_bias.name, new_scales.name, new_zeros.name))
 

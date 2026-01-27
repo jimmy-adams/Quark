@@ -119,7 +119,7 @@ class LlmModelBase:
         self._set_default_jit_attribute(self.default_jit_enabled)
 
         self._set_attribute("xclbins", "")
-        self._set_attribute("is_bfp16", self.args.mladf_version)
+        self._set_attribute("mladf_version", str(self.args.mladf_version))
 
         self._override_eager_attributes()
 
@@ -217,7 +217,7 @@ class LlmModelBase:
         return operators
 
     def _set_token_fusion_attributes(self) -> None:
-        self._set_attribute("is_bfp16", str(strategy_builder.MladfVersion.FLAT))
+        self._set_attribute("mladf_version", str(strategy_builder.MladfVersion.FLAT))
         self._set_attribute("is_llm", True)
 
         if self.args.dynamic_attention_mask is None:
@@ -281,7 +281,7 @@ class LlmModelBase:
 
     def _set_prefill_fusion_attributes(self) -> None:
         self._set_attribute("xclbins", "stx_llama2_mladf_2x4x4_v2_gemmbfp16_silu_mul_mha_rms_rope_unified")
-        self._set_attribute("is_bfp16", self.args.mladf_version)
+        self._set_attribute("mladf_version", str(self.args.mladf_version))
         if _conditional_true(self.args.shared_weights, self._priority_memory()):
             self._set_attribute("enable_model_hash", True)
         # attributes["fuse_qk_mha"] = False

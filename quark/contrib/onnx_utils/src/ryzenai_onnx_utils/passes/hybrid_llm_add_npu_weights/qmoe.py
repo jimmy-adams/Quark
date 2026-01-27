@@ -36,9 +36,7 @@ def replacement(
         block_size = onnx.helper.get_node_attr_value(node, "block_size")
     except ValueError:
         block_size = 0
-
-    if "is_bfp16" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
+    ryzenai_onnx_utils.matcher.add_attribute(node, "mladf_version", params.attributes["mladf_version"])
 
     new_initializers: list[onnx.TensorProto] = []
     packed_weight_tensors: list[onnx.TensorProto] = []

@@ -795,7 +795,7 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
     a_bo_size = size_map["in0"];
     // output for gate_up - will be re-used for general activations input
     c_bo_size = size_map["out"];
-    if (mladfVersion() == "v2") {
+    if (mladfVersion() == MladfVersion::v2) {
       size_t scratch_bo_size = size_map["scratch"];
       scratch_size = std::max(scratch_size, alignTo4096(scratch_bo_size));
     }
@@ -841,7 +841,7 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
     c_bo_size = std::max(c_bo_size, size_map["out"]);
 
     down_out_size = size_map["out"];
-    if (mladfVersion() == "v2") {
+    if (mladfVersion() == MladfVersion::v2) {
       size_t scratch_bo_size = size_map["scratch"];
       scratch_size = std::max(scratch_size, alignTo4096(scratch_bo_size));
     }
@@ -1055,7 +1055,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     ss_->gate_up_gemm_->create_bo(res->ptr, res->len, 1, kGemmBOsSelector);
   }
 
-  if (mladfVersion() == "v2") {
+  if (mladfVersion() == MladfVersion::v2) {
     if (auto res = shared_buffer_.Validate(
           "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {

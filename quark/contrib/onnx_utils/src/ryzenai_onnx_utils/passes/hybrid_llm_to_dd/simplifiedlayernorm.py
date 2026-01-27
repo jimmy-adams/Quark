@@ -22,7 +22,7 @@ def replacement(
         if node.op_type == "SimplifiedLayerNormalization":
             sln_0 = node
     last_node = subgraph[-1]
-    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
+    op_version = params.attributes["mladf_version"]
 
     new_nodes = []
     new_tvis = []

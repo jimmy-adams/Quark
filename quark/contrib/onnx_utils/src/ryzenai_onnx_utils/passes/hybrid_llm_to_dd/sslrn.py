@@ -6,6 +6,7 @@ import onnx
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 import ryzenai_onnx_utils.utils
+from ryzenai_onnx_utils.strategy_builder import MladfVersion
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from ..hybrid_llm_prune_logits import prune_config
@@ -57,7 +58,8 @@ def replacement(
     )
     prune_config(ssln_0, add, params)
 
-    ryzenai_onnx_utils.matcher.add_attribute(add, "op_version", "v2")
+    op_version = str(MladfVersion.AIE2_V2)
+    ryzenai_onnx_utils.matcher.add_attribute(add, "op_version", op_version)
     new_nodes.append(add)
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
@@ -85,7 +87,7 @@ def replacement(
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
         ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "pdi_id", int(pdi_id))
-    ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", "v2")
+    ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", op_version)
     new_nodes.append(rms_norm)
 
     return new_nodes, [gamma_bf, eps_tensor], new_tvis

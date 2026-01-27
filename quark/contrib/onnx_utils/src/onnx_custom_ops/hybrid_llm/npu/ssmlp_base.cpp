@@ -590,12 +590,13 @@ void SSMLPBase<T>::initializeKernels() {
 
     use op attributes to skip creating buffers for DD operators
   */
-  if (mladfVersion() != "v1" && mladfVersion() != "v2" &&
-      mladfVersion() != "aie4_v1") {
+  if (!mladfVersion().anyOf(
+        {MladfVersion::v1, MladfVersion::v2, MladfVersion::aie4_v1}
+      )) {
     std::cerr << "Invalid version: " << mladfVersion() << std::endl;
   }
 
-  if (is_ssgmlp_ && mladfVersion() != "v2") {
+  if (is_ssgmlp_ && mladfVersion() != MladfVersion::v2) {
     std::cerr << "Only v2 supported for ssgmlp: " << mladfVersion()
               << std::endl;
   }
@@ -816,13 +817,13 @@ void SSMLPBase<T>::get_fused_size(size_t kernel_size) {
   size_t scratch0_bo_size = 0;
   buffer_size_ = 0;
 
-  if (mladfVersion() == "v2" || mladfVersion() == "aie4_v1") {
+  if (mladfVersion().anyOf({MladfVersion::v2, MladfVersion::aie4_v1})) {
     scratch0_bo_size = size_map["scratch"];
   }
 
   size_map = get_NPU_tensor_size(arg_map_g, mladfVersion());
   size_t g_bo_size = size_map["out"];
-  if (mladfVersion() == "v2" || mladfVersion() == "aie4_v1") {
+  if (mladfVersion().anyOf({MladfVersion::v2, MladfVersion::aie4_v1})) {
     if (scratch0_bo_size < size_map["scratch"])
       scratch0_bo_size = size_map["scratch"];
   }
@@ -842,7 +843,7 @@ void SSMLPBase<T>::get_fused_size(size_t kernel_size) {
     {"dp", alignTo4096(d_bo_size)},
   };
 
-  if (mladfVersion() == "v2" || mladfVersion() == "aie4_v1") {
+  if (mladfVersion().anyOf({MladfVersion::v2, MladfVersion::aie4_v1})) {
     shared_buffer_reqs.emplace_back("scratch", alignTo4096(scratch0_bo_size));
   }
 
@@ -1308,7 +1309,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   const bool execute_sync = !continueOnException();
 #ifdef _WIN32
   // AIE4 is not able to run async mode
-  const bool execute_async = mladfVersion() == "aie4_v1";
+  const bool execute_async = mladfVersion() == MladfVersion::aie4_v1;
 #else
   // on Linux, cannot execute in async mode: xrt::run objects go out of scope
   // in DD eager execute. Windows makes a copy unlike Linux

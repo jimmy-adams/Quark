@@ -60,7 +60,7 @@ template class JitNode<AMDSLRNKernel>;
 using NPUTensor = ::Tensor;
 
 void AMDSLRNKernel::initializeKernels() {
-  if (mladfVersion() != "v1" && mladfVersion() != "v2") {
+  if (!mladfVersion().anyOf({MladfVersion::v1, MladfVersion::v2})) {
     std::cerr << "Invalid version: " << mladfVersion() << std::endl;
   }
 

@@ -16,6 +16,7 @@
 #include "custom_ops.hpp"
 #include "execution_provider.hpp"
 #include "lora.hpp"
+#include "mladf_version.hpp"
 #include "shared_buffer.hpp"
 #include "shared_weights.hpp"
 
@@ -181,7 +182,7 @@ class NpuOp : public ExecutionProviderExtensions {
   void resetDpmToDefault();
 
   void setMladfVersion(const Ort::ConstKernelInfo& info);
-  const std::string& mladfVersion() const;
+  const MladfVersion& mladfVersion() const;
 
   bool hybrid_opt_enable_dynamic_dpm_ = false;
   Ort::Logger logger_{nullptr};
@@ -222,7 +223,7 @@ class NpuOp : public ExecutionProviderExtensions {
   size_t max_seq_length_ = 3072;
   float dynamic_jit_ = 1.0;
   bool already_init_dynamic_dpm_ = false;
-  std::string mladf_version_;
+  MladfVersion mladf_version_;
 
   struct State {
     bool performance_mode_set = false;

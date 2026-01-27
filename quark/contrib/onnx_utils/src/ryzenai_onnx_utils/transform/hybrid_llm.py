@@ -12,7 +12,7 @@ import onnx
 from ryzenai_dynamic_dispatch import Attributes, matmulnbits, ssmlpbits
 
 import ryzenai_onnx_utils
-import ryzenai_onnx_utils.utils
+from ryzenai_onnx_utils.strategy_builder import MladfVersion
 
 _logger = logging.getLogger(__name__)
 
@@ -96,8 +96,19 @@ def _extract_ssmlp_arrays(node: onnx.NodeProto, extractor: onnx.utils.Extractor)
     return arrays
 
 
+def get_mladf_version(node: onnx.NodeProto) -> str:
+    try:
+        mladf_version = MladfVersion(onnx.helper.get_node_attr_value(node, "mladf_version").decode("utf-8"))
+    except ValueError:
+        mladf_version = MladfVersion.AIE2_V1
+    return str(mladf_version)
+
+
 def preprocess_ssmlp_packed_weights(
-    node: onnx.NodeProto, extractor: onnx.utils.Extractor, hidden_size: int = 512, mladf_version: str = "aie4_v1"
+    node: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    hidden_size: int = 512,
+    mladf_version: MladfVersion = MladfVersion.AIE4_V1,
 ):
     """
     Fully standalone SSMLP preprocessing:
@@ -175,21 +186,7 @@ def _extract_arrays(
     # TODO(varunsh): update
     asymmetric_quant = True
 
-    try:
-        is_bfp16 = onnx.helper.get_node_attr_value(node, "is_bfp16").decode("utf-8")
-    except ValueError:
-        mladf_version = "v1"
-    else:
-        if is_bfp16 == "weights":
-            mladf_version = "v2"
-        elif is_bfp16 == "flat":
-            mladf_version = "flat"
-        elif is_bfp16 == "aie4_v1":
-            mladf_version = "aie4_v1"
-        elif not is_bfp16:
-            mladf_version = "v1"
-        else:
-            raise ValueError(f"Unsupported is_bfp16: {is_bfp16}")
+    mladf_version = get_mladf_version(node)
 
     return (weight, scales, zero_point, bias, asymmetric_quant, mladf_version)
 
@@ -429,17 +426,7 @@ def _extract_qmoe_arrays(
     # TODO: update
     asymmetric_quant = True
 
-    try:
-        is_bfp16 = onnx.helper.get_node_attr_value(node, "is_bfp16").decode("utf-8")
-    except ValueError:
-        mladf_version = "v1"
-    else:
-        if is_bfp16 == "weights":
-            mladf_version = "v2"
-        elif not is_bfp16:
-            mladf_version = "v1"
-        else:
-            raise ValueError(f"Unsupported is_bfp16: {is_bfp16}")
+    mladf_version = get_mladf_version(node)
 
     return (weight, scales, zero_point, bias, k, n, num_experts, block_size, asymmetric_quant, mladf_version)
 

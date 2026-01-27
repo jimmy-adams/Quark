@@ -8,8 +8,7 @@ import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.transform.hybrid_llm
-import ryzenai_onnx_utils.utils
+from ryzenai_onnx_utils.strategy_builder import MladfVersion
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype_auto,
     add_cast_dtype_to_bfloat16_auto,
@@ -134,9 +133,9 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "out_dtypes", ["bfloat16"])
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
-    op_version = "v2" if "is_bfp16" in params.attributes and params.attributes["is_bfp16"] == "weights" else "flat"
+    op_version = MladfVersion(params.attributes["mladf_version"])
 
-    if op_version != "flat":
+    if op_version != MladfVersion.FLAT:
         ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "enable_general_activation", True)
         ryzenai_onnx_utils.matcher.add_attribute(flatmlp, "activation_type", "silu")
     if enable_ctrl_pkt:

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "mladf_version.hpp"
 #include "npu_utils.hpp"
 #include "ops/ops_common/dtype_utils.h"
 
@@ -86,7 +87,7 @@ AMDConvSplitMulKernel::AMDConvSplitMulKernel(
     attr_mul.insert(
       {{"skip_create_input", 1},
        {"skip_create_output", 1},
-       {"op_version", std::string("v2")}}
+       {"op_version", mladfVersion().str()}}
     );
     // ElwMul
     ss_->elwmul_ =

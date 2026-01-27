@@ -40,8 +40,7 @@ def replacement(
         ]
 
     lora = params.get_bool_attr("lora", False)
-    if "is_bfp16" in params.attributes:
-        ryzenai_onnx_utils.matcher.add_attribute(node, "is_bfp16", params.attributes["is_bfp16"])
+    ryzenai_onnx_utils.matcher.add_attribute(node, "mladf_version", params.attributes["mladf_version"])
 
     new_initializers = []
     npu_only = params.get_bool_attr("npu_only", False)

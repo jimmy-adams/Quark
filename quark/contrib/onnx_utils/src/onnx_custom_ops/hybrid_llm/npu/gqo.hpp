@@ -43,7 +43,7 @@ class GqaKernelInfo {
   bool isSeqSupported(int seq_len) const;
   // check if the num_head is supported by aie
   bool isNumHeadsSupported(int num_head) const;
-  void setVersion(const std::string& version);
+  void setVersion(const MladfVersion& version);
 
  private:
   const static inline std::set<int> kSupportedSeqLenV1{128,  256,  512, 1024,
@@ -290,6 +290,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   int getContextChunkSize(
     int seq_len, int total_seq_len, int local_window_size
   );
+
+  const std::vector<size_t>& setFlashMhaGranularity() const;
 
   int64_t q_seq_len_ = 0;
   int64_t total_seq_len_ = 0;
