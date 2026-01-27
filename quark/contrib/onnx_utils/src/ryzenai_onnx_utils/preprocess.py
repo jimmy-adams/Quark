@@ -379,7 +379,11 @@ def get_opsets(model: onnx.ModelProto) -> list[onnx.OperatorSetIdProto]:
             onnx.OperatorSetIdProto(domain="com.microsoft", version=1),
         ]
     else:
-        opsets = list(model.opset_import)
+        opsets = []
+        for opset in model.opset_import:
+            # Convert empty domain to 'ai.onnx' to avoid ONNX auto-conversion issues
+            domain = opset.domain if opset.domain else "ai.onnx"
+            opsets.append(onnx.OperatorSetIdProto(domain=domain, version=opset.version))
     return opsets
 
 
