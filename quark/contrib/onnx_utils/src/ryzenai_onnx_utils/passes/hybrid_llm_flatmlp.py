@@ -69,6 +69,9 @@ def replacement(
         up_proj = subgraph[3]
         mul = subgraph[4]
 
+    if params.get_bool_attr("lora", False):
+        return subgraph, [], None
+
     # assuming all matmulnbits have weights, scales, and zero points and bias
     assert len(gate_proj.input) == 6
     assert len(up_proj.input) == 6

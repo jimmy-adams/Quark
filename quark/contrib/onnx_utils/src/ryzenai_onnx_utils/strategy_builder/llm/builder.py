@@ -227,6 +227,7 @@ class LlmModelBase:
         if self.args.lora:
             self._set_attribute("xclbins", "stx_LLM_TPS_mladf_2x4x4_bfp16_gemm_flat_rms_silu_mul")
             self._set_attribute("lora", True)
+            self._set_attribute("pdi_id", 0)
         elif self.args.dynamic_attention_mask or self.args.ctrl_pkt:
             self._set_attribute("xclbins", "stx_LLM_TPS_10bo_mladf_2x4x4_bfp16_gemm_mlp_flat_rms")
         else:
@@ -304,6 +305,7 @@ class LlmModelBase:
                     {"sequence_length_padded": 3072},
                 ],
             )
+            self._set_attribute("pdi_id", 4)
         else:
             self._set_attribute(
                 "dynamic_shape_list",
