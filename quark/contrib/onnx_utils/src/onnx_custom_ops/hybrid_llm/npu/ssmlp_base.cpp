@@ -637,7 +637,7 @@ void SSMLPBase<T>::initializeKernels() {
 
       // for Gemma2, need to use eps6 to fix accuracy issue
       std::map<std::string, std::any> attr_rmsnorm_3 = {
-        {"op_version", mladfVersion()}
+        {"op_version", mladfVersion().str()}
       };
       ss_->rms_norm3_ =
         std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
@@ -650,7 +650,7 @@ void SSMLPBase<T>::initializeKernels() {
       // ssgmlp gemma ssmlp second additional simplified layer norm
       // for Gemma2, need to use eps6 to fix accuracy issue
       std::map<std::string, std::any> attr_rmsnorm_4 = {
-        {"op_version", mladfVersion()}
+        {"op_version", mladfVersion().str()}
       };
       ss_->rms_norm4_ =
         std::make_unique<ryzenai::rms_norm<uint16_t, uint16_t, uint16_t>>(
