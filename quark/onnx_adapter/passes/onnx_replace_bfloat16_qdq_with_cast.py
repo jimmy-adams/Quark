@@ -18,7 +18,7 @@ logger = ScreenLogger(__name__)
 
 
 @register_pass
-class ONNXReplaceBfloat16QDQWithCast(ONNXAdapterPass):
+class ONNXReplaceBfloat16QDQWithCastPass(ONNXAdapterPass):
     """Pass that replaces Bfloat16 QuantizeLinear/DequantizeLinear operations with Cast operations."""
 
     def _default_config(self) -> dict[str, PassConfigParam]:

@@ -788,6 +788,7 @@ preprocessed
 preprocesses
 preprocessing
 Preprocessing
+PreprocessYAML
 pretrained
 PreTrainedModel
 PrintSummary
@@ -978,6 +979,7 @@ SimpleConv
 Simplifier
 SimplifyModel
 SimulateDPU
+SkipPreprocess
 SmoothAlpha
 smoothquant
 SmoothQuant
