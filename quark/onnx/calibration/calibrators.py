@@ -230,6 +230,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         num_quantized_bins: int = 2048,
         percentile: float = 99.999,
         scenario: str = "same",
+        optimize_mem: bool = True,
         worker_num: int = 1,
     ):
         if isinstance(model_input, onnx.ModelProto):
@@ -256,6 +257,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             # The copy is to avoid modifying the input model.
             self.model = copy.deepcopy(model_input)
 
+        self.optimize_mem = optimize_mem
         self.worker_num = worker_num
 
     def augment_graph(self) -> None:
@@ -297,6 +299,24 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             )
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
+        """
+        Calibrator collects activation tensors.
+        """
+
+        def _caching_data_on_disk(inputs: dict[str, Any], cache_dir: str) -> list[str]:
+            outputs = self.infer_session.run(None, inputs)
+            sanitize_model_outputs(outputs)
+
+            file_list: list[str] = []
+
+            for output_index, output in enumerate(outputs):
+                file_path = os.path.join(cache_dir, f"output{output_index}_data.npy")
+                with open(file_path, "wb") as f:
+                    np.save(f, output)
+                file_list.append(file_path)
+
+            return file_list
+
         # Initialize the collector
         if not self.collector:  # type: ignore
             self.collector = OverridedHistogramCollector(
@@ -306,6 +326,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
                 num_quantized_bins=self.num_quantized_bins,
                 percentile=self.percentile,
                 scenario=self.scenario,
+                optimize_mem=self.optimize_mem,
                 worker_num=self.worker_num,
             )
 
@@ -317,35 +338,35 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         except NotImplementedError:
             raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
 
+        cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
+
         onnx_infer_time = []
         numpy_stat_time = []
         for _ in tqdm(range(data_size)):
             collect_data_start_time = time.perf_counter()
-            self.intermediate_outputs = []
-
             inputs = data_reader.get_next()
-
             if not inputs:
                 break
 
-            outputs = self.infer_session.run(None, inputs)
+            fixed_outputs = []
+
+            if self.optimize_mem:
+                fixed_outputs = _caching_data_on_disk(inputs, cache_dir)
+            else:
+                outputs = self.infer_session.run(None, inputs)
+                sanitize_model_outputs(outputs)
+
+                for output_index, output in enumerate(outputs):
+                    # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
+                    # https://github.com/microsoft/onnxruntime/issues/21922
+                    if output_names[output_index] in input_names_set:
+                        fixed_outputs.append(copy.copy(output))
+                    else:
+                        fixed_outputs.append(output)
+
             collect_data_onnx_infer_time = time.perf_counter()
 
-            sanitize_model_outputs(outputs)
-
-            fixed_outputs = []
-            for output_index, output in enumerate(outputs):
-                if output_names[output_index] in input_names_set:
-                    fixed_outputs.append(copy.copy(output))
-                else:
-                    fixed_outputs.append(output)
-
-            self.intermediate_outputs.append(fixed_outputs)
-
-            output_dicts_list = [
-                dict(zip(output_names, intermediate_output, strict=False))
-                for intermediate_output in self.intermediate_outputs
-            ]
+            output_dicts_list = [dict(zip(output_names, fixed_outputs, strict=False))]
 
             merged_dict: dict[str, Any] = {}
             for d in output_dicts_list:
@@ -375,9 +396,6 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         logger.info(
             f"Quark_latency_profiler: calibration collect data (numpy statistics) time consumed: {numpy_stat_time_sum:1f}"
         )
-
-        if len(self.intermediate_outputs) == 0:
-            raise ValueError("No data is collected.")
 
         self.clear_collected_data()
 
@@ -469,6 +487,7 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
         symmetric: bool = False,
         num_bins: int = 128,
         num_quantized_bins: int = 128,
+        optimize_mem: bool = True,
         worker_num: int = 1,
     ) -> None:
         super().__init__(
@@ -480,6 +499,7 @@ class EntropyCalibrater(OverridedHistogramCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             num_quantized_bins=num_quantized_bins,
+            optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
         self.collector: Any = None
@@ -510,6 +530,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
         symmetric: bool = False,
         num_bins: int = 2048,
         percentile: float = 99.999,
+        optimize_mem: bool = True,
         worker_num: int = 1,
     ):
         super().__init__(
@@ -521,6 +542,7 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
+            optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
         self.collector: Any = None
@@ -552,6 +574,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
         method: str = "distribution",
         num_bins: int = 128,
         scenario: str = "same",
+        optimize_mem: bool = True,
         worker_num: int = 1,
     ):
         super().__init__(
@@ -562,6 +585,7 @@ class DistributionCalibrater(OverridedHistogramCalibrater):
             method=method,
             num_bins=num_bins,
             scenario=scenario,
+            optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
 
@@ -631,10 +655,6 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.worker_num = worker_num
         self.quantized_tensor_type = quantized_tensor_type
 
-        if minmse_mode == "MostCommon" and symmetric and optimize_mem:
-            logger.warning("No need to optimize memory for MinMSE of MostCommon mode.")
-            self.optimize_mem = False
-
     def augment_graph(self) -> None:
         """
         make all quantization_candidates op type nodes as part of the graph output.
@@ -662,7 +682,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         MinMSE Calibrator collects operators' tensors.
         """
 
-        def get_clean_merged_dict(intermediate_outputs: list[Any]) -> dict[Any, Any]:
+        def _get_clean_merged_dict(intermediate_outputs: list[Any]) -> dict[Any, Any]:
             output_dicts_list = [
                 dict(zip(output_names, intermediate_output, strict=False))
                 for intermediate_output in intermediate_outputs
@@ -678,6 +698,31 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                 clean_merged_dict = {i: merged_dict[i] for i in merged_dict if i in self.tensors_to_calibrate}
 
             return clean_merged_dict
+
+        def _caching_data_on_disk(inputs: dict[str, Any], cache_dir: str) -> tuple[list[str], int]:
+            outputs = self.infer_session.run(None, inputs)
+            sanitize_model_outputs(outputs)
+
+            fixed_outputs: list[str] = []
+            cached_mem = 0
+
+            for output_index, output in enumerate(outputs):
+                if self.collector and self.collector.optimized_mostcommon:
+                    file_path = os.path.join(cache_dir, f"output{output_index}_data.npy")
+                    with open(file_path, "wb") as f:
+                        np.save(f, output)
+                    fixed_outputs.append(file_path)
+                    cached_mem += output.nbytes
+                else:
+                    # To save memory, each time we cache the output to a file in appending style.
+                    # Please note that the data is stored in float16 to save disk space
+                    file_path = os.path.join(cache_dir, f"output{output_index}_data.npz")
+                    with open(file_path, "ab") as f:
+                        np.save(f, output.astype(np.float16))
+                    fixed_outputs.append(file_path)
+                    cached_mem += output.nbytes / 2
+
+            return fixed_outputs, cached_mem
 
         if not self.collector:
             self.collector = PowOfTwoCollector(
@@ -707,49 +752,44 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
             inputs = data_reader.get_next()
             if not inputs:
                 break
-            outputs = self.infer_session.run(None, inputs)
-
-            sanitize_model_outputs(outputs)
 
             fixed_outputs: list[Any] = []
 
             cached_mem = 0
-            for output_index, output in enumerate(outputs):
-                output = output.astype(np.float16)  # To reduce memory consumption
-                cached_mem += output.nbytes
+            if self.optimize_mem:
+                fixed_outputs, cached_mem = _caching_data_on_disk(inputs, cache_dir)
+            else:
+                outputs = self.infer_session.run(None, inputs)
+                sanitize_model_outputs(outputs)
 
-                if not self.optimize_mem:
+                for output_index, output in enumerate(outputs):
                     # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
                     # https://github.com/microsoft/onnxruntime/issues/21922
                     if output_names[output_index] in input_names_set:
                         fixed_outputs.append(copy.copy(output))
                     else:
                         fixed_outputs.append(output)
-                else:
-                    # To save memory, each time we cache the output to a file in appending style,
-                    # note that the content in the list will be file paths instead of numpy arrays
-                    file_path = os.path.join(cache_dir, f"output{output_index}_data.npz")
-                    with open(file_path, "ab") as f:
-                        np.save(f, output)
-                    fixed_outputs.append(file_path)
+                    cached_mem += output.nbytes
 
-            if self.collector.is_mostcommon:
-                clean_merged_dict = get_clean_merged_dict([fixed_outputs])
+            if self.collector.optimized_mostcommon:
+                clean_merged_dict = _get_clean_merged_dict([fixed_outputs])
                 self.collector.collect(clean_merged_dict)
                 cache_capacity = cached_mem
             else:
                 self.intermediate_outputs.append(fixed_outputs)
                 cache_capacity += cached_mem
 
-            pbar.set_description(f"Cached {cache_capacity / (1024**3):.2f}GB")
+            pbar.set_description(
+                f"Cached {cache_capacity / (1024**3):.2f}GB on {'disk' if self.optimize_mem else 'memory'}"
+            )
 
-        if self.collector.is_mostcommon:
+        if self.collector.optimized_mostcommon:
             return None
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
 
-        clean_merged_dict = get_clean_merged_dict(self.intermediate_outputs)
+        clean_merged_dict = _get_clean_merged_dict(self.intermediate_outputs)
 
         self.collector.collect(clean_merged_dict)
 
@@ -856,6 +896,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                 num_quantized_bins=self.num_quantized_bins,
                 percentile=self.percentile,
                 scenario=self.scenario,
+                optimize_mem=self.optimize_mem,
                 worker_num=self.worker_num,
             )
 
@@ -1112,6 +1153,7 @@ def create_calibrator_float_scale(
         num_bins = 128 if "num_bins" not in extra_options else extra_options["num_bins"]
         num_quantized_bins = 128 if "num_quantized_bins" not in extra_options else extra_options["num_quantized_bins"]
         symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = EntropyCalibrater(
             model_input,
@@ -1121,6 +1163,7 @@ def create_calibrator_float_scale(
             symmetric=symmetric,
             num_bins=num_bins,
             num_quantized_bins=num_quantized_bins,
+            optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
     elif calibrate_method == CalibrationMethod.Percentile:
@@ -1128,6 +1171,7 @@ def create_calibrator_float_scale(
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = PercentileCalibrater(
             model_input,
@@ -1137,12 +1181,14 @@ def create_calibrator_float_scale(
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
+            optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
     elif calibrate_method == CalibrationMethod.Distribution:
         # default settings for distribution algorithm
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         scenario = "same" if "scenario" not in extra_options else extra_options["scenario"]
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         calibrator = DistributionCalibrater(
             model_input,
@@ -1151,6 +1197,7 @@ def create_calibrator_float_scale(
             use_external_data_format=use_external_data_format,
             num_bins=num_bins,
             scenario=scenario,
+            optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
     elif calibrate_method == LayerWiseMethod.LayerWisePercentile:

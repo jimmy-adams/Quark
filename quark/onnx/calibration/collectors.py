@@ -48,9 +48,12 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         num_quantized_bins: int,
         percentile: float,
         scenario: str = "same",
+        optimize_mem: bool = True,
         worker_num: int = 1,
     ) -> None:
         super().__init__(method, symmetric, num_bins, num_quantized_bins, percentile, scenario)
+
+        self.optimize_mem = optimize_mem
 
         if worker_num > multiprocessing.cpu_count():
             logger.warning(
@@ -59,6 +62,19 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
             self.worker_num = multiprocessing.cpu_count()
         else:
             self.worker_num = max(worker_num, 1)
+
+    def collect(self, name_to_arr: dict[str, list[tuple[NDArray[Any], str]]]) -> None:
+        # TODO: Currently we have different collect() for entropy and percentile method respectively.
+        #       Need unified collect in the future.
+        if self.method in {"distribution", "entropy"}:
+            return self.collect_value(name_to_arr)
+        elif self.method == "percentile":
+            if self.symmetric:
+                return self.collect_absolute_value(name_to_arr)
+            else:
+                return self.collect_value(name_to_arr)
+        else:
+            raise ValueError("Only 'entropy', 'percentile' or 'distribution' methods are supported")
 
     def compute_percentile(self) -> dict[str, tuple[NDArray[Any], NDArray[Any]]]:
         """
@@ -118,20 +134,25 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
 
         return thresholds_dict
 
-    def collect_absolute_value(self, name_to_arr: dict[str, list[NDArray[Any]]]) -> None:
+    def collect_absolute_value(self, name_to_arr: dict[str, list[tuple[NDArray[Any], str]]]) -> None:
         """
         Collect histogram on absolute value
         """
 
-        def collect_layer_wise_absolute_value(tensor: str, data_arr: list[NDArray[Any]]) -> None:
+        def collect_layer_wise_absolute_value(tensor: str, data_arr: list[tuple[NDArray[Any], str]]) -> None:
             if isinstance(data_arr, list):
-                for arr in data_arr:
-                    assert isinstance(arr, np.ndarray), f"Unexpected type {type(arr)} for tensor={tensor!r}"
-                dtypes = {a.dtype for a in data_arr}
+                data_arr_list: list[NDArray[Any]] = []
+                for i, arr in enumerate(data_arr):
+                    if isinstance(arr, str):
+                        data_arr_list.append(np.load(arr))
+                    else:
+                        assert isinstance(arr, np.ndarray), f"Unexpected type {type(arr)} for tensor={tensor!r}"
+                        data_arr_list.append(arr)
+                dtypes = {a.dtype for a in data_arr_list}  # type: ignore
                 assert len(dtypes) == 1, (
                     f"The calibration expects only one element type but got {dtypes} for tensor={tensor!r}"
                 )
-                data_arr_np = np.asarray(data_arr)
+                data_arr_np = np.asarray(data_arr_list)
             elif not isinstance(data_arr, np.ndarray):
                 raise ValueError(f"Unexpected type {type(data_arr)} for tensor={tensor!r}")
             else:
@@ -185,12 +206,16 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
             for tensor, data_arr in name_to_arr.items():
                 collect_layer_wise_absolute_value(tensor, data_arr)
 
-    def collect_value(self, name_to_arr: dict[str, list[NDArray[Any]]]) -> None:
+    def collect_value(self, name_to_arr: dict[str, list[tuple[NDArray[Any], str]]]) -> None:
         """
         Collect histogram on real value
         """
 
-        def collect_layer_wise_value(tensor: str, data_arr: list[NDArray[Any]]) -> None:
+        def collect_layer_wise_value(tensor: str, data_arr: list[tuple[NDArray[Any], str]]) -> None:
+            for i, arr in enumerate(data_arr):
+                if isinstance(arr, str):
+                    data_arr[i] = np.load(arr)
+
             data_arr = np.asarray(data_arr)  # noqa: PLW2901
             data_arr = data_arr.flatten()  # noqa: PLW2901
 
@@ -406,11 +431,13 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         self.worker_num = worker_num
         self.quantized_tensor_type = quantized_tensor_type
 
-        self.is_mostcommon = True if self.minmse_mode == "MostCommon" and self.symmetric else False
+        self.optimized_mostcommon = (
+            True if self.minmse_mode == "MostCommon" and self.symmetric and optimize_mem else False
+        )
         self.name_to_arr: dict[Any, Any] = {}  # For MostCommon, the value is a 2D list storing the quant params
 
     def collect(self, name_to_arr: dict[Any, Any]) -> None:
-        if self.is_mostcommon:
+        if self.optimized_mostcommon:
             return self.collect_mostcommon_value(name_to_arr)
         else:
             return self.collect_value(name_to_arr)
@@ -426,17 +453,21 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
                 act_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
 
             assert len(data_arr) == 1, "Each time it only supports collect a sample"
-            rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
-                data=data_arr[0].astype(np.float32, copy=False),
-                qType=act_type,
-                symmetric=self.symmetric,
-                method=self.method,
-            )
+            assert isinstance(data_arr[0], str), "The data should be a path of a numpy array file"
+            with open(data_arr[0], "rb") as f:
+                d = np.load(f)
 
-            if tensor_name not in self.name_to_arr:
-                self.name_to_arr[tensor_name] = [[rmin_mse, rmax_mse, scale_mse]]
-            else:
-                self.name_to_arr[tensor_name].append([rmin_mse, rmax_mse, scale_mse])
+                rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
+                    data=d.astype(np.float32, copy=False),
+                    qType=act_type,
+                    symmetric=self.symmetric,
+                    method=self.method,
+                )
+
+                if tensor_name not in self.name_to_arr:
+                    self.name_to_arr[tensor_name] = [[rmin_mse, rmax_mse, scale_mse]]
+                else:
+                    self.name_to_arr[tensor_name].append([rmin_mse, rmax_mse, scale_mse])
 
     def collect_value(self, name_to_arr: dict[Any, Any]) -> None:
         """Collect data for the percentile and all mode"""
@@ -484,7 +515,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
                     data_arr,
                     self.quantized_tensor_type,
                     self.minmse_mode,
-                    self.optimize_mem,
+                    self.optimize_mem and not self.optimized_mostcommon,
                     self.activation_qType,
                     self.symmetric,
                     self.method,
@@ -498,7 +529,7 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
                     data_arr,
                     self.quantized_tensor_type,
                     self.minmse_mode,
-                    self.optimize_mem,
+                    self.optimize_mem and not self.optimized_mostcommon,
                     self.activation_qType,
                     self.symmetric,
                     self.method,
