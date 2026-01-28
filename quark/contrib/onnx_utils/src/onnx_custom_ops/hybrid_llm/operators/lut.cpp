@@ -63,8 +63,8 @@ LutKernel::LutKernel(
 #ifdef _WIN32
     hFile_ = CreateFile(
       external_data_path_.c_str(),  // File name
-      GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-      OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
+      GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL, nullptr
     );
 
     const auto& hybrid_opt_embedding_mmap_str =
