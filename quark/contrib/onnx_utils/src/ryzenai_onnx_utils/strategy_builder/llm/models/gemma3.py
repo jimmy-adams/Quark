@@ -18,6 +18,9 @@ class Gemma3_4B_Text(LlmModelBase):
     def _override_token_fusion_attributes(self):
         self._set_attribute("input_name", "inputs_embeds")
 
+    def _override_prefill_fusion_attributes(self):
+        self._set_attribute("input_name", "inputs_embeds")
+
     @classmethod
     def matches(cls, input_path: str) -> bool:
-        return "gemma3-4b-text" in input_path and Path(input_path).stem == "gemma-3-text"
+        return "gemma-3-4b-vision" in input_path and Path(input_path).stem.endswith("model")

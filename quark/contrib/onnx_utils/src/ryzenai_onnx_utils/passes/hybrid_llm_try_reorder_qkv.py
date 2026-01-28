@@ -80,5 +80,19 @@ PATTERN = [
             "FLATMHATTFT([a29,a28,a25],?)",
         ],
     ),
+    SubPass(
+        "prefill_normalization_rmsnorm",
+        [
+            "MLADFRMSNORM(?,a8)",
+            "MladfMatMul([a8,?,?,?,?],a15)",
+            "MladfMatMul([a8,?,?,?,?],a20)",
+            "MladfMatMul([a8,?,?,?,?],a21)",
+            "MLADFRMSNORM([a15,?,?],a28)",
+            "MLADFRMSNORM([a20,?,?],a29)",
+            "MLADFMHAROPE([a28,?],a30)",
+            "MLADFMHAROPE([a29,?],a31)",
+            "FLATMHATTFT([a30,a31,a21],?)",
+        ],
+    ),
 ]
 REPLACEMENT = replacement

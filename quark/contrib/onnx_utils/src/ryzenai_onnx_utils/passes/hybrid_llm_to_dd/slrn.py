@@ -6,6 +6,7 @@ import onnx
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 import ryzenai_onnx_utils.utils
+from ryzenai_onnx_utils.strategy_builder import MladfVersion
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
@@ -30,6 +31,12 @@ def replacement(
     eps = onnx.helper.get_node_attr_value(ssln, "epsilon")
     eps_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(np.array([eps]), f"eps_{pass_id}")
     reshaped_shape = ryzenai_onnx_utils.matcher.get_shape(reshape_0.output[0], extractor)
+    op_version = MladfVersion(params.attributes["mladf_version"])
+    seq_len_multi = 1
+    if op_version == MladfVersion.AIE2_V2:
+        reshaped_shape_in = ryzenai_onnx_utils.matcher.get_shape(reshape_0.input[0], extractor)
+        seq_len_multi = reshaped_shape_in[-1] // reshaped_shape[-1]
+        reshaped_shape = reshaped_shape_in
     input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(
         reshape_0.input[0], pass_id, domain, extractor, shape=reshaped_shape
     )
@@ -56,8 +63,8 @@ def replacement(
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
         ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "pdi_id", int(pdi_id))
-    op_version = params.attributes["mladf_version"]
-    ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", op_version)
+    ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "op_version", str(op_version))
+    ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "m_x", seq_len_multi)
     enable_ctrl_pkt = params.get_bool_attr("enable_ctrl_pkt", False)
     if enable_ctrl_pkt:
         ryzenai_onnx_utils.matcher.add_attribute(rms_norm, "enable_ctrl_pkt", True)

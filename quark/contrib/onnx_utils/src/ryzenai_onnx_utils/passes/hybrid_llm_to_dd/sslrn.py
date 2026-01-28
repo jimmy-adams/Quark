@@ -22,14 +22,18 @@ def replacement(
     domain = params.get_domain("MLADFADD")
 
     ssln_0 = subgraph[0]
+    output = subgraph[-1]
     if ssln_0.input[0] == ssln_0.input[1]:
         return subgraph, [], None
 
     new_nodes = []
     new_tvis = []
     eps = onnx.helper.get_node_attr_value(ssln_0, "epsilon")
+    # TODO(varunsh): pad_input_ids should propagate this name change to all nodes
+    io_to_pad = params.attributes.get("input_name", "input_ids")
+    add_in = f"{io_to_pad}_padded" if ssln_0.input[0] == io_to_pad else ssln_0.input[0]
     eps_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(np.array([eps]), f"eps_{pass_id}")
-    input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(ssln_0.input[0], pass_id, domain, extractor)
+    input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(add_in, pass_id, domain, extractor)
     new_nodes.extend(input_cast_0)
     new_tvis.extend(input_cast_0_tvis)
 
@@ -46,7 +50,7 @@ def replacement(
         add_output = output_cast_0[0].input[0]
     else:
         add_output = f"dummy_{pass_id}"
-        output_shape = ryzenai_onnx_utils.matcher.get_shape(ssln_0.output[0], extractor)
+        output_shape = ryzenai_onnx_utils.matcher.get_shape(output.output[0], extractor)
         new_tvis.append(onnx.helper.make_tensor_value_info(add_output, onnx.TensorProto.BFLOAT16, output_shape))
 
     add = onnx.helper.make_node(
@@ -65,7 +69,7 @@ def replacement(
     if pdi_id != 0:
         ryzenai_onnx_utils.matcher.add_attribute(add, "pdi_id", int(pdi_id))
     output_cast_1, output_cast_1_tvis = cast.add_cast_bfloat16_to_dtype_auto(
-        ssln_0.output[0], pass_id, domain, extractor
+        output.output[0], pass_id, domain, extractor
     )
     new_nodes.extend(output_cast_1)
     new_tvis.extend(output_cast_1_tvis)
@@ -94,6 +98,7 @@ def replacement(
 
 
 PATTERN = [
-    "SkipSimplifiedLayerNormalization([a1,a7,?], [?,?,?,?])",
+    ["SkipSimplifiedLayerNormalization([?,?,?], [a1,?,?,?])", "Cast([a1], ?)"],
+    ["SkipSimplifiedLayerNormalization([?,?,?], [?,?,?,?])"],
 ]
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * 2

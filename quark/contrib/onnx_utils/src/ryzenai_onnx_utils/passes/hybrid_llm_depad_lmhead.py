@@ -51,7 +51,8 @@ def add_pad(
         new_tvis.append(const_0_tvi)
 
     ends_name = "sequence_length"
-    shape_node = onnx.helper.make_node("Shape", inputs=["input_ids"], outputs=[ends_name], start=1)
+    io_to_pad = params.attributes.get("input_name", "input_ids")
+    shape_node = onnx.helper.make_node("Shape", inputs=[io_to_pad], outputs=[ends_name], start=1)
     new_nodes.append(shape_node)
 
     new_tvis.append(
