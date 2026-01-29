@@ -3,9 +3,11 @@ ai2-olmo
 datasets
 einops
 evaluate>=0.4.0
+lm-eval
+nltk
 pillow
 psutil
 tiktoken
-transformers
+transformers<5.0
 transformers_stream_generator
 zstandard
