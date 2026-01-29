@@ -54,6 +54,8 @@ mkdir -p ${package_dir}
 skip_doc_build=${8:-"0"}
 
 echo "Building Quark wheel package and saving into ${package_dir} (current dir `pwd`)..."
+pip install build setuptools wheel
+
 if [[ -n "${QUARK_RELEASE}" && ( "${QUARK_RELEASE}" == "1" || "${QUARK_RELEASE,,}" == "true" || "${QUARK_RELEASE,,}" == "yes" ) ]]; then
     echo "Building release wheel..."
 
