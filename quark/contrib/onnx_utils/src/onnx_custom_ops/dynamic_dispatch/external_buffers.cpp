@@ -54,7 +54,7 @@ void ExternalBuffers::construct(
   bool legacy_llm_prefill, bool io_bind_kv_cache
 ) {
   auto external_tensors = get_external_tensors(meta);
-  model_type_ == model_type;
+  model_type_ = model_type;
   // for fusion prefill, assumption is KV cache is flattened from OGA/ORT
   // and we just need to query underlying bo;
   bool is_llm_prefill_model =
