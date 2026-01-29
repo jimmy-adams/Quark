@@ -392,7 +392,12 @@ def quantize_static(
         topo_model.model, cache_path, use_external_data_format, encrypt_algo, secret_key
     )
 
-    tensors_range_file = extra_options.get("TensorsRangeFile")
+    save_and_restore = extra_options.get("SaveAndRestore")
+    if save_and_restore is None:
+        logger.warning(
+            'WARNING: "TensorsRangeFile" is deprecated and will be removed in a future release. Please use the "SaveAndRestore" API instead.'
+        )
+        save_and_restore = extra_options.get("TensorsRangeFile")
     skip_calibration = False
     if (
         extra_options.get("UseMatMulNBits", False)
@@ -401,7 +406,7 @@ def quantize_static(
             in [ExtendedQuantType.QBFloat16, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX]
             and not extra_options.get("ActivationScaled", False)
         )
-        or (tensors_range_file is not None and os.path.exists(tensors_range_file) and (not crypto_mode))
+        or (save_and_restore is not None and os.path.exists(save_and_restore) and (not crypto_mode))
     ):
         skip_calibration = True
     else:
@@ -425,11 +430,11 @@ def quantize_static(
         )
         cached_data_reader.reset_iter()
 
-        if tensors_range_file is not None and not crypto_mode:
-            save_tensors_range(tensors_range, tensors_range_file)
+        if save_and_restore is not None and not crypto_mode:
+            save_tensors_range(tensors_range, save_and_restore)
     else:
-        if tensors_range_file is not None and not crypto_mode:
-            tensors_range = load_tensors_range(tensors_range_file)
+        if save_and_restore is not None and not crypto_mode:
+            tensors_range = load_tensors_range(save_and_restore)
         else:
             tensors_range = fake_calibration(float_model)
 

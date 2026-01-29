@@ -108,7 +108,7 @@ How to improve a quantized model's accuracy from other perspectives?
 
 **Solution**:
 
-a. Experiment with the ``LayerwisePercentile`` calibration method if ``Percentile`` does not work well.
+a. Experiment with the ``LayerwisePercentile`` calibration method and try different ``PercentileCandidates`` = [90.0, 92.0, 94.0,  96.0, 98.0, 99.0, 99.9, 99.99, 99.999, 99.9999] (try default first [99.99, 99.999, 99.9999]) if ``Percentile`` does not work well.
 
 b. Try different calibration datasets. In particular, include more samples whose data distribution closely matches that of the test dataset.
 
