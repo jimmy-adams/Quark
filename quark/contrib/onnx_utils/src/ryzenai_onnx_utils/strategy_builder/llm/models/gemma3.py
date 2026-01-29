@@ -16,6 +16,7 @@ class Gemma3_4B_Text(LlmModelBase):
         return attributes
 
     def _override_token_fusion_attributes(self):
+        self._set_attribute("pdi_id", 1)
         self._set_attribute("input_name", "inputs_embeds")
 
     def _override_prefill_fusion_attributes(self):
