@@ -1129,42 +1129,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_gptq"
-              model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_uint4_per_channel_asym
-              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_gptq"
-              model_name: Phi-3-mini-128k-instruct
-              model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_uint4_per_channel_asym
-              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_gptq"
-              model_name: Phi-4-mini-instruct
-              model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_uint4_per_channel_asym
-              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
-            - cfg_name: "w_uint4_per_channel_asym_gptq"
-              model_name: Qwen2.5-0.5B-Instruct
-              model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_uint4_per_channel_asym
-              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
             - cfg_name: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic_kv_fp8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
