@@ -266,7 +266,11 @@ class ModelQuantizer:
         frozen_names = []
 
         quantizer_names = set()
-        for name, module in named_modules.items():
+        total_modules = len(named_modules)
+        logger.info("Freezing quantizers for quantized modules...")
+        for idx, (name, module) in enumerate(
+            tqdm(named_modules.items(), desc="Freezing quantized modules", total=total_modules)
+        ):
             if isinstance(module, QuantMixin):
                 for subname, submodule in module.named_modules():
                     if isinstance(submodule, FakeQuantizeBase):
