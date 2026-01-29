@@ -195,7 +195,7 @@ class ONNXReplaceBfloat16QDQWithCastPass(ONNXAdapterPass):
         Returns:
             ModelProto: The processed model after applying the pass.
         """
-        if "replace_bfloat16_qdq_with_cast" in config and config["replace_bfloat16_qdq_with_cast"] is not None:
+        if "replace_bfloat16_qdq_with_cast" in config and config["replace_bfloat16_qdq_with_cast"]:
             model = self._onnx_replace_bfloat16_qdq_with_cast(model)
         else:
             logger.warning(
