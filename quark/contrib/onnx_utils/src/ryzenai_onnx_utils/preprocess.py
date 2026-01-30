@@ -349,6 +349,9 @@ def check_dynamic_inputs(
                         values = input_map[elem]
                     elif elem in fixed_shapes:
                         values = parse_user_val_int_or_list(fixed_shapes[elem])
+                    elif fixed_shapes:
+                        # if any fixed shapes are provided, assume any not provided are dynamic
+                        values = [""]
                     else:
                         values = prompt_for_dim(elem, parse_user_val_int_or_list)
                     if len(values) == num_graphs:
@@ -529,7 +532,7 @@ def do_infer_shapes(extractor: onnx.utils.Extractor, inputs: list[str] | None = 
     original_inputs = [i.name for i in graph.input] if graph.input else inputs
 
     input_map = ryzenai_onnx_utils.matcher.build_input_map(extractor)
-    has_nested_if = False
+
     for node in graph.node:
         if node.op_type == "If":
             then_branch = onnx.helper.get_node_attr_value(node, "then_branch")
@@ -540,19 +543,14 @@ def do_infer_shapes(extractor: onnx.utils.Extractor, inputs: list[str] | None = 
             graph_1 = do_infer_shapes(extractor_1, original_inputs)
             ryzenai_onnx_utils.matcher.set_attribute(node, "then_branch", graph_0)
             ryzenai_onnx_utils.matcher.set_attribute(node, "else_branch", graph_1)
-            has_nested_if = True
 
-    if graph.input and has_nested_if:
-        # top-level graph with an if. Don't infer shapes here
-        return graph
+    assert original_inputs is not None
+    if all(x in input_map for x in original_inputs):
+        # leaf of the if-then tree with the real graph
+        wavefront = list(original_inputs)
     else:
-        assert original_inputs is not None
-        if all(x in input_map for x in original_inputs):
-            # leaf of the if-then tree with the real graph
-            wavefront = list(original_inputs)
-        else:
-            # intermediate if-then without the real graph
-            return graph
+        # intermediate if-then without the real graph
+        return graph
 
     for tvi in graph.input:
         extractor.vimap[tvi.name] = tvi
@@ -562,6 +560,12 @@ def do_infer_shapes(extractor: onnx.utils.Extractor, inputs: list[str] | None = 
         output_set.add(tvi.name)
 
     _infer_shapes(wavefront, extractor, output_set, input_map)
+
+    # some models still have uninferred outputs for some reason like Phi-4-MM-vision
+    # double check and infer any missing outputs before continuing
+    for node in graph.node:
+        if not all_outputs_inferred(node, extractor, False):
+            infer_outputs(node, extractor)
 
     # remove inputs from internal values
     for tvi in graph.input:

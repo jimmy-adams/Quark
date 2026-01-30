@@ -10,11 +10,7 @@ from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
 def is_supported_pattern(extractor, pow, mul, add, tanh) -> bool:
-    try:
-        pow_dynamic_idx, pow_const_idx = ryzenai_onnx_utils.matcher.get_commutative_initializer_indices(pow, extractor)
-    except ValueError:
-        return False
-    exp = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(pow.input[pow_const_idx], extractor)
+    exp = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(pow.input[1], extractor)
 
     if exp.item() != 3:
         return False
@@ -27,35 +23,31 @@ def is_supported_pattern(extractor, pow, mul, add, tanh) -> bool:
     if any(len(x) != 2 for x in add_inputs):
         return False
 
-    if not (pow.input[pow_dynamic_idx] in mul4.input and pow.input[pow_dynamic_idx] in add[0].input):
+    if not (pow.input[0] in mul4.input and pow.input[0] in add[0].input):
         return False
 
     try:
-        _, mul2_const_idx = ryzenai_onnx_utils.matcher.get_commutative_initializer_indices(mul2, extractor)
+        mul2_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul2.input[1], extractor)
     except ValueError:
         return False
-    mul2_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul2.input[mul2_const_idx], extractor)
     try:
-        _, mul3_const_idx = ryzenai_onnx_utils.matcher.get_commutative_initializer_indices(mul3, extractor)
+        mul3_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul3.input[1], extractor)
     except ValueError:
         return False
-    mul3_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul3.input[mul3_const_idx], extractor)
+
     try:
-        _, add1_const_idx = ryzenai_onnx_utils.matcher.get_commutative_initializer_indices(add[1], extractor)
+        add1_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(add[1].input[1], extractor)
     except ValueError:
         return False
-    add1_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(add[1].input[add1_const_idx], extractor)
 
     # because of commutativity, the const value could be in either mul, depending on the graph.
     try:
-        _, mul4_const_idx = ryzenai_onnx_utils.matcher.get_commutative_initializer_indices(mul4, extractor)
-        mul_const = mul4.input[mul4_const_idx]
+        mul_const = mul4.input[1]
     except ValueError:
         mul_const = None
 
     if mul_const is None:
-        _, mul5_const_idx = ryzenai_onnx_utils.matcher.get_commutative_initializer_indices(mul5, extractor)
-        mul_const = mul5.input[mul5_const_idx]
+        mul_const = mul5.input[1]
     mul5_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul_const, extractor)
 
     # https://pytorch.org/docs/stable/generated/torch.nn.GELU.html
@@ -86,13 +78,12 @@ def replacement(
     # create gelu node
     name_prefix = tanh.name if tanh.name else "Gelu"
     gelu_node = onnx.helper.make_node(
-        "Gelu",
+        "FastGelu",
         inputs=[pow0.input[0]],
         outputs=mul5.output,
         name=name_prefix + f"_{pass_id}",
         domain="com.microsoft",
     )
-    ryzenai_onnx_utils.matcher.set_attribute(gelu_node, "approximate", "tanh")
 
     return [gelu_node], [], []
 

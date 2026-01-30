@@ -30,10 +30,26 @@ def replacement(
     new_nodes = []
     tvis = []
     new_initializers = []
-    weights = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[1], extractor)
-    if weights.dtype != np.float32:
-        weights_casted = weights.astype(np.float32)
-        new_initializers.append(onnx.numpy_helper.from_array(weights_casted, node.input[1]))
+    if dtype != onnx.TensorProto.FLOAT:
+        # the MatMul custom op expects the weights to be in FP32 regardless of
+        # the input dtype
+        if ryzenai_onnx_utils.matcher.is_initializer_or_const(node.input[1], extractor):
+            weights = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[1], extractor)
+            weights_casted = weights.astype(np.float32)
+            new_initializers.append(onnx.numpy_helper.from_array(weights_casted, node.input[1]))
+        else:
+            # Insert Cast node before the weights input
+            casted_weights_name = node.input[1] + "_fp32"
+            cast_node = onnx.helper.make_node(
+                "CastAvx",
+                inputs=[node.input[1]],
+                outputs=[casted_weights_name],
+                to=onnx.TensorProto.FLOAT,
+                name=node.name + ".fp32",
+            )
+            new_nodes.append(cast_node)
+            # Update the MatMul node to use the casted weights
+            node.input[1] = casted_weights_name
 
     matmul_node = onnx.helper.make_node(
         node.op_type,

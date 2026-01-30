@@ -7,6 +7,7 @@ import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 import ryzenai_onnx_utils.utils
 from ryzenai_onnx_utils.strategy_builder import MladfVersion
+from ryzenai_onnx_utils.transform import hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from ..hybrid_llm_prune_logits import prune_config
@@ -30,7 +31,7 @@ def replacement(
     new_tvis = []
     eps = onnx.helper.get_node_attr_value(ssln_0, "epsilon")
     # TODO(varunsh): pad_input_ids should propagate this name change to all nodes
-    io_to_pad = params.attributes.get("input_name", "input_ids")
+    io_to_pad = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
     add_in = f"{io_to_pad}_padded" if ssln_0.input[0] == io_to_pad else ssln_0.input[0]
     eps_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(np.array([eps]), f"eps_{pass_id}")
     input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(add_in, pass_id, domain, extractor)

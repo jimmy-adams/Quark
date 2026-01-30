@@ -9,6 +9,7 @@ import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as transform_cast
+import ryzenai_onnx_utils.transform.hybrid_llm as hybrid_llm
 from ryzenai_onnx_utils.strategy_builder import MladfVersion
 from ryzenai_onnx_utils.transform.reshape import add_reshape
 from ryzenai_onnx_utils.typing import PassOutputArgs, StrictPassOutputArgs
@@ -170,13 +171,17 @@ def create_rope(
     new_tvis = []
     new_initializers = []
     input_shape = ryzenai_onnx_utils.matcher.get_shape(rope.input[0], extractor)
+    if len(input_shape) != 3:
+        return [rope], [], None
     assert isinstance(input_shape[2], int)
     head_size = ryzenai_onnx_utils.matcher.get_shape(rope.input[2], extractor)[-1] * 2
     if ryzenai_onnx_utils.matcher.has_attribute(rope, "num_heads"):
         num_heads = onnx.helper.get_node_attr_value(rope, "num_heads")
         if num_heads > 0:  # phi4 rope_dim is not head_size
             head_size = int(input_shape[2] / num_heads)
-    assert isinstance(head_size, int) and head_size > 0, "Head size must be a positive integer"
+    assert isinstance(head_size, int) and head_size > 0, (
+        f"Head size must be a positive integer: node {rope.name}, head_size={head_size}"
+    )
     rope_shape = [int(input_shape[2] / head_size), input_shape[1], head_size]
     input_cast, input_cast_tvis = transform_cast.add_cast_dtype_to_bfloat16_auto(
         rope.input[0], pass_id, domain, extractor, rope_shape
@@ -233,7 +238,7 @@ def create_rope(
     sin_cache_name = rope.input[3]
     cos_cache_name = rope.input[2]
     tensor_name = sin_cache_name + "_" + cos_cache_name + "_prefill"
-    io_to_pad = params.attributes.get("input_name", "input_ids")
+    io_to_pad = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
 
     sin_cos_exists = ryzenai_onnx_utils.matcher.find_consts(tensor_name, extractor.graph)
     if not sin_cos_exists and create_cache:

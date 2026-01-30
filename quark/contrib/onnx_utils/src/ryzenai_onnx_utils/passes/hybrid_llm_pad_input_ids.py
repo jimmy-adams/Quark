@@ -8,6 +8,7 @@ padded at runtime based on the values in the DD metajson.
 import onnx
 
 import ryzenai_onnx_utils.matcher
+from ryzenai_onnx_utils.transform import hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType, SubPass
 
 
@@ -18,7 +19,7 @@ def add_pad(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     node = subgraph[0]
-    io_to_pad = params.attributes.get("input_name", "input_ids")
+    io_to_pad = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
     new_name = f"{io_to_pad}_padded"
 
     if node.op_type == "Gather":

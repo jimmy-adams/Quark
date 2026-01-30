@@ -29,6 +29,11 @@ def replacement(
     if "lm_head" in node.name and params.get_bool_attr("skip_lm_head", False):
         return subgraph, [], None
 
+    bits = ryzenai_onnx_utils.matcher.get_attribute(node, "bits", 4)
+    if bits != 4:
+        # we only support 4 bit NPU MatMulNBits
+        return subgraph, [], None
+
     pre_cast, pre_tvi = cast.add_cast_dtype_to_bfloat16_auto(node.input[0], pass_id, domain, extractor)
     pre_cast[0].name += ".hybrid_llm_0"
     new_nodes.extend(pre_cast)

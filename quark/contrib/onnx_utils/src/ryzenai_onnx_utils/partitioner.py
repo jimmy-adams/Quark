@@ -11,7 +11,6 @@ import importlib.util
 import json
 import logging
 import logging.handlers
-import os
 import shutil
 import sys
 import time
@@ -286,7 +285,11 @@ def partition(
     def recurse(sub_graph: onnx.GraphProto) -> tuple[int, onnx.GraphProto]:
         sub_model = onnx.helper.make_model(sub_graph, producer_name="from_subgraph")
         sub_extractor = ryzenai_onnx_utils.matcher.get_extractor(sub_model)
+        # some passes need to know if they are running on a nested graph
+        nested_graph = params.attributes.get("_nested_graph", False)
+        params.attributes["_nested_graph"] = True
         sub_model, sub_total_replace_num = partition(sub_extractor, passes, params, runtime_attributes)
+        params.attributes["_nested_graph"] = nested_graph
         return sub_total_replace_num, sub_model.graph
 
     if runtime_attributes is None:
@@ -740,27 +743,6 @@ def pattern_match(args: argparse.Namespace) -> None:
         _logger.info(original_pattern)
 
 
-class RelativePathFilter(logging.Filter):
-    """
-    Filter to modify log records to include the relative path instead of the
-    absolute path.
-    """
-
-    def filter(self, record):
-        pathname = record.pathname
-        record.relativepath = None
-        abs_sys_paths_map = map(os.path.abspath, sys.path)
-        # longer paths first
-        abs_sys_paths = sorted(abs_sys_paths_map, key=len, reverse=True)
-        for path in abs_sys_paths:
-            if not path.endswith(os.sep):
-                path += os.sep
-            if pathname.startswith(path):
-                record.relativepath = os.path.relpath(pathname, path)
-                break
-        return True
-
-
 def main() -> None:
     parser = get_parser()
     args = parser.parse_args()
@@ -786,7 +768,6 @@ def main() -> None:
         logger.removeHandler(file_handler)
     else:
         file_handler.setLevel(args.file_log_level.upper())
-        file_handler.addFilter(RelativePathFilter())
         if isinstance(file_handler, logging.handlers.RotatingFileHandler):
             # change rotation from x.log -> x.log.1 to x.log -> x.1.log
             file_handler.namer = lambda name: name.replace(".log", "") + ".log"

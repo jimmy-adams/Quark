@@ -7,6 +7,7 @@ from typing import Any
 import onnx
 
 import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils.transform.hybrid_llm as hybrid_llm
 
 
 def postprocess_three(
@@ -14,9 +15,7 @@ def postprocess_three(
     output_model_path: Path,
     external_data_extension: str,
     size_threshold: int,
-    eager_switch_threshold: int,
-    suffix: str,
-    input_name: str,
+    options: dict[str, Any],
 ) -> None:
     """
     Post-process three models. This assumes the first model will be the
@@ -29,10 +28,18 @@ def postprocess_three(
     """
     assert len(input_model_path) == 3
 
+    eager_switch_threshold = int(options.get("eager_switch_threshold", 0))
+    suffix = options.get("suffix", "")
+
     reference_model_path = input_model_path[0]
     prefill_model_path = input_model_path[1]
     token_model_path = input_model_path[2]
     new_external_file_name = f"{output_model_path.stem}.{external_data_extension}"
+
+    reference_model = ryzenai_onnx_utils.matcher.load_model(
+        reference_model_path, load_external_data=False, infer_shapes=False
+    )
+    input_name = hybrid_llm.get_input_ids_name(reference_model.graph, options)
 
     new_nodes = []
     new_tvis = []
@@ -72,9 +79,7 @@ def postprocess_three(
 
     token_model = ryzenai_onnx_utils.matcher.load_model(token_model_path, load_external_data=False, infer_shapes=False)
     prefill_model = ryzenai_onnx_utils.matcher.load_model(prefill_model_path, load_external_data=False)
-    reference_model = ryzenai_onnx_utils.matcher.load_model(
-        reference_model_path, load_external_data=False, infer_shapes=False
-    )
+
     ryzenai_onnx_utils.matcher.delete_custom_metadata_props(token_model)
     ryzenai_onnx_utils.matcher.delete_custom_metadata_props(prefill_model)
     ryzenai_onnx_utils.matcher.delete_custom_metadata_props(reference_model)
@@ -111,9 +116,6 @@ def postprocess_three(
 def postprocess(
     args: argparse.Namespace, input_model_path: list[Path], output_model_path: Path, options: dict[str, Any]
 ) -> None:
-    eager_switch_threshold = int(options.get("eager_switch_threshold", 0))
-    suffix = options.get("suffix", "")
-    input_name = options.get("input_name", "input_ids")
     if len(input_model_path) == 2:
         # assume TPS fusion (so eager prefill) and use that as the reference model
         postprocess_three(
@@ -121,9 +123,7 @@ def postprocess(
             output_model_path,
             options["external_data_extension"],
             args.external_data_threshold,
-            eager_switch_threshold,
-            suffix,
-            input_name,
+            options,
         )
     elif len(input_model_path) == 3:
         postprocess_three(
@@ -131,9 +131,7 @@ def postprocess(
             output_model_path,
             options["external_data_extension"],
             args.external_data_threshold,
-            eager_switch_threshold,
-            suffix,
-            input_name,
+            options,
         )
     else:
         raise ValueError(f"Unexpected number of input graphs passed: {len(input_model_path)}")

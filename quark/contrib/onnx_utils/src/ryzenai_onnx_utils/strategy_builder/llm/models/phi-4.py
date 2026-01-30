@@ -15,6 +15,12 @@ class Phi4(LlmModelBase):
     def _override_prefill_fusion_attributes(self):
         self._set_attribute("pdi_id", 9)
 
+    def _override_eager_operators(self, operators: set[str]) -> set[str]:
+        # the conv in this graph transforms into NhwcConv which we don't support
+        # in eager for this model nor do we have a good pass to revert it back to conv
+        operators.discard("conv")
+        return operators
+
     @classmethod
     def matches(cls, input_path: str) -> bool:
         return cls.model_type.value in input_path

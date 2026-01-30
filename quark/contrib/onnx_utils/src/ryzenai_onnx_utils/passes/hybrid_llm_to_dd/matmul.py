@@ -20,6 +20,9 @@ def replacement(
 
     matmul = subgraph[0]
 
+    if not ryzenai_onnx_utils.matcher.is_initializer_or_const(matmul.input[1], extractor):
+        return subgraph, [], None
+
     new_nodes = []
     new_tvis = []
     matmul_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.output[0], extractor)

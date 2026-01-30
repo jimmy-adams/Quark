@@ -173,13 +173,13 @@ def _extract_arrays(
     n: int,
     bias_offset: int | None,
 ) -> tuple[npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], bool, str]:
-    weight = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index], extractor)
-    scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + 1], extractor)
+    weight = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index], extractor)
+    scales = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index + 1], extractor)
     # TODO(varunsh): should detect if present and set asymmetric if so
-    zero_point = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + 2], extractor)
+    zero_point = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index + 2], extractor)
 
     if bias_offset is not None:
-        bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(node.input[start_index + bias_offset], extractor)
+        bias = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index + bias_offset], extractor)
     else:
         bias = np.zeros((n, 1))
 
@@ -540,3 +540,16 @@ def preprocess_qmoe_packed_weights(
         packed_expert_sizes.append(packed_expert_size)
 
     return packed_weight_tensors, packed_expert_sizes, meta_info
+
+
+def get_input_ids_name(graph: onnx.GraphProto, attributes: dict[str, Any]) -> str | None:
+    input_name = attributes.get("input_name")
+    if input_name is not None:
+        return input_name
+    potential_names = {"input_ids", "inputs_embeds"}
+    for input_tvi in graph.input:
+        if input_tvi.name in potential_names:
+            return input_tvi.name
+    raise ValueError(
+        "Could not determine input IDs name from graph inputs. Specify explicitly with 'input_name' attribute."
+    )

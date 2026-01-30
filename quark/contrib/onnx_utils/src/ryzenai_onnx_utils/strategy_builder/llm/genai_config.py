@@ -175,4 +175,4 @@ class GenAiConfig:
 
     @staticmethod
     def _session_options_static(config: dict[str, Any], model: str) -> dict[str, Any]:
-        return GenAiConfig._config_model_static(config, model)["session_options"]
+        return GenAiConfig._config_model_static(config, model).get("session_options", {})

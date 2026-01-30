@@ -605,23 +605,6 @@ def get_initializer_or_const(
     raise ValueError(f"{name} is neither an initializer nor from a Constant/Constant-like node")
 
 
-def get_commutative_initializer_indices(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> tuple[int]:
-    """
-    For commutative binary operators, an initializer may be in index 0 or index
-    1. This function will check that only a single input is constant and return
-    the index of (non_initializer, initializer)
-    """
-    if len(node.input) != 2:
-        raise ValueError(f"Expected exactly two inputs for commutative operator, got {len(node.input)}")
-    if is_initializer_or_const(node.input[0], extractor) and is_initializer_or_const(node.input[1], extractor):
-        raise ValueError("Both inputs are initializers, expected only one")
-    if is_initializer_or_const(node.input[0], extractor):
-        return (1, 0)
-    if is_initializer_or_const(node.input[1], extractor):
-        return (0, 1)
-    raise ValueError(f"Neither input of {node.name} is an initializer")
-
-
 def convert_to_external(
     input_path: Path,
     output_path: Path,
@@ -1023,10 +1006,8 @@ def build_tvi(
     shape: ShapeType | None = None,
 ) -> onnx.ValueInfoProto:
     new_name = name if name is not None else io_name
-    old_dtype = get_dtype(io_name, extractor)
-    new_dtype = dtype if dtype is not None else old_dtype
-    old_shape = get_shape(io_name, extractor)
-    new_shape = shape if shape is not None else old_shape
+    new_dtype = dtype if dtype is not None else get_dtype(io_name, extractor)
+    new_shape = shape if shape is not None else get_shape(io_name, extractor)
 
     return onnx.helper.make_tensor_value_info(new_name, new_dtype, new_shape)
 
@@ -1264,15 +1245,21 @@ def graph_topological_sort(extractor: onnx.utils.Extractor, is_deterministic: bo
 
     graph = extractor.graph
 
-    initializer_names = list(extractor.wmap)
-    graph_input_names = [input.name for input in graph.input]
-    input_names = initializer_names + graph_input_names
+    initializer_names = set(extractor.wmap.keys())
+    graph_input_names = {input.name for input in graph.input}
+    deps_set = initializer_names | graph_input_names
 
-    if is_deterministic:
-        input_names.sort()
-
-    for input_name in input_names:
-        deps_set.add(input_name)
+    # for nested subgraphs, there can be dangling inputs in ONNX that are
+    # implicitly provided from the parent graph
+    all_inputs = set()
+    all_outputs = set()
+    for node in extractor.graph.node:
+        all_inputs.update(node.input)
+        all_outputs.update(node.output)
+    all_inputs.discard("")
+    all_outputs.discard("")
+    dangling_inputs = all_inputs - all_outputs - deps_set
+    deps_set.update(dangling_inputs)
 
     sorted_node_set_len = -1
     graph_nodes = graph.node if not is_deterministic else sorted(graph.node, key=lambda x: x.name)
@@ -1284,6 +1271,7 @@ def graph_topological_sort(extractor: onnx.utils.Extractor, is_deterministic: bo
         sorted_node_set_len = len(sorted_node_set)
         for node_idx, node in enumerate(graph_nodes):
             if node_idx in sorted_node_set:
+                _logger.debug(f"Node {node.name} is already sorted")
                 continue
             input_count = sum(1 for _ in node.input if _)
             if input_count == 0:
@@ -1296,6 +1284,7 @@ def graph_topological_sort(extractor: onnx.utils.Extractor, is_deterministic: bo
             failed = False
             for input_name in node.input:
                 if input_name and input_name not in deps_set:
+                    _logger.debug(f"Node {node.name} is waiting for input {input_name}")
                     failed = True
                     last_node_name = node.name
             if not failed:
@@ -1578,20 +1567,9 @@ class Matcher:
         all_matched_pairs = []
         all_matched_set = set()
         for index, node in enumerate(model.graph.node):
-            if node.op_type in {"Scan", "Loop"}:
-                subgraph = onnx.helper.get_node_attr_value(node, "body")
-                sub_model = onnx.helper.make_model(subgraph, producer_name="from_subgraph")
-                all_matched_pairs.extend(self.match(sub_model))
-            elif node.op_type == "If":
-                then_branch = onnx.helper.get_node_attr_value(node, "then_branch")
-                then_branch_sub_model = onnx.helper.make_model(then_branch, producer_name="from_then_branch")
-                all_matched_pairs.extend(self.match(then_branch_sub_model))
-                else_branch = onnx.helper.get_node_attr_value(node, "else_branch")
-                else_branch_sub_model = onnx.helper.make_model(else_branch, producer_name="from_else_branch")
-                all_matched_pairs.extend(self.match(else_branch_sub_model))
+            if node.op_type in {"Scan", "Loop", "If", "Constant"}:
+                continue
             else:
-                if node.op_type == "Constant":
-                    continue
                 # since the matcher can now use any node as the anchor, reduce
                 # the search space by the op determined to be the best anchor
                 if self.lexer.anchor != "?" and node.op_type != self.lexer.anchor:
@@ -1672,23 +1650,5 @@ class Matcher:
                 # don't maintain this in the interim and set it at the end
                 # extractor.graph.initializer.append(init)
                 extractor.wmap[init.name] = init
-
-        # resolve subgraph(s) if any
-        subgraph_nodes = [node for node in extractor.graph.node if node.op_type in {"Scan", "Loop", "If"}]
-        for subgraph_node in subgraph_nodes:
-            if subgraph_node.op_type in {"Scan", "Loop"}:
-                sub_graph = onnx.helper.get_node_attr_value(subgraph_node, "body")
-                sub_model = onnx.helper.make_model(sub_graph, producer_name="from_subgraph")
-                sub_extractor = get_extractor(sub_model)
-                replacement_count += self.replace(sub_extractor, new_graph_fn, pass_id, params, max_to_replace)
-            elif subgraph_node.op_type == "If":
-                then_branch = onnx.helper.get_node_attr_value(subgraph_node, "then_branch")
-                then_branch_sub_model = onnx.helper.make_model(then_branch, producer_name="from_then_branch")
-                sub_extractor = get_extractor(then_branch_sub_model)
-                replacement_count += self.replace(sub_extractor, new_graph_fn, pass_id, params, max_to_replace)
-                else_branch = onnx.helper.get_node_attr_value(subgraph_node, "else_branch")
-                else_branch_sub_model = onnx.helper.make_model(else_branch, producer_name="from_else_branch")
-                sub_extractor = get_extractor(else_branch_sub_model)
-                replacement_count += self.replace(sub_extractor, new_graph_fn, pass_id, params, max_to_replace)
 
         return replacement_count
