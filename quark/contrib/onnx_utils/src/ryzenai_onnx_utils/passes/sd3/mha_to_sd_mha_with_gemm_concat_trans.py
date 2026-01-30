@@ -1,5 +1,7 @@
 # Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
+from functools import reduce
+from operator import mul
 from typing import Any
 
 import onnx
@@ -16,6 +18,7 @@ from ryzenai_onnx_utils.matcher import (
     has_multiple_successors,
     set_attribute,
 )
+from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
     WhiteboxBasePass,
     register_whitebox_pass,
@@ -156,6 +159,19 @@ def make_sd_gemm_concat_node(
     if len(group) > 5:
         has_rn = True
         rms_nodes = group[4:6]
+    gemm_nodes_shape = [
+        ryzenai_onnx_utils.matcher.get_shapes(gemm_nodes[0].input, extractor)[0],
+        ryzenai_onnx_utils.matcher.get_shapes(gemm_nodes[1].input, extractor)[0],
+    ]
+    candidates = get_dynamic_shape_candidate(gemm_nodes_shape, params.attributes)
+    # the smaller product first
+    sorted_input_shapes = [sorted(candidate, key=lambda x: reduce(mul, x), reverse=False) for candidate in candidates]
+    check_shapes = [candidates[idx] == sorted_input_shapes[idx] for idx in range(len(candidates))]
+    assert all(flag == check_shapes[0] for flag in check_shapes)
+    if not check_shapes[0]:
+        gemm_nodes = [gemm_nodes[1], gemm_nodes[0]]
+        if has_rn:
+            rms_nodes = [rms_nodes[1], rms_nodes[0]]
 
     new_inputs = [
         gemm_nodes[0].input[0],  # input
