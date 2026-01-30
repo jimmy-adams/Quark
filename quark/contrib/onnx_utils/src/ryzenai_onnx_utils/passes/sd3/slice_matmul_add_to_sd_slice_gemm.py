@@ -22,6 +22,7 @@ from ryzenai_onnx_utils.transform.cast import (
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 from ..sd15.matmul_add_to_sd_gemm import get_matmul_params, is_gemm_supported_pattern
+from .mha_to_sd_mha_with_gemm_concat_trans import get_transM_attrs
 
 
 @register_whitebox_pass("SDSliceGemm")
@@ -162,6 +163,11 @@ def replacement(
     add_attribute(gemm_node, "in_dtypes", ["bfloat16", "bfp16ebs8", "bfloat16"])
     add_attribute(gemm_node, "out_dtypes", ["bfloat16"])
     add_attribute(gemm_node, "bias_enable", True)
+    if "Transpose" in [op.op_type for op in subgraph]:
+        ofm_transM_attrs = get_transM_attrs(subgraph[-3:], extractor)
+        add_attribute(gemm_node, "ofm_trans_M", True)
+        add_attribute(gemm_node, "ofm_reshape_M", ofm_transM_attrs[0][0])  # to check
+        add_attribute(gemm_node, "ofm_trans_M_perm", ofm_transM_attrs[0][1])  # to check
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         subgraph[-1].output[0] + f".out{pass_id}",
@@ -176,6 +182,14 @@ def replacement(
 
 
 PATTERN = [
+    [
+        "Slice([?, ?], b1)",
+        "MatMul([b1,?], b2)",
+        "Add([?,b2], b3)",
+        "Reshape([b3,?], b4)",
+        "Transpose([b4], b5)",
+        "Reshape([b5,?], ?)",
+    ],
     ["Slice([?, ?], b1)", "MatMul([b1,?], b2)", "Add([?,b2], ?)"],
     ["Slice([?, ?], b1)", "MatMul([b1,?], b2)", "Add([b2,?], ?)"],
 ]

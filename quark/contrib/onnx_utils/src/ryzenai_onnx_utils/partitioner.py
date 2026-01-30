@@ -435,12 +435,14 @@ def _run_manual_passes(
     input_path: Path,
     output_path: Path,
     save_as_external: bool,
-    location: str,
+    location: str | None,
     passes: Sequence[str | dict[str, Any]],
     size_threshold: int,
 ) -> None:
     if not passes:
         return
+    if not save_as_external:
+        location = None
     onnx_model = onnx.load_model(input_path)
     extractor = ryzenai_onnx_utils.matcher.get_extractor(onnx_model)
     params = ryzenai_onnx_utils.ReplaceParams(

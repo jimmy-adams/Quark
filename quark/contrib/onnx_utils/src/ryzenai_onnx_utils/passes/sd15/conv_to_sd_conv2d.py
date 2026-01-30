@@ -242,7 +242,7 @@ class SDConvPass(WhiteboxBasePass):
             },
         }
 
-        input_shape, weight_shape, _ = check_shapes["input_shape"]
+        input_shape, weight_shape = check_shapes["input_shape"][:2]
         output_shape = check_shapes["output_shape"][0]
         BI, BO, YI, XI, CI, CO, YO, XO, KY, KX = get_conv_params(input_shape, weight_shape, output_shape)
         return (CI, YI, XI, CO, YO, XO, KY, KX) in supported_shapes[op_namespace]
@@ -312,7 +312,7 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("SDConv")
     op_namespace = params.get_subgraph_op_namespace(subgraph)
-    conv = subgraph[0]
+    conv = subgraph[0] if subgraph[0].op_type == "NhwcConv" else subgraph[1]
 
     assert len(conv.output) == 1
 
@@ -327,11 +327,11 @@ def replacement(
 
     pre_cast_output = conv.input[0] + f".out{pass_id}"
     pre_cast, pre_cast_tvi = add_cast_dtype_to_bfloat16(
-        conv.input[0],
+        subgraph[0].input[0],
         pre_cast_output,
-        input_shape,
+        ryzenai_onnx_utils.matcher.get_shape(subgraph[0].input[0], extractor),
         domain,
-        ryzenai_onnx_utils.matcher.get_dtype(conv.input[0], extractor),
+        ryzenai_onnx_utils.matcher.get_dtype(subgraph[0].input[0], extractor),
     )
     tvis.extend(pre_cast_tvi)
 
@@ -356,6 +356,8 @@ def replacement(
     # Weight dtype may change to bfp16 in a following pass that does the type conversion;
     # Here we set the dtype according to current status.
     add_attribute(conv_node, "out_dtypes", ["bfloat16"])
+    if "Gelu" in [op.op_type for op in subgraph]:
+        add_attribute(conv_node, "nonlinear", "Gelu")
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         subgraph[-1].output[0] + f".out{pass_id}",
@@ -369,5 +371,10 @@ def replacement(
     return [*pre_cast, conv_node, *post_cast], [], tvis
 
 
-PATTERN = [["NhwcConv([?,?], b0)", "Reshape([b0,?],?)"], ["NhwcConv([?,?,?], ?)"]]
+PATTERN = [
+    ["NhwcConv([?,?], b0)", "Reshape([b0,?],?)"],
+    ["Reshape([?,?], b0)", "NhwcConv([b0,?,?], b1)", "Gelu([b1],?)"],
+    ["NhwcConv([?,?,?], b0)", "Gelu([b0],?)"],
+    ["NhwcConv([?,?,?], ?)"],
+]
 REPLACEMENT = [replacement] * len(PATTERN)

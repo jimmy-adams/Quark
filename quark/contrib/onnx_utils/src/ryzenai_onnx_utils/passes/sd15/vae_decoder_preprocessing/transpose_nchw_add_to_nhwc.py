@@ -95,5 +95,7 @@ def replacement(
     return new_nodes, [], tvis
 
 
-PATTERN = ["Transpose([?],b0)", "Add([?,b0],b1)", "Transpose([b1],?)"]
-REPLACEMENT = replacement
+PATTERN = [
+    ["Transpose([?],b0)", "Add([?,b0],b1)", "Transpose([b1],?)"],
+]
+REPLACEMENT = [replacement] * len(PATTERN)

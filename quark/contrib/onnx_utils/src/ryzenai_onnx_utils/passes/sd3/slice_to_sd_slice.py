@@ -116,6 +116,49 @@ def replacement(
     add_attribute(sd_slice, "weight_shape", [128])
     add_attribute(sd_slice, "in_dtypes", ["bfloat16"])
     add_attribute(sd_slice, "out_dtypes", ["bfloat16"])
+
+    # start
+    if ryzenai_onnx_utils.matcher.is_initializer(slice.input[1], extractor):
+        start_value = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[1], extractor)
+    else:
+        reshape = ryzenai_onnx_utils.matcher.find_nodes_by_output(slice.input[1], extractor.graph)[0]
+        gather = ryzenai_onnx_utils.matcher.find_nodes_by_output(reshape.input[0], extractor.graph)[0]
+        gather_indices = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gather.input[1], extractor)
+        shape_op = ryzenai_onnx_utils.matcher.find_nodes_by_output(gather.input[0], extractor.graph)[0]
+        shape_input_shape = ryzenai_onnx_utils.matcher.get_shape(shape_op.input[0], extractor)
+        start_value = [shape_input_shape[gather_indices]]
+    add_attribute(sd_slice, "start", start_value)
+
+    # end
+    if ryzenai_onnx_utils.matcher.is_initializer(slice.input[2], extractor):
+        end_value = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[2], extractor)
+    else:
+        reshape = ryzenai_onnx_utils.matcher.find_nodes_by_output(slice.input[2], extractor.graph)[0]
+        gather = ryzenai_onnx_utils.matcher.find_nodes_by_output(reshape.input[0], extractor.graph)[0]
+        gather_indices = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gather.input[1], extractor)
+        shape_op = ryzenai_onnx_utils.matcher.find_nodes_by_output(gather.input[0], extractor.graph)[0]
+        shape_input_shape = ryzenai_onnx_utils.matcher.get_shape(shape_op.input[0], extractor)
+        end_value = [shape_input_shape[gather_indices]]
+    add_attribute(sd_slice, "end", end_value)
+
+    # axes
+    if ryzenai_onnx_utils.matcher.is_initializer(slice.input[3], extractor):
+        axes_value = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[3], extractor)
+        add_attribute(sd_slice, "axes", axes_value)
+    else:
+        raise ValueError("Axes value is not an initializer")
+
+    # step
+    if len(slice.input) == 5:
+        if ryzenai_onnx_utils.matcher.is_initializer(slice.input[4], extractor):
+            step_value = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[4], extractor)
+            add_attribute(sd_slice, "step", step_value)
+        else:
+            raise ValueError("Step value is not an initializer")
+    elif len(slice.input) == 4:
+        step_value = 1
+    add_attribute(sd_slice, "step", step_value)
+
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         slice_out,
         slice.output[0],

@@ -16,6 +16,7 @@ def add_reshape(
     dtype: int,
     in_shape: Sequence[int | str],
     out_shape: Sequence[int | str],
+    name: str | None = None,
 ) -> tuple[onnx.NodeProto, list[onnx.ValueInfoProto], onnx.TensorProto]:
     input_tvi = onnx.helper.make_tensor_value_info(input_name, dtype, in_shape)
     output_tvi = onnx.helper.make_tensor_value_info(output_name, dtype, out_shape)
@@ -42,7 +43,7 @@ def add_reshape(
         "Reshape",
         inputs=[input_name, shape_name],
         outputs=[output_name],
-        name=f"{input_name}_reshape",
+        name=name if name else f"{input_name}_reshape",
     )
 
     shape_tensor = onnx.helper.make_tensor(shape_name, onnx.TensorProto.INT64, [len(out_shape)], numeric_out_shape)

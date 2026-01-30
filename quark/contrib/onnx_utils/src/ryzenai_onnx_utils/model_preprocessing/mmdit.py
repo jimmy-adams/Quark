@@ -18,7 +18,12 @@ def pre_optimize_passes() -> list[str]:
 
 def finalize() -> list[str]:
     return [
+        "Nitro_E.transformer_preprocessing.normalize_mul_and_add_constants",
         "phi3_5.conv_to_nhwc_conv",
+        "Nitro_E.transformer_preprocessing.split_to_slice",
+        # "Nitro_E.transformer_preprocessing.depthtospace_to_reshape_transpose_reshape",
+        "Nitro_E.transformer_preprocessing.reshape_transpose_depthtospace_conv_to_conv",
+        "Nitro_E.transformer_preprocessing.add_slice_add_to_add_slice",
         "sd15.unet_preprocessing.gemm_to_matmul",
         "sd3.merge_mmdit_reshape_concat",
         "sd3.detach_packed_qkv_mha",
@@ -36,6 +41,8 @@ def finalize() -> list[str]:
         "sd3.transfer_pow_mul_add_tanh_to_gelu",
         "sd3.transfer_mul_add_tanh_to_gelu",
         "fastgelu_to_gelu",
+        "Nitro_E.transformer_preprocessing.transpose_gelu_transpose_to_gelu",
+        "Nitro_E.transformer_preprocessing.split_multi_input_concat_to_several_concat",
         "sd15.unet_preprocessing.unsqueeze_to_reshape",
         "sd15.unet_preprocessing.remove_expand",
         "sd15.unet_preprocessing.remove_redundant_slice",
@@ -45,7 +52,8 @@ def finalize() -> list[str]:
         "sd3.add_reshape_add_to_reshape_add",
         "sd3.merge_adds",
         "sd3.matmul_reshape_add_to_matmul_add_reshape",
-        #  "sd3.nhwcconv_to_conv  # NCHW for run MMDIT on CPUEP."
+        "sd15.vae_decoder_preprocessing.remove_transposes",
+        # "sd3.nhwcconv_to_conv",  # NCHW for run MMDIT on CPUEP.
         "remove_dangling_nodes",
         "remove_unused_io",
     ]

@@ -20,6 +20,7 @@ def pre_optimize_passes() -> list[str]:
 def finalize() -> list[str]:
     return [
         "phi3_5.conv_to_nhwc_conv",
+        "sd3_5.replace_rmsnorm",
         "sd3.merge_sqrt_div_sqrt",
         "sd15.unet_preprocessing.gemm_to_matmul",
         "sd3.replace_mha",
@@ -33,6 +34,9 @@ def finalize() -> list[str]:
         "sd15.vae_decoder_preprocessing.merge_reshapes",
         "sd15.unet_preprocessing.groupnorm_to_groupnorm_silu",
         "sd15.vae_decoder_preprocessing.conv_transpose_add_div_clip_to_conv_transpose",
+        "Nitro_E.vae_decoder_preprocessing.merge_parallel_matmuls",
+        "Nitro_E.vae_decoder_preprocessing.eliminate_redundant_transpose_around_sln",
+        # "sd3.nhwcconv_to_conv",   # NCHW for run MMDIT on CPUEP.
         "remove_dangling_nodes",
         "remove_unused_io",
     ]
@@ -105,7 +109,7 @@ def optimize(
             sess_options.add_session_config_entry(key, value)
 
     # Set graph optimization level
-    sess_options.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+    sess_options.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_BASIC
 
     # To enable model serialization after graph optimization set this
     sess_options.optimized_model_filepath = str(output_model_path)

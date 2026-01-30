@@ -45,8 +45,9 @@ def replacement(
     )
     add2_init_data = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(add2.input[1], extractor)
     add2_init_data = add2_init_data.reshape(add2_init_shape)
+
     add_init_shape = [x if x != 1 else y for (x, y) in zip(add1_init_shape, add2_init_shape, strict=True)]
-    add_init_shape = [add1_init_shape[-1]] if all(x == 1 for x in add_init_shape[:-1]) else add1_init_shape
+    add_init_shape = [add_init_shape[-1]] if all(x == 1 for x in add_init_shape[:-1]) else add_init_shape
     add_init_data = add1_init_data + add2_init_data
     add_init_data = add_init_data.reshape(add_init_shape)
 

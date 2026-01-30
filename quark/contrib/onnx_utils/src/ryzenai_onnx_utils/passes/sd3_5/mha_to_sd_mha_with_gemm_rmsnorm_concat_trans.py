@@ -98,11 +98,14 @@ def replacement(
     domain = params.get_domain("SDGemmRNConcat")
     op_namespace = params.get_subgraph_op_namespace(subgraph)
 
+    offset = 8 if len(subgraph) > 24 else 0
+    transM_nodes = subgraph[0:3] + subgraph[4:7] if len(subgraph) > 24 else None
+
     group_size = 9
-    groups = [subgraph[i : i + group_size] for i in range(0, 18, group_size)]
+    groups = [subgraph[offset + i : offset + i + group_size] for i in range(0, 18, group_size)]
     q_subgraph = groups[0]
     k_subgraph = groups[1]
-    v_subgraph = subgraph[18:23]
+    v_subgraph = subgraph[offset + 18 : offset + 23]
     mha_node = subgraph[-1]
 
     assert len(mha_node.input) == 3
@@ -115,7 +118,14 @@ def replacement(
 
     for group in [q_subgraph, k_subgraph, v_subgraph]:
         ret_nodes, ret_tensors, ret_tvis = make_sd_gemm_concat_node(
-            group, extractor, params, pass_id, domain, op_namespace, num_heads
+            group,
+            extractor,
+            params,
+            pass_id,
+            domain,
+            op_namespace,
+            num_heads,
+            transM_nodes,
         )
         if ret_nodes is None:
             return subgraph, [], None
@@ -136,34 +146,76 @@ def replacement(
 
 
 PATTERN = [
-    # Q branch
-    "SDGemm([?, ?, ?], m1)",
-    "SDGemm([?, ?, ?], m2)",
-    "CastAvx([m1], c1)",
-    "CastAvx([m2], c2)",
-    "SimplifiedLayerNormalization([c1, ?], n1)",
-    "SimplifiedLayerNormalization([c2, ?], n2)",
-    "Reshape([n1, ?], r1)",
-    "Reshape([n2, ?], r2)",
-    "Concat([r1, r2], q)",
-    # K branch
-    "SDGemm([?, ?, ?], m3)",
-    "SDGemm([?, ?, ?], m4)",
-    "CastAvx([m3], c3)",
-    "CastAvx([m4], c4)",
-    "SimplifiedLayerNormalization([c3, ?], n3)",
-    "SimplifiedLayerNormalization([c4, ?], n4)",
-    "Reshape([n3, ?], r3)",
-    "Reshape([n4, ?], r4)",
-    "Concat([r3, r4], k)",
-    # V branch
-    "SDGemm([?, ?, ?], m5)",
-    "SDGemm([?, ?, ?], m6)",
-    "CastAvx([m5], c5)",
-    "CastAvx([m6], c6)",
-    "Concat([c5, c6], v)",
-    # Attention
-    "MultiHeadAttention([q,k,v], ?)",
+    [
+        # Reshape + Transpose + Reshape
+        "Reshape([?,?], b0)",
+        "Transpose([b0], b1)",
+        "Reshape([b1,?], b2)",
+        "CastAvx([b2], b3)",
+        # Reshape + Transpose + Reshape
+        "Reshape([?,?], b4)",
+        "Transpose([b4], b5)",
+        "Reshape([b5,?], b6)",
+        "CastAvx([b6], b7)",
+        # Q branch
+        "SDGemm([b3, ?, ?], m1)",
+        "SDGemm([b7, ?, ?], m2)",
+        "CastAvx([m1], c1)",
+        "CastAvx([m2], c2)",
+        "SimplifiedLayerNormalization([c1, ?], n1)",
+        "SimplifiedLayerNormalization([c2, ?], n2)",
+        "Reshape([n1, ?], r1)",
+        "Reshape([n2, ?], r2)",
+        "Concat([r1, r2], q)",
+        # K branch
+        "SDGemm([b3, ?, ?], m3)",
+        "SDGemm([b7, ?, ?], m4)",
+        "CastAvx([m3], c3)",
+        "CastAvx([m4], c4)",
+        "SimplifiedLayerNormalization([c3, ?], n3)",
+        "SimplifiedLayerNormalization([c4, ?], n4)",
+        "Reshape([n3, ?], r3)",
+        "Reshape([n4, ?], r4)",
+        "Concat([r3, r4], k)",
+        # V branch
+        "SDGemm([b3, ?, ?], m5)",
+        "SDGemm([b7, ?, ?], m6)",
+        "CastAvx([m5], c5)",
+        "CastAvx([m6], c6)",
+        "Concat([c5, c6], v)",
+        # Attention
+        "MultiHeadAttention([q,k,v], ?)",
+    ],
+    [
+        # Q branch
+        "SDGemm([?, ?, ?], m1)",
+        "SDGemm([?, ?, ?], m2)",
+        "CastAvx([m1], c1)",
+        "CastAvx([m2], c2)",
+        "SimplifiedLayerNormalization([c1, ?], n1)",
+        "SimplifiedLayerNormalization([c2, ?], n2)",
+        "Reshape([n1, ?], r1)",
+        "Reshape([n2, ?], r2)",
+        "Concat([r1, r2], q)",
+        # K branch
+        "SDGemm([?, ?, ?], m3)",
+        "SDGemm([?, ?, ?], m4)",
+        "CastAvx([m3], c3)",
+        "CastAvx([m4], c4)",
+        "SimplifiedLayerNormalization([c3, ?], n3)",
+        "SimplifiedLayerNormalization([c4, ?], n4)",
+        "Reshape([n3, ?], r3)",
+        "Reshape([n4, ?], r4)",
+        "Concat([r3, r4], k)",
+        # V branch
+        "SDGemm([?, ?, ?], m5)",
+        "SDGemm([?, ?, ?], m6)",
+        "CastAvx([m5], c5)",
+        "CastAvx([m6], c6)",
+        "Concat([c5, c6], v)",
+        # Attention
+        "MultiHeadAttention([q,k,v], ?)",
+    ],
 ]
 
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * len(PATTERN)

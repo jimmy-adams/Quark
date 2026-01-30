@@ -37,8 +37,7 @@ passes:
     - sd15.mul_to_sd_mul
 # whitebox_checker
     - sd3.whitebox_checker
-# generate unsupported shape txn
-    #- wait pass
+# weights shuffle
     - sd15.sdconv
     - sd15.sdgemm
     - sd15.sdmatmul

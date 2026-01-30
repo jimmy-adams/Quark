@@ -1,7 +1,5 @@
 # Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
-from functools import reduce
-from operator import mul
 from typing import Any
 
 import onnx
@@ -18,7 +16,6 @@ from ryzenai_onnx_utils.matcher import (
     has_multiple_successors,
     set_attribute,
 )
-from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
     WhiteboxBasePass,
     register_whitebox_pass,
@@ -26,6 +23,7 @@ from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
 from ryzenai_onnx_utils.passes.sd15.mha_to_sd_mha import make_sd_mha_node
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype,
+    add_cast_dtype_to_bfloat16,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
@@ -122,6 +120,21 @@ def merge_attributes_flattened(
                 raise ValueError(f"Cannot merge attribute '{name}': values are not equal: {values}")
 
 
+def get_transM_attrs(related_nodes: list[onnx.NodeProto] | None, extractor: onnx.utils.Extractor) -> list[tuple] | None:
+    if not related_nodes:
+        return None
+    assert len(related_nodes) % 3 == 0
+    transM_attrs = []
+    for i in range(0, len(related_nodes), 3):
+        reshape_0, transpose, reshape_1 = related_nodes[i : i + 3]
+        reshape_shape_0 = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(reshape_0.input[1], extractor)
+        transpose_perm = ryzenai_onnx_utils.matcher.get_attribute(transpose, "perm")
+        reshape_M = list(reshape_shape_0[1:-1])
+        trans_M_perm = [dim - 1 for dim in transpose_perm[1:-1]]
+        transM_attrs.append([reshape_M, trans_M_perm])
+    return transM_attrs
+
+
 def make_sd_gemm_concat_node(
     group: list[onnx.NodeProto],
     extractor: onnx.utils.Extractor,
@@ -130,11 +143,13 @@ def make_sd_gemm_concat_node(
     domain: str,
     op_namespace: str,
     num_heads: int,
+    transM_nodes: list[onnx.NodeProto] | None = None,
 ) -> tuple[list[onnx.NodeProto] | None, list[onnx.TensorProto] | None, list[onnx.ValueInfoProto] | None]:
     concat_node = group[-1]
     if not is_supported_pattern(concat_node, extractor):
         return None, None, None
 
+    new_nodes, new_tensors, new_tvis = [], [], []
     gemm_nodes = group[:2]
     rms_nodes = []
     has_rn = False
@@ -142,28 +157,42 @@ def make_sd_gemm_concat_node(
         has_rn = True
         rms_nodes = group[4:6]
 
-    gemm_nodes_shape = [
-        ryzenai_onnx_utils.matcher.get_shapes(gemm_nodes[0].input, extractor)[0],
-        ryzenai_onnx_utils.matcher.get_shapes(gemm_nodes[1].input, extractor)[0],
-    ]
-    candidates = get_dynamic_shape_candidate(gemm_nodes_shape, params.attributes)
-    # the smaller product first
-    sorted_input_shapes = [sorted(candidate, key=lambda x: reduce(mul, x), reverse=False) for candidate in candidates]
-    check_shapes = [candidates[idx] == sorted_input_shapes[idx] for idx in range(len(candidates))]
-    assert all(flag == check_shapes[0] for flag in check_shapes)
-    if not check_shapes[0]:
-        gemm_nodes = [gemm_nodes[1], gemm_nodes[0]]
-        if has_rn:
-            rms_nodes = [rms_nodes[1], rms_nodes[0]]
-
     new_inputs = [
-        gemm_nodes[0].input[0],
-        gemm_nodes[1].input[0],
-        gemm_nodes[0].input[1],
-        gemm_nodes[0].input[2],
-        gemm_nodes[1].input[1],
-        gemm_nodes[1].input[2],
+        gemm_nodes[0].input[0],  # input
+        gemm_nodes[1].input[0],  # input
+        gemm_nodes[0].input[1],  # wts
+        gemm_nodes[0].input[2],  # bias
+        gemm_nodes[1].input[1],  # wts
+        gemm_nodes[1].input[2],  # bias
     ]
+
+    if transM_nodes:
+        input_node_0, input_node_1 = transM_nodes[0], transM_nodes[3]
+        input_shape_0 = ryzenai_onnx_utils.matcher.get_shape(input_node_0.input[0], extractor)
+        input_shape_1 = ryzenai_onnx_utils.matcher.get_shape(input_node_1.input[0], extractor)
+        input_dtype_0 = ryzenai_onnx_utils.matcher.get_dtype(input_node_0.input[0], extractor)
+        input_dtype_1 = ryzenai_onnx_utils.matcher.get_dtype(input_node_1.input[0], extractor)
+        pre_cast_output_0 = input_node_0.input[0] + f".out{pass_id}"
+        pre_cast_output_1 = input_node_1.input[0] + f".out{pass_id}"
+        pre_cast_0, pre_cast_tvi_0 = add_cast_dtype_to_bfloat16(
+            input_node_0.input[0],
+            pre_cast_output_0,
+            input_shape_0,
+            domain,
+            input_dtype_0,
+        )
+        new_nodes.extend(pre_cast_0)
+        new_tvis.extend(pre_cast_tvi_0)
+        pre_cast_1, pre_cast_tvi_1 = add_cast_dtype_to_bfloat16(
+            input_node_1.input[0],
+            pre_cast_output_1,
+            input_shape_1,
+            domain,
+            input_dtype_1,
+        )
+        new_nodes.extend(pre_cast_1)
+        new_tvis.extend(pre_cast_tvi_1)
+        new_inputs[0], new_inputs[1] = pre_cast_output_0, pre_cast_output_1
 
     op_type = "SDGemmConcat"
     if has_rn:
@@ -179,6 +208,7 @@ def make_sd_gemm_concat_node(
         name=concat_node.name,
         domain=domain,
     )
+    new_nodes.append(gemm_concat_node)
     copy_attributes(concat_node, gemm_concat_node)
     set_attribute(gemm_concat_node, "trans_head", 1)
     add_attribute(gemm_concat_node, "head_num", num_heads)
@@ -200,19 +230,29 @@ def make_sd_gemm_concat_node(
         add_attribute(gemm_concat_node, "rmsnorm_axis", get_attribute(rms_nodes[0], "axis"))
         delete_attribute(gemm_concat_node, "axis")
 
+    if transM_nodes:
+        ifm_transM_attrs = get_transM_attrs(transM_nodes, extractor)
+        add_attribute(gemm_concat_node, "ifm_trans_M", True)
+        add_attribute(gemm_concat_node, "ifm0_reshape_M", ifm_transM_attrs[0][0])  # to check
+        add_attribute(gemm_concat_node, "ifm0_trans_M_perm", ifm_transM_attrs[0][1])  # to check
+        add_attribute(gemm_concat_node, "ifm1_reshape_M", ifm_transM_attrs[1][0])  # to check
+        add_attribute(gemm_concat_node, "ifm1_trans_M_perm", ifm_transM_attrs[1][1])  # to check
+
     B, M, N = get_shape(concat_node.output[0], extractor)
     assert N % num_heads == 0
     new_output_shape = [B, num_heads, M, N // num_heads]
 
-    cast_nodes, cast_tvi = add_cast_bfloat16_to_dtype(
+    post_cast_node, post_cast_tvi = add_cast_bfloat16_to_dtype(
         new_output,
         concat_node.output[0],
         new_output_shape,
         domain,
         get_dtype(concat_node.output[0], extractor),
     )
+    new_nodes.extend(post_cast_node)
+    new_tvis.extend(post_cast_tvi)
 
-    return [gemm_concat_node] + cast_nodes, [], cast_tvi
+    return new_nodes, new_tensors, new_tvis
 
 
 def replacement(

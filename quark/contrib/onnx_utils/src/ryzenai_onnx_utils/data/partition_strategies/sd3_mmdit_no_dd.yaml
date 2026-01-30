@@ -24,6 +24,8 @@ passes:
 # conv
     - sd3.pad_conv_ic
     - sd15.conv_to_sd_conv2d
+# mul_add
+    - sd3.mul_add_to_sd_mul_add
 # slice_gemm
     - sd3.slice_matmul_add_to_sd_slice_gemm
 # slice
@@ -48,8 +50,8 @@ passes:
     - sd3_5.rmsnorm_to_sd_rmsnorm
 # concat
     - sd15.concat_to_sd_concat
-# mul_add
-    - sd3.mul_add_to_sd_mul_add
+# # mul_add
+#     - sd3.mul_add_to_sd_mul_add
 # mul
     - sd15.mul_to_sd_mul
 # add
@@ -60,6 +62,8 @@ passes:
     - sd15.matmul_to_sd_matmul
 # groupnorm
     - sd15.groupnorm_to_sd_groupnorm
+# depthtospace
+    - Nitro_E.depthtospace_to_sd_depthtospace
 # whitebox_checker
     - sd3.whitebox_checker
 # weights shuffle
