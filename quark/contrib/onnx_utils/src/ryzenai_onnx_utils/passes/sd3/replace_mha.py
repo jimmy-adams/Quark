@@ -146,14 +146,14 @@ def replacement(
 
     if q_mul and k_mul:
         q_coeff = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(q_mul.input[1], extractor)
-
         k_coeff = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(k_mul.input[1], extractor)
         qk_coeff = q_coeff * k_coeff
+        qk_coeff = qk_coeff[0]
     else:
-        qk_coeff = onnx.helper.get_node_attr_value(qk_matmul, "alpha")
+        qk_coeff = onnx.helper.get_node_attr_value(qk_matmul, "alpha")[0]
 
     proj_qk = ryzenai_onnx_utils.matcher.get_shape(qk_matmul.input[0], extractor)[-1]
-    onnx_mha_scale = 1.0 / math.sqrt(proj_qk)
+    onnx_mha_scale = np.float16(1.0 / math.sqrt(proj_qk))
 
     h_reshape_out_shape = ryzenai_onnx_utils.matcher.get_shape(h_reshape.output[0], extractor)
     if len(h_reshape_out_shape) == 3:
@@ -203,7 +203,7 @@ def replacement(
     num_heads = ryzenai_onnx_utils.matcher.get_shape(q_reshape.output[0], extractor)[-2]
     ryzenai_onnx_utils.matcher.add_attribute(new_mha_node, "num_heads", num_heads)
     ryzenai_onnx_utils.matcher.add_attribute(new_mha_node, "unidirectional", 0)
-    if np.fabs(qk_coeff - onnx_mha_scale) > 1e-7:
+    if np.fabs(qk_coeff - onnx_mha_scale) > 1e-4:
         ryzenai_onnx_utils.matcher.add_attribute(new_mha_node, "scale", qk_coeff)
     nodes.append(new_mha_node)
 

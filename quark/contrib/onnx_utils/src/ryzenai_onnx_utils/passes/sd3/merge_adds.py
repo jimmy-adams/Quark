@@ -7,7 +7,9 @@ from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
 def is_supported_pattern(extractor, add1, add2) -> bool:
-    if len(ryzenai_onnx_utils.matcher.find_initializers_by_nodes(extractor, add1)) == 0:
+    if not ryzenai_onnx_utils.matcher.is_initializer(
+        add1.input[1], extractor
+    ) and not ryzenai_onnx_utils.matcher.is_initializer(add1.input[0], extractor):
         return False
     if not ryzenai_onnx_utils.matcher.is_initializer(add2.input[1], extractor):
         return False
@@ -21,6 +23,9 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     add1, add2 = subgraph
+    new_tvis = []
+    new_nodes = []
+    new_inits = []
 
     if not is_supported_pattern(extractor, add1, add2):
         return subgraph, [], None
@@ -29,6 +34,7 @@ def replacement(
         if ryzenai_onnx_utils.matcher.is_initializer(add1.input[1], extractor)
         else (add1.input[1], add1.input[0])
     )
+
     # create add node
     add1_out_shape = ryzenai_onnx_utils.matcher.get_shape(add1.output[0], extractor)
     add1_init_shape = list(ryzenai_onnx_utils.matcher.get_shape(add1_init, extractor))
@@ -51,16 +57,19 @@ def replacement(
     add_init_data = add1_init_data + add2_init_data
     add_init_data = add_init_data.reshape(add_init_shape)
 
-    add_init_name = add2.input[1] + f"_new_{pass_id}"
-    add_init_dtype = ryzenai_onnx_utils.matcher.get_dtype(add1_input, extractor)
+    add_init_name = add1_init + add2.input[1] + "merge_adds"
+    add_init_dtype = ryzenai_onnx_utils.matcher.get_dtype(add1_init, extractor)
     add_init_tvi = onnx.helper.make_tensor_value_info(add_init_name, add_init_dtype, add_init_shape)
     add_init = onnx.helper.make_tensor(add_init_name, add_init_dtype, add_init_shape, add_init_data.tobytes(), True)
+    new_inits.append(add_init)
+    new_tvis.append(add_init_tvi)
     new_add = onnx.helper.make_node(
         "Add",
         [add1_input, add_init_name],
         add2.output,
     )
-    return [new_add], [add_init], [add_init_tvi]
+    new_nodes.append(new_add)
+    return new_nodes, new_inits, new_tvis
 
 
 PATTERN = ["Add([?, ?],b0)", "Add([b0, ?],?)"]

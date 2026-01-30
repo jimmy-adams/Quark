@@ -30,6 +30,9 @@ def add_reshape(
             if isinstance(out_shape_i, int):
                 numeric_out_shape[i] = out_shape_i
             elif isinstance(out_shape_i, str):
+                if i >= len(in_shape):
+                    numeric_out_shape[i] = -1
+                    continue
                 if sp.sympify(in_shape[i]).equals(sp.sympify(out_shape_i)):
                     numeric_out_shape[i] = 0
                 else:
