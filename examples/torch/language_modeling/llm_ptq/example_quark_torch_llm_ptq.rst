@@ -579,14 +579,7 @@ Follow these steps:
 End to end tutorials
 --------------------
 
-In addition to the snippets above, you can refer to end-to-end tutorials:
-
-.. toctree::
-   :caption: More examples
-   :maxdepth: 1
-
-   FP4 Post Training Quantization (PTQ) for LLM models <../tutorials/torch/example_fp4>
-   FP8 Post Training Quantization (PTQ) for LLM models <../tutorials/torch/example_fp8>
+In addition to the snippets above, you can refer to end-to-end tutorials in the :doc:`Tutorials <../../tutorials_pytorch>` section.
 
 Tutorial: Generating AWQ Configuration Automatically (Experimental)
 -------------------------------------------------------------------

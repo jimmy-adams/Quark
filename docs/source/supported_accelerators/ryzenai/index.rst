@@ -30,8 +30,9 @@ Here you will find references on how you can leverage Quark to seamlessly run qu
 Ryzen AI leverages ONNX models to represent models and execute them through ONNX Runtime.
 
 .. toctree::
+   :hidden:
    :caption: Resources
-   :maxdepth: 1
+   :maxdepth: 0
 
    Quick Start for Ryzen AI <tutorial_quick_start_for_ryzenai.rst>
    Best Practice for Ryzen AI in AMD Quark ONNX <ryzen_ai_best_practice.rst>

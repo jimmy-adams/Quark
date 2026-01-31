@@ -27,12 +27,14 @@ ONNX Examples in AMD Quark for This Release
 -------------------------------------------
 
 .. toctree::
+   :hidden:
    :caption: Improving Model Accuracy
    :maxdepth: 1
 
    QuaRot <example_quark_onnx_quarot>
 
 .. toctree::
+   :hidden:
    :caption: Dynamic Quantization
    :maxdepth: 1
 
@@ -40,12 +42,14 @@ ONNX Examples in AMD Quark for This Release
    Quantizing an OPT-125M Model <example_quark_onnx_dynamic_quantization_opt>
 
 .. toctree::
+   :hidden:
    :caption: Language Models
    :maxdepth: 1
 
    Quantizing an OPT-125M Model <example_quark_onnx_language_models>
 
 .. toctree::
+   :hidden:
    :caption: Weights-Only Quantization
    :maxdepth: 1
 

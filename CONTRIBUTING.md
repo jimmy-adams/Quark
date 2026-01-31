@@ -291,22 +291,141 @@ The tutorial build process works as follows:
 
 #### Build Options
 
-Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build. When the build is skipped,
-the CI scripts convert the *.ipynb Jupyter Notebooks into ReStructedText documentation pages without actually executing the
-notebook. This simple conversion creates documentation pages that do not execute the notebook source-code, but still produces documentation with the text content of the tutorials.
-By default, tutorials are not built by the CI, unless the PR itself modifies files under the `tutorials/` folder.
+Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can control how Jupyter notebooks are built using environment variables. By default, tutorials are not built by CI, unless the PR itself modifies under `tutorials` folder. However, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build. When the build is skipped,
+the CI scripts convert the *.ipynb Jupyter Notebooks into ReStructedText documentation pages without actually executing the notebook. This simple conversion creates documentation pages that do not execute the notebook source-code, but still produces documentation with the text content of the tutorials.
 
-For each jupyter notebook, update the [docs/source/jupyter_notebook_index.rst_](docs/source/jupyter_notebook_index.rst_) file and add a new entry. This is an example:
+#### Environment Variables for Tutorial Building
 
-```restructuredtext
-    .. toctree::
-    :maxdepth: 2
-    :caption: Tutorials:
+The following environment variables control how Jupyter notebooks are processed during documentation build:
 
-    tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb
+**`QUARK_SPHINX_BUILD_SKIP_TUTORIALS`**
+
+Controls whether to execute Jupyter notebooks (slow build) or convert them to ReStructuredText without execution (fast build).
+
+* **Values**: `1`, `true`, `yes` (skip execution), `0`, `false`, `off` or unset (execute notebooks)
+* **Default**: Unset (notebooks are executed)
+
+When set to `1`, `true`, or `yes`:
+
+* All `*.ipynb` files are converted to `.rst` files using `nbconvert` without execution
+* This creates documentation pages with the notebook source code but no executed outputs
+* Much faster build time, useful for quick documentation previews
+
+When unset or set to `0`, `false`, or `off`:
+
+* Notebooks are executed and their outputs are included in the documentation
+* Local `requirements.txt` files in tutorial directories are automatically installed
+* Notebook cell outputs are cleared before execution
+
+**Examples:**
+
+```bash
+# Skip all notebook execution (fast build)
+QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 ./build_docs.sh
+
+# Execute all notebooks (full build with outputs)
+QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0 ./build_docs.sh
+
+# Or simply don't set it (defaults to execution)
+./build_docs.sh
 ```
 
-By adding `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`, the file `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb` will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0` is set.
+**`QUARK_DOC_MODIFIED_TUTORIALS`**
+
+Selectively build only specific notebooks when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS` is not set. This is useful for CI/CD pipelines that only want to execute notebooks that were modified in a pull request.
+
+* **Values**: Space-separated list of notebook paths relative to repository root
+* **Default**: Unset (all notebooks are executed)
+
+When set:
+
+* Only notebooks listed in this variable are executed
+* All other notebooks are converted to `.rst` without execution
+* Paths must be relative to the repository root (e.g., `docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`)
+
+**Examples:**
+
+```bash
+# Execute only specific notebooks
+QUARK_DOC_MODIFIED_TUTORIALS="docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb docs/source/tutorials/onnx/image_classification/onnx_image_classification_tutorial.ipynb" ./build_docs.sh
+
+# Execute multiple notebooks (space-separated)
+QUARK_DOC_MODIFIED_TUTORIALS="docs/source/tutorials/torch/llm_ptq/llm_tutorial/llm_tutorial.ipynb docs/source/tutorials/torch/diffusion_tutorial/diffusion_tutorial.ipynb" ./build_docs.sh
+```
+
+**`QUARK_DOC_FAIL_ON_WARNING`**
+
+Controls whether the documentation build should fail when Sphinx warnings are encountered.
+
+* **Values**: `1`, `true`, `yes` (fail on warnings), `0`, `false`, `off` or unset (continue on warnings)
+* **Default**: Unset (warnings do not fail the build)
+
+When set to `1`, `true`, or `yes`:
+
+* Build fails if any Sphinx warnings are encountered
+* Useful for catching documentation issues early (e.g., broken references, heading length mismatches)
+* Uses `--keep-going --fail-on-warning --nitpicky` flags
+
+**Examples:**
+
+```bash
+# Fail build on any warnings (strict mode)
+QUARK_DOC_FAIL_ON_WARNING=1 ./build_docs.sh
+
+# Allow warnings (default behavior)
+QUARK_DOC_FAIL_ON_WARNING=0 ./build_docs.sh
+```
+
+**`QUARK_SPHINX_BUILD_SKIP_AUTOAPI`**
+
+Skips the automatic API documentation generation from source code docstrings, significantly reducing build time.
+
+* **Values**: `1`, `true`, `yes` (skip API docs), `0`, `false`, `off` or unset (generate API docs)
+* **Default**: Unset (API documentation is generated)
+
+**Examples:**
+
+```bash
+# Skip API documentation generation (faster build)
+QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
+
+# Generate full documentation including API (slower but complete)
+./build_docs.sh
+```
+
+#### Combining Environment Variables
+
+You can combine multiple environment variables for different build scenarios:
+
+```bash
+# Fast build: skip tutorials and API docs, allow warnings
+QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
+
+# Strict build: execute all notebooks, generate API docs, fail on warnings
+QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0 QUARK_DOC_FAIL_ON_WARNING=1 ./build_docs.sh
+
+# Selective build: execute only modified notebooks, skip API docs
+QUARK_DOC_MODIFIED_TUTORIALS="docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb" QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
+```
+
+#### Adding New Tutorials
+
+For each jupyter notebook, update the appropriate tutorial index file:
+
+* PyTorch tutorials: Add entries to `docs/source/tutorials_pytorch.rst` or the appropriate category `_toc.rst` file
+* ONNX tutorials: Add entries to `docs/source/tutorials_onnx.rst` or the appropriate category `_toc.rst` file
+
+Example for adding a PyTorch tutorial to the LLM category:
+
+```restructuredtext
+# In docs/source/tutorial_torch_llm_toc.rst
+.. toctree::
+   :maxdepth: 1
+
+   tutorials/torch/llm_ptq/new_tutorial
+```
+
+By adding the tutorial path, the file will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS` is not set or set to `0`.
 
 ### Collapsible sections
 
