@@ -132,26 +132,6 @@ def eval_model(
                 writer.writerow(metric)
         print(f"[INFO] Saved evaluation_metrics to {evaluation_metrics_path}.")
 
-    save_json_path = os.getenv("QUARK_EVAL_SAVE_TO_JSON_PATH", None)
-    if save_json_path:
-        logger.info("Save experiment report to json format ...")
-        try:
-            from quark.contrib.llm_eval import experiment_report
-
-            # Generate the experiment report
-            report = experiment_report.generate_experiment_report(args, metrics)
-
-            # Save the report to a JSON file in the current working directory
-            with open(save_json_path, "w", encoding="utf-8") as f:
-                f.write(report.to_json(indent=2))
-
-                print(f"[INFO] Saved experiment report to {save_json_path}.")
-
-        except Exception as e:
-            # Catch any errors during report generation and log them
-            logger.error(f"Failed to generate experiment report: {e}")
-            raise
-
 
 @torch.no_grad()
 def ppl_eval(model: nn.Module, testenc: Any, dev: str, file_format: str = "hf_format") -> torch.Tensor:

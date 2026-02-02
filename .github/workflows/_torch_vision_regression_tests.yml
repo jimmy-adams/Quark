@@ -146,7 +146,6 @@ jobs:
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e GITHUB_ACTIONS=True \
-        -e QUARK_EVAL_SAVE_TO_JSON_PATH=${GITHUB_WORKSPACE}/logs_regression_test/experiment_report.json \
         ${{ steps.docker-pull.outputs.image }} \
         bash -c "${TEST_CMD}"
     - name: Upload logs
