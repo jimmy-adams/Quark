@@ -7,3 +7,4 @@
 
 .git
 .pre-commit-config.yaml
+tools/ci/collect_env.py
