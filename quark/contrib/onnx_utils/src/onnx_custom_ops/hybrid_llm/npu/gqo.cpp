@@ -2015,8 +2015,8 @@ struct row_mask_info {
 
 void static inline populate_mask(
   std::vector<row_mask_info>& softmax_mask_info, const int query_start_pos_id,
-  const int key_start_pos_id, const int context_chunk_size,
-  const int num_datums, const int num_key_datums, const int local_window_size
+  const int key_start_pos_id, const int num_datums, const int num_key_datums,
+  const int local_window_size
 ) {
   const auto key_end_pos_id = key_start_pos_id + num_key_datums - 1;
 
@@ -2073,7 +2073,8 @@ struct softmax_info {
   int num_heads;
   int M;
   int K;
-  int context_chunk_size;
+  int context_chunk_size_q;
+  int context_chunk_size_k;
   float attention_scale;
 
   softmax_row_state* base_softmax_state_p;
@@ -2087,9 +2088,10 @@ static void calc_row_softmax_state(void* data, size_t index) {
 
   const auto attention_scale = payload->attention_scale;
 
-  // layout in memory is [num_heads, context_chunk_size, context_chunk_size]
+  // layout in memory is [num_heads, context_chunk_size_q, context_chunk_size_k]
   // within each head only need to do compute on [M, K] chunk, rest is padding
-  const auto context_chunk_size = payload->context_chunk_size;
+  const auto context_chunk_size_q = payload->context_chunk_size_q;
+  const auto context_chunk_size_k = payload->context_chunk_size_k;
 
   auto m_index = index % M;
   auto head_index = index / M;
@@ -2107,15 +2109,15 @@ static void calc_row_softmax_state(void* data, size_t index) {
 
   const uint16_t* input_ptr =
     &base_input_ptr
-      [head_index * context_chunk_size * context_chunk_size +
-       m_index * context_chunk_size];
+      [head_index * context_chunk_size_q * context_chunk_size_k +
+       m_index * context_chunk_size_k];
   uint16_t* output_ptr =
     &base_output_ptr
-      [head_index * context_chunk_size * context_chunk_size +
-       m_index * context_chunk_size];
+      [head_index * context_chunk_size_q * context_chunk_size_k +
+       m_index * context_chunk_size_k];
 
-  // state layout is [num_heads, context_chunk_size]
-  auto state_idx = head_index * context_chunk_size + m_index;
+  // state layout is [num_heads, context_chunk_size_q]
+  auto state_idx = head_index * context_chunk_size_q + m_index;
 
   softmax_row_state* softmax_state_p =
     &payload->base_softmax_state_p[state_idx];
@@ -2137,8 +2139,8 @@ static void calc_row_softmax_state(void* data, size_t index) {
     new_max = curr_max;
 
     // zero out entire output row
-    // [head_idx, m_index, 0:context_chunk_size - 1]
-    memset(output_ptr, 0, context_chunk_size * sizeof(std::uint16_t));
+    // [head_idx, m_index, 0:context_chunk_size_k - 1]
+    memset(output_ptr, 0, context_chunk_size_k * sizeof(std::uint16_t));
 
     return;
   }
@@ -2285,9 +2287,10 @@ static void calc_row_softmax_state(void* data, size_t index) {
     output_ptr[j] = float_to_bfloat16(val);
   }
 
-  // zero out padded region in [num_heads, 0:M, end_index:context_chunk_size]
+  // zero out padded region in [num_heads, 0:M, end_index:context_chunk_size_k]
   memset(
-    &output_ptr[K], 0, (context_chunk_size - end_index) * sizeof(std::uint16_t)
+    &output_ptr[K], 0,
+    (context_chunk_size_k - end_index) * sizeof(std::uint16_t)
   );
 }
 
@@ -2523,6 +2526,565 @@ static inline void update_bmm2_output(
   );
 }
 
+struct bmm1_info {
+  const std::uint16_t* bmm1_in0;  // [N, 1, H]
+  const std::uint16_t* bmm1_in1;  // [kv_num_heads, key_chunk_size, H]
+  std::uint16_t* bmm1_out;        // [N, 1, key_chunk_size]
+  const int num_heads;
+  const int64_t kv_num_heads;
+  const int64_t ratio;
+  const int head_dim;
+  const size_t key_start_pos_id;  // half open interval [start, end)
+  const size_t key_end_pos_id;
+  const int64_t key_chunk_size;
+};
+
+static void qk_bmm1(void* payload, size_t index) {
+  const bmm1_info* bmm_payload = (const bmm1_info*)payload;
+
+  const auto head_index = index;
+  const auto ratio = bmm_payload->ratio;
+  const auto kv_head_idx = index / ratio;
+  const auto head_dim = bmm_payload->head_dim;
+  const auto key_chunk_size = bmm_payload->key_chunk_size;
+
+  const auto key_start_pos_id = bmm_payload->key_start_pos_id;
+  const auto key_end_pos_id = bmm_payload->key_end_pos_id;
+  const auto num_elems = key_end_pos_id - key_start_pos_id;
+
+  if (num_elems == 0) {
+    return;
+  }
+
+  if (head_dim % 32 != 0) {
+    throw std::runtime_error("Expect head dim to be multiple of 32");
+  }
+
+  const std::uint16_t* bmm1_in0_base =
+    &bmm_payload->bmm1_in0[head_index * head_dim];
+  const std::uint16_t* bmm1_in1_base =
+    &bmm_payload->bmm1_in1
+       [kv_head_idx * key_chunk_size * head_dim + key_start_pos_id * head_dim];
+  std::uint16_t* bmm1_out_base =
+    &bmm_payload->bmm1_out[head_index * key_chunk_size + key_start_pos_id];
+
+  constexpr size_t kBlockSize = 8;
+  const auto num_blocks = num_elems / kBlockSize;
+
+  constexpr size_t kAccBlockSize = 32;
+  const auto num_acc_blocks = head_dim / kAccBlockSize;
+
+  std::vector<float> fp32_results(kBlockSize);
+
+  // outer loop on populating elements
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    auto start_col_idx = kBlockSize * block_idx;
+
+    auto col0_idx = start_col_idx;
+    auto col1_idx = start_col_idx + 1;
+    auto col2_idx = start_col_idx + 2;
+    auto col3_idx = start_col_idx + 3;
+    auto col4_idx = start_col_idx + 4;
+    auto col5_idx = start_col_idx + 5;
+    auto col6_idx = start_col_idx + 6;
+    auto col7_idx = start_col_idx + 7;
+
+    // accumulators for 8 columns
+    __m512 accum_0 = _mm512_setzero_ps();
+    __m512 accum_1 = _mm512_setzero_ps();
+    __m512 accum_2 = _mm512_setzero_ps();
+    __m512 accum_3 = _mm512_setzero_ps();
+    __m512 accum_4 = _mm512_setzero_ps();
+    __m512 accum_5 = _mm512_setzero_ps();
+    __m512 accum_6 = _mm512_setzero_ps();
+    __m512 accum_7 = _mm512_setzero_ps();
+
+    for (auto acc_block_idx = 0; acc_block_idx < num_acc_blocks;
+         acc_block_idx++) {
+      // load Q
+      __m512i q_i =
+        _mm512_loadu_si512(&bmm1_in0_base[acc_block_idx * kAccBlockSize]);
+      // compiler cast
+      __m512bh q = (__m512bh)q_i;
+
+      // load K for columns [0, 1, ... 7]
+      __m512i k_0_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col0_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_1_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col1_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_2_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col2_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_3_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col3_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_4_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col4_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_5_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col5_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_6_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col6_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      __m512i k_7_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col7_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      // compiler cast
+      __m512bh k_0 = (__m512bh)k_0_i;
+      __m512bh k_1 = (__m512bh)k_1_i;
+      __m512bh k_2 = (__m512bh)k_2_i;
+      __m512bh k_3 = (__m512bh)k_3_i;
+      __m512bh k_4 = (__m512bh)k_4_i;
+      __m512bh k_5 = (__m512bh)k_5_i;
+      __m512bh k_6 = (__m512bh)k_6_i;
+      __m512bh k_7 = (__m512bh)k_7_i;
+
+      // dot product between Q and K_i
+      accum_0 = _mm512_dpbf16_ps(accum_0, q, k_0);
+      accum_1 = _mm512_dpbf16_ps(accum_1, q, k_1);
+      accum_2 = _mm512_dpbf16_ps(accum_2, q, k_2);
+      accum_3 = _mm512_dpbf16_ps(accum_3, q, k_3);
+      accum_4 = _mm512_dpbf16_ps(accum_4, q, k_4);
+      accum_5 = _mm512_dpbf16_ps(accum_5, q, k_5);
+      accum_6 = _mm512_dpbf16_ps(accum_6, q, k_6);
+      accum_7 = _mm512_dpbf16_ps(accum_7, q, k_7);
+    }
+
+    fp32_results.at(0) = _mm512_reduce_add_ps(accum_0);
+    fp32_results.at(1) = _mm512_reduce_add_ps(accum_1);
+    fp32_results.at(2) = _mm512_reduce_add_ps(accum_2);
+    fp32_results.at(3) = _mm512_reduce_add_ps(accum_3);
+    fp32_results.at(4) = _mm512_reduce_add_ps(accum_4);
+    fp32_results.at(5) = _mm512_reduce_add_ps(accum_5);
+    fp32_results.at(6) = _mm512_reduce_add_ps(accum_6);
+    fp32_results.at(7) = _mm512_reduce_add_ps(accum_7);
+
+    __m256 dst = _mm256_loadu_ps(fp32_results.data());
+    __m128bh dst_bf16 = _mm256_cvtneps_pbh(dst);
+    _mm_storeu_si128(
+      reinterpret_cast<__m128i*>(&bmm1_out_base[kBlockSize * block_idx]),
+      (__m128i)dst_bf16
+    );
+  }
+
+  const auto offset = num_blocks * kBlockSize;
+
+  for (auto i = offset; i < num_elems; i++) {
+    auto col0_idx = i;
+
+    // accumulator for column
+    __m512 accum_0 = _mm512_setzero_ps();
+
+    for (auto acc_block_idx = 0; acc_block_idx < num_acc_blocks;
+         acc_block_idx++) {
+      // load Q
+      __m512i q_i =
+        _mm512_loadu_si512(&bmm1_in0_base[acc_block_idx * kAccBlockSize]);
+      // compiler cast
+      __m512bh q = (__m512bh)q_i;
+
+      // load K
+      __m512i k_0_i = _mm512_loadu_si512(
+        &bmm1_in1_base[col0_idx * head_dim + acc_block_idx * kAccBlockSize]
+      );
+      // compiler cast
+      __m512bh k_0 = (__m512bh)k_0_i;
+
+      // dot product between Q and K_i
+      accum_0 = _mm512_dpbf16_ps(accum_0, q, k_0);
+    }
+
+    float output = _mm512_reduce_add_ps(accum_0);
+
+    bmm1_out_base[i] = float_to_bfloat16(output);
+  }
+}
+
+struct bmm2_info {
+  const std::uint16_t* bmm2_in0;  // [N, 1, key_chunk_size]
+  const std::uint16_t* bmm2_in1;  // [kv_num_heads, key_chunk_size, H]
+  std::uint16_t* bmm2_out;        // [N, 1, H]
+  const int num_heads;
+  const int64_t kv_num_heads;
+  const int64_t ratio;
+  const int head_dim;
+  const size_t key_start_pos_id;  // half open interval [start, end)
+  const size_t key_end_pos_id;
+  const int64_t key_chunk_size;
+};
+
+static void av_bmm2(void* payload, size_t index) {
+  const bmm2_info* bmm_payload = (const bmm2_info*)payload;
+
+  const auto head_index = index;
+  const auto ratio = bmm_payload->ratio;
+  const auto kv_head_idx = index / ratio;
+  const auto head_dim = bmm_payload->head_dim;
+  const auto key_chunk_size = bmm_payload->key_chunk_size;
+
+  const auto key_start_pos_id = bmm_payload->key_start_pos_id;
+  const auto key_end_pos_id = bmm_payload->key_end_pos_id;
+  const auto num_elems = key_end_pos_id - key_start_pos_id;
+
+  const std::uint16_t* bmm2_in0_base =
+    &bmm_payload->bmm2_in0[head_index * key_chunk_size + key_start_pos_id];
+  const std::uint16_t* bmm2_in1_base =
+    &bmm_payload->bmm2_in1
+       [kv_head_idx * key_chunk_size * head_dim + key_start_pos_id * head_dim];
+  std::uint16_t* bmm2_out_base =
+    &bmm_payload->bmm2_out[head_index * 1 * head_dim];
+
+  if (num_elems == 0) {
+    memset(bmm2_out_base, 0, head_dim * sizeof(std::uint16_t));
+    return;
+  }
+
+  std::vector<float> fp32_result(16, 0);
+
+  if (head_dim % 16 != 0) {
+    throw std::runtime_error("assume head dim is multiple of 16");
+  }
+
+  constexpr size_t kBlkSize = 16;
+  const auto num_blocks = head_dim / kBlkSize;
+
+  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+    constexpr size_t kRowBlkSize = 4;
+    const auto num_row_blocks = num_elems / kRowBlkSize;
+
+    __m512 accum_0 = _mm512_setzero_ps();
+    __m512 accum_1 = _mm512_setzero_ps();
+    __m512 accum_2 = _mm512_setzero_ps();
+    __m512 accum_3 = _mm512_setzero_ps();
+
+    for (auto row_block_idx = 0; row_block_idx < num_row_blocks;
+         row_block_idx++) {
+      // load 4 vals from single row of a
+      float a_0_s =
+        bfloat16_to_float_single(bmm2_in0_base[row_block_idx * kRowBlkSize]);
+      float a_1_s = bfloat16_to_float_single(
+        bmm2_in0_base[row_block_idx * kRowBlkSize + 1]
+      );
+      float a_2_s = bfloat16_to_float_single(
+        bmm2_in0_base[row_block_idx * kRowBlkSize + 2]
+      );
+      float a_3_s = bfloat16_to_float_single(
+        bmm2_in0_base[row_block_idx * kRowBlkSize + 3]
+      );
+
+      auto row0_idx = row_block_idx * kRowBlkSize;
+      auto row1_idx = row_block_idx * kRowBlkSize + 1;
+      auto row2_idx = row_block_idx * kRowBlkSize + 2;
+      auto row3_idx = row_block_idx * kRowBlkSize + 3;
+
+      // load 16 vals from 4 rows of V
+      __m256i v_0_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row0_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+      __m256i v_1_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row1_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+      __m256i v_2_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row2_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+      __m256i v_3_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row3_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+
+      // broadcast scalr values
+      __m512 a_0 = _mm512_set1_ps(a_0_s);
+      __m512 a_1 = _mm512_set1_ps(a_1_s);
+      __m512 a_2 = _mm512_set1_ps(a_2_s);
+      __m512 a_3 = _mm512_set1_ps(a_3_s);
+
+      // compiler cast
+      __m256bh v_0_bf = (__m256bh)v_0_i;
+      __m256bh v_1_bf = (__m256bh)v_1_i;
+      __m256bh v_2_bf = (__m256bh)v_2_i;
+      __m256bh v_3_bf = (__m256bh)v_3_i;
+
+      // convert to float32
+      __m512 v_0 = _mm512_cvtpbh_ps(v_0_bf);
+      __m512 v_1 = _mm512_cvtpbh_ps(v_1_bf);
+      __m512 v_2 = _mm512_cvtpbh_ps(v_2_bf);
+      __m512 v_3 = _mm512_cvtpbh_ps(v_3_bf);
+
+      // fused multiply-add
+      accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);
+      accum_1 = _mm512_fmadd_ps(a_1, v_1, accum_1);
+      accum_2 = _mm512_fmadd_ps(a_2, v_2, accum_2);
+      accum_3 = _mm512_fmadd_ps(a_3, v_3, accum_3);
+    }
+
+    auto offset = num_row_blocks * kRowBlkSize;
+
+    for (auto i = offset; i < num_elems; i++) {
+      float a_0_s = bfloat16_to_float_single(bmm2_in0_base[i]);
+
+      __m256i v_0_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[i * head_dim + block_idx * kBlkSize]
+        )
+      );
+
+      __m512 a_0 = _mm512_set1_ps(a_0_s);
+
+      __m256bh v_0_bf = (__m256bh)v_0_i;
+
+      __m512 v_0 = _mm512_cvtpbh_ps(v_0_bf);
+
+      accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);
+    }
+
+    accum_0 = _mm512_add_ps(accum_0, accum_1);
+    accum_2 = _mm512_add_ps(accum_2, accum_3);
+    accum_0 = _mm512_add_ps(accum_0, accum_2);
+
+    __m256bh out_bf16 = _mm512_cvtneps_pbh(accum_0);
+    _mm256_storeu_si256(
+      reinterpret_cast<__m256i*>(&bmm2_out_base[block_idx * kBlkSize]),
+      (__m256i)out_bf16
+    );
+  }
+}
+
+void AMDGQOKernel::token_mha_cpu(
+  const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
+  OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
+  const int64_t local_window_size, const bool cast_kv_bfloat16
+) {
+  Ort::KernelContext ctx{context_p_};
+
+  const int B = query_states.shape[0];    // Batch
+  const int N = query_states.shape[1];    // Number of heads
+  const int S_q = query_states.shape[2];  // Sequence length of query
+  const int H = query_states.shape[3];    // Head_size
+  const int S_k = key_states.shape[2];    // Sequence length of key
+
+  // [N, 1, H] == [1, N, H]
+  auto xCasted = static_cast<uint16_t*>(query_states.data);
+  // [kv_num_heads, total_seq_len, head_dim]
+  auto yCasted = static_cast<uint16_t*>(key_states.data);
+  auto y2Casted = static_cast<uint16_t*>(value_states.data);
+
+  const bool local_window_en = local_window_size != -1;
+
+  float attention_scale = scale_;
+
+  const std::int32_t seq_len = gqa_attrs.seq_len;
+
+  if (1 != seq_len) {
+    throw std::runtime_error("only supported for token phase");
+  }
+
+  auto key_start_pos_id = 0;
+  auto key_end_pos_id = total_seq_len - 1;
+
+  if ((0 < local_window_size) && (total_seq_len > local_window_size)) {
+    key_start_pos_id = total_seq_len - local_window_size;
+  }
+
+  xrt::bo bmm1_scratch_input = xrt::bo(
+    ss_->bmm1_outputs_[0], bmm1_input_scratch_size_, bmm1_input_scratch_offset_
+  );
+
+  // layout is [bmm2_final_out | V_chunk]
+  xrt::bo bmm2_scratch_input = xrt::bo(
+    ss_->bmm2_outputs_[0], bmm2_input_scratch_size_, bmm2_input_scratch_offset_
+  );
+
+  uint16_t* k_bo_map = bmm1_scratch_input.map<uint16_t*>();  // K
+  uint16_t* v_bo_map = bmm2_scratch_input.map<uint16_t*>();  // V
+
+  uint16_t* bmm1_out_map =
+    ss_->bmm1_outputs_[0].map<uint16_t*>();  // bmm1 output
+  uint16_t* bmm2_out_map =
+    k_bo_map;  // in shared buffer this is assumed to be sized to hold both
+
+  int remaining_key_len = key_end_pos_id - key_start_pos_id + 1;
+
+  int key_chunk_size = std::min((int)total_seq_len, kContextMaxSize);
+
+  if (local_window_en) {
+    key_chunk_size = std::min(key_chunk_size, (int)local_window_size);
+  }
+
+  constexpr auto kNumQueryToken = 1;
+
+  std::vector<row_mask_info> softmax_mask_info(kNumQueryToken);
+
+  std::vector<softmax_row_state> softmax_state(N * kNumQueryToken);
+
+  std::vector<float> cpu_attention_score_acc(kNumQueryToken * N * H, 0.0f);
+
+  auto key_chunk_idx = 0;
+
+  const auto kv_chunk_size =
+    kv_num_heads_ * key_chunk_size * H * sizeof(std::uint16_t);
+
+  const auto bmm1_out_chunk_size =
+    N * kNumQueryToken * key_chunk_size * sizeof(std::uint16_t);
+
+  const auto bmm2_out_chunk_size =
+    N * kNumQueryToken * H * sizeof(std::uint16_t);
+
+  for (auto pos_id = key_start_pos_id; pos_id <= key_end_pos_id;
+       pos_id += key_chunk_size) {
+    const int num_key_datums = std::min(remaining_key_len, key_chunk_size);
+
+    remaining_key_len -= num_key_datums;
+
+    // copy over chunks for each kv head - K_j, V_j
+    // memoy layout [kv_num_heads_, key_chunk_size, H]
+    // valid data [kv_num_heads_, pos_id: pos_id + num_key_datums - 1, H]
+    if (!cast_kv_bfloat16) {
+      for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_; kv_head_idx++) {
+        memcpy(
+          &k_bo_map[kv_head_idx * key_chunk_size * H],
+          &yCasted
+            [kv_head_idx * S_k * H +
+             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
+          num_key_datums * H * sizeof(uint16_t)
+        );
+        memcpy(
+          &v_bo_map[kv_head_idx * key_chunk_size * H],
+          &y2Casted
+            [kv_head_idx * S_k * H +
+             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
+          num_key_datums * H * sizeof(uint16_t)
+        );
+      }
+    } else {
+      // need to cast from float16 to bfloat16
+      for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_; kv_head_idx++) {
+        convert_buffer_float16_to_bfloat16(
+          &k_bo_map[kv_head_idx * key_chunk_size * H],
+          &yCasted
+            [kv_head_idx * S_k * H +
+             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
+          num_key_datums * H
+        );
+        convert_buffer_float16_to_bfloat16(
+          &v_bo_map[kv_head_idx * key_chunk_size * H],
+          &y2Casted
+            [kv_head_idx * S_k * H +
+             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
+          num_key_datums * H
+        );
+      }
+    }
+
+    // create mask for Q x K^T
+    // rewind_pos is absolute starting position_id of query
+    populate_mask(
+      softmax_mask_info, rewind_pos, pos_id, kNumQueryToken, num_key_datums,
+      local_window_size
+    );
+
+    // run Q x K^T
+    // output memory layout [N, 1, key_chunk_size]
+
+    bmm1_info payload_bmm1 = {
+      xCasted,
+      k_bo_map,
+      bmm1_out_map,
+      N,
+      kv_num_heads_,
+      N / kv_num_heads_,
+      H,
+      softmax_mask_info.at(0).start_index,
+      softmax_mask_info.at(0).end_index,
+      key_chunk_size
+    };
+
+    ctx.ParallelFor(qk_bmm1, static_cast<size_t>(N), 0, &payload_bmm1);
+
+    // run masked softmax
+    softmax_info payload_softmax = {
+      bmm1_out_map,
+      bmm1_out_map,
+      softmax_mask_info.data(),
+      has_head_sink_ ? head_sink_.data() : nullptr,
+      N,
+      kNumQueryToken,
+      num_key_datums,
+      kNumQueryToken,
+      key_chunk_size,
+      attention_scale,
+      softmax_state.data()
+    };
+
+    ctx.ParallelFor(
+      calc_row_softmax_state, static_cast<size_t>(N), 0, &payload_softmax
+    );
+
+    // run A x V
+    // output is [N, 1, H]
+
+    bmm2_info payload_bmm2 = {
+      bmm1_out_map,
+      v_bo_map,
+      bmm2_out_map,
+      N,
+      kv_num_heads_,
+      N / kv_num_heads_,
+      H,
+      softmax_mask_info.at(0).start_index,
+      softmax_mask_info.at(0).end_index,
+      key_chunk_size
+    };
+
+    ctx.ParallelFor(av_bmm2, static_cast<size_t>(N), 0, &payload_bmm2);
+
+    // run scaled accumulation
+    accumulate_info payload_accumulate = {
+      cpu_attention_score_acc.data(),
+      bmm2_out_map,
+      softmax_state.data(),
+      kNumQueryToken,
+      N,
+      H,
+      kNumQueryToken
+    };
+
+    ctx.ParallelFor(
+      accumulate_row_attention_scores, static_cast<size_t>(N), 0,
+      &payload_accumulate
+    );
+
+    // update loop state
+    key_chunk_idx++;
+  }
+
+  // sync K/V chunk buffers back to device
+  bmm1_scratch_input.sync(
+    XCL_BO_SYNC_BO_TO_DEVICE, std::max(kv_chunk_size, bmm2_out_chunk_size), 0
+  );
+  bmm2_scratch_input.sync(XCL_BO_SYNC_BO_TO_DEVICE, kv_chunk_size, 0);
+  ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, bmm1_out_chunk_size, 0);
+
+  // copy to bmm2 output that will feed o_proj matmul
+  uint16_t* bmm2_out_ptr = ss_->bmm2_outputs_[0].map<uint16_t*>();
+  update_bmm2_output(
+    bmm2_out_ptr, cpu_attention_score_acc, kNumQueryToken, N, H
+  );
+
+  ss_->bmm2_outputs_[0].sync(
+    XCL_BO_SYNC_BO_TO_DEVICE, kNumQueryToken * N * H * sizeof(std::uint16_t), 0
+  );
+}
+
 void AMDGQOKernel::chunked_mha_aie(
   const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
   OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
@@ -2747,8 +3309,8 @@ void AMDGQOKernel::chunked_mha_aie(
 
         // create mask for Q_i * K_j
         populate_mask(
-          softmax_mask_info, query_start_pos_id, key_start_pos_id,
-          context_chunk_size, num_datums, num_key_datums, local_window_size
+          softmax_mask_info, query_start_pos_id, key_start_pos_id, num_datums,
+          num_key_datums, local_window_size
         );
         // running softmax on cpu, so sync is not needed
         // softmax_mask_.sync(XCL_BO_SYNC_BO_TO_DEVICE, mask_size, 0);
@@ -2771,6 +3333,7 @@ void AMDGQOKernel::chunked_mha_aie(
           N,
           num_datums,
           num_key_datums,
+          context_chunk_size,
           context_chunk_size,
           attention_scale,
           softmax_state.data()
@@ -3592,7 +4155,7 @@ void AMDGQOKernel::Compute(
 
   bool use_aie_gqa = is_prefill && use_aie_gqo_;
 
-  const bool use_aie_chunk_gqa = use_aie_gqa && use_context_chunk_;
+  const bool use_aie_chunk_gqa = use_aie_gqo_ && use_context_chunk_;
   const bool use_aie_single_gqa =
     use_aie_gqa && (seq_len <= maxSeqLength()) && !use_aie_chunk_gqa;
 
@@ -3892,8 +4455,9 @@ void AMDGQOKernel::Compute(
   const Clock::time_point gqo_compute_end = Clock::now();
 #endif
 
-  auto output_cast =
-    executeMatMulNBits(context, qkv_shape, is_prefill, seq_len, mm_inp);
+  auto output_cast = executeMatMulNBits(
+    context, qkv_shape, is_prefill, seq_len, mm_inp, use_aie_chunk_gqa
+  );
   PROFILING_START(output_format2)
 
   output_ptr1 = {};
@@ -3964,7 +4528,8 @@ void AMDGQOKernel::Compute(
 
 bool AMDGQOKernel::executeMatMulNBits(
   OrtKernelContext* context, const std::vector<int64_t>& qkv_shape,
-  bool is_prefill, int64_t seq_len, const uint16_t* mm_inp
+  bool is_prefill, int64_t seq_len, const uint16_t* mm_inp,
+  bool use_aie_chunk_gqa
 ) {
   PROFILING_START(execute_matmul)
   Ort::KernelContext ctx{context};
@@ -3992,7 +4557,12 @@ bool AMDGQOKernel::executeMatMulNBits(
   std::pair<size_t, size_t> weights_shape = {
     matmulnbits_attrs_.k, matmulnbits_attrs_.n
   };
-  if (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) {
+
+  bool is_gqa_aie_output =
+    (is_prefill && use_aie_gqo_ && seq_len <= maxSeqLength()) ||
+    use_aie_chunk_gqa;
+
+  if (is_gqa_aie_output) {
     executeMatMulNBitsAie(
       ss_->bmm2_outputs_, out_ptr, output_shape1, weights_shape,
       static_cast<int>(matmulnbits_attrs_.block_size), cnt_
@@ -5170,6 +5740,7 @@ void AMDGQOKernel::runAieChunkGqa(
 
   // start position id
   auto rewind_pos = total_seq_len - gqa_attrs.seq_len;
+  bool is_token_phase = (1 == gqa_attrs.seq_len);
 
   // bfloat16 or float16
   const auto kv_dtype = gqa_attrs.present_k_data_type;
@@ -5248,12 +5819,19 @@ void AMDGQOKernel::runAieChunkGqa(
 
   OrtTensor value_states = {kv_shape, gqa_attrs.k_num, (void*)present_v_data};
 
-  const bool use_aie_rope = false;
-  chunked_mha_aie(
-    gqa_attrs, query_states, key_states, value_states, rewind_pos,
-    total_seq_len, local_window_size_, context_chunk_size_, use_aie_rope,
-    cast_kv
-  );
+  if (is_token_phase) {
+    token_mha_cpu(
+      gqa_attrs, query_states, key_states, value_states, rewind_pos,
+      total_seq_len, local_window_size_, cast_kv
+    );
+  } else {
+    const bool use_aie_rope = false;
+    chunked_mha_aie(
+      gqa_attrs, query_states, key_states, value_states, rewind_pos,
+      total_seq_len, local_window_size_, context_chunk_size_, use_aie_rope,
+      cast_kv
+    );
+  }
 }
 
 std::future<void> AMDGQOKernel::runAieGqa(

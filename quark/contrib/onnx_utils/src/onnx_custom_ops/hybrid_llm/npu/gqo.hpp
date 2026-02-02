@@ -197,7 +197,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   );
   bool executeMatMulNBits(
     OrtKernelContext* context, const std::vector<int64_t>& qkv_shape,
-    bool is_prefill, int64_t seq_len, const uint16_t* mm_inp
+    bool is_prefill, int64_t seq_len, const uint16_t* mm_inp,
+    bool use_aie_chunk_gqa
   );
   void updateKvCache(
     OrtKernelContext* context, Ort::BFloat16_t* k_rope_data,
@@ -285,6 +286,12 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
     const int64_t local_window_size, const int32_t context_chunk_size,
     const bool use_aie_rope, const bool cast_kv_bfloat16
+  );
+
+  void token_mha_cpu(
+    const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
+    OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
+    const int64_t local_window_size, const bool cast_kv_bfloat16
   );
 
   int getContextChunkSize(
