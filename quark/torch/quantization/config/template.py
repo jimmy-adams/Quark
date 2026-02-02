@@ -490,6 +490,7 @@ class LLMTemplate:
             - qwen2
             - qwen2_moe
             - qwen3
+            - qwen3_next
             - qwen3_moe
             - qwen3_vl_moe
 
@@ -1156,6 +1157,28 @@ DEFAULT_TEMPLATES = {
         "smoothquant_config": "qwen3_moe",
         "autosmoothquant_config": "qwen3_moe",
         "rotation_config": "qwen3_moe",
+    },
+    "qwen3_next": {
+        "kv_layers_name": ["*qkvz"],
+        "q_layer_name": "*qkvz",
+        "exclude_layers_name": [
+            "lm_head",
+            "mtp.fc",
+            "*linear_attn.in_proj_ba",
+            "*linear_attn.in_proj_qkvz",
+            "*mlp.gate",
+            "*mlp.shared_expert_gate",
+            "*self_attn.k_proj",
+            "*self_attn.q_proj",
+            "*self_attn.v_proj",
+        ],
+        "awq_config": "qwen3_next",
+        "gptq_config": "qwen3_next",
+        "gptaq_config": "qwen3_next",
+        "qronos_config": "qwen3_next",
+        "smoothquant_config": "qwen3_next",
+        "autosmoothquant_config": "qwen3_next",
+        "rotation_config": "qwen3_next",
     },
     "qwen3_vl_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],

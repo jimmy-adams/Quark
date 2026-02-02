@@ -641,6 +641,7 @@ def test_builtin_templates_exist():
         "qwen2_moe",
         "qwen3",
         "qwen3_moe",
+        "qwen3_next",
         "qwen3_vl_moe",
     ]
 
