@@ -5,6 +5,7 @@ setup:
     - normalize_matmulnbits
     - hybrid_llm_split_qkv
     - hybrid_llm_skipsimplifiedlayernorm
+    - fastgelu_to_gelu
     - quickgelu_to_sigmoid_mul
     - phi3_5.conv_to_nhwc_conv
     - gather_transposes

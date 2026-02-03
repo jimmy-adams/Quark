@@ -506,15 +506,20 @@ def is_initializer(name: str, graph_or_extractor: onnx.utils.Extractor | onnx.Gr
     return any(initializer.name == name for initializer in graph_or_extractor.initializer)
 
 
-def is_initializer_or_const(name: str, graph_or_extractor: onnx.utils.Extractor | onnx.Graph) -> bool:
+def is_initializer_or_const(name: str, graph_or_extractor: onnx.utils.Extractor | onnx.Graph) -> str:
     if is_initializer(name, graph_or_extractor):
-        return True
+        return name
 
     graph = graph_or_extractor.graph if isinstance(graph_or_extractor, onnx.utils.Extractor) else graph_or_extractor
-    parent_node = find_nodes_by_output(name, graph)[0]
-    return parent_node.op_type == "Constant" or (
-        len(parent_node.input) == 1 and is_initializer(parent_node.input[0], graph_or_extractor)
-    )
+    parent_nodes = find_nodes_by_output(name, graph)
+    if not parent_nodes:
+        return ""
+    parent_node = parent_nodes[0]
+    if parent_node.op_type == "Constant":
+        return parent_node.attribute[0].t.name
+    elif len(parent_node.input) == 1 and is_initializer(parent_node.input[0], graph_or_extractor):
+        return parent_node.input[0]
+    return ""
 
 
 def get_initializer(

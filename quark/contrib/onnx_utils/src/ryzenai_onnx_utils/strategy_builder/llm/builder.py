@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -459,11 +460,27 @@ def _infer_model_type(input_path: Path) -> LlmModel:
     return LlmModel.DEFAULT
 
 
+def _confirm_model_type(model_type: LlmModel, force: bool) -> LlmModel:
+    if not force:
+        available_models = {m.value for m in LlmModel if m != LlmModel.AUTO}
+        prompt = textwrap.dedent(f"""
+            Inferring model type as {model_type}.
+            Available model types are: {", ".join(sorted(available_models))}.
+            Press Enter to confirm or specify a different model type: """)
+        response = input(prompt).lower()
+        if response:
+            while response not in available_models:
+                response = input("Invalid model type. Please specify one of the available models: ")
+            model_type = LlmModel(response)
+    return model_type
+
+
 def get_builder(args: LlmArgs, llm_mode: LlmMode) -> LlmModelBase:
     if not CUSTOM_MODELS:
         register_models()
     if args.model_type == LlmModel.AUTO:
-        args.model_type = _infer_model_type(args.input_model)
+        model_type = _infer_model_type(args.input_model)
+        args.model_type = _confirm_model_type(model_type, args.force)
         _logger.info("Inferred model type as %s", args.model_type)
     if args.model_type in CUSTOM_MODELS:
         return CUSTOM_MODELS[args.model_type](args, llm_mode)

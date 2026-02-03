@@ -106,15 +106,29 @@ PATTERN = [
         "Sum",
         [
             "Pow([?,?], b0)",
-            "Mul([?,b0], b1)",
+            "Mul([b0,?], b1)",
             "Sum([?,b1],b2)",
             "Sqrt(?, a1)",
             "Mul([a1,b2], b3)",
             "Tanh([b3], b4)",
-            "Sum([?,b4],b5)",
+            "Sum([b4,?],b5)",
+            "Mul([?,?],a2)",
+            "Mul([a2,b5],?)",
+        ],
+    ),
+    SubPass(
+        "Sum2",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            "Sum([?,b1],b2)",
+            "Sqrt(?, a1)",
+            "Mul([b2, a1], b3)",
+            "Tanh([b3], b4)",
+            "Sum([b4,?],b5)",
             "Mul([?,?],a2)",
             "Mul([a2,b5],?)",
         ],
     ),
 ]
-REPLACEMENT = [replacement] * 2
+REPLACEMENT = [replacement] * len(PATTERN)

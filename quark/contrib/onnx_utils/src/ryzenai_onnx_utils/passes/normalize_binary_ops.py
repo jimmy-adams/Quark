@@ -22,7 +22,8 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> None:
     node = subgraph[0]
-    assert len(node.input) == 2, f"Node must have exactly two inputs: {node.name}"
+    if len(node.input) != 2:
+        return subgraph, [], None
     if ryzenai_onnx_utils.matcher.is_initializer_or_const(node.input[0], extractor):
         # swap inputs to force initializer to the second input
         node.input[0], node.input[1] = node.input[1], node.input[0]
@@ -32,5 +33,6 @@ def replacement(
 PATTERN: PatternType = [
     SubPass("Add", ["Add([?, ?], ?)"]),
     SubPass("Mul", ["Mul([?, ?], ?)"]),
+    SubPass("Sum", ["Sum([?, ?], ?)"]),
 ]
 REPLACEMENT = replacement

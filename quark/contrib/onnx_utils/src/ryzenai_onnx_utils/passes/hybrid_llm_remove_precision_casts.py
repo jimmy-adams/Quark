@@ -5,6 +5,7 @@ This pass replaces casts auto-inserted by ORT around operators where all non-
 empty inputs and outputs have a Cast around it.
 """
 
+import numpy as np
 import onnx
 
 import ryzenai_onnx_utils
@@ -45,6 +46,15 @@ def replacement(
         for idx, output_name in enumerate(node.output):
             if output_name.startswith(AUTO_INSERTED_CAST_PREFIX):
                 new_name = output_name.replace(AUTO_INSERTED_CAST_PREFIX, new_prefix)
+
+                initializer_name = ryzenai_onnx_utils.matcher.is_initializer_or_const(output_name, extractor)
+                if initializer_name:
+                    initializer = ryzenai_onnx_utils.matcher.get_initializer_or_const(output_name, extractor)
+                    new_initializer = onnx.numpy_helper.from_array(
+                        initializer.astype(np.float16), name=initializer_name
+                    )
+                    extractor.wmap[initializer_name] = new_initializer
+
                 cast_node = onnx.helper.make_node(
                     "Cast",
                     inputs=[new_name],
