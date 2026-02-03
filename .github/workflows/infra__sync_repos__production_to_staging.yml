@@ -1,0 +1,383 @@
+# ============================================================================
+# Workflow: Quark Sync from Production to Staging
+# ============================================================================
+#
+# PURPOSE:
+# Synchronizes branches from this production Quark repository to the staging
+# Quark-Staging repository. This ensures staging stays up-to-date with
+# production changes while allowing testing of new features in staging.
+#
+# REPOSITORIES:
+# - Production (this repo): https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark
+# - Staging (target):       https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark-Staging
+#
+# HOW IT WORKS:
+# 1. Scheduled runs (nightly at 2 AM UTC): Syncs default branch (main) using rebase
+# 2. Push trigger: Runs automatically when commits are pushed/merged to main branch
+# 3. Manual runs: Users can specify custom branches and choose force-push mode
+# 4. For each branch:
+#    - If force-push is enabled: Makes staging identical to production (discards staging changes)
+#    - If force-push is disabled: Rebases staging changes on top of production (preserves staging work)
+# 5. If conflicts occur: Workflow fails with detailed resolution instructions
+#
+# SYNC MODES:
+# - Rebase mode (default): Preserves staging-specific changes, rebases on production
+# - Force-push mode: Discards all staging changes, makes staging identical to production
+#
+# DEPENDENCIES:
+# - GitHub Actions runner
+# - GitHub App with Repository Contents: Read & Write permissions on BOTH repos
+# - Git (pre-installed on runners)
+# - Bash shell (pre-installed on runners)
+#
+# REQUIRED SECRETS (stored in Quark production repository):
+# - APP_ID: GitHub App ID (from GitHub App settings)
+# - APP_PRIVATE_KEY: GitHub App private key (generated when creating the app)
+#
+# REQUIRED EXTERNAL ACTIONS:
+# - actions/checkout@v4: Official GitHub action for checking out repositories
+#   Source: https://gitenterprise.xilinx.com/actions/checkout
+#   License: MIT
+# - actions-latest/create-github-app-token@v2: Official GitHub action for generating app tokens
+#   Source: https://gitenterprise.xilinx.com/actions-latest/create-github-app-token
+#   License: MIT
+#
+# SETUP INSTRUCTIONS:
+# 1. Create a GitHub App in your organization:
+#    - Go to Organization Settings → Developer settings → GitHub Apps → New
+#    - Name: "Quark Sync Bot" (or similar)
+#    - Permissions: Repository permissions → Contents: Read & Write
+#    - Install on both Quark (production) and Quark-Staging repositories
+# 2. Add secrets to Quark production repository:
+#    - Settings → Secrets and variables → Actions → New repository secret
+#    - Add APP_ID (from GitHub App settings)
+#    - Add APP_PRIVATE_KEY (generate and download from GitHub App settings)
+# 3. Create this file at: .github/workflows/infra__sync_repos__production_to_staging.yml
+# 4. Customize environment variables in the env section below if needed
+# 5. Commit and push to enable the workflow
+#
+# USAGE:
+# - Automatic: Runs nightly at 2 AM UTC with default branch (main)
+# - Automatic: Runs whenever commits are pushed/merged to main branch
+# - Manual: Go to Actions tab → "Sync Production to Staging" → Run workflow
+#   - Optional: Specify custom branches (comma-separated)
+#   - Optional: Enable force-push to discard staging changes
+#
+# TROUBLESHOOTING:
+# - If sync fails: Check workflow logs for conflicting branches
+# - Follow detailed resolution steps printed in the "Handle failures" step
+# - Can re-run with force-push enabled to override staging changes
+#
+# ============================================================================
+
+name: Quark Sync from Production to Staging
+
+on:
+  # Scheduled trigger: Runs daily at 2 AM UTC
+  schedule:
+    - cron: '0 2 * * *'
+
+  # Trigger on push to main branch (whenever commits are pushed/merged to production)
+  push:
+    branches:
+      - main
+
+  # Manual trigger: Allows running workflow from Actions tab with custom inputs
+  workflow_dispatch:
+    inputs:
+      branches:
+        description: 'Branches to sync (comma-separated, e.g., main,develop,feature-x). Leave empty for default list.'
+        required: false
+        type: string
+      force_push:
+        description: 'Force push to make staging identical to production (discards staging changes)'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  # ============================================================================
+  # CONFIGURATION - Customize these variables for your environment
+  # ============================================================================
+
+  # Default branches to sync when workflow runs on schedule or push
+  DEFAULT_BRANCHES: 'main'
+
+  # GitHub Enterprise Server configuration
+  GHE_SERVER: 'gitenterprise.xilinx.com'
+
+  # Organization and repository names
+  ORG_NAME: 'AMDNeuralOpt'
+  PRODUCTION_REPO_NAME: 'Quark'
+  STAGING_REPO_NAME: 'Quark-Staging'
+
+  # Git bot identity for commits
+  GIT_BOT_NAME: 'quark-sync-bot[bot]'
+  GIT_BOT_EMAIL: 'quark-sync-bot[bot]@users.noreply.github.com'
+
+jobs:
+  sync:
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
+
+    steps:
+      # -----------------------------------------------------------------------
+      # STEP 1: Generate GitHub App Token
+      # -----------------------------------------------------------------------
+      # Uses the GitHub App credentials to generate a short-lived access token
+      # This token is used for authenticating git operations (fetch, push)
+      # Requires: APP_ID and APP_PRIVATE_KEY secrets
+      # Token needs access to BOTH production and staging repositories
+      # -----------------------------------------------------------------------
+      - name: Generate GitHub App token
+        uses: actions-latest/create-github-app-token@v2
+        id: app-token
+        with:
+          app-id: ${{ vars.GH_APP_QUARK_PAT_GENERATOR_ID }}
+          private-key: ${{ secrets.GH_APP_QUARK_PAT_GENERATOR_PRIVATE_KEY }}
+          owner: ${{ env.ORG_NAME }}
+          repositories: "${{ env.PRODUCTION_REPO_NAME }},${{ env.STAGING_REPO_NAME }}"
+
+      # -----------------------------------------------------------------------
+      # STEP 2: Checkout Production Repository
+      # -----------------------------------------------------------------------
+      # Clones the production Quark repository with full git history
+      # fetch-depth: 0 ensures we get complete history (needed for rebase)
+      # Uses the GitHub App token for authentication
+      # -----------------------------------------------------------------------
+      - name: Checkout production repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      # -----------------------------------------------------------------------
+      # STEP 3: Configure Git Identity
+      # -----------------------------------------------------------------------
+      # Sets the author name/email for commits created during rebase
+      # This is metadata only - actual permissions come from the GitHub App token
+      # Uses bot identity to clearly indicate automated commits
+      # -----------------------------------------------------------------------
+      - name: Configure git
+        run: |
+          git config user.name "${{ env.GIT_BOT_NAME }}"
+          git config user.email "${{ env.GIT_BOT_EMAIL }}"
+
+      # -----------------------------------------------------------------------
+      # STEP 4: Add Staging Remote and Fetch
+      # -----------------------------------------------------------------------
+      # Adds the staging Quark-Staging repository as a git remote named "staging"
+      # Uses the GitHub App token in the URL for authentication
+      # Fetches all branches from staging for comparison/syncing
+      # -----------------------------------------------------------------------
+      - name: Add staging remote
+        run: |
+          STAGING_URL="https://x-access-token:${{ steps.app-token.outputs.token }}@${{ env.GHE_SERVER }}/${{ env.ORG_NAME }}/${{ env.STAGING_REPO_NAME }}.git"
+          git remote add staging "$STAGING_URL"
+          git fetch staging
+
+      # -----------------------------------------------------------------------
+      # STEP 5: Determine Branches to Sync
+      # -----------------------------------------------------------------------
+      # Logic:
+      # - If manually triggered AND user provided branches → use user's list
+      # - Otherwise → use DEFAULT_BRANCHES from env
+      # Outputs the branch list for use in subsequent steps
+      # -----------------------------------------------------------------------
+      - name: Determine branches to sync
+        id: branches
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.branches }}" ]; then
+            BRANCHES="${{ inputs.branches }}"
+          else
+            BRANCHES="${{ env.DEFAULT_BRANCHES }}"
+          fi
+          echo "branches=$BRANCHES" >> $GITHUB_OUTPUT
+          echo "Syncing branches: $BRANCHES"
+
+      # -----------------------------------------------------------------------
+      # STEP 6: Sync Branches (Main Logic)
+      # -----------------------------------------------------------------------
+      # For each branch in the list:
+      # 1. Validates branch exists in production (current repo, skips if not)
+      # 2. Creates branch in staging if it doesn't exist
+      # 3. Syncs using either:
+      #    a) Force-push mode: Pushes production branch directly to staging (makes staging identical)
+      #    b) Rebase mode: Checks out staging, rebases on production, pushes back (preserves staging changes)
+      # 4. Tracks failed branches for error reporting
+      #
+      # Exit codes:
+      # - 0: All branches synced successfully
+      # - 1: One or more branches had conflicts
+      # -----------------------------------------------------------------------
+      - name: Sync branches
+        id: sync
+        run: |
+          BRANCHES="${{ steps.branches.outputs.branches }}"
+          FORCE_PUSH="${{ inputs.force_push }}"
+          FAILED_BRANCHES=""
+
+          # Parse comma-separated branch list into array
+          IFS=',' read -ra BRANCH_ARRAY <<< "$BRANCHES"
+
+          for branch in "${BRANCH_ARRAY[@]}"; do
+            branch=$(echo "$branch" | xargs) # Trim whitespace
+            echo "Processing branch: $branch"
+
+            # Validation: Check if branch exists in production (origin)
+            if ! git ls-remote --heads origin | grep -q "refs/heads/$branch"; then
+              echo "⚠️  Branch '$branch' does not exist in production, skipping..."
+              continue
+            fi
+
+            # Check if branch exists in staging
+            STAGING_BRANCH_EXISTS=$(git ls-remote --heads staging | grep -q "refs/heads/$branch" && echo "true" || echo "false")
+
+            if [ "$STAGING_BRANCH_EXISTS" = "false" ]; then
+              echo "Creating new branch '$branch' in staging from production..."
+              git checkout "$branch"
+              git push staging "$branch"
+              continue
+            fi
+
+            # Sync strategy based on user input
+            if [ "$FORCE_PUSH" = "true" ]; then
+              # Force-push mode: Push production branch directly to staging
+              echo "🔴 Force pushing - making staging identical to production"
+              git checkout "$branch"
+              git push staging "$branch" --force
+            else
+              # Rebase mode: Checkout staging branch, rebase on production, push back
+              echo "🔄 Rebasing staging onto production"
+
+              # Create a temporary working branch from staging
+              git checkout -b "temp-sync-$branch" "staging/$branch"
+
+              # Rebase staging's version on top of production's version
+              if git rebase "origin/$branch"; then
+                # Rebase successful, push to staging with --force-with-lease for safety
+                git push staging "temp-sync-$branch:$branch" --force-with-lease
+                git checkout "$branch"
+                git branch -D "temp-sync-$branch"
+              else
+                # Rebase failed due to conflicts
+                echo "❌ Rebase conflict on branch '$branch'"
+                FAILED_BRANCHES="$FAILED_BRANCHES $branch"
+                git rebase --abort  # Clean up failed rebase
+                git checkout "$branch"
+                git branch -D "temp-sync-$branch" 2>/dev/null || true
+              fi
+            fi
+          done
+
+          # If any branches failed, output them and exit with error
+          if [ -n "$FAILED_BRANCHES" ]; then
+            echo "failed_branches=$FAILED_BRANCHES" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+      # -----------------------------------------------------------------------
+      # STEP 7: Success Summary
+      # -----------------------------------------------------------------------
+      # Runs only if all branches synced successfully
+      # Prints summary of what was synced and which mode was used
+      # -----------------------------------------------------------------------
+      - name: Summary
+        if: success()
+        run: |
+          echo "✅ Successfully synced branches to staging: ${{ steps.branches.outputs.branches }}"
+          if [ "${{ inputs.force_push }}" = "true" ]; then
+            echo "Mode: Force push (staging made identical to production)"
+          else
+            echo "Mode: Rebase (preserving staging changes)"
+          fi
+
+      # -----------------------------------------------------------------------
+      # STEP 8: Handle Failures
+      # -----------------------------------------------------------------------
+      # Runs only if any step failed (typically due to rebase conflicts)
+      # Prints detailed step-by-step instructions for manual conflict resolution
+      # Includes:
+      # - Which branches failed (if available)
+      # - Local git commands to resolve conflicts
+      # - Alternative force-push option
+      # - Troubleshooting tips
+      # -----------------------------------------------------------------------
+      - name: Handle failures
+        if: failure()
+        env:
+          STAGING_CLONE_URL: "https://${{ env.GHE_SERVER }}/${{ env.ORG_NAME }}/${{ env.STAGING_REPO_NAME }}.git"
+          PRODUCTION_CLONE_URL: "https://${{ env.GHE_SERVER }}/${{ env.ORG_NAME }}/${{ env.PRODUCTION_REPO_NAME }}.git"
+        run: |
+          echo "❌ Sync failed - manual conflict resolution required"
+          echo ""
+          if [ -n "${{ steps.sync.outputs.failed_branches }}" ]; then
+            echo "🔴 CONFLICTING BRANCHES:${{ steps.sync.outputs.failed_branches }}"
+            echo ""
+          fi
+          echo "=========================================="
+          echo "HOW TO RESOLVE CONFLICTS LOCALLY"
+          echo "=========================================="
+          echo ""
+          echo "1. Clone the staging repository:"
+          echo "   git clone $STAGING_CLONE_URL"
+          echo "   cd ${{ env.STAGING_REPO_NAME }}"
+          echo ""
+          echo "2. Add the production repository as a remote:"
+          echo "   git remote add production $PRODUCTION_CLONE_URL"
+          echo ""
+          echo "3. Fetch the latest changes from both repos:"
+          echo "   git fetch origin"
+          echo "   git fetch production"
+          echo ""
+          echo "4. For EACH conflicting branch, checkout and attempt rebase:"
+          echo "   git checkout <branch-name>"
+          echo "   git rebase production/<branch-name>"
+          echo ""
+          echo "5. If conflicts occur, Git will pause and show conflicting files:"
+          echo "   - Open each conflicting file and look for conflict markers:"
+          echo "     <<<<<<< HEAD (your staging changes)"
+          echo "     ======="
+          echo "     >>>>>>> production/<branch> (production changes)"
+          echo "   - Edit the files to resolve conflicts (keep what you need)"
+          echo "   - Remove the conflict markers (<<<, ===, >>>)"
+          echo ""
+          echo "6. After resolving conflicts in each file:"
+          echo "   git add <resolved-file>"
+          echo "   git rebase --continue"
+          echo ""
+          echo "7. Repeat step 5-6 until the rebase completes"
+          echo ""
+          echo "8. If you want to abort and start over:"
+          echo "   git rebase --abort"
+          echo ""
+          echo "9. Once rebase is successful, force push to staging:"
+          echo "   git push origin <branch-name> --force-with-lease"
+          echo ""
+          echo "=========================================="
+          echo "ALTERNATIVE: Force sync (discards staging changes)"
+          echo "=========================================="
+          echo ""
+          echo "If you want to discard all staging changes and match production:"
+          echo "1. Re-run this workflow manually from the Actions tab"
+          echo "2. Check the 'Force push' checkbox"
+          echo "3. This will make staging identical to production"
+          echo ""
+          echo "=========================================="
+          echo "TROUBLESHOOTING"
+          echo "=========================================="
+          echo ""
+          echo "- To see which files have conflicts:"
+          echo "  git status"
+          echo ""
+          echo "- To see the conflicting branches from this run:"
+          echo "  Check the logs above for 'Rebase conflict on branch' messages"
+          echo ""
+          echo "- To view differences between staging and production:"
+          echo "  git diff origin/<branch> production/<branch>"
+          echo ""
+          echo "- If you need help, contact your team lead or check:"
+          echo "  https://docs.github.com/en/get-started/using-git/resolving-merge-conflicts-after-a-git-rebase"
+          echo ""
+          exit 1
