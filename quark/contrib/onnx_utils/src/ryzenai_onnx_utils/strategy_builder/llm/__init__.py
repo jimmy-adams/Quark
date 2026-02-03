@@ -8,7 +8,8 @@ class LlmMode(enum.Enum):
     NPU_EAGER = enum.auto()
     NPU_PREFILL_FUSION = enum.auto()
     NPU_TOKEN_FUSION = enum.auto()
-    FULL_FUSION = enum.auto()
+    FULL_FUSION_PREFILL = enum.auto()
+    FULL_FUSION_TOKEN = enum.auto()
 
 
 class LlmModel(enum.StrEnum):

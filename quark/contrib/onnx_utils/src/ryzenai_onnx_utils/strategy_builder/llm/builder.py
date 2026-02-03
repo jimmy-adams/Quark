@@ -41,12 +41,16 @@ class LlmModelBase:
 
         self.genai_config = genai_config.GenAiConfig(self.args.genai_config_model, self.args.genai_config)
 
+        # certain model types, e.g. eager, those with LoRA, or offloaded embeddings
+        # need to keep external data files
+        self.keep_external_data = False
+
     def save(self, output_strategy_path: Path) -> None:
-        if self.llm_mode in [LlmMode.HYBRID, LlmMode.NPU_EAGER]:
+        if self.llm_mode in {LlmMode.HYBRID, LlmMode.NPU_EAGER}:
             self._eager()
-        elif self.llm_mode == LlmMode.NPU_TOKEN_FUSION:
+        elif self.llm_mode in {LlmMode.NPU_TOKEN_FUSION, LlmMode.FULL_FUSION_TOKEN}:
             self._token_fusion()
-        elif self.llm_mode in [LlmMode.NPU_PREFILL_FUSION, LlmMode.FULL_FUSION]:
+        elif self.llm_mode in {LlmMode.NPU_PREFILL_FUSION, LlmMode.FULL_FUSION_PREFILL}:
             self._prefill_fusion()
         else:
             raise ValueError(f"Unsupported LLM mode {self.llm_mode}")
@@ -59,12 +63,12 @@ class LlmModelBase:
             yaml.dump(self.base_strategy, f)
 
     def generate_genai_config(self, model_name) -> genai_config.GenAiConfig:
-        self.genai_config.finalize(model_name, self.llm_mode, self.args.max_seq_len)
+        self.genai_config.finalize(model_name, self.llm_mode, self.args.max_seq_len, self.keep_external_data)
 
         return self.genai_config
 
     def need_prefill_fusion_backup(self) -> tuple[bool, int]:
-        if self.llm_mode != LlmMode.FULL_FUSION:
+        if self.llm_mode != LlmMode.FULL_FUSION_PREFILL:
             return False, 0
         if not self.args.prefill_fusion_eager_fallback:
             return False, 0
@@ -88,6 +92,7 @@ class LlmModelBase:
         return False
 
     def _eager(self) -> None:
+        self.keep_external_data = True
         if self.llm_mode == LlmMode.NPU_EAGER:
             self._set_attribute("cast_kv_cache", False)
             self._set_attribute("npu_only", True)
@@ -118,6 +123,9 @@ class LlmModelBase:
 
         self._set_default_jit_attribute(self.default_jit_enabled)
 
+        if self.args.lora:
+            self.genai_config.set_option("hybrid_opt_npu_pdi_name", "DPU_4")
+
         self._set_attribute("xclbins", "")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
 
@@ -131,7 +139,7 @@ class LlmModelBase:
 
         if self._priority_memory():
             self.pass_builder.add_step(self._path("embeddings"))
-            self._set_attribute("offload_embedding", True)
+            self._enable_offload_embedding()
 
         self.pass_builder.add_step(self._path("dd_token"))
         self.pass_builder.add_step(self._path("simplify_casts"))
@@ -140,6 +148,7 @@ class LlmModelBase:
 
         if self.args.lora:
             self.pass_builder.add_pass("remove_obsolete_lora_inputs")
+            self.keep_external_data = True
 
         self.pass_builder.add_step(self._path("cast_logits"))
         self.pass_builder.add_step(self._path("cleanup"))
@@ -154,11 +163,11 @@ class LlmModelBase:
 
         if self._priority_memory():
             self.pass_builder.add_step(self._path("embeddings"))
-            self._set_attribute("offload_embedding", True)
+            self._enable_offload_embedding()
 
         self._prune_logits(True)
 
-        if self.llm_mode == LlmMode.FULL_FUSION:
+        if self.llm_mode == LlmMode.FULL_FUSION_PREFILL:
             self.pass_builder.add_pass("hybrid_llm_kv_cache_to_bf16")
 
         self.pass_builder.add_step(self._path("dd_prefill"))
@@ -166,6 +175,7 @@ class LlmModelBase:
         self.pass_builder.add_step(self._path("fuse_prefill"))
         if self.args.lora:
             self.pass_builder.add_pass("remove_obsolete_lora_inputs")
+            self.keep_external_data = True
         # must occur before cast_logits
         self.pass_builder.add_pass("promote_slices")
         self.pass_builder.add_step(self._path("cast_logits"))
@@ -202,10 +212,11 @@ class LlmModelBase:
         operators = self._override_eager_operators(operators)
 
         if "embeddings" in operators:
-            self._set_attribute("offload_embedding", True)
-            self.genai_config.set_option("hybrid_opt_embedding_mmap", "1")
+            self._enable_offload_embedding()
         if "qmoe" in operators:
             self._set_attribute("offload_qmoe", True)
+            self.keep_external_data = True
+
         if _conditional_true(self.args.shared_weights, self._priority_memory()):
             self._set_attribute("enable_model_hash", True)
         if self.args.lora:
@@ -268,7 +279,9 @@ class LlmModelBase:
         self._override_token_fusion_attributes()
 
         if _conditional_true(self.args.shared_weights, self._priority_memory()):
-            self._set_attribute("enable_model_hash", True)
+            # disable model_hash for full fusion: rely on DD const BO sharing instead
+            if self.llm_mode != LlmMode.FULL_FUSION_TOKEN:
+                self._set_attribute("enable_model_hash", True)
             self._set_attribute("fuse_qk_mha", False)
         if self.args.ctrl_pkt:
             self._set_attribute("enable_ctrl_pkt", True)
@@ -282,7 +295,10 @@ class LlmModelBase:
     def _set_prefill_fusion_attributes(self) -> None:
         self._set_attribute("xclbins", "stx_llama2_mladf_2x4x4_v2_gemmbfp16_silu_mul_mha_rms_rope_unified")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
-        if _conditional_true(self.args.shared_weights, self._priority_memory()):
+        # disable model_hash for full fusion: rely on DD const BO sharing instead
+        if _conditional_true(
+            self.args.shared_weights, self._priority_memory() and self.llm_mode != LlmMode.FULL_FUSION_PREFILL
+        ):
             self._set_attribute("enable_model_hash", True)
         # attributes["fuse_qk_mha"] = False
         self._set_attribute("buffer_factor", 2)  # TODO(varunsh): could this be auto-set?
@@ -292,16 +308,17 @@ class LlmModelBase:
         if self.args.lora:
             self._set_attribute("lora", True)
             self._set_attribute(
+                # some shapes removed for memory
                 "dynamic_shape_list",
                 [
-                    {"sequence_length_padded": 128},
-                    {"sequence_length_padded": 256},
+                    # {"sequence_length_padded": 128},
+                    # {"sequence_length_padded": 256},
                     {"sequence_length_padded": 512},
-                    {"sequence_length_padded": 768},
+                    # {"sequence_length_padded": 768},
                     {"sequence_length_padded": 1024},
-                    {"sequence_length_padded": 1792},
+                    # {"sequence_length_padded": 1792},
                     {"sequence_length_padded": 2048},
-                    {"sequence_length_padded": 2304},
+                    # {"sequence_length_padded": 2304},
                     {"sequence_length_padded": 3072},
                 ],
             )
@@ -341,7 +358,12 @@ class LlmModelBase:
             self._set_attribute("npu_jit", val)
 
         # for NPU-only modes, explicitly disable GPU JIT to prevent errors
-        if self.llm_mode in [LlmMode.NPU_EAGER, LlmMode.FULL_FUSION, LlmMode.NPU_TOKEN_FUSION]:
+        if self.llm_mode in [
+            LlmMode.NPU_EAGER,
+            LlmMode.FULL_FUSION_PREFILL,
+            LlmMode.FULL_FUSION_TOKEN,
+            LlmMode.NPU_TOKEN_FUSION,
+        ]:
             self._set_attribute("gpu_jit", False)
 
     def _override_eager_operators(self, operators: set[str]) -> set[str]:
@@ -373,6 +395,11 @@ class LlmModelBase:
         Allow child classes to override the default prefill fusion attributes
         """
         pass
+
+    def _enable_offload_embedding(self) -> None:
+        self._set_attribute("offload_embedding", True)
+        self.genai_config.set_option("hybrid_opt_embedding_mmap", "1")
+        self.keep_external_data = True
 
     def _clamp_dynamic_shape_list(self) -> None:
         try:

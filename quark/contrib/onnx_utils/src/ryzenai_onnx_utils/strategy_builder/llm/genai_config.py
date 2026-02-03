@@ -47,16 +47,21 @@ class GenAiConfig:
         else:
             self.set_provider("RyzenAI")
 
-    def finalize(self, model_name, llm_mode, max_seq_len) -> None:
+    def finalize(self, model_name, llm_mode, max_seq_len, has_external_data: bool) -> None:
         # arbitrary non-empty text for fusion mode to get the model directory in OGA
-        external_data_file = f"{model_name}.pb.bin" if llm_mode in [LlmMode.HYBRID, LlmMode.NPU_EAGER] else "null"
+        external_data_file = f"{model_name}.pb.bin" if has_external_data else "null"
         self.set_option("external_data_file", external_data_file)
         self.set_filename(f"{model_name}.onnx")
 
-        if llm_mode in [LlmMode.NPU_EAGER, LlmMode.NPU_TOKEN_FUSION, LlmMode.FULL_FUSION]:
+        if llm_mode in [LlmMode.NPU_EAGER, LlmMode.NPU_TOKEN_FUSION, LlmMode.FULL_FUSION_TOKEN]:
             self.set_option("hybrid_opt_token_backend", "npu")
 
-        if llm_mode in [LlmMode.NPU_PREFILL_FUSION, LlmMode.NPU_TOKEN_FUSION, LlmMode.FULL_FUSION]:
+        if llm_mode in [
+            LlmMode.NPU_PREFILL_FUSION,
+            LlmMode.NPU_TOKEN_FUSION,
+            LlmMode.FULL_FUSION_PREFILL,
+            LlmMode.FULL_FUSION_TOKEN,
+        ]:
             self.set_option("max_length_for_kv_cache", f"{max_seq_len}")
             self.set_search_option("max_length", max_seq_len)
 

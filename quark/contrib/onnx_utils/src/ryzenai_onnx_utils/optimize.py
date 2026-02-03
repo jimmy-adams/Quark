@@ -593,7 +593,7 @@ def _llm_npu_fusion(args: LlmArgs, phase: Phase, strategy: str):
     if args.max_seq_len is None:
         # arbitrarily use full fusion as the model type. It doesn't matter to get
         # this value
-        builder = llm_strategy_builder.get_builder(args, llm_strategy_builder.LlmMode.FULL_FUSION)
+        builder = llm_strategy_builder.get_builder(args, llm_strategy_builder.LlmMode.FULL_FUSION_PREFILL)
         args.max_seq_len = builder.default_max_seq_len
 
     label = "dynamic" if phase == Phase.PREFILL else "static"
@@ -613,9 +613,9 @@ def _llm_npu_fusion(args: LlmArgs, phase: Phase, strategy: str):
         _delete_model(args, tmp_preprocess_model)
 
 
-def _llm_npu_token_fusion(args: LlmArgs) -> llm_strategy_builder.LlmModelBase:
+def _llm_npu_token_fusion(args: LlmArgs, llm_mode: llm_strategy_builder.LlmMode) -> llm_strategy_builder.LlmModelBase:
     output_strategy = args.output_model.parent / f"{args.output_model.stem}_strategy.yaml"
-    builder = llm_strategy_builder.get_builder(args, llm_strategy_builder.LlmMode.NPU_TOKEN_FUSION)
+    builder = llm_strategy_builder.get_builder(args, llm_mode)
     builder.save(output_strategy)
     _llm_npu_fusion(args, Phase.TOKEN, output_strategy.as_posix())
     return builder
@@ -644,7 +644,7 @@ def llm_token_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
 
     tmp_token_model = output_dir / "tmp_model_npu_token_fusion.onnx"
     args.output_model = tmp_token_model
-    token_builder = _llm_npu_token_fusion(args)
+    token_builder = _llm_npu_token_fusion(args, llm_strategy_builder.LlmMode.NPU_TOKEN_FUSION)
     token_config = token_builder.generate_genai_config(args.output_model.stem)
 
     _logger.info("Preparing NPU eager prefill + NPU fusion token model")
@@ -735,15 +735,17 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     tmp_prefill_model = output_dir / "tmp_model_npu_prefill_fusion.onnx"
     args.input_model = global_input_model
     args.output_model = tmp_prefill_model
-    prefill_builder = _llm_npu_prefill_fusion(args, llm_strategy_builder.LlmMode.FULL_FUSION)
+    prefill_builder = _llm_npu_prefill_fusion(args, llm_strategy_builder.LlmMode.FULL_FUSION_PREFILL)
+    # see note below about external data
+    prefill_builder.keep_external_data = False
     prefill_config = prefill_builder.generate_genai_config(args.output_model.stem)
 
     tmp_token_model = output_dir / "tmp_model_npu_full_token_fusion.onnx"
     args.input_model = global_input_model
     args.output_model = tmp_token_model
+
     # if prefill fusion cannot support all required sequence lengths, fallback
     # to npu eager for larger lengths
-
     need_backup, _ = prefill_builder.need_prefill_fusion_backup()
     if need_backup:
         token_config = llm_token_fusion(args)
@@ -751,7 +753,7 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
         _rename_external_data_file(args, tmp_token_model, global_output_model)
         token_config.set_option("external_data_file", f"{global_output_model.stem}.pb.bin")
     else:
-        token_builder = _llm_npu_token_fusion(args)
+        token_builder = _llm_npu_token_fusion(args, llm_strategy_builder.LlmMode.FULL_FUSION_TOKEN)
         token_config = token_builder.generate_genai_config(args.output_model.stem)
 
     # for now LoRA has no fallback to eager option so these two models are fine
@@ -767,6 +769,11 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
         output_dir / DEFAULT_DD_CACHE_PREFIX,
         args.dry_run,
     )
+
+    # this relies on the assumption that the external data for both prefill and
+    # token models are the same. Arbitrarily only keep the token model's
+    if token_builder.keep_external_data:
+        _rename_external_data_file(args, tmp_token_model, global_output_model)
 
     _logger.info("Preparing NPU fusion prefill + NPU fusion token model")
     postprocess_attributes = prefill_builder.postprocess_attributes()
