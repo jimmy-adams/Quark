@@ -20,6 +20,7 @@ from quark.onnx.tools.remove_qdq_between_ops import remove_qdq_between_ops
 from quark.onnx.tools.remove_qdq_mul_add import remove_qdq_mul_add
 from quark.onnx.tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
 from quark.onnx.utils.system_utils import Profiler
+from quark.shares.profiler import MemoryProfiler, MemoryProfileStep
 from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
@@ -176,6 +177,7 @@ def apply_post_quantization_algorithms(
         data_reader.reset_iter()
 
     if include_fast_ft:
+        MemoryProfiler().log_memory(MemoryProfileStep.FAST_FINETUNE_START)
         quant_model = apply_post_quant_algorithms(
             float_model,
             quant_model,
@@ -184,6 +186,7 @@ def apply_post_quantization_algorithms(
             extra_options=extra_options,
             algorithm="FastFinetune",
         )
+        MemoryProfiler().log_memory(MemoryProfileStep.FAST_FINETUNE_END)
         data_reader.reset_iter()
 
     return quant_model

@@ -575,6 +575,7 @@ MaxPool
 md
 Megvii
 mem
+MemoryProfileStep
 MemOptLevel
 MERCHANTABILITY
 metastate
@@ -802,6 +803,7 @@ pseudocode
 psnr
 PSNR
 psu
+psutil
 PSU
 pth
 ptpc
@@ -812,6 +814,7 @@ PWD
 py
 pybind
 PyPI
+PyYAML
 pytest
 PYTHONPATH
 pytorch
@@ -931,6 +934,7 @@ RMSE
 RMSNORM
 RMSNorm
 RNN
+RSS
 roadmap
 rocm
 ROCm

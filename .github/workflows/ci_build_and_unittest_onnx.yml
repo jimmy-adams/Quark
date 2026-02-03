@@ -46,6 +46,7 @@ jobs:
               - 'quark/__init__.py'
               - 'test/requirements.txt'
               - 'test/test_for_onnx/**'
+              - 'test/test_for_common/**'
               - 'test/unit_test.sh'
               - 'tools/ci/**'
               - 'pyproject.toml'

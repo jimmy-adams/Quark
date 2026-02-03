@@ -152,6 +152,7 @@ Key Features
    :maxdepth: 1
 
    Quark CLI <quark_cli>
+   Built-in Memory Profiling <builtin_memory_profiling>
 
 .. toctree::
    :hidden:

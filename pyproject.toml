@@ -52,6 +52,11 @@ lint = [
   "types-PyYAML",
 ]
 
+profiling = [
+  "PyYAML",
+  "psutil",
+]
+
 [project.scripts]
 quark-cli = "quark.experimental.cli.main:main"
 
