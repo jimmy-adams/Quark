@@ -113,7 +113,7 @@ jobs:
           -v /scratch:/scratch \
           -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 \
+          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 \
           -e QUARK_NIGHTLY=TRUE \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "cd ${GITHUB_WORKSPACE} && \

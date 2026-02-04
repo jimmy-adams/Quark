@@ -144,7 +144,7 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1"
+          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1"
 
         if [[ ${{ github.ref_type }} == "tag" || ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == release/* ]]; then
           echo "Building quark release package using ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
@@ -307,7 +307,7 @@ jobs:
           -v /scratch:/scratch \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e QUARK_RELEASE=TRUE \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 \
+          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy/docs && \
             ${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh \

@@ -109,12 +109,36 @@ build_docs() {
     # Pandoc is installed by default on $HOME/bin
     export PATH=~/bin:${PATH}
 
+    # When env var QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1, force build ALL Jupyter notebooks regardless of modification status
     # When env var QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1, skip ALL Jupyter notebook build when set
     # When env var QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0, build only Jupyter notebook present in env var QUARK_DOC_MODIFIED_TUTORIALS and convert the rest into ReStructuredText files
     # The skipped `tutorials` is deleted from `./_docs/` to prevent warnings from unused files from sphinx-build
-    QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${QUARK_SPHINX_BUILD_SKIP_TUTORIALS:-""}
-    echo "[QUARK-INFO] QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${QUARK_SPHINX_BUILD_SKIP_TUTORIALS}"
-    if [[ "${QUARK_SPHINX_BUILD_SKIP_TUTORIALS}" == "1" || "${QUARK_SPHINX_BUILD_SKIP_TUTORIALS,,}" == "true" || "${QUARK_SPHINX_BUILD_SKIP_TUTORIALS,,}" == "yes" ]]
+    QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${QUARK_SPHINX_FORCE_BUILD_TUTORIALS:-""}
+    QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${QUARK_SPHINX_SKIP_BUILD_TUTORIALS:-""}
+    echo "[QUARK-INFO] QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${QUARK_SPHINX_FORCE_BUILD_TUTORIALS}"
+    echo "[QUARK-INFO] QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${QUARK_SPHINX_SKIP_BUILD_TUTORIALS}"
+
+    # Priority: Force build > Skip build > Default behavior
+    if [[ "${QUARK_SPHINX_FORCE_BUILD_TUTORIALS}" == "1" || "${QUARK_SPHINX_FORCE_BUILD_TUTORIALS,,}" == "true" || "${QUARK_SPHINX_FORCE_BUILD_TUTORIALS,,}" == "yes" ]]
+    then
+        # Although QUARK_SPHINX_MODIFIED_TUTORIALS is set by CI/CD, we still need to build all notebooks
+        # to allow this script to use outside of CI/CD.
+        echo "[QUARK-INFO] Force building ALL Jupyter Notebooks (QUARK_SPHINX_FORCE_BUILD_TUTORIALS is set)..."
+        find "./_docs/tutorials/" -type f -name "*.ipynb" -print0 | while IFS= read -r -d $'\0' notebook_file; do
+            echo "Force building Jupyter Notebook: ${notebook_file}"
+            dir=$(dirname "${notebook_file}")
+            requirements_txt_file="${dir}/requirements.txt"
+            if [ -f "${requirements_txt_file}" ]; then
+                echo "[QUARK-INFO] Installing requirements for ${dir}: ${requirements_txt_file}"
+                pip install -r "${requirements_txt_file}"
+            else
+                echo "[QUARK-INFO] No local requirements.txt found under the directory ${dir}. Installation is skipped."
+            fi
+            jupyter nbconvert --clear-output --inplace "${notebook_file}"
+        done
+        unset QUARK_SPHINX_FORCE_BUILD_TUTORIALS
+        install_jupyter_notebooks_dependencies
+    elif [[ "${QUARK_SPHINX_SKIP_BUILD_TUTORIALS}" == "1" || "${QUARK_SPHINX_SKIP_BUILD_TUTORIALS,,}" == "true" || "${QUARK_SPHINX_SKIP_BUILD_TUTORIALS,,}" == "yes" ]]
     then
         echo "[QUARK-INFO] Converting Jupyter Notebooks into ReStructuredText files from tutorials/* subfolder..."
         find "./_docs/tutorials/" -type f -name "*.ipynb" -print0 | while IFS= read -r -d $'\0' notebook_file; do
@@ -123,7 +147,7 @@ build_docs() {
             rm -v ${notebook_file}
         done
     else
-        echo "[QUARK-INFO] QUARK_DOC_MODIFIED_TUTORIALS=${QUARK_DOC_MODIFIED_TUTORIALS}"
+        echo "[QUARK-INFO] QUARK_SPHINX_MODIFIED_TUTORIALS=${QUARK_SPHINX_MODIFIED_TUTORIALS}"
         find "./_docs/tutorials/" -type f -name "*.ipynb" -print0 | while IFS= read -r -d $'\0' notebook_file; do
             echo "Clearing outputs from Jupyter Notebook cells: ${notebook_file}"
             dir=$(dirname "${notebook_file}")
@@ -136,15 +160,15 @@ build_docs() {
             fi
             jupyter nbconvert --clear-output --inplace "${notebook_file}"
 
-            if [[ -n "${QUARK_DOC_MODIFIED_TUTORIALS}" ]]; then
+            if [[ -n "${QUARK_SPHINX_MODIFIED_TUTORIALS}" ]]; then
                 # The notebook path in the find command is relative to the current directory (e.g., ./_docs/tutorials/...)
-                # QUARK_DOC_MODIFIED_TUTORIALS contains paths relative to the repo root (e.g., tutorials/...)
+                # QUARK_SPHINX_MODIFIED_TUTORIALS contains paths relative to the repo root (e.g., tutorials/...)
                 # We need to check if the notebook file path is present in the list of modified tutorials.
                 relative_notebook_file=${notebook_file#./_docs/} # remove ./_docs/ prefix
                 # relative_notebook_file="tutorials/${relative_notebook_file}" # prepend tutorials/
                 echo "[QUARK-INFO] relative_notebook_file=${relative_notebook_file}"
                 modified_by_pr=0
-                for modified_tutorial in ${QUARK_DOC_MODIFIED_TUTORIALS}; do
+                for modified_tutorial in ${QUARK_SPHINX_MODIFIED_TUTORIALS}; do
                     if [[ " ${modified_tutorial} " == *" ${relative_notebook_file} "* ]]; then
                         echo "Jupyter Notebook ${notebook_file} was modified and needs to be compiled!"
                         modified_by_pr=1
@@ -152,14 +176,14 @@ build_docs() {
                     fi
                 done
                 if [[ ${modified_by_pr} -eq 0 ]]; then
-                    echo "Jupyter Notebook ${notebook_file} is unmodified and will be converted into ReStructuredText because QUARK_DOC_MODIFIED_TUTORIALS is not empty"
+                    echo "Jupyter Notebook ${notebook_file} is unmodified and will be converted into ReStructuredText because QUARK_SPHINX_MODIFIED_TUTORIALS is not empty"
                     jupyter nbconvert --to rst "${notebook_file}"
                     rm -v ${notebook_file}
                 fi
 
             fi
         done
-        unset QUARK_SPHINX_BUILD_SKIP_TUTORIALS
+        unset QUARK_SPHINX_SKIP_BUILD_TUTORIALS
         install_jupyter_notebooks_dependencies
     fi
 

@@ -16,10 +16,15 @@ on:
 
   workflow_dispatch:
     inputs:
-      force_jupyter_notebook_build:
-        description: 'Force Jupyter Notebook build. By default, the notebooks are only built when they are modified to save build time.'
+      include-jupyter-notebook-build:
+        description: 'Force build ALL Jupyter notebooks regardless of modification status (equivalent to include-jupyter-notebook-build label)'
         type: boolean
-        required: true
+        required: false
+        default: false
+      skip-jupyter-notebook-build:
+        description: 'Skip ALL Jupyter notebook builds and convert to RST (equivalent to skip-jupyter-notebook-build label)'
+        type: boolean
+        required: false
         default: false
 
 permissions:  # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
@@ -61,8 +66,8 @@ jobs:
     needs: check-paths
     if: needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch'
     outputs:
-      must_force_jupyter_notebook_build: ${{ steps.get_force_jupyter_notebook_build.outputs.must_force_jupyter_notebook_build }}
-      check_if_jupyter_notebooks_will_be_executed: ${{ steps.check_if_jupyter_notebooks_will_be_executed.outputs.check_if_jupyter_notebooks_will_be_executed }}
+      has_force: ${{ steps.get_notebook_build_settings.outputs.has_force }}
+      has_skip: ${{ steps.get_notebook_build_settings.outputs.has_skip }}
       changed_notebooks_all_changed_files: ${{ steps.changed-jupyter-notebooks-files-check.outputs.all_changed_files }}
       changed_notebooks_any_changed: ${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}
     runs-on: [Ubuntu]
@@ -77,22 +82,54 @@ jobs:
       with:
         files: |
           tutorials/**
-    - name: Check if Jupyter Notebooks will be executed
-      id: check_if_jupyter_notebooks_will_be_executed
+    - name: Decide whether to build or skip Jupyter Notebook build
+      id: get_notebook_build_settings
       run: |
-        # Check if notebooks were changed or if notebooks are forced to be built (not skipped)
-        if [[ -n "${{ steps.changed-jupyter-notebooks-files-check.outputs.all_changed_files }}" ]] || \
-           [[ "${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}" == "true" ]] || \
-           [[ "${{ inputs.force_jupyter_notebook_build }}" == "true" ]]; then
-          echo "check_if_jupyter_notebooks_will_be_executed=true" >> ${GITHUB_OUTPUT}
+        # Determine HAS_FORCE and HAS_SKIP based on event type
+        if [ "${{ github.event_name }}" == "pull_request" ]; then
+          # Check for labels on PR
+          LABELS="${{ join(github.event.pull_request.labels.*.name, ',') }}"
+          echo "PR labels: ${LABELS}"
+          HAS_FORCE=$(echo "${LABELS}" | grep -q "include-jupyter-notebook-build" && echo "1" || echo "0")
+          HAS_SKIP=$(echo "${LABELS}" | grep -q "skip-jupyter-notebook-build" && echo "1" || echo "0")
+          SOURCE_TYPE="label"
+        elif [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          # Check for workflow_dispatch inputs
+          FORCE_INPUT="${{ inputs['include-jupyter-notebook-build'] }}"
+          SKIP_INPUT="${{ inputs['skip-jupyter-notebook-build'] }}"
+          echo "Workflow dispatch inputs:"
+          echo "  include-jupyter-notebook-build=${FORCE_INPUT}"
+          echo "  skip-jupyter-notebook-build=${SKIP_INPUT}"
+          # Convert boolean inputs to 1/0 for consistency
+          HAS_FORCE=$( [ "${FORCE_INPUT}" == "true" ] && echo "1" || echo "0")
+          HAS_SKIP=$( [ "${SKIP_INPUT}" == "true" ] && echo "1" || echo "0")
+          SOURCE_TYPE="input"
         else
-          echo "check_if_jupyter_notebooks_will_be_executed=false" >> ${GITHUB_OUTPUT}
+          # Default behavior for other events
+          HAS_FORCE="0"
+          HAS_SKIP="0"
+          SOURCE_TYPE="default"
         fi
-    - name: Select whether to force Jupyter Notebook build
-      id: get_force_jupyter_notebook_build
-      run: |
-        echo "must_force_jupyter_notebook_build=${{ inputs.force_jupyter_notebook_build || false }}" >> ${GITHUB_OUTPUT}
-        echo "Setting must_force_jupyter_notebook_build=$(grep 'must_force_jupyter_notebook_build' ${GITHUB_OUTPUT})"
+
+        # Unified validation for conflicts (regardless of trigger type)
+        if [ "${HAS_FORCE}" == "1" ] && [ "${HAS_SKIP}" == "1" ]; then
+          if [ "${SOURCE_TYPE}" == "label" ]; then
+            echo "ERROR: Conflicting labels detected!"
+            echo "Both 'include-jupyter-notebook-build' and 'skip-jupyter-notebook-build' labels cannot be set at the same time."
+            echo "Please remove one of these labels from the PR."
+          else
+            echo "ERROR: Conflicting inputs detected!"
+            echo "Both 'include-jupyter-notebook-build' and 'skip-jupyter-notebook-build' inputs cannot be set to true at the same time."
+            echo "Please set only one of these inputs to true."
+          fi
+          exit 1
+        fi
+
+        # Set outputs
+        echo "has_force=${HAS_FORCE}" >> ${GITHUB_OUTPUT}
+        echo "has_skip=${HAS_SKIP}" >> ${GITHUB_OUTPUT}
+
+        echo "has_force=${HAS_FORCE}, has_skip=${HAS_SKIP}"
   lint-md-with-markdownlint:
     name: "Markdown"
     needs: check-paths
@@ -150,7 +187,7 @@ jobs:
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
         transformers-version: ["4.57"]  # Policy: Use expected transformers version to be supported along next Quark public release
-    runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm"]') }}
+    runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm", "xco"]') }}
     timeout-minutes: 10080
     outputs:
       branch_name:  ${{ steps.save_branch_name_for_deployment.outputs.branch_name }}
@@ -173,13 +210,77 @@ jobs:
           required-gpus: 1
       - name: List all changed Jupyter Notebook files
         if: needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed == 'true'
-        env:
-          ALL_CHANGED_FILES: ${{ needs.parse_workflow_inputs.outputs.changed_notebooks_all_changed_files }}
         run: |
           echo "List all the files that have changed in this PR/commit. Note this will trigger the Jupyter Notebook build step."
-          for file in ${ALL_CHANGED_FILES}; do
+          for file in ${{ needs.parse_workflow_inputs.outputs.changed_notebooks_all_changed_files }}; do
             echo "${file} file was changed."
           done
+      - name: Compute final environment variable values
+        id: compute-env-vars
+        run: |
+          # Get values from parse_workflow_inputs job (already validated)
+          HAS_FORCE="${{ needs.parse_workflow_inputs.outputs.has_force }}"
+          HAS_SKIP="${{ needs.parse_workflow_inputs.outputs.has_skip }}"
+          CHANGED_FILES="${{ needs.parse_workflow_inputs.outputs.changed_notebooks_all_changed_files }}"
+          ANY_CHANGED="${{ needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed }}"
+
+          echo "Using notebook build settings from parse_workflow_inputs:"
+          echo "  has_force=${HAS_FORCE}"
+          echo "  has_skip=${HAS_SKIP}"
+          echo "  any_changed=${ANY_CHANGED}"
+
+          # Determine force_build and skip_build flags
+          if [ "${HAS_FORCE}" == "1" ]; then
+            echo "Force build enabled - will force build all notebooks"
+            FORCE_BUILD="1"
+            SKIP_BUILD="0"
+            # Find all .ipynb files in docs/source/tutorials/
+            ALL_NOTEBOOKS=$(find docs/source/tutorials -type f -name "*.ipynb" | sort | tr '\n' ' ')
+            echo "All notebooks to build: ${ALL_NOTEBOOKS}"
+          elif [ "${HAS_SKIP}" == "1" ]; then
+            echo "Skip build enabled - will skip all notebook builds"
+            FORCE_BUILD="0"
+            SKIP_BUILD="1"
+            ALL_NOTEBOOKS=""
+          else
+            echo "Using default behavior - no force or skip flags set"
+            FORCE_BUILD="0"
+            SKIP_BUILD="0"
+            ALL_NOTEBOOKS=""
+          fi
+
+          # Determine QUARK_SPHINX_FORCE_BUILD_TUTORIALS
+          echo "QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${FORCE_BUILD}" >> ${GITHUB_OUTPUT}
+
+          # Determine QUARK_SPHINX_MODIFIED_TUTORIALS
+          if [ "${FORCE_BUILD}" == "1" ] && [ -n "${ALL_NOTEBOOKS}" ]; then
+            MODIFIED_TUTORIALS="${ALL_NOTEBOOKS}"
+            echo "Using all notebooks for force build: ${MODIFIED_TUTORIALS}"
+          elif [ "${SKIP_BUILD}" == "1" ]; then
+            MODIFIED_TUTORIALS=""
+            echo "Skipping build - setting MODIFIED_TUTORIALS to empty"
+          else
+            MODIFIED_TUTORIALS="${CHANGED_FILES}"
+            echo "Using changed files: ${MODIFIED_TUTORIALS}"
+          fi
+          echo "QUARK_SPHINX_MODIFIED_TUTORIALS=${MODIFIED_TUTORIALS}" >> ${GITHUB_OUTPUT}
+
+          # Determine QUARK_SPHINX_SKIP_BUILD_TUTORIALS
+          # Priority: Skip label > Force label > No changes and no force > Default (build)
+          if [ "${SKIP_BUILD}" == "1" ]; then
+            SKIP_TUTORIALS="1"
+            echo "Label requires skipping tutorials"
+          elif [ "${FORCE_BUILD}" == "1" ]; then
+            SKIP_TUTORIALS="0"
+            echo "Label requires building all tutorials"
+          elif [ "${ANY_CHANGED}" == "false" ] && [ "${FORCE_BUILD}" == "0" ]; then
+            SKIP_TUTORIALS="1"
+            echo "No changes and no force flag - skipping tutorials"
+          else
+            SKIP_TUTORIALS="0"
+            echo "Building tutorials (default or changed files present)"
+          fi
+          echo "QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${SKIP_TUTORIALS}" >> ${GITHUB_OUTPUT}
       - name: Configure Docker login (when needed) and pull image
         id: docker-pull
         uses: ./.github/actions/docker_login_and_pull
@@ -221,8 +322,9 @@ jobs:
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e IMAGENET_CACHE=${IMAGENET_CACHE} \
           -e QUARK_DOC_FAIL_ON_WARNING=1 \
-          -e QUARK_DOC_MODIFIED_TUTORIALS="${{ needs.parse_workflow_inputs.outputs.changed_notebooks_all_changed_files }}" \
-          -e QUARK_SPHINX_BUILD_SKIP_TUTORIALS=${{ needs.parse_workflow_inputs.outputs.changed_notebooks_any_changed == 'false' && needs.parse_workflow_inputs.outputs.must_force_jupyter_notebook_build == 'false' }} \
+          -e QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_FORCE_BUILD_TUTORIALS }} \
+          -e QUARK_SPHINX_MODIFIED_TUTORIALS="${{ steps.compute-env-vars.outputs.QUARK_SPHINX_MODIFIED_TUTORIALS }}" \
+          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_SKIP_BUILD_TUTORIALS }} \
           ${{ steps.docker-pull.outputs.image }} \
           bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.accelerator-version }}"
       - name: Save branch name for deployment

@@ -287,18 +287,71 @@ The tutorial build process works as follows:
 
 **CI Build Runners**: When Jupyter notebooks need to be executed during the documentation build (either because they were modified or because the build is forced), the CI workflow uses GitHub Runners with the `build_jupyter_notebooks` label. These runners provide more compute resources than the standard documentation build runners, as notebook execution requires significant computational power to run the code cells, download datasets, and load models.
 
-**Hyperlink Guidelines**: When creating hyperlinks or referencing other tutorials within notebook files, always use paths relative to `docs/source/tutorials/` (e.g., `tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`) rather than the root `tutorials/` path. This is because the built documentation will have tutorials located at `docs/source/tutorials/`, and links need to work in the final HTML output.
+**Hyperlink Guidelines**: When creating hyperlinks or referencing other **tutorials** within notebook files, always use paths relative to `docs/source/tutorials/` (e.g., `docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`) rather than the repository root `tutorials/` path. This is because the built documentation will have tutorials located at `docs/source/tutorials/`, and links need to work in the final HTML output.
 
 #### Build Options
 
-Because the tutorials embedded with Quark download the datasets and load models, which can take a lot of time, you can control how Jupyter notebooks are built using environment variables. By default, tutorials are not built by CI, unless the PR itself modifies under `tutorials` folder. However, you can also set `QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1` environment variable to skip the Jupyter tutorial build. When the build is skipped,
-the CI scripts convert the *.ipynb Jupyter Notebooks into ReStructedText documentation pages without actually executing the notebook. This simple conversion creates documentation pages that do not execute the notebook source-code, but still produces documentation with the text content of the tutorials.
+The tutorials embedded with Quark download the datasets and load models, which can take a lot of time. You can control how Jupyter notebooks are built using environment variables (for local runs), GitHub labels (for pull requests), or workflow_dispatch inputs (for manual workflow runs). By default, tutorials are not built by the CI, unless the PR itself modifies files under `quark/tutorials` folder.
 
-#### Environment Variables for Tutorial Building
+##### GitHub Labels for Tutorial Building (Pull Requests)
+
+You can control Jupyter notebook builds in CI by adding labels to your pull request:
+
+**`include-jupyter-notebook-build`**
+
+Forces the CI to build **all** Jupyter notebooks in the tutorials folder, regardless of whether they were modified in the PR.
+
+* **Type**: Boolean
+* **Default**: `false`
+* **When to use**: When you want to ensure all tutorials are executed and validated, even if you didn't modify them
+* **Effect**: All `*.ipynb` files under `docs/source/tutorials/` are executed with their outputs included in the documentation
+* **Note**: This will significantly increase CI build time as all notebooks are executed
+
+**`skip-jupyter-notebook-build`**
+
+Skips execution of all Jupyter notebooks and converts them to ReStructuredText without execution.
+
+* **Type**: Boolean
+* **Default**: `false`
+* **When to use**: When you want a faster documentation build and don't need notebook outputs
+* **Effect**: All `*.ipynb` files are converted to `.rst` files without execution, creating documentation pages with source code only
+* **Note**: This is much faster but although ReStructuredText syntax is checked, it won't validate that notebooks execute correctly.
+
+**Important**: These two labels are mutually exclusive and cannot be used together. If both labels are present on a PR, the CI build will fail with an error message.
+
+##### Workflow Dispatch Inputs for Tutorial Building (Manual Runs)
+
+When manually triggering the documentation workflow via `workflow_dispatch`, you can control Jupyter notebook builds using the following inputs:
+
+**`include-jupyter-notebook-build`**
+
+Forces the CI to build **all** Jupyter notebooks in the tutorials folder, regardless of whether they were modified.
+
+* **Type**: Boolean
+* **Default**: `false`
+* **When to use**: When you want to ensure all tutorials are executed and validated in a manual workflow run
+* **Effect**: All `*.ipynb` files under `docs/source/tutorials/` are executed with their outputs included in the documentation
+* **Note**: This will significantly increase CI build time as all notebooks are executed
+
+**`skip-jupyter-notebook-build`**
+
+Skips execution of all Jupyter notebooks and converts them to ReStructuredText without execution.
+
+* **Type**: Boolean
+* **Default**: `false`
+* **When to use**: When you want a faster documentation build and don't need notebook outputs
+* **Effect**: All `*.ipynb` files are converted to `.rst` files without execution, creating documentation pages with source code only
+* **Note**: This is much faster but won't validate that notebooks execute correctly
+
+**Important**: These two inputs are mutually exclusive and cannot both be set to `true` at the same time. If both inputs are set to `true`, the CI build will fail with an error message.
+
+**Note**: For pull requests, use GitHub labels instead. For manual workflow runs, use these workflow_dispatch inputs. The input names match the label names exactly (e.g., `include-jupyter-notebook-build` label = `include-jupyter-notebook-build` input).
+
+##### Environment Variables for Tutorial Building
 
 The following environment variables control how Jupyter notebooks are processed during documentation build:
 
-**`QUARK_SPHINX_BUILD_SKIP_TUTORIALS`**
+**`QUARK_SPHINX_SKIP_BUILD_TUTORIALS`**
 
 Controls whether to execute Jupyter notebooks (slow build) or convert them to ReStructuredText without execution (fast build).
 
@@ -321,36 +374,60 @@ When unset or set to `0`, `false`, or `off`:
 
 ```bash
 # Skip all notebook execution (fast build)
-QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 ./build_docs.sh
+QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 ./build_docs.sh
 
 # Execute all notebooks (full build with outputs)
-QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0 ./build_docs.sh
+QUARK_SPHINX_SKIP_BUILD_TUTORIALS=0 ./build_docs.sh
 
 # Or simply don't set it (defaults to execution)
 ./build_docs.sh
 ```
 
-**`QUARK_DOC_MODIFIED_TUTORIALS`**
+**`QUARK_SPHINX_FORCE_BUILD_TUTORIALS`**
 
-Selectively build only specific notebooks when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS` is not set. This is useful for CI/CD pipelines that only want to execute notebooks that were modified in a pull request.
+Forces building **all** Jupyter notebooks regardless of modification status. This takes precedence over `QUARK_SPHINX_SKIP_BUILD_TUTORIALS` and `QUARK_SPHINX_MODIFIED_TUTORIALS`.
+
+* **Values**: `1`, `true`, `yes` (force build all), `0`, `false`, `off` or unset (use default/modified behavior)
+* **Default**: Unset (uses default behavior based on other environment variables)
+
+When set to `1`, `true`, or `yes`:
+
+* All `*.ipynb` files are executed, regardless of whether they appear in `QUARK_SPHINX_MODIFIED_TUTORIALS`
+* This is equivalent to using the `include-jupyter-notebook-build` GitHub label
+* Useful for ensuring all tutorials are validated in CI
+
+**Examples:**
+
+```bash
+# Force build all notebooks
+QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1 ./build_docs.sh
+
+# Use default behavior (only modified notebooks)
+QUARK_SPHINX_FORCE_BUILD_TUTORIALS=0 ./build_docs.sh
+```
+
+**`QUARK_SPHINX_MODIFIED_TUTORIALS`**
+
+Selectively build only specific notebooks when `QUARK_SPHINX_SKIP_BUILD_TUTORIALS` is not set and `QUARK_SPHINX_FORCE_BUILD_TUTORIALS` is not set. This is useful for CI/CD pipelines that only want to execute notebooks that were modified in a pull request.
 
 * **Values**: Space-separated list of notebook paths relative to repository root
-* **Default**: Unset (all notebooks are executed)
+* **Default**: Unset (all notebooks are executed when `QUARK_SPHINX_SKIP_BUILD_TUTORIALS` is not set)
 
 When set:
 
 * Only notebooks listed in this variable are executed
 * All other notebooks are converted to `.rst` without execution
 * Paths must be relative to the repository root (e.g., `docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb`)
+* **Note**: This is ignored if `QUARK_SPHINX_FORCE_BUILD_TUTORIALS` is set to `1`
 
 **Examples:**
 
 ```bash
 # Execute only specific notebooks
-QUARK_DOC_MODIFIED_TUTORIALS="docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb docs/source/tutorials/onnx/image_classification/onnx_image_classification_tutorial.ipynb" ./build_docs.sh
+QUARK_SPHINX_MODIFIED_TUTORIALS="docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb docs/source/tutorials/onnx/image_classification/onnx_image_classification_tutorial.ipynb" ./build_docs.sh
 
 # Execute multiple notebooks (space-separated)
-QUARK_DOC_MODIFIED_TUTORIALS="docs/source/tutorials/torch/llm_ptq/llm_tutorial/llm_tutorial.ipynb docs/source/tutorials/torch/diffusion_tutorial/diffusion_tutorial.ipynb" ./build_docs.sh
+QUARK_SPHINX_MODIFIED_TUTORIALS="docs/source/tutorials/torch/llm_ptq/llm_tutorial/llm_tutorial.ipynb docs/source/tutorials/torch/diffusion_tutorial/diffusion_tutorial.ipynb" ./build_docs.sh
 ```
 
 **`QUARK_DOC_FAIL_ON_WARNING`**
@@ -399,14 +476,30 @@ You can combine multiple environment variables for different build scenarios:
 
 ```bash
 # Fast build: skip tutorials and API docs, allow warnings
-QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1 QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
+QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
 
 # Strict build: execute all notebooks, generate API docs, fail on warnings
-QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0 QUARK_DOC_FAIL_ON_WARNING=1 ./build_docs.sh
+QUARK_SPHINX_SKIP_BUILD_TUTORIALS=0 QUARK_DOC_FAIL_ON_WARNING=1 ./build_docs.sh
+
+# Force build all notebooks: execute all notebooks regardless of modification status
+QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1 QUARK_DOC_FAIL_ON_WARNING=1 ./build_docs.sh
 
 # Selective build: execute only modified notebooks, skip API docs
-QUARK_DOC_MODIFIED_TUTORIALS="docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb" QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
+QUARK_SPHINX_MODIFIED_TUTORIALS="docs/source/tutorials/torch/quickstart_tutorial/quickstart_tutorial.ipynb" QUARK_SPHINX_BUILD_SKIP_AUTOAPI=1 ./build_docs.sh
 ```
+
+**Priority order**: When multiple variables conflict, the priority is:
+
+1. `QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1` (highest priority - builds all notebooks)
+2. `QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1` (skips all notebooks)
+3. `QUARK_SPHINX_MODIFIED_TUTORIALS` (builds only specified notebooks)
+4. Default behavior (builds all notebooks if none of the above are set)
+
+**Note**:
+
+* GitHub labels (`include-jupyter-notebook-build` and `skip-jupyter-notebook-build`) override environment variables when set on a pull request
+* Workflow_dispatch inputs (`include-jupyter-notebook-build` and `skip-jupyter-notebook-build`) override environment variables when set on a manual workflow run
+* The input names match the label names exactly (e.g., `include-jupyter-notebook-build` label = `include-jupyter-notebook-build` input = `QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1`)
 
 #### Adding New Tutorials
 
