@@ -73,6 +73,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         moving_average: bool = False,
         averaging_constant: float = 0.01,
         max_intermediate_outputs: int | None = None,
+        optimize_mem: bool = True,
     ):
         if isinstance(model_input, onnx.ModelProto):
             GenerateAnEmptyOnnxModel(augmented_model_path)
@@ -95,6 +96,8 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
             # Replace the empty model with the real input model.
             # The copy is to avoid modifying the input model.
             self.model = copy.deepcopy(model_input)
+
+        self.optimize_mem = optimize_mem
 
     def augment_graph(self) -> None:
         """
@@ -156,7 +159,12 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         Collect intermediate outputs from the model using the provided data_reader,
         and prepare data for calibration.
         """
-        while True:
+        try:
+            data_size = len(data_reader)
+        except NotImplementedError:
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
+
+        for _ in tqdm(range(data_size)):
             inputs = data_reader.get_next()
             if not inputs:
                 break
@@ -182,6 +190,9 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         """
         sess_options = onnxruntime.SessionOptions()
         sess_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_DISABLE_ALL
+        if self.optimize_mem and self.execution_providers == ["CPUExecutionProvider"]:
+            sess_options.enable_cpu_mem_arena = False
+
         if self.use_external_data_format:
             self.infer_session = create_infer_session_for_onnx_model(
                 self.augmented_model_path,
@@ -442,6 +453,7 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
         use_external_data_format: bool = False,
         moving_average: bool = False,
         averaging_constant: float = 0.01,
+        optimize_mem: bool = True,
     ) -> None:
         super().__init__(
             model_input,
@@ -451,6 +463,7 @@ class MinMaxCalibrater(OverridedMinMaxCalibrater):
             use_external_data_format=use_external_data_format,
             moving_average=moving_average,
             averaging_constant=averaging_constant,
+            optimize_mem=optimize_mem,
         )
         self.intermediate_outputs: list[str] = []
         self.calibrate_tensors_range = None
@@ -1070,6 +1083,7 @@ def create_calibrator_power_of_two(
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
         moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
         averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         calibrator = MinMaxCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1078,6 +1092,7 @@ def create_calibrator_power_of_two(
             symmetric=symmetric,
             moving_average=moving_average,
             averaging_constant=averaging_constant,
+            optimize_mem=optimize_mem,
         )
     elif calibrate_method == PowerOfTwoMethod.MinMSE:
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
@@ -1139,6 +1154,7 @@ def create_calibrator_float_scale(
         symmetric = False if "symmetric" not in extra_options else extra_options["symmetric"]
         moving_average = False if "moving_average" not in extra_options else extra_options["moving_average"]
         averaging_constant = 0.01 if "averaging_constant" not in extra_options else extra_options["averaging_constant"]
+        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         calibrator = MinMaxCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1147,6 +1163,7 @@ def create_calibrator_float_scale(
             symmetric=symmetric,
             moving_average=moving_average,
             averaging_constant=averaging_constant,
+            optimize_mem=optimize_mem,
         )
     elif calibrate_method == CalibrationMethod.Entropy:
         # default settings for entropy algorithm
