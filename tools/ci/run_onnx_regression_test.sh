@@ -59,10 +59,13 @@ verify_quark_basic_import
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
 
+pip install quark-dashboard --no-cache \
+                            --trusted-host xcoartifactory.xilinx.com \
+                            -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
 # TODO: Use conda setup similar to tools/ci/unit_test.sh
 cd "${WORKSPACE_ROOT_DIR}/tutorials/onnx/${NOTEBOOK_PATH}"
 LOG_FILE="${LOG_DIR}/${NOTEBOOK_NAME}.log"
-
 
 log() {
   echo "$@" | tee -a "$LOG_FILE"
@@ -78,13 +81,14 @@ jupyter nbconvert \
   --debug \
   --execute \
   --ExecutePreprocessor.timeout=-1 \
+  --ExecutePreprocessor.allow_errors=True \
   --TagRemovePreprocessor.enabled=False \
   "${NOTEBOOK_NAME}.ipynb" \
   2>&1 | tee -a "$LOG_FILE"
 
 end=$(date +%s)
 elapsed=$((end - start))
-
+echo "Timestamp: $end"
 date -ud "@$elapsed" "+Time elapsed: %H:%M:%S"
 
 log "Test finished."

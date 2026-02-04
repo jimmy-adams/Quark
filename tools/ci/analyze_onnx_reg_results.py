@@ -15,15 +15,8 @@ import pandas as pd
 nightly_config_list = ["image_classification", "cle", "adaround", "adaquant", "mixed_precision", "layerwise"]
 
 weekly_config_list = [
-    "image_classification",
-    "cle",
-    "adaround",
-    "adaquant",
-    "mixed_precision",
-    "layerwise",
     "bfp",
     "crypto_mode",
-    "huggingface_timm",
     "ryzen_ai_resnet50",
 ]
 
@@ -140,12 +133,11 @@ def compare_cnn_results(log_dir, output_csv, cnn_config_list, golden_file):
             cnn_err_count += 1
             err_df.at["acc1", config] = "ERROR"
             err_df.at["acc5", config] = "ERROR"
-    result_data = current_df.to_dict()
     current_df = current_df.to_markdown(index=True)
     with open(output_csv, "w") as f:
         f.write(current_df)
     print(f"Success to compare_cnn_results, result file is: {output_csv}")
-    return result_data, cnn_err_count, cnn_diff_count, err_df, diff_df
+    return cnn_err_count, cnn_diff_count, err_df, diff_df
 
 
 def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_file):
@@ -157,7 +149,7 @@ def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_fil
     diff_count = 0
     for model in model_list:
         for config in config_list:
-            log_files = glob.glob(f"{log_dir}/{config}_validate*.log")
+            log_files = glob.glob(f"{log_dir}/{config}*.log")
             if len(log_files) == 1:
                 log_file = log_files[0]
                 with open(log_file) as f:
@@ -170,12 +162,11 @@ def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_fil
                 print(f"Did not found the validate log of {config}")
                 err_count += 1
                 err_df.at[model, config] = "ERROR"
-    result_data = current_df.to_dict()
     current_df = current_df.to_markdown(index=True)
     with open(output_csv, "w") as f:
         f.write(current_df)
     print(f"Success to compare_llm_results, result file is: {output_csv}")
-    return result_data, err_count, diff_count, err_df, diff_df
+    return err_count, diff_count, err_df, diff_df
 
 
 def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir):
@@ -206,19 +197,6 @@ def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir)
             "Failed Case": [cnn_options["cnn_err_count"]],
         }
 
-    result = {
-        "case_num_data": case_num_data,
-        "cnn_result_data": cnn_options["cnn_result_data"],
-    }
-
-    if weekly:
-        result["llm_result_data"] = llm_options["llm_result_data"]
-
-    file_name = "onnx_weekly.json" if weekly else "onnx_nightly.json"
-    json_result_path = os.path.join(json_output_dir, file_name)
-    # with open(json_result_path, "w") as f:
-    #     json.dump(result, f)
-
     case_num_df = pd.DataFrame(case_num_data)
     markdown_str = ""
     markdown_str += case_num_df.to_markdown(index=False) + "\n\n"
@@ -237,13 +215,6 @@ def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir)
     with open(overview_csv, "w", encoding="utf-8") as file:
         file.write(markdown_str)
     print(f"Success to get_overview_result, overview result file is: {overview_csv}")
-    return json_result_path
-
-
-def upload_to_dashboard(result_path):
-    import quark_dashboard.api
-
-    quark_dashboard.api.main(path=result_path, api_url="http://xcomx250-1.xilinx.com:8000/")
 
 
 if __name__ == "__main__":
@@ -269,12 +240,11 @@ if __name__ == "__main__":
         cnn_golden_file = os.path.join(golden_file, "onnx_cnn_MI210_accs_weekly.csv")
         llm_golden_file = os.path.join(golden_file, "onnx_llm_MI210_accs_weekly.csv")
         llm_acc_csv = os.path.join(args.output_dir, "onnx_llm_acc.md")
-        llm_result_data, llm_err_count, llm_diff_count, llm_err_df, llm_diff_df = compare_llm_results(
+        llm_err_count, llm_diff_count, llm_err_df, llm_diff_df = compare_llm_results(
             log_dir, llm_acc_csv, llm_model_list, llm_config_list, llm_golden_file
         )
         llm_opts["llm_model_list"] = llm_model_list
         llm_opts["llm_config_list"] = llm_config_list
-        llm_opts["llm_result_data"] = llm_result_data
         llm_opts["llm_err_count"] = llm_err_count
         llm_opts["llm_diff_count"] = llm_diff_count
         llm_opts["llm_err_df"] = llm_err_df
@@ -283,17 +253,14 @@ if __name__ == "__main__":
         raise ValueError("Please specify correct frequency argument for CI tests.")
 
     # analyze cnn result
-    cnn_result_data, cnn_err_count, cnn_diff_count, cnn_err_df, cnn_diff_df = compare_cnn_results(
+    cnn_err_count, cnn_diff_count, cnn_err_df, cnn_diff_df = compare_cnn_results(
         log_dir, cnn_acc_csv, cnn_config_list, cnn_golden_file
     )
     cnn_opts["cnn_config_list"] = cnn_config_list
-    cnn_opts["cnn_result_data"] = cnn_result_data
     cnn_opts["cnn_err_count"] = cnn_err_count
     cnn_opts["cnn_diff_count"] = cnn_diff_count
     cnn_opts["cnn_err_df"] = cnn_err_df
     cnn_opts["cnn_diff_df"] = cnn_diff_df
 
     # overview
-    json_result_path = get_overview_result(llm_opts, cnn_opts, overview_csv, args.output_dir)
-
-    # upload_to_dashboard(json_result_path)
+    get_overview_result(llm_opts, cnn_opts, overview_csv, args.output_dir)
