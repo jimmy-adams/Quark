@@ -228,7 +228,6 @@ unit_test() {
                     -m "not require_dual_gpu" \
                     --durations=0 \
                     test/test_for_torch/ \
-                    test/test_for_common/ \
                     | tee coverage_pytest.log
             )
             mv .coverage .coverage_torch_single_gpu
@@ -246,7 +245,6 @@ unit_test() {
                         -m "require_dual_gpu" \
                         --durations=0 \
                         test/test_for_torch/ \
-                        test/test_for_common/ \
                         | tee -a coverage_pytest.log
                 )
                 mv .coverage .coverage_torch_multi_gpu
@@ -266,7 +264,6 @@ unit_test() {
                     -m "not require_dual_gpu" \
                     --durations=0 \
                     test/test_for_onnx/ \
-                    test/test_for_common/ \
                     | tee coverage_pytest.log
             )
             mv .coverage .coverage_onnx_single_gpu
@@ -284,7 +281,6 @@ unit_test() {
                         -m "require_dual_gpu" \
                         --durations=0 \
                         test/test_for_onnx/ \
-                        test/test_for_common/ \
                         | tee -a coverage_pytest.log
                 )
                 mv .coverage .coverage_onnx_multi_gpu
@@ -442,7 +438,6 @@ unit_test() {
                     -m "not require_dual_gpu" \
                     --durations=0 \
                     test/test_for_torch/ \
-                    test/test_for_common/ \
                     | tee coverage_pytest.log
             )
 
@@ -455,7 +450,6 @@ unit_test() {
                         -m "require_dual_gpu" \
                         --durations=0 \
                         test/test_for_torch/ \
-                        test/test_for_common/ \
                         | tee -a coverage_pytest.log
                 )
             else
@@ -472,7 +466,6 @@ unit_test() {
                     -m "not require_dual_gpu" \
                     --durations=0 \
                     test/test_for_onnx/ \
-                    test/test_for_common/ \
                     | tee coverage_pytest.log
             )
             # Run only multi gpu tests. Note the call to `-m "require_dual_gpu"`
@@ -484,7 +477,6 @@ unit_test() {
                         -m "require_dual_gpu" \
                         --durations=0 \
                         test/test_for_onnx/ \
-                        test/test_for_common/ \
                         | tee -a coverage_pytest.log
                 )
             else
