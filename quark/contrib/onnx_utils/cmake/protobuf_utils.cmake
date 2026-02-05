@@ -70,6 +70,22 @@ function(ryzenai_onnx_utils_resolve_protobuf)
     endif()
 
     set(Protobuf_VERSION "6.31.1")
+  else()
+    if(NOT TARGET absl::strings)
+      find_package(absl CONFIG)
+    endif()
+    if(NOT TARGET utf8_range)
+      find_package(utf8_range CONFIG)
+    endif()
+    find_package(Boost CONFIG REQUIRED)
+    target_include_directories(
+      protobuf::libprotobuf
+      INTERFACE ${absl_INCLUDE_DIR}
+    )
+    target_include_directories(
+      protobuf::libprotobuf
+      INTERFACE ${Boost_INCLUDE_DIR}
+    )
   endif()
 
   # newer versions of protobuf have extra dependencies that we should install
