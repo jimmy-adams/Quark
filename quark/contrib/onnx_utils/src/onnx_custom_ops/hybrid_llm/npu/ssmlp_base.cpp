@@ -1190,7 +1190,7 @@ static void silu_cpu(
       if constexpr (accurate) {
         bool is_neg = val < 0;
         float val_abs = is_neg ? -val : val;
-        __m128 x = _mm_set_ss(1.0f + std::expf(-val_abs));
+        __m128 x = _mm_set_ss(1.0f + expf(-val_abs));
         x = _mm_rcp_ss(x);
 
         float recip = 0;
@@ -1201,7 +1201,7 @@ static void silu_cpu(
 
         val = val * sigmoid_val;
       } else {
-        val = val * (1.0f / (1.0f + std::expf(-val)));
+        val = val * (1.0f / (1.0f + expf(-val)));
       }
 
       val_int = *reinterpret_cast<std::uint32_t*>(&val);

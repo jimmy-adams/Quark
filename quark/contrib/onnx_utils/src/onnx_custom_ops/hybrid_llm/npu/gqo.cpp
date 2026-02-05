@@ -1651,7 +1651,7 @@ void execute_softmax_cpu(
       float sum_exp = 0.0f;
       for (int k = 0; k <= j; k++) {
         intermediate_buffer.at(k) -= curr_max_val;
-        intermediate_buffer.at(k) = std::expf(intermediate_buffer.at(k));
+        intermediate_buffer.at(k) = expf(intermediate_buffer.at(k));
         sum_exp += intermediate_buffer.at(k);
       }
 
@@ -2238,7 +2238,7 @@ static void calc_row_softmax_state(void* data, size_t index) {
     float val = intermediate[j];
 
     val -= new_max;
-    val = std::expf(val);
+    val = expf(val);
 
     sum_exp += val;
 
@@ -2248,11 +2248,11 @@ static void calc_row_softmax_state(void* data, size_t index) {
   if (has_head_sink && !softmax_state_p->applied_head_sink) {
     softmax_state_p->applied_head_sink = true;
     const float head_sink_val = payload->head_sink_ptr[head_index];
-    sum_exp += std::expf(-new_max + head_sink_val);
+    sum_exp += expf(-new_max + head_sink_val);
   }
 
   // update softmax norm with older running sum
-  new_norm = std::expf(curr_max - new_max) * curr_norm + sum_exp;
+  new_norm = expf(curr_max - new_max) * curr_norm + sum_exp;
 
   // calculate reciprocal of sum of exp
   __m128 x = _mm_set_ss(new_norm);
@@ -2348,7 +2348,7 @@ static void calc_softmax_state(
         float val = *reinterpret_cast<float*>(&val_u);
 
         val -= new_max.at(state_idx);
-        val = std::expf(val);
+        val = expf(val);
 
         sum_exp += val;
 
@@ -2357,7 +2357,7 @@ static void calc_softmax_state(
 
       // update softmax norm with older running sum
       new_softmax_norm.at(state_idx) =
-        std::expf(curr_max.at(state_idx) - new_max.at(state_idx)) *
+        expf(curr_max.at(state_idx) - new_max.at(state_idx)) *
           curr_softmax_norm.at(state_idx) +
         sum_exp;
 
@@ -2417,7 +2417,7 @@ static void accumulate_attention_scores(
       auto& new_norm =
         (0 == row_state.state) ? row_state.new_norm : row_state.curr_norm;
 
-      auto scale = std::expf(curr_max - new_max) * curr_norm / new_norm;
+      auto scale = expf(curr_max - new_max) * curr_norm / new_norm;
 
       for (auto k = 0; k < head_dim; k++) {
         std::uint32_t val_u = input_ptr[k] << 16;
@@ -2477,7 +2477,7 @@ void accumulate_row_attention_scores(void* data, size_t index) {
   // update rule is:
   // exp(curr_max - new_max) * (curr_softmax_norm / new_softmax_norm) * prev_acc
   //  + partial_attention_output
-  auto scale = std::expf(curr_max - new_max);
+  auto scale = expf(curr_max - new_max);
 
   if (curr_norm != new_norm) {
     scale *= curr_norm / new_norm;

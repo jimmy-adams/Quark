@@ -1,6 +1,9 @@
 // Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 #include "qmoe.hpp"
 
+#include <immintrin.h>
+
+#include <cmath>
 #include <queue>
 
 #include "common.hpp"
@@ -482,7 +485,7 @@ static void normalize_weights(void* data, size_t index) {
   float sum_exp = 0.0f;
   for (int64_t i = 0; i < k; i++) {
     out_data_ptr[i].val -= max_val;
-    out_data_ptr[i].val = std::expf(out_data_ptr[i].val);
+    out_data_ptr[i].val = expf(out_data_ptr[i].val);
     sum_exp += out_data_ptr[i].val;
   }
 
@@ -644,9 +647,9 @@ static inline float sigmoid(float x) {
   float val = 0.0f;
 
   if (x >= 0) {
-    val = (1.0f / (1.0f + std::expf(-x)));
+    val = (1.0f / (1.0f + expf(-x)));
   } else {
-    val = 1 - (1.0f / (1.0f + std::expf(x)));
+    val = 1 - (1.0f / (1.0f + expf(x)));
   }
 
   return val;
