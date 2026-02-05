@@ -31,6 +31,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from quark.contrib.llm_eval import eval_model
 from quark.torch.utils.llm import (
+    check_compatibility_before_quantization,
     get_calib_dataloader,
     get_model,
     get_tokenizer,
@@ -98,6 +99,10 @@ def main(args: argparse.Namespace) -> None:
         trust_remote_code=args.trust_remote_code,
     )
     prepare_for_moe_quant(model)
+
+    # Check model compatibility with current Transformers version
+    print("\n[INFO]: Checking model compatibility ...")
+    check_compatibility_before_quantization(model, raise_on_error=False)
 
     model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
     tokenizer = get_tokenizer(
