@@ -185,7 +185,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const std::unordered_map<std::string, std::string>& session_configs
   );
 
-  bool run_context_chunk(size_t total_seq_len);
+  bool run_context_chunk(size_t total_seq_len, size_t seq_len);
 
   void parseUnpackedWeights(const Ort::ConstKernelInfo& info);
   void initializeMatMulNBits(
@@ -300,6 +300,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
 
   const std::vector<size_t>& setFlashMhaGranularity() const;
 
+  bool is_prefill_ = true;
   int64_t q_seq_len_ = 0;
   int64_t total_seq_len_ = 0;
   int64_t do_rotary_ = 0;
@@ -324,6 +325,10 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   // smaller shapes are currently not as efficient
   // which would lead to unnecessary overhead if tiled with those shapes
   static inline constexpr std::int32_t kContextMaxSize = 2048;
+  // token phase currently runs on CPU and dims
+  // will be [num_heads, seq_len = 1, kTokenContextMaxSize]
+  // so have higher threshold before needing to chunk
+  static inline constexpr std::int32_t kTokenContextMaxSize = 16384;
   std::int32_t context_size_threshold_ = kContextMaxSize;
   std::int32_t context_chunk_size_ = kContextMaxSize;
   size_t bmm1_input0_scratch_offset_ = 0;

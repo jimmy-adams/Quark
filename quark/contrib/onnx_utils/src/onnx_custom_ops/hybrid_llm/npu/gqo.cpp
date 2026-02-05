@@ -1995,7 +1995,15 @@ void AMDGQOKernel::rebind_bmm_params() {
     // Get data pointers
     ss_->bmm1_inputs_ = {ss_->bmm2_outputs_[0], ss_->bmm1_->get_inputs()[1]};
   }
-  ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+
+  if (is_prefill_) {
+    // Note: bmm1 output is typically sized to [num_heads, total_seq, total_seq]
+    //       if large prefill is run and there is no buffer resizing this can be
+    //       large syncing on this during token phase is expensive Original
+    //       reason seemed to be back to back prompts would give incorrect
+    //       results
+    ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  }
 }
 
 void static inline fill_values16b(
@@ -2895,40 +2903,13 @@ void AMDGQOKernel::token_mha_cpu(
     key_start_pos_id = total_seq_len - local_window_size;
   }
 
-  xrt::bo bmm1_scratch_input = xrt::bo(
-    ss_->bmm1_outputs_[0], bmm1_input_scratch_size_, bmm1_input_scratch_offset_
-  );
-
-  // layout is [bmm2_final_out | V_chunk]
-  xrt::bo bmm2_scratch_input = xrt::bo(
-    ss_->bmm2_outputs_[0], bmm2_input_scratch_size_, bmm2_input_scratch_offset_
-  );
-
-  uint16_t* k_bo_map = bmm1_scratch_input.map<uint16_t*>();  // K
-  uint16_t* v_bo_map = bmm2_scratch_input.map<uint16_t*>();  // V
-
-  uint16_t* bmm1_out_map =
-    ss_->bmm1_outputs_[0].map<uint16_t*>();  // bmm1 output
-  uint16_t* bmm2_out_map =
-    k_bo_map;  // in shared buffer this is assumed to be sized to hold both
-
-  int remaining_key_len = key_end_pos_id - key_start_pos_id + 1;
-
-  int key_chunk_size = std::min((int)total_seq_len, kContextMaxSize);
+  int key_chunk_size = std::min((int)total_seq_len, kTokenContextMaxSize);
 
   if (local_window_en) {
     key_chunk_size = std::min(key_chunk_size, (int)local_window_size);
   }
 
   constexpr auto kNumQueryToken = 1;
-
-  std::vector<row_mask_info> softmax_mask_info(kNumQueryToken);
-
-  std::vector<softmax_row_state> softmax_state(N * kNumQueryToken);
-
-  std::vector<float> cpu_attention_score_acc(kNumQueryToken * N * H, 0.0f);
-
-  auto key_chunk_idx = 0;
 
   const auto kv_chunk_size =
     kv_num_heads_ * key_chunk_size * H * sizeof(std::uint16_t);
@@ -2938,6 +2919,47 @@ void AMDGQOKernel::token_mha_cpu(
 
   const auto bmm2_out_chunk_size =
     N * kNumQueryToken * H * sizeof(std::uint16_t);
+
+  // xrt::bo bmm1_scratch_input = xrt::bo(
+  //   ss_->bmm1_outputs_[0], bmm1_input_scratch_size_,
+  //   bmm1_input_scratch_offset_
+  //);
+
+  //// layout is [bmm2_final_out | V_chunk]
+  // xrt::bo bmm2_scratch_input = xrt::bo(
+  //   ss_->bmm2_outputs_[0], bmm2_input_scratch_size_,
+  //   bmm2_input_scratch_offset_
+  //);
+
+  //[k_chunk_bmm2_chunk_out | bmm1_chunk_out | v_chunk]
+  auto mha_rmm_buffer = allocator_.AllocateBuffer(
+    std::max(kv_chunk_size, bmm2_out_chunk_size) + bmm1_out_chunk_size +
+    kv_chunk_size
+  );
+
+  uint8_t* buf = mha_rmm_buffer.Data<uint8_t>();
+
+  uint16_t* k_bo_map =
+    (std::uint16_t*)buf;  // bmm1_scratch_input.map<uint16_t*>(); K
+  uint16_t* v_bo_map = (std::uint16_t*)&buf
+    [std::max(kv_chunk_size, bmm2_out_chunk_size) +
+     bmm1_out_chunk_size];  // bmm2_scratch_input.map<uint16_t*>(); V
+
+  uint16_t* bmm1_out_map = (std::uint16_t*)&buf[std::max(
+    kv_chunk_size, bmm2_out_chunk_size
+  )];  // ss_->bmm1_outputs_[0].map<uint16_t*>(); bmm1 output
+  uint16_t* bmm2_out_map =
+    k_bo_map;  // in shared buffer this is assumed to be sized to hold both
+
+  int remaining_key_len = key_end_pos_id - key_start_pos_id + 1;
+
+  std::vector<row_mask_info> softmax_mask_info(kNumQueryToken);
+
+  std::vector<softmax_row_state> softmax_state(N * kNumQueryToken);
+
+  std::vector<float> cpu_attention_score_acc(kNumQueryToken * N * H, 0.0f);
+
+  auto key_chunk_idx = 0;
 
   for (auto pos_id = key_start_pos_id; pos_id <= key_end_pos_id;
        pos_id += key_chunk_size) {
@@ -3067,12 +3089,13 @@ void AMDGQOKernel::token_mha_cpu(
     key_chunk_idx++;
   }
 
-  // sync K/V chunk buffers back to device
-  bmm1_scratch_input.sync(
-    XCL_BO_SYNC_BO_TO_DEVICE, std::max(kv_chunk_size, bmm2_out_chunk_size), 0
-  );
-  bmm2_scratch_input.sync(XCL_BO_SYNC_BO_TO_DEVICE, kv_chunk_size, 0);
-  ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, bmm1_out_chunk_size, 0);
+  //// sync K/V chunk buffers back to device
+  // bmm1_scratch_input.sync(
+  //   XCL_BO_SYNC_BO_TO_DEVICE, std::max(kv_chunk_size, bmm2_out_chunk_size), 0
+  //);
+  // bmm2_scratch_input.sync(XCL_BO_SYNC_BO_TO_DEVICE, kv_chunk_size, 0);
+  // ss_->bmm1_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, bmm1_out_chunk_size,
+  // 0);
 
   // copy to bmm2 output that will feed o_proj matmul
   uint16_t* bmm2_out_ptr = ss_->bmm2_outputs_[0].map<uint16_t*>();
@@ -4104,6 +4127,7 @@ void AMDGQOKernel::Compute(
   gqa_attrs.batch_size = batch_size;
   auto seq_len = qkv_shape[1];
   const bool is_prefill = seq_len != 1;
+  is_prefill_ = is_prefill;
 
   // TODO aie rope just work for model just has single rope cache
   if (use_aie_rope_ &&
@@ -4148,7 +4172,7 @@ void AMDGQOKernel::Compute(
   context_chunk_size_ =
     getContextChunkSize(seq_len, total_seq_len, local_window_size_);
 
-  use_context_chunk_ = run_context_chunk(total_seq_len);
+  use_context_chunk_ = run_context_chunk(total_seq_len, seq_len);
 
   q_seq_len_ = npu_kernel_size_;
   total_seq_len_ = total_seq_len;
@@ -4664,8 +4688,9 @@ void AMDGQOKernel::setContextChunkSize(
   }
 }
 
-bool AMDGQOKernel::run_context_chunk(size_t total_seq_len) {
-  return (total_seq_len > context_size_threshold_) && context_chunk_en_ &&
+bool AMDGQOKernel::run_context_chunk(size_t total_seq_len, size_t seq_len) {
+  return (total_seq_len > context_size_threshold_) &&
+         (seq_len > context_size_threshold_) && context_chunk_en_ &&
          (!use_flash_mha_);
 }
 
