@@ -10,46 +10,41 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, mock_open, patch
 
-from quark.shares.profiler import MemoryProfiler
-
-# Mock packaging generic dependency to avoid install just for unit tests
-mock_packaging = MagicMock()
-sys.modules["packaging"] = mock_packaging
-sys.modules["packaging.version"] = mock_packaging.version
-# version.parse needs to return something comparable
-mock_parse = MagicMock()
-mock_parse.__ge__ = lambda self, other: True
-mock_parse.__le__ = lambda self, other: True
-mock_packaging.version.parse = MagicMock(return_value=mock_parse)
+from quark.shares.profiler import (
+    CheckpointMetric,
+    GlobalProfiler,
+    MetricContext,
+    SummaryMetric,
+)
 
 
-class TestMemoryProfiler(unittest.TestCase):
+class TestProfiler(unittest.TestCase):
     def setUp(self):
         # Reset singleton before each test
-        MemoryProfiler._instance = None
+        GlobalProfiler._instance = None
         self.test_dir = tempfile.mkdtemp()
-        self.output_file = os.path.join(self.test_dir, "test_mem_profile.yaml")
+        self.output_file = os.path.join(self.test_dir, "test_profile.yaml")
 
     def tearDown(self):
         shutil.rmtree(self.test_dir)
-        MemoryProfiler._instance = None
+        GlobalProfiler._instance = None
 
     def test_singleton(self):
-        p1 = MemoryProfiler()
-        p2 = MemoryProfiler()
+        p1 = GlobalProfiler()
+        p2 = GlobalProfiler()
         self.assertIs(p1, p2)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "0"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "0"}, clear=True)
     def test_disabled_by_env(self):
-        profiler = MemoryProfiler()
+        profiler = GlobalProfiler()
         self.assertFalse(profiler.enabled)
 
         profiler.start()
-        profiler.log_memory("step1")
+        profiler.checkpoint("step1")
 
         self.assertEqual(len(profiler.records), 0)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_enabled_usage_flow(self):
         # Mock psutil to ensure it return predictable values.
         mock_process = MagicMock()
@@ -62,9 +57,9 @@ class TestMemoryProfiler(unittest.TestCase):
         # Patch _is_package_available to avoid importlib issues with mocked module
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
             self.assertTrue(profiler.enabled)
             self.assertTrue(profiler._has_psutil)
 
@@ -76,7 +71,7 @@ class TestMemoryProfiler(unittest.TestCase):
             self.assertEqual(profiler.records[0]["delta_mb"], 0.0)
 
             # Log step 1
-            profiler.log_memory("step_1")
+            profiler.checkpoint("step_1")
             self.assertEqual(len(profiler.records), 2)  # Start + step_1
             self.assertEqual(profiler.records[1]["step"], "step_1")
             self.assertEqual(profiler.records[1]["memory_mb"], 10.0)
@@ -84,7 +79,7 @@ class TestMemoryProfiler(unittest.TestCase):
 
             # Change memory to 20MB
             mock_process.memory_info.return_value.rss = 20 * 1024 * 1024
-            profiler.log_memory("step_2")
+            profiler.checkpoint("step_2")
             self.assertEqual(len(profiler.records), 3)  # Start + step_1 + step_2
             self.assertEqual(profiler.records[2]["step"], "step_2")
             self.assertEqual(profiler.records[2]["memory_mb"], 20.0)
@@ -102,7 +97,7 @@ class TestMemoryProfiler(unittest.TestCase):
                 self.assertTrue("step: step_1" in content or 'step: "step_1"' in content)
                 self.assertIn("memory_mb: 10.0", content)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_psutil_missing(self):
         # Simulate ImportError for psutil
         with patch.dict(sys.modules, {"psutil": None}):
@@ -110,15 +105,15 @@ class TestMemoryProfiler(unittest.TestCase):
             # If "psutil" is None in sys.modules, import raises ModuleNotFoundError (Py3) or ImportError
 
             # Note: MemoryProfiler does `import psutil` inside __init__
-            profiler = MemoryProfiler()
+            profiler = GlobalProfiler()
             self.assertFalse(profiler.enabled)
 
             # Ops should be no-op
             profiler.start()
-            profiler.log_memory("test")
+            profiler.checkpoint("test")
             self.assertEqual(len(profiler.records), 0)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_peak_memory_linux(self):
         # Test peak memory collection on Linux via /proc/self/status
         mock_process = MagicMock()
@@ -130,13 +125,13 @@ class TestMemoryProfiler(unittest.TestCase):
         # Patch _is_package_available to avoid importlib issues with mocked module
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             # Re-init profiler to pick up psutil
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
 
             with (
-                patch("sys.platform", "linux"),
+                patch("quark.shares.profiler.metrics.summary.sys.platform", "linux"),
                 patch("builtins.open", mock_open(read_data="Name: python\nVmHWM:    10240 kB\nVmRSS: 5000 kB\n")),
                 patch.object(profiler, "_save_to_yaml", side_effect=profiler._save_to_yaml) as mock_save,
             ):
@@ -150,7 +145,7 @@ class TestMemoryProfiler(unittest.TestCase):
                 self.assertIn("peak_memory_mb", data)
                 self.assertEqual(data["peak_memory_mb"], 10.0)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_peak_memory_windows(self):
         # Test peak memory collection on Windows via psutil
         mock_process = MagicMock()
@@ -164,12 +159,12 @@ class TestMemoryProfiler(unittest.TestCase):
         # Patch _is_package_available to avoid importlib issues with mocked module
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
 
             with (
-                patch("sys.platform", "win32"),
+                patch("quark.shares.profiler.metrics.summary.sys.platform", "win32"),
                 patch.object(profiler, "_save_to_yaml", side_effect=profiler._save_to_yaml) as mock_save,
             ):
                 profiler.start()
@@ -180,7 +175,7 @@ class TestMemoryProfiler(unittest.TestCase):
                 self.assertIn("peak_memory_mb", data)
                 self.assertEqual(data["peak_memory_mb"], 20.0)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_tracking(self):
         # Test that child process memory is tracked and summed with parent memory.
         mock_parent_process = MagicMock()
@@ -201,20 +196,20 @@ class TestMemoryProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
             self.assertTrue(profiler.enabled)
 
             profiler.start()
             self.assertEqual(profiler.records[0]["memory_mb"], 23.0)
 
-            profiler.log_memory("with_children")
+            profiler.checkpoint("with_children")
             self.assertEqual(profiler.records[1]["memory_mb"], 23.0)
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_with_no_children(self):
         # Test that memory tracking works correctly when there are no child processes.
         mock_process = MagicMock()
@@ -226,17 +221,17 @@ class TestMemoryProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
 
             profiler.start()
             self.assertEqual(profiler.records[0]["memory_mb"], 10.0)
 
-            profiler.log_memory("no_children")
+            profiler.checkpoint("no_children")
             self.assertEqual(profiler.records[1]["memory_mb"], 10.0)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_recursive(self):
         # Test that recursive=True is used to track nested child processes.
         mock_parent = MagicMock()
@@ -257,16 +252,16 @@ class TestMemoryProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
 
             profiler.start()
             self.assertEqual(profiler.records[0]["memory_mb"], 18.0)
 
             mock_parent.children.assert_called_with(recursive=True)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_memory_changes_over_time(self):
         # Test that child process memory changes are tracked correctly over time.
         mock_parent = MagicMock()
@@ -283,24 +278,24 @@ class TestMemoryProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.memory_profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
 
             profiler.start()
             self.assertEqual(profiler.records[0]["memory_mb"], 15.0)
 
             mock_child.memory_info.return_value.rss = 15 * 1024 * 1024
-            profiler.log_memory("child_allocated")
+            profiler.checkpoint("child_allocated")
             self.assertEqual(profiler.records[1]["memory_mb"], 25.0)
             self.assertAlmostEqual(profiler.records[1]["delta_mb"], 10.0, places=1)
 
             mock_parent.children.return_value = []
-            profiler.log_memory("child_terminated")
+            profiler.checkpoint("child_terminated")
             self.assertEqual(profiler.records[2]["memory_mb"], 10.0)
             self.assertAlmostEqual(profiler.records[2]["delta_mb"], -5.0, places=1)
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_access_denied_is_skipped(self):
         # Test that AccessDenied exceptions when accessing child memory are handled gracefully.
         import psutil
@@ -323,7 +318,7 @@ class TestMemoryProfiler(unittest.TestCase):
             patch.object(real_process, "children", return_value=[mock_good_child, mock_bad_child]),
             patch("psutil.Process", return_value=real_process),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
             profiler.start()
 
             # Should count parent + good_child, skip bad_child
@@ -333,7 +328,7 @@ class TestMemoryProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_child_process_no_such_process_is_skipped(self):
         # Test that NoSuchProcess exceptions when accessing child memory are handled gracefully.
         import psutil
@@ -356,7 +351,7 @@ class TestMemoryProfiler(unittest.TestCase):
             patch.object(real_process, "children", return_value=[mock_good_child, mock_terminated_child]),
             patch("psutil.Process", return_value=real_process),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
             profiler.start()
 
             # Should count parent + good_child, skip terminated_child
@@ -366,7 +361,7 @@ class TestMemoryProfiler(unittest.TestCase):
 
             profiler.stop()
 
-    @patch.dict(os.environ, {"QUARK_MEMORY_PROFILING": "1"}, clear=True)
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_all_children_inaccessible(self):
         # Test behavior when all child processes raise exceptions.
         import psutil
@@ -388,7 +383,7 @@ class TestMemoryProfiler(unittest.TestCase):
             patch.object(real_process, "children", return_value=[mock_child1, mock_child2]),
             patch("psutil.Process", return_value=real_process),
         ):
-            profiler = MemoryProfiler(output_path=self.output_file)
+            profiler = GlobalProfiler(output_path=self.output_file)
             profiler.start()
 
             # Should count only parent memory since all children are inaccessible
@@ -397,6 +392,183 @@ class TestMemoryProfiler(unittest.TestCase):
             self.assertAlmostEqual(first_memory, parent_memory, delta=1.0)
 
             profiler.stop()
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_metric_definitions_in_output(self):
+        # Test that metric definitions are included as comments in the output YAML file.
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+
+        mock_psutil = MagicMock()
+        mock_psutil.Process.return_value = mock_process
+
+        with (
+            patch.dict(sys.modules, {"psutil": mock_psutil}),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            profiler.start()
+            profiler.checkpoint("test_step")
+            profiler.stop()
+
+            self.assertTrue(os.path.exists(self.output_file))
+
+            with open(self.output_file) as f:
+                content = f.read()
+
+                # Verify metric definitions section is present
+                self.assertIn("# METRIC DEFINITIONS", content)
+
+                # Verify summary metric definitions
+                self.assertIn("# total_quantization_time_seconds:", content)
+                self.assertIn("# peak_memory_mb:", content)
+
+                # Verify checkpoint metric definitions
+                self.assertIn("# step:", content)
+                self.assertIn("# timestamp:", content)
+                self.assertIn("# relative_time_secs:", content)
+                self.assertIn("# memory_mb:", content)
+                self.assertIn("# delta_mb:", content)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_register_custom_checkpoint_metric(self):
+        # Test that custom checkpoint metrics can be registered and collected.
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+
+        mock_psutil = MagicMock()
+        mock_psutil.Process.return_value = mock_process
+
+        # Define a custom checkpoint metric
+        class CustomCounterMetric(CheckpointMetric):
+            def __init__(self):
+                self._counter = 0
+
+            @property
+            def name(self) -> str:
+                return "custom_counter"
+
+            def get_definition(self) -> str:
+                return "A custom counter that increments at each checkpoint."
+
+            def collect(self, context: MetricContext) -> int:
+                self._counter += 1
+                return self._counter
+
+        with (
+            patch.dict(sys.modules, {"psutil": mock_psutil}),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            # Register custom metric before start
+            custom_metric = CustomCounterMetric()
+            profiler.register_metric(custom_metric)
+
+            profiler.start()
+            self.assertEqual(profiler.records[0]["custom_counter"], 1)
+
+            profiler.checkpoint("step_1")
+            self.assertEqual(profiler.records[1]["custom_counter"], 2)
+
+            profiler.checkpoint("step_2")
+            self.assertEqual(profiler.records[2]["custom_counter"], 3)
+
+            profiler.stop()
+
+            # Verify custom metric definition is in output
+            with open(self.output_file) as f:
+                content = f.read()
+                self.assertIn("# custom_counter:", content)
+                self.assertIn("increments at each checkpoint", content)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_register_custom_summary_metric(self):
+        # Test that custom summary metrics can be registered and collected.
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+
+        mock_psutil = MagicMock()
+        mock_psutil.Process.return_value = mock_process
+
+        # Define a custom summary metric
+        class CustomSummaryMetric(SummaryMetric):
+            @property
+            def name(self) -> str:
+                return "custom_summary"
+
+            def get_definition(self) -> str:
+                return "A custom summary metric for testing."
+
+            def collect(self, context: MetricContext) -> str:
+                return "test_value"
+
+        with (
+            patch.dict(sys.modules, {"psutil": mock_psutil}),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            # Register custom metric before start
+            profiler.register_metric(CustomSummaryMetric())
+
+            profiler.start()
+            profiler.checkpoint("test_step")
+            profiler.stop()
+
+            # Verify custom metric is in output
+            with open(self.output_file) as f:
+                content = f.read()
+                self.assertIn("custom_summary", content)
+                self.assertIn("test_value", content)
+                self.assertIn("# custom_summary:", content)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_register_metric_invalid_type(self):
+        # Test that registering an invalid metric type raises TypeError.
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+
+        mock_psutil = MagicMock()
+        mock_psutil.Process.return_value = mock_process
+
+        with (
+            patch.dict(sys.modules, {"psutil": mock_psutil}),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            with self.assertRaises(TypeError):
+                profiler.register_metric("not_a_metric")
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_default_metrics_registered(self):
+        # Test that default metrics are automatically registered.
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+
+        mock_psutil = MagicMock()
+        mock_psutil.Process.return_value = mock_process
+
+        with (
+            patch.dict(sys.modules, {"psutil": mock_psutil}),
+            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            # Check that default summary metrics are registered
+            summary_names = [m.name for m in profiler.summary_metrics]
+            self.assertIn("total_quantization_time_seconds", summary_names)
+            self.assertIn("peak_memory_mb", summary_names)
+
+            # Check that default checkpoint metrics are registered
+            checkpoint_names = [m.name for m in profiler.checkpoint_metrics]
+            self.assertIn("step", checkpoint_names)
+            self.assertIn("timestamp", checkpoint_names)
+            self.assertIn("relative_time_secs", checkpoint_names)
+            self.assertIn("memory_mb", checkpoint_names)
+            self.assertIn("delta_mb", checkpoint_names)
 
 
 if __name__ == "__main__":

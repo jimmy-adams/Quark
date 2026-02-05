@@ -1055,8 +1055,8 @@ class AutoSearch:
     def optimize_parallel(self, quant_one_param: list[Any] = [[0, -1]]) -> Any:
         try:
             import optuna  # type: ignore
-        except Exception:
-            self.logger.warning("Please install optuna before using advanced_fastft_search!")
+        except Exception as e:
+            self.logger.warning(f"Please install optuna before using advanced_fastft_search! Error: {e}")
         # TODO apply pruner to speedup the process
         sampler_algo = self.auto_search_config.advanced_fastft_params.get("sampler_algo", "TPE")
         direction = self.auto_search_config.advanced_fastft_params.get("direction", "minimize")

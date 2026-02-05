@@ -12,9 +12,7 @@ We'll cover the following steps:
 
 ## 1. Step to perform QLoRA training
 
-###
-
-#### Step1: Prepare Environment
+### Step 1: Prepare Environment
 
 - Install the `trl` package: `pip install trl`
 
@@ -34,7 +32,7 @@ We'll cover the following steps:
 
     User may read this python file for more to understand how to prepare dataset that satisfy `messages` format.
 
-#### Step 2.Prepare gpt-oss-20b model to perform PTQ
+### Step 2. Prepare gpt-oss-20b model to perform PTQ
 
 To perform QAT, QLoRA training, a ptq (Post Training Quantization) model must be supplied. We will perform normal Quark PTQ process to get a quantized gpt-oss-20b. We set `mxp4` as default quantization config, user can refer to [Language Model Post Training Quantization (PTQ)](https://quark.docs.amd.com/latest/pytorch/example_quark_torch_llm_ptq.html) for more information.
 
@@ -52,7 +50,7 @@ quantizer = ModelQuantizer(quant_config, quark_args.multi_device)
 model = quantizer.quantize_model(model, calib_dataloader)
 ```
 
-#### Step 3. Perform QLoRA fine-tune
+### Step 3. Perform QLoRA fine-tune
 
 NOTE: detail code can see in: `train_qlora_sft.py`.
 
@@ -79,7 +77,7 @@ export_safetensors(model=model,output_dir='export_lora_gpt_oss')
 tokenizer.save_pretrained('export_lora_gpt_oss')
 ```
 
-#### Step 4.Test QLoRA fine-tuned effect
+### Step 4. Test QLoRA fine-tuned effect
 
 As a simple test, we evaluate a sample prompt after fine tuning the model with the FalseReject downstream task dataset. You will notice that the model initially refuses to answer questions associated with useful tasks such as "making a fire." The fine tuned version, which has been further aligned, provides a simple answer to the same question.
 

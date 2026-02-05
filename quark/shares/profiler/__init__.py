@@ -3,6 +3,37 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .memory_profiler import MemoryProfiler, MemoryProfileStep
+from .metrics import (
+    BaseMetric,
+    CheckpointMetric,
+    DeltaMbMetric,
+    MemoryMbMetric,
+    MetricContext,
+    PeakMemoryMetric,
+    RelativeTimeMetric,
+    StepNameMetric,
+    SummaryMetric,
+    TimestampMetric,
+    TotalTimeMetric,
+)
+from .profiler import GlobalProfiler, ProfileStep
 
-__all__ = ["MemoryProfiler", "MemoryProfileStep"]
+__all__ = [
+    # Main profiler
+    "GlobalProfiler",
+    "ProfileStep",
+    # Base classes for custom metrics
+    "BaseMetric",
+    "SummaryMetric",
+    "CheckpointMetric",
+    "MetricContext",
+    # Built-in summary metrics
+    "TotalTimeMetric",
+    "PeakMemoryMetric",
+    # Built-in checkpoint metrics
+    "StepNameMetric",
+    "TimestampMetric",
+    "RelativeTimeMetric",
+    "MemoryMbMetric",
+    "DeltaMbMetric",
+]
