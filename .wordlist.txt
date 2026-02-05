@@ -354,6 +354,7 @@ facebook
 Fakequantize
 FakeQuantize
 Fakequantizer
+FalseReject
 faq
 FastFinetune
 fastft
@@ -714,6 +715,8 @@ onnxutils
 onnxUtilsTree
 OOM
 OLMo
+OpenAI
+OpenAI's
 openai
 opencv
 operatons
@@ -836,6 +839,7 @@ QK
 qkv
 QKV
 QLayerConfig
+QLoRA
 QMC
 QMX
 QOperator
@@ -972,6 +976,7 @@ SelectMaxMemLayer
 seqlen
 sess
 SessionOptions
+SFT
 SgModule
 sharded
 ShuffleNet
