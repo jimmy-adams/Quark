@@ -710,7 +710,7 @@ void AMDMatMulNBitsKernel::Compute(
   auto input_data = input_tensor.GetTensorData<uint16_t>();  // bfloat16 input
   auto input_shape = input_tensor.GetTensorTypeAndShapeInfo().GetShape();
 
-  auto prompt_size = input_shape[1];
+  const auto prompt_size = input_shape[0] * input_shape[1];
 
   const auto npu_kernel_size = getNPUKernelGranularity(prompt_size);
 

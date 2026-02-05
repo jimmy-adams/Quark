@@ -391,7 +391,7 @@ For any optional arguments, the default values are shown.
             "hybrid_opt_token_backend" = "gpu",
             # optional - controls the NPU max seq len which is used to size things
             # like MAX_M for the NPU
-            "hybrid_opt_max_seq_length" = "3072",
+            "hybrid_opt_max_seq_length" = "4096",
             # optional - if the embedding Gather has been replaced by a custom
             # op, then this option will enable using a mmap for it to save
             # memory for some performance penalty
