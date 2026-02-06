@@ -29,7 +29,8 @@ RUN chmod +x /etc/profile.d/welcome.sh && \
 # Install necessary tools and miniforge
 COPY ../../install_torch.sh /tmp/install_torch.sh
 COPY ../../install_onnxruntime.sh /tmp/install_onnxruntime.sh
-RUN apt-get update && \
+RUN CUDA_PACKAGE_VERSION=$(echo ${CUDA_VERSION} | cut -d. -f1)-$(echo ${CUDA_VERSION} | cut -d. -f2) && \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
         file \
         git \
@@ -41,7 +42,8 @@ RUN apt-get update && \
         curl \
         gh \
         libglib2.0-0 \
-        cuda-nvcc-$(echo ${CUDA_VERSION} | cut -d. -f1)-$(echo ${CUDA_VERSION} | cut -d. -f2) && \
+        cuda-toolkit-${CUDA_PACKAGE_VERSION} \
+        cuda-nvcc-${CUDA_PACKAGE_VERSION} && \
     wget --quiet https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh && \
     bash /Miniforge3-Linux-x86_64.sh -b -p /opt/conda && \
     rm /Miniforge3-Linux-x86_64.sh && \
