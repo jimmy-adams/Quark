@@ -42,7 +42,6 @@ def generate_stage_csv(yaml_paths, csv_path):
 
         for item in config["include"]:
             config_name = item.get("cfg_name", "")
-            script_path = item.get("script_path", "")
             quant_scheme = item.get("quant_scheme", "")
             base_params = item.get("base_params", "")
             export_format = item.get("export_format", "")
@@ -51,7 +50,6 @@ def generate_stage_csv(yaml_paths, csv_path):
             if config_name not in config_dict:
                 config_dict[config_name] = {
                     "config_name": config_name,
-                    "script_path": script_path,
                     "quant_scheme": quant_scheme,
                     "base_params": base_params,
                     "hf_models": [],
@@ -96,7 +94,6 @@ def generate_stage_csv(yaml_paths, csv_path):
         all_csv_data.append(
             {
                 "config_name": config_name,
-                "script_path": config_data["script_path"],
                 "quant_scheme": config_data["quant_scheme"],
                 "base_params": config_data["base_params"],
                 "hf_models": ",".join(config_data["hf_models"]) if config_data["hf_models"] else "",
@@ -112,7 +109,6 @@ def generate_stage_csv(yaml_paths, csv_path):
     with open(csv_path, "w", newline="") as csvfile:
         fieldnames = [
             "config_name",
-            "script_path",
             "quant_scheme",
             "base_params",
             "hf_models",

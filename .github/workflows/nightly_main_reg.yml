@@ -123,7 +123,6 @@ jobs:
             - cfg_name: "without_quantization"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: none
               base_params: --skip_quantization
               export_flag: false
@@ -132,7 +131,6 @@ jobs:
             - cfg_name: "w_uint4_a_bfloat16_per_group_asym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_a_bfloat16_per_group_asym
               base_params: --quant_scheme w_uint4_a_bfloat16_per_group_asym --num_calib_data 128
               export_flag: false
@@ -141,7 +139,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --quant_scheme int4_wo_128 --num_calib_data 128
               export_flag: true
@@ -150,7 +147,6 @@ jobs:
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int4_per_channel_sym
               base_params: --quant_scheme w_int4_per_channel_sym --num_calib_data 128
               export_flag: true
@@ -159,7 +155,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_tensor_sym_dynamic"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_tensor_sym_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_tensor_sym_dynamic --num_calib_data 128
               export_flag: false
@@ -168,7 +163,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_tensor_sym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: int8
               base_params: --quant_scheme int8 --num_calib_data 128
               export_flag: true
@@ -177,7 +171,6 @@ jobs:
             - cfg_name: "w_fp8_a_fp8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: fp8
               base_params: --quant_scheme fp8 --num_calib_data 128
               export_flag: true
@@ -186,7 +179,6 @@ jobs:
             - cfg_name: "w_fp8_a_fp8_kv_cache_fp8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: fp8
               base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128
               export_flag: true
@@ -195,7 +187,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: grok
               model_path_suffix: grok_layer_num_1
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -204,7 +195,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -213,7 +203,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -222,7 +211,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -231,7 +219,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Gemma3_4B
               model_path_suffix: google/gemma-3-4b-it
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -240,7 +227,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -249,7 +235,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -258,7 +243,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_64
               base_params: --quant_scheme uint4_wo_64 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -267,7 +251,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -276,7 +259,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -285,7 +267,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: grok
               model_path_suffix: grok_layer_num_1
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -294,7 +275,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -303,7 +283,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -312,7 +291,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -321,7 +299,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Gemma3_4B
               model_path_suffix: google/gemma-3-4b-it
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -330,7 +307,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -339,7 +315,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -348,7 +323,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_64
               base_params: --quant_scheme uint4_wo_64 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -357,7 +331,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -366,7 +339,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -375,7 +347,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: grok
               model_path_suffix: grok_layer_num_1
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -384,7 +355,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -393,7 +363,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -402,7 +371,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -411,7 +379,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Gemma3_4B
               model_path_suffix: google/gemma-3-4b-it
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -420,7 +387,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512 --exclude_layers []
               export_flag: true
@@ -429,7 +395,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -438,7 +403,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -447,7 +411,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -456,7 +419,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -465,7 +427,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Facebook_Opt_125m
               model_path_suffix: facebook/opt-125m
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -474,7 +435,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Meta_Llama_2_7b
               model_path_suffix: meta-llama/Llama-2-7b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -483,7 +443,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: true
@@ -492,7 +451,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: true
@@ -501,7 +459,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: true
@@ -510,7 +467,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: true
@@ -519,7 +475,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_tensor_sym_with_rotation"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: int8
               base_params: --quant_scheme int8 --num_calib_data 128 --quant_algo rotation --seq_len 512
               export_flag: false
@@ -528,16 +483,14 @@ jobs:
             - cfg_name: "w_mxfp6_e2m3"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp6_e2m3
-              base_params: --quant_scheme w_mxfp6_e2m3 --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme w_mxfp6_e2m3 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128
               export_flag: true
@@ -546,7 +499,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128
               export_flag: true
@@ -555,7 +507,6 @@ jobs:
             - cfg_name: "w_int8_per_tensor_percentile"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_per_tensor_percentile
               base_params: --quant_scheme w_int8_per_tensor_percentile --num_calib_data 128
               export_flag: true
@@ -564,7 +515,6 @@ jobs:
             - cfg_name: "w_int8_per_tensor_mse"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_per_tensor_mse
               base_params: --quant_scheme w_int8_per_tensor_mse --num_calib_data 128
               export_flag: true
@@ -573,16 +523,14 @@ jobs:
             - cfg_name: "w_mxfp4"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_asym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int4_per_channel_asym
               base_params: --quant_scheme w_int4_per_channel_asym --num_calib_data 128
               export_flag: true
@@ -591,7 +539,6 @@ jobs:
             - cfg_name: "w_bfp16_per_group_sym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_bfp16_per_group_sym
               base_params: --quant_scheme w_bfp16_per_group_sym --num_calib_data 128
               export_flag: false
@@ -600,25 +547,22 @@ jobs:
             - cfg_name: "w_mxfp6_e3m2"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp6_e3m2
-              base_params: --quant_scheme w_mxfp6_e3m2 --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme w_mxfp6_e3m2 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxint8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxint8
-              base_params: --quant_scheme w_mxint8 --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme w_mxint8 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_fp8_per_channel_sym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_fp8_per_channel_sym
               base_params: --quant_scheme w_fp8_per_channel_sym --num_calib_data 128
               export_flag: true
@@ -627,7 +571,6 @@ jobs:
             - cfg_name: "w_int4_per_group_asym"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int4_per_group_asym
               base_params: --quant_scheme w_int4_per_group_asym --num_calib_data 128
               export_flag: true
@@ -636,7 +579,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: grok
               model_path_suffix: grok_layer_num_1
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -645,7 +587,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -654,7 +595,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -663,7 +603,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -672,7 +611,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Gemma3_4B
               model_path_suffix: google/gemma-3-4b-it
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -681,7 +619,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -690,7 +627,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -699,7 +635,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -708,7 +643,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -717,7 +651,6 @@ jobs:
             # - cfg_name: "w_uint4_per_channel_asym_with_awq"
             #   model_name: OLMo_1B-hf
             #   model_path_suffix: allenai/OLMo-1B-hf
-            #   script_path: internal_scripts/quantize_quark.py
             #   quant_scheme: w_uint4_per_channel_asym
             #   base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
             #   export_flag: false
@@ -726,7 +659,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
@@ -735,7 +667,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -744,7 +675,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -753,7 +683,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -762,7 +691,6 @@ jobs:
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
@@ -771,7 +699,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: grok
               model_path_suffix: grok_layer_num_1
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
@@ -780,7 +707,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -789,7 +715,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -798,7 +723,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -807,7 +731,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Gemma3_4B
               model_path_suffix: google/gemma-3-4b-it
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -816,7 +739,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -825,7 +747,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -834,7 +755,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_64
               base_params: --data_type bfloat16 --quant_scheme int4_wo_64 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -844,7 +764,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -853,7 +772,6 @@ jobs:
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: quantize_quark.py
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
@@ -862,7 +780,6 @@ jobs:
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: mxfp4
               base_params: --quant_scheme mxfp4 --num_calib_data 32
               export_flag: true
@@ -871,7 +788,6 @@ jobs:
             - cfg_name: "w_mxfp6_e3m2_a_mxfp6_e3m2"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: mxfp6_e3m2
               base_params: --quant_scheme mxfp6_e3m2 --num_calib_data 32
               export_flag: true
@@ -880,7 +796,6 @@ jobs:
             - cfg_name: "w_mxfp6_e2m3_a_mxfp6_e2m3"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: mxfp6_e2m3
               base_params: --quant_scheme mxfp6_e2m3 --num_calib_data 32
               export_flag: true
@@ -889,7 +804,6 @@ jobs:
             - cfg_name: "w_bfp16_a_bfp16"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: bfp16
               base_params: --quant_scheme bfp16 --num_calib_data 16
               export_flag: false
@@ -898,7 +812,6 @@ jobs:
             - cfg_name: "w_mx6_a_mx6"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: mx6
               base_params: --quant_scheme mx6 --num_calib_data 16
               export_flag: false
@@ -907,7 +820,6 @@ jobs:
             - cfg_name: "w_fp8_per_channel_static_a_fp8_per_token_dynamic"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_fp8_per_channel_static_a_fp8_per_token_dynamic
               base_params: --quant_scheme w_fp8_per_channel_static_a_fp8_per_token_dynamic
               export_flag: true
@@ -916,178 +828,150 @@ jobs:
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: grok
               model_path_suffix: grok_layer_num_1
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: Gemma3_1B
               model_path_suffix: google/gemma-3-1b-it
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: Gemma3_4B
               model_path_suffix: google/gemma-3-4b-it
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: GPT-OSS_20B
               model_path_suffix: openai/gpt-oss-20b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: OLMo_1B-hf
               model_path_suffix: allenai/OLMo-1B-hf
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_awq"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxfp8_a_mxfp8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp8_a_mxfp8
-              base_params: --quant_scheme w_mxfp8_a_mxfp8 --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme w_mxfp8_a_mxfp8 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "mx_fp8_dynamic"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: mx_fp8_dynamic
-              base_params: --quant_scheme mx_fp8_dynamic --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme mx_fp8_dynamic --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_mxint8_a_mxint8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxint8_a_mxint8
-              base_params: --quant_scheme w_mxint8_a_mxint8 --num_calib_data 128 --group_size 32
+              base_params: --quant_scheme w_mxint8_a_mxint8 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            - cfg_name: "w_mx_int8_per_group_sym"
-              model_name: Meta_Llama_3.1_8B
-              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_mx_int8_per_group_sym
-              base_params: --quant_scheme w_mx_int8_per_group_sym --num_calib_data 128 --group_size 32
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
-            - cfg_name: "w_mx_fp8_a_mx_fp8_kv_mx_fp8"
-              model_name: Meta_Llama_3.1_8B
-              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_mx_fp8_a_mx_fp8
-              base_params: --quant_scheme w_mx_fp8_a_mx_fp8 --num_calib_data 128 --kv_cache_dtype mxfp8 --group_size 32
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
+            # - cfg_name: "w_mxfp8_a_mxfp8_kv_mx_fp8"
+            #   model_name: Meta_Llama_3.1_8B
+            #   model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+            #   quant_scheme: w_mxfp8_a_mxfp8
+            #   base_params: --quant_scheme w_mxfp8_a_mxfp8 --num_calib_data 128 --kv_cache_dtype mxfp8
+            #   export_flag: false
+            #   export_format: ""
+            #   require_gpu_count: 1
             - cfg_name: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic
               base_params: --quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --num_calib_data 128
               export_flag: false
@@ -1096,7 +980,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: chatglm3-6b
               model_path_suffix: THUDM/chatglm3-6b
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_token_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
@@ -1105,7 +988,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_token_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
@@ -1114,7 +996,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: Phi-4-mini-instruct
               model_path_suffix: microsoft/Phi-4-mini-instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_token_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
@@ -1123,7 +1004,6 @@ jobs:
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: Qwen2.5-0.5B-Instruct
               model_path_suffix: Qwen/Qwen2.5-0.5B-Instruct
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_token_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
@@ -1132,25 +1012,22 @@ jobs:
             - cfg_name: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic_kv_fp8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic
               base_params: --quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --kv_cache_dtype fp8 --num_calib_data 128
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-            - cfg_name: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic_kv_fp8_per_tensor_dynamic"
-              model_name: Meta_Llama_3.1_8B
-              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
-              quant_scheme: w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic
-              base_params: --quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --kv_cache_dtype fp8_dynamic --num_calib_data 128
-              export_flag: false
-              export_format: ""
-              require_gpu_count: 1
+            # - cfg_name: "w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic_kv_fp8_per_tensor_dynamic"
+            #   model_name: Meta_Llama_3.1_8B
+            #   model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+            #   quant_scheme: w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic
+            #   base_params: --quant_scheme w_fp8_per_tensor_sym_a_fp8_per_tensor_sym_dynamic --kv_cache_dtype fp8_dynamic --num_calib_data 128
+            #   export_flag: false
+            #   export_format: ""
+            #   require_gpu_count: 1
             - cfg_name: "w_fp8_a_fp8_o_fp8"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_fp8_a_fp8_o_fp8
               base_params: --quant_scheme w_fp8_a_fp8_o_fp8 --num_calib_data 128
               export_flag: false
@@ -1159,7 +1036,6 @@ jobs:
             - cfg_name: "w_uint4_per_group_asym_with_autosmoothquant"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: quantize_quark.py
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
@@ -1168,16 +1044,14 @@ jobs:
             - cfg_name: "w_mxfp4_autosmoothquant"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int8_a_int8_per_token_dynamic_autosmooth"
               model_name: Meta_Llama_3.1_8B
               model_path_suffix: meta-llama/Meta-Llama-3.1-8B
-              script_path: internal_scripts/quantize_quark.py
               quant_scheme: w_int8_a_int8_per_token_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
               export_flag: false

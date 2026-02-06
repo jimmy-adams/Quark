@@ -112,7 +112,6 @@ jobs:
           '${{ matrix.cfg_name }}' \
           '${{ matrix.model_name }}' \
           '${HF_HOME}/pretrained_models/${{ matrix.model_path_suffix }}' \
-          '${{ matrix.script_path }}' \
           '${{ matrix.base_params }}' \
           '${{ matrix.export_flag }}' \
           '${{ matrix.export_format }}' \

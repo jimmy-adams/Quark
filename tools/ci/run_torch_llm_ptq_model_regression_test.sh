@@ -4,25 +4,23 @@
 
 set -eo pipefail
 
-if [ "$#" -lt 12 ]; then
-    echo "Usage: $0 <cfg_name> <model_name> <model_path> <script_path> <base_params> [export_flag] [export_format] [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version]"
+if [ "$#" -lt 11 ]; then
+    echo "Usage: $0 <cfg_name> <model_name> <model_path> <base_params> [export_flag] [export_format] [python_version] [onnxruntime_version] [pytorch_version] [accelerator_version] [transformers_version]"
     exit 1
 fi
 
 CFG_NAME="$1"
 MODEL_NAME="$2"
 MODEL_PATH="$3"
-SCRIPT_PATH="$4"
-BASE_PARAMS="$5"
-EXPORT_FLAG="$6"
-EXPORT_FORMAT="$7"
-PYTHON_VERSION="$8"
-ONNXRUNTIME_VERSION="$9"
-PYTORCH_VERSION="${10}"
-ACCELERATOR_VERSION="${11}"
-TRANSFORMERS_VERSION="${12}"
-PATH_OR_URL_TO_QUARK_WHEEL=${13:-""}
-
+BASE_PARAMS="$4"
+EXPORT_FLAG="$5"
+EXPORT_FORMAT="$6"
+PYTHON_VERSION="$7"
+ONNXRUNTIME_VERSION="$8"
+PYTORCH_VERSION="$9"
+ACCELERATOR_VERSION="${10}"
+TRANSFORMERS_VERSION="${11}"
+PATH_OR_URL_TO_QUARK_WHEEL=${12:-""}
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"
@@ -67,10 +65,11 @@ clean_quark_torch_extensions_cache
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
 
-# TODO: Use conda setup similar to tools/ci/unit_test.sh
-cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
-pip install -r requirements.txt
-pip install -r ../../../contrib/llm_eval/requirements.txt
+
+cd ${WORKSPACE_ROOT_DIR}
+pip install -r examples/torch/language_modeling/llm_ptq/requirements.txt
+pip install -r examples/contrib/llm_eval/requirements.txt
+cd tools/ci/
 
 OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_${EXPORT_FORMAT}"
 LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}.log"
@@ -135,7 +134,7 @@ if [ "$EXPORT_FLAG" == "true" ]; then
     fi
     LOG_FILE="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_export_${EXPORT_FORMAT}.log"
     SECONDS=0
-    CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --model_export ${EXPORT_FORMAT} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+    CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} --model_export ${EXPORT_FORMAT} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Export: ${CMD}"
     eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
     duration=$SECONDS
@@ -144,7 +143,7 @@ if [ "$EXPORT_FLAG" == "true" ]; then
     if [ "$EXPORT_FORMAT" == "hf_format" ]; then
         # Run import/reload test
         LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
-        IMPORT_CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
+        IMPORT_CMD="python3 ../../examples/torch/language_modeling/llm_ptq/quantize_quark.py --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
         if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [[ "$CFG_NAME" == *awq ]]; then
             IMPORT_CMD="${IMPORT_CMD} --quant_algo awq"
         fi
@@ -167,7 +166,7 @@ else
         EXTRA_PARAMS="$EXTRA_PARAMS --multi_device"
         IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_device"
     fi
-    CMD="python3 ${SCRIPT_PATH} --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
+    CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Quantization: ${CMD}"
     SECONDS=0
     eval "${CMD}" 2>&1 | tee -a "$LOG_FILE"
