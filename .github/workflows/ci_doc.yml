@@ -59,6 +59,7 @@ jobs:
               - '.github/workflows/ci_doc.yml'
               - 'quark/**'
               - 'docs/**'
+              - 'examples/**'
               - 'tutorials/**'
               - '**.rst'
               - '**.ipynb'
