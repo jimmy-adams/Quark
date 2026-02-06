@@ -441,25 +441,27 @@ class ModelQuantizer:
                     module.enable_observer()
                     module.disable_fake_quant()
 
-            # Calibrate all weights and biases by iterating through named_modules.
-            logger.info("Calibrating all weights and biases...")
-            self._calibrate_all_params(model)
-
-            # Disable observers for weight and bias quantizers after calibration
-            for module in model.modules():
-                if isinstance(module, QuantMixin):
-                    for quantizer in [module._weight_quantizer, module._bias_quantizer]:
-                        if quantizer is None:
-                            continue
-                        quantizers = [quantizer] if isinstance(quantizer, ScaledFakeQuantize) else quantizer
-                        for q in quantizers:
-                            if isinstance(q, ScaledFakeQuantize):
-                                q.disable_observer()
-
             assert dataloader is not None
+            # Calibrate all weights and biases by iterating through named_modules.
+            # Disable observers for weight and bias quantizers after calibration
+            if self.config.quant_mode is QuantizationMode.eager_mode:
+                # as for fx graph mode: QuantizedConvBatchNorm2d, must perform calib during forward
+                logger.info("Calibrating all weights and biases...")
+                self._calibrate_all_params(model)
+                for module in model.modules():
+                    if isinstance(module, QuantMixin):
+                        for quantizer in [module._weight_quantizer, module._bias_quantizer]:
+                            if quantizer is None:
+                                continue
+                            quantizers = [quantizer] if isinstance(quantizer, ScaledFakeQuantize) else quantizer
+                            for q in quantizers:
+                                if isinstance(q, ScaledFakeQuantize):
+                                    q.disable_observer()
+                logger.info("Running forward pass calibration for activations...")
+            elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
+                logger.info("Calibrating for fx graph model...")
 
             # Forward pass calibration (mainly for activations)
-            logger.info("Running forward pass calibration for activations...")
             with torch.no_grad():
                 for data in tqdm(dataloader):
                     if isinstance(data, dict):  # pragma: no cover
