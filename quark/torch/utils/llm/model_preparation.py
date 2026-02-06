@@ -25,6 +25,7 @@ if is_torch_available():
 if is_transformers_available():
     from transformers import (
         AutoConfig,
+        AutoModel,
         AutoModelForCausalLM,
         AutoTokenizer,
         Llama4ForCausalLM,
@@ -206,6 +207,16 @@ def get_model(
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
                 attn_implementation=attn_implementation,
+            )  # type: ignore[no-untyped-call]
+        elif config.model_type == "deepseek_vl_v2":
+            model = AutoModel.from_pretrained(
+                ckpt_path,
+                device_map=device,
+                torch_dtype=model_dtype,
+                max_memory=max_memory,
+                trust_remote_code=trust_remote_code,
+                attn_implementation=attn_implementation,
+                use_safetensors=True,
             )  # type: ignore[no-untyped-call]
         else:
             try:
