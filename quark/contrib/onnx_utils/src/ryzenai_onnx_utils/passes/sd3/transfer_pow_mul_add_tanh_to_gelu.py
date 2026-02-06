@@ -3,6 +3,7 @@
 
 import math
 
+import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -41,26 +42,25 @@ def is_supported_pattern(extractor, pow, mul, add, tanh) -> bool:
         return False
 
     # because of commutativity, the const value could be in either mul, depending on the graph.
-    try:
-        mul_const = mul4.input[1]
-    except ValueError:
-        mul_const = None
-
-    if mul_const is None:
-        mul_const = mul5.input[1]
-    mul5_value = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul_const, extractor)
+    if ryzenai_onnx_utils.matcher.is_initializer(mul4.input[1], extractor):
+        mul_const = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul4.input[1], extractor)
+    elif ryzenai_onnx_utils.matcher.is_initializer(mul5.input[1], extractor):
+        mul_const = ryzenai_onnx_utils.matcher.get_initializer_or_const(mul5.input[1], extractor)
+    else:
+        return False
 
     # https://pytorch.org/docs/stable/generated/torch.nn.GELU.html
     # GELU(x) when the approxiamate argument is tanh, Gelu is estimated with
     # GELU(x) = 0.5x * (1 + Tanh(sqrt(2./pi * (x + 0.044715 * x^3))))
-    return not (
-        math.fabs(mul2_value - 0.0447) > 3e-3
-        # check if the const is either equal to sqrt(2/pi) or 2/pi, either could
-        # be true depending on the pattern
-        or not (math.fabs(mul3_value - math.sqrt(2.0 / math.pi)) > 3e-3 and math.fabs(mul3_value - (2.0 / math.pi)))
-        or add1_value != 1
-        or math.fabs(mul5_value - 0.5) > 1e-5
-    )
+    if not np.isclose(mul2_value, 0.044715, atol=3e-3):
+        return False
+    # check if the const is either equal to sqrt(2/pi) or 2/pi, either could
+    # be true depending on the pattern
+    if not np.isclose(mul3_value, math.sqrt(2.0 / math.pi), atol=3e-3):
+        return False
+    if add1_value != 1:
+        return False
+    return np.isclose(mul_const, 0.5, atol=1e-5)
 
 
 def replacement(
@@ -94,12 +94,54 @@ PATTERN = [
         [
             "Pow([?,?], b0)",
             "Mul([b0,?], b1)",
-            "Add([?,b1],b2)",
-            "Mul([?,b2], b3)",
+            "Add([b1,?],b2)",
+            "Mul([b2,?], b3)",
             "Tanh([b3], b4)",
-            "Add([?,b4],b5)",
+            "Add([b4,?],b5)",
+            "Mul([b5,?],b6)",
+            "Mul([b6,?],?)",
+        ],
+    ),
+    SubPass(
+        "Add1",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            # swaps order from Add
+            "Add([?,b1],b2)",
+            "Mul([b2,?], b3)",
+            "Tanh([b3], b4)",
+            "Add([b4,?],b5)",
+            "Mul([b5,?],b6)",
+            "Mul([b6,?],?)",
+        ],
+    ),
+    SubPass(
+        "Add2",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            "Add([?,b1],b2)",
+            "Mul([b2,?], b3)",
+            "Tanh([b3], b4)",
+            "Add([b4,?],b5)",
+            # swaps order from Add1
             "Mul([?,b5],b6)",
-            "Mul([?,b6],?)",
+            "Mul([b6,?],?)",
+        ],
+    ),
+    SubPass(
+        "Add3",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            "Add([b1,?],b2)",
+            "Mul([b2,?], b3)",
+            "Tanh([b3], b4)",
+            "Add([b4,?],b5)",
+            # swaps order from Add
+            "Mul([?,b5],b6)",
+            "Mul([b6,?],?)",
         ],
     ),
     SubPass(
@@ -107,13 +149,26 @@ PATTERN = [
         [
             "Pow([?,?], b0)",
             "Mul([b0,?], b1)",
-            "Sum([?,b1],b2)",
-            "Sqrt(?, a1)",
-            "Mul([a1,b2], b3)",
+            "Sum([b1,?],b2)",
+            "Mul([b2,?], b3)",
             "Tanh([b3], b4)",
             "Sum([b4,?],b5)",
-            "Mul([?,?],a2)",
-            "Mul([a2,b5],?)",
+            "Mul([b5,?],b6)",
+            "Mul([b6,?],?)",
+        ],
+    ),
+    SubPass(
+        "Sum1",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            # swaps order from Sum
+            "Sum([?,b1],b2)",
+            "Mul([b2,?], b3)",
+            "Tanh([b3], b4)",
+            "Sum([b4,?],b5)",
+            "Mul([b5,?],b6)",
+            "Mul([b6,?],?)",
         ],
     ),
     SubPass(
@@ -121,13 +176,43 @@ PATTERN = [
         [
             "Pow([?,?], b0)",
             "Mul([b0,?], b1)",
+            # swaps order from Sum
             "Sum([?,b1],b2)",
-            "Sqrt(?, a1)",
-            "Mul([b2, a1], b3)",
+            "Mul([b2,?], b3)",
             "Tanh([b3], b4)",
             "Sum([b4,?],b5)",
-            "Mul([?,?],a2)",
-            "Mul([a2,b5],?)",
+            # swaps order from Sum1
+            "Mul([?,b5],b6)",
+            "Mul([b6,?],?)",
+        ],
+    ),
+    SubPass(
+        "Sum3",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            "Sum([b1,?],b2)",
+            "Mul([b2,?], b3)",
+            "Tanh([b3], b4)",
+            "Sum([b4,?],b5)",
+            # swaps order from Sum
+            "Mul([?,b5],b6)",
+            "Mul([b6,?],?)",
+        ],
+    ),
+    SubPass(
+        "Sum4",
+        [
+            "Pow([?,?], b0)",
+            "Mul([b0,?], b1)",
+            # swaps order from Sum
+            "Sum([?,b1],b2)",
+            "Mul([b2,?], b3)",
+            "Tanh([b3], b4)",
+            "Sum([b4,?],b5)",
+            # swap order of last two muls
+            "Mul([?,?],b6)",
+            "Mul([b6,b5],?)",
         ],
     ),
 ]

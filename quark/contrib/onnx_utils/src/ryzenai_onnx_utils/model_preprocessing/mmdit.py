@@ -18,6 +18,7 @@ def pre_optimize_passes() -> list[str]:
 
 def finalize() -> list[str]:
     return [
+        "normalize_binary_ops",
         "Nitro_E.transformer_preprocessing.normalize_mul_and_add_constants",
         "phi3_5.conv_to_nhwc_conv",
         "Nitro_E.transformer_preprocessing.split_to_slice",

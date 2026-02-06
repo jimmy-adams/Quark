@@ -139,6 +139,8 @@ class ReplaceParams:
         raise ValueError(f"Unsupported {prop_name} type saved or unhandled key {key}")
 
     def _get_properties(self, prop_name: str) -> list[str | int | float]:
+        if prop_name not in self.attributes:
+            return []
         prop = self.attributes[prop_name]
         if isinstance(prop, str | int | float):
             return [prop]

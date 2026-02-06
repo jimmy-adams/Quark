@@ -19,6 +19,7 @@ def pre_optimize_passes() -> list[str]:
 
 def finalize() -> list[str]:
     return [
+        "normalize_binary_ops",
         "phi3_5.conv_to_nhwc_conv",
         "sd3_5.replace_rmsnorm",
         "sd3.merge_sqrt_div_sqrt",
@@ -109,7 +110,7 @@ def optimize(
             sess_options.add_session_config_entry(key, value)
 
     # Set graph optimization level
-    sess_options.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    sess_options.graph_optimization_level = rt.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
 
     # To enable model serialization after graph optimization set this
     sess_options.optimized_model_filepath = str(output_model_path)

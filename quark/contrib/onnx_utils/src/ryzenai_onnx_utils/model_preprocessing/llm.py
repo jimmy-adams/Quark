@@ -15,6 +15,7 @@ def finalize() -> list[str]:
         "remove_parallel_casts",
         "simplify_casts",
         "remove_dangling_nodes",
+        "normalize_constants",
         "normalize_binary_ops",
         # ORT will break apart Gelu which we want to keep fused
         "sd3.transfer_pow_mul_add_tanh_to_gelu",

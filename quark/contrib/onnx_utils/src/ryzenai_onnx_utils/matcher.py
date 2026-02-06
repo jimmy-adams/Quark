@@ -602,7 +602,10 @@ def get_initializer_or_const(
 
     # we know it's a string name at this point and it might be from a Constant node
     name = name_or_tensor
-    parent_node = find_nodes_by_output(name, extractor.graph)[0]
+    parent_nodes = find_nodes_by_output(name, extractor.graph)
+    if not parent_nodes:
+        raise ValueError(f"{name} is not an initializer and may be a graph input")
+    parent_node = parent_nodes[0]
     if parent_node.op_type == "Constant":
         return get_initializer_as_numpy(parent_node.attribute[0].t, extractor, do_reshape)
     elif len(parent_node.input) == 1 and is_initializer(parent_node.input[0], extractor):
@@ -1572,7 +1575,7 @@ class Matcher:
         all_matched_pairs = []
         all_matched_set = set()
         for index, node in enumerate(model.graph.node):
-            if node.op_type in {"Scan", "Loop", "If", "Constant"}:
+            if node.op_type in {"Scan", "Loop", "If"}:
                 continue
             else:
                 # since the matcher can now use any node as the anchor, reduce

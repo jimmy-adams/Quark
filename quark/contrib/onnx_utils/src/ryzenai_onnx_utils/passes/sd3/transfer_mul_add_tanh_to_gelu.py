@@ -133,4 +133,4 @@ PATTERN = [
         ],
     ),
 ]
-REPLACEMENT = [replacement] * 2
+REPLACEMENT = [replacement] * len(PATTERN)

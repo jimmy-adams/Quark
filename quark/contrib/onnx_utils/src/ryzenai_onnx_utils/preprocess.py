@@ -805,7 +805,11 @@ def can_expr_be_resolved(expr: str, symbol_table: set[str]) -> bool:
 def infer_symbolic_shapes(model: onnx.ModelProto) -> onnx.ModelProto:
     # huisu: SymbolicShapeInference has bugs with nhwcconv with fixed shapes
     # cannot replace the existing shape inference with SymbolicShapeInference
-    inferred_model: onnx.ModelProto | None = SymbolicShapeInference.infer_shapes(model, auto_merge=True, verbose=1)
+    try:
+        inferred_model: onnx.ModelProto | None = SymbolicShapeInference.infer_shapes(model, auto_merge=True, verbose=1)
+    except Exception as e:
+        _logger.warning(f"Symbolic shape inference failed with error: {e}. Proceeding with original model.")
+        inferred_model = model
     assert inferred_model is not None
     return inferred_model
 
