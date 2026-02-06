@@ -150,7 +150,7 @@ def replacement(
         qk_coeff = q_coeff * k_coeff
         qk_coeff = qk_coeff[0]
     else:
-        qk_coeff = onnx.helper.get_node_attr_value(qk_matmul, "alpha")[0]
+        qk_coeff = onnx.helper.get_node_attr_value(qk_matmul, "alpha")
 
     proj_qk = ryzenai_onnx_utils.matcher.get_shape(qk_matmul.input[0], extractor)[-1]
     onnx_mha_scale = np.float16(1.0 / math.sqrt(proj_qk))
