@@ -100,6 +100,8 @@ def is_concat_supported_pattern(extractor: onnx.utils.Extractor, concat_node: on
     if len(inputs) != 2:
         return False
     a_shape, b_shape = inputs
+    if len(a_shape) == 1 and len(b_shape) == 1:
+        return False
     if len(a_shape) == 2 and len(b_shape) == 2:
         return False
     if not (len(concat_node.input) == 2 and len(concat_node.output) == 1):
