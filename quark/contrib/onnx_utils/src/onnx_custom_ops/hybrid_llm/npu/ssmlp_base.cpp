@@ -1214,7 +1214,8 @@ static void silu_cpu(
 static void gelu_cpu(
   const std::uint16_t* in_ptr, float* out_ptr, int M, int N
 ) {
-  for (size_t i = 0; i < M * N; ++i) {
+  const size_t total_elems = static_cast<size_t>(M) * static_cast<size_t>(N);
+  for (size_t i = 0; i < total_elems; ++i) {
     constexpr double B = 0.7978845608028654;  // sqrt(2.0 / M_PI)
     constexpr double C = 0.044715;
     auto x = bfloat16_to_float_single(in_ptr[i]);

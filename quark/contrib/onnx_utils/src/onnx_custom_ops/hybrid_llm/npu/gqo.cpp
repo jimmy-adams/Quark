@@ -206,7 +206,8 @@ auto AttnMaskLut::get(int32_t seq_len) const {
 void AttnMaskLut::fill(
   uint16_t* attn_mask, int seq_len, int64_t local_window_size
 ) {
-  std::memset(attn_mask, 0, seq_len * seq_len * sizeof(uint16_t));
+  const size_t seq_len_u = static_cast<size_t>(seq_len);
+  std::memset(attn_mask, 0, seq_len_u * seq_len_u * sizeof(uint16_t));
   const uint16_t neg_inf_ui16 =
     float_to_bfloat16(-std::numeric_limits<float>::infinity());
 
@@ -1195,9 +1196,9 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
   ss_->rope_outbos_ = ss_->rope_->get_outputs();
   // uint16_t* rope_out = rope_outbos_[0].map<uint16_t*>();
   uint16_t* a_bo_map = ss_->rope_inbos_[0].map<uint16_t*>();
-  MemCpy((void*)a_bo_map, (void*)input, N * S * H * sizeof(uint16_t));
-
-  const size_t in_bo_size = N * S * H * sizeof(uint16_t);
+  const size_t in_bo_size = static_cast<size_t>(N) * static_cast<size_t>(S) *
+                            static_cast<size_t>(H) * sizeof(uint16_t);
+  MemCpy((void*)a_bo_map, (void*)input, in_bo_size);
   const size_t in_bo_offset = 0;
 
   RecordDuration(Metric::XRTBOSync, [&]() {
@@ -1567,13 +1568,11 @@ void execute_softmax_npu(
 ) {
   if (sync_mask) {
     uint16_t* mask_bo_map = softmax_mask.map<uint16_t*>();
-    epx.MemCpy(
-      (void*)mask_bo_map, (void*)mCasted,
-      seq_query_len * seq_key_len * sizeof(uint16_t)
-    );
+    const size_t mask_size = static_cast<size_t>(seq_query_len) *
+                             static_cast<size_t>(seq_key_len) *
+                             sizeof(std::uint16_t);
+    epx.MemCpy((void*)mask_bo_map, (void*)mCasted, mask_size);
     // Sync
-    const size_t mask_size =
-      seq_query_len * seq_key_len * sizeof(std::uint16_t);
     const size_t mask_offset = 0;
     epx.RecordDuration(Metric::XRTBOSync, [&]() {
       softmax_mask.sync(XCL_BO_SYNC_BO_TO_DEVICE, mask_size, mask_offset);
@@ -1614,7 +1613,8 @@ void execute_softmax_cpu(
 
   const float d_k_scale = scale;
 
-  size_t dim_2_stride = seq_query_len * seq_query_len;
+  size_t dim_2_stride =
+    static_cast<size_t>(seq_query_len) * static_cast<size_t>(seq_query_len);
   size_t dim_1_stride = seq_query_len;
 
   for (int i = 0; i < num_heads; i++) {
@@ -2529,8 +2529,11 @@ static inline void update_bmm2_output(
   uint16_t* bmm2_out_ptr, std::vector<float>& cpu_attention_score_acc,
   const int M, const int num_heads, const int head_dim
 ) {
+  const size_t num_elems = static_cast<size_t>(M) *
+                           static_cast<size_t>(num_heads) *
+                           static_cast<size_t>(head_dim);
   float_buffer_to_bfloat16(
-    cpu_attention_score_acc.data(), M * num_heads * head_dim, bmm2_out_ptr
+    cpu_attention_score_acc.data(), num_elems, bmm2_out_ptr
   );
 }
 
@@ -2914,11 +2917,13 @@ void AMDGQOKernel::token_mha_cpu(
   const auto kv_chunk_size =
     kv_num_heads_ * key_chunk_size * H * sizeof(std::uint16_t);
 
-  const auto bmm1_out_chunk_size =
-    N * kNumQueryToken * key_chunk_size * sizeof(std::uint16_t);
+  const size_t bmm1_out_chunk_size =
+    static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken) *
+    static_cast<size_t>(key_chunk_size) * sizeof(std::uint16_t);
 
-  const auto bmm2_out_chunk_size =
-    N * kNumQueryToken * H * sizeof(std::uint16_t);
+  const size_t bmm2_out_chunk_size =
+    static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken) *
+    static_cast<size_t>(H) * sizeof(std::uint16_t);
 
   // xrt::bo bmm1_scratch_input = xrt::bo(
   //   ss_->bmm1_outputs_[0], bmm1_input_scratch_size_,
@@ -2955,9 +2960,15 @@ void AMDGQOKernel::token_mha_cpu(
 
   std::vector<row_mask_info> softmax_mask_info(kNumQueryToken);
 
-  std::vector<softmax_row_state> softmax_state(N * kNumQueryToken);
+  std::vector<softmax_row_state> softmax_state(
+    static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken)
+  );
 
-  std::vector<float> cpu_attention_score_acc(kNumQueryToken * N * H, 0.0f);
+  std::vector<float> cpu_attention_score_acc(
+    static_cast<size_t>(kNumQueryToken) * static_cast<size_t>(N) *
+      static_cast<size_t>(H),
+    0.0f
+  );
 
   auto key_chunk_idx = 0;
 
@@ -2977,14 +2988,16 @@ void AMDGQOKernel::token_mha_cpu(
           &yCasted
             [kv_head_idx * S_k * H +
              (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
-          num_key_datums * H * sizeof(uint16_t)
+          static_cast<size_t>(num_key_datums) * static_cast<size_t>(H) *
+            sizeof(uint16_t)
         );
         memcpy(
           &v_bo_map[kv_head_idx * key_chunk_size * H],
           &y2Casted
             [kv_head_idx * S_k * H +
              (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
-          num_key_datums * H * sizeof(uint16_t)
+          static_cast<size_t>(num_key_datums) * static_cast<size_t>(H) *
+            sizeof(uint16_t)
         );
       }
     } else {
@@ -3103,9 +3116,10 @@ void AMDGQOKernel::token_mha_cpu(
     bmm2_out_ptr, cpu_attention_score_acc, kNumQueryToken, N, H
   );
 
-  ss_->bmm2_outputs_[0].sync(
-    XCL_BO_SYNC_BO_TO_DEVICE, kNumQueryToken * N * H * sizeof(std::uint16_t), 0
-  );
+  const size_t bmm2_out_bytes = static_cast<size_t>(kNumQueryToken) *
+                                static_cast<size_t>(N) *
+                                static_cast<size_t>(H) * sizeof(std::uint16_t);
+  ss_->bmm2_outputs_[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, bmm2_out_bytes, 0);
 }
 
 void AMDGQOKernel::chunked_mha_aie(
@@ -3169,7 +3183,9 @@ void AMDGQOKernel::chunked_mha_aie(
     // which right now is the same buffer as bmm1_inputs_[0]
     // to avoid clobbering this make copy of Q
 
-    Q_tmp.resize(N * S_q * H);
+    Q_tmp.resize(
+      static_cast<size_t>(N) * static_cast<size_t>(S_q) * static_cast<size_t>(H)
+    );
     xCasted = ss_->bmm1_inputs_[0].map<uint16_t*>();
 
     memcpy(Q_tmp.data(), xCasted, Q_tmp.size() * sizeof(std::uint16_t));
@@ -3211,14 +3227,17 @@ void AMDGQOKernel::chunked_mha_aie(
 
     std::vector<row_mask_info> softmax_mask_info(context_chunk_size);
 
-    const auto q_chunk_size =
-      N * context_chunk_size * H * sizeof(std::uint16_t);
+    const size_t q_chunk_size = static_cast<size_t>(N) *
+                                static_cast<size_t>(context_chunk_size) *
+                                static_cast<size_t>(H) * sizeof(std::uint16_t);
     const auto kv_chunk_size =
       kv_num_heads_ * context_chunk_size * H * sizeof(std::uint16_t);
-    const auto mask_size =
-      context_chunk_size * context_chunk_size * sizeof(std::uint16_t);
-    const auto bmm1_out_chunk_size =
-      N * context_chunk_size * context_chunk_size * sizeof(std::uint16_t);
+    const size_t mask_size = static_cast<size_t>(context_chunk_size) *
+                             static_cast<size_t>(context_chunk_size) *
+                             sizeof(std::uint16_t);
+    const size_t bmm1_out_chunk_size =
+      static_cast<size_t>(N) * static_cast<size_t>(context_chunk_size) *
+      static_cast<size_t>(context_chunk_size) * sizeof(std::uint16_t);
 
     const auto num_query_chunks =
       (gqa_attrs.seq_len + context_chunk_size - 1) / context_chunk_size;
@@ -3233,22 +3252,30 @@ void AMDGQOKernel::chunked_mha_aie(
     for (auto i = 0; i < num_query_chunks; i++) {
       // state for doing online softmax
 
-      std::vector<softmax_row_state> softmax_state(N * context_chunk_size);
+      std::vector<softmax_row_state> softmax_state(
+        static_cast<size_t>(N) * static_cast<size_t>(context_chunk_size)
+      );
 
       // copy over chunks of query for each head - Q_i
       auto num_datums = std::min(context_chunk_size, remaining_seq);
       remaining_seq -= num_datums;
 
-      std::vector<float> cpu_attention_score_acc(num_datums * N * H, 0.0f);
+      std::vector<float> cpu_attention_score_acc(
+        static_cast<size_t>(num_datums) * static_cast<size_t>(N) *
+          static_cast<size_t>(H),
+        0.0f
+      );
 
-      const auto bmm2_out_chunk_size =
-        num_datums * N * H * sizeof(std::uint16_t);
+      const size_t bmm2_out_chunk_size =
+        static_cast<size_t>(num_datums) * static_cast<size_t>(N) *
+        static_cast<size_t>(H) * sizeof(std::uint16_t);
 
       for (auto head_idx = 0; head_idx < N; head_idx++) {
         memcpy(
           &q_bo_map[head_idx * context_chunk_size * H],
           &xCasted[head_idx * S_q * H + i * context_chunk_size * H],
-          num_datums * H * sizeof(uint16_t)
+          static_cast<size_t>(num_datums) * static_cast<size_t>(H) *
+            sizeof(uint16_t)
         );
       }
 
@@ -3291,12 +3318,14 @@ void AMDGQOKernel::chunked_mha_aie(
             memcpy(
               &k_bo_map[kv_head_idx * context_chunk_size * H],
               &yCasted[kv_head_idx * S_k * H + j * context_chunk_size * H],
-              num_key_datums * H * sizeof(uint16_t)
+              static_cast<size_t>(num_key_datums) * static_cast<size_t>(H) *
+                sizeof(uint16_t)
             );
             memcpy(
               &v_bo_map[kv_head_idx * context_chunk_size * H],
               &y2Casted[kv_head_idx * S_k * H + j * context_chunk_size * H],
-              num_key_datums * H * sizeof(uint16_t)
+              static_cast<size_t>(num_key_datums) * static_cast<size_t>(H) *
+                sizeof(uint16_t)
             );
           }
         } else {
@@ -3421,7 +3450,10 @@ void AMDGQOKernel::chunked_mha_aie(
   }
 
   ss_->bmm2_outputs_[0].sync(
-    XCL_BO_SYNC_BO_TO_DEVICE, S_q * N * H * sizeof(std::uint16_t), 0
+    XCL_BO_SYNC_BO_TO_DEVICE,
+    static_cast<size_t>(S_q) * static_cast<size_t>(N) * static_cast<size_t>(H) *
+      sizeof(std::uint16_t),
+    0
   );
 }
 
@@ -3645,23 +3677,26 @@ inline void Split_QKV(void* raw_data, size_t n) {
   const int& N_kv = data->N_kv;
   const int& S = data->S;
   const int& H = data->H;
-  auto q_src_offset = n * (N_q + 2 * N_kv) * H;
-  auto k_src_offset = q_src_offset + N_q * H;
-  auto v_src_offset = k_src_offset + N_kv * H;
-  auto q_dst_offset = n * N_q * H;
-  auto k_dst_offset = n * N_kv * H;
-  auto v_dst_offset = n * N_kv * H;
+  const size_t nh_q = static_cast<size_t>(N_q) * static_cast<size_t>(H);
+  const size_t nh_kv = static_cast<size_t>(N_kv) * static_cast<size_t>(H);
+  const size_t row_stride = nh_q + 2 * nh_kv;
+  const size_t q_src_offset = n * row_stride;
+  const size_t k_src_offset = q_src_offset + nh_q;
+  const size_t v_src_offset = k_src_offset + nh_kv;
+  const size_t q_dst_offset = n * nh_q;
+  const size_t k_dst_offset = n * nh_kv;
+  const size_t v_dst_offset = n * nh_kv;
   std::memcpy(
     data->q + q_dst_offset, data->packed_qkv + q_src_offset,
-    N_q * H * sizeof(uint16_t)
+    nh_q * sizeof(uint16_t)
   );
   std::memcpy(
     data->k + k_dst_offset, data->packed_qkv + k_src_offset,
-    N_kv * H * sizeof(uint16_t)
+    nh_kv * sizeof(uint16_t)
   );
   std::memcpy(
     data->v + v_dst_offset, data->packed_qkv + v_src_offset,
-    N_kv * H * sizeof(uint16_t)
+    nh_kv * sizeof(uint16_t)
   );
 
   // since this code is parallelized, no nead to performance track memcpys
@@ -3673,19 +3708,22 @@ inline void Split_QKV_transV(void* raw_data, size_t n) {
   const int& N_kv = data->N_kv;
   const int& S = data->S;
   const int& H = data->H;
-  auto q_src_offset = n * (N_q + 2 * N_kv) * H;
-  auto k_src_offset = q_src_offset + N_q * H;
-  auto v_src_offset = k_src_offset + N_kv * H;
-  auto q_dst_offset = n * N_q * H;
-  auto k_dst_offset = n * N_kv * H;
+  const size_t nh_q = static_cast<size_t>(N_q) * static_cast<size_t>(H);
+  const size_t nh_kv = static_cast<size_t>(N_kv) * static_cast<size_t>(H);
+  const size_t row_stride = nh_q + 2 * nh_kv;
+  const size_t q_src_offset = n * row_stride;
+  const size_t k_src_offset = q_src_offset + nh_q;
+  const size_t v_src_offset = k_src_offset + nh_kv;
+  const size_t q_dst_offset = n * nh_q;
+  const size_t k_dst_offset = n * nh_kv;
 
   std::memcpy(
     data->q + q_dst_offset, data->packed_qkv + q_src_offset,
-    N_q * H * sizeof(uint16_t)
+    nh_q * sizeof(uint16_t)
   );
   std::memcpy(
     data->k + k_dst_offset, data->packed_qkv + k_src_offset,
-    N_kv * H * sizeof(uint16_t)
+    nh_kv * sizeof(uint16_t)
   );
 
   const int& D1 = data->S;
@@ -3709,9 +3747,12 @@ inline void Split_QKV_transAll(void* raw_data, size_t n) {
   const int& N_kv = data->N_kv;
   const int& S = data->S;
   const int& H = data->H;
-  auto q_src_offset = n * (N_q + 2 * N_kv) * H;
-  auto k_src_offset = q_src_offset + N_q * H;
-  auto v_src_offset = k_src_offset + N_kv * H;
+  const size_t nh_q = static_cast<size_t>(N_q) * static_cast<size_t>(H);
+  const size_t nh_kv = static_cast<size_t>(N_kv) * static_cast<size_t>(H);
+  const size_t row_stride = nh_q + 2 * nh_kv;
+  const size_t q_src_offset = n * row_stride;
+  const size_t k_src_offset = q_src_offset + nh_q;
+  const size_t v_src_offset = k_src_offset + nh_kv;
 
   // packed qkv has columns are concatenated [Q | K | V]
   //  i.e. data packed in each row of S as [N_q * H | N_kv * H | N_kv * H]
@@ -3975,7 +4016,9 @@ void AMDGQOKernel::updateKvCache(
   const int seq_len, ONNXTensorElementDataType present_k_data_type,
   bool with_custom_allocator
 ) {
-  size_t K_size = N_kv * seq_len * head_size;
+  const size_t K_size = static_cast<size_t>(N_kv) *
+                        static_cast<size_t>(seq_len) *
+                        static_cast<size_t>(head_size);
 
   const std::vector<int64_t> K_shape_2 = {1, N_kv, seq_len, head_size};
 
@@ -3995,7 +4038,9 @@ void AMDGQOKernel::updateKvCache(
 
   if (present_k_data_type != ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
     // Convert V from BFloat16 to Float16
-    size_t V_size = N_kv * seq_len * head_size;
+    const size_t V_size = static_cast<size_t>(N_kv) *
+                          static_cast<size_t>(seq_len) *
+                          static_cast<size_t>(head_size);
     auto cast_buffer_size =
       K_size * sizeof(Ort::Float16_t) + V_size * sizeof(Ort::Float16_t);
     cast_buffer_object = allocator_.AllocateBuffer(cast_buffer_size);
@@ -4982,7 +5027,8 @@ std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> AMDGQOKernel::copyRewindKvCache(
 
       // copy converted old k to dest
       size_t offset_old_dst =
-        i * full_S_padded * gqa_attrs.head_size;  // i*full_S_padded*128
+        static_cast<size_t>(i) * static_cast<size_t>(full_S_padded) *
+        static_cast<size_t>(gqa_attrs.head_size);  // i*full_S_padded*128
       memcpy(
         k_concat_buf_bf16_p + offset_old_dst, bf16_buf.Data<uint16_t>(),
         N1_K_size_old * sizeof(uint16_t)
@@ -5006,7 +5052,8 @@ std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> AMDGQOKernel::copyRewindKvCache(
     for (int i = 0; i < kv_num_heads_; i++) {
       // copy converted old k to dest
       size_t offset_old_dst =
-        i * full_S_padded * gqa_attrs.head_size;  // i*full_S_padded*128
+        static_cast<size_t>(i) * static_cast<size_t>(full_S_padded) *
+        static_cast<size_t>(gqa_attrs.head_size);  // i*full_S_padded*128
       memcpy(
         k_concat_buf_bf16_p + offset_old_dst,
         pask_k_p_base + i * past_sequence_length * gqa_attrs.head_size,
@@ -5050,8 +5097,11 @@ void AMDGQOKernel::runAieMhaRewind(
     gqa_attrs.head_size;  // batch==1, each piece in kv_num_heads_ =1
   for (int i = 0; i < kv_num_heads_; i++) {
     size_t offset_new_dst =
-      (i * full_S_padded + rewind_pos) *
-      gqa_attrs.head_size;  // no need *sizeof(uint16_t) here
+      (static_cast<size_t>(i) * static_cast<size_t>(full_S_padded) +
+       static_cast<size_t>(rewind_pos)) *
+      static_cast<size_t>(
+        gqa_attrs.head_size
+      );  // no need *sizeof(uint16_t) here
     size_t offset_new_src = i * gqa_attrs.seq_len * gqa_attrs.head_size;
     MemCpy(
       k_concat_buf_bf16_p + offset_new_dst, bf16_k_rope_data + offset_new_src,
@@ -5521,7 +5571,9 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
        ->k_data_ptr[kv_head_idx * seq_len * head_size + seq_idx * head_size];
   std::uint16_t* dest_ptr =
     &rotate_payload->present_k_data
-       [kv_head_idx * kv_total_seq_len * head_size + dest_pos_id * head_size];
+       [kv_head_idx * static_cast<size_t>(kv_total_seq_len) *
+          static_cast<size_t>(head_size) +
+        static_cast<size_t>(dest_pos_id) * static_cast<size_t>(head_size)];
 
   auto half_rotary_dim = rotate_payload->half_rotary_dim;
   const float* cos_cache_base =

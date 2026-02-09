@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2025 Advanced Micro Devices, Inc.
+// Copyright (c) 2025 Advanced Micro Devices, Inc.
 
 #include "conv_split_mul.hpp"
 
@@ -239,8 +239,11 @@ void AMDConvSplitMulKernel::ConvCpu(
 
   PROFILING_START(cast_wts)
   // reuse partial split2_ptr buffer for wts.
-  float* wts_fp_ptr =
-    (float*)ss_->split2_ptr_ + alignTo4096(4 * out_dims[2] * sizeof(float));
+  constexpr size_t kWeightBufferOffsetMultiplier = 4;
+  float* wts_fp_ptr = reinterpret_cast<float*>(
+    reinterpret_cast<std::uint8_t*>(ss_->split2_ptr_) +
+    alignTo4096(kWeightBufferOffsetMultiplier * out_dims[2] * sizeof(float))
+  );
   ryzenai::bfloat16_buffer_to_float(wts_bf16_ptr, wts_elems, wts_fp_ptr);
   PROFILING_END(cast_wts, false, name().c_str())
 
@@ -332,7 +335,7 @@ void AMDConvSplitMulKernel::initBufBos(size_t seq_len) {
   ss_->conv_in_ptr_ = (uint16_t*)(ss_->total_buf_ + offset);
   offset += alignTo4096(conv_in0_len);
 
-  ss_->split0_ptr_ = (uint16_t*)ss_->total_buf_ + offset;
+  ss_->split0_ptr_ = (uint16_t*)(ss_->total_buf_ + offset);
   offset += alignTo4096(ss_->split0_sz);
 
   ss_->split2_ptr_ = (uint16_t*)(ss_->total_buf_ + offset);

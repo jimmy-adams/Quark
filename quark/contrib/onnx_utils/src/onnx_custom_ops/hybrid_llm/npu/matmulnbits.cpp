@@ -220,8 +220,9 @@ void AMDMatMulNBitsKernel::execute(
     }
 
     const size_t in_bo_size = output_M * wts_shape[0] * sizeof(std::uint16_t);
-    const size_t in_bo_offset =
-      dst_row_index * wts_shape[0] * sizeof(std::uint16_t);
+    const size_t in_bo_offset = static_cast<size_t>(dst_row_index) *
+                                static_cast<size_t>(wts_shape[0]) *
+                                sizeof(std::uint16_t);
 
     RecordDuration(Metric::XRTBOSync, [&]() {
       input_bos[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, in_bo_size, in_bo_offset);

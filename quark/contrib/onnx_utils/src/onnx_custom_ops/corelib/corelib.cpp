@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "external_data.hpp"
+#include "mladf_version.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "operator.hpp"
 #include "ort.hpp"
@@ -56,7 +57,11 @@ struct CoreLibKernelBase {
 
     if (path.empty()) return {};
 
-    proto::Header header = proto::getHeader(path.string());
+    auto header_ptr = proto::getHeader(path.string());
+    if (header_ptr == nullptr) {
+      return {};
+    }
+    proto::Header header = *header_ptr;
 
     external_data_ = std::make_shared<ExternalData>(
       ExternalData{std::move(header), std::move(path)}
@@ -116,13 +121,14 @@ struct CoreLibMatmulKernelBase : CoreLibKernelBase {
   // once it is removed, we can just use mladf_version
   const MladfVersion v1 = MladfVersion::v1;
   const MladfVersion v2 = MladfVersion::v2;
-  const auto mladf_version =
+  const std::string mladf_version_ =
     GetAttribute<std::string>("mladf_version", v1.str());
-  if (mladf_version == v1.str()) {
-    non_bfp16_weights_ = GetAttribute<std::string>("is_bfp16", "") != "weights";
-  } else {
-    non_bfp16_weights_ = mladf_version != v2.str();
-  }
+  const bool non_bfp16_weights_ = [&]() -> bool {
+    if (mladf_version_ == v1.str()) {
+      return GetAttribute<std::string>("is_bfp16", "") != "weights";
+    }
+    return mladf_version_ != v2.str();
+  }();
 
   corelib::MatMulOperator op_;
 };

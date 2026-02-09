@@ -120,7 +120,8 @@ static void bind_experts(
 
     if (need_expert && !is_loaded) {
       const_bo_map[expert_idx] = gemm->bind_bo(
-        (void*)packed_expert_ptrs.at(fc_expert_idx), packed_expert_sz, kReadOnly
+        (void*)packed_expert_ptrs.at(fc_expert_idx),
+        static_cast<size_t>(packed_expert_sz), kReadOnly
       );
     }
   }

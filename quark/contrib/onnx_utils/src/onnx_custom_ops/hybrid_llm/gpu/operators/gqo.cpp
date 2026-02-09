@@ -711,10 +711,12 @@ GQOOperator::GQOOperator(
     (isPackedQKV) ? (queryHiddenSize / (queryNumHeads + 2 * kvNumHeads))
                   : (queryHiddenSize / queryNumHeads);
 
-  int64 q_size = m_gqoParams.gqa.batchSize * queryNumHeads *
-                 m_gqoParams.gqa.sequenceLength * queryHeadSize;
-  int64 kv_size = m_gqoParams.gqa.batchSize * kvNumHeads *
-                  m_gqoParams.gqa.sequenceLength * queryHeadSize;
+  const int64 q_size =
+    static_cast<int64>(batchSize) * static_cast<int64>(queryNumHeads) *
+    static_cast<int64>(sequenceLength) * static_cast<int64>(queryHeadSize);
+  const int64 kv_size =
+    static_cast<int64>(batchSize) * static_cast<int64>(kvNumHeads) *
+    static_cast<int64>(sequenceLength) * static_cast<int64>(queryHeadSize);
 
   m_qkvOffsetsVector.push_back(q_size * Tensor::ElementSize(m_dataType));
   m_qkvOffsetsVector.push_back(

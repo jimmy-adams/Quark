@@ -2,6 +2,7 @@
 #include "operators/multHeadAttn.h"
 
 #include <sstream>
+#include <string>
 
 #include "context.h"
 
@@ -33,8 +34,14 @@ void MhaOperator::ValidateMhaParams(const MhaParams& params) const {
   if ((m_dataType != DML_TENSOR_DATA_TYPE_FLOAT32) &&
       (m_dataType != DML_TENSOR_DATA_TYPE_FLOAT16)) {
     std::stringstream ss;
-    ss << "MHA only supports Float and Float16, not "
-       << params.dataType.c_str();
+    ss << "MHA only supports Float and Float16, not ";
+#if defined(_WIN32)
+    ss << winrt::to_string(params.dataType);
+#else
+    // This operator is Windows/DirectML-only; keep the message generic if this
+    // TU is ever parsed/compiled on non-Windows builds.
+    ss << "<unsupported>";
+#endif
     throw std::runtime_error(ss.str());
   }
 }
@@ -53,7 +60,9 @@ MhaOperator::MhaOperator(
 
   if (params.packing == L"Cross") {
     const std::vector<int64> sizeQ{
-      params.batch, params.qSeq, params.headCount * params.sizeHeads
+      params.batch, params.qSeq,
+      static_cast<int64>(params.headCount) *
+        static_cast<int64>(params.sizeHeads)
     };
 
     const std::vector<int64> sizeKV{
@@ -80,7 +89,8 @@ MhaOperator::MhaOperator(
   }
 
   const std::vector<int64> sizeOut{
-    params.batch, params.qSeq, params.headCount * params.sizeHeads
+    params.batch, params.qSeq,
+    static_cast<int64>(params.headCount) * static_cast<int64>(params.sizeHeads)
   };
   const std::vector<int64> stridesOut{-1, -1, -1};
   m_outputTensorDescVec.at(0) =
