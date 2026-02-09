@@ -46,6 +46,24 @@ option(ONNX_UTILS_BUILD_TESTS "Build tests" OFF)
 option(ONNX_UTILS_USE_STATIC_PROTOBUF "Use static protobuf" ON)
 option(ONNX_UTILS_USE_STATIC_DD "Use static DynamicDispatch" ON)
 option(ONNX_UTILS_USE_RYZENAI_EP "Use RyzenAI EP" OFF)
+set(
+  RYZENAI_BIN_METADATA_REPO_URL
+  "https://gitenterprise.xilinx.com/FaaSApps/ryzenai_bin_metadata.git"
+  CACHE STRING
+  "Git URL for ryzenai_bin_metadata (DLL version resource on Windows). Used when ONNX_UTILS_USE_RYZENAI_EP=ON and MSVC."
+)
+set(
+  RYZENAI_BIN_METADATA_GIT_TAG
+  "main"
+  CACHE STRING
+  "Git tag or branch for ryzenai_bin_metadata FetchContent."
+)
+set(
+  RYZENAI_BIN_METADATA_DIR
+  ""
+  CACHE PATH
+  "Local path to ryzenai_bin_metadata (optional). If set, used instead of FetchContent for DLL version resource."
+)
 option(
   ONNX_UTILS_INSTALL_PROTOBUF
   "Install protobuf files (only valid if building Protobuf from source)"
@@ -114,6 +132,53 @@ if(NOT DEFINED SKBUILD)
 
   if(ONNX_UTILS_USE_RYZENAI_EP AND NOT DEFINED ONNX_UTILS_RYZENAI_EP_NAME)
     set(ONNX_UTILS_RYZENAI_EP_NAME "RyzenAILightExecutionProvider")
+  endif()
+
+  # ryzenai_bin_metadata for Windows DLL version resource (onnxruntime_providers_ryzenai.dll)
+  # Use RYZENAI_BIN_METADATA_DIR if set (local path); otherwise FetchContent from repo.
+  set(RYZENAI_DLL_VERSIONING_ENABLED OFF)
+  set(ryzenai_bin_metadata_SOURCE_DIR "")
+  if(MSVC AND ONNX_UTILS_USE_RYZENAI_EP)
+    if(
+      RYZENAI_BIN_METADATA_DIR
+      AND EXISTS "${RYZENAI_BIN_METADATA_DIR}/binMetaData.cmake"
+    )
+      set(ryzenai_bin_metadata_SOURCE_DIR "${RYZENAI_BIN_METADATA_DIR}")
+      message(
+        STATUS
+        "Using local ryzenai_bin_metadata: ${ryzenai_bin_metadata_SOURCE_DIR}"
+      )
+    endif()
+    if(NOT ryzenai_bin_metadata_SOURCE_DIR)
+      include(FetchContent)
+      FetchContent_Declare(
+        ryzenai_bin_metadata
+        GIT_REPOSITORY ${RYZENAI_BIN_METADATA_REPO_URL}
+        GIT_TAG ${RYZENAI_BIN_METADATA_GIT_TAG}
+      )
+      FetchContent_GetProperties(ryzenai_bin_metadata)
+      if(NOT ryzenai_bin_metadata_POPULATED)
+        FetchContent_Populate(ryzenai_bin_metadata)
+      endif()
+    endif()
+    if(
+      ryzenai_bin_metadata_SOURCE_DIR
+      AND EXISTS "${ryzenai_bin_metadata_SOURCE_DIR}/binMetaData.cmake"
+    )
+      list(APPEND CMAKE_MODULE_PATH ${ryzenai_bin_metadata_SOURCE_DIR})
+      include(binMetaData)
+      binmetadata_precompile_version_rc(${ryzenai_bin_metadata_SOURCE_DIR})
+      set(RYZENAI_DLL_VERSIONING_ENABLED ON)
+      message(
+        STATUS
+        "Ryzen AI DLL versioning enabled: ${ryzenai_bin_metadata_SOURCE_DIR}"
+      )
+    elseif(NOT ryzenai_bin_metadata_SOURCE_DIR)
+      message(
+        WARNING
+        "ryzenai_bin_metadata fetched but binMetaData.cmake not found; DLL versioning skipped"
+      )
+    endif()
   endif()
 
   if(ONNX_UTILS_ENABLE_DD)
@@ -204,6 +269,12 @@ if(NOT DEFINED SKBUILD)
   install(DIRECTORY include/ DESTINATION include)
 
   add_subdirectory(src/onnx_custom_ops)
+
+  if(RYZENAI_DLL_VERSIONING_ENABLED)
+    binmetadata_add_version_rc_to_targets(
+      ${CMAKE_CURRENT_SOURCE_DIR}/amd-owned-cmake-targets.txt
+    )
+  endif()
 
   if(ONNX_UTILS_BUILD_EXAMPLES)
     add_subdirectory(examples)
