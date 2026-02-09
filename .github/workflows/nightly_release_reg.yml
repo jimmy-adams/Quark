@@ -106,7 +106,7 @@ jobs:
     with:
       branch: ${{ matrix.branch }}
       caller_name: ${{ github.workflow }}
-      python_version: 3.12
+      python_version: 3.13
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       transformers_version: 4.57

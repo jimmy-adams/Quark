@@ -86,7 +86,7 @@ function Invoke-WithVisualStudio {
     Path to conda installation directory (e.g., C:\Users\user\miniforge3).
 
 .PARAMETER PythonVersion
-    Python version to install (e.g., "3.12").
+    Python version to install (e.g., "3.13").
 
 .PARAMETER CondaEnvName
     Name for the conda environment to create.

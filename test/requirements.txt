@@ -1,5 +1,5 @@
 accelerate<1.12
-brevitas==0.10.3
+brevitas
 gguf==0.6.0
 huggingface_hub
 importlib-metadata

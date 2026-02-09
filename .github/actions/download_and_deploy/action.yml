@@ -61,7 +61,7 @@ runs:
       if: ${{ inputs.deploy_type == 'testreports' }}
       uses: actions/setup-python@v4
       with:
-        python-version: '3.12'
+        python-version: '3.13'
     - name: Update gh-pages and Record commit id of testreports
       shell: bash
       env:

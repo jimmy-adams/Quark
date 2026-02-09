@@ -9,7 +9,7 @@ name = "ryzenai_onnx_utils"
 version = "0.10.0.dev0"
 description = "onnx utils"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "colorlog",
   "numpy",

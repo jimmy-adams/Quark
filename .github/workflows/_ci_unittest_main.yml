@@ -13,7 +13,7 @@ on:
       python-version:
         required: true
         type: string
-        description: "Python version (e.g. 3.12)"
+        description: "Python version (e.g. 3.13)"
       onnxruntime-version:
         required: true
         type: string

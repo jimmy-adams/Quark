@@ -19,7 +19,7 @@ on:
       python-version:
         required: true
         type: string
-        description: "Single-quoted list of Python versions separated by commas (e.g. `3.11` or `'3.11','3.12'`)"
+        description: "Single-quoted list of Python versions separated by commas (e.g. `3.11` or `'3.12','3.13'`)"
       pytorch-version:
         required: true
         type: string
@@ -77,7 +77,7 @@ jobs:
     - name: Select python version for the new image
       id: select_python_version
       run: |
-        echo "selected_python_version=[${{ inputs.python-version || '\"3.11\",\"3.12\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_python_version=[${{ inputs.python-version || '\"3.11\",\"3.12\",\"3.13\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_python_version=$(grep 'selected_python_version' ${GITHUB_OUTPUT})"
     - name: Select pytorch version for the new image
       id: select_pytorch_version

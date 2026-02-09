@@ -13,7 +13,7 @@ _install_onnxruntime_from_artifactory() {
     onnxruntime_version=${1}    # e.g., 1.22.0
     accelerator_version=${2}          # e.g., cpu, rocm-6.2, rocm-6.2.4
     onnxruntime_flavor=${3}     # e.g., onnxruntime, onnxruntime_rocm
-    python_version=${4}         # e.g., 3.12
+    python_version=${4}         # e.g., 3.13
 
     # Form Artifactory URL
     base_url="https://xcoartifactory.xilinx.com/artifactory"
@@ -30,10 +30,10 @@ _install_onnxruntime_from_artifactory() {
 }
 
 install_onnxruntime() {
-    onnxruntime_version=${1}       # e.g., 1.22.2, 1.21.1, 1.20.1
+    onnxruntime_version=${1}       # e.g., 1.22.2, 1.21.1
     accelerator_version=${2}             # e.g., cpu, cuda, rocm
-    python_version=${3}            # e.g., 3.11
-    conda_env_name=${4}            # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
+    python_version=${3}            # e.g., 3.13
+    conda_env_name=${4}            # e.g., quark_reg_py313_onnxruntime1222_torch290 for python 3.13, onnxruntime 1.22.2 and torch 2.9.0
     workspace_root_dir=${5}        # e.g., /root/github/quark
 
     echo "Installing ONNX Runtime ${onnxruntime_version}..."

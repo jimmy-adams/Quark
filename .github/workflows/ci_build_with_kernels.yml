@@ -99,7 +99,7 @@ jobs:
       fail-fast: true
       matrix:
         accelerator-version: ["cpu"] # to be aligned with images names
-        python-version: ["3.12"]  # The latest version
+        python-version: ["3.13"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
@@ -162,7 +162,7 @@ jobs:
       matrix:
         github-runner-gpu-label: ["MI210", "MI250", "MI300"]
         accelerator-version: ["rocm-6.4"]
-        python-version: ["3.12"]
+        python-version: ["3.13"]
         onnxruntime-version: ["1.22.2"]
         torch-version: ["2.9.0"]
         os-version: ["ubuntu-22.04"]
@@ -233,7 +233,7 @@ jobs:
   #     fail-fast: true
   #     matrix:
   #       accelerator-version: ["cuda-12.8"] # to be aligned with images names
-  #       python-version: ["3.12"]  # The latest version
+  #       python-version: ["3.13"]  # The latest version
   #       onnxruntime-version: ["1.22.2"]  # The latest version
   #       torch-version: ["2.9.0"]  # The latest version
   #       os-version: ["ubuntu-22.04"]
@@ -304,7 +304,7 @@ jobs:
       fail-fast: true
       matrix:
         accelerator-version: ["cpu"] # Windows CPU runner - race condition on conda env names
-        python-version: ["3.12"]
+        python-version: ["3.13"]
         onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
         transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
@@ -386,7 +386,7 @@ jobs:
         # github-runner-gpu-label: ["V100", "H100", "H200"]  # TODO: Uncomment this when H100 and H200 are available
         github-runner-gpu-label: ["V100"]
         accelerator-version: ["cuda-12.8"]
-        python-version: ["3.12"]
+        python-version: ["3.13"]
         onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
         transformers-version: ["4.57"]
@@ -483,7 +483,7 @@ jobs:
   #     fail-fast: true
   #     matrix:
   #       accelerator-version: ["rocm-6.4"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
-  #       python-version: ["3.12"]
+  #       python-version: ["3.13"]
   #       onnxruntime-version: ["1.22.0"]
   #       torch-version: ["2.9.0"]
   #       transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release

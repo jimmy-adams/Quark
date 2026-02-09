@@ -17,7 +17,7 @@ For example, you can perform a typical interactive user installation of Minicond
 
    wget "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
    bash Miniforge3-$(uname)-$(uname -m).sh
-   conda create -y -n AMD_Quark python=3.12
+   conda create -y -n AMD_Quark python=3.13
    conda activate AMD_Quark
 
 You may then use ``pip`` to install Quark into your Python environment from PyPI, and all dependencies.
@@ -78,7 +78,7 @@ The rest of this guide gives more specific installation instructions for:
 Install Python
 ^^^^^^^^^^^^^^
 
-Python 3.10, 3.11 or 3.12 is required. *Python 3.13 is not currently supported* by Quark's dependencies.
+Python 3.11, 3.12 or 3.13 is required. *Python 3.14 is not currently supported* by Quark's dependencies.
 
 On all platforms we recommend installing Python with an environment such as `Miniforge <https://github.com/conda-forge/miniforge>`_,
 which will simplify installation of dependencies.
@@ -93,7 +93,7 @@ and that you install the dependencies from the following subsections into that e
 
 .. code-block:: bash
 
-   conda create -n AMD_Quark python=3.12
+   conda create -n AMD_Quark python=3.13
    conda activate AMD_Quark
 
 Verify your Python version is one of those supported with:
@@ -102,7 +102,7 @@ Verify your Python version is one of those supported with:
 
    python --version
 
-You should see the version number returned e.g. ``Python 3.12.9``, which is fine.
+You should see the version number returned e.g. ``Python 3.13.0``, which is fine.
 
 If you are using an conda-based environment, such as Miniforge,
 we recommend that you install the following dependencies with ``pip install``.
