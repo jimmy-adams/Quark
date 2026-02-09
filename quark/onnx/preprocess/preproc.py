@@ -88,7 +88,8 @@ def apply_pre_optimization_before_algo(
 
     if extra_options.get("SimplifyModel", True):
         try:
-            float_model = optimize_model_using_onnxslim(float_model)
+            onnxslim_config = extra_options.get("SimplifyModelOptions", {})
+            float_model = optimize_model_using_onnxslim(float_model, onnxslim_config)
         except Exception as e:
             logger.warning(f"Fail to simplify the float model because of {e}.")
 

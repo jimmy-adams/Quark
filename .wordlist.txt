@@ -314,6 +314,7 @@ dynmaic
 EarlyStop
 EleutherAI
 elif
+EliminationSlice
 elwadd
 EMA
 emb
@@ -992,6 +993,7 @@ simp
 SimpleConv
 Simplifier
 SimplifyModel
+SimplifyModelOptions
 SimulateDPU
 SkipPreprocess
 SmoothAlpha
