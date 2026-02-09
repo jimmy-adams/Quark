@@ -21,7 +21,7 @@ if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
     GIT_REPOSITORY
       "https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch.git"
     # current latest tag of main
-    GIT_TAG "8e4b80c3a184f90d338f6ce99065e51e69087275"
+    GIT_TAG "904bee7a37c194514f3416f6e84fed165ed5e31f"
     SYSTEM
   )
   set(
@@ -65,6 +65,7 @@ if(NOT DynamicDispatch_FOUND)
       INTERFACE_INCLUDE_DIRECTORIES
         ${DYNAMIC_DISPATCH_SRC}/src
         ${DYNAMIC_DISPATCH_SRC}/include
+        ${DYNAMIC_DISPATCH_SRC}/xclbin/include
         ${XRT_INCLUDE_DIRS}
   )
 
@@ -83,6 +84,7 @@ else()
       INTERFACE_INCLUDE_DIRECTORIES
         ${DYNAMIC_DISPATCH_SRC}/src
         ${DYNAMIC_DISPATCH_SRC}/include
+        ${DYNAMIC_DISPATCH_SRC}/xclbin/include
         ${XRT_INCLUDE_DIRS}
   )
   set_target_properties(

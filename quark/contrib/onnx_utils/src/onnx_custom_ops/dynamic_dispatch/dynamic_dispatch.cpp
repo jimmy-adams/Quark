@@ -93,6 +93,38 @@ void loadKVCache(
 namespace ryzenai::onnx_utils {
 
 namespace {
+
+using VAI_MM = VitisAI::RM::VAIMemoryManager;
+
+std::shared_ptr<VAI_MM>& getSharedMemoryManagerInstance() {
+  static std::shared_ptr<VAI_MM> instance = nullptr;
+  return instance;
+}
+
+std::mutex& getMemoryManagerMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+// Get or create shared memory manager
+std::shared_ptr<VAI_MM> getSharedMemoryManager(xrt::hw_context& ctx) {
+  std::lock_guard<std::mutex> lock(getMemoryManagerMutex());
+
+  auto& shared_mm = getSharedMemoryManagerInstance();
+  if (!shared_mm) {
+    shared_mm = std::make_shared<VAI_MM>();
+
+    // Configure BO lifecycle strategies
+    auto sc_bo_lc = VitisAI::RM::BOLifeCycle::SHARED;
+    auto in_bo_lc = VitisAI::RM::BOLifeCycle::SHARED;
+    auto out_bo_lc = VitisAI::RM::BOLifeCycle::SHARED;
+
+    shared_mm->init_xrt_allocator(ctx, sc_bo_lc, in_bo_lc, out_bo_lc);
+  }
+
+  return shared_mm;
+}
+
 bool isLlmModel(ModelType model_type) {
   if (model_type != ModelType::Unknown) {
     return model_type == ModelType::Llm_Token ||
@@ -280,6 +312,12 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
   return {kernel_name, cfg};
 }
 
+bool useSharedMemory(ModelType model_type) {
+  // Enable shared memory for SD30 models
+  return model_type == ModelType::Sd30_Mmdit ||
+         model_type == ModelType::Sd30_VAE;
+}
+
 const std::string ModelTypeToString(ModelType type) {
   switch (type) {
     case ModelType::Unet:
@@ -333,20 +371,51 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
         ? getConfig(model_type_, preemption, model_hash)
         : getConfig(model_type_, preemption, model_hash);
     cfg.cache_dir = model_directory_;
-    if (auto xclbin_path = dd_root_ + xclbin_;
-        xclbin_[0] == '/' && fs::exists(fs::path(xclbin_path))) {
+
+    use_shared_memory_ = useSharedMemory(model_type_);
+
+    std::string xclbin_path;
+    std::vector<char> xclbin_content;
+
+    if (xclbin_[0] == '/' && fs::exists(fs::path(dd_root_ + xclbin_))) {
       // legacy name and external xclbin file exists
-      auto xclbin_content = OpsFusion::read_bin_file<char>(xclbin_path);
-      rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-        xclbin_path, xclbin_content, kernel_name
-      );
+      xclbin_path = dd_root_ + xclbin_;
+      xclbin_content = OpsFusion::read_bin_file<char>(xclbin_path);
     } else {
       if (xclbin_[0] == '/') {
         // legacy name but no external xclbin file exists so assume it's in
         // the shared library
         xclbin_ = "stx_" + fs::path(xclbin_).stem().string();
       }
-      rt_ = std::make_unique<OpsFusion::FusionRuntime>(xclbin_, kernel_name);
+      xclbin_path = xclbin_;
+      xclbin_content =
+        XclbinContainer::getInstance().has_xclbin_content(xclbin_path)
+          ? XclbinContainer::getInstance().get_xclbin_content(xclbin_path)
+          : OpsFusion::read_bin_file<char>(xclbin_path);
+    }
+
+    if (use_shared_memory_) {
+      xrt_ctx_ = ryzenai::dynamic_dispatch::xrt_context::get_instance(
+        xclbin_path, 0, std::map<std::string, std::uint32_t>{}, xclbin_content
+      );
+
+      ctx_ = xrt_ctx_->get_context();
+      auto shared_mm = getSharedMemoryManager(ctx_);
+
+      // Create FusionRuntime with external context and shared memory manager
+      rt_ = std::make_unique<OpsFusion::FusionRuntime>(
+        &ctx_, xclbin_content, kernel_name, shared_mm
+      );
+    } else {
+      // Fallback to original behavior without buffer sharing
+      if (!xclbin_content.empty()) {
+        rt_ = std::make_unique<OpsFusion::FusionRuntime>(
+          xclbin_path, xclbin_content, kernel_name
+        );
+      } else {
+        rt_ =
+          std::make_unique<OpsFusion::FusionRuntime>(xclbin_path, kernel_name);
+      }
     }
 
     cfg.instr_xrt_bo_stack_size_mb =
