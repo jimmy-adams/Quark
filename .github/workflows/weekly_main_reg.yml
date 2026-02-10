@@ -344,56 +344,56 @@ jobs:
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Mistral_7B_v0.1
               model_path_suffix: mistralai/Mistral-7B-v0.1
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: chatglm3_6b
               model_path_suffix: THUDM/chatglm3-6b
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: microsoft_phi_2
               model_path_suffix: microsoft/phi-2
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: EleutherAI_gpt_j_6b
               model_path_suffix: EleutherAI/gpt-j-6b
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Qwen_Qwen1.5_MoE_A2.7B_Chat
               model_path_suffix: Qwen/Qwen1.5-MoE-A2.7B-Chat
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
-              quant_scheme: w_int4_per_group_sym
-              base_params: --data_type bfloat16 --quant_scheme w_int4_per_group_sym --num_calib_data 128 --group_size -1 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 2
@@ -455,7 +455,7 @@ jobs:
               model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 2
@@ -464,7 +464,7 @@ jobs:
               model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo awq --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 2
@@ -482,7 +482,7 @@ jobs:
               model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
               quant_scheme: w_uint4_per_channel_asym
-              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --group_size -1
+              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 2
@@ -500,7 +500,7 @@ jobs:
               model_name: Mixtral-8x7B-Instruct-v0.1
               model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
               quant_scheme: w_mxfp4
-              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --group_size 32 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128  --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 2
