@@ -99,6 +99,7 @@ Key Features
    Exporting Quantized Models <pytorch/export/quark_export>
    Best Practices for Post-Training Quantization (PTQ) <pytorch/quark_torch_best_practices>
    Debugging quantization Degradation <pytorch/debug>
+   File-to-File LLM Quantization <pytorch/file2file_quantization>
    Language Model Optimization <pytorch/llm_quark>
    Activation/Weight Smoothing (SmoothQuant) <pytorch/smoothquant>
    Auto SmoothQuant <tutorials/torch/auto_smoothquant_document_and_example>
