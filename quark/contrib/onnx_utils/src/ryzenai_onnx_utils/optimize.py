@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import ryzenai_onnx_utils
 import ryzenai_onnx_utils.lora as lora_processor
 import ryzenai_onnx_utils.partitioner as partitioner
 import ryzenai_onnx_utils.postprocess as postprocesser
 import ryzenai_onnx_utils.preprocess as preprocesser
 import ryzenai_onnx_utils.strategy_builder as strategy_builder
 import ryzenai_onnx_utils.strategy_builder.llm as llm_strategy_builder
+import ryzenai_onnx_utils.utils
 
 _logger = logging.getLogger(__name__)
 
@@ -45,6 +45,7 @@ class OptimizeArgs:
         self.include: list[str] = args.include
         self.include_only: list[str] = args.include_only
         self.exclude: list[str] = args.exclude
+        self.attributes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.attributes)
 
         self.external_data_extension = args.external_data_extension
 
@@ -303,6 +304,14 @@ def configure_parser(subparser: argparse._SubParsersAction):
         "--prefill-fusion-eager-fallback",
         action=argparse.BooleanOptionalAction,
         help="For prefill npu_fusion models, enable/disable fallback to eager execution for unsupported sequence lengths",
+    )
+
+    llm_parser.add_argument(
+        "--attributes",
+        help="Any additional attributes to set for all models, in key=value format",
+        action="extend",
+        nargs="+",
+        type=str,
     )
 
     return optimize_parser
@@ -645,6 +654,8 @@ def llm_token_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     tmp_token_model = output_dir / "tmp_model_npu_token_fusion.onnx"
     args.output_model = tmp_token_model
     token_builder = _llm_npu_token_fusion(args, llm_strategy_builder.LlmMode.NPU_TOKEN_FUSION)
+    # assume that the external data from the prefill side will be a superset
+    token_builder.keep_external_data = False
     token_config = token_builder.generate_genai_config(args.output_model.stem)
 
     _logger.info("Preparing NPU eager prefill + NPU fusion token model")
@@ -692,6 +703,8 @@ def llm_prefill_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     tmp_prefill_model = output_dir / "tmp_model_npu_prefill_fusion.onnx"
     args.output_model = tmp_prefill_model
     prefill_builder = _llm_npu_prefill_fusion(args, llm_strategy_builder.LlmMode.NPU_PREFILL_FUSION)
+    # assume that the external data from the token side will be a superset
+    prefill_builder.keep_external_data = False
     prefill_config = prefill_builder.generate_genai_config(args.output_model.stem)
 
     _logger.info("Preparing NPU fusion prefill + GPU eager token model")
@@ -773,6 +786,7 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     # this relies on the assumption that the external data for both prefill and
     # token models are the same. Arbitrarily only keep the token model's
     if token_builder.keep_external_data:
+        token_config.set_option("external_data_file", f"{global_output_model.stem}.pb.bin")
         _rename_external_data_file(args, tmp_token_model, global_output_model)
 
     _logger.info("Preparing NPU fusion prefill + NPU fusion token model")
@@ -791,8 +805,6 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
         _delete_model(args, tmp_reference_model)
         _delete_model(args, tmp_prefill_model)
         _delete_model(args, tmp_token_model)
-
-    # TODO: the external data in the eager mode is not correct
 
     prefill_config.merge(token_config)
     prefill_config.set_filename(global_output_model.name)

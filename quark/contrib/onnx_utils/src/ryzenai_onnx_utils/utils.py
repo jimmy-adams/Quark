@@ -4,6 +4,7 @@ import importlib.util
 import logging
 import string
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -145,3 +146,35 @@ def load_module_from_file(file_name: Path, name: str) -> ModuleType:
     assert loader is not None
     loader.exec_module(module)
     return module
+
+
+def parse_runtime_attributes(
+    attributes: list[str] | None, custom_handlers: dict[str, Callable[[str], Any]] | None = None
+) -> dict[str, Any]:
+    """
+    Convert a list of key-value pairs of the form "key=value" from the command-line to a dictionary
+
+    Args:
+        attributes (list[str] | None): Key-value pairs from the CLI
+        custom_handlers (dict[str, Callable[[str], Any]] | None, optional): If any keys need special
+            handling, you can use a custom handler to convert the value to the final one. Defaults
+            to None.
+
+    Raises:
+        ValueError: Raised if unexpected key-value pair is passed
+
+    Returns:
+        dict[str, Any]: Dictionary of attributes
+    """
+    attributes_dict: dict[str, Any] = {}
+    if attributes is not None:
+        for attribute in attributes:
+            if "=" not in attribute:
+                raise ValueError(f"Invalid attribute key-value provided: {attribute}")
+            split_string = attribute.split("=")
+            key = split_string[0].strip()
+            if custom_handlers is not None and key in custom_handlers:
+                attributes_dict[key] = custom_handlers[key](split_string[1])
+            else:
+                attributes_dict[key] = split_string[1].strip()
+    return attributes_dict

@@ -869,17 +869,6 @@ def dynamic_shape_infer(input_path: Path, output_path: Path, save_as_external: b
             )
 
 
-def parse_runtime_attributes(attributes: list[str] | None) -> dict[str, str]:
-    attributes_dict = {}
-    if attributes is not None:
-        for attribute in attributes:
-            if "=" not in attribute:
-                raise ValueError(f"Invalid attribute key-value provided: {attribute}")
-            split_string = attribute.split("=")
-            attributes_dict[split_string[0].strip()] = split_string[1].strip()
-    return attributes_dict
-
-
 def main(args: argparse.Namespace) -> None:
     save_as_external = args.save_as_external
 
@@ -893,7 +882,7 @@ def main(args: argparse.Namespace) -> None:
     if not args.keep_dynamic:
         tmp_model = args.input_path.parent / "tmp_1.onnx"
         _logger.info("Fixing input and output shapes...")
-        fixed_shapes = parse_runtime_attributes(args.fixed_shapes)
+        fixed_shapes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.fixed_shapes)
         num_graphs, input_map, multiple_shapes = fix_input_output_shapes(
             extractor,
             tmp_model,

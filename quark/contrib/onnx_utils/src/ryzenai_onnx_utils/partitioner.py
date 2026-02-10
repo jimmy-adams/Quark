@@ -477,22 +477,6 @@ def confirm_or_exit(prompt: str, force: bool) -> None:
         sys.exit(0)
 
 
-def parse_runtime_attributes(attributes: list[str] | None) -> dict[str, Any]:
-    attributes_dict: dict[str, Any] = {}
-    if attributes is not None:
-        for attribute in attributes:
-            if "=" not in attribute:
-                raise ValueError(f"Invalid attribute key-value provided: {attribute}")
-            split_string = attribute.split("=")
-            attributes_dict[split_string[0].strip()] = split_string[1].strip()
-            if split_string[0].strip() == "dynamic_shape_list":
-                value = json.loads(split_string[1].replace("'", '"').strip())
-                if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-                    raise TypeError("invalid dynamic_shape_list attr, shoudl be list(dict)")
-                attributes_dict[split_string[0].strip()] = value
-    return attributes_dict
-
-
 def expression_value_inference(expression: tuple[str | int, ...], shape_candidate: dict[str, Any]) -> list[Any]:
     symbolic_func = {
         "floor": sp.floor,
@@ -571,7 +555,17 @@ def partition_main(args: argparse.Namespace) -> None:
             logger.handlers[0].setLevel(logging.DEBUG)
         else:
             logger.handlers[0].setLevel(logging.INFO)
-    runtime_attributes = parse_runtime_attributes(args.attributes)
+
+    def dynamic_shape_list_handler(value: str) -> Any:
+        value = json.loads(value.replace("'", '"').strip())
+        if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+            raise TypeError("invalid dynamic_shape_list attr, shoudl be list(dict)")
+        return value
+
+    custom_handlers = {
+        "dynamic_shape_list": dynamic_shape_list_handler,
+    }
+    runtime_attributes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.attributes, custom_handlers)
 
     input_path = input_path.absolute()
     output_path = output_path.absolute()

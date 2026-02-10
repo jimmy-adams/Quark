@@ -60,6 +60,10 @@ class LlmModelBase:
 
         self._clamp_dynamic_shape_list()
 
+        # set at the end to override anything that may have been auto-set
+        for key, value in self.args.attributes.items():
+            self._set_attribute(key, value)
+
         with open(output_strategy_path, "w") as f:
             yaml.dump(self.base_strategy, f)
 
@@ -125,7 +129,12 @@ class LlmModelBase:
         self._set_default_jit_attribute(self.default_jit_enabled)
 
         if self.args.lora:
+            # skip lm_head conversion to match manual partition behavior
+            self._set_attribute("skip_lm_head", True)
             self.genai_config.set_option("hybrid_opt_npu_pdi_name", "DPU_4")
+            self.genai_config.set_option("hybrid_opt_enable_dynamic_dpm", "1")
+            self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
+            self.genai_config.set_option("hybrid_opt_init_prompt_size", "3072")
 
         self._set_attribute("xclbins", "")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
@@ -150,6 +159,7 @@ class LlmModelBase:
         if self.args.lora:
             self.pass_builder.add_pass("remove_obsolete_lora_inputs")
             self.keep_external_data = True
+            self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
 
         self.pass_builder.add_step(self._path("cast_logits"))
         self.pass_builder.add_step(self._path("cleanup"))
@@ -177,6 +187,7 @@ class LlmModelBase:
         if self.args.lora:
             self.pass_builder.add_pass("remove_obsolete_lora_inputs")
             self.keep_external_data = True
+            self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
         # must occur before cast_logits
         self.pass_builder.add_pass("promote_slices")
         self.pass_builder.add_step(self._path("cast_logits"))
@@ -240,6 +251,7 @@ class LlmModelBase:
             self._set_attribute("xclbins", "stx_LLM_TPS_mladf_2x4x4_bfp16_gemm_flat_rms_silu_mul")
             self._set_attribute("lora", True)
             self._set_attribute("pdi_id", 0)
+            self._set_attribute("skip_lm_head", True)
         elif self.args.dynamic_attention_mask or self.args.ctrl_pkt:
             self._set_attribute("xclbins", "stx_LLM_TPS_10bo_mladf_2x4x4_bfp16_gemm_mlp_flat_rms")
         else:
@@ -308,6 +320,7 @@ class LlmModelBase:
 
         if self.args.lora:
             self._set_attribute("lora", True)
+            self._set_attribute("skip_lm_head", True)
             self._set_attribute(
                 # some shapes removed for memory
                 "dynamic_shape_list",
