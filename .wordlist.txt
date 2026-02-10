@@ -411,6 +411,7 @@ GHE
 github
 Github
 glb
+GLM
 GlobalAveragePool
 gpt
 gptq
@@ -595,6 +596,7 @@ Microscaling
 microsoft
 Miniconda
 Miniforge
+Minimax
 minimalistic
 mininum
 minmax
