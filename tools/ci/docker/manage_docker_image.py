@@ -491,8 +491,9 @@ def delete_remote_image_older_than(older_than: str, docker_registry: str, patter
     _, repository_path = docker_registry.split("/", maxsplit=1) if "/" in docker_registry else ["", docker_registry]
     logger.debug(f"Repository path: {repository_path}")
 
-    older_than_timestamp = datetime.strptime(older_than, "%Y/%m/%d").timestamp()
-    logger.debug(f"Cutoff timestamp: {older_than_timestamp} ({older_than})")
+    # Parse cutoff date as a date object (not datetime) to compare only dates, not times
+    older_than_date = datetime.strptime(older_than, "%Y/%m/%d").date()
+    logger.debug(f"Cutoff date: {older_than_date}")
     jf_rt_s_command = ["jf", "rt", "s", f"{repository_path}/{pattern}*/manifest.json"]
     logger.debug(f"Executing search command: {' '.join(jf_rt_s_command)}")
     try:
@@ -508,15 +509,17 @@ def delete_remote_image_older_than(older_than: str, docker_registry: str, patter
     skipped_count = 0
     for image_meta in images_json:
         image_path = image_meta["path"].replace("/manifest.json", "")
-        created_timestamp = datetime.fromisoformat(image_meta["created"]).timestamp()
-        created_date = datetime.fromisoformat(image_meta["created"]).strftime("%Y-%m-%d")
-        logger.debug(f"Image {image_path}: created={created_date}, timestamp={created_timestamp}")
-        if created_timestamp < older_than_timestamp:
+        created_datetime = datetime.fromisoformat(image_meta["created"])
+        created_date = created_datetime.date()
+        logger.debug(f"Image {image_path}: created={created_date}")
+        if created_date < older_than_date:
             logger.debug(f"Image {image_path} is older than cutoff, deleting...")
             delete_remote_image(docker_registry, image_path)
             deleted_count += 1
         else:
-            logger.debug(f"Skipping deletion of {image_path} (created {created_date}, not older than {older_than})")
+            logger.debug(
+                f"Skipping deletion of {image_path} (created {created_date}, not older than {older_than_date})"
+            )
             skipped_count += 1
     logger.info(f"Deletion complete: {deleted_count} deleted, {skipped_count} skipped")
 

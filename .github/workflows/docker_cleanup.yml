@@ -11,7 +11,7 @@ on:
       delete-older-than:
         required: false
         type: string
-        description: "Images older than this will be removed. Default is 21 days ago (e.g. `2025/06/16`)"
+        description: "Images older than this will be removed. Default is 45 days ago (e.g. `2025/06/16`)"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
@@ -27,8 +27,8 @@ jobs:
     - name: Calculate default cleanup date
       id: select_default_delete_date
       run: |
-        default_delete_older_than=$(date -d "21 days ago" +%Y/%m/%d)
-        echo "default_delete_older_than=${default_delete_older_than} (aka 21 days ago)"
+        default_delete_older_than=$(date -d "45 days ago" +%Y/%m/%d)
+        echo "default_delete_older_than=${default_delete_older_than} (aka 45 days ago)"
         echo "default_delete_older_than=${default_delete_older_than}" >> ${GITHUB_OUTPUT}
         echo "Setting default_delete_older_than=$(grep 'default_delete_older_than' ${GITHUB_OUTPUT})"
     - name: Select delete_older_than date
@@ -62,7 +62,7 @@ jobs:
     - name: Clean-up docker images older than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }}
       run: |
         python tools/ci/docker/manage_docker_image.py \
-          --delete uai-docker-local/amd_quark/202* \
+          --delete amd_quark/202* \
           --delete-older-than ${{ needs.parse_workflow_inputs.outputs.selected_delete_older_than }} \
           --docker-registry "${{ secrets.XCOARTIFACTORY_REGISTRY }}" \
           --docker-username "${{ secrets.XCOARTIFACTORY_USERNAME }}" \
