@@ -438,7 +438,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     xrt::bo flash_in_;
     xrt::bo flash_out_;
     xrt::bo softmax_mask_{};
-    RyzenMM::BufferRef cos_sin_cache_;
+    std::unordered_map<std::string, RyzenMM::BufferRef> cos_sin_cache_;
     std::vector<int64_t> cos_shape_;
     int seq_len_{0};
     int rewind_pos_{0};
@@ -452,8 +452,10 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     void* gemm_last_scratch_ptr_{nullptr};
     size_t gemm_last_scratch_len_{0};
     int instances_ = 0;
-    std::vector<float> cos_cache_fp32_, sin_cache_fp32_;
-    Ort::Value cos_cache_fp32_tensor_, sin_cache_fp32_tensor_;
+    std::unordered_map<std::string, std::vector<float>> cos_cache_fp32_,
+      sin_cache_fp32_;
+    std::unordered_map<std::string, Ort::Value> cos_cache_fp32_tensor_,
+      sin_cache_fp32_tensor_;
     std::string rope_name_;
   };
 
