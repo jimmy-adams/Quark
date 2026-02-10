@@ -22,6 +22,7 @@ from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.config_verification import ConfigVerifier
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
+from quark.torch.quantization.file2file_quantization import quantize_model_per_safetensor
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import (
     post_calib_optimize,
@@ -198,6 +199,55 @@ class ModelQuantizer:
         model.quark_quantized = True
 
         return model
+
+    @gpu_memory_profiled(tag=" DirectQuantizeCheckpoint")  # type: ignore[arg-type]
+    def direct_quantize_checkpoint(
+        self,
+        pretrained_model_path: str,
+        save_path: str,
+        device: str | torch.device = "cuda",
+    ) -> None:
+        """
+        Quantize model weights by processing each safetensors file independently (file-to-file mode).
+
+        This method provides memory-efficient weight-only quantization by processing safetensors
+        files one at a time, without loading the full model into GPU memory. This is particularly
+        useful for quantizing very large models that exceed available GPU memory.
+
+        The quantized shards and all configuration files (``config.json``,
+        ``model.safetensors.index.json``, tokenizer files, etc.) are written to ``save_path``.
+
+        :param str pretrained_model_path: Path to the pretrained model directory
+            containing safetensors files.
+        :param str save_path: Directory path to save the quantized safetensors files.
+        :param str | torch.device device: Device for tensor operations (e.g., ``"cuda"``,
+            ``"cuda:0"``, ``"cpu"``). Default is ``"cuda"``.
+
+        Example:
+
+        .. code-block:: python
+
+            from quark.torch.quantization.config.config import QConfig, QLayerConfig, OCP_MXFP4Spec
+
+            from quark.torch import ModelQuantizer
+
+            weight_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+            quant_config = QConfig(global_quant_config=QLayerConfig(weight=weight_spec))
+
+            quantizer = ModelQuantizer(quant_config)
+            quantizer.direct_quantize_checkpoint(
+                pretrained_model_path="/path/to/model",
+                save_path="/path/to/output",
+            )
+        """
+        logger.info(f"File-to-file quantization with the configuration:\n{self.config}")
+        quantize_model_per_safetensor(
+            pretrained_model_path=pretrained_model_path,
+            quant_config=self.config,
+            save_path=save_path,
+            device=device,
+        )
+        logger.info(f"File-to-file quantization completed. Output saved to {save_path}")
 
     def _check_model_device(self, model: nn.Module) -> None:
         # using accelerate cause, device can not be cpu or disk, temporarily
