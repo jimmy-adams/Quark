@@ -59,6 +59,10 @@ Bug fixes and minor improvements
 """"""""""""""""""""""""""""""""
 
 -  Infer kernel size from weights if the attribute `kernel_shape` of Conv nodes are not presented explicitly during fast finetuning.
+-  Fix scale extraction to handle int32_data in ONNX initializers.
+-  Add optional config parameter to onnxslim optimization.
+-  Update requirements.txt for onnxslim from 0.1.77 to 0.1.84.
+-  Handle NaN and Inf values in model inference output.
 
 
 Release 0.11
