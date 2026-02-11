@@ -963,25 +963,38 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             :param key: The tensor name/key to compute min-max values for.
             """
             min_metric_value = 1000000.0
+
+            data_arr = self.clean_merged_dict[key]
+            assert isinstance(data_arr, list)
+            data_list = LoadingDataFromDisk(data_arr)
+            temp_tensor = np.asarray(data_list, dtype=np.float32).reshape(-1)
+
+            buffer = np.empty_like(temp_tensor)
+
             for idx in range(len(tensors_ranges_percentiles)):
                 temp_value = tensors_ranges_percentiles[idx][key]
                 q_min, q_max = self.q_min, self.q_max
-
-                data_arr = self.clean_merged_dict[key]
-                assert isinstance(data_arr, list), "The value should be a list"
-                data_list = LoadingDataFromDisk(data_arr)
-                temp_tensor = np.asarray(data_list).reshape(-1)
 
                 temp_scale = (temp_value[1] - temp_value[0]) / (q_max - q_min)
                 # Preventing spills of scale value
                 temp_scale = temp_scale + 1e-6
                 temp_zp = np.round(temp_value[0] / temp_scale - q_min)
-                q_temp_tensor = np.clip(np.round(temp_tensor / temp_scale - temp_zp), q_min, q_max)
-                qdq_temp_tensor = (q_temp_tensor + temp_zp) * temp_scale
+
+                # quantize tensor
+                np.divide(temp_tensor, temp_scale, out=buffer)
+                buffer -= temp_zp
+                np.round(buffer, out=buffer)
+                np.clip(buffer, q_min, q_max, out=buffer)
+
+                # dequantize
+                buffer += temp_zp
+                buffer *= temp_scale
+
                 if self.lwp_metric == "mse":
-                    temp_metric_value = np.mean((temp_tensor - qdq_temp_tensor) ** 2)
+                    diff = temp_tensor - buffer
+                    temp_metric_value = float(np.mean(diff * diff))
                 else:
-                    temp_metric_value = np.mean(np.abs(temp_tensor - qdq_temp_tensor))
+                    temp_metric_value = float(np.mean(np.abs(temp_tensor - buffer)))
 
                 if temp_metric_value < min_metric_value:
                     min_metric_value = temp_metric_value
