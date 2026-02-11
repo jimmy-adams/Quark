@@ -1,3 +1,4 @@
+accelerate
 datasets
 evaluate
 git+https://github.com/felipemaiapolo/tinyBenchmarks
