@@ -13,7 +13,7 @@ if(NOT TARGET ryzen_mm::ryzen_mm)
     FetchContent_Declare(
       ryzen_mm
       GIT_REPOSITORY https://gitenterprise.xilinx.com/VitisAI/ryzenai-mm.git
-      GIT_TAG 62340ff64793be729a6a2601f068314e3d36d33c
+      GIT_TAG release/0.9
       GIT_SHALLOW TRUE
       SYSTEM
     )
