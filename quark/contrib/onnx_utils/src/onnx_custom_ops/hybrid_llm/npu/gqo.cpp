@@ -4284,7 +4284,7 @@ void AMDGQOKernel::Compute(
       ss_->cos_cache_fp32_[rope_cache_name_].resize(1);
 
       // no need to do any casting
-      ss_->sin_cache_fp32_tensor_.emplace(
+      ss_->sin_cache_fp32_tensor_.insert_or_assign(
         rope_cache_name_,
         Ort::Value::CreateTensor<float>(
           memory_info, const_cast<float*>(sin_cache.GetTensorData<float>()),
@@ -4292,7 +4292,7 @@ void AMDGQOKernel::Compute(
         )
       );
 
-      ss_->cos_cache_fp32_tensor_.emplace(
+      ss_->cos_cache_fp32_tensor_.insert_or_assign(
         rope_cache_name_,
         Ort::Value::CreateTensor<float>(
           memory_info, const_cast<float*>(cos_cache.GetTensorData<float>()),
@@ -4306,7 +4306,7 @@ void AMDGQOKernel::Compute(
       ss_->sin_cache_fp32_[rope_cache_name_].resize(cos_cache_elm);
       ss_->cos_cache_fp32_[rope_cache_name_].resize(cos_cache_elm);
 
-      ss_->sin_cache_fp32_tensor_.emplace(
+      ss_->sin_cache_fp32_tensor_.insert_or_assign(
         rope_cache_name_,
         Ort::Value::CreateTensor<float>(
           memory_info, ss_->sin_cache_fp32_[rope_cache_name_].data(),
@@ -4315,7 +4315,7 @@ void AMDGQOKernel::Compute(
         )
       );
 
-      ss_->cos_cache_fp32_tensor_.emplace(
+      ss_->cos_cache_fp32_tensor_.insert_or_assign(
         rope_cache_name_,
         Ort::Value::CreateTensor<float>(
           memory_info, ss_->cos_cache_fp32_[rope_cache_name_].data(),
