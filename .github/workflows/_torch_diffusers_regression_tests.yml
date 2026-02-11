@@ -17,7 +17,7 @@ on:
       python_version:
         required: true
         type: string
-        default: "3.13"
+        default: "3.12"
         description: Python version for the environment
       onnxruntime_version:
         required: true
@@ -59,7 +59,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Convert YAML matrix to JSON

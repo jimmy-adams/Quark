@@ -256,7 +256,7 @@ The `supported_images.json` file defines all supported combinations of:
 * Operating systems and versions (e.g., `ubuntu-22.04`)
 * Accelerator types and versions (e.g., `cpu`, `rocm-6.4`, `cuda-12.6.3`)
 * Image types (`base`, `runtime`, `devel`)
-* Python versions (e.g., `3.11`, `3.12`, `3.13`)
+* Python versions (e.g., `3.10`, `3.11`, `3.12`)
 * PyTorch versions (e.g., `2.9.0`)
 * ONNX Runtime versions (e.g., `1.21.1`, `1.22.2`)
 

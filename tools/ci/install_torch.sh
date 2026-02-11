@@ -10,9 +10,9 @@ set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 install_torch() {
-    torch_version=${1}       # e.g., 2.9.0 or 2.7.1
-    accelerator_version=${2} # e.g., cpu, cuda, rocm
-    conda_env_name=${3}      # e.g., quark_reg_py313_onnxruntime1222_torch290 for python 3.13, onnxruntime 1.22.2 and torch 2.9.0
+    torch_version=${1}       # e.g., 2.5.1 or 2.6
+    accelerator_version=${2}     # e.g., cpu, cuda, rocm
+    conda_env_name=${3}      # e.g., quark_reg_py310_onnxruntime1192_torch251 for python 3.10, onnxruntime 1.19.2 and torch 2.5.1
     workspace_root_dir=${4}  # e.g., /root/github/quark
 
     echo "Installing PyTorch ${torch_version} for ${accelerator_version}..."

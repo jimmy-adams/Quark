@@ -10,7 +10,7 @@ on:
       python-version:
         required: true
         type: string
-        description: "Python version (e.g. 3.13)"
+        description: "Python version (e.g. 3.12)"
       onnxruntime-version:
         required: true
         type: string
@@ -30,7 +30,7 @@ on:
         required: false
 
 env:
-  PYTHON_VERSION: 3.13
+  PYTHON_VERSION: 3.12
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.python-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.accelerator-version }}
@@ -49,7 +49,7 @@ jobs:
     - name: Select Python version
       id: get_python_version
       run: |
-        echo "python_version=${{ inputs.python-version || '3.13' }}" >> ${GITHUB_OUTPUT}
+        echo "python_version=${{ inputs.python-version || '3.12' }}" >> ${GITHUB_OUTPUT}
         echo "Setting python_version=$(grep 'python_version' ${GITHUB_OUTPUT})"
     - name: Select ONNXRuntime version
       id: get_onnxruntime_version

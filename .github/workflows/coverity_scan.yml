@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.13  # The latest version
+  PYTHON_VERSION: 3.12  # The latest version
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
   TORCH_VERSION: 2.9.0  # The latest version
   ACCELERATOR_VERSION: rocm-6.4

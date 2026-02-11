@@ -1,12 +1,14 @@
 accelerate
+argparse
 evaluate
-gguf
+gguf==0.6.0
 git+https://github.com/felipemaiapolo/tinyBenchmarks
 immutabledict
 langdetect
-lm-eval
-nltk
-onnx
+lm-eval>=0.4.8
+nltk>= 3.9.1
+numpy==1.26.4
+onnx>=1.16.0
 onnx_ir
 onnxruntime>=1.20.1,<=1.22.2
 onnxruntime_extensions
@@ -21,4 +23,5 @@ pydantic
 rich
 rouge_score
 timm
-transformers<5.0
+transformers
+typing

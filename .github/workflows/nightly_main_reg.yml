@@ -112,7 +112,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Prepare matrix configuration
@@ -1070,7 +1070,7 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
-      python_version: 3.13
+      python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
@@ -1094,7 +1094,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Prepare matrix configuration
@@ -1259,7 +1259,7 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-ptq-cli-matrix.outputs.cli_matrix_yaml }}
-      python_version: 3.13
+      python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
@@ -1277,7 +1277,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Prepare VISION matrix configuration
@@ -1302,7 +1302,7 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-vision-matrix.outputs.vision_matrix_yaml }}
-      python_version: 3.13
+      python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
@@ -1326,7 +1326,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Prepare DIFFUSERS matrix configuration
@@ -1363,7 +1363,7 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.prepare-diffusers-matrix.outputs.diffusers_matrix_yaml }}
-      python_version: 3.13
+      python_version: 3.12
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
@@ -1389,7 +1389,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v4
       with:
-        python-version: '3.13'
+        python-version: '3.12'
     - name: Restore matrix.yaml
       run: |
         echo "${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}" > matrix.yml

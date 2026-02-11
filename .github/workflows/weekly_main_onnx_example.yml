@@ -14,7 +14,7 @@ permissions:
   id-token: write
 
 env:
-  PYTHON_VERSION: 3.13
+  PYTHON_VERSION: 3.12
   ONNXRUNTIME_VERSION: 1.22.2
   TORCH_VERSION: 2.9.0
   ACCELERATOR_VERSION: rocm-6.4
@@ -37,7 +37,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Prepare matrix configuration
@@ -93,7 +93,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.13'
+          python-version: '3.12'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Convert YAML matrix to JSON
@@ -127,7 +127,7 @@ jobs:
     - name: Set python
       uses: actions/setup-python@v4
       with:
-        python-version: "3.13"
+        python-version: "3.12"
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus

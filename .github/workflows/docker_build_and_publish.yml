@@ -17,7 +17,7 @@ on:
       python-version:
         required: true
         type: string
-        description: "Python version (e.g., `3.13`)"
+        description: "Python version (e.g., `3.12`)"
       pytorch-version:
         required: true
         type: string

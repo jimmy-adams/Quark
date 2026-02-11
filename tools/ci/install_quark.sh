@@ -28,13 +28,13 @@ if [[ -z "${accelerator_version}" ]]; then
 fi
 
 set_conda() {
-    python_version=${1}       # e.g., 3.13 (not 3 nor 313)
-    conda_env_name=${2}       # e.g., quark_reg_py313_onnxruntime1222_torch290_transformers457 for python 3.13, onnxruntime 1.22.2, torch 2.9.0 and transformers 4.57
+    python_version=${1}       # e.g., 3.10 (not 3 nor 310)
+    conda_env_name=${2}       # e.g., quark_reg_py310_onnxruntime1192_torch251_transformers450 for python 3.10, onnxruntime 1.19.2, torch 2.5.1 and transformers 4.50.0
     workspace_root_dir=${3}   # e.g., /root/github/quark
-    onnxruntime_version=${4}  # e.g., 1.22.2
-    torch_version=${5}        # e.g., 2.9.0
+    onnxruntime_version=${4}  # e.g., 1.19.2
+    torch_version=${5}        # e.g., 2.5.1 or 2.6
     accelerator_version=${6}        # e.g., cpu, cuda-11.8, cuda-12.1, cuda-12.4, rocm-6.1, rocm-6.2
-    transformers_version=${7} # e.g., 4.57
+    transformers_version=${7} # e.g., 4.50.0
     conda_env_command=${8}    # e.g., one of "activate", "create" or "clone"
                               #       "activate", means only activate the existed conda env named ${conda_env_name}
                               #       "create",   means create a new conda env named ${conda_env_name}

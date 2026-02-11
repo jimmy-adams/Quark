@@ -264,7 +264,7 @@ New Features
 Enhancements
 """"""""""""
 
--  Support Python 3.12 for Quark ONNX and remove dependency on CMake < 4.0.
+-  Support Python3.12 for Quark ONNX and remove dependency on CMake < 4.0.
 
 -  Enhance tensor-wise mixed precision for integer quantization data types
 

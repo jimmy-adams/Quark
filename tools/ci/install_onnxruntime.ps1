@@ -42,7 +42,7 @@ ${ErrorActionPreference} = "Stop"
     ONNX Runtime package name (e.g., "onnxruntime", "onnxruntime_rocm").
 
 .PARAMETER PythonVersion
-    Python version (e.g., "3.13") used to match wheel compatibility.
+    Python version (e.g., "3.12") used to match wheel compatibility.
 #>
 function Install-OnnxRuntimeFromArtifactory {
     param(
@@ -59,7 +59,7 @@ function Install-OnnxRuntimeFromArtifactory {
     ${searchUrl} = "/api/storage"
     ${basePartUrl} = "/uai-pip-local/onnxruntime/${AcceleratorVersion}"
 
-    # Convert Python version format (3.13 -> 313) for wheel filename matching
+    # Convert Python version format (3.12 -> 312) for wheel filename matching
     ${pythonVersionNoDots} = ${PythonVersion} -replace '\.', ''
 
     # Query Artifactory API for matching wheel file
@@ -141,7 +141,7 @@ function Install-OnnxRuntimeFromArtifactory {
     Accelerator version (e.g., "cpu", "cuda-12.8", "rocm-6.4").
 
 .PARAMETER PythonVersion
-    Python version (e.g., "3.13").
+    Python version (e.g., "3.12").
 
 .PARAMETER CondaEnvName
     Conda environment name (for reference, not used directly).

@@ -56,7 +56,7 @@ jobs:
       fail-fast: true
       matrix:
         accelerator-version: ["cpu"]
-        python-version: ["3.13"]  # The latest version
+        python-version: ["3.12"]  # The latest version
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]

@@ -5,7 +5,7 @@
 [![Documentation](https://img.shields.io/badge/Documentation-latest-brightgreen.svg?style=flat)](https://quark.docs.amd.com/latest/)
 [![version](https://img.shields.io/pypi/v/amd-quark?label=Release)](https://pypi.org/project/amd-quark/)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![license](https://img.shields.io/badge/python-3.13-green)](https://www.python.org/)
+[![license](https://img.shields.io/badge/python-3.12-green)](https://www.python.org/)
 
 [PyTorch Examples](https://quark.docs.amd.com/latest/pytorch/pytorch_examples.html) |
 [ONNX Examples](https://quark.docs.amd.com/latest/onnx/onnx_examples.html) |

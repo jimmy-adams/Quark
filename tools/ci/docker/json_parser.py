@@ -379,7 +379,7 @@ def _list_supported_base_image_properties(
         property_name: Property to extract ('python', 'pytorch', or 'onnxruntime').
 
     Returns:
-        List of supported property values (e.g., ['3.11', '3.12', '3.13'] for Python versions).
+        List of supported property values (e.g., ['3.10', '3.11', '3.12'] for Python versions).
         Returns empty list if no matching base image is found.
 
     Raises:
@@ -488,22 +488,22 @@ def list_supported_images() -> None:
             Accelerator: cpu
                 Image: ubuntu-22.04
                     Image type: devel, runtime, base
-                    Python: 3.11, 3.12, 3.13
-                    PyTorch: 2.7.1, 2.9.0
-                    ONNX Runtime: 1.21.1, 1.22.2
+                    Python: 3.9, 3.10, 3.11, 3.12
+                    PyTorch: 2.5.1, 2.6.0
+                    ONNX Runtime: 1.20.1, 1.21.1, 1.22.0
 
 
             Accelerator: rocm 6.2.4
                 Image: rocm/dev-ubuntu-22.04:6.2.4-complete
                     Image type: devel
-                    Python: 3.11, 3.12, 3.13
-                    PyTorch: 2.9.0
-                    ONNX Runtime: 1.21.1, 1.22.2
+                    Python: 3.10, 3.11, 3.12
+                    PyTorch: 2.6.0
+                    ONNX Runtime: 1.20.1, 1.21.1, 1.22.0
                 Image: rocm/dev-ubuntu-22.04:6.2.4
                     Image type: base, runtime
-                    Python: 3.11, 3.12, 3.13
-                    PyTorch: 2.9.0
-                    ONNX Runtime: 1.21.1, 1.22.2
+                    Python: 3.10, 3.11, 3.12
+                    PyTorch: 2.6.0
+                    ONNX Runtime: 1.20.1, 1.21.1, 1.22.0
     ```
     """
     logger.info("Listing all supported images")

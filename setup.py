@@ -201,5 +201,5 @@ if __name__ == '__main__':
           include_package_data=True,
           cmdclass=cmdclass,
           install_requires=install_requires,
-          python_requires='>=3.9.0,<3.14',
+          python_requires='>=3.9.0,<3.13',
           )
