@@ -151,6 +151,7 @@ def tensor_quantize(output_dir):
     output = infer_quantized_model(quantized_model_path)
 
     quant_config.global_quant_config.extra_options["CopySharedInit"] = []
+    quant_config.global_quant_config.extra_options["PassThroughCalibNodeTypes"] = []
     quantizer = prepare_quantizer(quant_config)
     output_model_path2 = Path(output_dir, "new_output.onnx").as_posix()
     data_reader.rewind()

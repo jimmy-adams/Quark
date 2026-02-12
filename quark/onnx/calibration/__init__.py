@@ -3,7 +3,13 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .calib_utils import load_tensors_range, save_tensor_hist_fig, save_tensors_range
+from .calib_utils import (
+    load_tensors_range,
+    nearest_non_passthrough_ancestor_mapping,
+    save_tensor_hist_fig,
+    save_tensors_range,
+    update_tensors_range_with_dependencies,
+)
 from .calibrate import calibrate_model
 from .calibrators import create_calibrator_float_scale, create_calibrator_power_of_two
 from .data_readers import CachedDataReader, PathDataReader, RandomDataReader, get_data_reader
@@ -27,4 +33,6 @@ __all__ = [
     "load_tensors_range",
     "run_calibration",
     "fake_calibration",
+    "nearest_non_passthrough_ancestor_mapping",
+    "update_tensors_range_with_dependencies",
 ]

@@ -30,8 +30,10 @@ from quark.onnx.calibration import (
     fake_calibration,
     get_data_reader,
     load_tensors_range,
+    nearest_non_passthrough_ancestor_mapping,
     run_calibration,
     save_tensors_range,
+    update_tensors_range_with_dependencies,
 )
 from quark.onnx.postprocess import apply_post_process
 from quark.onnx.preprocess import apply_pre_process
@@ -424,6 +426,28 @@ def quantize_static(
             return None
 
     if not skip_calibration:
+        pass_through_calib_node_types = extra_options.get(
+            "PassThroughCalibNodeTypes",
+            [
+                "Reshape",
+                "Transpose",
+                "MaxPool",
+                "Split",
+                "Resize",
+                "Slice",
+                "Squeeze",
+                "Unsqueeze",
+                "Gather",
+                "GlobalAveragePool",
+                "AveragePool",
+            ],
+        )
+        op_types_to_pass_through = []
+        for item_op_type in op_types_to_quantize:
+            if item_op_type in pass_through_calib_node_types:
+                op_types_to_quantize.remove(item_op_type)
+                op_types_to_pass_through.append(item_op_type)
+
         profiler.checkpoint(ProfileStep.CALIBRATION_START)
         tensors_range = run_calibration(
             float_model,
@@ -437,6 +461,10 @@ def quantize_static(
         )
         profiler.checkpoint(ProfileStep.CALIBRATION_END)
         cached_data_reader.reset_iter()
+
+        if pass_through_calib_node_types:
+            dependencies_dict = nearest_non_passthrough_ancestor_mapping(float_model, op_types_to_pass_through)
+            tensors_range = update_tensors_range_with_dependencies(tensors_range, dependencies_dict)
 
         if save_and_restore is not None and not crypto_mode:
             save_tensors_range(tensors_range, save_and_restore)
