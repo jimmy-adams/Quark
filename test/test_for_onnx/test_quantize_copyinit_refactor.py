@@ -163,9 +163,7 @@ def tensor_quantize_copybias(output_dir):
     output = infer_quantized_model(quantized_model_path)
 
     new_quant_config = QConfig(
-        QLayerConfig(activation=UInt8Spec(), weight=Int8Spec()),
-        CopyBiasInit=["Conv", "ConvTranspose", "Gemm"],
-        PassThroughCalibNodeTypes=[],
+        QLayerConfig(activation=UInt8Spec(), weight=Int8Spec()), CopyBiasInit=["Conv", "ConvTranspose", "Gemm"]
     )
     quantizer = prepare_quantizer(new_quant_config)
     output_model_path3 = Path(output_dir, "cp_biasinit.onnx").as_posix()

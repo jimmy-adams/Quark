@@ -194,7 +194,7 @@ Quantization Configuration
       -  **reduce_range**: (Bool) If the quantization range should be reduced. Invalid if also set `scale` or `zero_point`.
       -  **rmax**: (Float) Override the maximum real tensor value in calibration data. Invalid if also set `scale` or `zero_point`.
       -  **rmin**: (Float) Override the minimum real tensor value in calibration data. Invalid if also set `scale` or `zero_point`.
-   - **PassThroughCalibNodeTypes**: (List of str) defines the set of ONNX operator types that are considered distribution-preserving during Selective Calibration Propagation (SCP). Operators listed in this parameter do not require independent calibration because they do not alter the statistical distribution of tensor values.Default is ["Reshape", "Transpose", "MaxPool", "Split", "Resize", "Slice", "Squeeze", "Unsqueeze", "Gather", "GlobalAveragePool", "AveragePool",]
+
 
 Table 7. Quantization Data Types can be selected
 
