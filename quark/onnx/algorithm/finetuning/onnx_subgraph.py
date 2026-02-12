@@ -232,6 +232,29 @@ class Subgraph:
             # ensure the weight was quantized
             if not (isinstance(inp_1_node, NodeProto) and inp_1_node.op_type in DQ + FN):
                 return []
+            else:
+                # however, if the weight is dynamic (not an initializer but determined by a subgraph),
+                # it cannot be updated and included in submodel list
+                dq_node = inp_1_node
+                dq_inp_1 = dq_node.input[0]
+                dq_inp_1_node = self.q_tensor_to_producer[dq_inp_1]
+                if isinstance(dq_inp_1_node, NodeProto):
+                    if dq_node.op_type in FN:
+                        # the producer of FN should be an initializer
+                        logger.warning(f"The weight of node {node.name} is not an initializer, skipped")
+                        return []
+                    elif dq_node.op_type in DQ and dq_inp_1_node.op_type in Q:
+                        q_node = dq_inp_1_node
+                        q_inp_1 = q_node.input[0]
+                        q_inp_1_node = self.q_tensor_to_producer[q_inp_1]
+                        if not isinstance(q_inp_1_node, TensorProto):
+                            # the producer of Q should be an initializer
+                            logger.warning(f"The weight of node {node.name} is not an initializer, skipped")
+                            return []
+                    else:
+                        # this is an abnormal case
+                        logger.warning(f"Unexpected quantized weight of node {node.name}, skipped")
+                        return []
 
             # find the input tensor as a start
             if inp_0_node.op_type in DQ:
