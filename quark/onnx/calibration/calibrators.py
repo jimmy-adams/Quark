@@ -10,6 +10,7 @@
 # --------------------------------------------------------------------------
 
 import copy
+import math
 import os
 import time
 import uuid
@@ -942,6 +943,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         # Call the parent class method to calculate the histogram
         super().collect_data(data_reader)
         assert self.clean_merged_dict, "No data for the layerwise percentile"
+        del self.infer_session
 
         # Assign different percentiles to compute the tensors range. Note that the list
         # stores dictionaries that the key is tensor name and the value is the range
@@ -954,6 +956,32 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
         baseline_tensors_range = tensors_ranges_percentiles[0]
 
+        def cal_one_layer_metric(
+            data_arr: list[Any], start_index: int, end_index: int, temp_scale: float, temp_zp: int
+        ) -> float:
+            data_list = LoadingDataFromDisk(data_arr[start_index:end_index])
+            temp_tensor = np.asarray(data_list, dtype=np.float32).reshape(-1)
+
+            buffer = np.empty_like(temp_tensor)
+
+            # quantize tensor
+            np.divide(temp_tensor, temp_scale, out=buffer)
+            buffer -= temp_zp
+            np.round(buffer, out=buffer)
+            np.clip(buffer, self.q_min, self.q_max, out=buffer)
+
+            # dequantize
+            buffer += temp_zp
+            buffer *= temp_scale
+
+            chunk_diff = temp_tensor - buffer
+            if self.lwp_metric == "mse":
+                temp_metric = float(np.sum(chunk_diff * chunk_diff))
+            else:
+                temp_metric = float(np.sum(np.abs(chunk_diff)))
+
+            return temp_metric
+
         def cal_layers_minmax(key: str) -> None:
             """
             Compute layer min-max values by finding the optimal percentile for a given tensor.
@@ -962,39 +990,32 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             minmax_dict and percentile_dict with the best values found.
             :param key: The tensor name/key to compute min-max values for.
             """
-            min_metric_value = 1000000.0
+            min_metric_value = float("inf")
 
             data_arr = self.clean_merged_dict[key]
             assert isinstance(data_arr, list)
-            data_list = LoadingDataFromDisk(data_arr)
-            temp_tensor = np.asarray(data_list, dtype=np.float32).reshape(-1)
-
-            buffer = np.empty_like(temp_tensor)
 
             for idx in range(len(tensors_ranges_percentiles)):
                 temp_value = tensors_ranges_percentiles[idx][key]
-                q_min, q_max = self.q_min, self.q_max
 
-                temp_scale = (temp_value[1] - temp_value[0]) / (q_max - q_min)
+                temp_scale = (temp_value[1] - temp_value[0]) / (self.q_max - self.q_min)
                 # Preventing spills of scale value
                 temp_scale = temp_scale + 1e-6
-                temp_zp = np.round(temp_value[0] / temp_scale - q_min)
+                temp_zp = np.round(temp_value[0] / temp_scale - self.q_min).astype(int)
 
-                # quantize tensor
-                np.divide(temp_tensor, temp_scale, out=buffer)
-                buffer -= temp_zp
-                np.round(buffer, out=buffer)
-                np.clip(buffer, q_min, q_max, out=buffer)
-
-                # dequantize
-                buffer += temp_zp
-                buffer *= temp_scale
-
-                if self.lwp_metric == "mse":
-                    diff = temp_tensor - buffer
-                    temp_metric_value = float(np.mean(diff * diff))
+                if self.worker_num > 1:
+                    temp_metric_value = cal_one_layer_metric(data_arr, 0, len(data_arr), temp_scale, temp_zp)
                 else:
-                    temp_metric_value = float(np.mean(np.abs(temp_tensor - buffer)))
+                    # Compute metric in chunks to save memory
+                    chunk_size = 1
+                    total_metric = 0.0
+                    for chunk_idx in range(math.ceil(len(data_arr) / chunk_size)):
+                        start_idx = chunk_idx * chunk_size
+                        end_idx = start_idx + chunk_size
+
+                        total_metric += cal_one_layer_metric(data_arr, start_idx, end_idx, temp_scale, temp_zp)
+
+                    temp_metric_value = float(total_metric / len(data_arr))
 
                 if temp_metric_value < min_metric_value:
                     min_metric_value = temp_metric_value
