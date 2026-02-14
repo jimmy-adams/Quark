@@ -28,7 +28,7 @@ permissions:
 env:
   PYTHON_VERSION: 3.12
   ONNXRUNTIME_VERSION: 1.22.2
-  TORCH_VERSION: 2.9.0
+  PYTORCH_VERSION: 2.9.0
   ACCELERATOR_VERSION: rocm-6.4
   OS_VERSION: ubuntu-22.04
   TRANSFORMERS_VERSION: 4.57
@@ -50,19 +50,36 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Run Quantize And Export Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -75,25 +92,25 @@ jobs:
         echo "Branch:${{ github.ref_name }}"
         echo "Start quantizing......"
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HF_HOME=${HF_HOME} \
-          -e HF_TOKEN=${HF_TOKEN} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Run VLLM Loading Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -102,20 +119,20 @@ jobs:
         echo "Branch:${{ github.ref_name }}"
         echo "Start loading......"
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_loading.sh ${GITHUB_WORKSPACE}"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_loading.sh ${GITHUB_WORKSPACE}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
@@ -138,19 +155,36 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Run Timm Examples Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -162,25 +196,25 @@ jobs:
         echo "Running Timm Examples Test"
         echo "Branch: $SELECTED_BRANCH"
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HF_HOME=${HF_HOME} \
-          -e HF_TOKEN=${HF_TOKEN} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.TORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
@@ -522,14 +556,14 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
   llm_ptq:
-    needs: prepare-ptq-matrix
+    needs: Prepare-ptq-matrix
     uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
     with:
       caller_name: ${{ github.workflow }}
-      matrix_yaml: ${{ needs.prepare-ptq-matrix.outputs.matrix_yaml }}
+      matrix_yaml: ${{ needs.Prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: 3.12
       onnxruntime_version: 1.22.2
-      torch_version: 2.9.0
+      pytorch_version: 2.9.0
       accelerator_version: rocm-6.4
       transformers_version: 4.55.4
       os_version: ubuntu-22.04
@@ -550,16 +584,36 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           check-latest: true
           token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+      - name: Install PyYAML
+        run: |
+          python -m pip install --upgrade pip pyyaml
+      - name: Select Docker image
+        id: select-docker-image
+        run: |
+          python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+            --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+            --os-version ${{ env.OS_VERSION }} \
+            --python-version ${{ env.PYTHON_VERSION }} \
+            --pytorch-version ${{ env.PYTORCH_VERSION }} \
+            --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+            --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+      - name: Configure Docker login (when needed) and pull image
+        id: docker-pull
+        uses: ./.github/actions/docker_login_and_pull
+        with:
+          registry: ${{ steps.select-docker-image.outputs.registry }}
+          image: ${{ steps.select-docker-image.outputs.image }}
+          tag: ${{ steps.select-docker-image.outputs.tag }}
+          image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+          is-public: ${{ steps.select-docker-image.outputs.is_public }}
+          full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+          registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+          registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
       - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
         id: select_gpus
         uses: ./.github/actions/select_gpus
         with:
           required-gpus: 4
-      - name: Configure Docker login (when needed) and pull image
-        id: docker-pull
-        uses: ./.github/actions/docker_login_and_pull
-        with:
-          docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
       - name: Run LLM AWQ MEMORY Tests
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -590,7 +644,7 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/run_awq_regression.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+          bash -c "${GITHUB_WORKSPACE}/tools/ci/run_awq_regression.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
       - name: Upload logs
         uses: actions/upload-artifact@v3
         with:
@@ -613,19 +667,36 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Run LLM EVAL Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -638,26 +709,26 @@ jobs:
         echo "Running Timm Examples Test"
         echo "Branch: ${{ github.ref_name }}"
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HF_HOME=${HF_HOME} \
-          -e HF_TOKEN=${HF_TOKEN} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
@@ -679,19 +750,36 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 4
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Run LLM QAT Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -704,26 +792,26 @@ jobs:
         echo "Running Timm Examples Test"
         echo "Branch: ${{ github.ref_name }}"
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HF_HOME=${HF_HOME} \
-          -e HF_TOKEN=${HF_TOKEN} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "cd ${GITHUB_WORKSPACE} && pip install -e . && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-chatglm3-6b.sh && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-phi3-mini.sh"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "cd ${GITHUB_WORKSPACE} && pip install -e . && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-chatglm3-6b.sh && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-phi3-mini.sh"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

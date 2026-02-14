@@ -19,7 +19,7 @@ concurrency:
 env:
   PYTHON_VERSION: 3.12  # The latest version
   ONNXRUNTIME_VERSION: 1.22.2  # The latest version
-  TORCH_VERSION: 2.9.0  # The latest version
+  PYTORCH_VERSION: 2.9.0  # The latest version
   ACCELERATOR_VERSION: rocm-6.4
   OS_VERSION: ubuntu-22.04
   TRANSFORMERS_VERSION: 4.57  # The chosen stable transformers version
@@ -52,23 +52,43 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
+      - name: Set python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+      - name: Install PyYAML
+        run: |
+          python -m pip install --upgrade pip pyyaml
+      - name: Select Docker image
+        id: select-docker-image
+        run: |
+          python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+            --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+            --os-version ${{ env.OS_VERSION }} \
+            --python-version ${{ env.PYTHON_VERSION }} \
+            --pytorch-version ${{ env.PYTORCH_VERSION }} \
+            --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+            --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+      - name: Configure Docker login (when needed) and pull image
+        id: docker-pull
+        uses: ./.github/actions/docker_login_and_pull
+        with:
+          registry: ${{ steps.select-docker-image.outputs.registry }}
+          image: ${{ steps.select-docker-image.outputs.image }}
+          tag: ${{ steps.select-docker-image.outputs.tag }}
+          image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+          is-public: ${{ steps.select-docker-image.outputs.is_public }}
+          full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+          registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+          registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
       - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
         id: select_gpus
         uses: ./.github/actions/select_gpus
         with:
           required-gpus: 1
-      - name: Configure Docker login (when needed) and pull image
-        id: docker-pull
-        uses: ./.github/actions/docker_login_and_pull
-        with:
-          docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-          registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-          username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-          secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
       - name: Setup Coverity for Python
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -96,7 +116,7 @@ jobs:
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+          bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
       - name: Setup Coverity for C++
         env:
           CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -124,7 +144,7 @@ jobs:
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.TORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+          bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
 
   NotifyTeams:
     name: Notify Teams

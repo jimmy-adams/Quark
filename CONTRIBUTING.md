@@ -518,7 +518,7 @@ Example for adding a PyTorch tutorial to the LLM category:
    tutorials/torch/llm_ptq/new_tutorial
 ```
 
-By adding the tutorial path, the file will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_BUILD_SKIP_TUTORIALS` is not set or set to `0`.
+By adding the tutorial path, the file will be compiled as a Jupyter Notebook tutorial when `QUARK_SPHINX_SKIP_BUILD_TUTORIALS` is not set or set to `0`.
 
 ### Collapsible sections
 

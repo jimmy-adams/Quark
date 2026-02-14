@@ -188,7 +188,7 @@ jobs:
           --image-name ${{ inputs.image-name }} \
           --image-version ${{ inputs.image-version }}
   test-docker-image:
-    if: ${{ inputs.test-test-runs-on }}
+    if: ${{ inputs.test-runs-on }}
     name: Test the Docker image
     needs: build-and-publish-docker-image
     uses: ./.github/workflows/_ci_build_and_unittest.yml

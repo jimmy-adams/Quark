@@ -48,10 +48,10 @@ on:
         default: "0"
         type: string
         description: "Enable debug mode. For ROCm servers, must be one of 0 (default) through 4 and will set AMD_LOG_LEVEL accordingly."
-      docker-image:
+      os-version:
         required: true
         type: string
-        description: "Docker image to run tests on."
+        description: "OS version (e.g., 'ubuntu-22.04')"
       accelerator-version:
         required: true
         type: string
@@ -105,11 +105,9 @@ jobs:
       with:
         python-version: ${{ inputs.python-version }}
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
-      id: select_gpus
-      uses: ./.github/actions/select_gpus
-      with:
-        required-gpus: ${{ inputs.required-cuda-devices }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
     - name: Install Github CLI
       if: ${{ github.event_name == 'pull_request' }}
       run: |
@@ -136,14 +134,33 @@ jobs:
         mkdir -p ${{ github.workspace }}/_coveragereport/${{ inputs.branch-name }}/coverage
         chmod -Rf a+w /group/amdneuralopt/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}
         mkdir -p /group/amdneuralopt/_CodeCoverageReportGenerator/_history/${{ inputs.branch-name }}
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ inputs.accelerator-version }} \
+          --os-version ${{ inputs.os-version }} \
+          --python-version ${{ inputs.python-version }} \
+          --pytorch-version ${{ inputs.torch-version }} \
+          --onnxruntime-version ${{ inputs.onnxruntime-version }} \
+          --transformers-version ${{ inputs.transformers-version }}
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       uses: ./.github/actions/docker_login_and_pull
       with:
-        docker-image: ${{ inputs.docker-image }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_gpus
+      uses: ./.github/actions/select_gpus
+      with:
+        required-gpus: ${{ inputs.required-cuda-devices }}
     - name: Run Quark unit tests with ONNX Runtime ${{ inputs.onnxruntime-version }}, Python ${{ inputs.python-version }}, Torch ${{ inputs.torch-version }} and Transformers ${{ inputs.transformers-version }} (${{ inputs.required-cuda-devices }} GPUs)
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -170,9 +187,6 @@ jobs:
         echo "Debug mode: ${{ inputs.debug }}"
         echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
         echo "Github Workspace: ${{ github.workspace }}"
-        echo "LOCAL_MODEL_CACHE: ${LOCAL_MODEL_CACHE}"
-        echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
-        echo "CUSTOM_CI_TINY_MODELS_CACHE: $CUSTOM_CI_TINY_MODELS_CACHE"
 
         include_slow_tests_env_var_arg=""
         if [[ "${{ inputs.include-slow-tests }}" == "1" ]]; then
@@ -209,17 +223,17 @@ jobs:
         -e QUARK_DEBUG_NAN=1 \
         ${include_slow_tests_env_var_arg} \
         ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${{ github.workspace }}/tools/ci/unit_test.sh \
-                   ${{ inputs.python-version }} \
-                   ${{ github.workspace }} \
-                   ${{ inputs.onnxruntime-version }} \
-                   ${{ inputs.torch-version }} \
-                   ${{ inputs.transformers-version }} \
-                   ${{ inputs.test-quark-component}} \
-                   ${{ inputs.with-code-coverage }} \
-                   ${{ inputs.branch-name }} \
-                   ${{ inputs.accelerator-version }} \
-                   ${{ inputs.debug }}"
+        bash -c "${{ github.workspace }}/tools/ci/unit_test.sh \
+          ${{ inputs.python-version }} \
+          ${{ github.workspace }} \
+          ${{ inputs.onnxruntime-version }} \
+          ${{ inputs.torch-version }} \
+          ${{ inputs.transformers-version }} \
+          ${{ inputs.test-quark-component}} \
+          ${{ inputs.with-code-coverage }} \
+          ${{ inputs.branch-name }} \
+          ${{ inputs.accelerator-version }} \
+          ${{ inputs.debug }}"
     - name: Prepare code coverage files for upload as artifact
       if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       run: |

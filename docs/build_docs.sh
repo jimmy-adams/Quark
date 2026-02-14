@@ -110,8 +110,8 @@ build_docs() {
     export PATH=~/bin:${PATH}
 
     # When env var QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1, force build ALL Jupyter notebooks regardless of modification status
-    # When env var QUARK_SPHINX_BUILD_SKIP_TUTORIALS=1, skip ALL Jupyter notebook build when set
-    # When env var QUARK_SPHINX_BUILD_SKIP_TUTORIALS=0, build only Jupyter notebook present in env var QUARK_DOC_MODIFIED_TUTORIALS and convert the rest into ReStructuredText files
+    # When env var QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1, skip ALL Jupyter notebook build when set
+    # When env var QUARK_SPHINX_SKIP_BUILD_TUTORIALS=0, build only Jupyter notebook present in env var QUARK_DOC_MODIFIED_TUTORIALS and convert the rest into ReStructuredText files
     # The skipped `tutorials` is deleted from `./_docs/` to prevent warnings from unused files from sphinx-build
     QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${QUARK_SPHINX_FORCE_BUILD_TUTORIALS:-""}
     QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${QUARK_SPHINX_SKIP_BUILD_TUTORIALS:-""}

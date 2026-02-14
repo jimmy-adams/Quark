@@ -118,14 +118,31 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+          python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+            --accelerator-version ${{ matrix.accelerator-version }} \
+            --os-version ${{ matrix.os-version }} \
+            --python-version ${{ matrix.python-version }} \
+            --pytorch-version ${{ matrix.torch-version }} \
+            --onnxruntime-version ${{ matrix.onnxruntime-version }} \
+            --transformers-version ${{ matrix.transformers-version }}
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       uses: ./.github/actions/docker_login_and_pull
       with:
-        docker-image: amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Install Quark and validate runtime kernel compilation
       env:
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
@@ -178,19 +195,36 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ matrix.accelerator-version }} \
+          --os-version ${{ matrix.os-version }} \
+          --python-version ${{ matrix.python-version }} \
+          --pytorch-version ${{ matrix.torch-version }} \
+          --onnxruntime-version ${{ matrix.onnxruntime-version }} \
+          --transformers-version ${{ matrix.transformers-version }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        docker-image: amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Install Quark and validate runtime kernel compilation
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -249,20 +283,36 @@ jobs:
   #     with:
   #       python-version: ${{ matrix.python-version }}
   #       token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-  #   - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
-  #     id: select_gpus
+  #   - name: Install PyYAML
   #     run: |
-  #       ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
-  #       echo "Selected GPU IDs: ${ids}"
-  #       echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+  #       python -m pip install --upgrade pip pyyaml
+  #   - name: Select Docker image
+  #     id: select-docker-image
+  #     run: |
+  #       python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+  #         --accelerator-version ${{ matrix.accelerator-version }} \
+  #         --os-version ${{ matrix.os-version }} \
+  #         --python-version ${{ matrix.python-version }} \
+  #         --pytorch-version ${{ matrix.torch-version }} \
+  #         --onnxruntime-version ${{ matrix.onnxruntime-version }} \
+  #         --transformers-version ${{ matrix.transformers-version }}
   #   - name: Configure Docker login (when needed) and pull image
   #     id: docker-pull
   #     uses: ./.github/actions/docker_login_and_pull
   #     with:
-  #       docker-image: amd_quark:latest-${{ inputs.accelerator_version }}-base-py${{ inputs.python_version }}-torch${{ inputs.torch_version }}-onnxruntime${{ inputs.onnxruntime_version }}-${{ inputs.os_version }}
-  #       registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-  #       username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-  #       secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
+  #       registry: ${{ steps.select-docker-image.outputs.registry }}
+  #       image: ${{ steps.select-docker-image.outputs.image }}
+  #       tag: ${{ steps.select-docker-image.outputs.tag }}
+  #       image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+  #       is-public: ${{ steps.select-docker-image.outputs.is_public }}
+  #       full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+  #       registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+  #       registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+  #   - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
+  #     id: select_gpus
+  #     uses: ./.github/actions/select_gpus
+  #     with:
+  #       required-gpus: 1
   #   - name: Install Quark and validate runtime kernel compilation
   #     env:
   #       CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
@@ -491,7 +541,7 @@ jobs:
   #   steps:
   #     - name: Checkout
   #       uses: actions/checkout@v4
-  #     #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
+  #        Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged and use the action instead of print_runner_environment
   #     - name: Print Runner Environment
   #       uses: ./.github/actions/print_runner_environment
   #     - name: Install PowerShell

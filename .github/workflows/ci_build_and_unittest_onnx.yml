@@ -76,7 +76,7 @@ jobs:
       required-cuda-devices: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-dual-gpu-tests') && 2 || 1 }}
       include-slow-tests: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-slow-tests') && '1' || '0' }}
       runs-on: ROCm
-      docker-image: amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+      os-version: ${{ matrix.os-version }}
       accelerator-version: ${{ matrix.accelerator-version }}
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}

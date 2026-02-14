@@ -24,10 +24,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.12  # The latest version
-  ONNXRUNTIME_VERSION: 1.22.2  # The latest version
-  PYTORCH_VERSION: 2.9.0  # The latest version
-  TRANSFORMERS_VERSION: 4.57  # Policy: Use chosen stable version for nightly builds
+  PYTHON_VERSION: 3.12          # The latest version
+  ONNXRUNTIME_VERSION: 1.22.2   # The latest version
+  PYTORCH_VERSION: 2.9.0        # The latest version
+  TRANSFORMERS_VERSION: 4.57    # Policy: Use chosen stable version for nightly builds
   ACCELERATOR_VERSION: rocm-6.4
   OS_VERSION: ubuntu-22.04
   HF_HOME: /group/amdneuralopt/huggingface/
@@ -80,19 +80,36 @@ jobs:
         python-version: ${{ env.PYTHON_VERSION }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
       id: select_gpus
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        docker-image: amd_quark:latest-${{ env.ACCELERATOR_VERSION }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.PYTORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
-        registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-        username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Build nightly wheel for ${{ github.ref_name }} branch
       id: build_nightly_wheel
       env:
@@ -100,32 +117,32 @@ jobs:
       run: |
         echo "Building quark nightly package using ${{ github.ref_name }} branch"
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 \
-          -e QUARK_NIGHTLY=TRUE \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "cd ${GITHUB_WORKSPACE} && \
-            ${GITHUB_WORKSPACE}/tools/packaging.sh \
-            ${{ env.PYTHON_VERSION }} \
-            ${GITHUB_WORKSPACE} \
-            ${{ env.ONNXRUNTIME_VERSION }} \
-            ${{ env.PYTORCH_VERSION }} \
-            ${{ env.TRANSFORMERS_VERSION }} \
-            ${{ env.ACCELERATOR_VERSION }} \
-            output_whl \
-            0"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 \
+        -e QUARK_NIGHTLY=TRUE \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "cd ${GITHUB_WORKSPACE} && \
+          ${GITHUB_WORKSPACE}/tools/packaging.sh \
+          ${{ env.PYTHON_VERSION }} \
+          ${GITHUB_WORKSPACE} \
+          ${{ env.ONNXRUNTIME_VERSION }} \
+          ${{ env.PYTORCH_VERSION }} \
+          ${{ env.TRANSFORMERS_VERSION }} \
+          ${{ env.ACCELERATOR_VERSION }} \
+          output_whl \
+          0"
         wheel_filename=$(ls output_whl/*.whl)
         echo "wheel_filename=${wheel_filename}" >> ${GITHUB_OUTPUT}
     - name: Setup JFrog CLI
@@ -172,35 +189,35 @@ jobs:
         wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
         wheel_name=$(basename ${wheel_file})
         docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /group/amdneuralopt:/group/amdneuralopt \
-          -e HF_HOME=${HF_HOME} \
-          -e HF_TOKEN=${HF_TOKEN} \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e QUARK_TEST_WITH_SLOW="0" \
-          -v ${GITHUB_WORKSPACE}/${wheel_file}:/${wheel_name} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
-            ${{ env.PYTHON_VERSION }} \
-            ${GITHUB_WORKSPACE} \
-            ${{ env.ONNXRUNTIME_VERSION }} \
-            ${{ env.PYTORCH_VERSION }} \
-            ${{ env.TRANSFORMERS_VERSION }} \
-            all \
-            false \
-            ${{ github.ref_name }} \
-            ${{ env.ACCELERATOR_VERSION }} \
-            '' \
-            /${wheel_name}"
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e QUARK_TEST_WITH_SLOW="0" \
+        -v ${GITHUB_WORKSPACE}/${wheel_file}:/${wheel_name} \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
+          ${{ env.PYTHON_VERSION }} \
+          ${GITHUB_WORKSPACE} \
+          ${{ env.ONNXRUNTIME_VERSION }} \
+          ${{ env.PYTORCH_VERSION }} \
+          ${{ env.TRANSFORMERS_VERSION }} \
+          all \
+          false \
+          ${{ github.ref_name }} \
+          ${{ env.ACCELERATOR_VERSION }} \
+          '' \
+          /${wheel_name}"

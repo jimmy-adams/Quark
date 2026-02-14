@@ -64,7 +64,7 @@ jobs:
       branch-name: ${{ github.ref_name }}
       required-cuda-devices: 1
       include-slow-tests: "0"
-      docker-image: amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
+      os-version: ${{ matrix.os-version }}
       accelerator-version: ${{ matrix.accelerator-version }}
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}

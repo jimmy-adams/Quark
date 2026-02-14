@@ -32,7 +32,7 @@ jobs:
         uses: ./.github/actions/print_runner_environment
       - name: Get Manually triggered Branch name
         id: select_branch_from_workflow_dispatch
-        if:  ${{ github.event_name }} == "workflow_dispatch"
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
             echo "workflow_dispatch_branch_name=${{ github.ref_name }}" >> ${GITHUB_OUTPUT}
             echo "Branch to run regression: ${{ github.ref_name }}"
@@ -1065,7 +1065,7 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
   Run-ptq-tests:
-    needs: prepare-ptq-matrix
+    needs: Prepare-ptq-matrix
     uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
     with:
       caller_name: ${{ github.workflow }}
@@ -1254,7 +1254,7 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
   Run-ptq-cli-tests:
-    needs: prepare-ptq-cli-matrix
+    needs: Prepare-ptq-cli-matrix
     uses: ./.github/workflows/_torch_llm_ptq_cli_regression_tests.yml
     with:
       caller_name: ${{ github.workflow }}
@@ -1297,7 +1297,7 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
   Run-vision-tests:
-    needs: prepare-vision-matrix
+    needs: Prepare-vision-matrix
     uses: ./.github/workflows/_torch_vision_regression_tests.yml
     with:
       caller_name: ${{ github.workflow }}
@@ -1358,7 +1358,7 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
   Run-diffusers-tests:
-    needs: prepare-diffusers-matrix
+    needs: Prepare-diffusers-matrix
     uses: ./.github/workflows/_torch_diffusers_regression_tests.yml
     with:
       caller_name: ${{ github.workflow }}

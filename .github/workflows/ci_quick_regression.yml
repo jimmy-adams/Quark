@@ -337,7 +337,7 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
   Run-ptq-tests:
-    needs: prepare-ptq-matrix
+    needs: Prepare-ptq-matrix
     uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
     with:
       caller_name: ${{ github.workflow }}

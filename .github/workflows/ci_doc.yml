@@ -204,6 +204,31 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+      - name: Install PyYAML
+        run: |
+          python -m pip install --upgrade pip pyyaml
+      - name: Select Docker image
+        id: select-docker-image
+        run: |
+          python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+            --accelerator-version ${{ matrix.accelerator-version }} \
+            --os-version ${{ matrix.os-version }} \
+            --python-version ${{ matrix.python-version }} \
+            --pytorch-version ${{ matrix.torch-version }} \
+            --onnxruntime-version ${{ matrix.onnxruntime-version }} \
+            --transformers-version ${{ matrix.transformers-version }}
+      - name: Configure Docker login (when needed) and pull image
+        id: docker-pull
+        uses: ./.github/actions/docker_login_and_pull
+        with:
+          registry: ${{ steps.select-docker-image.outputs.registry }}
+          image: ${{ steps.select-docker-image.outputs.image }}
+          tag: ${{ steps.select-docker-image.outputs.tag }}
+          image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+          is-public: ${{ steps.select-docker-image.outputs.is_public }}
+          full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+          registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+          registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
       - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
         id: select_gpus
         uses: ./.github/actions/select_gpus
@@ -282,14 +307,6 @@ jobs:
             echo "Building tutorials (default or changed files present)"
           fi
           echo "QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${SKIP_TUTORIALS}" >> ${GITHUB_OUTPUT}
-      - name: Configure Docker login (when needed) and pull image
-        id: docker-pull
-        uses: ./.github/actions/docker_login_and_pull
-        with:
-          docker-image: amd_quark:latest-${{ matrix.accelerator-version }}-base-py${{ matrix.python-version }}-torch${{ matrix.torch-version }}-onnxruntime${{ matrix.onnxruntime-version }}-${{ matrix.os-version }}
-          registry: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
-          username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-          secret: ${{ secrets.XCOARTIFACTORY_SECRET }}
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v2
@@ -358,7 +375,6 @@ jobs:
         uses: actions/checkout@v4
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
-
       - name: Deploy docs
         uses: ./.github/actions/download_and_deploy
         with:
@@ -366,7 +382,6 @@ jobs:
           source_branch: ${{ needs.build-docs.outputs.branch_name }}
           deploy_type: docs
           github_token: ${{ secrets.GITHUB_TOKEN }}
-
       - name: (Pull Request) Add comment of docs preview link
         if: github.event_name == 'pull_request'
         run: |

@@ -1,26 +1,37 @@
 name: "Docker Login and Pull"
-description: "Configures Docker login (when credentials are provided) and pulls a Docker image. Handles both private registry and public image pulls."
+description: "Configures Docker login (when credentials are provided) and pulls a Docker image by calling the shared script. Handles both private registry and public image pulls. Typically used after a 'Select Docker image' step that provides registry, image, tag, and is-public."
 
 inputs:
-  docker-image:
-    description: "Docker image name to pull. The image name will be normalized by removing hyphens after 'rocm' or 'ubuntu' prefixes. Examples: 'amd_quark:latest-rocm-6.4-base' → 'amd_quark:latest-rocm64-base', 'amd_quark:latest-ubuntu-22.04' → 'amd_quark:latest-ubuntu2204'"
-    required: true
   registry:
-    description: "Docker registry URL (e.g., registry.example.com). If not provided, image will be pulled from Docker Hub."
+    description: "Docker registry URL (e.g., 'xcoartifactory.xilinx.com/uai-docker-local', 'registry.amd.com/dockerhub/library', 'docker.io')."
+    required: true
+  image:
+    description: "Docker image name (e.g. `amd_quark`)."
+    required: true
+  tag:
+    description: "Docker image tag (e.g. `latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04`)."
+    required: true
+  image-tag:
+    description: "Normalized image tag without registry (e.g. `amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04`)."
+    required: true
+  is-public:
+    description: "Whether the image is public ('true' or 'false')."
+    required: true
+  full-image-tag:
+    description: "Full image tag with registry prefix (e.g.m 'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04')."
+    required: true
+  registry-username:
+    description: "Docker registry username (e.g. from secrets). Required for private images."
     required: false
     default: ""
-  username:
-    description: "Username for Docker registry authentication. Required if registry is provided."
-    required: false
-    default: ""
-  secret:
-    description: "Password or token for Docker registry authentication. Required if registry is provided."
+  registry-password:
+    description: "Docker registry password/token (e.g. from secrets). Required for private images."
     required: false
     default: ""
 
 outputs:
   image:
-    description: "Normalized Docker image name that was pulled"
+    description: "Normalized Docker image name that was pulled (from script GITHUB_OUTPUT)"
     value: ${{ steps.docker_pull.outputs.image }}
 
 runs:
@@ -30,12 +41,12 @@ runs:
       id: docker_pull
       shell: bash
       run: |
-        image=$(echo "${{ inputs.docker-image }}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
-        echo "image=${image}" >> ${GITHUB_OUTPUT}
-        if [[ '${{ inputs.registry }}' != '' && '${{ inputs.username }}' != '' && '${{ inputs.secret }}' != '' ]]; then
-          echo "${{ inputs.secret }}" | docker login ${{ inputs.registry }} -u ${{ inputs.username }} --password-stdin
-          docker pull ${{ inputs.registry }}/${image}
-          docker tag ${{ inputs.registry }}/${image} ${image}
-        else
-          docker pull ${image}
-        fi
+        python .github/scripts/docker_login_and_pull.py \
+          --registry "${{ inputs.registry }}" \
+          --image "${{ inputs.image }}" \
+          --tag "${{ inputs.tag }}" \
+          --image-tag "${{ inputs.image-tag }}" \
+          --is-public "${{ inputs.is-public }}" \
+          --full-image-tag "${{ inputs.full-image-tag }}" \
+          --registry-username "${{ inputs.registry-username }}" \
+          --registry-password "${{ inputs.registry-password }}" \

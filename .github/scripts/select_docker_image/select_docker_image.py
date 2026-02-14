@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+#
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+"""Selects Docker image:tag based on Accelerator version, OS, Python, PyTorch, ONNX Runtime, and Transformers versions.
+
+This script implements dynamic Docker image selection with specificity-based matching.
+- Public images (like rocm/pytorch) are prioritized over private images (like amd_quark)
+- When multiple candidates exist, the most specific match is selected
+- If multiple candidates have the same specificity and public/private status, an error is raised
+- Registry URLs are included in the selection (e.g., docker.io, xcoartifactory.xilinx.com/uai-docker-local)
+
+Requirements:
+    - Python 3.x
+    - PyYAML: pip install pyyaml
+
+Usage:
+    python select_docker_image.py \
+        --accelerator-version rocm-7.1.1 \
+        --os-version ubuntu-24.04 \
+        --python-version 3.12 \
+        --pytorch-version 2.9.1 \
+        [--onnxruntime-version 1.22.2] \
+        [--transformers-version 4.57] \
+        [--output-format image_tag|image|tag|json]
+
+Examples:
+    # Get full image:tag (with registry if not docker.io)
+    python select_docker_image.py --accelerator-version rocm-7.1.1 --os-version ubuntu-24.04 --python-version 3.12 --pytorch-version 2.9.1
+    # Output: rocm/pytorch:rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1
+
+    # Get JSON output with registry and public/private flag
+    python select_docker_image.py --accelerator-version rocm-6.4 --os-version ubuntu-22.04 --python-version 3.12 --pytorch-version 2.9.0 --onnxruntime-version 1.22.2 --output-format json
+    # Output: (json format)
+{
+  "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+  "image": "amd_quark",
+  "tag": "latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
+  "image_tag": "amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
+  "full_image_tag": "xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
+  "is_public": false
+}
+"""
+
+import argparse
+import json
+import logging
+import os
+import sys
+from typing import Any
+
+# Setup logging first
+log_level = os.environ.get("LOG_LEVEL", "INFO").upper()
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=log_level, format="%(levelname)s: %(message)s")
+
+# Try to import yaml
+try:
+    import yaml
+except ImportError:
+    logger.error("PyYAML is required. Install it with: pip install pyyaml")
+    sys.exit(1)
+
+# Path to the mapping file
+# The mapping file is located in .github/config/select_docker_image/
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.join(SCRIPT_DIR, "../../../")
+DOCKER_IMAGE_MAPPING_YAML = os.path.join(REPO_ROOT, ".github/config/select_docker_image/docker_image_mapping.yaml")
+
+
+def load_mapping() -> dict[str, Any]:
+    """Load the Docker image mapping from YAML file.
+
+    Reads and parses the docker_image_mapping.yaml file located in
+    .github/config/select_docker_image/. The YAML file contains mappings from
+    version combinations to Docker images.
+
+    Returns:
+        Dictionary containing the parsed YAML mapping data with 'mappings' key
+
+    Raises:
+        SystemExit: If the mapping file is not found or contains invalid YAML,
+            the script exits with a non-zero status code.
+    """
+    try:
+        with open(DOCKER_IMAGE_MAPPING_YAML) as f:
+            return yaml.safe_load(f)
+    except FileNotFoundError:
+        logger.error(f"Mapping file not found: {DOCKER_IMAGE_MAPPING_YAML}")
+        sys.exit(1)
+    except yaml.YAMLError as e:
+        logger.error(f"Invalid YAML in mapping file: {e}")
+        sys.exit(1)
+
+
+def normalize_accelerator_version(accelerator_version: str) -> str:
+    """Normalize accelerator version format for consistent comparison.
+
+    Converts accelerator version to lowercase and removes leading/trailing whitespace.
+    This ensures consistent matching regardless of input case or spacing.
+
+    Args:
+        accelerator_version: Accelerator version string (e.g., 'rocm-6.4', 'CPU', 'cuda-11.8.0')
+
+    Returns:
+        Normalized accelerator version string (lowercase, trimmed)
+
+    Example:
+        >>> normalize_accelerator_version("ROCM-6.4")
+        'rocm-6.4'
+        >>> normalize_accelerator_version("  cpu  ")
+        'cpu'
+    """
+    return accelerator_version.lower().strip()
+
+
+def normalize_version(version: str) -> str | None:
+    """Normalize version string for consistent comparison.
+
+    Removes leading/trailing whitespace from version strings. If the input
+    is None or empty, returns None.
+
+    Args:
+        version: Version string (e.g., '3.12', ' 2.9.0 ', None)
+
+    Returns:
+        Normalized version string (trimmed), or None if input is None/empty
+
+    Example:
+        >>> normalize_version(" 3.12 ")
+        '3.12'
+        >>> normalize_version(None)
+        None
+        >>> normalize_version("")
+        None
+    """
+    return version.strip() if version else None
+
+
+def calculate_specificity(
+    entry: dict[str, Any],
+    accelerator_version: str,
+    os_version: str,
+    python_version: str,
+    pytorch_version: str,
+    onnxruntime_version: str | None = None,
+    transformers_version: str | None = None,
+) -> int:
+    """Calculate specificity score for a mapping entry.
+
+    Specificity is the number of fields that match exactly. Higher specificity = more specific match.
+
+    Matching rules:
+    - Required fields (accelerator_version, os_version, python_version, pytorch_version) must match exactly
+    - Optional fields (onnxruntime_version, transformers_version):
+      * If NOT specified in input: ignored (not checked, don't affect matching)
+      * If specified in input: must match exactly (if entry has a value, it must match; if entry is null, matches but doesn't increase specificity)
+
+    Args:
+        entry: Mapping entry to evaluate
+        accelerator_version: Accelerator version to match
+        os_version: OS version to match
+        python_version: Python version to match
+        pytorch_version: PyTorch version to match
+        onnxruntime_version: Optional ONNX Runtime version to match (if None, ignored)
+        transformers_version: Optional Transformers version to match (if None, ignored)
+
+    Returns:
+        Specificity score (number of matching fields), or -1 if match is invalid
+    """
+    specificity = 0
+
+    # Required fields (must match)
+    if normalize_accelerator_version(entry.get("accelerator_version", "")) == normalize_accelerator_version(
+        accelerator_version
+    ):
+        specificity += 1
+    else:
+        return -1  # Invalid match
+
+    if normalize_version(entry.get("os_version", "")) == normalize_version(os_version):
+        specificity += 1
+    else:
+        return -1  # Invalid match
+
+    if normalize_version(entry.get("python_version", "")) == normalize_version(python_version):
+        specificity += 1
+    else:
+        return -1  # Invalid match
+
+    if normalize_version(entry.get("pytorch_version", "")) == normalize_version(pytorch_version):
+        specificity += 1
+    else:
+        return -1  # Invalid match
+
+    # Optional fields: if specified in input, they must match exactly
+    # If not specified in input, they are ignored (not considered for matching)
+
+    # ONNX Runtime version
+    if onnxruntime_version is not None:
+        # Optional parameter IS specified - must match exactly
+        entry_onnxruntime = entry.get("onnxruntime_version")
+        if entry_onnxruntime is None:
+            # Entry doesn't specify ONNX Runtime version - matches any (but doesn't increase specificity)
+            specificity += 0
+        else:
+            # Entry specifies ONNX Runtime version - must match exactly
+            if normalize_version(entry_onnxruntime) == normalize_version(onnxruntime_version):
+                specificity += 1  # Match increases specificity
+            else:
+                return -1  # Mismatch - invalid match
+    # else: onnxruntime_version is None - not specified, so ignore it (don't check, don't add to specificity)
+
+    # Transformers version
+    if transformers_version is not None:
+        # Optional parameter IS specified - must match exactly
+        entry_transformers = entry.get("transformers_version")
+        if entry_transformers is None:
+            # Entry doesn't specify Transformers version - matches any (but doesn't increase specificity)
+            specificity += 0
+        else:
+            # Entry specifies Transformers version - must match exactly
+            if normalize_version(entry_transformers) == normalize_version(transformers_version):
+                specificity += 1  # Match increases specificity
+            else:
+                return -1  # Mismatch - invalid match
+    # else: transformers_version is None - not specified, so ignore it (don't check, don't add to specificity)
+
+    return specificity
+
+
+def match_mapping(
+    mapping: dict[str, Any],
+    accelerator_version: str,
+    os_version: str,
+    python_version: str,
+    pytorch_version: str,
+    onnxruntime_version: str | None = None,
+    transformers_version: str | None = None,
+) -> dict[str, Any] | None:
+    """Find the best matching Docker image mapping.
+
+    Selection logic:
+    1. Filter entries that match required fields (accelerator_version, os_version, python_version, pytorch_version)
+    2. For optional fields (onnxruntime_version, transformers_version):
+       - If NOT specified in input: ignored (not checked)
+       - If specified in input: must match exactly (entry value must match, or entry can be null)
+    3. Calculate specificity for each matching entry (more optional fields matched = higher specificity)
+    4. Group by specificity
+    5. Prefer public images over private images
+    6. If multiple candidates have same specificity and same public/private status, raise error
+
+    Args:
+        mapping: The loaded mapping configuration
+        accelerator_version: Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')
+        os_version: OS version (e.g., 'ubuntu-22.04')
+        python_version: Python version (e.g., '3.12')
+        pytorch_version: PyTorch version (e.g., '2.9.0')
+        onnxruntime_version: Optional ONNX Runtime version
+        transformers_version: Optional Transformers version
+
+    Returns:
+        The best matching mapping entry, or None if no match found
+
+    Raises:
+        ValueError: If multiple candidates have the same specificity and public/private status
+    """
+    mappings = mapping.get("mappings", [])
+    if not mappings:
+        logger.warning("No mappings found in configuration file")
+        return None
+
+    # Normalize inputs
+    accelerator_version = normalize_accelerator_version(accelerator_version)
+    os_version = normalize_version(os_version)
+    python_version = normalize_version(python_version)
+    pytorch_version = normalize_version(pytorch_version)
+    onnxruntime_version = normalize_version(onnxruntime_version) if onnxruntime_version else None
+    transformers_version = normalize_version(transformers_version) if transformers_version else None
+
+    # Calculate specificity for each entry
+    candidates = []
+    for entry in mappings:
+        specificity = calculate_specificity(
+            entry,
+            accelerator_version,
+            os_version,
+            python_version,
+            pytorch_version,
+            onnxruntime_version,
+            transformers_version,
+        )
+
+        if specificity == -1:  # With any mismatch, the entry is skipped
+            continue
+
+        if specificity >= 4:  # Match successfully, must match at least the 4 required fields
+            is_public = entry.get("is_public", False)
+            candidates.append((specificity, is_public, entry))
+
+    if not candidates:
+        # No candidates found - this will be handled by select_docker_image
+        return None
+
+    # Sort by specificity (descending), then by is_public (True first = public preferred)
+    candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
+    # Get the highest specificity
+    max_specificity = candidates[0][0]
+
+    # Filter to only candidates with max specificity
+    best_candidates = [c for c in candidates if c[0] == max_specificity]
+
+    # Prefer public images
+    public_candidates = [c for c in best_candidates if c[1]]  # is_public == True
+    private_candidates = [c for c in best_candidates if not c[1]]  # is_public == False
+
+    if public_candidates:
+        if len(public_candidates) > 1:
+            # Multiple public candidates with same specificity - error
+            candidate_info = [
+                f"{c[2].get('registry', 'unknown')}/{c[2].get('image', 'unknown')}:{c[2].get('tag', 'unknown')}"
+                for c in public_candidates
+            ]
+            error_msg = (
+                f"Multiple public Docker image candidates found with same specificity ({max_specificity}):\n"
+                + "\n".join(f"  - {info}" for info in candidate_info)
+                + "\n\nPlease update .github/config/select_docker_image/docker_image_mapping.yaml to resolve ambiguity."
+            )
+            logger.error(error_msg)
+            raise ValueError(error_msg)
+        return public_candidates[0][2]
+
+    if private_candidates:
+        if len(private_candidates) > 1:
+            # Multiple private candidates with same specificity - error
+            candidate_info = [
+                f"{c[2].get('registry', 'unknown')}/{c[2].get('image', 'unknown')}:{c[2].get('tag', 'unknown')}"
+                for c in private_candidates
+            ]
+            error_msg = (
+                f"Multiple private Docker image candidates found with same specificity ({max_specificity}):\n"
+                + "\n".join(f"  - {info}" for info in candidate_info)
+                + "\n\nPlease update .github/config/select_docker_image/docker_image_mapping.yaml to resolve ambiguity."
+            )
+            logger.error(error_msg)
+            raise ValueError(error_msg)
+        return private_candidates[0][2]
+
+    return None
+
+
+def select_docker_image(
+    accelerator_version: str,
+    os_version: str,
+    python_version: str,
+    pytorch_version: str,
+    onnxruntime_version: str | None = None,
+    transformers_version: str | None = None,
+) -> tuple[str, str, str, bool]:
+    """Select Docker image:tag based on the provided parameters.
+
+    An exact match must be found in the mapping. If no match is found, raises ValueError.
+
+    Args:
+        accelerator_version: Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')
+        os_version: OS version (e.g., 'ubuntu-22.04')
+        python_version: Python version (e.g., '3.12')
+        pytorch_version: PyTorch version (e.g., '2.9.0')
+        onnxruntime_version: Optional ONNX Runtime version
+        transformers_version: Optional Transformers version
+
+    Returns:
+        Tuple of (registry, image, tag, is_public)
+
+    Raises:
+        ValueError: If no exact match is found, or if multiple candidates have the same specificity and public/private status
+    """
+    mapping = load_mapping()
+    try:
+        match = match_mapping(
+            mapping,
+            accelerator_version,
+            os_version,
+            python_version,
+            pytorch_version,
+            onnxruntime_version,
+            transformers_version,
+        )
+    except ValueError:
+        # Re-raise ValueError from match_mapping (ambiguous candidates or no match)
+        raise
+
+    if match:
+        registry = match.get("registry", "docker.io")
+        image = match.get("image")
+        tag = match.get("tag")
+        is_public = match.get("is_public", False)
+        if image and tag:
+            logger.info(f"Found matching image: {registry}/{image}:{tag} (public: {is_public})")
+            return (registry, image, tag, is_public)
+
+    # No match found - raise error with clear message
+    onnxruntime_str = f", onnxruntime_version={onnxruntime_version}" if onnxruntime_version else ""
+    transformers_str = f", transformers_version={transformers_version}" if transformers_version else ""
+    error_msg = (
+        f"No matching Docker image found for the specified parameters:\n"
+        f"  accelerator_version={accelerator_version}\n"
+        f"  os_version={os_version}\n"
+        f"  python_version={python_version}\n"
+        f"  pytorch_version={pytorch_version}{onnxruntime_str}{transformers_str}\n\n"
+        f"Please add an appropriate mapping to .github/config/select_docker_image/docker_image_mapping.yaml for CI/CD to proceed."
+    )
+    # logger.error(error_msg)
+    raise ValueError(error_msg)
+
+
+def cli_parser() -> argparse.Namespace:
+    """Parse command line arguments for the Docker image selection script.
+
+    Defines and parses all command-line arguments required for selecting
+    a Docker image based on version parameters.
+
+    Returns:
+        Parsed arguments namespace containing all input parameters
+
+    Note:
+        Required arguments: accelerator-version, os-version, python-version, pytorch-version
+        Optional arguments: onnxruntime-version, transformers-version, output-format
+    """
+    parser = argparse.ArgumentParser(
+        description="Select Docker image:tag based on accelerator version, OS, Python, PyTorch, ONNX Runtime, and Transformers versions."
+    )
+    parser.add_argument(
+        "--accelerator-version",
+        required=True,
+        help="Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')",
+    )
+    parser.add_argument(
+        "--os-version",
+        required=True,
+        help="OS version (e.g., 'ubuntu-22.04')",
+    )
+    parser.add_argument(
+        "--python-version",
+        required=True,
+        help="Python version (e.g., '3.12')",
+    )
+    parser.add_argument(
+        "--pytorch-version",
+        required=True,
+        help="PyTorch version (e.g., '2.9.0')",
+    )
+    parser.add_argument(
+        "--onnxruntime-version",
+        default=None,
+        help="ONNX Runtime version (e.g., '1.22.2'). Optional.",
+    )
+    parser.add_argument(
+        "--transformers-version",
+        default=None,
+        help="Transformers version (e.g., '4.57'). Optional.",
+    )
+    parser.add_argument(
+        "--output-format",
+        choices=["image_tag", "image", "tag", "json"],
+        default="image_tag",
+        help="Output format: 'image_tag' (default) outputs 'image:tag', 'image' outputs only image name, 'tag' outputs only tag, 'json' outputs JSON object",
+    )
+
+    return parser.parse_args()
+
+
+def format_image_tag(registry: str, image: str, tag: str, include_registry: bool = True) -> str:
+    """Format image:tag with optional registry prefix.
+
+    Constructs a Docker image reference string. For docker.io (the default
+    registry), the registry prefix is typically omitted. For other registries,
+    the full path including registry is included.
+
+    Args:
+        registry: Registry URL (e.g., 'docker.io' or 'xcoartifactory.xilinx.com/uai-docker-local' or 'registry.amd.com')
+        image: Image name (e.g., 'rocm/pytorch' or 'amd_quark')
+        tag: Image tag (e.g., 'latest' or 'rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1')
+        include_registry: Whether to include registry prefix in the output
+
+    Returns:
+        Formatted image:tag string
+        - If include_registry=True and registry != 'docker.io': 'registry/image:tag'
+        - Otherwise: 'image:tag'
+
+    Example:
+        >>> format_image_tag("docker.io", "rocm/pytorch", "tag1", True)
+        'rocm/pytorch:tag1'
+        >>> format_image_tag("xcoartifactory.xilinx.com/uai-docker-local", "amd_quark", "tag1", True)
+        'xcoartifactory.xilinx.com/uai-docker-local/amd_quark:tag1'
+    """
+    if include_registry and registry and registry != "docker.io":
+        # For those need to include the registry prefix (non-default registries), include the registry prefix
+        return f"{registry}/{image}:{tag}"
+    else:
+        # For those don't need to include the registry prefix and docker.io (default registry), omit the registry prefix
+        return f"{image}:{tag}"
+
+
+def main():
+    """Main entry point for the Docker image selection script.
+
+    Parses command-line arguments, selects the appropriate Docker image
+    based on the provided version parameters, and outputs the result in
+    the requested format (image_tag, image, tag, or JSON).
+
+    Raises:
+        SystemExit: If no matching image is found or if ambiguous candidates
+            exist, the script exits with a non-zero status code after printing
+            an error message.
+    """
+    args = cli_parser()
+
+    try:
+        registry, image, tag, is_public = select_docker_image(
+            accelerator_version=args.accelerator_version,
+            os_version=args.os_version,
+            python_version=args.python_version,
+            pytorch_version=args.pytorch_version,
+            onnxruntime_version=args.onnxruntime_version,
+            transformers_version=args.transformers_version,
+        )
+    except ValueError as e:
+        # Handle errors: ambiguous candidates or no match found
+        logger.error(str(e))
+        sys.exit(1)
+
+    if args.output_format == "image_tag":
+        # Include registry for non-default registries
+        print(format_image_tag(registry, image, tag, include_registry=(registry != "docker.io")))
+    elif args.output_format == "image":
+        print(image)
+    elif args.output_format == "tag":
+        print(tag)
+    elif args.output_format == "json":
+        result = {
+            "registry": registry,
+            "image": image,
+            "tag": tag,
+            "image_tag": format_image_tag(registry, image, tag, include_registry=False),
+            "full_image_tag": format_image_tag(registry, image, tag, include_registry=(registry != "docker.io")),
+            "is_public": is_public,
+        }
+        print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
