@@ -165,6 +165,7 @@ class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
   OrtCast<Ort::BFloat16_t, Ort::Float16_t> ort_cast_bf16_to_fp16_;
   OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;
   OrtCast<float, Ort::Float16_t> ort_cast_fp32_to_fp16_;
+  OrtCast<float, Ort::BFloat16_t> ort_cast_fp32_to_bf16_;
 
   OrtSimplifiedLayerNorm ort_slrn_;
   OrtSkipSimplifiedLayerNorm ort_sslrn_;

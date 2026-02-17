@@ -43,6 +43,7 @@ std::shared_ptr<proto::Header> NpuOp::initializeNpuOp(
   setPreemption(session_configs);
   setQos(session_configs);
   setPdiName(session_configs);
+  setRmsnormCpu(session_configs);
   setMladfVersion(info);
 
   auto header = setExternalData(session_configs);
@@ -263,6 +264,14 @@ void NpuOp::setContinueOnException(
   continue_on_exception_ = value.empty() ? false : value == "1";
 }
 bool NpuOp::continueOnException() const { return continue_on_exception_; }
+
+void NpuOp::setRmsnormCpu(
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
+  auto value = session_configs.at("hybrid_opt_enable_cpu_rmsnorm");
+  rmsnorm_cpu_enable_ = value.empty() ? false : value == "1";
+}
+bool NpuOp::rmsnormCpu() const { return rmsnorm_cpu_enable_; }
 
 void NpuOp::setMaxSeqLength(
   const std::unordered_map<std::string, std::string>& session_configs

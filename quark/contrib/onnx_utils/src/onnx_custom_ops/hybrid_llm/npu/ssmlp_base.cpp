@@ -70,6 +70,7 @@ SSMLPBase<T>::SSMLPBase(
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_fp16_to_bf16_.construct(info);
   ort_cast_fp32_to_fp16_.construct(info);
+  ort_cast_fp32_to_bf16_.construct(info);
 
   epsilon_ = info.GetAttribute<float>("epsilon");
   ort_sslrn_.construct(info);
@@ -86,8 +87,6 @@ SSMLPBase<T>::SSMLPBase(
   int is_constant = 0;
   int ssln1_wts_idx = is_ssgmlp_ ? 3 : 2;
   m_weights = info.GetTensorConstantInput(ssln1_wts_idx, &is_constant);
-  const auto* wts_data_ort = m_weights.GetTensorData<Ort::Float16_t>();
-
   auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
   num_el = std::accumulate(
@@ -95,8 +94,20 @@ SSMLPBase<T>::SSMLPBase(
     std::multiplies<int64_t>()
   );
   wts_data_.reserve(num_el);
-  for (int i = 0; i < num_el; i++) {
-    wts_data_.push_back(wts_data_ort[i].ToFloat());
+  if (m_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+    const auto* wts_data_ort = m_weights.GetTensorData<Ort::Float16_t>();
+    for (int i = 0; i < num_el; i++) {
+      wts_data_.push_back(wts_data_ort[i].ToFloat());
+    }
+  } else if (m_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+    const auto* wts_data_ort = m_weights.GetTensorData<float>();
+    for (int i = 0; i < num_el; i++) {
+      wts_data_.push_back(wts_data_ort[i]);
+    }
+  } else {
+    throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
   }
 
   wts_ =
@@ -112,14 +123,25 @@ SSMLPBase<T>::SSMLPBase(
       info.GetTensorConstantInput(12, &is_constant);  // ssmlp gemma pattern
   }
 
-  const auto* wts2_data_ort = m2_weights.GetTensorData<Ort::Float16_t>();
-
   auto dimensions_wts2 = m2_weights.GetTensorTypeAndShapeInfo().GetShape();
 
   num_el2 = m2_weights.GetTensorTypeAndShapeInfo().GetElementCount();
   wts2_data_.reserve(num_el2);
-  for (int i = 0; i < num_el2; i++) {
-    wts2_data_.push_back(wts2_data_ort[i].ToFloat());
+
+  if (m2_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+    const auto* wts2_data_ort = m2_weights.GetTensorData<Ort::Float16_t>();
+    for (int i = 0; i < num_el2; i++) {
+      wts2_data_.push_back(wts2_data_ort[i].ToFloat());
+    }
+  } else if (m2_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+    const auto* wts2_data_ort = m2_weights.GetTensorData<float>();
+    for (int i = 0; i < num_el2; i++) {
+      wts2_data_.push_back(wts2_data_ort[i]);
+    }
+  } else {
+    throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
   }
 
   wts2_ =
@@ -130,29 +152,55 @@ SSMLPBase<T>::SSMLPBase(
     // ssgmlp gemma ssmlp first additional simplified layer norm
     is_constant = 0;
     m3_weights = info.GetTensorConstantInput(2, &is_constant);
-    const auto* wts3_data_ort = m3_weights.GetTensorData<Ort::Float16_t>();
 
     auto dimensions_wts3 = m3_weights.GetTensorTypeAndShapeInfo().GetShape();
 
     num_el3 = m3_weights.GetTensorTypeAndShapeInfo().GetElementCount();
     wts3_data_.reserve(num_el3);
-    for (int i = 0; i < num_el3; i++) {
-      wts3_data_.push_back(wts3_data_ort[i].ToFloat());
+
+    if (m3_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+      const auto* wts3_data_ort = m3_weights.GetTensorData<Ort::Float16_t>();
+      for (int i = 0; i < num_el3; i++) {
+        wts3_data_.push_back(wts3_data_ort[i].ToFloat());
+      }
+    } else if (m3_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+               ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+      const auto* wts3_data_ort = m3_weights.GetTensorData<float>();
+      for (int i = 0; i < num_el3; i++) {
+        wts3_data_.push_back(wts3_data_ort[i]);
+      }
+    } else {
+      throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
     }
+
     wts3_ =
       init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts3_data_, allocator_);
     num_el_bo3 = wts3_.size();
     // ssgmlp gemma ssmlp second additional simplified layer norm
     is_constant = 0;
     m4_weights = info.GetTensorConstantInput(13, &is_constant);
-    const auto* wts4_data_ort = m4_weights.GetTensorData<Ort::Float16_t>();
 
     auto dimensions_wts4 = m4_weights.GetTensorTypeAndShapeInfo().GetShape();
     num_el4 = m4_weights.GetTensorTypeAndShapeInfo().GetElementCount();
     wts4_data_.reserve(num_el4);
-    for (int i = 0; i < num_el4; i++) {
-      wts4_data_.push_back(wts4_data_ort[i].ToFloat());
+
+    if (m4_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+      const auto* wts4_data_ort = m4_weights.GetTensorData<Ort::Float16_t>();
+      for (int i = 0; i < num_el4; i++) {
+        wts4_data_.push_back(wts4_data_ort[i].ToFloat());
+      }
+    } else if (m4_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
+               ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+      const auto* wts4_data_ort = m4_weights.GetTensorData<float>();
+      for (int i = 0; i < num_el4; i++) {
+        wts4_data_.push_back(wts4_data_ort[i]);
+      }
+    } else {
+      throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
     }
+
     wts4_ =
       init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts4_data_, allocator_);
     num_el_bo4 = wts4_.size();
@@ -1337,13 +1385,13 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   UpdateSharedBuffer(npu_kernel_size);
 
-  auto in_data = input.GetTensorData<uint16_t>();
   auto skip_data = skip.GetTensorData<uint16_t>();
 
   std::vector<bool> input_cast = {false, false};
   bool output_cast = false;
 
   uint16_t* input_ptr = nullptr;
+  RyzenMM::BufferRef input_ptr_buffer;
   uint16_t* skip_ptr = nullptr;
   if (!input_cast_indices_.empty()) {
     for (int i = 0; i < input_cast_indices_.size(); i++) input_cast[i] = true;
@@ -1362,10 +1410,22 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     RecordDuration(Metric::Casting, [&]() {
       auto add_op0 = ss_->add_->get_inputs()[0];
       uint16_t* add_input_0_map = add_op0.template map<uint16_t*>();
+      if (input.GetTensorTypeAndShapeInfo().GetElementType() ==
+          ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+        ort_cast_fp16_to_bf16_.execute(
+          (Ort::BFloat16_t*)add_input_0_map, input, context
+        );
+      } else if (input.GetTensorTypeAndShapeInfo().GetElementType() ==
+                 ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+        ort_cast_fp32_to_bf16_.execute(
+          (Ort::BFloat16_t*)add_input_0_map, input, context
+        );
+      } else {
+        throw std::invalid_argument(
+          "SSGMLP op supports only FP16 and FP32 inputs"
+        );
+      }
 
-      ort_cast_fp16_to_bf16_.execute(
-        (Ort::BFloat16_t*)add_input_0_map, input, context
-      );
       input_ptr = add_input_0_map;
       need_op0_copy = false;
 
@@ -1375,9 +1435,20 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
       });
     });
-  } else
-    input_ptr = (uint16_t*)in_data;
+  } else {
+    if (input.GetTensorTypeAndShapeInfo().GetElementType() ==
+        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+      auto in_data = input.GetTensorData<float>();
+      input_ptr_buffer =
+        allocator_.AllocateBuffer(input_count * sizeof(uint16_t));
+      input_ptr = (uint16_t*)input_ptr_buffer.Data();
 
+      MemCpy(input_ptr_buffer.Data(), in_data, input_count * sizeof(uint16_t));
+    } else {
+      auto in_data = input.GetTensorData<uint16_t>();
+      input_ptr = (uint16_t*)in_data;
+    }
+  }
   if (input_cast[1]) {
     RecordDuration(Metric::Casting, [&]() {
       // Create NPU skip tensor
@@ -1548,7 +1619,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
     }
 
-    constexpr bool rmsnorm_cpu_en = false;
+    bool rmsnorm_cpu_en = rmsnormCpu();
 
     PROFILING_START(execute_add)
     if (is_ssgmlp_) {
@@ -1582,7 +1653,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       );
     });
 
-    if constexpr (!rmsnorm_cpu_en) {
+    if (!rmsnorm_cpu_en) {
       std::vector<xrt::bo> rms_in = {add1_outputs_[0], rms_norm_wt_inputs};
 
       // Execute RMS Norm
@@ -1594,8 +1665,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
       PROFILING_END(execute_rmsnorm, false, name().c_str())
     } else {
-      // std::cout << "rmsnorm1 on cpu M = " << M << ", K = " << K << "\n";
-
       std::uint16_t* in_ptr = add1_outputs_[0].map<std::uint16_t*>();
       std::uint16_t* const_ptr = getRmsNormConstData(rms_wt_map);
       std::uint16_t* out_ptr = rms_norm1_outputs_[0].map<std::uint16_t*>();
@@ -1892,9 +1961,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
         PROFILING_END(execute_silu, false, name().c_str())
       } else {
-        // std::cout << "running silu on cpu M = " << gp_M << ", K = " << gp_n
-        // <<
-        // "\n";
         RecordDuration(Metric::XRTBOSync, [&]() {
           gate_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
         });
@@ -2150,7 +2216,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     auto output_count = output.GetTensorTypeAndShapeInfo().GetElementCount();
 
     // rms_norm2_->set_kernel_shape(a_shape);
-    constexpr bool rmsnorm_cpu_en = false;
+    bool rmsnorm_cpu_en = false;
     if (num_outputs == 2) {
       // Input BO
       PROFILING_START(execute_add)
@@ -2172,9 +2238,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       auto skip_input_bias_add_output =
         ctx.GetOutput(1, dimensions_input);  // Output activation
 
-      auto skip_out_data =
-        skip_input_bias_add_output.GetTensorMutableData<uint16_t>();
-
       const auto skip_out_count =
         skip_input_bias_add_output.GetTensorTypeAndShapeInfo()
           .GetElementCount();
@@ -2192,7 +2255,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       std::vector<xrt::bo> rms_in = {add2_outputs[0], rms_norm2_wt_inputs};
 
       PROFILING_START(execute_rmsnorm)
-      if constexpr (!rmsnorm_cpu_en) {
+      if (!rmsnorm_cpu_en) {
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
             ss_->rms_norm_->execute(rms_in, rms_norm2_outputs, execute_sync);
@@ -2200,7 +2263,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
         PROFILING_END(execute_rmsnorm, false, name().c_str())
       } else {
-        // std::cout <<"rmsnorm2 on cpu M = " << M << ", K = " << K << "\n";
         std::uint16_t* in_ptr = add2_outputs[0].map<std::uint16_t*>();
         std::uint16_t* out_ptr = rms_norm2_outputs[0].map<std::uint16_t*>();
         std::uint16_t* const_ptr = getRmsNormConstData(rms_wt2_map);
@@ -2226,19 +2288,27 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
 
       uint16_t* output_data_1 = add2_outputs[0].map<uint16_t*>();
+
       // Create NPU output tensor
-
-      if (!output_cast_indices_.empty()) {
-        RecordDuration(Metric::Casting, [&]() {
-          ort_cast_bf16_to_fp16_.execute(
-            (Ort::Float16_t*)skip_out_data, (Ort::BFloat16_t*)output_data_1,
-            dimensions_input, context
-          );
-        });
-      } else {
+      if (skip_input_bias_add_output.GetTensorTypeAndShapeInfo()
+            .GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+        auto skip_out_data =
+          skip_input_bias_add_output.GetTensorMutableData<float>();
         MemCpy(skip_out_data, output_data_1, B * M * K * sizeof(uint16_t));
+      } else {
+        auto skip_out_data =
+          skip_input_bias_add_output.GetTensorMutableData<uint16_t>();
+        if (!output_cast_indices_.empty()) {
+          RecordDuration(Metric::Casting, [&]() {
+            ort_cast_bf16_to_fp16_.execute(
+              (Ort::Float16_t*)skip_out_data, (Ort::BFloat16_t*)output_data_1,
+              dimensions_input, context
+            );
+          });
+        } else {
+          MemCpy(skip_out_data, output_data_1, B * M * K * sizeof(uint16_t));
+        }
       }
-
     } else {
       PROFILING_START(execute_add)
       std::vector<xrt::bo> add_in = {add1_outputs_[0], dp_outputs[0]};
@@ -2262,7 +2332,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
 
       // Execute RMS Norm
-      if constexpr (!rmsnorm_cpu_en) {
+      if (!rmsnorm_cpu_en) {
         PROFILING_START(execute_rmsnorm)
         std::vector<xrt::bo> rms_in = {add2_outputs[0], rms_norm2_wt_inputs};
         tryContinueOnException([&]() {
@@ -2272,8 +2342,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
         PROFILING_END(execute_rmsnorm, false, name().c_str())
       } else {
-        // std::cout <<"rmsnorm2 on cpu M = " << M << ", K = " << K << "\n";
-
         std::uint16_t* in_ptr = add2_outputs[0].map<std::uint16_t*>();
         std::uint16_t* out_ptr = rms_norm2_outputs[0].map<std::uint16_t*>();
         std::uint16_t* const_ptr = getRmsNormConstData(rms_wt2_map);
@@ -2386,6 +2454,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       auto skip_cnt =
         skip_input_bias_add_output_token.GetTensorTypeAndShapeInfo()
           .GetElementCount();
+
       auto skip_out_data_token =
         skip_input_bias_add_output_token.GetTensorMutableData<uint16_t>();
 
@@ -2398,7 +2467,8 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         } else
           ryzenai::float_buffer_to_bfloat16(
             input_a.Data<float>(), M * K, skip_out_data_token
-          );  // M x K
+          );  // M x K, this works when output type is float as well
+              // since we are reading data as BF16 at the input
       });
     }
 

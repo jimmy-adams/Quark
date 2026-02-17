@@ -196,21 +196,21 @@ static void rmsnorm_cpu(
   for (int i = 0; i < M; i++) {
     // step 1 calculate root mean square of row
 
-    float avg_sqaure = 0.0;
+    float avg_square = 0.0;
     const float scale = 1.0f / K;
     for (int j = 0; j < K; j++) {
       std::uint32_t val_int = (in_ptr[i * K + j] << 16);
       float val = *reinterpret_cast<float*>(&val_int);
 
-      avg_sqaure += val * (val * scale);
+      avg_square += val * (val * scale);
     }
 
     // this is from model, to make sure non-zero
-    avg_sqaure += epsilon;
+    avg_square += epsilon;
 
     // step 2 calculate norm_scale = 1/sqrt(x)
 
-    __m128 x = _mm_set_ss(avg_sqaure);
+    __m128 x = _mm_set_ss(avg_square);
     x = _mm_rsqrt_ss(x);
 
     float avg_square_recip_root = 0;
@@ -283,10 +283,10 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   uint16_t* wts_data_ptr = nullptr;
 
   bool need_op0_copy = true;
-  constexpr bool rmsnorm_cpu_en = false;
+  bool rmsnorm_cpu_en = rmsnormCpu();
   std::vector<size_t> a_shape = {M, K};
 
-  if constexpr (!rmsnorm_cpu_en) {
+  if (!rmsnorm_cpu_en) {
     if (ss_->seq_len_ != M) {
       tryContinueOnException([&]() {
         ss_->rms_norm_->set_kernel_shape(a_shape);
@@ -356,7 +356,7 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     std::uint16_t* out_ptr = rms_norm_outputs[0].map<std::uint16_t*>();
     auto slrn_cnt = output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
 
-    if constexpr (!rmsnorm_cpu_en) {
+    if (!rmsnorm_cpu_en) {
       // if (ss_->seq_len_ != M) {
       //   tryContinueOnException([&]() {
       //     ss_->rms_norm_->set_kernel_shape(a_shape);

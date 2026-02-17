@@ -38,7 +38,8 @@ class HybridOperator : public Operator<Kernel, Name> {
                             "hybrid_opt_enable_npu_lora",
                             "hybrid_opt_init_prompt_size",
                             "hybrid_opt_qmoe_dynamic_experts",
-                            "hybrid_opt_qmoe_num_dynamic_layers"},
+                            "hybrid_opt_qmoe_num_dynamic_layers",
+                            "hybrid_opt_enable_cpu_rmsnorm"},
                            std::move(session_config_keys)
                          )
       ) {}

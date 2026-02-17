@@ -124,6 +124,11 @@ class NpuOp : public ExecutionProviderExtensions {
   );
   std::size_t maxSeqLength() const;
 
+  void setRmsnormCpu(
+    const std::unordered_map<std::string, std::string>& session_configs
+  );
+  bool rmsnormCpu() const;
+
   template <typename F>
   void tryContinueOnException(F&& f) {
     conditionalTry(std::move(f), continue_on_exception_, node_name_);
@@ -230,6 +235,7 @@ class NpuOp : public ExecutionProviderExtensions {
   std::string global_last_node_name_ = "";
   std::filesystem::path external_data_;
   bool continue_on_exception_ = false;
+  bool rmsnorm_cpu_enable_ = false;
   size_t max_seq_length_ = 4096;
   float dynamic_jit_ = 1.0;
   bool already_init_dynamic_dpm_ = false;
