@@ -26,7 +26,7 @@ permissions:
   id-token: write
 
 env:
-  PYTHON_VERSION: 3.12
+  PYTHON_VERSION: 3.13
   ONNXRUNTIME_VERSION: 1.22.2
   PYTORCH_VERSION: 2.9.0
   ACCELERATOR_VERSION: rocm-6.4
@@ -235,7 +235,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.12'
+          python-version: '3.13'
       - name: Install PyYAML
         run: python -m pip install --upgrade pip pyyaml
       - name: Prepare matrix configuration
@@ -561,7 +561,7 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.Prepare-ptq-matrix.outputs.matrix_yaml }}
-      python_version: 3.12
+      python_version: 3.13
       onnxruntime_version: 1.22.2
       pytorch_version: 2.9.0
       accelerator_version: rocm-6.4

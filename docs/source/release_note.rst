@@ -3,6 +3,21 @@
 Release Notes
 =============
 
+Release 0.12
+------------
+
+AMD Quark 0.12 is tested against PyTorch 2.9, and compatible with upstream ``transformers<5``.
+
+New Features
+^^^^^^^^^^^^
+
+- Support for Python 3.11 up to 3.13
+
+Deprecations and breaking changes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+- Support for Python 3.10 is deprecated and was removed.
+
 Release 0.11.1
 --------------
 
@@ -264,7 +279,7 @@ New Features
 Enhancements
 """"""""""""
 
--  Support Python3.12 for Quark ONNX and remove dependency on CMake < 4.0.
+-  Support Python 3.12 for Quark ONNX and remove dependency on CMake < 4.0.
 
 -  Enhance tensor-wise mixed precision for integer quantization data types
 

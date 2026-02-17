@@ -57,8 +57,8 @@ install_miniforge() {
 }
 
 create_conda_env() {
-    conda_env_name=${1}      # e.g., quark_ort_py310
-    python_version=${2}      # e.g., 3.10
+    conda_env_name=${1}      # e.g., quark_ort_py313
+    python_version=${2}      # e.g., 3.13
 
     conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
     source ${CONDA_DIR}/bin/activate ${conda_env_name}
@@ -79,8 +79,7 @@ build_onnxruntime_wheel() {
 
     # From onnxruntime/dockerfiles/scripts/install_common_deps.sh
     pip install numpy
-    pip install packaging
-    pip install "wheel>=0.35.1"
+    pip install packaging build setuptools wheel>0.35.1
 
     cd ${workspace_root_dir}
     pip install 'cmake<4.0'  # TODO: Not sure if needed, but ONNX Runtime always complain about older CMake versions

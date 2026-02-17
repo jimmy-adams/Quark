@@ -24,10 +24,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: 3.12          # The latest version
-  ONNXRUNTIME_VERSION: 1.22.2   # The latest version
-  PYTORCH_VERSION: 2.9.0        # The latest version
-  TRANSFORMERS_VERSION: 4.57    # Policy: Use chosen stable version for nightly builds
+  PYTHON_VERSION: 3.13         # The latest version
+  ONNXRUNTIME_VERSION: 1.22.2  # The latest version
+  PYTORCH_VERSION: 2.9.0       # The latest version
+  TRANSFORMERS_VERSION: 4.57   # Policy: Use chosen stable version for nightly builds
   ACCELERATOR_VERSION: rocm-6.4
   OS_VERSION: ubuntu-22.04
   HF_HOME: /group/amdneuralopt/huggingface/
