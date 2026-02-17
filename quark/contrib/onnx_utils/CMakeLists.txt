@@ -158,7 +158,7 @@ if(NOT DEFINED SKBUILD)
       )
       FetchContent_GetProperties(ryzenai_bin_metadata)
       if(NOT ryzenai_bin_metadata_POPULATED)
-        FetchContent_Populate(ryzenai_bin_metadata)
+        FetchContent_MakeAvailable(ryzenai_bin_metadata)
       endif()
     endif()
     if(
