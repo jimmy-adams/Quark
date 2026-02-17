@@ -71,6 +71,7 @@ jobs:
       has_skip: ${{ steps.get_notebook_build_settings.outputs.has_skip }}
       changed_notebooks_all_changed_files: ${{ steps.changed-jupyter-notebooks-files-check.outputs.all_changed_files }}
       changed_notebooks_any_changed: ${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}
+      check_if_jupyter_notebooks_will_be_executed: ${{ steps.get_notebook_build_settings.outputs.check_if_jupyter_notebooks_will_be_executed }}
     runs-on: [Ubuntu]
     steps:
     - name: Checkout repository
@@ -129,8 +130,13 @@ jobs:
         # Set outputs
         echo "has_force=${HAS_FORCE}" >> ${GITHUB_OUTPUT}
         echo "has_skip=${HAS_SKIP}" >> ${GITHUB_OUTPUT}
+        ANY_CHANGED="${{ steps.changed-jupyter-notebooks-files-check.outputs.any_changed }}"
+        WILL_EXECUTE="false"
+        [ "${HAS_FORCE}" == "1" ] && WILL_EXECUTE="true"
+        [ "${ANY_CHANGED}" == "true" ] && [ "${HAS_SKIP}" != "1" ] && WILL_EXECUTE="true"
+        echo "check_if_jupyter_notebooks_will_be_executed=${WILL_EXECUTE}" >> ${GITHUB_OUTPUT}
 
-        echo "has_force=${HAS_FORCE}, has_skip=${HAS_SKIP}"
+        echo "has_force=${HAS_FORCE}, has_skip=${HAS_SKIP}, check_if_jupyter_notebooks_will_be_executed=${WILL_EXECUTE}"
   lint-md-with-markdownlint:
     name: "Markdown"
     needs: check-paths
