@@ -91,8 +91,8 @@ struct QmoeBf : QmoeBase<kQmoe> {
     switch (index) {
       case 0:
         return ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
-      case 1:
-        return ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16;
+      case 1:  // router input can be bfloat16 or float32
+        return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
       default:
         return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
     }

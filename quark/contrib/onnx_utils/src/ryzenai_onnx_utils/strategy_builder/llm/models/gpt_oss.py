@@ -8,9 +8,16 @@ from . import register_model
 class GptOss(LlmModelBase):
     model_type = LlmModel.GPT_OSS
 
+    def _override_eager_attributes(self) -> None:
+        self._set_attribute("skip_lm_head", "True")
+        self._set_attribute("skip_small_n", 128)
+
     def _override_eager_operators(self, operators: set[str]) -> set[str]:
         assert self.llm_mode == LlmMode.NPU_EAGER, "gpt-oss model only supports npu_eager mode"
         operators.add("qmoe")
+        operators.add("embeddings")
+        operators.add("sslrn")
+
         return operators
 
     @classmethod

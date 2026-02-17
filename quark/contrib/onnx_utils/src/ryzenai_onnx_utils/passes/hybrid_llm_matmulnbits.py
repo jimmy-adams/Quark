@@ -29,6 +29,11 @@ def replacement(
     if "lm_head" in node.name and params.get_bool_attr("skip_lm_head", False):
         return subgraph, [], None
 
+    N = ryzenai_onnx_utils.matcher.get_attribute(node, "N")
+
+    if params.get_int_attr("skip_small_n", 128) > N:
+        return subgraph, [], None
+
     bits = ryzenai_onnx_utils.matcher.get_attribute(node, "bits", 4)
     if bits != 4:
         # we only support 4 bit NPU MatMulNBits

@@ -17,6 +17,10 @@ attributes:
     offload_qmoe: true
     # delete unpacked NPU weights
     npu_only: true
+    # run lm head on cpu
+    skip_lm_head: True
+    # run small matmul on cpu
+    skip_small_n: 128
 # define the passes to run. These passes are defined in passes/ and are executed
 # in order
 # NOTE: any new passes that you add here may need to be added to the
@@ -38,21 +42,23 @@ passes:
     - hybrid_llm_kv_cache_to_bf16
     - hybrid_llm_matmulnbits
     - hybrid_llm_qmoe
-    # TODO: need custom op support for this
-    # - hybrid_llm_sslrn
+    - hybrid_llm_sslrn
     - hybrid_llm_gqa_rotary_dim
     # convert any new ops
     # this must be enabled for now for renaming the op_type
     - hybrid_llm_add_npu_weights
     # to remove castavx insertions
     - hybrid_llm_simplify_reshape
+    # to remove reshape feeding router input
+    - hybrid_llm_simplify_reshape_qmoe
     - hybrid_llm_transpose_matmul
     - hybrid_llm_prune_logits
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
     - simplify_matmulnbits
-    - hybrid_llm_prune_validate
     - hybrid_llm_cast_logits
+    - hybrid_llm_prune_lmhead
+    - hybrid_llm_prune_validate
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
     - hybrid_llm_jit

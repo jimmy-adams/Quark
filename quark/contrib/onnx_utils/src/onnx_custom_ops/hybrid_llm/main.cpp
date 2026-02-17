@@ -38,7 +38,7 @@ std::vector<const OrtCustomOp*> create_hybrid_llm_ops(
   hybrid_llm_ops.emplace_back(GetCustomOp<QmoeBf>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<RotaryEmbedding>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SimplifiedLayerNorm>(options));
-  hybrid_llm_ops.emplace_back(GetCustomOp<SkipSimplifiedLayerNorm>(options));
+  hybrid_llm_ops.emplace_back(GetCustomOp<SkipSimplifiedLayerNormBf>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SSGMlp>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SSMlpFuse>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SSMlp>(options));

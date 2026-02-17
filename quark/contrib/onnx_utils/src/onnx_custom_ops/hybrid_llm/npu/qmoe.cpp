@@ -426,12 +426,13 @@ struct Compare {
 };
 
 struct top_k_payload {
-  const std::uint16_t* base_router_data_ptr;
+  const std::uint8_t* base_router_data_ptr;
   top_k_info* base_out_data_ptr;
   int64_t k;
   int64_t num_experts;
 };
 
+template <bool is_float>
 static void find_top_k(void* data, size_t index) {
   const top_k_payload* payload = (top_k_payload*)data;
 
@@ -440,13 +441,20 @@ static void find_top_k(void* data, size_t index) {
   const auto& k = payload->k;
   const auto& num_experts = payload->num_experts;
 
-  const auto router_data_ptr = &base_router_data_ptr[index * num_experts];
+  constexpr size_t kDatumSize = is_float ? 4 : 2;
+
+  const auto router_data_ptr =
+    &base_router_data_ptr[index * num_experts * kDatumSize];
+  const std::uint16_t* router_data_bf16_ptr =
+    (const std::uint16_t*)router_data_ptr;
+  const float* router_data_fp32_ptr = (const float*)router_data_ptr;
   auto out_data_ptr = &base_out_data_ptr[index * k];
 
   std::priority_queue<top_k_info, std::vector<top_k_info>, Compare> min_heap;
 
   for (int64_t i = 0; i < num_experts; i++) {
-    float val = bfloat16_to_float_single(router_data_ptr[i]);
+    float val = is_float ? router_data_fp32_ptr[i]
+                         : bfloat16_to_float_single(router_data_bf16_ptr[i]);
     if (min_heap.size() < k) {
       min_heap.emplace(val, i);
     } else if (val > min_heap.top().val) {
@@ -961,11 +969,16 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   auto router = ctx.GetInput(1);
   // e.g. [batch*seq_len, num_experts = 32]
   auto router_dims = router.GetTensorTypeAndShapeInfo().GetShape();
-  auto router_data = router.GetTensorData<std::uint16_t>();
-  const std::uint16_t* router_data_ptr =
-    static_cast<const std::uint16_t*>(router_data);
+  const auto router_dtype = router.GetTensorTypeAndShapeInfo().GetElementType();
+  auto router_data = router.GetTensorData<std::uint8_t>();
+  const std::uint8_t* router_data_ptr =
+    static_cast<const std::uint8_t*>(router_data);
 
-  size_t m = router_dims[0];
+  size_t m = 1;
+
+  for (int i = 0; i < router_dims.size() - 1; i++) {
+    m *= router_dims.at(i);
+  }
 
   // step 1 - for each token find topk = 4 experts and note their indices
   std::vector<top_k_info> top_k_experts(m * top_k_);
@@ -974,7 +987,15 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     router_data_ptr, top_k_experts.data(), top_k_, num_experts_
   };
 
-  ctx.ParallelFor(find_top_k, static_cast<size_t>(m), 0, &payload);
+  if (router_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+    ctx.ParallelFor(find_top_k<true>, static_cast<size_t>(m), 0, &payload);
+  } else if (router_dtype == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
+    ctx.ParallelFor(find_top_k<false>, static_cast<size_t>(m), 0, &payload);
+  } else {
+    throw std::runtime_error(
+      "unsupported dtype for router input, expect float32 or bfloat16"
+    );
+  }
 
   // step 2 - normalize weights: calculate softmax on top k
   if (normalize_routing_weights_) {

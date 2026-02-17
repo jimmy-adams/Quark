@@ -65,7 +65,7 @@ def replacement(
     ]
 
     new_node = onnx.helper.make_node(
-        "SSLRN",
+        "SkipSimplifiedLayerNormalizationBf",
         inputs=new_inputs,
         outputs=new_outputs,
         name=skipsimplified_node.name + f"_{pass_id}",

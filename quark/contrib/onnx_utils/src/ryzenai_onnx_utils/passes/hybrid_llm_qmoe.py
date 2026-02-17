@@ -33,10 +33,17 @@ def replacement(
     new_nodes.extend(pre_cast_0)
     new_tvis.extend(pre_tvi_0)
 
-    pre_cast_1, pre_tvi_1 = cast.add_cast_dtype_to_bfloat16_auto(qmoe_node.input[1], pass_id, domain, extractor)
-    pre_cast_1[0].name += ".hybrid_llm_0"
-    new_nodes.extend(pre_cast_1)
-    new_tvis.extend(pre_tvi_1)
+    router_input = qmoe_node.input[1]
+
+    router_input_dtype = ryzenai_onnx_utils.matcher.get_dtype(router_input, extractor)
+
+    router_supported_dtypes = {onnx.TensorProto.FLOAT, onnx.TensorProto.BFLOAT16}
+
+    if router_input_dtype not in router_supported_dtypes:
+        pre_cast_1, pre_tvi_1 = cast.add_cast_dtype_to_bfloat16_auto(qmoe_node.input[1], pass_id, domain, extractor)
+        pre_cast_1[0].name += ".hybrid_llm_0"
+        new_nodes.extend(pre_cast_1)
+        new_tvis.extend(pre_tvi_1)
 
     post_cast_0, post_tvi_0 = cast.add_cast_bfloat16_to_dtype_auto(qmoe_node.output[0], pass_id, domain, extractor)
     post_cast_0[0].name += ".hybrid_llm_1"
@@ -45,11 +52,19 @@ def replacement(
 
     new_outputs = [post_cast_0[0].input[0]]
 
-    new_inputs = [
-        pre_cast_0[0].output[0],
-        pre_cast_1[0].output[0],
-        *qmoe_node.input[2:],
-    ]
+    new_inputs = []
+
+    if router_input_dtype not in router_supported_dtypes:
+        new_inputs = [
+            pre_cast_0[0].output[0],
+            pre_cast_1[0].output[0],
+            *qmoe_node.input[2:],
+        ]
+    else:
+        new_inputs = [
+            pre_cast_0[0].output[0],
+            *qmoe_node.input[1:],
+        ]
 
     new_node = onnx.helper.make_node(
         "QMoE",

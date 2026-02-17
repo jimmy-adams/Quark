@@ -39,6 +39,7 @@ SUPPORTED_LLM_OPERATORS = [
     "matmul",
     "qmoe",
     "conv",
+    "sslrn",
 ]
 
 

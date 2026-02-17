@@ -2764,8 +2764,6 @@ static void av_bmm2(void* payload, size_t index) {
     return;
   }
 
-  std::vector<float> fp32_result(16, 0);
-
   if (head_dim % 16 != 0) {
     throw std::runtime_error("assume head dim is multiple of 16");
   }
@@ -2773,8 +2771,10 @@ static void av_bmm2(void* payload, size_t index) {
   constexpr size_t kBlkSize = 16;
   const auto num_blocks = head_dim / kBlkSize;
 
+  constexpr size_t kRowBlkSize = 8;
+  float a_s[kRowBlkSize];
+
   for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-    constexpr size_t kRowBlkSize = 4;
     const auto num_row_blocks = num_elems / kRowBlkSize;
 
     __m512 accum_0 = _mm512_setzero_ps();
@@ -2784,23 +2784,27 @@ static void av_bmm2(void* payload, size_t index) {
 
     for (auto row_block_idx = 0; row_block_idx < num_row_blocks;
          row_block_idx++) {
-      // load 4 vals from single row of a
-      float a_0_s =
-        bfloat16_to_float_single(bmm2_in0_base[row_block_idx * kRowBlkSize]);
-      float a_1_s = bfloat16_to_float_single(
-        bmm2_in0_base[row_block_idx * kRowBlkSize + 1]
+      // load 8 vals from single row of a
+      __m128i a_i = _mm_loadu_si128(
+        reinterpret_cast<const __m128i*>(
+          &bmm2_in0_base[row_block_idx * kRowBlkSize]
+        )
       );
-      float a_2_s = bfloat16_to_float_single(
-        bmm2_in0_base[row_block_idx * kRowBlkSize + 2]
-      );
-      float a_3_s = bfloat16_to_float_single(
-        bmm2_in0_base[row_block_idx * kRowBlkSize + 3]
-      );
+
+      // convert to 8 float32
+      __m256 a_f = _mm256_cvtpbh_ps((__m128bh)a_i);
+
+      // store to scalar
+      _mm256_storeu_ps(a_s, a_f);
 
       auto row0_idx = row_block_idx * kRowBlkSize;
       auto row1_idx = row_block_idx * kRowBlkSize + 1;
       auto row2_idx = row_block_idx * kRowBlkSize + 2;
       auto row3_idx = row_block_idx * kRowBlkSize + 3;
+      auto row4_idx = row_block_idx * kRowBlkSize + 4;
+      auto row5_idx = row_block_idx * kRowBlkSize + 5;
+      auto row6_idx = row_block_idx * kRowBlkSize + 6;
+      auto row7_idx = row_block_idx * kRowBlkSize + 7;
 
       // load 16 vals from 4 rows of V
       __m256i v_0_i = _mm256_loadu_si256(
@@ -2825,10 +2829,10 @@ static void av_bmm2(void* payload, size_t index) {
       );
 
       // broadcast scalr values
-      __m512 a_0 = _mm512_set1_ps(a_0_s);
-      __m512 a_1 = _mm512_set1_ps(a_1_s);
-      __m512 a_2 = _mm512_set1_ps(a_2_s);
-      __m512 a_3 = _mm512_set1_ps(a_3_s);
+      __m512 a_0 = _mm512_set1_ps(a_s[0]);
+      __m512 a_1 = _mm512_set1_ps(a_s[1]);
+      __m512 a_2 = _mm512_set1_ps(a_s[2]);
+      __m512 a_3 = _mm512_set1_ps(a_s[3]);
 
       // compiler cast
       __m256bh v_0_bf = (__m256bh)v_0_i;
@@ -2841,6 +2845,53 @@ static void av_bmm2(void* payload, size_t index) {
       __m512 v_1 = _mm512_cvtpbh_ps(v_1_bf);
       __m512 v_2 = _mm512_cvtpbh_ps(v_2_bf);
       __m512 v_3 = _mm512_cvtpbh_ps(v_3_bf);
+
+      // fused multiply-add
+      accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);
+      accum_1 = _mm512_fmadd_ps(a_1, v_1, accum_1);
+      accum_2 = _mm512_fmadd_ps(a_2, v_2, accum_2);
+      accum_3 = _mm512_fmadd_ps(a_3, v_3, accum_3);
+
+      // repeat for second set
+      // load 16 vals from 4 rows of V
+      v_0_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row4_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+      v_1_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row5_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+      v_2_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row6_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+      v_3_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(
+          &bmm2_in1_base[row7_idx * head_dim + block_idx * kBlkSize]
+        )
+      );
+
+      // broadcast scalr values
+      a_0 = _mm512_set1_ps(a_s[4]);
+      a_1 = _mm512_set1_ps(a_s[5]);
+      a_2 = _mm512_set1_ps(a_s[6]);
+      a_3 = _mm512_set1_ps(a_s[7]);
+
+      // compiler cast
+      v_0_bf = (__m256bh)v_0_i;
+      v_1_bf = (__m256bh)v_1_i;
+      v_2_bf = (__m256bh)v_2_i;
+      v_3_bf = (__m256bh)v_3_i;
+
+      // convert to float32
+      v_0 = _mm512_cvtpbh_ps(v_0_bf);
+      v_1 = _mm512_cvtpbh_ps(v_1_bf);
+      v_2 = _mm512_cvtpbh_ps(v_2_bf);
+      v_3 = _mm512_cvtpbh_ps(v_3_bf);
 
       // fused multiply-add
       accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);

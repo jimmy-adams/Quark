@@ -120,6 +120,24 @@ class ReplaceParams:
         value = value.lower()
         return value in {"true", "yes", "on", "y"}
 
+    def get_int_attr(self, attr_name: str, default_value: int | None = None) -> bool:
+        if default_value is None:
+            assert attr_name in self.attributes
+        value = self.attributes.get(attr_name, default_value)
+        if isinstance(value, int):
+            return value
+        assert isinstance(value, str)
+
+        default_value = 0 if default_value is None else default_value
+
+        try:
+            value = int(value)
+        except ValueError:
+            assert isinstance(default_value, int)
+            value = default_value
+
+        return value
+
     def _get_subgraph_property(self, prop_name: str, subgraph: list[onnx.NodeProto]) -> str:
         prop = None
         for node in subgraph:

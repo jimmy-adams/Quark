@@ -32,6 +32,7 @@ def replacement(
     bias_offset = 3
 
     lora = params.get_bool_attr("lora", False)
+
     # this must be set prior to packing weights for correct weight formatting
     fall_back_cpu = False
     ryzenai_onnx_utils.matcher.add_attribute(node, "mladf_version", params.attributes["mladf_version"])
