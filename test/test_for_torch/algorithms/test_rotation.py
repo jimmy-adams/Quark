@@ -1163,9 +1163,6 @@ def test_serialization_and_reload(
         model = model.eval()
         model = model.to(device_test)
 
-        model.model.layers = model.model.layers[:2]
-        model.config.num_hidden_layers = 2
-
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model)
         quant_model = quantizer.freeze(quant_model)
@@ -1200,9 +1197,6 @@ def test_serialization_and_reload(
             config = AutoConfig.from_pretrained(model_id)
             with torch.device(device_test):
                 original_model = AutoModelForCausalLM.from_config(config, attn_implementation=ATTN_IMPLEMENTATION)
-
-            original_model.model.layers = model.model.layers[:2]
-            original_model.config.num_hidden_layers = 2
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
