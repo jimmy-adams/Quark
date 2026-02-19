@@ -93,10 +93,47 @@ def generate_html_table_rows(commits, since_hours):
     return "\n".join(rows)
 
 
+def get_specific_commit(commit_sha):
+    """
+    Get details for a specific commit.
+
+    Returns a list with a single tuple: (commit_id, commit_subject, author_email)
+    """
+    cmd = [
+        "git",
+        "log",
+        "-1",
+        commit_sha,
+        "--format=%H|%s|%ae",
+    ]
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True, cwd=".")
+
+        line = result.stdout.strip()
+        if not line:
+            return []
+
+        parts = line.split("|", 2)
+        if len(parts) == 3:
+            commit_id = parts[0].strip()
+            subject = parts[1].strip()
+            author_email = parts[2].strip()
+            return [(commit_id, subject, author_email)]
+
+    except subprocess.CalledProcessError as e:
+        print(f"Error: Could not get commit {commit_sha}: {e}", file=sys.stderr)
+
+    return []
+
+
 def main():
     parser = argparse.ArgumentParser(description="Get commits from the last N hours and generate HTML table rows.")
     parser.add_argument("--hours", type=int, default=36, help="Number of hours to look back (default: 36)")
     parser.add_argument("--branch", type=str, default="main", help="Branch to check (default: main)")
+    parser.add_argument(
+        "--commit", type=str, help="Specific commit SHA to get details for (overrides --hours and --branch)"
+    )
     parser.add_argument("--output", type=str, help="Output file path. If not specified, prints to stdout.")
     parser.add_argument(
         "--authors-output",
@@ -107,10 +144,15 @@ def main():
     args = parser.parse_args()
 
     # Get commits
-    commits = get_commits_since(args.hours, args.branch)
+    if args.commit:
+        commits = get_specific_commit(args.commit)
+        since_hours = 0  # Not used for specific commit
+    else:
+        commits = get_commits_since(args.hours, args.branch)
+        since_hours = args.hours
 
     # Generate HTML table rows
-    html_rows = generate_html_table_rows(commits, args.hours)
+    html_rows = generate_html_table_rows(commits, since_hours)
 
     # Extract unique author emails (convert to lowercase for deduplication)
     author_emails = sorted(set(email.lower() for _, _, email in commits if email))

@@ -104,15 +104,16 @@ jobs:
           import sys
 
           # Read the template
-          with open('.github/config/nightly_build_broken_email_template.html', 'r') as f:
+          with open('.github/config/ci_failure_email_template.html', 'r') as f:
               template = f.read()
 
           # Read commits HTML
           with open('${{ github.workspace }}/commits_table.html', 'r') as f:
               commits_html = f.read()
 
-          # Replace the marker in the template
+          # Replace the markers in the template
           email_html = template.replace('<!-- COMMITS_TABLE_ROWS_MARKER -->', commits_html)
+          email_html = email_html.replace('<!-- WORKFLOW_URL_MARKER -->', 'https://gitenterprise.xilinx.com/AMDNeuralOpt/Quark/actions/workflows/ci_build_and_unittest_all_with_coverage.yml')
 
           # Write the final email HTML
           with open('${{ github.workspace }}/email_body.html', 'w') as f:

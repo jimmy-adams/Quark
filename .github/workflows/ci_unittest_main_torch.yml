@@ -71,3 +71,81 @@ jobs:
       XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}
       XCOARTIFACTORY_SECRET: ${{ secrets.XCOARTIFACTORY_SECRET }}
       GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}
+
+  notify-on-failure:
+    needs: test-quark-torch
+    if: failure()
+    runs-on: [Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+
+      - name: Get commit details
+        id: get_commit
+        run: |
+          python .github/scripts/get_recent_commits.py --commit ${{ github.sha }} --output ${{ github.workspace }}/commits_table.html --authors-output ${{ github.workspace }}/author_emails.txt
+
+      - name: Generate email recipients
+        id: generate_recipients
+        run: |
+          # Process base recipients: convert to lowercase, normalize, and deduplicate
+          base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+          processed_base=$(echo "${base_recipients}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+
+          # Process author emails: convert to lowercase, normalize, and deduplicate
+          if [ -f "${{ github.workspace }}/author_emails.txt" ] && [ -s "${{ github.workspace }}/author_emails.txt" ]; then
+            author_emails=$(cat "${{ github.workspace }}/author_emails.txt")
+            processed_authors=$(echo "${author_emails}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+          else
+            processed_authors=""
+          fi
+
+          # Combine both lists and deduplicate
+          all_recipients=$(printf "%s\n%s" "${processed_base}" "${processed_authors}" | awk 'NF' | sort -u | tr '\n' ',' | sed 's/,$//')
+
+          echo "Combined recipients: ${all_recipients}"
+          echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+
+      - name: Generate email HTML
+        run: |
+          python << 'EOF'
+          import sys
+
+          # Read the template
+          with open('.github/config/ci_failure_email_template.html', 'r') as f:
+              template = f.read()
+
+          # Read commits HTML
+          with open('${{ github.workspace }}/commits_table.html', 'r') as f:
+              commits_html = f.read()
+
+          # Build the exact job run URL
+          job_run_url = '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+
+          # Replace the markers in the template
+          email_html = template.replace('<!-- COMMITS_TABLE_ROWS_MARKER -->', commits_html)
+          email_html = email_html.replace('<!-- WORKFLOW_URL_MARKER -->', f'<a href="{job_run_url}" style="color: #007bff; text-decoration: underline;">{job_run_url}</a>')
+
+          # Write the final email HTML
+          with open('${{ github.workspace }}/email_body.html', 'w') as f:
+              f.write(email_html)
+
+          print("Email HTML generated successfully")
+          EOF
+          cat ${{ github.workspace }}/email_body.html
+
+      - name: Send email notification
+        uses: actions-ext/dawidd6-action-send-mail@v6
+        with:
+          server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+          username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+          password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+          subject: "🚨 CRITICAL ALERT: QUARK MAIN BRANCH BROKEN (Torch Tests)"
+          to: ${{ steps.generate_recipients.outputs.recipients }}
+          from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+          html_body: file://${{ github.workspace }}/email_body.html
+          secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
