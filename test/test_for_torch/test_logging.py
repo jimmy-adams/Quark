@@ -6,8 +6,14 @@
 import sys
 from io import StringIO
 
+import torch
+from torch.utils.data import DataLoader
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
 from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import PatchEverywhere
+from quark.shares.utils.testing_utils import PatchEverywhere, capture_quark_logs, torch_device
+from quark.torch import ModelQuantizer
+from quark.torch.quantization.config.template import LLMTemplate
 
 
 def test_logging_levels():
@@ -36,3 +42,64 @@ def test_logging_levels():
         assert "hihi" in mystderr.getvalue()
 
     sys.stderr = old_stderr
+
+
+def test_check_token_distribution_warning():
+    """Test that the warning from _check_token_distribution is displayed for MoE models."""
+    config = AutoConfig.from_pretrained("Qwen/Qwen3-30B-A3B-Instruct-2507")
+    config.num_hidden_layers = 2
+
+    with torch.device(torch_device):
+        model = AutoModelForCausalLM.from_config(config)
+    model = model.eval()
+
+    with capture_quark_logs() as captured_output:
+        tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-30B-A3B-Instruct-2507")
+
+        # Get fp8 template configuration
+        template = LLMTemplate.get("qwen3_moe")
+        config = template.get_config(scheme="fp8")
+
+        # Create a minimal dataloader with a single prompt "a"
+        text = "a"
+        tokenized_outputs = tokenizer(text, return_tensors="pt").to(torch_device)
+        calib_dataloader = DataLoader(tokenized_outputs["input_ids"])
+
+        quantizer = ModelQuantizer(config)
+        _ = quantizer.quantize_model(model, calib_dataloader)
+
+        # Check that the MoE expert coverage warning is in captured output
+        output_content = captured_output.getvalue()
+        assert "MoE EXPERT COVERAGE WARNING" in output_content
+        assert "received 0 tokens during calibration" in output_content
+
+
+def test_token_distribution_no_warning():
+    """Test that the warning from _check_token_distribution is displayed for MoE models."""
+
+    for model_id, scheme in [("Qwen/Qwen3-8B", "fp8"), ("Qwen/Qwen3-30B-A3B-Instruct-2507", "mxfp4")]:
+        config = AutoConfig.from_pretrained(model_id)
+        config.num_hidden_layers = 2
+
+        with torch.device(torch_device):
+            model = AutoModelForCausalLM.from_config(config)
+        model = model.eval()
+
+        with capture_quark_logs() as captured_output:
+            tokenizer = AutoTokenizer.from_pretrained(model_id)
+
+            template = LLMTemplate.get(model_type=model.config.model_type)
+            config = template.get_config(scheme=scheme)
+
+            # Create a minimal dataloader with a single prompt "a"
+            text = "a"
+            tokenized_outputs = tokenizer(text, return_tensors="pt").to(torch_device)
+            calib_dataloader = DataLoader(tokenized_outputs["input_ids"])
+
+            quantizer = ModelQuantizer(config)
+            _ = quantizer.quantize_model(model, calib_dataloader)
+
+            # Check that the MoE expert coverage warning is in captured output
+            output_content = captured_output.getvalue()
+            assert "MoE EXPERT COVERAGE WARNING" not in output_content
+            assert "received 0 tokens during calibration" not in output_content

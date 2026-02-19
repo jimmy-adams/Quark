@@ -43,7 +43,7 @@ class ObserverBase(BaseObserverBase, nn.Module):
         if qspec.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
             self.scale_torch_dtype = qspec.scale_type.to_torch_dtype()
 
-        self._num_observed_tokens: int | None = None
+        self._num_observed_tokens: int = 0
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> Any:
@@ -76,10 +76,6 @@ class ObserverBase(BaseObserverBase, nn.Module):
 
         if not isinstance(batch_tensor, torch.Tensor):
             raise ValueError(f"Expected value to be a tensor, got {type(batch_tensor)}")
-
-        if self._num_observed_tokens is None:
-            # initialize the count
-            self._num_observed_tokens = 0
 
         # For some models with MoE (e.g., Llama4), the MoE computation is performed by matrix multiplication
         # between the input and the weights of experts. In these models, the routing mechanism selectively assigns

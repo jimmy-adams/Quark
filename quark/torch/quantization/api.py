@@ -50,6 +50,7 @@ from quark.torch.utils import (
     QUARK_COUNT_OBSERVED_SAMPLES,
     QUARK_TOKENS_DISTRIBUTION_PATH,
     TOKEN_DISTRIBUTION_THRESHOLD,
+    GPUMemoryProfiling,
     create_pack_method,
     getattr_recursive,
     gpu_memory_profiled,
@@ -97,9 +98,16 @@ class ModelQuantizer:
         self._is_accelerate: bool | None = None
         self.multi_device: bool = multi_device
         self.config_verifier = ConfigVerifier(config)
-        self.init_config()
 
-    @gpu_memory_profiled(tag=" QuantizeModel")  # type: ignore[arg-type]
+        if self.config_verifier.is_weight_only:
+            config_parsing_result = "weight only quantization"
+        else:
+            if self.config_verifier.is_act_dynamic:
+                config_parsing_result = "weight quantization and activation dynamic quantization"
+            else:
+                config_parsing_result = "weight quantization and activation static quantization"
+        logger.info(f"Using {config_parsing_result}.")
+
     def quantize_model(
         self,
         model: nn.Module,
@@ -163,20 +171,30 @@ class ModelQuantizer:
         """
         logger.info(f"Quantizing with the quantization configuration:\n{self.config}")
 
-        # Step0: Pre quant device check
-        self._check_model_device(model)
+        with GPUMemoryProfiling("quantize_model"):
+            # Step0: Pre quant device check
+            self._check_model_device(model)
 
-        # Step1: Prepare quantization model for graph mode and eager mode
-        model = self._prepare_model(model)
+            # Step1: Prepare quantization model for graph mode and eager mode
+            model = self._prepare_model(model)
 
-        # Step2[optional]: Apply Advanced quant algo such as gptq, awq, qronos ...
-        model = self._apply_advanced_quant_algo(model, dataloader)
+            # Step2[optional]: Apply Advanced quant algo such as gptq, awq, qronos ...
+            model = self._apply_advanced_quant_algo(model, dataloader)
 
-        # Step3[optional]: Do calibration
-        model = self._do_calibration(model, dataloader)
+            # Step3[optional]: Do calibration
+            model = self._do_calibration(model, dataloader)
 
-        # Step4[optional]: Post calib optimization
-        model = self._do_post_calib_optimazation(model)
+            # Step4[optional]: Post calib optimization
+            model = self._do_post_calib_optimazation(model)
+
+        # Log warnings in case certain layers use static activation quantization but did not receive
+        # calibration samples.
+        if (
+            QUARK_COUNT_OBSERVED_SAMPLES
+            and not self.config_verifier.is_act_dynamic
+            and not self.config_verifier.is_weight_only
+        ):
+            self._check_token_distribution(model, dataloader)
 
         # Optionally, collect statistics on the quantization errors over the network weights/activations.
         if os.environ.get("QUARK_DEBUG", None) is not None:
@@ -409,13 +427,12 @@ class ModelQuantizer:
         token_counts: Counter[str] = Counter()
         for name, module in model.named_modules():
             if isinstance(module, ScaledFakeQuantize):
-                if "_input_quantizer" in name:
-                    if module.observer._num_observed_tokens is not None:
-                        token_counts[name.replace("._input_quantizer", "")] = module.observer._num_observed_tokens
+                if ("_input_quantizer" in name or "_output_quantizer" in name) and not module.observer.is_dynamic:
+                    short_name = name.replace("._input_quantizer", "").replace("._output_quantizer", "")
+                    token_counts[short_name] = module.observer._num_observed_tokens
 
         # Track MoE experts with zero tokens for special warning
         moe_experts_zero_tokens: list[str] = []
-
         for module_name, token_count in token_counts.items():
             # Check if this is a MoE expert module
             is_moe_expert = "expert" in module_name.lower()
@@ -434,10 +451,10 @@ class ModelQuantizer:
             experts = moe_experts_zero_tokens[:10]
             more = f"  ... and {len(moe_experts_zero_tokens) - 10} more\n" if len(moe_experts_zero_tokens) > 10 else ""
             logger.warning(
-                f"\nMoE EXPERT COVERAGE WARNING: {len(moe_experts_zero_tokens)} expert(s) received 0 tokens.\n"
-                f"Affected: {', '.join(experts)}\n{more}"
-                f"Impact: Unactivated experts may cause empty weights, incomplete artifacts, or vLLM load failures.\n"
-                f"Actions: 1) Increase --calib_size  2) Use diverse calibration data"
+                f"\nMoE EXPERT COVERAGE WARNING: {len(moe_experts_zero_tokens)} MoE expert(s) received 0 tokens during calibration.\n"
+                f"Affected experts: {', '.join(experts)}.\n{more}"
+                f"This may result in wrong quantization parameters (scale, etc.) for activations and degraded end-to-end performance.\n"
+                f"Strongly consider using a larger or more diverse calibration dataset."
             )
 
         # Output the tokens distribution if enabled.
@@ -486,12 +503,16 @@ class ModelQuantizer:
             logger.info("Weight calibration end.")
         else:
             logger.info("Calibration start.")
+            if dataloader is None:
+                raise ValueError(
+                    f"A dataloader is required for static activation calibration. Got dataloader={dataloader}."
+                )
+
             for module in model.modules():
                 if isinstance(module, ScaledFakeQuantize):
                     module.enable_observer()
                     module.disable_fake_quant()
 
-            assert dataloader is not None
             # Calibrate all weights and biases by iterating through named_modules.
             # Disable observers for weight and bias quantizers after calibration
             if self.config.quant_mode is QuantizationMode.eager_mode:
@@ -520,9 +541,6 @@ class ModelQuantizer:
                         _ = model(**data)
                     else:
                         model(data)
-
-            if QUARK_COUNT_OBSERVED_SAMPLES:
-                self._check_token_distribution(model, dataloader)
 
             clear_memory()
             logger.info("Calibration end.")
@@ -642,19 +660,6 @@ class ModelQuantizer:
             assert isinstance(model, torch.fx.GraphModule)
             model = post_calib_optimize(model)
         return model  # type: ignore[no-any-return]
-
-    def init_config(self) -> None:
-        logger.info("Configuration checking start.")
-        # TODO: Verify quant algo
-        self.config_verifier.verify_config()
-        if self.config_verifier.is_weight_only:
-            config_parsing_result = "weight only quantization"
-        else:
-            if self.config_verifier.is_act_dynamic:
-                config_parsing_result = "weight quantization and activation dynamic quantization"
-            else:
-                config_parsing_result = "weight quantization and activation static quantization"
-        logger.info(f"Configuration checking end. The configuration is effective. This is {config_parsing_result}.")
 
 
 def get_name_and_info(model_info: dict[str, Any], parent_key: str = "") -> Iterable[tuple[str, dict[str, Any]]]:

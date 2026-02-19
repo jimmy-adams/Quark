@@ -5,16 +5,21 @@
 
 import functools
 import importlib.metadata
+import logging
 import os
 import platform
 import shutil
 import sys
 import tempfile
 import unittest
-from typing import Any, Callable
+from contextlib import contextmanager
+from io import StringIO
+from typing import Any, Callable, Iterator
 
 import pytest
 from packaging import version
+
+from quark.shares.utils.log import CustomFormatter
 
 from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available
 
@@ -269,3 +274,37 @@ def slow(fn: Callable[..., Any]) -> Callable[..., Any]:
         return fn(*args, **kwargs)
 
     return wrapper
+
+
+@contextmanager
+def capture_quark_logs() -> Iterator[None]:
+    """Context manager to capture all quark logger output to a StringIO buffer."""
+    old_stderr = sys.stderr
+    mystderr = StringIO()
+    sys.stderr = mystderr
+
+    # Remove existing handlers and add new ones with the captured stream
+    saved_handlers = {}
+
+    for logger_name in list(logging.Logger.manager.loggerDict.keys()):
+        if logger_name.startswith("quark"):
+            logger_obj = logging.getLogger(logger_name)
+            saved_handlers[logger_name] = logger_obj.handlers[:]
+            logger_obj.handlers.clear()
+
+            # Add new handler with captured stream
+            new_handler = logging.StreamHandler(mystderr)
+            new_handler.setFormatter(CustomFormatter())
+            logger_obj.addHandler(new_handler)
+
+    try:
+        yield mystderr
+    finally:
+        # Restore original handlers
+        for logger_name, handlers in saved_handlers.items():
+            logger_obj = logging.getLogger(logger_name)
+            logger_obj.handlers.clear()
+            logger_obj.handlers.extend(handlers)
+
+        # Restore original stderr
+        sys.stderr = old_stderr

@@ -25,7 +25,7 @@ def memory_summary(tag: str = "") -> tuple[float, float]:
     baseline_reserved_total = torch.cuda.memory_reserved()
     free_total = torch.cuda.memory.mem_get_info()[0]
 
-    title = f"{tag} GPU Memory Profiling"
+    title = f"{tag} GPU Memory Profiling - start"
     print_value = {
         "Total Allocated Memory:": f"{baseline_allocated_total / 1024**3:.2f}GB",
         "Total Reserved Memory:": f"{baseline_reserved_total / 1024**3:.2f}GB",
@@ -79,7 +79,7 @@ class GPUMemoryProfiling:
             increase_allocated_total = peak_allocated_total - self.baseline_allocated_total
             increase_reserved_total = peak_reserved_total - self.baseline_reserved_total
 
-            title = f"{self.tag} GPU Memory Profiling After Forward "
+            title = f" {self.tag} GPU Memory Profiling - end "
             print_value = {
                 "Current Total Allocated:": f"{current_allocated_total / 1024**3:.2f}GB",
                 "Current Total Reserved:": f"{current_reserved_total / 1024**3:.2f}GB",

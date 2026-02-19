@@ -122,17 +122,6 @@ class ConfigVerifier:
         self._is_act_dynamic = True
         self._is_act_contain_scale_per_tensor = False
 
-    def _update_flags(self, quantization_config: QLayerConfig) -> None:
-        """Update internal flags based on a single QLayerConfig."""
-        is_dynamic, is_weight_only, is_act_dynamic, is_act_contain_scale_per_tensor = init_quantization_config(
-            quantization_config
-        )
-        self._is_all_dynamic = is_dynamic and self._is_all_dynamic
-        self._is_weight_only = is_weight_only and self._is_weight_only
-        self._is_act_dynamic = is_act_dynamic and self._is_act_dynamic
-        self._is_act_contain_scale_per_tensor = is_act_contain_scale_per_tensor or self._is_act_contain_scale_per_tensor
-
-    def verify_config(self) -> None:
         """Verify and analyze the quantization configuration."""
         # Process global config
         if self.config.global_quant_config is not None:
@@ -147,6 +136,16 @@ class ConfigVerifier:
         if self.config.layer_quant_config:
             for quantization_config in self.config.layer_quant_config.values():
                 self._update_flags(quantization_config)
+
+    def _update_flags(self, quantization_config: QLayerConfig) -> None:
+        """Update internal flags based on a single QLayerConfig."""
+        is_dynamic, is_weight_only, is_act_dynamic, is_act_contain_scale_per_tensor = init_quantization_config(
+            quantization_config
+        )
+        self._is_all_dynamic = is_dynamic and self._is_all_dynamic
+        self._is_weight_only = is_weight_only and self._is_weight_only
+        self._is_act_dynamic = is_act_dynamic and self._is_act_dynamic
+        self._is_act_contain_scale_per_tensor = is_act_contain_scale_per_tensor or self._is_act_contain_scale_per_tensor
 
     @property
     def is_all_dynamic(self) -> bool:
