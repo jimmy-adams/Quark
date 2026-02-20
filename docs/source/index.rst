@@ -63,7 +63,7 @@ Key Features
    :caption: Release Notes
    :maxdepth: 1
 
-   Release Information <release_note>
+   Release Information <release_notes>
 
 .. toctree::
    :hidden:

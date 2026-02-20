@@ -55,7 +55,7 @@ All preparations before release should be done on internal GHE and servers.
 
 7. Prepare introductions for the new features of this version
     * Prepare the new features note, this introduction document will also be released, Quark users can know what is new in this release. So please invite all contributing teams to review it to ensure its quality.
-    * Clear the out-of-date introductions in `./docs/source/whats_new.rst` file, add new introduction texts into `./docs/source/whats_new.rst` file and `docs/source/release_note.rst` file.
+    * Clear the out-of-date introductions in `./docs/source/whats_new.rst` file, add new introduction texts into `./docs/source/whats_new.rst` file and `docs/source/release_notes.md` file.
 8. Ready for release
 
 ## Official Release

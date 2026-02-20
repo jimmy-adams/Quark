@@ -567,6 +567,7 @@ makedirs
 mAP
 MaP
 matcher
+mathcal
 matmul
 Matmul
 MatMul
@@ -596,8 +597,8 @@ Microscaling
 microsoft
 Miniconda
 Miniforge
-Minimax
 minimalistic
+Minimax
 mininum
 minmax
 Minmax
@@ -1161,6 +1162,7 @@ winogrande
 Winogrande
 WithClip
 wo
+WR
 WSL
 xclbin
 XCLBIN
@@ -1173,6 +1175,7 @@ XInt
 XINT
 xl
 xlsx
+xR
 XRT
 xsum
 XSUM

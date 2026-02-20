@@ -10,7 +10,7 @@
 [PyTorch Examples](https://quark.docs.amd.com/latest/pytorch/pytorch_examples.html) |
 [ONNX Examples](https://quark.docs.amd.com/latest/onnx/onnx_examples.html) |
 [Documentation](https://quark.docs.amd.com/) |
-[Release Notes](https://quark.docs.amd.com/latest/release_note.html)
+[Release Notes](https://quark.docs.amd.com/latest/release_notes.html)
 
 </div>
 
