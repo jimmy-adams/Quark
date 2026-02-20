@@ -5,7 +5,7 @@
 import torch
 from torch.ao.quantization.fx.utils import get_new_attr_name_with_prefix
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.graph.torch_utils import is_math_arithmetic_node
 
 logger = ScreenLogger(__name__)

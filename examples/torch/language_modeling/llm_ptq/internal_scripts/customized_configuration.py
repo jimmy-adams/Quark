@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization import (
     Bfloat16Spec,
     BFP16Spec,

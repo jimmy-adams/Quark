@@ -20,7 +20,7 @@ from tqdm import tqdm
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import GPTQConfig
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward
 from quark.torch.algorithm.common import BaseHessianAlgorithm, BaseHessianProcessor
 from quark.torch.algorithm.utils.module import get_device

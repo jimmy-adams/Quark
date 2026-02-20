@@ -19,7 +19,7 @@ from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
 
-from quark.shares.utils.testing_utils import (
+from quark.common.utils.testing_utils import (
     PatchEverywhere,
     delete_directory_content,
     require_accelerate,

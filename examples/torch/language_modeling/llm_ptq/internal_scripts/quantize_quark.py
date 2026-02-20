@@ -12,8 +12,8 @@ from pathlib import Path
 import torch
 from transformers import AutoProcessor
 
+from quark.common.utils.import_utils import is_package_lower_or_equal
 from quark.contrib.llm_eval import eval_model
-from quark.shares.utils.import_utils import is_package_lower_or_equal
 from quark.torch import (
     ModelQuantizer,
     export_gguf,

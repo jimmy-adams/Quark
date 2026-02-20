@@ -5,7 +5,7 @@
 
 import torch
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 from .constants import QUARK_DEBUG_NAN
 

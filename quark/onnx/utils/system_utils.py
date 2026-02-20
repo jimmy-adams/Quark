@@ -13,8 +13,8 @@ from contextlib import ContextDecorator
 from functools import wraps
 from typing import Any, Callable, Literal, TypeVar, cast
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.utils.file_utils import save_quantized_info
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

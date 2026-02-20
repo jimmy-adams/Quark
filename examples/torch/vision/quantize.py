@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader, Subset
 from torchvision import datasets
 
 # from torch._export import capture_pre_autograd_graph
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig, TQTSpec
 from quark.torch.quantization.config.type import (

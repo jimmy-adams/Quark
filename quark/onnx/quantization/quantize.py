@@ -23,6 +23,8 @@ from onnxruntime.quantization.quant_utils import (
     save_and_reload_model_with_shape_infer,
 )
 
+from quark.common.profiler import GlobalProfiler, ProfileStep
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration import (
     CachedDataReader,
     Int16Method,
@@ -66,8 +68,6 @@ from quark.onnx.utils.system_utils import (
     create_tmp_dir,
     update_tmp_dir,
 )
-from quark.shares.profiler import GlobalProfiler, ProfileStep
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .quant_utils import (
     ExtendedQuantFormat,

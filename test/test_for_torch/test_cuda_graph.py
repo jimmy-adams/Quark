@@ -13,7 +13,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.shares.utils.testing_utils import PatchEverywhere, require_torch_higher_or_equal, slow, torch_device
+from quark.common.utils.testing_utils import PatchEverywhere, require_torch_higher_or_equal, slow, torch_device
 from quark.testing import skip_if_no_gpu
 from quark.torch.algorithm.gptq.gptq import fasterquant_inner_graph, record_graphs, replay_fasterquant_inner_graphs
 from quark.torch.export.nn.modules import realquantizer

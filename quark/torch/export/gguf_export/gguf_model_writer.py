@@ -18,12 +18,12 @@ from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, c
 
 import torch
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_gguf_available_and_version_0_6_0,
     is_safetensors_available,
     is_transformers_available,
 )
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.export.gguf_export.tensor_convert import convert_to_gguf
 from quark.torch.export.gguf_export.utils import permute
 

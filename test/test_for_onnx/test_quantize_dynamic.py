@@ -10,9 +10,9 @@ import onnxruntime
 import torch
 import torch.nn as nn
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quantization.config.custom_config import UINT8_DYNAMIC_QUANT_CONFIG
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
     [

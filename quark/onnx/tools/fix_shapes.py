@@ -22,9 +22,9 @@ import numpy as np
 import onnx
 from onnx import ModelProto, helper
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_torch_available,
     is_transformers_available,
 )

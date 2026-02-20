@@ -33,7 +33,7 @@ from lm_eval.utils import (
 from tqdm import tqdm
 from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer  # type: ignore[attr-defined]
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 if TYPE_CHECKING:
     from lm_eval.api.model import T

@@ -29,7 +29,7 @@ class Config:
     global_quant_config: QuantizationConfig
 
 
-# TODO: Move QConfig into quark/shares
+# TODO: Move QConfig into quark/common
 @dataclass(eq=True, init=False)
 class QConfig:
     """

@@ -143,7 +143,7 @@ Here's a minimal example of a new pass:
 
     from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
     from quark.onnx_adapter.pass_config import PassConfigParam
-    from quark.shares.utils.log import ScreenLogger
+    from quark.common.utils.log import ScreenLogger
 
     logger = ScreenLogger(__name__)
 

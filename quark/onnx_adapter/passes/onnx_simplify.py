@@ -8,10 +8,10 @@ from typing import Any
 import onnxslim  # type: ignore
 from onnx import ModelProto
 
+from quark.common.utils.import_utils import _is_package_available
+from quark.common.utils.log import ScreenLogger
 from quark.onnx_adapter.onnx_adapter_pass import ONNXAdapterPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
-from quark.shares.utils.import_utils import _is_package_available
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

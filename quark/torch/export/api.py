@@ -23,13 +23,13 @@ from tqdm import tqdm
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QConfig
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_accelerate_available,
     is_gguf_available_and_version_0_6_0,
     is_safetensors_available,
     is_transformers_available,
 )
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder

@@ -13,6 +13,7 @@ from onnxruntime.quantization.calibrate import CalibrationDataReader, Calibratio
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import DEQUANT_OP_NAME, QuantFormat, QuantType
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.quantization.quant_utils import (
     COP_BFP_OP_NAME,
     COP_DEQUANT_OP_NAME,
@@ -25,7 +26,6 @@ from quark.onnx.quantization.quant_utils import (
     __version__,
 )
 from quark.onnx.utils.file_utils import save_quantized_info
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

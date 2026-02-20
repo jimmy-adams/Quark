@@ -32,7 +32,7 @@ jobs:
               - '.github/workflows/ci_unittest_main_torch.yml'
               - '.github/workflows/_ci_unittest_main.yml'
               - 'quark/torch/**'
-              - 'quark/shares/**'
+              - 'quark/common/**'
               - 'quark/__init__.py'
               - 'test/test_for_torch/**'
               - 'test/test_for_common/**'

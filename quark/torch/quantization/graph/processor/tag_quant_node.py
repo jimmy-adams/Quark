@@ -6,7 +6,7 @@
 import torch
 from torch.fx import GraphModule, Node
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.graph.export.onnx_export import register_custom_ops
 from quark.torch.quantization.graph.ops import DeQuantStub, QuantStub
 

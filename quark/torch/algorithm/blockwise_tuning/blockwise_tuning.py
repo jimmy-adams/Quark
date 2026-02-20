@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from quark.torch.algorithm.config import BlockwiseTuningConfig
 from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.blockwise_tuning.blockwise_utils import block_forward, blockwise_training
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.utils.module import get_device, move_to_device

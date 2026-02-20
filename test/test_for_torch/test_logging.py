@@ -10,8 +10,8 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import PatchEverywhere, capture_quark_logs, torch_device
+from quark.common.utils.log import ScreenLogger
+from quark.common.utils.testing_utils import PatchEverywhere, capture_quark_logs, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.template import LLMTemplate
 

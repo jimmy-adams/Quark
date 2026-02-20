@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from quark.shares.config import BaseAlgoConfig, BaseConfigImpl
+from quark.common.config import BaseAlgoConfig, BaseConfigImpl
 
 
 @dataclass(eq=True)

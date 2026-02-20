@@ -33,7 +33,7 @@ from model_preparation import (
     MOE_MODEL_NAME_EXPERTS_LAYERS_MAP,
 )
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization import (
     AutoSmoothQuantConfig,
     AWQConfig,

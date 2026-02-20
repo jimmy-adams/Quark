@@ -9,8 +9,8 @@ import torch.nn as nn
 from packaging import version
 from torch.utils.data import DataLoader
 
-from quark.shares.utils.import_utils import is_transformers_available
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_transformers_available
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor

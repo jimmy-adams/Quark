@@ -22,10 +22,10 @@ from onnxruntime.quantization.quant_utils import (
 )
 from onnxruntime.quantization.registry import IntegerOpsRegistry
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat
 from quark.onnx.utils.system_utils import Profiler
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .extended_quantizer import ExtendedQDQQuantizer
 from .matmul_nbits_quantizer import (

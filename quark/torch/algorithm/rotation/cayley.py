@@ -16,7 +16,7 @@ from typing import Any, Callable
 import torch
 from torch.optim.optimizer import Iterable, Optimizer
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

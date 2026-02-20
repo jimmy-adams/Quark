@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from torch.nn.common_types import _size_2_t, _size_any_opt_t
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QLayerConfig
 
 from .mixin import QuantMixin

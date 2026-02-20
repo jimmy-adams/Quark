@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterator
 import pytest
 from packaging import version
 
-from quark.shares.utils.log import CustomFormatter
+from quark.common.utils.log import CustomFormatter
 
 from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available
 

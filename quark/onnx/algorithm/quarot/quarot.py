@@ -12,8 +12,8 @@ import onnx
 from onnx import helper, numpy_helper, onnx_pb
 from onnxruntime.quantization.onnx_model import ONNXModel
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

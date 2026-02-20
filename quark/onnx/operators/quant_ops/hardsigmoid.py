@@ -7,8 +7,8 @@ from typing import Any
 from onnx import NodeProto
 from onnxruntime.quantization.operators.qdq_base_operator import QDQOperatorBase
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.quantization.quant_utils import check_hard_sigmoid_condition
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

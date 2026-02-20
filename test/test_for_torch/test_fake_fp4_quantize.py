@@ -11,7 +11,7 @@ from torch import ops  # type: ignore[attr-defined]
 from torch.utils.data import DataLoader, Dataset
 
 import quark.torch.kernel  # noqa
-from quark.shares.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx, fake_quantize_non_mx
 from quark.torch.quantization.config.config import FP4PerGroupSpec, QConfig, QLayerConfig, QTensorConfig

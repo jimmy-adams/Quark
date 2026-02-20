@@ -7,8 +7,8 @@ from pathlib import Path
 
 import torch
 
-from quark.shares.utils.import_utils import is_transformers_available, is_transformers_version_lower
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_transformers_available, is_transformers_version_lower
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

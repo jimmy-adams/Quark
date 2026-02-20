@@ -17,8 +17,8 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from quark.shares.utils.import_utils import is_matplotlib_available, is_transformers_available
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_matplotlib_available, is_transformers_available
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear

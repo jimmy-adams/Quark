@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 from quark.torch.export.utils import find_patterns_groups

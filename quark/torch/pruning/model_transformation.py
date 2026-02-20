@@ -7,7 +7,7 @@
 import torch
 import torch.nn as nn
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.utils.utils import clear_memory, get_device_map, set_device_map
 from quark.torch.pruning.config import PConfig
 from quark.torch.utils import getattr_recursive, setattr_recursive

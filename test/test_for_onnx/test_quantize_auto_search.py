@@ -17,6 +17,7 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import CalibrationMethod, Config, ModelQuantizer, PowerOfTwoMethod
 from quark.onnx.quantization.auto_search.auto_search_v1 import (
     AutoSearch,
@@ -31,7 +32,6 @@ from quark.onnx.quantization.auto_search.auto_search_v1 import (
     ssim_metric,
 )
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 auto_search_config = AutoSearchConfig()
 # level1

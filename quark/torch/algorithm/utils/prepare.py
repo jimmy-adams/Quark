@@ -14,7 +14,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.utils.module import get_device, get_nested_attr_from_module
 from quark.torch.algorithm.utils.utils import clear_memory
 

@@ -8,7 +8,7 @@ import os
 import time
 from typing import Any
 
-from quark.shares.utils.import_utils import _is_package_available
+from quark.common.utils.import_utils import _is_package_available
 
 from .metrics import (
     CheckpointMetric,
@@ -72,7 +72,7 @@ class GlobalProfiler:
         Set the environment variable ``QUARK_PROFILING=1`` before running the script.
 
     Usage:
-        >>> from quark.shares.profiler import Profiler, ProfileStep
+        >>> from quark.common.profiler import Profiler, ProfileStep
         >>> profiler = Profiler(output_path="quark_profile.yaml")
         >>> profiler.start()
         >>> profiler.checkpoint(ProfileStep.MODEL_LOADED)

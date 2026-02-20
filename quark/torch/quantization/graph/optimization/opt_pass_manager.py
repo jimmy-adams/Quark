@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 from torch.fx.graph_module import GraphModule
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

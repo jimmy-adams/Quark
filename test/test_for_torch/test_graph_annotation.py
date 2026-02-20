@@ -32,7 +32,7 @@ from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d
 from quark.torch.quantization.config.config import QTensorConfig, QLayerConfig, QConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, RoundType, QuantizationMode
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
-from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
+from quark.common.utils.testing_utils import torch_device, use_temporary_directory
 
 INT8_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.int8,

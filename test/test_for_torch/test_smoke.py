@@ -13,7 +13,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.shares.utils.testing_utils import (
+from quark.common.utils.testing_utils import (
     require_torch_higher_or_equal,
     require_torch_lower_or_equal,
     torch_device,

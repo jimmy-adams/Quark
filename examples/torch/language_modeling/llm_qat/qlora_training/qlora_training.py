@@ -12,7 +12,7 @@ import transformers
 from tqdm import tqdm
 from transformers import AutoProcessor, Trainer
 
-from quark.shares.utils.import_utils import is_accelerate_available
+from quark.common.utils.import_utils import is_accelerate_available
 from quark.torch.quantization.config.config import QLayerConfig
 from quark.torch.quantization.nn.modules.quantize_linear import QLoRaQuantLinear, QuantLinear
 from quark.torch.utils import setattr_recursive

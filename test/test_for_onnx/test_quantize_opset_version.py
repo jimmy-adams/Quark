@@ -13,9 +13,9 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quantization.config.custom_config import INT8_TRANSFORMER_DEFAULT_CONFIG, XINT8_CONFIG
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_data = np.array(
     [

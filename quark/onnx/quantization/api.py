@@ -12,7 +12,7 @@ from pathlib import Path
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.log import ScreenLogger, log_errors
 
 from .config.algorithm import (
     AdaQuantConfig,

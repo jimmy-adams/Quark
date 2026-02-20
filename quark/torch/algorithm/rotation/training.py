@@ -10,8 +10,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from quark.shares.utils.import_utils import is_transformers_available
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_transformers_available
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.cayley import SGDG
 
 if is_transformers_available():

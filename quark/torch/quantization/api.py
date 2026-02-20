@@ -15,8 +15,8 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 import quark.torch.kernel
-from quark.shares.utils.import_utils import is_safetensors_available, is_transformers_available
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.import_utils import is_safetensors_available, is_transformers_available
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig

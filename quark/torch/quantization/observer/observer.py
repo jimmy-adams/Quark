@@ -17,9 +17,9 @@ import quark.torch.kernel  # noqa
 
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QTensorConfig
-from quark.shares.data_type import BaseObserverBase
-from quark.shares.utils.import_utils import is_torch_greater_or_equal_2_5
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.data_type import BaseObserverBase
+from quark.common.utils.import_utils import is_torch_greater_or_equal_2_5
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int  # type: ignore
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, ZeroPointType
 from quark.torch.quantization.nn.utils import check_min_max_valid

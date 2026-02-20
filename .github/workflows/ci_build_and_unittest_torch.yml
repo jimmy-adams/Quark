@@ -42,7 +42,7 @@ jobs:
               - '.github/workflows/_ci_build_and_unittest.yml'
               - '.github/workflows/ci_build_and_unittest_torch.yml'
               - 'quark/torch/**'
-              - 'quark/shares/**'
+              - 'quark/common/**'
               - 'quark/__init__.py'
               - 'test/requirements.txt'
               - 'test/test_for_torch/**'

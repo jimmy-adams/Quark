@@ -9,8 +9,8 @@ import torch
 import torch.nn as nn
 from torch.utils.data import Dataset
 
-from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import torch_device
+from quark.common.utils.log import ScreenLogger
+from quark.common.utils.testing_utils import torch_device
 from quark.torch.algorithm.awq.scale import scale_fc_fc
 from quark.torch.algorithm.utils.utils import is_attention_module
 from quark.torch.quantization.config.config import (

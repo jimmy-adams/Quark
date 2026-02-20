@@ -45,7 +45,7 @@ jobs:
               - 'quark/onnx_adapter/**'
               - 'quark/torch/**'
               - 'quark/onnx/**'
-              - 'quark/shares/**'
+              - 'quark/common/**'
               - 'quark/__init__.py'
               - 'quark/experimental/cli/requirements.txt'
               - 'test/requirements.txt'

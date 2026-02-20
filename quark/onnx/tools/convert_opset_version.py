@@ -22,7 +22,7 @@ from argparse import ArgumentParser, Namespace
 import onnx
 from onnx import version_converter
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

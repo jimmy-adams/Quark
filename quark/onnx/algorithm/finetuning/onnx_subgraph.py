@@ -16,6 +16,7 @@ from numpy.typing import NDArray
 from onnx import NodeProto, TensorProto, numpy_helper
 from onnxruntime.quantization.onnx_model import ONNXModel
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.quantization.quant_utils import (
     extract_sub_model,
     get_batch_size,
@@ -26,7 +27,6 @@ from quark.onnx.quantization.quant_utils import (
 )
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, register_custom_ops_library
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

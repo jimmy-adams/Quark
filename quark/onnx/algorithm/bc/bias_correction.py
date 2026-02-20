@@ -14,6 +14,7 @@ from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.calibration import CachedDataReader, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
@@ -26,7 +27,6 @@ from quark.onnx.quantization.quant_utils import (
     save_and_reload_model_with_shape_infer,
 )
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

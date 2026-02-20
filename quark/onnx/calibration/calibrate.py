@@ -16,9 +16,9 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, TensorsData
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.quantization.quant_utils import ExtendedQuantType
 from quark.onnx.utils.system_utils import Profiler, create_tmp_dir
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .calibrators import create_calibrator_float_scale, create_calibrator_power_of_two
 from .methods import LayerWiseMethod, PowerOfTwoMethod

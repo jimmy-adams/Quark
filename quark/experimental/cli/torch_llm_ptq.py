@@ -22,9 +22,9 @@ except ImportError:
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
+    from quark.common.utils.log import ScreenLogger
     from quark.contrib.llm_eval import ppl_eval, ppl_eval_with_synthetic_dataset
     from quark.experimental.cli import base_cli
-    from quark.shares.utils.log import ScreenLogger
     from quark.torch import (
         LLMTemplate,
         ModelQuantizer,

@@ -11,7 +11,7 @@ import torch
 from torch.ao.quantization.pt2e.utils import _get_tensor_constant_from_node
 from torch.fx import GraphModule, Node
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.torch.quantization.graph.optimization.utils import _copy_node_meta_info, replace_ops_module_name_suffix
 from quark.torch.quantization.graph.torch_utils import (

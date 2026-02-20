@@ -7,7 +7,7 @@ from typing import Any, Iterable
 
 from torch.fx import GraphModule, Node
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassBase
 from quark.torch.quantization.graph.optimization.utils import is_quantizer_node
 from quark.torch.quantization.graph.torch_utils import (

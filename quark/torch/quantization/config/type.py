@@ -7,7 +7,7 @@ from enum import Enum, auto
 
 import torch
 
-from quark.shares.data_type import (
+from quark.common.data_type import (
     # ---------------
     BaseBFloat16,
     BaseBFP16,

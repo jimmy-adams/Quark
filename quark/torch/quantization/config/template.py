@@ -8,7 +8,7 @@ from typing import Any
 
 import torch.nn as nn
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.export.main_export.quant_config_parser import get_layer_quant_config
 from quark.torch.quantization.config.algo_configs import get_algo_config
 from quark.torch.quantization.config.config import (

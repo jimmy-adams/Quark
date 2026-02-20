@@ -9,8 +9,8 @@ import onnxruntime
 from onnxruntime.quantization import CalibrationDataReader
 from testing_utils import prepare_model
 
+from quark.common.utils.testing_utils import require_torch_cuda, use_temporary_directory
 from quark.onnx import AdaQuantConfig, BFP16Spec, ModelQuantizer, QConfig, QLayerConfig, get_library_path
-from quark.shares.utils.testing_utils import require_torch_cuda, use_temporary_directory
 
 input_tensor = np.array(
     [

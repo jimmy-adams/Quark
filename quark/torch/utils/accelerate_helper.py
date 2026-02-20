@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal, Union
 import torch
 import torch.nn as nn
 
-from quark.shares.utils.import_utils import is_accelerate_available
+from quark.common.utils.import_utils import is_accelerate_available
 from quark.torch.utils.torch_utils import getattr_recursive, setattr_recursive
 
 if is_accelerate_available():

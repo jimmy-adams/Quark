@@ -11,8 +11,8 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
+from quark.common.utils.testing_utils import delete_directory_content, use_temporary_directory
 from quark.onnx import Int8Spec, ModelQuantizer, QConfig, QLayerConfig, UInt8Spec
-from quark.shares.utils.testing_utils import delete_directory_content, use_temporary_directory
 
 input_tensor = np.array(
     [

@@ -31,6 +31,7 @@ from onnxruntime.quantization.quant_utils import (
 )
 from onnxruntime.quantization.registry import CreateOpQuantizer
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.quantization.quant_utils import (
     ONNX_BFP_QTYPES_LIST,
     ONNX_FP_QTYPES_LIST,
@@ -45,7 +46,6 @@ from quark.onnx.quantization.quant_utils import (
     quantize_data,
     save_and_reload_model_with_shape_infer,
 )
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

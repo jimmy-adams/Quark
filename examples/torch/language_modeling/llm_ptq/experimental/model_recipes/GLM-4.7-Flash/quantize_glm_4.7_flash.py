@@ -17,8 +17,8 @@ import torch
 import torch.nn as nn
 from datasets import load_dataset
 
+from quark.common.utils.log import ScreenLogger
 from quark.contrib.llm_eval import ppl_eval
-from quark.shares.utils.log import ScreenLogger
 from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors
 from quark.torch.quantization.config.config import AWQConfig
 from quark.torch.utils.llm import (

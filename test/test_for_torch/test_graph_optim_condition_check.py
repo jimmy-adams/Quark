@@ -13,7 +13,7 @@ import torch.nn as nn
 from torch.jit import Final
 from torch.nn import functional as F
 
-from quark.shares.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer
 
 # -------- init config -----

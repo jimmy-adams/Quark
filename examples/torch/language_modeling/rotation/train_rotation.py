@@ -18,8 +18,8 @@ from datasets import Dataset
 from transformers import TrainerCallback, TrainingArguments, default_data_collator
 from transformers.integrations.integration_utils import TensorBoardCallback
 
+from quark.common.utils.log import ScreenLogger
 from quark.contrib.llm_eval import eval_model, ppl_eval
-from quark.shares.utils.log import ScreenLogger
 from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.rotation import RotationLinear, RotationProcessor

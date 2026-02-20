@@ -50,7 +50,7 @@ Please run the following and paste the output below:
 
 ```shell
 # For security purposes, please check the contents of collect_env.py before running it.
-python -m quark.shares.utils.collect_env
+python -m quark.common.utils.collect_env
 ```
 
 (Paste the output here)

@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Optional
 
 import torch
 
-from quark.shares.utils.import_utils import is_safetensors_available, is_transformers_available
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_safetensors_available, is_transformers_available
+from quark.common.utils.log import ScreenLogger
 from quark.torch.export.utils import (
     get_state_dict_for_export,
 )

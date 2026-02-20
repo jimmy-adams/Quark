@@ -11,8 +11,8 @@ import onnxruntime
 from onnx import helper
 from onnx.onnx_ml_pb2 import TensorProto
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx.operators.custom_ops import _COP_DOMAIN, _COP_MX_OP_NAME, get_library_path
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 def create_custom_op(output_dir: str) -> None:

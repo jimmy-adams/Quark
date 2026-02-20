@@ -13,8 +13,8 @@ import pytest
 import torch
 from torch.utils.cpp_extension import _get_build_directory
 
-from quark.shares.utils.import_utils import is_triton_available
-from quark.shares.utils.testing_utils import require_linux, require_torch_cuda, require_torch_hip
+from quark.common.utils.import_utils import is_triton_available
+from quark.common.utils.testing_utils import require_linux, require_torch_cuda, require_torch_hip
 from quark.torch.export.nn.modules.realquantizer import DynamicScaledQuantizer, StaticScaledRealQuantizer
 from quark.torch.kernel import mx as mx_kernel
 from quark.torch.kernel.hw_emulation.extensions import compile_kernel, kernel_ext

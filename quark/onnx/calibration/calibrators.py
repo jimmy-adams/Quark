@@ -28,10 +28,10 @@ from onnxruntime.quantization.calibrate import MinMaxCalibrater as OrtMinMaxCali
 from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.quantization.quant_utils import ExtendedQuantType
 from quark.onnx.utils.file_utils import save_quantized_info
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, sanitize_model_outputs
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .collectors import LoadingDataFromDisk, OverridedHistogramCollector, PowOfTwoCollector
 from .methods import LayerWiseMethod, PowerOfTwoMethod

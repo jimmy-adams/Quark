@@ -43,7 +43,7 @@ from typing import Any
 
 import torch
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_compressed_tensors_available,
     is_safetensors_available,
     is_triton_available,
@@ -64,8 +64,8 @@ if is_safetensors_available():
     from safetensors.torch import load_file, save_file
 
 import quark
-from quark.shares.config import BaseQLayerConfig
-from quark.shares.utils.log import ScreenLogger
+from quark.common.config import BaseQLayerConfig
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config, QTensorConfig
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase

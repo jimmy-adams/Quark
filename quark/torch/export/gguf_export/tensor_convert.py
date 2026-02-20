@@ -6,7 +6,7 @@
 import numpy as np
 import torch
 
-from quark.shares.utils.import_utils import is_gguf_available_and_version_0_6_0
+from quark.common.utils.import_utils import is_gguf_available_and_version_0_6_0
 
 if is_gguf_available_and_version_0_6_0():
     from gguf import GGMLQuantizationType  # type: ignore

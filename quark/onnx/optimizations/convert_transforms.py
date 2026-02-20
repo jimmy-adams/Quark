@@ -9,8 +9,8 @@ from typing import Any
 import numpy as np
 from onnx import helper
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.utils import model_utils
-from quark.shares.utils.log import ScreenLogger
 
 from .transforms import NodeTree, OpTypePattern, Transform
 

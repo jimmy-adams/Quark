@@ -12,7 +12,7 @@ from typing import Any, cast
 import torch
 import torch.nn as nn
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import AlgoConfig, AWQConfig, QConfig
 
 logger = ScreenLogger(__name__)

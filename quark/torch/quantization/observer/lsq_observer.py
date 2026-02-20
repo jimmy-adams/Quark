@@ -11,7 +11,7 @@ import torch
 
 if TYPE_CHECKING:
     from quark.torch.quantization.config.config import QTensorConfig
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.observer.observer import UniformScalingObserver
 from quark.torch.quantization.utils import calculate_qmin_qmax, get_num_bits
 

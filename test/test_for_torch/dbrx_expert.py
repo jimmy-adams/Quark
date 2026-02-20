@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import torch
 from torch import nn
 
-from quark.shares.utils.import_utils import is_transformers_available
+from quark.common.utils.import_utils import is_transformers_available
 
 if TYPE_CHECKING and is_transformers_available():
     from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts

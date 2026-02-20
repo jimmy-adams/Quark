@@ -21,9 +21,9 @@ from transformers.testing_utils import (
     require_torch_multi_gpu,
 )
 
-from quark.shares.utils.import_utils import is_transformers_version_higher_or_equal
-from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import torch_device
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
+from quark.common.utils.log import ScreenLogger
+from quark.common.utils.testing_utils import torch_device
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.api import _move_quantizer_to_dict
 from quark.torch.quantization.config.config import GPTQConfig, QConfig, QLayerConfig, QTensorConfig

@@ -23,7 +23,7 @@ from quark.torch.quantization.constants import (
 from quark.torch.utils import assert_no_nan
 from quark.torch.utils import QUARK_DISABLE_COMPILE, QUARK_COUNT_OBSERVED_SAMPLES
 from packaging.version import Version
-from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
+from quark.common.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
 from quark.torch.kernel import mxfp4_dynamic_fake_quantize  # type: ignore
 
 # See: https://github.com/pytorch/pytorch/pull/141542

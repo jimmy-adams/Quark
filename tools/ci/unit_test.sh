@@ -223,7 +223,7 @@ unit_test() {
                 set -o pipefail
                 pytest -s \
                     --cov=quark/torch \
-                    --cov=quark/shares \
+                    --cov=quark/common \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=0 \
@@ -240,7 +240,7 @@ unit_test() {
                     set -o pipefail
                     pytest -s \
                         --cov=quark/torch \
-                        --cov=quark/shares \
+                        --cov=quark/common \
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
@@ -261,7 +261,7 @@ unit_test() {
                 set -o pipefail
                 pytest -s \
                     --cov=quark/onnx \
-                    --cov=quark/shares \
+                    --cov=quark/common \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=0 \
@@ -278,7 +278,7 @@ unit_test() {
                     set -o pipefail
                     pytest -s \
                         --cov=quark/onnx \
-                        --cov=quark/shares \
+                        --cov=quark/common \
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
@@ -352,7 +352,7 @@ unit_test() {
                     --ignore=test/test_for_cli \
                     --cov=quark/onnx \
                     --cov=quark/torch \
-                    --cov=quark/shares \
+                    --cov=quark/common \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=0 \
@@ -371,7 +371,7 @@ unit_test() {
                         --ignore=test/test_for_cli \
                         --cov=quark/onnx \
                         --cov=quark/torch \
-                        --cov=quark/shares \
+                        --cov=quark/common \
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \

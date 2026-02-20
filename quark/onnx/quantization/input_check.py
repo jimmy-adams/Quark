@@ -11,6 +11,8 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat, QuantType
 
+from quark.common.utils.import_utils import _is_package_available
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import (
     DEQUANT_OP_TYPES,
@@ -20,8 +22,6 @@ from quark.onnx.quantization.quant_utils import (
     ExtendedQuantType,
     is_version_below,
 )
-from quark.shares.utils.import_utils import _is_package_available
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

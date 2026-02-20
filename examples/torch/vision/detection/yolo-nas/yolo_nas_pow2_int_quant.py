@@ -19,7 +19,7 @@ from torch.fx import GraphModule
 from torch.utils.data import DataLoader
 
 # from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch import ModelQuantizer, export_onnx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType

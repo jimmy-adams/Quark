@@ -5,7 +5,7 @@
 from types import MethodType
 from typing import TYPE_CHECKING, Any
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_accelerate_available,
     is_torch_available,
     is_transformers_available,
@@ -21,7 +21,7 @@ if is_accelerate_available():
     from accelerate.hooks import AlignDevicesHook, add_hook_to_module
     from accelerate.utils import PrefixedDataset
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts

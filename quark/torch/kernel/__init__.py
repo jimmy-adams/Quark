@@ -32,7 +32,7 @@ from torch.distributed._tensor import Replicate, Shard
 from torch.distributed._tensor.placement_types import DTensorSpec
 from torch.onnx import errors, symbolic_helper
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.kernel import mx
 from quark.torch.kernel.hw_emulation.extensions import kernel_ext
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_int_per_channel_affine

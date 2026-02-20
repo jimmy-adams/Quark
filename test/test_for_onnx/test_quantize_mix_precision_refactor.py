@@ -11,6 +11,7 @@ import torch
 import torch.nn as nn
 from onnxruntime.quantization import CalibrationDataReader
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import (
     AutoMixprecisionConfig,
     CLEConfig,
@@ -21,7 +22,6 @@ from quark.onnx import (
     QLayerConfig,
     XInt8Spec,
 )
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 def make_input_tensor():

@@ -10,7 +10,7 @@ from typing import Any, Callable
 import pytest
 import torch
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

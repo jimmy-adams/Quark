@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 
@@ -55,7 +55,7 @@ def generate_metadata() -> dict[str, Any]:
     metadata: dict[str, Any] = {}
 
     try:
-        from quark.shares.utils.collect_env import collect_environment
+        from quark.common.utils.collect_env import collect_environment
 
         env_info = collect_environment()
 

@@ -11,8 +11,8 @@ from typing import Any
 import onnx
 from pydantic.dataclasses import dataclass
 
+from quark.common.utils.log import ScreenLogger
 from quark.contrib.onnx_utils import ryzenai_onnx_utils
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

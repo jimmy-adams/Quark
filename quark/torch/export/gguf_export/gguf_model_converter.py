@@ -13,8 +13,8 @@ from typing import Any, Iterable, Sequence
 
 import torch
 
-from quark.shares.utils.import_utils import is_gguf_available_and_version_0_6_0
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_gguf_available_and_version_0_6_0
+from quark.common.utils.log import ScreenLogger
 from quark.torch.export.gguf_export.tensor_convert import build_quant_cfg, convert_from_gguf, gguf_shape
 from quark.torch.export.gguf_export.utils import inverse_permute
 

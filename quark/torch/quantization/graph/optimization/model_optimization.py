@@ -10,7 +10,7 @@ import quark.torch.quantization.graph.optimization.post_calib as opt_post_calib_
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_float_scale as opt_post_qt_fs_pass
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_powof2_scale as opt_post_qt_pow2_pass
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.graph.optimization.opt_pass_manager import OptPassManager
 from quark.torch.quantization.graph.optimization.pre_quant.convert_scalars_to_attrs import convert_scalars_to_attrs

@@ -9,8 +9,8 @@ from typing import Any
 import torch
 from torch.utils.data import DataLoader
 
-from quark.shares.utils.import_utils import is_transformers_available
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.import_utils import is_transformers_available
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.config.type import Dtype
 
 if is_transformers_available():

@@ -19,6 +19,7 @@ from onnx import ModelProto, NodeProto, TensorProto, TensorShapeProto, ValueInfo
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import add_infer_metadata
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.operators.custom_ops import get_library_path
 from quark.onnx.quantization.quant_utils import (
     DEQUANT_OP_TYPES,
@@ -27,7 +28,6 @@ from quark.onnx.quantization.quant_utils import (
     load_model_with_shape_infer,
 )
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

@@ -18,7 +18,7 @@ import numpy as np
 import onnx
 from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)

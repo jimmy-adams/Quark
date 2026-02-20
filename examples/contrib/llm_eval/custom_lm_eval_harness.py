@@ -15,7 +15,7 @@ from onnxruntime import InferenceSession
 from optimum.onnxruntime import ORTModelForCausalLM
 from transformers import AutoConfig
 
-from quark.shares.utils.import_utils import is_package_lower_or_equal
+from quark.common.utils.import_utils import is_package_lower_or_equal
 from quark.torch import import_model_from_safetensors
 
 if is_package_lower_or_equal("lm_eval", "0.4.9.2"):

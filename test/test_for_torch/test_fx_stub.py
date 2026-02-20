@@ -11,8 +11,8 @@ import torch
 import torch.nn as nn
 from torch.fx import GraphModule
 
-from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import torch_device, use_temporary_directory
+from quark.common.utils.log import ScreenLogger
+from quark.common.utils.testing_utils import torch_device, use_temporary_directory
 from quark.torch import ModelQuantizer
 
 # from quark.torch.quantization.graph.export.onnx import *

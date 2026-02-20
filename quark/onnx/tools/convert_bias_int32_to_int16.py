@@ -16,9 +16,9 @@ import onnx
 from onnx import numpy_helper
 from onnxruntime.quantization.onnx_model import ONNXModel
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.tools.convert_opset_version import convert_opset_version
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

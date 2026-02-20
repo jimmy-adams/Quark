@@ -7,7 +7,7 @@ import subprocess
 
 import timm  # version 1.0.7
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

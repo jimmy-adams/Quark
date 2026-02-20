@@ -648,7 +648,7 @@ Example:
 
 ```python
 from dataclasses import dataclass
-from quark.shares.utils.doc import add_start_docstring
+from quark.common.utils.doc import add_start_docstring
 
 DATA_TYPE_SPEC_DOCSTRING = r"""Helper class to define a :py:class:`.QTensorConfig` using {0}.
 

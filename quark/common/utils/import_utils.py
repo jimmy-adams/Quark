@@ -22,7 +22,7 @@ import importlib.util  # type: ignore[attr-defined]
 
 from packaging import version
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

@@ -8,7 +8,7 @@ import random
 import numpy as np
 from tqdm import tqdm
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_psutil_available,
     is_torch_available,
     is_transformers_available,
@@ -46,7 +46,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.57
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 from ..torch_utils import setattr_recursive
 from .module_replacement.dbrx_expert import DbrxExperts_

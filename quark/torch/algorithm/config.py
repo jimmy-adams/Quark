@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from quark.shares.config import BaseAlgoConfig
+from quark.common.config import BaseAlgoConfig
 
 
 @dataclass

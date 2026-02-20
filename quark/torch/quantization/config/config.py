@@ -16,9 +16,9 @@ import torch.nn as nn
 if TYPE_CHECKING:
     from quark.torch.quantization.config.template import LLMTemplate
 
-from quark.shares.config import BaseAlgoConfig, BaseConfigImpl, BaseQConfig, BaseQLayerConfig, BaseQTensorConfig
-from quark.shares.utils.doc import add_start_docstring
-from quark.shares.utils.log import ScreenLogger
+from quark.common.config import BaseAlgoConfig, BaseConfigImpl, BaseQConfig, BaseQLayerConfig, BaseQTensorConfig
+from quark.common.utils.doc import add_start_docstring
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.type import (
     ALL_DATA_TYPES,
     DeviceType,

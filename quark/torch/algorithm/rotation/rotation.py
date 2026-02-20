@@ -12,7 +12,7 @@ import torch
 import torch.nn as nn
 from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.processor import BaseAlgoProcessor
 from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K, matmul_hadU
 from quark.torch.algorithm.rotation.rotation_utils import (

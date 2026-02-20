@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 from onnx import onnx_pb as onnx_proto
 from onnx.onnx_ml_pb2 import AttributeProto, NodeProto, TensorProto
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

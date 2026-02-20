@@ -9,9 +9,9 @@ import argparse
 
 # Gracefully handle imports, as user may not have Quark installed.
 try:
+    from quark.common.utils.log import ScreenLogger
     from quark.experimental.cli import base_cli
     from quark.onnx_adapter import Engine, LoadConfigFromFileOrDict
-    from quark.shares.utils.log import ScreenLogger
 
     logger = ScreenLogger(__name__)
 except ImportError:

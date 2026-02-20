@@ -5,7 +5,7 @@
 
 import torch  # noqa  # TODO: can we remove this?
 
-from quark.shares.utils.import_utils import is_triton_available
+from quark.common.utils.import_utils import is_triton_available
 from quark.torch.kernel.mx.hip import dq_mxfp4_hip, qdq_mxfp4_hip
 from quark.torch.utils import QUARK_MXFP4_IMPL
 

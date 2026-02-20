@@ -6,8 +6,8 @@
 from enum import Enum
 from typing import Any
 
-from quark.shares.data_type import BaseDataType
-from quark.shares.utils.log import ScreenLogger
+from quark.common.data_type import BaseDataType
+from quark.common.utils.log import ScreenLogger
 
 from .data_type import (
     BFP16,
@@ -97,7 +97,7 @@ def parse_enum(v: str) -> Any:
     return getattr(enum_cls, member)
 
 
-# TODO: Move QTensorConfig into the quark/shares
+# TODO: Move QTensorConfig into the quark/common
 class QTensorConfig:
     """
     Configuration for a quantized tensor.
@@ -457,7 +457,7 @@ class MXInt8Spec(QTensorConfig):
         super().__init__(symmetric, scale_type, calibration_method, quant_granularity, data_type)
 
 
-# TODO: Move QLayerConfig into the quark/shares
+# TODO: Move QLayerConfig into the quark/common
 class QLayerConfig:
     """
     Layer-level quantization configuration.

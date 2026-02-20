@@ -15,7 +15,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType, 
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConvTranspose2d
 from quark.torch import ModelQuantizer
-from quark.shares.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import torch_device
 
 INT8_PER_TENSOR_SPEC = QTensorConfig(
     dtype=Dtype.int8,

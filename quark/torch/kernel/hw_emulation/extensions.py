@@ -13,7 +13,7 @@ from typing import Any
 import torch
 from torch.utils.cpp_extension import _get_build_directory, load
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 path = Path(__file__).parent

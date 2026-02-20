@@ -5,9 +5,9 @@
 
 from onnx import ModelProto
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx_adapter.onnx_adapter_pass import register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
-from quark.shares.utils.log import ScreenLogger
 
 from .onnx_copy_shared_init import ONNXCopySharedInitPass
 

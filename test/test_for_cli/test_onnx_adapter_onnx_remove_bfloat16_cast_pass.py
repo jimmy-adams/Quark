@@ -13,9 +13,9 @@ import torch.nn as nn
 import yaml
 from onnxruntime.quantization import CalibrationDataReader
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.experimental.cli.main import main as cli
 from quark.onnx import BFloat16Spec, ModelQuantizer, QConfig, QLayerConfig
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_data = np.array(
     [

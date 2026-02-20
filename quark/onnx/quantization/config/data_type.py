@@ -7,8 +7,7 @@
 from onnx import TensorProto
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.onnx.quantization.quant_utils import ExtendedQuantType
-from quark.shares.data_type import (
+from quark.common.data_type import (
     BaseBFloat16,
     BaseBFP16,
     BaseDataType,
@@ -31,6 +30,7 @@ from quark.shares.data_type import (
     BaseUInt16,
     BaseUInt32,
 )
+from quark.onnx.quantization.quant_utils import ExtendedQuantType
 
 
 class DataType(BaseDataType):

@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from typing import Any, TypeVar
 
-from quark.shares.data_type import (
+from quark.common.data_type import (
     BaseDtype,
     BaseObserverBase,
     BaseQSchemeType,

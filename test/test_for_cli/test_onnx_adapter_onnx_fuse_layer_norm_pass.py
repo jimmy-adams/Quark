@@ -12,8 +12,8 @@ import torch.nn as nn
 import yaml
 from onnx import version_converter
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.experimental.cli.main import main as cli
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 class TransformerBlock(nn.Module):

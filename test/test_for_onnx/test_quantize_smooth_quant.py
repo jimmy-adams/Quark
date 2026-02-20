@@ -10,9 +10,9 @@ import onnxruntime as ort
 from onnxruntime.quantization import CalibrationDataReader
 from testing_utils import prepare_model_vit
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import Config, ModelQuantizer
 from quark.onnx.quantization.config.custom_config import U8S8_AAWS_CONFIG
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
     [

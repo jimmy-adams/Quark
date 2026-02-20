@@ -26,6 +26,7 @@ from torch import nn as nn
 from transformers import AutoConfig, AutoTokenizer, tokenization_utils_base
 from utilities import _adjust_config, oga_generation
 
+from quark.common.utils.import_utils import is_package_lower_or_equal
 from quark.contrib.llm_eval import (
     lm_eval_entrypoint,
     meteor_eval,
@@ -36,7 +37,6 @@ from quark.contrib.llm_eval import (
     rouge_meteor_generations,
 )
 from quark.contrib.llm_eval.evaluation import ppl_eval_with_synthetic_dataset
-from quark.shares.utils.import_utils import is_package_lower_or_equal
 from quark.torch import import_model_from_safetensors
 
 # TODO: Using sys.path.append is bad practice.

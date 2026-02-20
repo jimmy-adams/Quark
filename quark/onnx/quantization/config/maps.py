@@ -10,13 +10,13 @@ from onnx import NodeProto
 from onnxruntime.quantization.calibrate import CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantFormat
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.calibration.methods import ExtendedCalibrationMethod, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import (
     ExtendedQuantFormat,
     get_all_target_nodes,
     recursive_update,
 )
-from quark.shares.utils.log import ScreenLogger
 
 from .config import QConfig
 from .data_type import DataType, Int8, UInt8

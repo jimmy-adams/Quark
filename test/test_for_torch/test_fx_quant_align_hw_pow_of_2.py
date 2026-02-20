@@ -17,8 +17,8 @@ from torch.fx import GraphModule
 import quark.torch.quantization.graph.optimization.post_quant.opt_pass_after_quant_powof2_scale as opt_after_qt_pow2_s
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_befor_qt
 import quark.torch.quantization.graph.optimization.pre_quant.opt_pass_before_quant as opt_pre_qt_pass
-from quark.shares.utils.log import ScreenLogger
-from quark.shares.utils.testing_utils import retry_flaky_test, torch_device, use_temporary_directory
+from quark.common.utils.log import ScreenLogger
+from quark.common.utils.testing_utils import retry_flaky_test, torch_device, use_temporary_directory
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType

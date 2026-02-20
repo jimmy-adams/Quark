@@ -50,6 +50,7 @@ if not is_version_below(onnxruntime, "1.19.0"):
 from onnxruntime.quantization.calibrate import TensorData
 from onnxruntime.quantization.onnx_quantizer import tensor_proto_to_array
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.quantization.quant_utils import (
     COP_BFP_OP_NAME,
     COP_MX_OP_NAME,
@@ -67,7 +68,6 @@ from quark.onnx.quantization.quant_utils import (
     quantize_data,
     remove_nodes,
 )
-from quark.shares.utils.log import ScreenLogger
 
 from .registry import CreateQDQQuantizer
 

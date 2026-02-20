@@ -9,7 +9,7 @@ import torch.fx
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.api import apply_advanced_pruning_algo, blockwise_tuning_algo
 from quark.torch.pruning.config import PConfig
 from quark.torch.pruning.model_transformation import process_model_pruning

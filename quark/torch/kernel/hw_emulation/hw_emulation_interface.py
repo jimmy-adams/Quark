@@ -13,8 +13,8 @@ from torch._inductor.decomposition import register_decomposition
 from torch.library import Library, impl
 from torch.types import Number
 
-from quark.shares.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_7
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_7
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.kernel.hw_emulation.extensions import kernel_ext
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import (

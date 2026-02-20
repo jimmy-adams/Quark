@@ -9,6 +9,8 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.profiler import GlobalProfiler, ProfileStep
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.algorithm import apply_post_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
 from quark.onnx.optimizations import optimize_model
@@ -20,8 +22,6 @@ from quark.onnx.tools.remove_qdq_between_ops import remove_qdq_between_ops
 from quark.onnx.tools.remove_qdq_mul_add import remove_qdq_mul_add
 from quark.onnx.tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
 from quark.onnx.utils.system_utils import Profiler
-from quark.shares.profiler import GlobalProfiler, ProfileStep
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

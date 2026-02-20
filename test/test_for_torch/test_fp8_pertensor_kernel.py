@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 import torch
 from torch import nn
 
-from quark.shares.utils.testing_utils import PatchEverywhere
+from quark.common.utils.testing_utils import PatchEverywhere
 from quark.torch.export.constants import _check_scaled_mm_available_dev
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 from quark.torch.quantization.config.config import QLayerConfig, QTensorConfig

@@ -13,8 +13,8 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, TensorsData
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.utils.system_utils import Profiler, get_memory_usage
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 from .calib_utils import save_tensor_hist_fig
 from .calibrate import calibrate_model

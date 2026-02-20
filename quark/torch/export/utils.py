@@ -13,8 +13,8 @@ import torch.nn as nn
 from torch.distributed._tensor import DTensor, Replicate, distribute_tensor  # type: ignore[attr-defined]
 from tqdm import tqdm
 
-from quark.shares.utils.import_utils import is_accelerate_available
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_accelerate_available
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.rotation.rotation_utils import InputRotationWrapperHadamard, InputRotationWrapperOrthogonal
 from quark.torch.export.constants import (

@@ -11,6 +11,7 @@ import onnx
 from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto, TensorProto, numpy_helper
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.optimizations import Optimizer
 from quark.onnx.quantization.quant_utils import (
     get_model_node_output_node_name_dict,
@@ -21,7 +22,6 @@ from quark.onnx.quantization.quant_utils import (
     remove_initializers,
     remove_nodes,
 )
-from quark.shares.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

@@ -7,7 +7,7 @@
 import quark.torch.extensions.brevitas.algos as brevitas_algos
 import quark.torch.extensions.brevitas.config as brevitas_config
 import quark.torch.quantization.config.type as quark_config_type
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

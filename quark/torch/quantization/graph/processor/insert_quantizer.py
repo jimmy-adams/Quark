@@ -8,7 +8,7 @@ from torch.ao.quantization.pt2e.prepare import _get_edge_or_node_to_group_id, _g
 from torch.ao.quantization.quantizer import EdgeOrNode
 from torch.fx import GraphModule, Node
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QTensorConfig
 from quark.torch.quantization.graph.torch_utils import QUANT_CONV_LIKE_MODULE, QUANT_CONV_WITH_BN
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase

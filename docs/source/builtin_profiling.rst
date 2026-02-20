@@ -33,7 +33,7 @@ The ``Profiler`` class is a singleton that can be accessed from anywhere in the 
 
 .. code-block:: python
 
-    from quark.shares.profiler import Profiler, ProfileStep
+    from quark.common.profiler import Profiler, ProfileStep
 
     # Initialize (singleton)
     profiler = Profiler(output_path="my_profile.yaml")
@@ -131,7 +131,7 @@ To create a custom checkpoint metric, extend the ``CheckpointMetric`` class and 
 
 .. code-block:: python
 
-    from quark.shares.profiler import (
+    from quark.common.profiler import (
         Profiler,
         CheckpointMetric,
         MetricContext,
@@ -174,7 +174,7 @@ To create a custom summary metric, extend the ``SummaryMetric`` class:
 
 .. code-block:: python
 
-    from quark.shares.profiler import (
+    from quark.common.profiler import (
         Profiler,
         SummaryMetric,
         MetricContext,

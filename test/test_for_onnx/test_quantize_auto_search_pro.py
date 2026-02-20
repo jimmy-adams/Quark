@@ -16,10 +16,10 @@ import onnxruntime
 import torch
 import torch.nn as nn
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import AutoSearchPro, generate_all_configs, get_auto_search_config
 from quark.onnx.quantization.auto_search.auto_search_pro import replace_keys, validate_keys
 from quark.onnx.quantization.output_eval import calculate_l1_distance, calculate_ssim
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 input_tensor = np.array(
     [

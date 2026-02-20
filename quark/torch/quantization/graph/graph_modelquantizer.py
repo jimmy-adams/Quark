@@ -15,7 +15,7 @@ from onnxruntime.quantization.onnx_model import ONNXModel
 from torch.fx import GraphModule
 from torch.utils.data import DataLoader
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 # export to onnx
 from quark.torch import export_onnx

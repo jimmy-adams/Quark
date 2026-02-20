@@ -13,8 +13,8 @@ from argparse import ArgumentParser, Namespace
 
 import onnx
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.utils.model_utils import convert_nchw_to_nhwc, create_infer_session_for_onnx_model
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

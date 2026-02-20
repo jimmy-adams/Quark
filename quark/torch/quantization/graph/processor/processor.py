@@ -8,7 +8,7 @@ from typing import Callable
 import torch.fx
 from torch.fx import Node
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QConfig
 
 # Graph

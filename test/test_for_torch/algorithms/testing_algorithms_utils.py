@@ -6,7 +6,7 @@
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, Mxfp4Config
 
-from quark.shares.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import torch_device
 from quark.torch.quantization.api import ModelQuantizer
 from quark.torch.quantization.config.config import AlgoConfig, QConfig, QLayerConfig
 from quark.torch.utils.llm import prepare_for_moe_quant

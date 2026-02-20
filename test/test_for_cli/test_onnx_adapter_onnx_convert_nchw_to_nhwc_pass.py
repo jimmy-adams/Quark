@@ -12,8 +12,8 @@ import torch
 import torch.nn as nn
 import yaml
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.experimental.cli.main import main as cli
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 class DoubleConvModel(nn.Module):

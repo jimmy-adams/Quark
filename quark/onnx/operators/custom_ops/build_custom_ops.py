@@ -18,7 +18,7 @@ from typing import Any
 import torch
 from torch.utils.cpp_extension import _get_build_directory, load
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.log import ScreenLogger, log_errors
 
 logger = ScreenLogger(__name__)
 

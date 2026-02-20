@@ -11,8 +11,8 @@ import onnx
 import yaml
 from onnx import TensorProto, helper
 
+from quark.common.utils.testing_utils import use_temporary_directory
 from quark.experimental.cli.main import main as cli
-from quark.shares.utils.testing_utils import use_temporary_directory
 
 
 def prepare_model(output_dir):

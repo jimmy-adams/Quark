@@ -15,7 +15,7 @@ import torch.nn as nn
 from torch import dtype as DType
 from tqdm import tqdm
 
-from quark.shares.utils.log import ScreenLogger, log_errors
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
 from quark.torch.quantization.cache_integration import patch_model_with_quark_cache, prepare_cache_for_export
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig

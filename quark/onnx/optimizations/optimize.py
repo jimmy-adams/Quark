@@ -11,13 +11,13 @@ from numpy.typing import NDArray
 from onnx import ModelProto, NodeProto
 from onnxruntime.quantization.onnx_model import ONNXModel
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.quantization.quant_utils import (
     DEQUANT_OP_TYPES,
     QUANT_OP_TYPES,
     check_reduce_mean_condition,
     get_clip_min_max,
 )
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

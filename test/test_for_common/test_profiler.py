@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, mock_open, patch
 
-from quark.shares.profiler import (
+from quark.common.profiler import (
     CheckpointMetric,
     GlobalProfiler,
     MetricContext,
@@ -57,7 +57,7 @@ class TestProfiler(unittest.TestCase):
         # Patch _is_package_available to avoid importlib issues with mocked module
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
             self.assertTrue(profiler.enabled)
@@ -125,13 +125,13 @@ class TestProfiler(unittest.TestCase):
         # Patch _is_package_available to avoid importlib issues with mocked module
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             # Re-init profiler to pick up psutil
             profiler = GlobalProfiler(output_path=self.output_file)
 
             with (
-                patch("quark.shares.profiler.metrics.summary.sys.platform", "linux"),
+                patch("quark.common.profiler.metrics.summary.sys.platform", "linux"),
                 patch("builtins.open", mock_open(read_data="Name: python\nVmHWM:    10240 kB\nVmRSS: 5000 kB\n")),
                 patch.object(profiler, "_save_to_yaml", side_effect=profiler._save_to_yaml) as mock_save,
             ):
@@ -159,12 +159,12 @@ class TestProfiler(unittest.TestCase):
         # Patch _is_package_available to avoid importlib issues with mocked module
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
             with (
-                patch("quark.shares.profiler.metrics.summary.sys.platform", "win32"),
+                patch("quark.common.profiler.metrics.summary.sys.platform", "win32"),
                 patch.object(profiler, "_save_to_yaml", side_effect=profiler._save_to_yaml) as mock_save,
             ):
                 profiler.start()
@@ -196,7 +196,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
             self.assertTrue(profiler.enabled)
@@ -221,7 +221,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -252,7 +252,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -278,7 +278,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -404,7 +404,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -458,7 +458,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -506,7 +506,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -535,7 +535,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -553,7 +553,7 @@ class TestProfiler(unittest.TestCase):
 
         with (
             patch.dict(sys.modules, {"psutil": mock_psutil}),
-            patch("quark.shares.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 

@@ -12,9 +12,9 @@ import onnx
 import torch
 from tqdm import tqdm
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx.algorithm.finetuning.torch_utils import estimate_largest_mem_layer
 from quark.onnx.utils.file_utils import save_quantized_info
-from quark.shares.utils.log import ScreenLogger
 
 from .onnx_evaluate import average_L2, inference_model
 from .onnx_subgraph import Subgraph

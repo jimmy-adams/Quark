@@ -29,6 +29,7 @@ from onnxruntime.quantization.quant_utils import (
 from onnxruntime.quantization.quant_utils import load_model_with_shape_infer as ort_load_model_with_shape_infer
 from packaging import version as pv
 
+from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration.methods import ExtendedCalibrationMethod, Int16Method, PowerOfTwoMethod
 from quark.onnx.operators.custom_ops import (
     _COP_BFP_OP_NAME,
@@ -41,7 +42,6 @@ from quark.onnx.operators.custom_ops import (
     _COP_VERSION,
 )
 from quark.onnx.utils.system_utils import create_tmp_dir
-from quark.shares.utils.log import ScreenLogger, log_errors
 from quark.version import __version__ as versions
 
 

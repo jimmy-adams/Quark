@@ -23,7 +23,7 @@ import torch
 import torch.nn as nn
 from scipy.linalg import hadamard
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.hadamard import (
     _get_hadamard_K,
     get_hadamard_matrices,

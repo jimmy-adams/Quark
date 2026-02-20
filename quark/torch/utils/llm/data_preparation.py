@@ -8,14 +8,14 @@ from __future__ import annotations
 from io import BytesIO
 from typing import Any
 
-from quark.shares.utils.import_utils import (
+from quark.common.utils.import_utils import (
     is_datasets_available,
     is_pil_available,
     is_requests_available,
     is_torch_available,
     is_transformers_available,
 )
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 if is_requests_available():

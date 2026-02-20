@@ -9,9 +9,9 @@ import onnx
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
+from quark.common.utils.log import ScreenLogger
 from quark.onnx_adapter.onnx_adapter_pass import PatternConfig, PatternPass, register_pass
 from quark.onnx_adapter.pass_config import PassConfigParam
-from quark.shares.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

@@ -26,8 +26,8 @@ import torch
 import torch.nn as nn
 from torch import Tensor
 
-from quark.shares.utils.import_utils import is_transformers_available, is_transformers_version_higher_or_equal
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.import_utils import is_transformers_available, is_transformers_version_higher_or_equal
+from quark.common.utils.log import ScreenLogger
 
 logger = ScreenLogger(__name__)
 

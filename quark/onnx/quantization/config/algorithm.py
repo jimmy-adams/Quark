@@ -7,7 +7,7 @@
 from abc import ABC
 from typing import Any, Callable
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 
 from .utils import config_to_dict
 

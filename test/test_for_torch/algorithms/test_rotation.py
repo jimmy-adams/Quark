@@ -26,7 +26,7 @@ from transformers import (
 )
 from transformers.loss.loss_utils import fixed_cross_entropy
 
-from quark.shares.utils.testing_utils import require_torch_cuda, require_vllm, torch_device
+from quark.common.utils.testing_utils import require_torch_cuda, require_vllm, torch_device
 from quark.testing import slow_test
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG

@@ -9,7 +9,7 @@ import torch
 import torch.fx
 from torch import ops  # type: ignore[attr-defined]
 
-from quark.shares.utils.log import ScreenLogger
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_conv_bn_fused import (
     QuantConvTransposeBatchNorm2d,
