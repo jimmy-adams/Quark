@@ -17,6 +17,7 @@ from quark.torch.quantization.config.config import (
     AWQConfig,
     BFP16Spec,
     Config,
+    FP4PerGroupSpec,
     FP8E4M3PerChannelSpec,
     FP8E4M3PerTensorSpec,
     GPTAQConfig,
@@ -31,6 +32,7 @@ from quark.torch.quantization.config.config import (
     QLayerConfig,
     QronosConfig,
     RotationConfig,
+    ScaleQuantSpec,
     SmoothQuantConfig,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
@@ -235,6 +237,30 @@ class PTPCFP8Scheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
+class FP4Block16ScaleE4M3Scheme(QuantizationScheme):
+    """Scheme for FP4 per-group quantization with FP8 E4M3 scale quantization for both weights and activations.
+
+    Uses FP4 per-group (group_size=16) with FP8 E4M3 per-tensor scale quantization.
+    This is a two-stage quantization where the scale itself is quantized to FP8 E4M3 format.
+    Weights use static quantization while activations use dynamic quantization.
+    """
+
+    def __init__(self) -> None:
+        pass
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = ScaleQuantSpec(
+            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
+            second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False, scale_type="float32"),
+        ).to_quantization_spec()
+        input_spec = ScaleQuantSpec(
+            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True),
+            second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True, scale_type="float32"),
+        ).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class QuantizationSchemeCollection:
     """Collection for quantization schemes."""
 
@@ -276,6 +302,18 @@ class QuantizationSchemeCollection:
 
         # BFP16 quantization schemes
         self._schemes["bfp16"] = BFP16Scheme()
+
+        # Block-scale schemes
+        # TODO: name to be clarified depending on marketing.
+        self._schemes["fp4_block16_scale_e4m3"] = FP4Block16ScaleE4M3Scheme()  # E4M3 scale.
+
+        # TODO: add later the following (names to be defined) that do not involve a global scale:
+        # fp4_block16, with E8M0 scale.
+        # fp4_block16, with E5M3 scale + global scale.
+        # fp4_block16, with E5M3 scale + NO global scale.
+        # fp4_block32, with E4M3 scale.
+        # fp4_block32, with E5M3 scale.
+        # fp4_block32 with E8M0 scale already exists under the name "mxfp4".
 
     def register_scheme(self, scheme_name: str, scheme: QuantizationScheme) -> None:
         """Register a quantization scheme."""

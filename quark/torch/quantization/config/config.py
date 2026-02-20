@@ -70,7 +70,7 @@ PER_TENSOR_OBSERVER_METHOD_MAP: dict[str, type[ObserverBase]] = {
     "percentile": PerTensorPercentileObserver,
 }
 
-SCALE_TYPE_MAP = {"float": ScaleType.float, "power_of_2": ScaleType.pof2}
+SCALE_TYPE_MAP = {"float32": ScaleType.float32, "float": ScaleType.float, "power_of_2": ScaleType.pof2}
 
 ROUND_METHOD_MAP = {"round": RoundType.round, "floor": RoundType.floor, "half_even": RoundType.half_even}
 

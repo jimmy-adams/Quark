@@ -19,7 +19,7 @@ from quark.torch.quantization.config.config import (
     RotationConfig,
     SmoothQuantConfig,
 )
-from quark.torch.quantization.config.type import Dtype, QSchemeType
+from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
 
 
 def test_llm_template_basic_initialization():
@@ -123,6 +123,7 @@ def test_supported_schemes():
         "mx6",
         "bfp16",
         "int8",
+        "fp4_block16_scale_e4m3",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 
@@ -144,6 +145,7 @@ def test_supported_schemes():
         "mx6",
         "bfp16",
         "int8",
+        "fp4_block16_scale_e4m3",
     ]
     for scheme in working_schemes:
         config = template.get_config(scheme)
@@ -335,6 +337,57 @@ def test_bfp16_scheme():
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.bfp16
     assert config.global_quant_config.input_tensors.dtype == Dtype.bfp16
+
+
+def test_fp4_block16_scale_e4m3_scheme():
+    """Test FP4 Block16 Scale E4M3 quantization scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("fp4_block16_scale_e4m3")
+    assert isinstance(config, Config)
+    assert config.global_quant_config.weight is not None
+    assert config.global_quant_config.input_tensors is not None
+
+    # Weight: Two-stage quantization (FP4 per-group with FP8 E4M3 scale, static)
+    assert isinstance(config.global_quant_config.weight, list)
+    assert len(config.global_quant_config.weight) == 2
+
+    # First stage: FP4 per-group
+    weight_first_stage = config.global_quant_config.weight[0]
+    assert weight_first_stage.dtype == Dtype.fp4
+    assert weight_first_stage.qscheme == QSchemeType.per_group
+    assert weight_first_stage.group_size == 16
+    assert weight_first_stage.is_dynamic is False
+    assert weight_first_stage.ch_axis == -1
+    assert weight_first_stage.is_scale_quant is False
+
+    # Second stage: FP8 E4M3 scale quantization
+    weight_second_stage = config.global_quant_config.weight[1]
+    assert weight_second_stage.dtype == Dtype.fp8_e4m3
+    assert weight_second_stage.qscheme == QSchemeType.per_tensor
+    assert weight_second_stage.scale_type == ScaleType.float32
+    assert weight_second_stage.is_dynamic is False
+    assert weight_second_stage.is_scale_quant is True
+
+    # Activation: Two-stage quantization (FP4 per-group with FP8 E4M3 scale, dynamic)
+    assert isinstance(config.global_quant_config.input_tensors, list)
+    assert len(config.global_quant_config.input_tensors) == 2
+
+    # First stage: FP4 per-group (dynamic)
+    input_first_stage = config.global_quant_config.input_tensors[0]
+    assert input_first_stage.dtype == Dtype.fp4
+    assert input_first_stage.qscheme == QSchemeType.per_group
+    assert input_first_stage.group_size == 16
+    assert input_first_stage.is_dynamic is True
+    assert input_first_stage.ch_axis == -1
+    assert input_first_stage.is_scale_quant is False
+
+    # Second stage: FP8 E4M3 scale quantization (dynamic)
+    input_second_stage = config.global_quant_config.input_tensors[1]
+    assert input_second_stage.dtype == Dtype.fp8_e4m3
+    assert input_second_stage.qscheme == QSchemeType.per_tensor
+    assert input_second_stage.is_dynamic is True
+    assert input_second_stage.is_scale_quant is True
+    assert input_second_stage.scale_type == ScaleType.float32
 
 
 def test_unsupported_scheme():
