@@ -336,21 +336,6 @@ jobs:
               `;
             }
 
-            // Set outputs
-            core.setOutput('is_merged', 'true');
-            core.setOutput('pr_number', prNumber.toString());
-            core.setOutput('pr_title', prTitle);
-            core.setOutput('merged_by_name', mergedByName);
-            core.setOutput('merged_by_email', mergedByEmail);
-            core.setOutput('pr_author_name', prAuthorName);
-            core.setOutput('pr_author_email', prAuthorEmail);
-            // Use actual failures count for email notification decision
-            core.setOutput('failed_checks_count', actualFailuresCount.toString());
-            // Include all checks (failures, cancelled, success) in HTML output, sorted by priority
-            core.setOutput('failed_checks_html', allChecksHtml);
-            core.setOutput('repository', `${context.repo.owner}/${context.repo.repo}`);
-            core.setOutput('github_server_url', githubServerUrl);
-
             console.log(`PR #${prNumber} merged by ${mergedByName} (${mergedByEmail})`);
             console.log(`PR author: ${prAuthorName} (${prAuthorEmail})`);
             console.log(`Found ${actualFailuresCount} actual failures out of ${sortedChecks.length} total checks`);
@@ -393,111 +378,68 @@ jobs:
               console.warn(`Warning: Could not fetch PR comments: ${error.message}`);
             }
 
-            // Set outputs
+            // Set outputs needed for workflow conditionals and other steps
+            // Only outputs used in ${{ steps.get_pr_info.outputs.* }} expressions are kept here
             core.setOutput('is_merged', 'true');
             core.setOutput('pr_number', prNumber.toString());
-            core.setOutput('pr_title', prTitle);
-            core.setOutput('merged_by_name', mergedByName);
-            core.setOutput('merged_by_email', mergedByEmail);
-            core.setOutput('pr_author_name', prAuthorName);
             core.setOutput('pr_author_email', prAuthorEmail);
-            // Use actual failures count for email notification decision
             core.setOutput('failed_checks_count', actualFailuresCount.toString());
-            // Include all checks (failures, cancelled, success) in HTML output, sorted by priority
-            core.setOutput('failed_checks_html', allChecksHtml);
-            core.setOutput('repository', `${context.repo.owner}/${context.repo.repo}`);
-            core.setOutput('github_server_url', githubServerUrl);
-            core.setOutput('last_merger_comment', lastMergerComment);
-            core.setOutput('last_merger_comment_date', lastMergerCommentDate);
+
+            // Write all PR info to a JSON file for the email generation step
+            // This avoids "Argument list too long" errors when passing large data via env vars
+            //
+            // JSON Schema (pr_info.json):
+            // {
+            //   "pr": {
+            //     "number": string,        // PR number
+            //     "title": string,         // PR title
+            //     "repository": string     // Full repo name (owner/repo)
+            //   },
+            //   "merger": {
+            //     "name": string,          // GitHub username of user who merged
+            //     "email": string,         // Email of user who merged
+            //     "last_comment": string,  // Last comment left by merger on the PR (may be empty)
+            //     "last_comment_date": string  // ISO date of the last comment (may be empty)
+            //   },
+            //   "github": {
+            //     "server_url": string     // GitHub server URL (e.g., https://github.com)
+            //   },
+            //   "checks": {
+            //     "failed_count": number,  // Count of failed/timed_out checks
+            //     "html_table_rows": string  // Pre-rendered HTML table rows for all checks
+            //   }
+            // }
+            const fs = require('fs');
+            const workspace = process.env.GITHUB_WORKSPACE || '.';
+
+            const prInfo = {
+              pr: {
+                number: prNumber.toString(),
+                title: prTitle,
+                repository: `${context.repo.owner}/${context.repo.repo}`
+              },
+              merger: {
+                name: mergedByName,
+                email: mergedByEmail,
+                last_comment: lastMergerComment,
+                last_comment_date: lastMergerCommentDate
+              },
+              github: {
+                server_url: githubServerUrl
+              },
+              checks: {
+                failed_count: actualFailuresCount,
+                html_table_rows: allChecksHtml
+              }
+            };
+
+            fs.writeFileSync(`${workspace}/pr_info.json`, JSON.stringify(prInfo, null, 2));
+            console.log('Written pr_info.json');
 
       - name: Generate email HTML
         if: steps.get_pr_info.outputs.is_merged == 'true' && steps.get_pr_info.outputs.failed_checks_count != '0'
-        run: |
-          python << 'EOF'
-          import sys
-          import os
-          import html as html_escape
-
-          # Get workspace path from environment
-          workspace = os.environ.get('GITHUB_WORKSPACE', '')
-
-          # Read the template using absolute path
-          template_path = os.path.join(workspace, '.github/config/pr_merge_failed_checks_email_template.html')
-          with open(template_path, 'r') as f:
-              template = f.read()
-
-          # Get values from environment (set by GitHub Actions outputs)
-          pr_number = os.environ.get('PR_NUMBER', 'Unknown')
-          pr_title = html_escape.escape(os.environ.get('PR_TITLE', 'Unknown'))
-          merged_by_name = html_escape.escape(os.environ.get('MERGED_BY_NAME', 'Unknown'))
-          merged_by_email = html_escape.escape(os.environ.get('MERGED_BY_EMAIL', 'Unknown'))
-          failed_checks_html = os.environ.get('FAILED_CHECKS_HTML', '')
-          failed_checks_count = os.environ.get('FAILED_CHECKS_COUNT', '0')
-          repository = os.environ.get('REPOSITORY', 'Unknown')
-          github_server_url = os.environ.get('GITHUB_SERVER_URL', 'https://github.com')
-          last_merger_comment = os.environ.get('LAST_MERGER_COMMENT', '')
-          last_merger_comment_date = os.environ.get('LAST_MERGER_COMMENT_DATE', '')
-
-          # Process last comment from user who merged PR - convert markdown to HTML and escape
-          import re
-          from datetime import datetime
-
-          # Build the comment HTML for the table row
-          if last_merger_comment:
-              # Basic markdown to HTML conversion for common patterns
-              comment_text = html_escape.escape(last_merger_comment)
-              # Convert markdown code blocks (preserve language if present)
-              comment_text = re.sub(r'```(\w+)?\n(.*?)```', r'<pre style="background-color: #f5f5f5; padding: 10px; border-radius: 4px; overflow-x: auto;"><code>\2</code></pre>', comment_text, flags=re.DOTALL)
-              # Convert inline code
-              comment_text = re.sub(r'`([^`]+)`', r'<code style="background-color: #f5f5f5; padding: 2px 4px; border-radius: 3px; font-family: monospace;">\1</code>', comment_text)
-              # Convert line breaks
-              comment_text = comment_text.replace('\n', '<br>')
-
-              # Format date if available
-              comment_date_str = ''
-              if last_merger_comment_date:
-                  try:
-                      comment_date = datetime.fromisoformat(last_merger_comment_date.replace('Z', '+00:00'))
-                      comment_date_str = comment_date.strftime('%Y-%m-%d %H:%M:%S UTC')
-                  except:
-                      comment_date_str = last_merger_comment_date
-
-              # Build comment HTML with date
-              escaped_date = html_escape.escape(comment_date_str)
-              merger_comment_html = '<em style="color: #666; font-size: 12px;">(' + escaped_date + ')</em><br>' + comment_text
-          else:
-              # Default message when no comment is present
-              merger_comment_html = '<em style="color: #cc0000;">Merger did not leave a justification comment for merging a PR with CI/CD failures.</em>'
-
-          # Replace placeholders in template
-          email_html = template.replace('<!-- PR_NUMBER -->', pr_number)
-          email_html = email_html.replace('<!-- PR_TITLE -->', pr_title)
-          email_html = email_html.replace('<!-- MERGED_BY_NAME -->', merged_by_name)
-          email_html = email_html.replace('<!-- MERGED_BY_EMAIL -->', merged_by_email)
-          email_html = email_html.replace('<!-- FAILED_CHECKS_COUNT -->', failed_checks_count)
-          email_html = email_html.replace('<!-- REPOSITORY -->', repository)
-          email_html = email_html.replace('<!-- GITHUB_SERVER_URL -->', github_server_url)
-          email_html = email_html.replace('<!-- FAILED_CHECKS_TABLE_ROWS_MARKER -->', failed_checks_html)
-          email_html = email_html.replace('<!-- MERGER_COMMENT -->', merger_comment_html)
-
-          # Write the final email HTML using absolute path
-          email_body_path = os.path.join(workspace, 'email_body.html')
-          with open(email_body_path, 'w') as f:
-              f.write(email_html)
-
-          print("Email HTML generated successfully")
-          EOF
+        run: python .github/scripts/pr_merge_failed_checks_notification/generate_email_html.py
         env:
-          PR_NUMBER: ${{ steps.get_pr_info.outputs.pr_number }}
-          PR_TITLE: ${{ steps.get_pr_info.outputs.pr_title }}
-          MERGED_BY_NAME: ${{ steps.get_pr_info.outputs.merged_by_name }}
-          MERGED_BY_EMAIL: ${{ steps.get_pr_info.outputs.merged_by_email }}
-          FAILED_CHECKS_HTML: ${{ steps.get_pr_info.outputs.failed_checks_html }}
-          FAILED_CHECKS_COUNT: ${{ steps.get_pr_info.outputs.failed_checks_count }}
-          REPOSITORY: ${{ steps.get_pr_info.outputs.repository }}
-          GITHUB_SERVER_URL: ${{ steps.get_pr_info.outputs.github_server_url }}
-          LAST_MERGER_COMMENT: ${{ steps.get_pr_info.outputs.last_merger_comment }}
-          LAST_MERGER_COMMENT_DATE: ${{ steps.get_pr_info.outputs.last_merger_comment_date }}
           GITHUB_WORKSPACE: ${{ github.workspace }}
 
       - name: Generate email recipients
