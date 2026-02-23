@@ -252,6 +252,53 @@ def get_shapes(objs: Sequence[Any], extractor: onnx.utils.Extractor | None = Non
     return shapes
 
 
+def infer_matmulnbits_packed_qzeros_blob_size(bits: int, block_size: int, k: int, n: int) -> int | None:
+    """Compute packed qzeros blob length for MatMulNBits.
+
+    MatMulNBits represents qzeros as a packed byte blob of shape:
+      [N * ceil_div(n_blocks_per_col * bits, 8)]
+    where n_blocks_per_col = ceil_div(K, block_size).
+    """
+    if bits <= 0 or block_size <= 0 or k <= 0 or n <= 0:
+        return None
+    n_blocks_per_col = (k + block_size - 1) // block_size
+    return int(n) * ((n_blocks_per_col * bits + 7) // 8)
+
+
+def make_default_packed_qzeros(bits: int, block_size: int, k: int, n: int) -> npt.NDArray[np.uint8] | None:
+    """Create packed qzeros for symmetric MatMulNBits graphs that omit qzeros.
+
+    Many ORT graphs represent "missing optional inputs" as empty strings. For
+    `com.microsoft::MatMulNBits`, qzeros may be omitted for symmetric quantization,
+    where the effective zero-point is 2**(bits-1). When we materialize a qzeros
+    blob, we pack that default value into the expected uint8 layout.
+
+    Returns a 1D uint8 blob of length inferred from (bits, block_size, K, N).
+    If packing isn't supported for the given `bits`, returns a shape-correct
+    all-zero blob (correctness may suffer, but avoids crashes / shape mismatches).
+    """
+    size = infer_matmulnbits_packed_qzeros_blob_size(bits=bits, block_size=block_size, k=k, n=n)
+    if size is None:
+        return None
+
+    # Default zero-point for symmetric quantization.
+    default_zp = 1 << (bits - 1)
+
+    # Best-effort packing of a constant bit-pattern:
+    # only handle values that align neatly inside bytes.
+    if bits <= 0 or bits > 8 or (8 % bits) != 0:
+        return np.zeros([size], dtype=np.uint8)
+
+    mask = (1 << bits) - 1
+    zp = default_zp & mask
+
+    byte_val = 0
+    for i in range(8 // bits):
+        byte_val |= zp << (i * bits)
+
+    return np.full([size], byte_val, dtype=np.uint8)
+
+
 def get_shape(obj: Any, extractor: onnx.utils.Extractor | None = None) -> tuple[int | str, ...]:
     if isinstance(obj, onnx.ValueInfoProto):
         if not obj.type.tensor_type.shape.dim:
@@ -279,7 +326,7 @@ def get_shape(obj: Any, extractor: onnx.utils.Extractor | None = None) -> tuple[
             obj = find_output(obj, extractor.graph)
         else:
             raise ValueError(f"Cannot interpret {obj} as valid input for get_shape()")
-        return get_shape(obj)
+        return get_shape(obj, extractor)
     raise ValueError(f"Unsupported type: {type(obj)}")
 
 
@@ -306,6 +353,7 @@ def get_dtype(name: str, extractor: onnx.utils.Extractor) -> onnx.TensorProto.Da
     found_output = [x for x in extractor.graph.output if x.name == name]
     if len(found_output) == 1:
         return cast(int, found_output[0].type.tensor_type.elem_type)
+
     raise ValueError(f"{name} not found in graph")
 
 

@@ -86,9 +86,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 if(WIN32)
+  # /FS allows multiple cl.exe to write to the same PDB (avoids C1041 in parallel builds).
   set(
     ONNX_UTILS_DEFAULT_COMPILE_OPTIONS
-    "/guard:cf"
+    "/guard:cf;/FS"
     CACHE STRING
     "Flags to add to all compilation targets by default"
   )

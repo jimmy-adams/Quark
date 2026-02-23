@@ -94,8 +94,12 @@ def replacement(
     if npu_only:
         new_inputs = [node.input[0]]
         for i in range(1, 5):
-            dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[i], extractor)
-            new_name = node.input[i] + ".empty"
+            input_name = node.input[i]
+            # `normalize_matmulnbits` (and `hybrid_llm_matmulnbits`) must materialize
+            # optional inputs so downstream passes never see empty input names.
+            assert input_name, f"MatMulNBits {node.name} has empty input[{i}] (expected normalized optional inputs)"
+            dtype = ryzenai_onnx_utils.matcher.get_dtype(input_name, extractor)
+            new_name = input_name + ".empty"
             new_initializers.append(onnx.helper.make_tensor(new_name, dtype, [0], []))
             new_inputs.append(new_name)
 

@@ -33,12 +33,20 @@ def replacement(
     new_nodes.extend(pre_cast_0)
     new_tvis.extend(pre_tvi_0)
 
-    pre_cast_1, pre_tvi_1 = cast.add_cast_dtype_to_bfloat16_auto(
-        skipsimplified_node.input[1], pass_id, domain, extractor
-    )
-    pre_cast_1[0].name += ".hybrid_llm_0"
-    new_nodes.extend(pre_cast_1)
-    new_tvis.extend(pre_tvi_1)
+    cast_input_0 = pre_cast_0[0].output[0]
+    if skipsimplified_node.input[1] == skipsimplified_node.input[0]:
+        # Some graphs re-use the same tensor twice here. Avoid emitting duplicate
+        # Cast nodes (and duplicate tensor definitions) which can produce
+        # duplicate node names in the optimized graph.
+        cast_input_1 = cast_input_0
+    else:
+        pre_cast_1, pre_tvi_1 = cast.add_cast_dtype_to_bfloat16_auto(
+            skipsimplified_node.input[1], pass_id, domain, extractor
+        )
+        pre_cast_1[0].name += ".hybrid_llm_0"
+        new_nodes.extend(pre_cast_1)
+        new_tvis.extend(pre_tvi_1)
+        cast_input_1 = pre_cast_1[0].output[0]
 
     post_cast_0, post_tvi_0 = cast.add_cast_bfloat16_to_dtype_auto(
         skipsimplified_node.output[0], pass_id, domain, extractor
@@ -58,11 +66,7 @@ def replacement(
         new_nodes.extend(post_cast_1)
         new_outputs.append(post_cast_1[0].input[0])
 
-    new_inputs = [
-        pre_cast_0[0].output[0],
-        pre_cast_1[0].output[0],
-        *skipsimplified_node.input[2:],
-    ]
+    new_inputs = [cast_input_0, cast_input_1, *skipsimplified_node.input[2:]]
 
     new_node = onnx.helper.make_node(
         "SkipSimplifiedLayerNormalizationBf",

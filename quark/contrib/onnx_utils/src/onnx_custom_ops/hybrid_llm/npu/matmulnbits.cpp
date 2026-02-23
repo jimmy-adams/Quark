@@ -184,29 +184,110 @@ void AMDMatMulNBitsKernel::execute(
     ss_->past_k = wts_shape[0];
     ss_->past_grp_size = grp_size;
   }
+  // DD kernel (mladfmatmulbias) caps M at KERNEL_M_MAX (4096); execute() uses
+  // min(actual_M, kernel_M) so only 4096 rows are computed per call. For
+  // M > 4096 (e.g. vision 7-level input), tile over M.
+  constexpr int kDDMaxM = 4096;
+  const bool tile_over_m = (dst_row_index == 0) && (M > kDDMaxM);
+
+  if (tile_over_m) {
+    for (int64_t row_off = 0; row_off < M; row_off += kDDMaxM) {
+      const int chunk_M =
+        static_cast<int>(std::min<int64_t>(kDDMaxM, M - row_off));
+      std::vector<size_t> chunk_a = {
+        static_cast<size_t>(chunk_M), static_cast<size_t>(npu_k)
+      };
+      ss_->gemm->set_shape(chunk_a, wts_shape_dd, grp_size);
+
+      std::vector<xrt::bo> input_bos = {ss_->gemm_input};
+      std::vector<xrt::bo> output_bos = {ss_->gemm_output};
+      uint16_t* mm_in = input_bos[0].map<uint16_t*>();
+
+      if (npu_k != m_K) {
+        memset(mm_in, 0, chunk_M * wts_shape[0] * sizeof(std::uint16_t));
+        for (int idx = 0; idx < chunk_M; idx++) {
+          MemCpy(
+            mm_in + idx * wts_shape[0], input_data + (row_off + idx) * m_K,
+            m_K * sizeof(std::uint16_t)
+          );
+        }
+      } else {
+        MemCpy(
+          mm_in, input_data + row_off * wts_shape[0],
+          chunk_M * wts_shape[0] * sizeof(std::uint16_t)
+        );
+      }
+
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        input_bos[0].sync(
+          XCL_BO_SYNC_BO_TO_DEVICE,
+          chunk_M * wts_shape[0] * sizeof(std::uint16_t), 0
+        );
+      });
+
+      if (shared_weights_.ready()) {
+        std::vector<xrt::bo> inputs = {input_bos[0]};
+        if (Lora::isEnabled()) {
+          inputs.push_back(xrt::bo());
+          inputs.push_back(lora_buffers_.getBo(0));
+        }
+        std::vector<uint64_t> input_addrs = {
+          0, shared_weights_.weightAddr(0), 0
+        };
+        std::vector<uint64_t> out_addrs;
+        RecordDuration(Metric::KernelExecution, [&]() {
+          ss_->gemm->execute(inputs, input_addrs, output_bos, out_addrs, true);
+        });
+      } else {
+        auto const_bos = ss_->gemm->get_const();
+        std::vector<xrt::bo> inputs = {input_bos[0], const_bos[run_cnt]};
+        if (Lora::isEnabled()) inputs.push_back(lora_buffers_.getBo(0));
+        RecordDuration(Metric::KernelExecution, [&]() {
+          ss_->gemm->execute(inputs, output_bos);
+        });
+      }
+
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        output_bos[0].sync(
+          XCL_BO_SYNC_BO_FROM_DEVICE,
+          chunk_M * wts_shape[1] * sizeof(std::uint16_t), 0
+        );
+      });
+
+      uint16_t* mm_out = output_bos[0].map<uint16_t*>();
+      if (npu_n != m_N) {
+        for (int idx = 0; idx < chunk_M; idx++) {
+          MemCpy(
+            output_data + (row_off + idx) * m_N, mm_out + idx * wts_shape[1],
+            m_N * sizeof(std::uint16_t)
+          );
+        }
+      } else {
+        MemCpy(
+          output_data + row_off * wts_shape[1], mm_out,
+          chunk_M * wts_shape[1] * sizeof(std::uint16_t)
+        );
+      }
+    }
+    return;
+  }
+
   std::vector<xrt::bo> input_bos = {ss_->gemm_input};
   std::vector<xrt::bo> output_bos = {ss_->gemm_output};
   uint16_t* mm_in = input_bos[0].map<uint16_t*>();
-  auto output_M = output_shape[1];
-  auto offset = (M - output_M) * wts_shape[1];
-  // MY_LOG(2) << "copy output." << std::endl;
+  // Full-compute path: use all M rows. Prune path (dst_row_index != 0): one
+  // row.
+  const int output_M =
+    (dst_row_index == 0) ? M : static_cast<int>(output_shape[1]);
+  const size_t offset =
+    (dst_row_index == 0) ? 0 : (M - output_M) * wts_shape[1];
   {
-    /* NPUTensor output_tensor = {output_data, c_shape, "bfloat16"};
-    std::vector<NPUTensor> output_tensors = {output_tensor};
-
-    // Exec
-    // DD Tensors
-    NPUTensor input_tensor = {(int16_t*)input_data, a_shape, "bfloat16"};
-    std::vector<NPUTensor> input_tensors = {input_tensor};
-
-    gemm_->execute_internal(input_tensors, output_tensors, run_cnt); */
     if (npu_k != m_K) {
-      // pad input if K not aligned
       memset(
         mm_in + dst_row_index * wts_shape[0], 0,
         output_M * wts_shape[0] * sizeof(std::uint16_t)
       );
-      for (size_t idx = 0; idx < output_M; idx++) {
+      for (size_t idx = 0; idx < static_cast<size_t>(output_M); idx++) {
         MemCpy(
           mm_in + dst_row_index * wts_shape[0] + idx * wts_shape[0],
           input_data + m_K * idx, m_K * sizeof(std::uint16_t)
@@ -231,7 +312,7 @@ void AMDMatMulNBitsKernel::execute(
     if (shared_weights_.ready()) {
       std::vector<xrt::bo> inputs = {input_bos[0]};
       if (Lora::isEnabled()) {
-        inputs.push_back(xrt::bo());  // dummy BO to fix input schema
+        inputs.push_back(xrt::bo());
         inputs.push_back(lora_buffers_.getBo(0));
       }
       std::vector<uint64_t> input_addrs = {0, shared_weights_.weightAddr(0), 0};
@@ -258,16 +339,13 @@ void AMDMatMulNBitsKernel::execute(
     });
 
     uint16_t* mm_out = output_bos[0].map<uint16_t*>();
-    // MY_LOG(2) << "copy output." << std::endl;
     if (npu_n != m_N) {
-      // output depad if N not aligned
-      for (size_t idx = 0; idx < output_M; idx++) {
+      for (size_t idx = 0; idx < static_cast<size_t>(output_M); idx++) {
         MemCpy(
           output_data + idx * m_N, mm_out + offset + idx * wts_shape[1],
           m_N * sizeof(std::uint16_t)
         );
       }
-
     } else {
       MemCpy(
         output_data, mm_out + offset,

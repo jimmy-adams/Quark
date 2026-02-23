@@ -4282,7 +4282,8 @@ void AMDGQOKernel::Compute(
   q_seq_len_ = npu_kernel_size_;
   total_seq_len_ = total_seq_len;
 
-  bool use_aie_gqa = is_prefill && use_aie_gqo_;
+  // AIE GQA path assumes batch==1; for batch>1 use CPU GQA fallback.
+  const bool use_aie_gqa = is_prefill && use_aie_gqo_ && (batch_size == 1);
 
   const bool use_aie_chunk_gqa = use_aie_gqo_ && use_context_chunk_;
   const bool use_aie_single_gqa =
@@ -4312,8 +4313,10 @@ void AMDGQOKernel::Compute(
 
   bool create_fp32_cache =
     ss_->cos_cache_fp32_.find(rope_cache_name_) == ss_->cos_cache_fp32_.end();
-  // AIE RoPE is disabled, AIE MHA is disabled, context chunking flow
-  bool use_cpu_rope = (!use_aie_rope_) || (!use_aie_gqo_) || use_context_chunk_;
+  // AIE RoPE is disabled, AIE MHA is disabled, context chunking flow, or
+  // batch>1.
+  bool use_cpu_rope = (!use_aie_rope_) || (!use_aie_gqo_) ||
+                      use_context_chunk_ || (batch_size != 1);
   // use CPU during token phase
   use_cpu_rope = use_cpu_rope || (!is_prefill);
 

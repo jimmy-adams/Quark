@@ -175,16 +175,19 @@ def _extract_arrays(
 ) -> tuple[npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], npt.NDArray[Any], bool, str]:
     weight = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index], extractor)
     scales = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index + 1], extractor)
-    # TODO(varunsh): should detect if present and set asymmetric if so
-    zero_point = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index + 2], extractor)
+    zp_name = node.input[start_index + 2]
+    # MatMulNBits optional inputs must be normalized upstream so downstream passes
+    # never need to special-case empty input names.
+    assert zp_name, f"MatMulNBits {node.name} has empty qzeros input; expected normalized MatMulNBits inputs"
+    zero_point = ryzenai_onnx_utils.matcher.get_initializer_or_const(zp_name, extractor)
+    asymmetric_quant = True
 
-    if bias_offset is not None:
-        bias = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[start_index + bias_offset], extractor)
+    if bias_offset is not None and bias_offset > 0:
+        bias_name = node.input[start_index + bias_offset]
+        assert bias_name, f"MatMulNBits {node.name} has empty bias input; expected normalized MatMulNBits inputs"
+        bias = ryzenai_onnx_utils.matcher.get_initializer_or_const(bias_name, extractor)
     else:
         bias = np.zeros((n, 1))
-
-    # TODO(varunsh): update
-    asymmetric_quant = True
 
     mladf_version = get_mladf_version(node)
 

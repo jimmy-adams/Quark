@@ -24,17 +24,34 @@ def replacement(
     add_node = subgraph[0]
     layernorm_node = subgraph[1]
 
-    parent_0 = ryzenai_onnx_utils.matcher.find_nodes_by_output(add_node.input[0], extractor.graph)[0]
-    parent_1 = ryzenai_onnx_utils.matcher.find_nodes_by_output(add_node.input[1], extractor.graph)[0]
+    producers_0 = ryzenai_onnx_utils.matcher.find_nodes_by_output(add_node.input[0], extractor.graph)
+    producers_1 = ryzenai_onnx_utils.matcher.find_nodes_by_output(add_node.input[1], extractor.graph)
+    parent_0 = producers_0[0] if producers_0 else None
+    parent_1 = producers_1[0] if producers_1 else None
 
-    if "MatMul" in parent_0.op_type:
+    def _is_matmul(node: onnx.NodeProto | None) -> bool:
+        return node is not None and ("MatMul" in node.op_type)
+
+    # We only need to identify which Add input comes from the preceding MatMul.
+    # The other input may be a graph input / initializer and have no producer node.
+    if _is_matmul(parent_0):
         matmul_index = 0
         feed_forward_index = 1
-    elif "MatMul" in parent_1.op_type:
+    elif _is_matmul(parent_1):
         matmul_index = 1
         feed_forward_index = 0
     else:
-        _logger.debug("Add has no inputs from a MatMul, skipping %s -> %s", add_node.name, layernorm_node.name)
+        if parent_0 is None or parent_1 is None:
+            _logger.debug(
+                "Add %s has an input with no producer node (graph input or initializer), skipping",
+                add_node.name,
+            )
+        else:
+            _logger.debug(
+                "Add has no inputs from a MatMul, skipping %s -> %s",
+                add_node.name,
+                layernorm_node.name,
+            )
         return subgraph, [], None
 
     new_node = onnx.helper.make_node(

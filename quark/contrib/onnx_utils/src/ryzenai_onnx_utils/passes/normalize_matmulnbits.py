@@ -32,6 +32,7 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     matmul = subgraph[0]
+    add = subgraph[1] if len(subgraph) > 1 else None
     input_num = len(matmul.input)
     assert input_num <= 6, f"MatMulNBits {matmul.name} has more than 6 inputs"
 
@@ -43,9 +44,18 @@ def replacement(
     # group idx: optional
     # bias: optional
 
+    def _get_input(idx: int) -> str:
+        if idx >= input_num:
+            return ""
+        return matmul.input[idx]
+
+    def _has_input(idx: int) -> bool:
+        return bool(_get_input(idx))
+
     scales_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[2], extractor)
-    # this is the desired case: all inputs present and 1D scales
-    if len(scales_shape) == 1 and input_num == 6:
+    # Desired case: scales already 1D, qzeros and bias are present (non-empty names).
+    # Note: group_idx may legitimately be empty (unsupported downstream); keep as-is.
+    if len(scales_shape) == 1 and _has_input(3) and _has_input(5):
         return subgraph, [], None
 
     new_inputs = matmul.input[:3]
@@ -56,10 +66,13 @@ def replacement(
         scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[2], extractor)
         new_initializers.append(onnx.numpy_helper.from_array(scales.reshape(-1), matmul.input[2]))
 
-    # here, matmulnbits has weights and scales but no zero points
-    # current kernels assume zero point is present, so just create one with zeros
-    # this does increase memory, but will at least be functional
-    if input_num <= 3:
+    # Here, MatMulNBits has weights and scales but no qzeros input (symmetric quantization).
+    #
+    # Downstream NPU flows are simpler when a qzeros tensor is always present, so we synthesize
+    # a packed qzeros blob representing the default MatMulNBits zero-point = 2**(bits-1).
+    # This increases memory but avoids brittle special-casing later.
+    qzeros_name = _get_input(3)
+    if not qzeros_name:
         # If input zero_points is stored as uint8_t it has the same
         # packing method as input B. - [N * CeilDiv(n_blocks_per_col * bits, 8)]
         # e.g. for N = 4608, K = 4096, block_size = 128, bits = 4 this gives it size of
@@ -71,11 +84,17 @@ def replacement(
         bits = onnx.helper.get_node_attr_value(matmul, "bits")
         block_size = onnx.helper.get_node_attr_value(matmul, "block_size")
 
-        n_blocks_per_col = (k + block_size - 1) // block_size
-        zero_points_blob_size = n * ((n_blocks_per_col * bits + 7) // 8)
-        # assuming uint8 zero points and 4 bit packing.
-        # Use default value of 2**(bits-1) = 8 -> 0x88 packed
-        zero_points_np = np.full([zero_points_blob_size], 0x88, np.uint8)
+        zero_points_np = ryzenai_onnx_utils.matcher.make_default_packed_qzeros(
+            bits=int(bits),
+            block_size=int(block_size),
+            k=int(k),
+            n=int(n),
+        )
+        if zero_points_np is None:
+            raise ValueError(
+                f"Failed to create default packed qzeros for MatMulNBits {matmul.name} "
+                f"with bits={int(bits)}, block_size={int(block_size)}, k={int(k)}, n={int(n)}"
+            )
 
         zero_points_tensor_name = ryzenai_onnx_utils.matcher.input_name_from_node_name(matmul.name, "qzeros")
         new_inputs.append(zero_points_tensor_name)
@@ -88,37 +107,52 @@ def replacement(
             )
         )
     else:
-        new_inputs.append(matmul.input[3])
+        new_inputs.append(qzeros_name)
 
     # here, matmulnbits has zero points but no group_idx. The custom op implementation
     # does not currently support group_idx downstream so this will be removed if
     # the op is changed to the custom domain. For now, just add a placeholder.
-    if input_num <= 4:
-        new_inputs.append("")
+    #
+    # IMPORTANT: If the original node already has a group_idx input, preserve it.
+    # Dropping it changes the input ordering and can also accidentally drop a valid bias
+    # input in the 6-input form.
+    group_idx_name = _get_input(4)
+    new_inputs.append(group_idx_name)
 
     new_nodes = []
 
     new_outputs = matmul.output
-    if input_num <= 5:
-        if len(subgraph) > 1:
-            # if there's an add after, take its value as the bias
-            add = subgraph[1]
-            if ryzenai_onnx_utils.matcher.is_initializer(add.input[0], extractor):
-                new_inputs.append(add.input[0])
-                new_outputs = add.output
-            elif ryzenai_onnx_utils.matcher.is_initializer(add.input[1], extractor):
-                new_inputs.append(add.input[1])
-                new_outputs = add.output
-            else:
-                # if both inputs are not initializers, we can't fuse the add
-                empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
-                new_inputs.append(empty_bias_tensor.name)
-                new_initializers.append(empty_bias_tensor)
-                new_nodes.append(add)
+    keep_add = False
+
+    bias_name = _get_input(5)
+    if bias_name:
+        # Bias already present. We may still see a following Add (residual/pos-embed),
+        # so keep it as-is.
+        new_inputs.append(bias_name)
+        if add is not None:
+            keep_add = True
+    elif add is not None:
+        # Bias missing/empty, but there's an Add after. If it adds an initializer
+        # constant, treat it as bias and fuse; otherwise, keep the Add.
+        is_init0 = ryzenai_onnx_utils.matcher.is_initializer(add.input[0], extractor)
+        is_init1 = ryzenai_onnx_utils.matcher.is_initializer(add.input[1], extractor)
+        if is_init0 and not is_init1:
+            # Canonicalize so an initializer bias is on input[1].
+            add.input[0], add.input[1] = add.input[1], add.input[0]
+            is_init1 = True
+
+        if is_init1:
+            new_inputs.append(add.input[1])
+            new_outputs = add.output
         else:
             empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
             new_inputs.append(empty_bias_tensor.name)
             new_initializers.append(empty_bias_tensor)
+            keep_add = True
+    else:
+        empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
+        new_inputs.append(empty_bias_tensor.name)
+        new_initializers.append(empty_bias_tensor)
 
     new_node_name = matmul.name
     # Find indices of "layers" and "MatMulNBits" in the node name
@@ -136,6 +170,10 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_node)
     new_nodes.append(new_node)
+
+    if keep_add:
+        assert add is not None
+        new_nodes.append(add)
 
     return new_nodes, new_initializers, None
 

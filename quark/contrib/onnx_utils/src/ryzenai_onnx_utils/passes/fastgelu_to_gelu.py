@@ -42,21 +42,22 @@ def replacement(
         has_bias = True
 
     if has_bias:
+        add_out = old_gelu.input[0] + "_add"
         add_tvi = onnx.helper.make_tensor_value_info(
-            old_gelu.input[0] + "_add",
+            add_out,
             ryzenai_onnx_utils.matcher.get_dtype(old_gelu.input[0], extractor),
-            ryzenai_onnx_utils.matcher.get_shape(old_gelu.output[0], extractor),
+            ryzenai_onnx_utils.matcher.get_shape(old_gelu.input[0], extractor),
         )
         tvis.append(add_tvi)
 
         add_node = onnx.helper.make_node(
             "Add",
             inputs=old_gelu.input,
-            outputs=[add_tvi.name],
+            outputs=[add_out],
             name=old_gelu.name + "_Add",
         )
         nodes.append(add_node)
-        gelu_input = add_node.output
+        gelu_input = [add_out]
     else:
         gelu_input = old_gelu.input
 

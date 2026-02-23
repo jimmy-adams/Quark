@@ -8,7 +8,6 @@ import importlib
 import logging
 import os
 import shutil
-import sys
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -479,12 +478,18 @@ def all_outputs_inferred(node: onnx.NodeProto, extractor: onnx.utils.Extractor, 
 
 def infer_outputs(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> None:
     op_type = node.op_type
+    module_name = f"ryzenai_onnx_utils.shape_inference.{op_type}"
     try:
-        inferrer = importlib.import_module(f"ryzenai_onnx_utils.shape_inference.{op_type}")
+        inferrer = importlib.import_module(module_name)
         inferrer.infer_outputs(node, extractor)
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as e:
+        # Only handle the "no shape inference module exists for this op_type" case.
+        # If the module exists but one of its imports is missing, re-raise so the
+        # root cause isn't silently swallowed.
+        if getattr(e, "name", None) != module_name:
+            raise
         _logger.warning(f"No shape inference script found for {op_type}: {node.name}")
-        sys.exit(1)
+        raise SystemExit(1) from None
 
 
 def _infer_shapes(
@@ -840,15 +845,28 @@ def dynamic_shape_infer(input_path: Path, output_path: Path, save_as_external: b
                 _logger.warning("Symbolic shape completeness check is passed, skip dynamic_shape_infer")
     else:
         _logger.info("Reinferring dynamic shape...")
-        for output in model.graph.output:
-            tensor_type = output.type.tensor_type
-            if tensor_type.HasField("shape"):
-                tensor_type.ClearField("shape")
-        for value_info in model.graph.value_info:
-            tensor_type = value_info.type.tensor_type
-            if tensor_type.HasField("shape"):
-                tensor_type.ClearField("shape")
-        symbolic_model = infer_symbolic_shapes(model)
+        shape_vis = [*model.graph.output, *model.graph.value_info]
+        original_shapes: dict[str, onnx.TensorShapeProto] = {}
+        for vi in shape_vis:
+            tensor_type = vi.type.tensor_type
+            if not tensor_type.HasField("shape"):
+                continue
+            s = onnx.TensorShapeProto()
+            s.CopyFrom(tensor_type.shape)
+            original_shapes[vi.name] = s
+            tensor_type.ClearField("shape")
+
+        try:
+            inferred_model = SymbolicShapeInference.infer_shapes(model, auto_merge=True, verbose=1)
+            assert inferred_model is not None
+            symbolic_model = inferred_model
+        except Exception as e:
+            _logger.warning(f"Symbolic shape inference failed with error: {e}. Restoring original shapes.")
+            for vi in shape_vis:
+                s = original_shapes.get(vi.name)
+                if s is not None:
+                    vi.type.tensor_type.shape.CopyFrom(s)
+            symbolic_model = model
         if os.path.exists(output_path):
             Path(output_path).unlink(True)
         location_path = output_path.parent / location

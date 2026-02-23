@@ -10,10 +10,8 @@ from ryzenai_onnx_utils.typing import is_static_shape
 
 def infer_outputs(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> None:
     input_shape = ryzenai_onnx_utils.matcher.get_shape(node.input[0], extractor)
-    assert is_static_shape(input_shape)
     shape = ryzenai_onnx_utils.matcher.get_initializer_or_const(node.input[1], extractor)
 
-    input_prod = np.prod(input_shape)
     output_shape = []
     inferred_index = None
 
@@ -34,10 +32,20 @@ def infer_outputs(node: onnx.NodeProto, extractor: onnx.utils.Extractor) -> None
 
     # Replace -1 with the inferred dimension
     if inferred_index is not None:
-        inferred_dim = input_prod // np.prod([dim for dim in output_shape if dim != -1])
-        if input_prod % np.prod([dim for dim in output_shape if dim != -1]) != 0:
-            raise ValueError("Cannot infer -1: input size not divisible by known target size.")
-        output_shape[inferred_index] = inferred_dim.item()
+        # Only infer the -1 dimension when the input shape (and all known output dims)
+        # are fully static. Otherwise, keep a symbolic placeholder.
+        known_dims = [dim for dim in output_shape if dim != -1]
+        can_infer = is_static_shape(input_shape) and all(isinstance(d, int) for d in known_dims)
+        if can_infer:
+            input_prod = np.prod(input_shape)
+            known_prod = np.prod([dim for dim in output_shape if dim != -1])
+            inferred_dim = input_prod // known_prod
+            if input_prod % known_prod != 0:
+                raise ValueError("Cannot infer -1: input size not divisible by known target size.")
+            output_shape[inferred_index] = inferred_dim.item()
+        else:
+            base = node.output[0] if node.output else (node.name or "reshape")
+            output_shape[inferred_index] = f"{base}__reshape_dim{inferred_index}"
 
     dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[0], extractor)
     tvi = onnx.helper.make_tensor_value_info(node.output[0], dtype, output_shape)
