@@ -46,6 +46,7 @@ from quark.torch.quantization import (
     OCP_MXFP8E4M3Spec,
     ScaleQuantSpec,
 )
+from quark.torch.quantization.cache_integration import QuarkQuantizedCache
 from quark.torch.quantization.config.config import AWQConfig, GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
@@ -715,12 +716,6 @@ def test_kv_cache_post_rope_integration(weight_format: str):
         3. Cache quantization state is properly exported/imported
         4. Cache works correctly during inference with use_cache=True
     """
-    from pathlib import Path
-
-    from safetensors import safe_open
-
-    from quark.torch.quantization.cache_integration import QuarkQuantizedCache
-
     FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3, qscheme=QSchemeType.per_tensor, observer_cls=PerTensorMinMaxObserver, is_dynamic=False
     )
@@ -1251,6 +1246,75 @@ def test_wfp4_afp8_import(weight_format: str):
                     assert torch.equal(ref_output, output)
                 else:
                     assert torch.allclose(output, ref_output, atol=1e-4)  # This one appears not to be flaky.
+
+
+@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+def test_rocfp4_export_import(weight_format: str):
+    """
+    Test Features:
+        Import Format:            Json-safetensors
+        Quantization Method:      rocfp4
+    """
+    from quark.torch import LLMTemplate
+
+    # Load model to get config
+    model = AutoModelForCausalLM.from_pretrained(MODEL_DIR)
+
+    # Get template and config for rocfp4 scheme
+    template = LLMTemplate(model_type=model.config.model_type)
+    quant_config = template.get_config("rocfp4", exclude_layers=["lm_head"])
+
+    with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
+        quant_model = quantize_model(quant_config, model_name=MODEL_DIR, multi_gpu=False)
+
+        quant_model(INPUT_IDS).to_tuple()
+
+        export_safetensors(model=quant_model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
+
+        # Verify dtype of saved tensors for real_quantized
+        if weight_format == "real_quantized":
+            safetensors_path = Path(tmpdir) / "model.safetensors"
+            with safe_open(safetensors_path, framework="pt", device="cpu") as f:
+                # Check q_proj weight (fp4 packed) is uint8
+                q_proj_weight = f.get_tensor("model.decoder.layers.0.self_attn.q_proj.weight")
+                assert q_proj_weight.dtype == torch.uint8
+
+                # Check q_proj weight_scale (E5M3) is uint8
+                q_proj_scale = f.get_tensor("model.decoder.layers.0.self_attn.q_proj.weight_scale")
+                assert q_proj_scale.dtype == torch.uint8
+
+                # Check shape relationship: weight.shape[-1] * 2 == weight_scale.shape[-1] * 16
+                # This verifies FP4 packing (2 values per byte) and group_size=16 (1 scale per 16 elements)
+                assert q_proj_weight.shape[-1] * 2 == q_proj_scale.shape[-1] * 16, (
+                    f"Shape mismatch: weight.shape[-1] * 2 = {q_proj_weight.shape[-1] * 2}, "
+                    f"weight_scale.shape[-1] * 16 = {q_proj_scale.shape[-1] * 16}"
+                )
+
+        quant_model(INPUT_IDS).to_tuple()
+
+        with torch.no_grad():
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+        for device in ["meta", torch_device]:
+            config = AutoConfig.from_pretrained(MODEL_DIR)
+            with torch.device(device):
+                original_model = AutoModelForCausalLM.from_config(config)
+
+            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+
+            q_model = q_model.eval()
+
+            if device == "meta":
+                q_model = q_model.to(torch_device)
+
+            with torch.no_grad():
+                outputs = q_model(INPUT_IDS).to_tuple()
+
+            for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
+                if torch_device.type == "cpu":
+                    assert torch.equal(ref_output, output)
+                else:
+                    assert torch.allclose(output, ref_output, atol=1e-4)
 
 
 @require_torch_higher_or_equal("2.6")

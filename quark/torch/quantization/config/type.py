@@ -18,6 +18,7 @@ from quark.common.data_type import (
     BaseFP6_E3M2,
     BaseFP8_E4M3,
     BaseFP8_E5M2,
+    BaseFP8_E5M3,
     BaseInt2,
     BaseInt3,
     BaseInt4,
@@ -161,6 +162,12 @@ class FP8_E4M3(BaseFP8_E4M3):
     torch_packed_dtype = torch.float8_e4m3fn
 
 
+class FP8_E5M3(BaseFP8_E5M3):
+    """8-bit floating point with E5M3 format (unsigned)."""
+
+    torch_packed_dtype = torch.uint8
+
+
 class FP6_E3M2(BaseFP6_E3M2):
     """6-bit floating point with E3M2 format."""
 
@@ -206,6 +213,7 @@ SUPPORT_DATA_TYPE = [
     Float16,
     FP8_E5M2,
     FP8_E4M3,
+    FP8_E5M3,
     FP6_E3M2,
     FP6_E2M3,
     FP4,
@@ -254,6 +262,7 @@ class Dtype(BaseDtype):
     float16 = Float16.__name__.lower()
     fp8_e5m2 = FP8_E5M2.__name__.lower()
     fp8_e4m3 = FP8_E4M3.__name__.lower()
+    fp8_e5m3 = FP8_E5M3.__name__.lower()
     fp6_e3m2 = FP6_E3M2.__name__.lower()
     fp6_e2m3 = FP6_E2M3.__name__.lower()
     fp4 = FP4.__name__.lower()
@@ -330,6 +339,7 @@ class ScaleType(BaseScaleType):
     - `float32`: Scale values are float32 numbers.
     - `float16`: Scale values are float16 numbers.
     - `bfloat16`: Scale values are bfloat16 numbers.
+    - `float8_e5m3`: Scale values are 8-bit floating point with 5 exponent bits and 3 mantissa bits (no sign bit).
     """
 
     float = "float"
@@ -337,6 +347,7 @@ class ScaleType(BaseScaleType):
     float32 = "float32"
     float16 = "float16"
     bfloat16 = "bfloat16"
+    float8_e5m3 = "float8_e5m3"
 
     def to_torch_dtype(self) -> torch.dtype:
         if self.value == "float16":
@@ -345,6 +356,8 @@ class ScaleType(BaseScaleType):
             return torch.bfloat16
         elif self.value == "float32":
             return torch.float32
+        elif self.value == "float8_e5m3":
+            return torch.uint8
         else:
             raise ValueError(
                 "ScaleType.float and ScaleType.pof2 could be implemented with various torch dtype. The method `ScaleType.to_torch_dtype` should not be called with these values."

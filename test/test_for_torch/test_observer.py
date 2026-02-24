@@ -7,6 +7,7 @@ import pytest
 import torch
 
 from quark.torch.quantization import Int8PerTensorSpec, OCP_MXFP8E4M3Spec, QTensorConfig, Uint4PerTensorSpec
+from quark.torch.quantization.config.config import RocFP4Spec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerBlockBFPObserver,
@@ -382,6 +383,28 @@ def test_PerChannelPowOf2MinMSEObserver():
             assert torch.allclose(powof2_scale, scale[count])
             assert torch.allclose(zp, zp_list[count])
             count += 1
+
+
+def test_rocfp4_observer():
+    rocfp4_spec = RocFP4Spec(ch_axis=-1, group_size=16, is_dynamic=True).to_quantization_spec()
+
+    observer = PerBlockMXObserver(qspec=rocfp4_spec)
+
+    x_orig = torch.rand(10, 32) * 10.0
+
+    x_after_observer = observer(x_orig)
+
+    assert torch.equal(x_orig, x_after_observer)
+
+    scale, zero_point = observer.calculate_qparams()
+
+    quant_max = 6.0
+
+    ratio = observer.amax / scale
+
+    assert scale.shape == observer.amax.shape
+    assert torch.all((ratio - quant_max).abs() < 0.25)
+    assert zero_point is None
 
 
 if __name__ == "__main__":

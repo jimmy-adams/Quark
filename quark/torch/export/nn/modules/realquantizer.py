@@ -21,6 +21,7 @@ from quark.torch.quantization.config.type import ZeroPointType
 from quark.torch.utils import assert_no_nan
 from torch.distributed._tensor.experimental import implicit_replication  # type: ignore
 from quark.common.utils.log import ScreenLogger
+from quark.common.data_type import BaseFP8_E5M3
 
 logger = ScreenLogger(__name__)
 
@@ -132,6 +133,11 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
 
         if getattr(self.qspec, "scale_format", None) == "e8m0":
             scale = 2 ** (scale.view(torch.uint8).to(torch.int16) - 127).to(self.float_dtype)
+        elif getattr(self.qspec, "scale_format", None) == "e5m3":
+            # Dequantize E5M3 (uint8) to float32
+            scale = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
+                "fp8_e5m3", scale, None, None, -1, -1, "per_tensor"
+            ).to(self.float_dtype)
 
         return scale, zero_point
 
@@ -294,6 +300,21 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
                 raise ValueError("Only supports self.scale with dimensions not greater than 2.")
             if getattr(self.qspec.qscheme, "value", None) == "per_group":
                 self.scale = self.scale.t().contiguous()
+
+        if getattr(self.qspec, "scale_format", None) == "e5m3":
+            # Quantize the scale to E5M3 format
+            self.scale = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
+                Dtype.fp8_e5m3.value,
+                self.scale,
+                None,  # scale (not needed - simple conversion to E5M3)
+                None,  # zero_point
+                -1,  # axis
+                1,  # group_size
+                BaseFP8_E5M3.min_value,
+                BaseFP8_E5M3.max_value,
+                2,  # round_method (round)
+                "per_group",
+            )
 
 
 class StaticNonScaledRealQuantizer(StaticRealQuantizer):

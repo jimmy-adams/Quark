@@ -748,6 +748,24 @@ class PerBlockMXObserver(ObserverBase):
             scale = scale.to(orginal_dtype)
 
             zero_point = torch.zeros_like(scale)
+        elif self.scale_format == "e5m3":
+            # E5M3 format: 5 exponent bits, 3 mantissa bits, no sign bit
+            # Compute scale to remap amax to e.g. FP4 max (similar to float32 case).
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(self.amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, self.eps)
+
+            # TODO: we should be able to call `non_scaled_fake_quantize`, `scaled_fake_quantize`, etc. with named arguments. This is quite ugly!
+            scale = quark.torch.kernel.non_scaled_fake_quantize(
+                scale,
+                "fp8_e5m3",
+                "",  # mx_element_dtype
+                -1,  # ch_axis
+                1,  # group_size=1, i.e. elementwise fake quantization.
+                "",  # scale_calculation_mode
+            )
+
+            zero_point = None
         elif self.scale_format == "float32":
             _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
             scale = torch.div(self.amax, quant_max)

@@ -9,6 +9,7 @@ from typing import Any
 import torch
 from torch.utils.data import DataLoader
 
+from quark.common.data_type import BaseFP8_E5M3
 from quark.common.utils.import_utils import is_transformers_available
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.config.type import Dtype
@@ -52,6 +53,8 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[int | float, int | float]:
         return -448, 448
     elif dtype == Dtype.fp8_e5m2:
         return -57344, 57344
+    elif dtype == Dtype.fp8_e5m3:
+        return BaseFP8_E5M3.min_value, BaseFP8_E5M3.max_value
     elif dtype == Dtype.bfloat16:
         return torch.finfo(torch.bfloat16).min, torch.finfo(torch.bfloat16).max
     elif dtype == Dtype.float16:

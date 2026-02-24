@@ -124,6 +124,8 @@ def test_supported_schemes():
         "bfp16",
         "int8",
         "fp4_block16_scale_e4m3",
+        "rocfp4",
+        "rocfp4_g32",
     ]
     assert sorted(LLMTemplate._SUPPORTED_SCHEMES) == sorted(expected_schemes)
 

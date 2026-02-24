@@ -13,8 +13,14 @@ from torch._inductor.decomposition import register_decomposition
 from torch.library import Library, impl
 from torch.types import Number
 
+from quark.common.data_type import BaseFP8_E5M3
 from quark.common.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_7
 from quark.common.utils.log import ScreenLogger, log_errors
+from quark.torch.kernel.float8_e5m3 import (
+    convert_fp32_to_e5m3_bits_func,
+    dequantize_float8_e5m3_func,
+    float32_qdq_to_float8_e5m3_func,
+)
 from quark.torch.kernel.hw_emulation.extensions import kernel_ext
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import (
@@ -463,6 +469,46 @@ def fake_quantize_fp8_e5m2(
         return fake_quantize_fp8_per_group_with_scale(inputs, scale, axis, group_size, fp8_dtype=torch.float8_e5m2)
     else:
         raise ValueError(f"Unsupported QuantSchema: {qscheme} for quant_dtype: {quant_dtype}")  # pragma: no cover
+
+
+# Required to bypass:
+# (EngineCore_DP0 pid=493927) RuntimeError: Cannot access data pointer of Tensor (e.g. FakeTensor, FunctionalTensor). If you're using torch.compile/export/fx, it is likely that we are erroneously tracing into a custom kernel. To fix this, please wrap the custom kernel into an opaque custom op. Please see the following for details: https://pytorch.org/tutorials/advanced/custom_ops_landing_page.html
+# (EngineCore_DP0 pid=493927) While executing %scaled_fake_quantize : [num_users=1] = call_function[target=torch.ops.quark.scaled_fake_quantize](args = (fp8_e5m3, %masked_fill, None, %tensor, -1, 1, 0.0, 114688.0, 2, per_group, None), kwargs = {})
+torch_guard_lib.define("_float32_qdq_to_float8_e5m3_func(Tensor inputs) -> Tensor")
+
+
+@impl(torch_guard_lib, "_float32_qdq_to_float8_e5m3_func", "CompositeExplicitAutograd")
+def _float32_qdq_to_float8_e5m3_func(inputs: torch.Tensor) -> torch.Tensor:
+    return float32_qdq_to_float8_e5m3_func(inputs)
+
+
+@register_fake("torch_guard::_float32_qdq_to_float8_e5m3_func")
+def _(inputs: torch.Tensor) -> torch.Tensor:
+    return torch.empty_like(inputs)
+
+
+def fake_quantize_float8_e5m3(
+    input_tensor: torch.Tensor,
+    **kwargs: Any,
+) -> torch.Tensor:
+    if input_tensor.dtype not in [torch.float32, torch.float16, torch.bfloat16]:
+        raise ValueError(
+            f"fake_quantize_float8_e5m3 input must be float32, float16, or bfloat16, got {input_tensor.dtype}."
+        )
+
+    # NOTE: Ideally, we would do this check, but looking at torch profiler it is quite expensive. We should just cast inputs <=0 to zero without any check.
+    # if not (inputs >= 0).all():
+    #     raise ValueError("E5M3 only supports positive values (no sign bit).")
+
+    original_dtype = input_tensor.dtype
+
+    # We use float32 for processing here.
+    # TODO: implement direct BF16/FP16 processing, instead of casting to float32.
+    inputs_f32 = input_tensor.to(torch.float32)
+
+    output = torch.ops.torch_guard._float32_qdq_to_float8_e5m3_func(inputs_f32)
+
+    return output.to(original_dtype)
 
 
 def fake_quantize_fp8_per_group_with_scale(
@@ -1290,6 +1336,27 @@ def real_quantize_with_dtype_convert(
     return _real_quantize_with_dtype_convert(inputs, quant_dtype)
 
 
+def real_quantize_float8_e5m3(
+    inputs: torch.Tensor,
+    **kwargs: Any,
+) -> torch.Tensor:
+    """
+    Real quantize float32 tensor to float8_e5m3 format stored as uint8.
+    E5M3 format: 5 exponent bits, 3 mantissa bits, no sign bit.
+    """
+    if not (inputs >= 0).all():
+        raise ValueError("E5M3 only supports positive values (no sign bit)")
+
+    # Clamp input to max E5M3 value
+    inputs_clamped = torch.clamp(inputs, max=BaseFP8_E5M3.max_value)
+
+    # TODO: Support native BF16/FP16 processing here.
+    inputs_f32 = inputs_clamped.to(torch.float32)
+
+    # Convert FP32 to E5M3 bits
+    return convert_fp32_to_e5m3_bits_func(inputs_f32)
+
+
 def real_quantize_int_per_tensor_affine(
     inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, quant_min: int, quant_max: int, round_mode: int
 ) -> torch.Tensor:
@@ -1692,6 +1759,7 @@ DTYPE_TO_DEQUANTIZE_FUNCS = {
     Dtype.uint8.value: dequantize_int,
     Dtype.fp8_e4m3.value: dequantize_fp8,
     Dtype.fp8_e5m2.value: dequantize_fp8,
+    Dtype.fp8_e5m3.value: dequantize_float8_e5m3_func,
     Dtype.bfloat16.value: dequantize_with_dtype_convert,
     Dtype.float16.value: dequantize_with_dtype_convert,
     Dtype.fp4.value: dequantize_fp4_fp6_per_group,
@@ -1723,6 +1791,7 @@ DTYPE_TO_NON_SCALED_FAKE_QUANTIZE_FUNCS = {
     Dtype.mx.value: fake_quantize_mx,
     Dtype.mx6.value: partial(fake_quantize_mx6_mx9, quant_bit=5),
     Dtype.mx9.value: partial(fake_quantize_mx6_mx9, quant_bit=8),
+    Dtype.fp8_e5m3.value: fake_quantize_float8_e5m3,
 }
 
 DTYPE_TO_REAL_QUANTIZE_FUNCS = {
@@ -1734,6 +1803,7 @@ DTYPE_TO_REAL_QUANTIZE_FUNCS = {
     Dtype.uint8.value: real_quantize_int,
     Dtype.fp8_e4m3.value: real_quantize_fp8_e4m3,
     Dtype.fp8_e5m2.value: real_quantize_fp8_e5m2,
+    Dtype.fp8_e5m3.value: real_quantize_float8_e5m3,
     Dtype.bfloat16.value: real_quantize_with_dtype_convert,
     Dtype.float16.value: real_quantize_with_dtype_convert,
     Dtype.fp4.value: real_quantize_fp4_fp6_per_group,

@@ -31,6 +31,7 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP6E3M2Spec,
     QLayerConfig,
     QronosConfig,
+    RocFP4Spec,
     RotationConfig,
     ScaleQuantSpec,
     SmoothQuantConfig,
@@ -184,6 +185,23 @@ class MXFP4_MXFP6E2M3Scheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
 
 
+class RocFP4Scheme(QuantizationScheme):
+    """
+    Scheme for rocFP4 quantization with E5M3 scale format.
+
+    Supports only ``group_size=16`` or ``group_size=32``.
+    """
+
+    def __init__(self, group_size: int = 16) -> None:
+        self.group_size = group_size
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = RocFP4Spec(ch_axis=-1, group_size=self.group_size, is_dynamic=False).to_quantization_spec()
+        input_spec = RocFP4Spec(ch_axis=-1, group_size=self.group_size, is_dynamic=True).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=input_spec)
+
+
 class MX6Scheme(QuantizationScheme):
     """Scheme for MX6 quantization."""
 
@@ -296,6 +314,10 @@ class QuantizationSchemeCollection:
         self._schemes["mxfp6_e2m3"] = MXFP6E2M3Scheme()
         self._schemes["mxfp4_mxfp6_e2m3"] = MXFP4_MXFP6E2M3Scheme()
         self._schemes["mxfp4_fp8"] = MXFP4_FP8Scheme()
+
+        # rocFP4 quantization schemes
+        self._schemes["rocfp4"] = RocFP4Scheme(group_size=16)
+        self._schemes["rocfp4_g32"] = RocFP4Scheme(group_size=32)
 
         # MX6 quantization schemes
         self._schemes["mx6"] = MX6Scheme()

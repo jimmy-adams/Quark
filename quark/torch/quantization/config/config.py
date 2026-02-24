@@ -70,7 +70,12 @@ PER_TENSOR_OBSERVER_METHOD_MAP: dict[str, type[ObserverBase]] = {
     "percentile": PerTensorPercentileObserver,
 }
 
-SCALE_TYPE_MAP = {"float32": ScaleType.float32, "float": ScaleType.float, "power_of_2": ScaleType.pof2}
+SCALE_TYPE_MAP = {
+    "float32": ScaleType.float32,
+    "float": ScaleType.float,
+    "power_of_2": ScaleType.pof2,
+    "float8_e5m3": ScaleType.float8_e5m3,
+}
 
 ROUND_METHOD_MAP = {"round": RoundType.round, "floor": RoundType.floor, "half_even": RoundType.half_even}
 
@@ -1252,6 +1257,43 @@ class FP4PerGroupSpec(DataTypeSpec):
             scale_type=ScaleType.float,
             scale_format=self.scale_format,
             scale_calculation_mode=self.scale_calculation_mode,
+            round_method=RoundType.half_even,
+            qscheme=QSchemeType.per_group,
+            ch_axis=self.ch_axis,
+            is_dynamic=self.is_dynamic,
+            group_size=self.group_size,
+        )
+
+
+@dataclass
+@add_start_docstring(
+    DATA_TYPE_SPEC_DOCSTRING.format(
+        "rocFP4 per group quantization with E5M3 scale format",
+        "RocFP4Spec",
+        r"""
+        ch_axis=-1,
+        group_size=16,
+        is_dynamic=True
+    """,
+    )
+)
+class RocFP4Spec(DataTypeSpec):
+    ch_axis: int
+    group_size: int
+    is_dynamic: bool = True
+
+    def __post_init__(self) -> None:
+        if self.group_size not in [16, 32]:
+            raise ValueError(f"rocFP4 group_size must be 16 or 32, got group_size={self.group_size}.")
+
+    def to_quantization_spec(self) -> QTensorConfig:
+        return QTensorConfig(
+            dtype=Dtype.fp4,
+            observer_cls=PerBlockMXObserver,
+            symmetric=None,
+            scale_type=ScaleType.float8_e5m3,
+            scale_format="e5m3",
+            scale_calculation_mode=None,
             round_method=RoundType.half_even,
             qscheme=QSchemeType.per_group,
             ch_axis=self.ch_axis,

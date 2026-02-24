@@ -167,6 +167,14 @@ class BaseMXFP8_E5M2(BaseDataType):
     max_value = 57344.0
 
 
+class BaseFP8_E5M3(BaseDataType):
+    """8-bit floating point with E5M3 format (unsigned)."""
+
+    bitwidth = 8
+    min_value = 0.0
+    max_value = 114688.0
+
+
 class BaseFP8_E4M3(BaseDataType):
     """8-bit floating point with E4M3 format."""
 

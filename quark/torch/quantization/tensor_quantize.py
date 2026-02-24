@@ -253,12 +253,14 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             else:
                 zero_point_dtype = torch.int32
 
+            zero_point = zero_point.to(zero_point_dtype) if zero_point is not None else None
+
             try:
                 X = fake_quantize(
                     self.dtype.value,
                     X,
                     scale,
-                    zero_point.to(zero_point_dtype),
+                    zero_point,
                     self.ch_axis,
                     self.group_size,
                     self.quant_min,
@@ -487,7 +489,8 @@ class DynamicScaledFakeQuantize(ScaledFakeQuantize):
 
         # TODO: do we really need the `.to(X.device)` here? Should we not expect
         # correct device in the first place?
-        X = self.fake_quantize_with_qparams(X, scale=scale.to(X.device), zero_point=zero_point.to(X.device))
+        zero_point = zero_point.to(X.device) if zero_point is not None else None
+        X = self.fake_quantize_with_qparams(X, scale=scale.to(X.device), zero_point=zero_point)
 
         return X
 
