@@ -247,7 +247,6 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
             dtype, param, scale, zero_point, ch_axis, group_size, quant_min, quant_max, round_method, qscheme_str_name
         )
         w_res = self.pack_method.pack(w_res, self.reorder)
-        torch.cuda.empty_cache()
         return w_res
 
     def to_fake_quantize_params(self, param: torch.Tensor) -> torch.Tensor:
@@ -332,7 +331,6 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
             param, dtype, mx_element_dtype, axis, block_size
         )
         w_res = self.pack_method.pack(w_res, self.reorder)
-        torch.cuda.empty_cache()
         return w_res
 
     def pack_zero_point(self) -> None:
