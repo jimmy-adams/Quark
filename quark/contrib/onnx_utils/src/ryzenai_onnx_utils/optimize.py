@@ -482,6 +482,7 @@ def llm_preprocess_shapes(
         "--save-as-external",
         "--fixed-shapes",
         "graphs=1",
+        "batch_size=1",
         f"sequence_length={sequence_length}",
         f"total_sequence_length={max_seq_len}",
         f"past_sequence_length={max_seq_len}",

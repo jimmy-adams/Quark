@@ -139,6 +139,8 @@ class LlmModelBase:
         self._set_attribute("xclbins", "")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
 
+        self.genai_config.set_option("hybrid_opt_max_seq_length", str(self.args.max_seq_len))
+
         self._override_eager_attributes()
 
     def _token_fusion(self) -> None:
@@ -275,16 +277,17 @@ class LlmModelBase:
                     ],
                 )
             else:
-                self._set_attribute(
-                    "dynamic_shape_list",
-                    [
-                        {"attention_mask_padded": 256},
-                        {"attention_mask_padded": 512},
-                        {"attention_mask_padded": 1024},
-                        {"attention_mask_padded": 2048},
-                        {"attention_mask_padded": 4096},
-                    ],
-                )
+                dyn_list = [
+                    {"attention_mask_padded": 256},
+                    {"attention_mask_padded": 512},
+                    {"attention_mask_padded": 1024},
+                    {"attention_mask_padded": 2048},
+                    {"attention_mask_padded": 4096},
+                ]
+                if self.args.max_seq_len > self.default_max_seq_len:
+                    self._set_attribute("pdi_id", 2)
+                    dyn_list.append({"attention_mask_padded": self.args.max_seq_len})
+                self._set_attribute("dynamic_shape_list", dyn_list)
 
         if self.args.ctrl_pkt is None or self.args.ctrl_pkt:
             self.args.ctrl_pkt = True
