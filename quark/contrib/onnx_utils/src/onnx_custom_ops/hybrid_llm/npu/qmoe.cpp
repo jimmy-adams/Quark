@@ -101,6 +101,30 @@ static void unmap_experts(
 }
 #endif
 
+static void bind_expert(
+  size_t fc_index, size_t expert_id, const int64_t packed_expert_sz,
+  const std::map<std::pair<size_t, size_t>, const std::uint8_t*>&
+    packed_expert_ptrs,
+  std::unordered_map<size_t, xrt::bo>& const_bo_map,
+  std::unique_ptr<
+    ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm
+) {
+  constexpr bool kReadOnly = true;
+
+  bool is_loaded = const_bo_map.end() != const_bo_map.find(expert_id);
+
+  if (is_loaded) {
+    return;
+  }
+
+  auto fc_expert_id = std::make_pair(fc_index, expert_id);
+
+  const_bo_map[expert_id] = gemm->bind_bo(
+    (void*)packed_expert_ptrs.at(fc_expert_id),
+    static_cast<size_t>(packed_expert_sz), kReadOnly
+  );
+}
+
 static void bind_experts(
   const int64_t num_experts, const std::unordered_set<size_t>& expert_ids,
   std::unordered_map<size_t, xrt::bo>& const_bo_map,
@@ -899,12 +923,21 @@ static void execute_batched_matmul(
   const std::map<size_t, size_t>& expert_to_offset,
   std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm,
-  const int64_t mat_k, const int64_t mat_n, const int64_t block_size
+  const int64_t mat_k, const int64_t mat_n, const int64_t block_size,
+  const int64_t packed_expert_sz, size_t fc_index,
+  const std::map<std::pair<size_t, size_t>, const std::uint8_t*>&
+    packed_expert_ptrs
 ) {
   const auto num_experts_sched = expert_to_seq_ids.size();
   size_t expert_idx = 0;
 
   for (const auto& [expert_id, num_tokens] : expert_to_seq_ids) {
+    // JIT-style binding of expert
+    bind_expert(
+      fc_index, expert_id, packed_expert_sz, packed_expert_ptrs, const_bo_map,
+      gemm
+    );
+
     ++expert_idx;
 
     // right now only sync on last matmul
@@ -1143,15 +1176,11 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   abort();
 #endif
 
-  bind_experts(
-    num_experts_, load_expert_ids, gate_up_experts_, packed_fc_ptrs_, kFC1Idx,
-    expert_attributes_[kFC1Idx].packed_expert_sz_fc, ss_->gate_up_gemm_
-  );
-
   execute_batched_matmul(
     gate_input_bo, gate_output_bo, gate_up_experts_, expert_to_seq_ids,
     expert_to_offset, ss_->gate_up_gemm_, expert_attributes_[kFC1Idx].K_fc,
-    expert_attributes_[kFC1Idx].N_fc, expert_attributes_[kFC1Idx].block_size_fc
+    expert_attributes_[kFC1Idx].N_fc, expert_attributes_[kFC1Idx].block_size_fc,
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc, kFC1Idx, packed_fc_ptrs_
   );
 
   // TODO: can remove once general_activation on npu
@@ -1194,10 +1223,6 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     kFC2Idx, pBufs_, packed_fc_ptrs_
   );
 #endif
-  bind_experts(
-    num_experts_, load_expert_ids, down_experts_, packed_fc_ptrs_, kFC2Idx,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, ss_->down_gemm_
-  );
 
   std::uint16_t* output_down_ptr = output_gate_up_ptr;
 
@@ -1209,7 +1234,8 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   execute_batched_matmul(
     gate_input_bo, gate_output_bo, down_experts_, expert_to_seq_ids,
     expert_to_offset, ss_->down_gemm_, expert_attributes_[kFC2Idx].K_fc,
-    expert_attributes_[kFC2Idx].N_fc, expert_attributes_[kFC2Idx].block_size_fc
+    expert_attributes_[kFC2Idx].N_fc, expert_attributes_[kFC2Idx].block_size_fc,
+    expert_attributes_[kFC2Idx].packed_expert_sz_fc, kFC2Idx, packed_fc_ptrs_
   );
 
   // need this with scatter on CPU
