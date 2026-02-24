@@ -563,7 +563,7 @@ jobs:
       matrix_yaml: ${{ needs.Prepare-ptq-matrix.outputs.matrix_yaml }}
       python_version: 3.13
       onnxruntime_version: 1.22.2
-      pytorch_version: 2.9.0
+      torch_version: 2.9.0
       accelerator_version: rocm-6.4
       transformers_version: 4.55.4
       os_version: ubuntu-22.04

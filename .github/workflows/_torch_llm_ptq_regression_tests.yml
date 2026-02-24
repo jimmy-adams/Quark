@@ -27,7 +27,7 @@ on:
       torch_version:
         required: true
         type: string
-        default: "2.8.0"
+        default: "2.9.0"
         description: PyTorch version
       accelerator_version:
         required: true
