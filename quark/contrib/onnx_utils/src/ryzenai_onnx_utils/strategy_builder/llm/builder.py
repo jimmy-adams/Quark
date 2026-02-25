@@ -292,8 +292,6 @@ class LlmModelBase:
         if self.args.ctrl_pkt is None or self.args.ctrl_pkt:
             self.args.ctrl_pkt = True
 
-        self._override_token_fusion_attributes()
-
         if _conditional_true(self.args.shared_weights, self._priority_memory()):
             # disable model_hash for full fusion: rely on DD const BO sharing instead
             if self.llm_mode != LlmMode.FULL_FUSION_TOKEN:
@@ -301,6 +299,8 @@ class LlmModelBase:
             self._set_attribute("fuse_qk_mha", False)
         if self.args.ctrl_pkt:
             self._set_attribute("enable_ctrl_pkt", True)
+
+        self._override_token_fusion_attributes()
 
     def _override_token_fusion_fuse(self) -> None:
         """

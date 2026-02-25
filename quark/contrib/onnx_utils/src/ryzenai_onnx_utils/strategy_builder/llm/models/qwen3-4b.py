@@ -1,0 +1,20 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+
+from .. import LlmModel, LlmModelBase
+from . import register_model
+
+
+@register_model
+class Qwen3_4B(LlmModelBase):
+    model_type = LlmModel.QWEN3_4B
+
+    def _override_eager_attributes(self) -> None:
+        self._set_attribute("skip_lm_head", False)
+
+    def _override_token_fusion_attributes(self):
+        if self.args.shared_weights:
+            self._set_attribute("skip_lm_head", False)
+
+    @classmethod
+    def matches(cls, input_path: str) -> bool:
+        return cls.model_type.value in input_path
