@@ -68,6 +68,7 @@ class LlmModelBase:
             yaml.dump(self.base_strategy, f)
 
     def generate_genai_config(self, model_name) -> genai_config.GenAiConfig:
+        self._enable_chunking()
         self.genai_config.finalize(model_name, self.llm_mode, self.args.max_seq_len, self.keep_external_data)
 
         return self.genai_config
@@ -284,7 +285,7 @@ class LlmModelBase:
                     {"attention_mask_padded": 2048},
                     {"attention_mask_padded": 4096},
                 ]
-                if self.args.max_seq_len > self.default_max_seq_len:
+                if self._long_context():
                     self._set_attribute("pdi_id", 2)
                     dyn_list.append({"attention_mask_padded": self.args.max_seq_len})
                 self._set_attribute("dynamic_shape_list", dyn_list)
@@ -417,6 +418,13 @@ class LlmModelBase:
         self._set_attribute("offload_embedding", True)
         self.genai_config.set_option("hybrid_opt_embedding_mmap", "1")
         self.keep_external_data = True
+
+    def _enable_chunking(self) -> None:
+        if self._long_context() and self.llm_mode in {LlmMode.NPU_EAGER, LlmMode.NPU_TOKEN_FUSION}:
+            self.genai_config.set_option("hybrid_opt_chunk_context", "1")
+
+    def _long_context(self) -> bool:
+        return self.args.max_seq_len > self.default_max_seq_len
 
     def _clamp_dynamic_shape_list(self) -> None:
         try:
