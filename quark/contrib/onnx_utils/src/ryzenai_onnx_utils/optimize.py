@@ -767,6 +767,11 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     else:
         token_builder = _llm_npu_token_fusion(args, llm_strategy_builder.LlmMode.FULL_FUSION_TOKEN)
         token_config = token_builder.generate_genai_config(args.output_model.stem)
+        # this relies on the assumption that the external data for both prefill and
+        # token models are the same. Arbitrarily only keep the token model's
+        if token_builder.keep_external_data:
+            token_config.set_option("external_data_file", f"{global_output_model.stem}.pb.bin")
+            _rename_external_data_file(args, tmp_token_model, global_output_model)
 
     # for now LoRA has no fallback to eager option so these two models are fine
     generate_lora_bins(args, tmp_prefill_model, tmp_token_model)
@@ -781,12 +786,6 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
         output_dir / DEFAULT_DD_CACHE_PREFIX,
         args.dry_run,
     )
-
-    # this relies on the assumption that the external data for both prefill and
-    # token models are the same. Arbitrarily only keep the token model's
-    if token_builder.keep_external_data:
-        token_config.set_option("external_data_file", f"{global_output_model.stem}.pb.bin")
-        _rename_external_data_file(args, tmp_token_model, global_output_model)
 
     _logger.info("Preparing NPU fusion prefill + NPU fusion token model")
     postprocess_attributes = prefill_builder.postprocess_attributes()
