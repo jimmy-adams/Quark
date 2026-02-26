@@ -10,6 +10,7 @@
 # --------------------------------------------------------------------------
 
 import multiprocessing
+import os
 from typing import Any
 
 import numpy as np
@@ -27,29 +28,63 @@ from .methods import PowerOfTwoMethod
 logger = ScreenLogger(__name__)
 
 
-def LoadingDataFromDisk(data_arr: list[NDArray[Any] | str]) -> list[NDArray[Any]]:
+def loading_data_from_disk(
+    data_arr: list[str | NDArray[Any] | list[NDArray[Any]]],
+    start_index: int | None = None,
+    end_index: int | None = None,
+) -> list[NDArray[Any] | list[NDArray[Any]]]:
     """
-    If the list contains file paths, read the files and store their contents in a list.
-    If the elements are already Numpy arrays, return them directly.
+    Each element of the list data_arr corresponds to a sample from the data reader.
+
+    If the list contains file paths, read the files and store their contents to a new list.
+    If the elements are already Numpy arrays, return them directly. There is a special case
+    for 'mostcommon' of MinMSE method, where the data is stored as a list containing rmin,
+    rmax, and scale. It can be returned as is.
+
+    Additionally, this function supports extracting a sublist from the original list by
+    specifying the start index and end index of the elements.
+
+    :param list[NDArray[Any] | str] data_arr: the list contains file path or numpy arrays
+    :param int | None start_index: the start index. if None, start from 0
+    :param int | None end_index: the end index (not included). If None, it ends at the end
+    :return: The extracted list of numpy arrays
     """
     data_size = len(data_arr)
     assert data_size, "The list should be non empty"
 
+    start = 0 if start_index is None else start_index
+    end = data_size if end_index is None else end_index
+
+    assert isinstance(start, int) and isinstance(end, int)
+    assert 0 <= start < data_size, f"start_index {start} out of range [0, {data_size - 1}]"
+    assert 0 < end <= data_size, f"end_index {end} out of range [1, {data_size}]"
+    assert start < end, f"start_index {start} should be lower than end_index {end}"
+
     data_list: list[NDArray[Any]] = []
     if isinstance(data_arr[0], str):
         assert all(isinstance(item, str) for item in data_arr), "Not all elements are string"
+        # Retrieve the raw data type of the tensor from the file name, which typically
+        # follows the format of "output{output_index}_data_{dtype}.npystream” (contains multiple
+        # arrays) or "output{output_index}_data_{dtype}.npy” (contains a single array)
+        filename = os.path.basename(data_arr[0])
+        dtype = filename.split("_data_")[-1].split(".")[0]
         with open(data_arr[0], "rb") as f:
-            for _ in range(data_size):
+            for index in range(data_size):
                 d = np.load(f)
-                data_list.append(d.astype(np.float32, copy=False))
-    else:
+                if index < start or index >= end:
+                    continue
+                data_list.append(d.astype(np.dtype(dtype), copy=False))
+    elif isinstance(data_arr[0], np.ndarray):
         assert all(isinstance(item, np.ndarray) for item in data_arr), "Not all elements are np.ndarray"
-        data_list = data_arr  # type: ignore
+        data_list = data_arr[start:end]  # type: ignore
+    else:
+        # This is a special case for 'mostcommon' of MinMSE method
+        return data_arr[start:end]  # type: ignore
 
     dtypes = {a.dtype for a in data_list}
     assert len(dtypes) == 1, f"The calibration expects only one element type but got {dtypes}"
 
-    return data_list
+    return data_list  # type: ignore
 
 
 class OverridedHistogramCollector(HistogramCollector):  # type: ignore
@@ -75,6 +110,7 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         scenario: str = "same",
         optimize_mem: bool = True,
         worker_num: int = 1,
+        layer_wise: bool = False,
     ) -> None:
         super().__init__(method, symmetric, num_bins, num_quantized_bins, percentile, scenario)
 
@@ -87,6 +123,8 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
             self.worker_num = multiprocessing.cpu_count()
         else:
             self.worker_num = max(worker_num, 1)
+
+        self.layerwise_percentile = True if self.method == "percentile" and layer_wise else False
 
     def collect(self, name_to_arr: dict[str, list[tuple[NDArray[Any], str]]]) -> None:
         # TODO: Currently we have different collect() for entropy and percentile method respectively.
@@ -165,7 +203,8 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
 
         def collect_absolute_value_worker(tensor: str, data_arr: list[tuple[NDArray[Any], str]]) -> None:
             if isinstance(data_arr, list):
-                data_list = LoadingDataFromDisk(data_arr)
+                start_index = len(data_arr) - 1 if self.layerwise_percentile else None
+                data_list = loading_data_from_disk(data_arr, start_index)
                 data_arr_np = np.asarray(data_list)
             elif isinstance(data_arr, np.ndarray):
                 data_arr_np = data_arr
@@ -227,7 +266,8 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
         """
 
         def collect_value_worker(tensor: str, data_arr: list[tuple[NDArray[Any], str]]) -> None:
-            data_list = LoadingDataFromDisk(data_arr)
+            start_index = len(data_arr) - 1 if self.layerwise_percentile else None
+            data_list = loading_data_from_disk(data_arr, start_index)
             data_arr_np = np.asarray(data_list)  # noqa: PLW2901
             data_arr_np = data_arr_np.flatten()  # noqa: PLW2901
 
@@ -320,7 +360,7 @@ def compute_minmse_worker(
             else:
                 # This needs to calculate the quantization parameters using the original data
                 rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
-                    data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
+                    data=d, qType=act_type, symmetric=symmetric, method=method
                 )
             scale2threshold[float(scale_mse)] = (rmin_mse, rmax_mse)
             scale_list.append(scale_mse)
@@ -351,9 +391,7 @@ def compute_minmse_worker(
             upper_limit = np.percentile(d, 100 - (100 - percentile) / 2)
         d = d[(d >= lower_limit) & (d <= upper_limit)]
 
-        rmin_mse, rmax_mse, *_ = quantize_data(
-            data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
-        )
+        rmin_mse, rmax_mse, *_ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
 
     def _all_arrays_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any]:
@@ -368,23 +406,13 @@ def compute_minmse_worker(
         else:
             raise ValueError("The dims of samples do not match exactly!")
 
-        rmin_mse, rmax_mse, *_ = quantize_data(
-            data=d.astype(np.float32, copy=False), qType=act_type, symmetric=symmetric, method=method
-        )
+        rmin_mse, rmax_mse, *_ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
 
     if not tensor_data:
         raise ValueError(f"Missed data for the tensor {tensor_name}, please check.")
 
-    if isinstance(tensor_data[0], str):
-        # In this case, the content in the list is the caching file name,
-        # need to load data to memory
-        data_arr = []
-        with open(tensor_data[0], "rb") as f:
-            for _ in range(len(tensor_data)):
-                data_arr.append(np.load(f))
-    else:
-        data_arr = tensor_data
+    data_arr = loading_data_from_disk(tensor_data)
 
     act_type = activation_qType
     if tensor_name in quantized_tensor_type and quantized_tensor_type[tensor_name] in calib_quant_types:
@@ -446,13 +474,11 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
         self.worker_num = worker_num
         self.quantized_tensor_type = quantized_tensor_type
 
-        self.optimized_mostcommon = (
-            True if self.minmse_mode == "MostCommon" and self.symmetric and optimize_mem else False
-        )
+        self.mostcommon_minmse = True if self.minmse_mode == "MostCommon" and self.symmetric else False
         self.name_to_arr: dict[Any, Any] = {}  # For MostCommon, the value is a 2D list storing the quant params
 
     def collect(self, name_to_arr: dict[Any, Any]) -> None:
-        if self.optimized_mostcommon:
+        if self.mostcommon_minmse:
             return self.collect_mostcommon_value(name_to_arr)
         else:
             return self.collect_value(name_to_arr)
@@ -467,22 +493,21 @@ class PowOfTwoCollector(CalibrationDataCollector):  # type: ignore
             ):
                 act_type = get_tensor_type_from_qType(self.quantized_tensor_type[tensor_name])
 
-            assert len(data_arr) == 1, "Each time it only supports collect a sample"
-            assert isinstance(data_arr[0], str), "The data should be a path of a numpy array file"
-            with open(data_arr[0], "rb") as f:
-                d = np.load(f)
+            assert len(data_arr) == 1, "Each time it only supports collecting a sample"
 
-                rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
-                    data=d.astype(np.float32, copy=False),
-                    qType=act_type,
-                    symmetric=self.symmetric,
-                    method=self.method,
-                )
+            data_list = loading_data_from_disk(data_arr)
 
-                if tensor_name not in self.name_to_arr:
-                    self.name_to_arr[tensor_name] = [[rmin_mse, rmax_mse, scale_mse]]
-                else:
-                    self.name_to_arr[tensor_name].append([rmin_mse, rmax_mse, scale_mse])
+            rmin_mse, rmax_mse, _, scale_mse, _ = quantize_data(
+                data=data_list[0],
+                qType=act_type,
+                symmetric=self.symmetric,
+                method=self.method,
+            )
+
+            if tensor_name not in self.name_to_arr:
+                self.name_to_arr[tensor_name] = [[rmin_mse, rmax_mse, scale_mse]]
+            else:
+                self.name_to_arr[tensor_name].append([rmin_mse, rmax_mse, scale_mse])
 
     def collect_value(self, name_to_arr: dict[Any, Any]) -> None:
         """Collect data for the percentile and all mode"""

@@ -33,13 +33,13 @@ from quark.onnx.quantization.quant_utils import ExtendedQuantType
 from quark.onnx.utils.file_utils import save_quantized_info
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, sanitize_model_outputs
 
-from .collectors import LoadingDataFromDisk, OverridedHistogramCollector, PowOfTwoCollector
+from .collectors import OverridedHistogramCollector, PowOfTwoCollector, loading_data_from_disk
 from .methods import LayerWiseMethod, PowerOfTwoMethod
 
 logger = ScreenLogger(__name__)
 
 
-def GenerateAnEmptyOnnxModel(model_path: str) -> None:
+def generate_an_empty_onnx_model(model_path: str) -> None:
     """
     This function is used to generate an empty onnx model based on
     the provided path for the initialization of calibrators.
@@ -49,8 +49,8 @@ def GenerateAnEmptyOnnxModel(model_path: str) -> None:
     onnx.save(model, model_path)
 
 
-def CachingDataOnDisk(
-    session: onnxruntime.InferenceSession, inputs: dict[str, Any], cache_dir: str, to_append: bool
+def caching_data_on_disk(
+    session: onnxruntime.InferenceSession, inputs: dict[str, Any], cache_dir: str, append_mode: bool
 ) -> tuple[list[str], int]:
     """
     Execute a session run and save the outputs to the caching directory.
@@ -60,7 +60,7 @@ def CachingDataOnDisk(
     :param onnxruntime.InferenceSession session: the session to run
     :param dict[str, Any] inputs: the input data for the run
     :param str cache_dir: the caching directory to store the files
-    :param str to_append: to append the data to existing file or not
+    :param bool append_mode: append the data to existing file or not
     :return: The list of saved file paths and the number of bytes it saved
     """
     outputs = session.run(None, inputs)
@@ -70,15 +70,17 @@ def CachingDataOnDisk(
     cached_nbytes = 0
 
     for output_index, output in enumerate(outputs):
-        if to_append:
+        dtype = output.dtype.name
+        if append_mode:
             # For append mode, the data is stored in float16 to save disk space
-            nbytes = output.nbytes / 2 if output.dtype == np.float32 else output.nbytes
-            file_path = os.path.join(cache_dir, f"output{output_index}_data.npz")
+            output_fp16 = output.astype(np.float16)
+            nbytes = output_fp16.nbytes
+            file_path = os.path.join(cache_dir, f"output{output_index}_data_{dtype}.npystream")
             with open(file_path, "ab") as f:
-                np.save(f, output.astype(np.float16))
+                np.save(f, output_fp16)
         else:
             nbytes = output.nbytes
-            file_path = os.path.join(cache_dir, f"output{output_index}_data.npy")
+            file_path = os.path.join(cache_dir, f"output{output_index}_data_{dtype}.npy")
             with open(file_path, "wb") as f:
                 np.save(f, output)
 
@@ -88,7 +90,7 @@ def CachingDataOnDisk(
     return file_list, cached_nbytes
 
 
-def GetCleanMergedDict(
+def get_clean_merged_dict(
     intermediate_outputs: list[list[Any]], output_names: list[str], tensors_to_calibrate: list[str] | None
 ) -> dict[str, list[list[Any]]]:
     """
@@ -146,7 +148,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         optimize_mem: bool = True,
     ):
         if isinstance(model_input, onnx.ModelProto):
-            GenerateAnEmptyOnnxModel(augmented_model_path)
+            generate_an_empty_onnx_model(augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
@@ -253,6 +255,7 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         t = self.compute_data()
         if not isinstance(t, TensorsData):
             raise TypeError(f"compute_data must return a TensorsData not {type(t)}.")
+        self.clear_collected_data()
 
     def create_inference_session(self) -> None:
         """
@@ -318,7 +321,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         worker_num: int = 1,
     ):
         if isinstance(model_input, onnx.ModelProto):
-            GenerateAnEmptyOnnxModel(augmented_model_path)
+            generate_an_empty_onnx_model(augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
@@ -401,6 +404,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
                 scenario=self.scenario,
                 optimize_mem=self.optimize_mem,
                 worker_num=self.worker_num,
+                layer_wise=self.layer_wise,
             )
 
         input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
@@ -427,8 +431,8 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             fixed_outputs: list[str | np.ndarray[Any, Any]] = []
 
             if self.optimize_mem:
-                to_append = self.method == "percentile" and self.layer_wise
-                fixed_outputs, cached_nbytes = CachingDataOnDisk(self.infer_session, inputs, cache_dir, to_append)  # type: ignore
+                append_mode = self.collector.layerwise_percentile
+                fixed_outputs, cached_nbytes = caching_data_on_disk(self.infer_session, inputs, cache_dir, append_mode)  # type: ignore
             else:
                 outputs = self.infer_session.run(None, inputs)
                 sanitize_model_outputs(outputs)
@@ -445,15 +449,21 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
             collect_data_onnx_infer_time = time.perf_counter()
 
-            clean_merged_dict = GetCleanMergedDict([fixed_outputs], output_names, self.tensors_to_calibrate)
-
-            if self.method == "percentile" and self.layer_wise:
+            if self.collector.layerwise_percentile:
                 self.intermediate_outputs.append(fixed_outputs)
                 cache_capacity += cached_nbytes
             else:
                 cache_capacity = cached_nbytes
 
             collect_data_acquired_data_time = time.perf_counter()
+            if len(self.intermediate_outputs) and self.optimize_mem:
+                # The purpose of using self.intermediate_outputs to get clean merged dict is
+                # to enable layerwise percentile to load the last array from caching files
+                clean_merged_dict = get_clean_merged_dict(
+                    self.intermediate_outputs, output_names, self.tensors_to_calibrate
+                )
+            else:
+                clean_merged_dict = get_clean_merged_dict([fixed_outputs], output_names, self.tensors_to_calibrate)
             self.collector.collect(clean_merged_dict)
             collect_data_end_time = time.perf_counter()
 
@@ -479,9 +489,12 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             f"Quark_latency_profiler: calibration collect data (numpy statistics) time consumed: {numpy_stat_time_sum:1f}"
         )
 
-        if len(self.intermediate_outputs):
-            # For layer-wise percentile, all data may be used
-            self.clean_merged_dict = GetCleanMergedDict(
+        if self.collector.layerwise_percentile:
+            if len(self.intermediate_outputs) == 0:
+                raise ValueError("No data is collected.")
+
+            # This clean merged dict is used for subsequent choosing optimal percentile
+            self.clean_merged_dict = get_clean_merged_dict(
                 self.intermediate_outputs, output_names, self.tensors_to_calibrate
             )
 
@@ -722,7 +735,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         quantized_tensor_type: dict[Any, Any] = {},
     ) -> None:
         if isinstance(model_input, onnx.ModelProto):
-            GenerateAnEmptyOnnxModel(augmented_model_path)
+            generate_an_empty_onnx_model(augmented_model_path)
             model_path = augmented_model_path  # Generate an empty model for the base class to load
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
@@ -811,13 +824,13 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
             fixed_outputs: list[str | np.ndarray[Any, Any]] = []
 
             if self.optimize_mem:
-                to_append = not (self.collector and self.collector.optimized_mostcommon)
-                fixed_outputs, cached_nbytes = CachingDataOnDisk(self.infer_session, inputs, cache_dir, to_append)  # type: ignore
-                cache_capacity = cache_capacity + cached_nbytes if to_append else cached_nbytes
+                append_mode = not self.collector.mostcommon_minmse
+                fixed_outputs, cached_nbytes = caching_data_on_disk(self.infer_session, inputs, cache_dir, append_mode)  # type: ignore
             else:
                 outputs = self.infer_session.run(None, inputs)
                 sanitize_model_outputs(outputs)
 
+                cached_nbytes = 0
                 for output_index, output in enumerate(outputs):
                     # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
                     # https://github.com/microsoft/onnxruntime/issues/21922
@@ -825,25 +838,33 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                         fixed_outputs.append(copy.copy(output))
                     else:
                         fixed_outputs.append(output)
-                    cache_capacity += output.nbytes
+                    cached_nbytes += output.nbytes
 
-            if self.collector and self.collector.optimized_mostcommon:
-                clean_merged_dict = GetCleanMergedDict([fixed_outputs], output_names, self.tensors_to_calibrate)
-                self.collector.collect(clean_merged_dict)
-            else:
+            if not self.collector.mostcommon_minmse:
                 self.intermediate_outputs.append(fixed_outputs)
+                cache_capacity += cached_nbytes
+            else:
+                clean_merged_dict = get_clean_merged_dict([fixed_outputs], output_names, self.tensors_to_calibrate)
+                self.collector.collect(clean_merged_dict)
+                cache_capacity = cached_nbytes
 
             pbar.set_description(
                 f"Cached {cache_capacity / (1024**3):.2f}GB on {'disk' if self.optimize_mem else 'memory'}"
             )
 
-        if self.collector.optimized_mostcommon:
+        # To prevent the accumulation of RSS during subsequent computations,
+        # explicitly release the session that will no longer be used
+        del self.infer_session
+
+        if self.collector.mostcommon_minmse:
+            # For most common mode, it did not cache data in self.intermediate_outputs,
+            # no need to call self.clear_collected_data() and just return directly
             return None
 
         if len(self.intermediate_outputs) == 0:
             raise ValueError("No data is collected.")
 
-        clean_merged_dict = GetCleanMergedDict(self.intermediate_outputs, output_names, self.tensors_to_calibrate)
+        clean_merged_dict = get_clean_merged_dict(self.intermediate_outputs, output_names, self.tensors_to_calibrate)
 
         self.collector.collect(clean_merged_dict)
 
@@ -959,7 +980,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         def cal_one_layer_metric(
             data_arr: list[Any], start_index: int, end_index: int, temp_scale: float, temp_zp: int
         ) -> float:
-            data_list = LoadingDataFromDisk(data_arr[start_index:end_index])
+            data_list = loading_data_from_disk(data_arr, start_index, end_index)
             temp_tensor = np.asarray(data_list, dtype=np.float32).reshape(-1)
 
             buffer = np.empty_like(temp_tensor)
