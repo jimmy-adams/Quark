@@ -23,6 +23,51 @@ weekly_config_list = [
 llm_config_list = ["gptq", "smooth_quant"]
 llm_model_list = ["opt-125m"]
 
+timm_model_list = [
+    "resnet101d.gluon_in1k",
+    "vgg19.tv_in1k",
+    "mobilenetv2_100.ra_in1k",
+    "densenet169.tv_in1k",
+    "botnet26t_256.c1_in1k",
+    "cs3darknet_focus_l.c2ns_in1k",
+    "cspdarknet53.ra_in1k",
+    "cspresnext50.ra_in1k",
+    "dla102.in1k",
+    "dla60_res2net.in1k",
+    "dla60_res2next.in1k",
+    "eca_nfnet_l0.ra2_in1k",
+    "ecaresnet50d.miil_in1k",
+    "ecaresnetlight.miil_in1k",
+    "lambda_resnet26rpt_256.c1_in1k",
+    "nf_resnet50.ra2_in1k",
+    "nfnet_l0.ra2_in1k",
+    "regnety_004.pycls_in1k",
+    "wide_resnet50_2.racm_in1k",
+    "cspresnet50",
+    "efficientnet_el_pruned.in1k",
+    "efficientnet_el.ra_in1k",
+    "efficientnet_em.ra2_in1k",
+    "inception_v3",
+    "mnasnet_100.rmsp_in1k",
+    "regnetx_032.tv2_in1k",
+    "resnet34d",
+    "resnet50d",
+    "resnet101d",
+    "resnext101_64x4d",
+    "resnetv2_101.a1h_in1k",
+    "resnet152d",
+    "resnet200d",
+    "tv_resnet50",
+    "tv_resnext50_32x4d",
+    "vgg16",
+    "xception",
+    "mixnet_l.ft_in1k",
+    "ese_vovnet19b_dw",
+    "dpn107",
+    "coat_lite_mini",
+    "adv_inception_v3",
+]
+
 
 def search_acc1_acc5(line):
     pattern = r"\* Prec@1 (\d+\.\d+) .+? Prec@5 (\d+\.\d+)"

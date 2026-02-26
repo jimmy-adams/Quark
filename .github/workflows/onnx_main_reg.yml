@@ -255,12 +255,46 @@ jobs:
           cp -r ../../logs_regression_test/* ./sphinx_reg_result/
           sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
         '
+
+    - name: Upload To Dashboard
+      env:
+        WORKSPACE_ROOT_DIR: ${{ github.workspace }}
+        PYTHON_VERSION: ${{ env.PYTHON_VERSION }}
+      run: |
+        bash -c '
+          set -ex
+          cd "${WORKSPACE_ROOT_DIR}"
+          conda create -y -n UploadDash python="${PYTHON_VERSION}"
+          source "$(conda info --base)/etc/profile.d/conda.sh"
+          conda activate UploadDash
+
+          pip install quark-dashboard --no-cache \
+            --trusted-host xcoartifactory.xilinx.com \
+            -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
+          folder="${WORKSPACE_ROOT_DIR}/output_json"
+          # Loop over all .json files in the folder
+          for file in "$folder"/*.json; do
+              # Check if the file actually exists (in case no .json files)
+              [ -e "$file" ] || continue
+              echo "$file"
+
+              python -m quark_dashboard.api \
+                --path "$file" \
+                --action "upload_data" \
+                --report-name "Quark Regressions"
+          done
+
+          conda remove -y -n UploadDash --all
+        '
+
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload
       with:
         upload_path: ./tools/ci/_docs_build/html
         artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+
     - name: Get recent commits
       id: get_commits
       run: |

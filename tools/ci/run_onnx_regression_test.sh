@@ -12,7 +12,8 @@ ONNXRUNTIME_VERSION="$5"
 PYTORCH_VERSION="$6"
 ACCELERATOR_VERSION="$7"
 TRANSFORMERS_VERSION="$8"
-PATH_OR_URL_TO_QUARK_WHEEL=${9:-""}
+TIMM_MODEL=${9:-""}
+PATH_OR_URL_TO_QUARK_WHEEL=${10:-""}
 
 echo "Regression Test passed in args: $@"
 
@@ -59,13 +60,10 @@ verify_quark_basic_import
 # Otherwise, parallel builds torch cpp ext. for each test would fail as they use the same Quark folder
 verify_quark_import_with_kernel_build
 
-pip install quark-dashboard --no-cache \
-                            --trusted-host xcoartifactory.xilinx.com \
-                            -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
-
-# TODO: Use conda setup similar to tools/ci/unit_test.sh
-cd "${WORKSPACE_ROOT_DIR}/tutorials/onnx/${NOTEBOOK_PATH}"
 LOG_FILE="${LOG_DIR}/${NOTEBOOK_NAME}.log"
+if [ -z "$TIMM_MODEL" ]; then
+    LOG_FILE="${LOG_DIR}/${TIMM_MODEL}.log"
+fi
 
 log() {
   echo "$@" | tee -a "$LOG_FILE"
@@ -73,13 +71,15 @@ log() {
 
 start=$(date +%s)
 
-pip install -r requirements.txt
-log "Running notebook: ${NOTEBOOK_NAME}.ipynb"
+cd "${WORKSPACE_ROOT_DIR}/tutorials/onnx/${NOTEBOOK_PATH}"
+pip install -r "requirements.txt"
+log "Running notebook: ${WORKSPACE_ROOT_DIR}/${NOTEBOOK_PATH}.ipynb"
 
 jupyter nbconvert \
   --to notebook \
   --debug \
   --execute \
+  --ExecutePreprocessor.extra_arguments="['--model_name=${TIMM_MODEL}', '--workspace_dir=${WORKSPACE_ROOT_DIR}']" \
   --ExecutePreprocessor.timeout=-1 \
   --ExecutePreprocessor.allow_errors=True \
   --TagRemovePreprocessor.enabled=False \

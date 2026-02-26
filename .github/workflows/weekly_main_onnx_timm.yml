@@ -1,0 +1,451 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly Regression ONNX TIMM
+
+on:
+  schedule:
+  - cron: '00 20 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: 3.12
+  ONNXRUNTIME_VERSION: 1.22.2
+  TORCH_VERSION: 2.9.0
+  HARDWARE_TYPE: rocm-6.4
+  TRANSFORMERS_VERSION: 4.55.4
+  OS_VERSION: ubuntu-22.04
+  COMMITS_HOURS_LOOKBACK: 24
+
+jobs:
+  prepare-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > matrix.yaml
+          include:
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnet101d.gluon_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "vgg19.tv_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "mobilenetv2_100.ra_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "densenet169.tv_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "botnet26t_256.c1_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "cs3darknet_focus_l.c2ns_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "cspdarknet53.ra_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "cspresnext50.ra_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "dla102.in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "dla60_res2net.in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "dla60_res2next.in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "eca_nfnet_l0.ra2_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "ecaresnet50d.miil_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "ecaresnetlight.miil_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "lambda_resnet26rpt_256.c1_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "nf_resnet50.ra2_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "nfnet_l0.ra2_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "regnety_004.pycls_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "wide_resnet50_2.racm_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "cspresnet50"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "efficientnet_el_pruned.in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "efficientnet_el.ra_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "efficientnet_em.ra2_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "inception_v3"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "mnasnet_100.rmsp_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "regnetx_032.tv2_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnet34d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnet50d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnet101d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnext101_64x4d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnetv2_101.a1h_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnet152d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "resnet200d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "tv_resnet50"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "tv_resnext50_32x4d"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "vgg16"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "xception"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "mixnet_l.ft_in1k"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "ese_vovnet19b_dw"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "dpn107"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "coat_lite_mini"
+            - notebook_name: onnx_huggingface_timm_tutorial
+              notebook_path: "huggingface_timm"
+              model_name: "adv_inception_v3"
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          {
+            echo "matrix_yaml<<EOF"
+            cat matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+  convert-matrix:
+    needs: prepare-matrix
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_json: ${{ steps.convert.outputs.matrix-json }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Convert YAML matrix to JSON
+        id: convert
+        run: |
+          echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
+          echo "==== matrix.yaml ===="
+          cat matrix.yaml
+          echo "====================="
+
+          matrix_json=$(python3 -c "import yaml, json; print(json.dumps(yaml.safe_load(open('matrix.yaml'))))")
+          echo "matrix-json=$matrix_json" >> $GITHUB_OUTPUT
+
+          echo "==== matrix_json ===="
+          echo "$matrix_json"
+          echo "====================="
+  run-regression:
+    runs-on: [ROCm]
+    needs: convert-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
+    timeout-minutes: 1440
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+      with:
+        ref: ${{ github.sha }}
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: "3.12"
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_cuda_gpus
+      run: |
+        ids=$(.github/scripts/select_gpus.py --required-gpus 1 --action generate_gpu_ids)
+        echo "Selected GPU IDs: ${ids}"
+        echo "ids=${ids}" >> ${GITHUB_OUTPUT}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      run: |
+        docker_image=amd_quark:latest-${{ env.HARDWARE_TYPE }}-base-py${{ env.PYTHON_VERSION }}-torch${{ env.TORCH_VERSION }}-onnxruntime${{ env.ONNXRUNTIME_VERSION }}-${{ env.OS_VERSION }}
+        image=$(echo "${docker_image}" | sed -E 's/(rocm|ubuntu)-([^-]+)/\1\2/g')
+        echo "image=${image}" >> ${GITHUB_OUTPUT}
+        if [[ '${{ secrets.XCOARTIFACTORY_REGISTRY }}' != '' && '${{ secrets.XCOARTIFACTORY_USERNAME }}' != '' && '${{ secrets.XCOARTIFACTORY_SECRET }}' != '' ]]; then
+          echo "${{ secrets.XCOARTIFACTORY_SECRET }}" | docker login ${{ secrets.XCOARTIFACTORY_REGISTRY }} -u ${{ secrets.XCOARTIFACTORY_USERNAME }} --password-stdin
+          docker pull ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image}
+          docker tag ${{ secrets.XCOARTIFACTORY_REGISTRY }}/${image} ${image}
+        else
+          docker pull ${image}
+        fi
+    - name: Run Vision Regression Test
+      env:
+        CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
+        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
+        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
+      run: |
+        # This single command now runs inside the docker container
+        docker run \
+        --rm \
+        --network=host \
+        --device=/dev/kfd \
+        --device=/dev/dri \
+        --ipc=host \
+        --cap-add=SYS_PTRACE \
+        --security-opt seccomp=unconfined \
+        --shm-size 16G \
+        --group-add 1 \
+        --group-add 2 \
+        -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -v "${{ github.workspace }}:${{ github.workspace }}" \
+        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
+        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
+        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
+        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
+        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+        -e GITHUB_ACTIONS=True \
+        ${{ steps.docker-pull.outputs.image }} \
+        bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_regression_test.sh \
+          "${{ matrix.notebook_name }}" \
+          "${{ matrix.notebook_path }}" \
+          "${GITHUB_WORKSPACE}" \
+          "${{ env.PYTHON_VERSION }}" \
+          "${{ env.ONNXRUNTIME_VERSION }}" \
+          "${{ env.TORCH_VERSION }}" \
+          "${{ env.HARDWARE_TYPE }}" \
+          "${{ env.TRANSFORMERS_VERSION }}" \
+          "${{ matrix.model_name }}"
+    - name: Upload logs
+      if: always()
+      uses: actions/upload-artifact@v3
+      with:
+        name: logs_regression_test
+        path: ${{ github.workspace }}/logs_regression_test/*
+
+  consolidate-and-report:
+    needs: [prepare-matrix, run-regression]
+    if: always() && !cancelled()
+    runs-on: [Ubuntu]   # Assumes self-hosted AMD runner
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v3
+    - name: Download all logs
+      uses: actions/download-artifact@v3
+      with:
+        name: logs_regression_test
+        path: logs_regression_test
+    - name: Restore matrix.yaml
+      run: |
+        echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
+    - name: Consolidate Reports and Send Email
+      run: |
+        docker run \
+          --rm \
+          --network=host \
+          --ipc=host \
+          --cap-add=SYS_PTRACE \
+          --security-opt seccomp=unconfined \
+          --shm-size 16G \
+          --group-add 1 \
+          --group-add 2 \
+          -v /scratch:/scratch \
+          -v /group/amdneuralopt:/group/amdneuralopt \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          -e GITHUB_ACTIONS=True \
+          rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
+          bash -c '
+            set -e
+            echo "The folder dir is: "${WORKSPACE_ROOT_DIR}"
+            cd "${WORKSPACE_ROOT_DIR}"
+
+            pip install -r tools/ci/requirements.txt
+
+            echo "[INFO] Analyzing regression results..."
+            python tools/ci/analyze_onnx_timm_results.py \
+              --log_dir "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
+              --output_dir "${WORKSPACE_ROOT_DIR}/logs_regression_test"
+
+            echo "[INFO] Building sphinx report..."
+            cd docs
+            bash install_requirements.sh
+            pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
+            cd ../tools/ci/
+            mkdir -p sphinx_reg_result
+            cp -r ../../logs_regression_test/* ./sphinx_reg_result/
+            sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
+          '
+
+    - name: Upload To Dashboard
+      env:
+        WORKSPACE_ROOT_DIR: ${{ github.workspace }}
+        PYTHON_VERSION: ${{ env.PYTHON_VERSION }}
+      run: |
+        bash -c '
+          set -ex
+          cd "${WORKSPACE_ROOT_DIR}"
+          conda create -y -n UploadDash python="${PYTHON_VERSION}"
+          source "$(conda info --base)/etc/profile.d/conda.sh"
+          conda activate UploadDash
+
+          pip install quark-dashboard --no-cache \
+            --trusted-host xcoartifactory.xilinx.com \
+            -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
+          folder="${WORKSPACE_ROOT_DIR}/output_json"
+          # Loop over all .json files in the folder
+          for file in "$folder"/*.json; do
+              # Check if the file actually exists (in case no .json files)
+              [ -e "$file" ] || continue
+              echo "$file"
+
+              python -m quark_dashboard.api \
+                --path "$file" \
+                --action "upload_data" \
+                --report-name "Quark Regressions"
+          done
+
+          conda remove -y -n UploadDash --all
+        '
+
+    - name: Check and upload testreports
+      id: check_and_upload_testreports
+      uses: ./.github/actions/check_and_upload
+      with:
+        upload_path: ./tools/ci/_docs_build/html
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+    - name: Get recent commits
+      id: get_commits
+      run: |
+        python3 .github/scripts/get_recent_commits.py \
+          --hours "${{ env.COMMITS_HOURS_LOOKBACK }}" \
+          --branch "${{ github.ref_name }}" \
+          --output "${{ github.workspace }}/commits_table.html" \
+          --authors-output "${{ github.workspace }}/author_emails.txt"
+
+    - name: Generate email recipients
+      id: generate_recipients
+      run: |
+        echo "Event name: ${{ github.event_name }}"
+
+        # ------------------------------------------------------------------
+        # Case 1: Hand-triggered workflow → only email the person who clicked
+        # ------------------------------------------------------------------
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          trigger_email="${{ github.actor }}@amd.com"
+          echo "Manual dispatch detected. Only sending to: ${trigger_email}"
+          echo "recipients=${trigger_email}" >> ${GITHUB_OUTPUT}
+          exit 0
+        fi
+        echo "Non-manual trigger. Generating full recipient list."
+        # Process base recipients: convert to lowercase, normalize, and deduplicate
+        base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+        processed_base=$(echo "${base_recipients}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+
+        # Process author emails: convert to lowercase, normalize, and deduplicate
+        if [ -f "${{ github.workspace }}/author_emails.txt" ] && [ -s "${{ github.workspace }}/author_emails.txt" ]; then
+          author_emails=$(cat "${{ github.workspace }}/author_emails.txt")
+          processed_authors=$(echo "${author_emails}" | tr '[:upper:]' '[:lower:]' | tr ',' '\n' | awk 'NF' | sort -u)
+        else
+          processed_authors=""
+        fi
+
+        # Combine both lists and deduplicate
+        all_recipients=$(printf "%s\n%s" "${processed_base}" "${processed_authors}" | awk 'NF' | sort -u | tr '\n' ',' | sed 's/,$//')
+
+        echo "Combined recipients: ${all_recipients}"
+        echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+    - name: Generate Email Body
+      shell: bash
+      run: |
+        INPUT="${{ github.workspace }}/tools/ci/_docs_build/html/index.html"
+        OUTPUT="${{ github.workspace }}/index.html"
+
+        if [ -f "$INPUT" ]; then
+          cp "$INPUT" "$OUTPUT"
+          sed -i '0,/Result Overview/!b;//!d' "$OUTPUT"
+          sed -i '/LogFiles/,$d' "$OUTPUT"
+        fi
+    - name: Send email notification
+      uses: actions-ext/dawidd6-action-send-mail@v6
+      with:
+        server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+        server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+        username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+        password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+        subject: "Weekly Regression Results of Quark ${{ github.ref_name }} branch"
+        to: ${{ steps.generate_recipients.outputs.recipients }}
+        from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+        html_body: file://${{ github.workspace }}/index.html
+        attachments: |
+          ${{ github.workspace }}/logs_regression_test/onnx_timm.csv
+        secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
+    - name: Deploy testreports
+      if: steps.check_and_upload_testreports.outputs.result_exists == 'true'
+      uses: ./.github/actions/download_and_deploy
+      with:
+        artifact_name: ${{ github.run_id }}_${{ github.job }}_reports
+        source_branch: ${{ github.ref_name }}
+        deploy_type: testreports
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        testinfo: weekly_onnx_timm_linux_cpu_amd
