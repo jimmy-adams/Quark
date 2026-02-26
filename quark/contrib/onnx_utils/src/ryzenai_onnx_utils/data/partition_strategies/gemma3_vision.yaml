@@ -1,0 +1,30 @@
+# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
+
+---
+attributes:
+    # domain to use for new ops
+    domains: com.ryzenai
+    # multiple xclbins for SDMatmul and SDConv. xclbins will be merged into one later
+    xclbins: "/xclbin/stx/llama2_mladf_2x4x4_v2_vision.xclbin"
+    mladf_version: "v2"
+    model_type: LLM_VISION
+    op_namespaces: "gemma3"
+# define the passes to run. These passes are defined in passes/ and are executed
+# in order
+passes:
+# SkipLayerNormalization
+    - gemma3_vision.skip_layer_norm
+# FastGelu to VBiasGelu
+    - gemma3_vision.bias_gelu
+# matmulnbits to LLMVisionMatMulNBits
+    - normalize_matmulnbits
+    - hybrid_llm_to_dd.matmulnbits
+# Vision Attention
+    - phi4.attention_to_llmvision_attention
+# below are the passes to simplify the graph
+    - simplify_casts
+    # - remove_reshapes
+    - remove_parallel_casts
+# DD part
+    - dd.dynamic_llmvision_nodes_to_dd
+    - dd.single_noqdq_to_dd

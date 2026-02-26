@@ -15,4 +15,5 @@ class ModelType(enum.IntEnum):
     SD30_VAE = enum.auto()
     LLM_PREFILL = enum.auto()
     LLM_TOKEN = enum.auto()
+    LLM_VISION = enum.auto()
     UNKNOWN = enum.auto()

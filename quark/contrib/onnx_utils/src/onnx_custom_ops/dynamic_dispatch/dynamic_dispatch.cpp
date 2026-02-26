@@ -303,6 +303,12 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       if (!model_hash.empty()) cfg.const_iter_key = model_hash;
 
       break;
+    case ModelType::Llm_Vision:
+      kernel_name = "DPU";
+      cfg.model_name = "DPU";
+      cfg.use_elf_flow = false;
+      cfg.enable_preemption = false;
+      break;
     default:
       throw std::runtime_error(
         "Unknown model type: " + std::to_string(static_cast<int>(model_type))
@@ -340,6 +346,8 @@ const std::string ModelTypeToString(ModelType type) {
       return "Llm_Prefill";
     case ModelType::Llm_Token:
       return "Llm_Token";
+    case ModelType::Llm_Vision:
+      return "Llm_Vision";
     case ModelType::Unknown:
       return "Unknown";
     default:

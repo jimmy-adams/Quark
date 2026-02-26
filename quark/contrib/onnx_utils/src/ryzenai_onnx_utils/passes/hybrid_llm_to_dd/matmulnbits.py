@@ -140,6 +140,7 @@ def replacement(
     prune_config(matmul, matmul_node, params)
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, matmul_node)
     add_attribute(matmul_node, "default_shape", 1)
+    add_attribute(matmul_node, "offload_npu", 1)
     add_attribute(matmul_node, "group_size", onnx.helper.get_node_attr_value(matmul, "block_size"))
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:

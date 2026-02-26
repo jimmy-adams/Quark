@@ -8,6 +8,8 @@ import ryzenai_onnx_utils
 from ryzenai_onnx_utils.transform.dd import build_dd_node
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
+from ..model_type import ModelType
+
 
 def replacement(
     extractor: onnx.utils.Extractor,
@@ -15,10 +17,17 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
+    model_type = params.attributes.get("model_type", None)
+
+    extra_attributes = {}
+    if model_type:
+        extra_attributes["model_type"] = int(ModelType[model_type])
+
     dd_node = build_dd_node(
         extractor,
         subgraph,
         params,
+        extra_attributes=extra_attributes,
     )
 
     return [dd_node], [], None
@@ -44,6 +53,7 @@ _single_nodes = (
     "MatMul_Transpose_noqdq([?,?,?], ?)",
     "MatMulGelu_noqdq([?,?,?], ?)",
     "MHA_noqdq([?,?,?], ?)",
+    "MLADFADD([?,?], ?)",
     "MladfMatMul([?,?,?,?,?], ?)",
     "NNI_noqdq([?,?], ?)",
     "SDAdd([?,?],?)",
@@ -73,6 +83,9 @@ _single_nodes = (
     "SILU_noqdq(?,?)",
     "Slice_noqdq([?], [?])",
     "Softmax_noqdq(?, ?)",
+    "VAttention([?,?], ?)",
+    "VBiasGelu([?,?], ?)",
+    "VSkipLayerNormalization([?,?,?], ?)",
 )
 
 PATTERN: list[SubPass] = []

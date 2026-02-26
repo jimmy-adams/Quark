@@ -243,12 +243,17 @@ def make_hints(
     extractor: onnx.utils.Extractor,
     params: ryzenai_onnx_utils.ReplaceParams,
     hints_keys: Iterable[str],
+    hints_type: str = "op_type",
 ) -> dict[str, list[onnx.NodeProto]]:
     xclbin_mapping = params.attributes["xclbins"]
     node_mapping: dict[str, list[onnx.NodeProto]] = {}
     graph = extractor.graph
     for node in graph.node:
-        if all(hints_key not in node.op_type for hints_key in hints_keys):
+        if hints_type == "op_type" and all(hints_key not in node.op_type for hints_key in hints_keys):
+            continue
+        if hints_type == "attribute" and all(
+            not ryzenai_onnx_utils.matcher.has_attribute(node, hints_key) for hints_key in hints_keys
+        ):
             continue
         if node.op_type in node_mapping:
             node_mapping[node.op_type].append(node)

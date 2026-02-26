@@ -1004,11 +1004,11 @@ def find_input_tvis_by_nodes(
     for node in nodes:
         for io in node.input:
             if names is None or io in names:
-                if io in extractor.vimap:
+                if io in extractor.vimap and extractor.vimap[io] not in tvis:
                     tvis.append(extractor.vimap[io])
                 if is_input_edge(io, extractor.graph):
                     for input_tvi in extractor.graph.input:
-                        if input_tvi.name == io:
+                        if input_tvi.name == io and input_tvi not in tvis:
                             tvis.append(input_tvi)
                             break
     return tvis
@@ -1022,11 +1022,11 @@ def find_output_tvis_by_nodes(
     for node in nodes:
         for io in node.output:
             if names is None or io in names:
-                if io in extractor.vimap:
+                if io in extractor.vimap and extractor.vimap[io] not in tvis:
                     tvis.append(extractor.vimap[io])
                 if is_output_edge(io, extractor.graph):
                     for output_tvi in extractor.graph.output:
-                        if output_tvi.name == io:
+                        if output_tvi.name == io and output_tvi not in tvis:
                             tvis.append(output_tvi)
                             break
     return tvis

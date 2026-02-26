@@ -26,6 +26,7 @@ enum class ModelType {
   Sd30_VAE,
   Llm_Prefill,
   Llm_Token,
+  Llm_Vision,
   Unknown
 };
 

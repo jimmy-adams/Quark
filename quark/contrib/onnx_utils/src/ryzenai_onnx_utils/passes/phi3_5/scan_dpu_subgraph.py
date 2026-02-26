@@ -19,7 +19,8 @@ def build_graph_from_nodes(
     node_list: list[NodeProto],
     graph_name: str,
     extractor: onnx.utils.Extractor,
-    reverse: bool = False,
+    graph_input: list[str],
+    graph_output: list[str],
 ) -> GraphProto:
     used_inputs: set[str] = set()
     produced_outputs: set[str] = set()
@@ -53,8 +54,9 @@ def build_graph_from_nodes(
     dummy_state_in = helper.make_tensor_value_info("dummy_in", TensorProto.FLOAT, [])
     dummy_state_out = helper.make_tensor_value_info("dummy_out", TensorProto.FLOAT, [])
     identity_node = helper.make_node("Identity", ["dummy_in"], ["dummy_out"])
-    input_vinfo = [dummy_state_in] + [make_vi(name) for name in sorted(real_inputs)]
-    output_vinfo = [dummy_state_out] + [make_vi(name) for name in sorted(real_outputs)]
+    assert sorted(graph_input) == sorted(real_inputs) and sorted(graph_output) == sorted(real_outputs)
+    input_vinfo = [dummy_state_in] + [make_vi(name) for name in graph_input]  # sorted(real_inputs)
+    output_vinfo = [dummy_state_out] + [make_vi(name) for name in graph_output]  # sorted(real_outputs)
 
     value_info = []
     for node in node_list:
@@ -86,6 +88,9 @@ def replacement(
     if subgraph[0].op_type == "NhwcConv":
         nhwcconv, _, concat = subgraph[:3]
         graph_input = [nhwcconv.input[0], concat.input[0]]
+    elif subgraph[0].op_type == "Attention":
+        attention, _, _, skip_ln = subgraph[:4]
+        graph_input = [attention.input[0], attention.input[-1], skip_ln.input[0]]
     else:
         concat = subgraph[0]
         graph_input = [concat.input[0], concat.input[1]]
@@ -97,7 +102,9 @@ def replacement(
     for i in graph_input:
         dtype = ryzenai_onnx_utils.matcher.get_dtype(i, extractor)
         i_shape = ryzenai_onnx_utils.matcher.get_shape(i, extractor)
-        list(i_shape).insert(1, 1)
+        i_shape_list = list(i_shape)
+        i_shape_list.insert(1, 1)
+
         i_unsqueeze_tvi = onnx.helper.make_tensor_value_info(
             i + "_unsqueeze",
             dtype,
@@ -113,11 +120,14 @@ def replacement(
             outputs=[i_unsqueeze_tvi.name],
         )
         nodes.append(i_unsqueeze_node)
+
     add_o_shape_tuple = ryzenai_onnx_utils.matcher.get_shape(add.output[0], extractor)
     add_o_shape = [add_o_shape_tuple[0], 1, add_o_shape_tuple[1], add_o_shape_tuple[2]]
     add_o_tvi = helper.make_tensor_value_info(add.output[0] + "_unsqueeze", dtype, add_o_shape)
     tvis.append(add_o_tvi)
-    scan_g = build_graph_from_nodes(subgraph, "DPU_Subgraph", extractor, reverse=True)
+
+    graph_output = add.output
+    scan_g = build_graph_from_nodes(subgraph, "DPU_Subgraph", extractor, graph_input, graph_output)
     dpu_state_in = onnx.numpy_helper.from_array(np.array(0, dtype=np.float32), name="_dpu_state_in")
     initializers.append(dpu_state_in)
     scan_node = helper.make_node(
@@ -130,6 +140,7 @@ def replacement(
     nodes.append(scan_node)
     # model = helper.make_model(scan_g)
     # onnx.save(model, "scan_g.onnx")
+
     add_squeeze_tensor = onnx.numpy_helper.from_array(
         np.array([1], dtype=np.int64), name=add_o_tvi.name + "_squeeze_tensor"
     )
@@ -495,6 +506,195 @@ common_part = [
     "Add([a344,a348], a349)",
 ]
 
+phi4_pattern = [
+    # 'LayerNormalization([?,?,?],a0)',
+    # 'Attention([a0,?,?,?,?,?],a1)',
+    "Attention([?,?,?,?,?,?],a1)",
+    "MatMulNBits([a1,?,?],a2)",
+    "Add([?,a2],a3)",
+    "SkipLayerNormalization([?,a3,?,?],[a4,?,?,a5])",
+    "MatMulNBits([a4,?,?],a6)",
+    "FastGelu([a6,?],a7)",
+    "MatMulNBits([a7,?,?],a8)",
+    "SkipLayerNormalization([a8,a5,?,?,?],[a9,?,?,a10])",
+    "Attention([a9,?,?,?,?,?],a11)",
+    "MatMulNBits([a11,?,?],a12)",
+    "SkipLayerNormalization([a12,a10,?,?,?],[a13,?,?,a14])",
+    "MatMulNBits([a13,?,?],a15)",
+    "FastGelu([a15,?],a16)",
+    "MatMulNBits([a16,?,?],a17)",
+    "SkipLayerNormalization([a17,a14,?,?,?],[a18,?,?,a19])",
+    "Attention([a18,?,?,?,?,?],a20)",
+    "MatMulNBits([a20,?,?],a21)",
+    "SkipLayerNormalization([a21,a19,?,?,?],[a22,?,?,a23])",
+    "MatMulNBits([a22,?,?],a24)",
+    "FastGelu([a24,?],a25)",
+    "MatMulNBits([a25,?,?],a26)",
+    "SkipLayerNormalization([a26,a23,?,?,?],[a27,?,?,a28])",
+    "Attention([a27,?,?,?,?,?],a29)",
+    "MatMulNBits([a29,?,?],a30)",
+    "SkipLayerNormalization([a30,a28,?,?,?],[a31,?,?,a32])",
+    "MatMulNBits([a31,?,?],a33)",
+    "FastGelu([a33,?],a34)",
+    "MatMulNBits([a34,?,?],a35)",
+    "SkipLayerNormalization([a35,a32,?,?,?],[a36,?,?,a37])",
+    "Attention([a36,?,?,?,?,?],a38)",
+    "MatMulNBits([a38,?,?],a39)",
+    "SkipLayerNormalization([a39,a37,?,?,?],[a40,?,?,a41])",
+    "MatMulNBits([a40,?,?],a42)",
+    "FastGelu([a42,?],a43)",
+    "MatMulNBits([a43,?,?],a44)",
+    "SkipLayerNormalization([a44,a41,?,?,?],[a45,?,?,a46])",
+    "Attention([a45,?,?,?,?,?],a47)",
+    "MatMulNBits([a47,?,?],a48)",
+    "SkipLayerNormalization([a48,a46,?,?,?],[a49,?,?,a50])",
+    "MatMulNBits([a49,?,?],a51)",
+    "FastGelu([a51,?],a52)",
+    "MatMulNBits([a52,?,?],a53)",
+    "SkipLayerNormalization([a53,a50,?,?,?],[a54,?,?,a55])",
+    "Attention([a54,?,?,?,?,?],a56)",
+    "MatMulNBits([a56,?,?],a57)",
+    "SkipLayerNormalization([a57,a55,?,?,?],[a58,?,?,a59])",
+    "MatMulNBits([a58,?,?],a60)",
+    "FastGelu([a60,?],a61)",
+    "MatMulNBits([a61,?,?],a62)",
+    "SkipLayerNormalization([a62,a59,?,?,?],[a63,?,?,a64])",
+    "Attention([a63,?,?,?,?,?],a65)",
+    "MatMulNBits([a65,?,?],a66)",
+    "SkipLayerNormalization([a66,a64,?,?,?],[a67,?,?,a68])",
+    "MatMulNBits([a67,?,?],a69)",
+    "FastGelu([a69,?],a70)",
+    "MatMulNBits([a70,?,?],a71)",
+    "SkipLayerNormalization([a71,a68,?,?,?],[a72,?,?,a73])",
+    "Attention([a72,?,?,?,?,?],a74)",
+    "MatMulNBits([a74,?,?],a75)",
+    "SkipLayerNormalization([a75,a73,?,?,?],[a76,?,?,a77])",
+    "MatMulNBits([a76,?,?],a78)",
+    "FastGelu([a78,?],a79)",
+    "MatMulNBits([a79,?,?],a80)",
+    "SkipLayerNormalization([a80,a77,?,?,?],[a81,?,?,a82])",
+    "Attention([a81,?,?,?,?,?],a83)",
+    "MatMulNBits([a83,?,?],a84)",
+    "SkipLayerNormalization([a84,a82,?,?,?],[a85,?,?,a86])",
+    "MatMulNBits([a85,?,?],a87)",
+    "FastGelu([a87,?],a88)",
+    "MatMulNBits([a88,?,?],a89)",
+    "SkipLayerNormalization([a89,a86,?,?,?],[a90,?,?,a91])",
+    "Attention([a90,?,?,?,?,?],a92)",
+    "MatMulNBits([a92,?,?],a93)",
+    "SkipLayerNormalization([a93,a91,?,?,?],[a94,?,?,a95])",
+    "MatMulNBits([a94,?,?],a96)",
+    "FastGelu([a96,?],a97)",
+    "MatMulNBits([a97,?,?],a98)",
+    "SkipLayerNormalization([a98,a95,?,?,?],[a99,?,?,a100])",
+    "Attention([a99,?,?,?,?,?],a101)",
+    "MatMulNBits([a101,?,?],a102)",
+    "SkipLayerNormalization([a102,a100,?,?,?],[a103,?,?,a104])",
+    "MatMulNBits([a103,?,?],a105)",
+    "FastGelu([a105,?],a106)",
+    "MatMulNBits([a106,?,?],a107)",
+    "SkipLayerNormalization([a107,a104,?,?,?],[a108,?,?,a109])",
+    "Attention([a108,?,?,?,?,?],a110)",
+    "MatMulNBits([a110,?,?],a111)",
+    "SkipLayerNormalization([a111,a109,?,?,?],[a112,?,?,a113])",
+    "MatMulNBits([a112,?,?],a114)",
+    "FastGelu([a114,?],a115)",
+    "MatMulNBits([a115,?,?],a116)",
+    "SkipLayerNormalization([a116,a113,?,?,?],[a117,?,?,a118])",
+    "Attention([a117,?,?,?,?,?],a119)",
+    "MatMulNBits([a119,?,?],a120)",
+    "SkipLayerNormalization([a120,a118,?,?,?],[a121,?,?,a122])",
+    "MatMulNBits([a121,?,?],a123)",
+    "FastGelu([a123,?],a124)",
+    "MatMulNBits([a124,?,?],a125)",
+    "SkipLayerNormalization([a125,a122,?,?,?],[a126,?,?,a127])",
+    "Attention([a126,?,?,?,?,?],a128)",
+    "MatMulNBits([a128,?,?],a129)",
+    "SkipLayerNormalization([a129,a127,?,?,?],[a130,?,?,a131])",
+    "MatMulNBits([a130,?,?],a132)",
+    "FastGelu([a132,?],a133)",
+    "MatMulNBits([a133,?,?],a134)",
+    "SkipLayerNormalization([a134,a131,?,?,?],[a135,?,?,a136])",  #
+    "Attention([a135,?,?,?,?,?],a137)",
+    "MatMulNBits([a137,?,?],a138)",
+    "SkipLayerNormalization([a138,a136,?,?,?],[a139,?,?,a140])",
+    "MatMulNBits([a139,?,?],a141)",
+    "FastGelu([a141,?],a142)",
+    "MatMulNBits([a142,?,?],a143)",
+    "SkipLayerNormalization([a143,a140,?,?,?],[a144,?,?,a145])",
+    "Attention([a144,?,?,?,?,?],a146)",
+    "MatMulNBits([a146,?,?],a147)",
+    "SkipLayerNormalization([a147,a145,?,?,?],[a148,?,?,a149])",
+    "MatMulNBits([a148,?,?],a150)",
+    "FastGelu([a150,?],a151)",
+    "MatMulNBits([a151,?,?],a152)",
+    "SkipLayerNormalization([a152,a149,?,?,?],[a153,?,?,a154])",
+    "Attention([a153,?,?,?,?,?],a155)",
+    "MatMulNBits([a155,?,?],a156)",
+    "SkipLayerNormalization([a156,a154,?,?,?],[a157,?,?,a158])",
+    "MatMulNBits([a157,?,?],a159)",
+    "FastGelu([a159,?],a160)",
+    "MatMulNBits([a160,?,?],a161)",
+    "SkipLayerNormalization([a161,a158,?,?,?],[a162,?,?,a163])",
+    "Attention([a162,?,?,?,?,?],a164)",
+    "MatMulNBits([a164,?,?],a165)",
+    "SkipLayerNormalization([a165,a163,?,?,?],[a166,?,?,a167])",
+    "MatMulNBits([a166,?,?],a168)",
+    "FastGelu([a168,?],a169)",
+    "MatMulNBits([a169,?,?],a170)",
+    "SkipLayerNormalization([a170,a167,?,?,?],[a171,?,?,a172])",
+    "Attention([a171,?,?,?,?,?],a173)",
+    "MatMulNBits([a173,?,?],a174)",
+    "SkipLayerNormalization([a174,a172,?,?,?],[a175,?,?,a176])",
+    "MatMulNBits([a175,?,?],a177)",
+    "FastGelu([a177,?],a178)",
+    "MatMulNBits([a178,?,?],a179)",
+    "SkipLayerNormalization([a179,a176,?,?,?],[a180,?,?,a181])",
+    "Attention([a180,?,?,?,?,?],a182)",
+    "MatMulNBits([a182,?,?],a183)",
+    "SkipLayerNormalization([a183,a181,?,?,?],[a184,?,?,a185])",
+    "MatMulNBits([a184,?,?],a186)",
+    "FastGelu([a186,?],a187)",
+    "MatMulNBits([a187,?,?],a188)",
+    "SkipLayerNormalization([a188,a185,?,?,?],[a189,?,?,a190])",
+    "Attention([a189,?,?,?,?,?],a191)",
+    "MatMulNBits([a191,?,?],a192)",
+    "SkipLayerNormalization([a192,a190,?,?,?],[a193,?,?,a194])",
+    "MatMulNBits([a193,?,?],a195)",
+    "FastGelu([a195,?],a196)",
+    "MatMulNBits([a196,?,?],a197)",
+    "SkipLayerNormalization([a197,a194,?,?,?],[a198,?,?,a199])",
+    "Attention([a198,?,?,?,?,?],a200)",
+    "MatMulNBits([a200,?,?],a201)",
+    "SkipLayerNormalization([a201,a199,?,?,?],[a202,?,?,a203])",
+    "MatMulNBits([a202,?,?],a204)",
+    "FastGelu([a204,?],a205)",
+    "MatMulNBits([a205,?,?],a206)",
+    "SkipLayerNormalization([a206,a203,?,?,?],[a207,?,?,a208])",
+    "Attention([a207,?,?,?,?,?],a209)",
+    "MatMulNBits([a209,?,?],a210)",
+    "SkipLayerNormalization([a210,a208,?,?,?],[a211,?,?,a212])",
+    "MatMulNBits([a211,?,?],a213)",
+    "FastGelu([a213,?],a214)",
+    "MatMulNBits([a214,?,?],a215)",
+    "SkipLayerNormalization([a215,a212,?,?,?],[a216,?,?,a217])",
+    "Attention([a216,?,?,?,?,?],a218)",
+    "MatMulNBits([a218,?,?],a219)",
+    "SkipLayerNormalization([a219,a217,?,?,?],[a220,?,?,a221])",
+    "MatMulNBits([a220,?,?],a222)",
+    "FastGelu([a222,?],a223)",
+    "MatMulNBits([a223,?,?],a224)",
+    "SkipLayerNormalization([a224,a221,?,?,?],[a225,?,?,a226])",
+    "Attention([a225,?,?,?,?,?],a227)",
+    "MatMulNBits([a227,?,?],a228)",
+    "SkipLayerNormalization([a228,a226,?,?,?],[a229,?,?,a230])",
+    "MatMulNBits([a229,?,?],a231)",
+    "FastGelu([a231,?],a232)",
+    "MatMulNBits([a232,?,?],a233)",
+    "Add([?,a233],a234)",
+    "Add([a230,a234],?)",
+]
+
 PATTERN = [
     SubPass(
         "pattern1",
@@ -511,6 +711,10 @@ PATTERN = [
             "Concat([?,?], a2)",
         ]
         + common_part,
+    ),
+    SubPass(
+        "pattern3",
+        phi4_pattern,
     ),
 ]
 REPLACEMENT = replacement

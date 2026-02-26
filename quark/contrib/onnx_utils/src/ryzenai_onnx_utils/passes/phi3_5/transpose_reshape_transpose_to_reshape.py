@@ -13,7 +13,7 @@ def is_paired_transpose(
     shape1 = ryzenai_onnx_utils.matcher.get_shape(transpose1.output[0], extractor)
     if len(shape0) != 4 or len(shape1) != 3:
         return False
-    assert isinstance(shape0[0], int) and isinstance(shape0[2], int)
+    assert isinstance(shape0[1], int) and isinstance(shape0[2], int) and isinstance(shape1[1], int)
     if shape0[0] == shape1[0] and shape0[1] * shape0[2] == shape1[1] and shape0[3] == shape1[2]:
         return True
     raise NotImplementedError("Not handled")

@@ -29,6 +29,11 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     cast_0 = subgraph[0]
+    if (cast_0.input[0] not in extractor.wmap and cast_0.input[0] not in extractor.vimap) or (
+        cast_0.output[0] not in extractor.wmap and cast_0.output[0] not in extractor.vimap
+    ):
+        return subgraph, [], None
+
     input_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.input[0], extractor)
     output_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.output[0], extractor)
 

@@ -60,11 +60,13 @@ class PartitionGraph:
         extractor: onnx.utils.Extractor,
         hints: dict[str, list[onnx.NodeProto]],
         hints_keys: Iterable[str],
+        hints_type: str = "op_type",
     ) -> None:
         self.extractor = extractor
         self.graph = self.extractor.graph
         self.hints = hints
         self.hints_keys = hints_keys
+        self.hints_type = hints_type
         self.subgraph_map: dict[str, SubgraphInfo] = {}
         self.results: list[list[str]] = []
         self.nodes_mapping: dict[str, onnx.NodeProto] = {}
@@ -103,6 +105,13 @@ class PartitionGraph:
             #     f"There are {len(null_nodes)} nodes which are not in the partition hints, so it will be classified as NULL"
             # )
             self.hints["NULL"] = null_nodes
+
+    def node_has_match(self, node):
+        if self.hints_type == "op_type":
+            return any(hints_key in node.op_type for hints_key in self.hints_keys)
+        if self.hints_type == "attribute":
+            return any(ryzenai_onnx_utils.matcher.has_attribute(node, hints_key) for hints_key in self.hints_keys)
+        return False
 
     def get_node_label(self, node: onnx.NodeProto) -> str:
         for hint, nodes in self.hints.items():
@@ -298,23 +307,25 @@ class PartitionGraph:
         return all(node not in subgraph for node in nodes)
 
     def inter_node(self, subgraph: list[onnx.NodeProto], dst_node: onnx.NodeProto) -> bool:
-        output_node = dst_node.output[0]
+        out_names = dst_node.output
         nodes = []
         for node in subgraph:
             if node.op_type == "Constant":
                 continue
-            if output_node in node.input:
-                nodes.append(node)
+            for out_name in out_names:
+                if out_name in node.input:
+                    nodes.append(node)
         return all(node in subgraph for node in nodes)
 
     def tail_node(self, subgraph: list[onnx.NodeProto], dst_node: onnx.NodeProto) -> bool:
-        out_name = dst_node.output[0]
+        out_names = dst_node.output
         nodes = []
         for node in subgraph:
             if node.op_type == "Constant":
                 continue
-            if out_name in node.input:
-                nodes.append(node)
+            for out_name in out_names:
+                if out_name in node.input:
+                    nodes.append(node)
         return all(node not in subgraph for node in nodes)
 
     def is_subgraph(self) -> bool:
@@ -333,24 +344,27 @@ class PartitionGraph:
         for node in nodes:
             if not (self.head_node(nodes, node) or self.inter_node(nodes, node) or self.tail_node(nodes, node)):
                 return False
-            fanouts_node_list = ryzenai_onnx_utils.matcher.find_nodes_by_input(node.output[0], self.graph, True)
+            fanouts_node_list = [
+                fanout
+                for output_name in node.output
+                for fanout in ryzenai_onnx_utils.matcher.find_nodes_by_input(output_name, self.graph, True)
+            ]
             fanouts_node = deque(
-                [
-                    fanout_node
-                    for fanout_node in fanouts_node_list
-                    if all(hints_key not in fanout_node.op_type for hints_key in self.hints_keys)
-                ]
-            )
+                [fanout_node for fanout_node in fanouts_node_list if not self.node_has_match(fanout_node)]
+            )  # non-sdnode
+
             while fanouts_node:
                 fanout_node = fanouts_node.popleft()
                 if fanout_node.name in visited:
                     continue
                 visited.add(fanout_node.name)
-                if any(hints_key in fanout_node.op_type for hints_key in self.hints_keys):
+                if self.node_has_match(fanout_node):  # sdnode
                     return False
-                cur_fanouts_node = ryzenai_onnx_utils.matcher.find_nodes_by_input(
-                    fanout_node.output[0], self.graph, True
-                )
+                cur_fanouts_node = [
+                    fanout
+                    for output_name in fanout_node.output
+                    for fanout in ryzenai_onnx_utils.matcher.find_nodes_by_input(output_name, self.graph, True)
+                ]
                 if cur_fanouts_node:
                     fanouts_node.extend(cur_fanouts_node)
 
@@ -390,7 +404,12 @@ class PartitionGraph:
 
         for node in nodes[::-1]:
             merged = False
-            fanout_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(node.output[0], self.graph, True)
+            fanout_nodes = [
+                fanout
+                for output_name in node.output
+                for fanout in ryzenai_onnx_utils.matcher.find_nodes_by_input(output_name, self.graph, True)
+            ]
+
             for fanout_node in fanout_nodes:
                 if (
                     # if ensure graph has no cycle, no need check cycle which process is so slower
@@ -410,7 +429,7 @@ class PartitionGraph:
                 all_subgraphs[subgraph_name] = subgraph.nodes
         for nodes_name in all_subgraphs.values():
             nodes = [self.nodes_mapping[node_name] for node_name in nodes_name]
-            if not all(any(hints_key in node.op_type for hints_key in self.hints_keys) for node in nodes):
+            if not all(self.node_has_match(node) for node in nodes):
                 continue
             self.results.append(nodes_name)
 
