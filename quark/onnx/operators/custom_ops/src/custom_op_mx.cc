@@ -191,13 +191,9 @@ void MXFixNeuronKernel::create_pad_op() {
     ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
     ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
   };
-  std::string mode_str = "constant";
-  auto mode =
-    Ort::OpAttr("mode", mode_str.c_str(), 1, OrtOpAttrType::ORT_OP_ATTR_STRING);
-  Ort::OpAttr attrs[1] = {std::move(mode)};
   op_pad_ = Ort::Op::Create(
     info_copy_, "Pad", "", 18, add_type_constraint_names,
-    add_type_constraint_values, 3, attrs, 1, 3, 1
+    add_type_constraint_values, 3, nullptr, 0, 3, 1
   );
   op_pad_init_ = true;
 }

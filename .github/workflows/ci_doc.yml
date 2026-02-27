@@ -267,7 +267,7 @@ jobs:
             FORCE_BUILD="1"
             SKIP_BUILD="0"
             # Find all .ipynb files in docs/source/tutorials/
-            ALL_NOTEBOOKS=$(find docs/source/tutorials -type f -name "*.ipynb" | sort | tr '\n' ' ')
+            ALL_NOTEBOOKS=$(find tutorials -type f -name "*.ipynb" | sort | tr '\n' ' ')
             echo "All notebooks to build: ${ALL_NOTEBOOKS}"
           elif [ "${HAS_SKIP}" == "1" ]; then
             echo "Skip build enabled - will skip all notebook builds"

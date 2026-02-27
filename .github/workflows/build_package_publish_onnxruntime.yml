@@ -73,6 +73,7 @@ jobs:
         echo "Setting runs_on=$(grep 'runs_on' ${GITHUB_OUTPUT})"
 
   build_and_publish_binaries:
+    name: build_and_publish_binaries (python_${{ needs.parse_workflow_inputs.outputs.python_version }}, onnxruntime_${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }}, ${{ needs.parse_workflow_inputs.outputs.accelerator_version }})
     needs:
       - parse_workflow_inputs
     runs-on: ${{ needs.parse_workflow_inputs.outputs.runs_on }}

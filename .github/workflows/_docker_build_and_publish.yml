@@ -202,7 +202,7 @@ jobs:
       branch-name: ${{ inputs.quark-version }}
       required-cuda-devices: 1
       runs-on: ${{ inputs.test-runs-on || 'Ubuntu' }}  # Although this is optional, the workflow always need a valid `runs-on` value
-      docker-image: ${{ needs.build-and-publish-docker-image.outputs.docker_image }}
+      os-version: ${{ inputs.os-version }}
       accelerator-version: ${{ needs.build-and-publish-docker-image.outputs.accelerator_version }}
     secrets:
       XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"
