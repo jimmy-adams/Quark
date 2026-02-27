@@ -43,28 +43,13 @@ from typing import Any
 
 import torch
 
+import quark
+from quark.common.config import BaseQLayerConfig
 from quark.common.utils.import_utils import (
     is_compressed_tensors_available,
     is_safetensors_available,
     is_triton_available,
 )
-
-if is_triton_available():
-    import triton  # type: ignore[import-untyped]
-    import triton.language as tl  # type: ignore[import-untyped]
-if is_compressed_tensors_available():
-    from compressed_tensors import ModelCompressor, QuantizationConfig  # type: ignore[import-untyped,import-not-found]
-    from compressed_tensors.quantization import (  # type: ignore[import-untyped,import-not-found]
-        QuantizationArgs,
-        QuantizationScheme,
-    )
-
-if is_safetensors_available():
-    from safetensors import safe_open
-    from safetensors.torch import load_file, save_file
-
-import quark
-from quark.common.config import BaseQLayerConfig
 from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import Config, QTensorConfig
 from quark.torch.quantization.config.type import Dtype
@@ -72,6 +57,29 @@ from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils.pack import create_pack_method
 
 logger = ScreenLogger(__name__)
+
+if is_triton_available():
+    import triton  # type: ignore[import-untyped]
+    import triton.language as tl  # type: ignore[import-untyped]
+if is_compressed_tensors_available():
+    try:
+        from compressed_tensors import (  # type: ignore[import-untyped,import-not-found]
+            ModelCompressor,
+            QuantizationConfig,
+        )
+        from compressed_tensors.quantization import (  # type: ignore[import-untyped,import-not-found]
+            QuantizationArgs,
+            QuantizationScheme,
+        )
+    except ImportError as e:
+        logger.warning(
+            "CompressedTensors may have some compatibility issues with other packages, disable compressed tensors model quantization support. Detailed error: %s",
+            e,
+        )
+
+if is_safetensors_available():
+    from safetensors import safe_open
+    from safetensors.torch import load_file, save_file
 
 
 def _empty_cache_if_cuda(device: str | torch.device) -> None:

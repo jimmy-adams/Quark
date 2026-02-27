@@ -28,13 +28,13 @@ if is_transformers_available():
         AutoModel,
         AutoModelForCausalLM,
         AutoTokenizer,
-        Llama4ForCausalLM,
-        Llama4ForConditionalGeneration,
         MllamaForConditionalGeneration,
     )
-    from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxForCausalLM
-    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
+    from transformers.models.dbrx.modeling_dbrx import DbrxExperts
 
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+    from transformers import Llama4ForConditionalGeneration
+    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config  # type: ignore[attr-defined]
@@ -83,7 +83,7 @@ def get_tokenizer(
 
 # TODO: we should implement a proper model patcher in quark namespace, well tested, with well supported cases / modularity. This if/else design is not tractable.
 def prepare_for_moe_quant(model: nn.Module) -> None:
-    if isinstance(model, (DbrxForCausalLM, Llama4ForConditionalGeneration, Llama4ForCausalLM)):
+    if model.config.model_type in ["dbrx", "llama4"]:
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, DbrxExperts):
                 new_experts = DbrxExperts_.from_float(module)

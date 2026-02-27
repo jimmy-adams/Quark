@@ -26,13 +26,15 @@ from quark.common.utils.log import ScreenLogger
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
-if is_transformers_available():
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
     from transformers.models.llama4.modeling_llama4 import (  # type: ignore[attr-defined]
-        Llama4TextConfig,
         Llama4TextExperts,
-        Llama4TextMoe,
     )
     from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0") and TYPE_CHECKING:
+    from transformers.models.llama4.configuration_llama4 import Llama4TextConfig
+    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1") and TYPE_CHECKING:
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
@@ -42,7 +44,7 @@ logger = ScreenLogger(__name__)
 
 
 @torch.no_grad()
-def replace_llama4_experts_with_sequential(moe_model: Llama4TextMoe, config: Llama4TextConfig) -> None:
+def replace_llama4_experts_with_sequential(moe_model: "Llama4TextMoe", config: "Llama4TextConfig") -> None:
     """
     Replaces the Llama4TextExperts module in a Llama4TextMoe model instance
     with a SequentialLlama4TextExperts instance, transferring weights.
