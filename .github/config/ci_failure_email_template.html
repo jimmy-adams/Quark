@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CRITICAL ALERT: QUARK MAIN BRANCH BROKEN</title>
+    <title>CRITICAL ALERT: QUARK BRANCH <!-- BRANCH_NAME_MARKER --> BROKEN</title>
 </head>
 <body style="font-family: Arial, sans-serif; background-color: #f4f4f4; margin: 0; padding: 0;">
 
@@ -15,8 +15,11 @@
                     <tr>
                         <td align="center" style="background-color: #d9534f; color: #ffffff; padding: 20px; border-top-left-radius: 8px; border-top-right-radius: 8px;">
                             <h1 style="margin: 0; font-size: 24px;">
-                                🚨 URGENT: QUARK MAIN BRANCH IS BROKEN! 🚨
+                                🚨 URGENT: QUARK BRANCH <!-- BRANCH_NAME_MARKER --> IS BROKEN! 🚨
                             </h1>
+                            <p style="margin: 12px 0 0 0; font-size: 18px; background-color: rgba(255,255,255,0.25); padding: 8px 16px; border-radius: 6px; display: inline-block;">
+                                <strong>Failed branch:</strong> <code style="background-color: rgba(0,0,0,0.2); padding: 4px 8px; border-radius: 4px;"><!-- BRANCH_NAME_MARKER --></code>
+                            </p>
                         </td>
                     </tr>
 
@@ -29,7 +32,7 @@
                                 Team,
                             </p>
                             <p style="font-size: 16px; line-height: 1.6;">
-                                This is a <strong style="color: #cc0000;">CRITICAL ALERT</strong>. Our <code>main</code> branch is currently <strong style="color: #cc0000; background-color: #ffe0e0; padding: 2px 4px; border-radius: 3px;">BROKEN</strong> and failing continuous integration (CI/CD) checks. This is a <strong style="color: #cc0000;">blocking issue</strong> that requires <strong style="text-decoration: underline;">immediate attention</strong>.
+                                This is a <strong style="color: #cc0000;">CRITICAL ALERT</strong>. The branch <code style="background-color: #ffe0e0; padding: 2px 6px; border-radius: 3px; font-weight: bold;"><!-- BRANCH_NAME_MARKER --></code> is currently <strong style="color: #cc0000; background-color: #ffe0e0; padding: 2px 4px; border-radius: 3px;">BROKEN</strong> and failing continuous integration (CI/CD) checks. This is a <strong style="color: #cc0000;">blocking issue</strong> that requires <strong style="text-decoration: underline;">immediate attention</strong>.
                             </p>
                             <p style="font-size: 16px; line-height: 1.6;">
                                 <strong style="color: #d9534f;">We are currently unable to deploy new features or critical fixes until this is resolved.</strong>
@@ -43,7 +46,7 @@
                             <ul style="font-size: 16px; line-height: 1.6; padding-left: 20px;">
                                 <li>This issue is being treated as <strong style="color: #cc0000;">P0 (Highest Priority)</strong>.</li>
                                 <li><strong style="color: #cc0000;">Impact:</strong>Zero-confidence deploys, blocked production releases, and significant risk to stability.</li>
-                                <li><strong style="color: #cc0000;">Action:</strong> The entire team must shift <strong style="color: #000000;">immediately</strong> to diagnosing and resolving the main branch health.</li>
+                                <li><strong style="color: #cc0000;">Action:</strong> The entire team must shift <strong style="color: #000000;">immediately</strong> to diagnosing and resolving the <code><!-- BRANCH_NAME_MARKER --></code> branch health.</li>
                                 <li><strong style="color: #cc0000;">Reference:</strong> Please refer to <!-- WORKFLOW_URL_MARKER --> for details on the failing tests responsible for the email to be sent out.</li>
                             </ul>
                         </td>
@@ -80,7 +83,7 @@
                                 ✅ NEXT STEPS: HOW TO FIX THIS
                             </h3>
                             <ol style="font-size: 16px; line-height: 1.6; padding-left: 20px;">
-                                <li><strong style="color: #cc0000;">Stop Merging:</strong> <strong style="color: #000000;">DO NOT</strong> merge any further pull requests into <code>main</code> until the branch is green.</li>
+                                <li><strong style="color: #cc0000;">Stop Merging:</strong> <strong style="color: #000000;">DO NOT</strong> merge any further pull requests into <code><!-- BRANCH_NAME_MARKER --></code> until the branch is green.</li>
                                 <li><strong style="color: #cc0000;">Investigate:</strong> The authors of the commits above should **immediately** review their changes and the CI/CD logs.</li>
                                 <li><strong style="color: #cc0000;">Resolve:</strong>
                                     <ul style="list-style-type: none; padding-left: 0;">
