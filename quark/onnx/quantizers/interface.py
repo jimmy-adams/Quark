@@ -59,6 +59,8 @@ def set_parameters_and_domain(
 
     # There is a process of removing QDQ within the quantizers,
     # so we have to set the op types for the removal before-hand.
+    # Clear so each call gets a fresh list; avoids state leaking across runs (e.g. pytest multi-file or repeated quantize).
+    remove_qdq_op_type.clear()
     if extra_options.get("RemoveQDQConvClip", True):
         remove_qdq_op_type.append("Clip")
     if extra_options.get("RemoveQDQConvRelu", True):
