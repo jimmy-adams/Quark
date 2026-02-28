@@ -1332,7 +1332,8 @@ void execute_mha(
   if (!use_aie_rope || rewind_pos || (buffer_s != kernel_shape.at(2)) ||
       en_cpy) {
     uint16_t* a_bo_map = in.map<uint16_t*>();  // Q
-    if (buffer_s != kernel_shape.at(2)) memset(a_bo_map, 0, in.size());
+    if (!use_aie_rope && buffer_s != kernel_shape.at(2))
+      memset(a_bo_map, 0, in.size());
     memcpy((void*)a_bo_map, (void*)xCasted, x_elements);
 
     uint16_t* b_bo_map =  // K
