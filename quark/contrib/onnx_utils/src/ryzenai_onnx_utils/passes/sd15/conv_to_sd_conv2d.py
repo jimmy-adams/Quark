@@ -1,6 +1,7 @@
 # Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
 
+import logging
 from collections.abc import Sequence
 from typing import Any
 
@@ -12,6 +13,7 @@ from ryzenai_onnx_utils.matcher import (
     copy_attributes,
     get_attribute,
 )
+from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
 from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
     WhiteboxBasePass,
     register_whitebox_pass,
@@ -21,6 +23,8 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_dtype_to_bfloat16,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 @register_whitebox_pass("SDConv")
@@ -292,7 +296,10 @@ def in_conv_black_list(
     black_list = {
         "sd15": {
             # controlnet
+            #   CI, YI, XI, CO, YO, XO, KY, KX
             # (4, 512, 512, 16, 512, 512, 3, 3),
+            (9, 128, 128, 320, 128, 128, 3, 3),
+            (3, 1024, 1024, 16, 1024, 1024, 3, 3),
             (3, 512, 512, 16, 512, 512, 3, 3),
             (16, 512, 512, 16, 512, 512, 3, 3),
             (16, 512, 512, 32, 256, 256, 3, 3),  # 5
@@ -320,8 +327,15 @@ def replacement(
     weight_shape = ryzenai_onnx_utils.matcher.get_shape(conv.input[1], extractor)
     output_shape = ryzenai_onnx_utils.matcher.get_shape(conv.output[0], extractor)
 
-    if in_conv_black_list(op_namespace, input_shape, weight_shape, output_shape):
-        return subgraph, [], None
+    candidates = get_dynamic_shape_candidate([input_shape, weight_shape, output_shape], params.attributes)
+
+    for shape_group in candidates:
+        input_shape, weight_shape, output_shape = shape_group
+        if in_conv_black_list(op_namespace, input_shape, weight_shape, output_shape) or (
+            input_shape[-1] % 8 != 0 and input_shape[-1] != 4
+        ):
+            _logger.debug(f"in_conv_black_list: {input_shape}, {weight_shape}, {output_shape}")
+            return subgraph, [], None
 
     tvis = []
 

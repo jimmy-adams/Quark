@@ -15,6 +15,7 @@ passes:
 # conv+add wait for fastpm and performance drop fix
     # - sd15.conv_add_to_sd_convadd
 # conv
+    - sd3.pad_conv_ic
     - sd15.conv_to_sd_conv2d
     - sd_bfp.conv_bfp
 # gemm

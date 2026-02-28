@@ -16,8 +16,8 @@ def is_ic_needs_padding(transpose: onnx.NodeProto, conv: onnx.NodeProto, extract
     permute = onnx.helper.get_node_attr_value(transpose, "perm")
     if permute != [0, 2, 3, 1]:
         return False
-    needs_pading_ic = [3, 17]
-    return conv_ifm_shape[-1] in needs_pading_ic
+    ic = conv_ifm_shape[-1]
+    return ic != 4 and ic % 8 != 0
 
 
 def replacement(
@@ -32,12 +32,8 @@ def replacement(
         return subgraph, [], None
     N, C, H, W = ryzenai_onnx_utils.matcher.get_shape(transpose.input[0], extractor)
     dtype = ryzenai_onnx_utils.matcher.get_dtype(transpose.input[0], extractor)
-    assert (C == 3) or (C == 17)
-    after_padding = {
-        "3": 4,
-        "17": 24,
-    }
-    padded_ic = after_padding[f"{C}"]
+    aligned_number = 8
+    padded_ic = 4 if C < 4 else (C + aligned_number - 1) // aligned_number * aligned_number
     tvis = []
     input_padded_ic_tvi = onnx.helper.make_tensor_value_info(
         transpose.input[0] + f"_ic{padded_ic}", dtype, [N, padded_ic, H, W]
