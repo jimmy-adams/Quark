@@ -110,21 +110,31 @@ def parse_model(input_path: Path) -> NodeData:
                 for op in json_file["op_list"]:
                     op_dict[op["name"]] = op["type"]
 
-    for node in extractor.model.graph.node:
-        if node.op_type.startswith("DynamicDispatch"):
-            replaced_list = onnx.helper.get_node_attr_value(node, "replaced")
-            for replaced in replaced_list:
-                if replaced.decode() in op_dict:
-                    data.offloaded_op_types.add(op_dict[replaced.decode()])
-                    if op_dict[replaced.decode()] not in data.offloaded_op_dict:
-                        data.offloaded_op_dict[op_dict[replaced.decode()]] = 1
-                    else:
-                        data.offloaded_op_dict[op_dict[replaced.decode()]] += 1
-                    data.offloaded_op_dict["sum"] += 1
-        inputs = get_inputs_as_str(node, extractor)
-        outputs = get_outputs_as_str(node, extractor)
-        data.add(node.name, node.op_type, inputs, outputs)
-    data.offload_ratio = data.offloaded_op_dict["sum"] / (data.offloaded_op_dict["sum"] + data.not_offloaded_ops) * 100
+    def _process_nodes(nodes, extractor, data, op_dict, prefix=""):
+        for node in nodes:
+            if node.op_type.startswith("DynamicDispatch"):
+                replaced_list = onnx.helper.get_node_attr_value(node, "replaced")
+                for replaced in replaced_list:
+                    if replaced.decode() in op_dict:
+                        data.offloaded_op_types.add(op_dict[replaced.decode()])
+                        if op_dict[replaced.decode()] not in data.offloaded_op_dict:
+                            data.offloaded_op_dict[op_dict[replaced.decode()]] = 1
+                        else:
+                            data.offloaded_op_dict[op_dict[replaced.decode()]] += 1
+                        data.offloaded_op_dict["sum"] += 1
+            inputs = get_inputs_as_str(node, extractor)
+            outputs = get_outputs_as_str(node, extractor)
+            node_name = f"{prefix}{node.name}" if prefix else node.name
+            data.add(node_name, node.op_type, inputs, outputs)
+            # Recurse into subgraphs (e.g. Scan body, If branches, Loop body)
+            for attr in node.attribute:
+                if attr.type == onnx.AttributeProto.GRAPH and attr.g:
+                    sub_prefix = f"{node_name}/{attr.name}/"
+                    _process_nodes(attr.g.node, extractor, data, op_dict, prefix=sub_prefix)
+
+    _process_nodes(extractor.model.graph.node, extractor, data, op_dict)
+    total = data.offloaded_op_dict["sum"] + data.not_offloaded_ops
+    data.offload_ratio = data.offloaded_op_dict["sum"] / total * 100 if total > 0 else 0.0
     return data
 
 
