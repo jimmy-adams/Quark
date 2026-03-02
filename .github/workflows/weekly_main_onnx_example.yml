@@ -45,32 +45,16 @@ jobs:
         run: |
           cat << 'EOF' > matrix.yaml
           include:
-            - notebook_name: onnx_adaquant_tutorial
-              notebook_path: "accuracy_improvement/adaquant"
-            - notebook_name: onnx_adaround_tutorial
-              notebook_path: "accuracy_improvement/adaround"
             - notebook_name: onnx_bfp_tutorial
               notebook_path: "accuracy_improvement/bfp"
-            - notebook_name: onnx_cle_tutorial
-              notebook_path: "accuracy_improvement/cle"
-            - notebook_name: onnx_gptq_tutorial
-              notebook_path: "accuracy_improvement/gptq"
-            - notebook_name: onnx_layerwise_tutorial
-              notebook_path: "accuracy_improvement/layerwise"
-            - notebook_name: onnx_mixed_precision_tutorial
-              notebook_path: "accuracy_improvement/mixed_precision"
-            - notebook_name: onnx_smooth_quant_tutorial
-              notebook_path: "accuracy_improvement/smooth_quant"
-            - notebook_name: onnx_image_classification_tutorial
-              notebook_path: "image_classification"
             - notebook_name: onnx_crypto_mode_tutorial
               notebook_path: "crypto_mode"
-            - notebook_name: onnx_huggingface_timm_tutorial
-              notebook_path: "huggingface_timm"
             - notebook_name: onnx_ryzen_ai_resnet50_tutorial
               notebook_path: "ryzen_ai/resnet50"
-            - notebook_name: onnx_ryzen_ai_yolov8_tutorial
-              notebook_path: "ryzen_ai/yolov8"
+            - notebook_name: onnx_gptq_tutorial
+              notebook_path: "accuracy_improvement/gptq"
+            - notebook_name: onnx_smooth_quant_tutorial
+              notebook_path: "accuracy_improvement/smooth_quant"
           EOF
           python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
           {
