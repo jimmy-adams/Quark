@@ -20,33 +20,32 @@ import pandas as pd
 import torch
 import torch.nn as nn
 from datasets import Dataset, load_dataset
+from lm_eval.evaluator import simple_evaluate
+from lm_eval.loggers import EvaluationTracker
+from lm_eval.models.huggingface import HFLM
+from lm_eval.tasks import TaskManager
+from lm_eval.utils import (
+    handle_non_serializable,
+    make_table,
+    simple_parse_args_string,
+)
+
+from quark.common.utils.import_utils import is_package_lower_or_equal
+
+if is_package_lower_or_equal("lm_eval", "0.4.11"):
+    from lm_eval.utils import load_yaml_config
+else:
+    from lm_eval.tasks._yaml_loader import load_yaml as load_yaml_config
+
 from tqdm import tqdm
 from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer  # type: ignore[attr-defined]
 
 from quark.common.utils.log import ScreenLogger
 
+if TYPE_CHECKING:
+    from lm_eval.api.model import T
+
 logger = ScreenLogger(__name__)
-
-try:
-    from lm_eval.evaluator import simple_evaluate
-    from lm_eval.loggers import EvaluationTracker
-    from lm_eval.models.huggingface import HFLM
-    from lm_eval.tasks import TaskManager
-    from lm_eval.utils import (
-        handle_non_serializable,
-        load_yaml_config,
-        make_table,
-        simple_parse_args_string,
-    )
-
-    if TYPE_CHECKING:
-        from lm_eval.api.model import T
-except ImportError as e:
-    logger.warning(
-        "lm_eval package is not available or have some compatibility issues with other packages, disable lm_eval evaluation support. Detailed error: %s",
-        e,
-    )
-
 
 SUPPORTED_MODEL_ARGS = {"enable_thinking", "think_end_token", "chat_template_args"}
 
