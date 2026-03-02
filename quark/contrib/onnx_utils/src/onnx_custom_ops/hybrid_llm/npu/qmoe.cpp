@@ -559,23 +559,86 @@ static void gather_expert_tokens(void* data, size_t index) {
   memcpy(dst_ptr, src_ptr, hidden_dim * payload->datum_size);
 }
 
+struct scatter_ws_payload {
+  const size_t* token_to_idx_ptr;
+  const top_k_info* base_top_k_ptr;
+  // bfloat16 data
+  const std::uint16_t* base_input_act_data_ptr;
+  std::uint16_t* base_dst_ptr;
+  int64_t hidden_dim;
+  int64_t k;
+  size_t m;
+};
+
 static void scatter_expert_tokens(void* data, size_t index) {
-  const gather_payload* payload = (gather_payload*)data;
+  const scatter_ws_payload* payload = (scatter_ws_payload*)data;
   const auto& k = payload->k;
   const auto& m = payload->m;
-
-  auto src_idx = payload->token_to_idx_ptr[index];
-  auto dst_idx_k = index % k;  // which expert
-  auto dst_idx_m = index / k;  // which token
-
   const auto& hidden_dim = payload->hidden_dim;
 
-  const auto* src_ptr = &payload->base_input_act_data_ptr[src_idx * hidden_dim];
-  // output layout is [k_experts, tokens, hidden_dim]
-  auto* dst_ptr =
-    &payload->base_dst_ptr[(dst_idx_k * m + dst_idx_m) * hidden_dim];
+  auto dst_idx_m = index;  // which token
 
-  memcpy(dst_ptr, src_ptr, hidden_dim * payload->datum_size);
+  std::uint16_t* dst_ptr = &payload->base_dst_ptr[dst_idx_m * hidden_dim];
+
+  // for zero-initializing
+  __m256i zeros = _mm256_setzero_si256();
+
+  // blocking inner loop
+  constexpr auto kBlockSize = 16;
+  const auto num_blocks = hidden_dim / kBlockSize;
+  const auto offset = num_blocks * kBlockSize;
+
+  for (auto expert_idx = 0; expert_idx < k; expert_idx++) {
+    const auto expert_weight =
+      payload->base_top_k_ptr[dst_idx_m * k + expert_idx].val;
+    const auto src_idx = payload->token_to_idx_ptr[dst_idx_m * k + expert_idx];
+    const auto* src_ptr =
+      &payload->base_input_act_data_ptr[src_idx * hidden_dim];
+
+    __m512 scale = _mm512_set1_ps(expert_weight);
+
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      const std::uint16_t* curr_src_ptr = &src_ptr[kBlockSize * block_idx];
+      std::uint16_t* curr_dst_ptr = &dst_ptr[kBlockSize * block_idx];
+      // read 16 bfloat16 - 8 in each 128-bit
+      __m256i src_packed16 =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_src_ptr));
+
+      // cast from bloat16 to float32
+      __m512 src = _mm512_cvtpbh_ps((__m256bh)src_packed16);
+
+      // reload dest that is in bfloat16
+      // zero initialize if this is first expert doing compute
+      __m256i dst_packed16 =
+        (0 == expert_idx)
+          ? zeros
+          : _mm256_loadu_si256(reinterpret_cast<const __m256i*>(curr_dst_ptr));
+
+      // cast from bloat16 to float32
+      __m512 dst = _mm512_cvtpbh_ps((__m256bh)dst_packed16);
+
+      // accumulate into dest with fused multiply-add to apply expert weight
+      dst = _mm512_fmadd_ps(src, scale, dst);
+
+      // cast back to bfloat16
+      __m256bh out_bf16 = _mm512_cvtneps_pbh(dst);
+
+      // store to dest
+      _mm256_storeu_si256(
+        reinterpret_cast<__m256i*>(curr_dst_ptr), (__m256i)out_bf16
+      );
+    }
+
+    for (auto j = offset; j < hidden_dim; j++) {
+      float p_sum = bfloat16_to_float_single(src_ptr[j]) * expert_weight;
+
+      // zero-initialize if this is first partial sum
+      auto curr_sum = (0 == expert_idx) ? 0 : dst_ptr[j];
+
+      p_sum += bfloat16_to_float_single(curr_sum);
+      dst_ptr[j] = float_to_bfloat16_2(p_sum);
+    }
+  }
 }
 
 struct weighted_sum_payload {
@@ -1251,53 +1314,28 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 #endif
   }
 
-  // step 8 - scatter outputs back to create top_k x M x hidden_dim input for
-  //          weighted sum
-  std::uint16_t* output_scatter_ptr = input_gate_up_ptr;
+  // step 8 - scatter outputs and do weighted sum
+  //          with expert weights  M x top_k
+  //          write to ORT output
+  auto output_tensor = ctx.GetOutput(0, input_act_dims);
+  auto out = output_tensor.GetTensorMutableData<std::uint16_t>();
 
-  gather_payload payload_scatter = {
-    token_to_idx.data(),  output_down_ptr, output_scatter_ptr,
-    hidden_dim,           top_k_,          m,
-    sizeof(std::uint16_t)
-  };
+  std::uint16_t* out_data_ptr = (std::uint16_t*)out;
 
-  ctx.ParallelFor(
-    scatter_expert_tokens, static_cast<size_t>(token_to_idx.size()), 0,
-    &payload_scatter
-  );
+  std::uint16_t* output_scatter_ptr = out_data_ptr;
 
-  // step 9 - run weighted sum with second input being M x top_k weights to
-  //          combine experts
-  //          output should be M x N - plan for NPU offload
-  //          do in place
-  std::uint16_t* output_weighted_sum_ptr = output_scatter_ptr;
-  weighted_sum_payload payload_ws = {
-    output_scatter_ptr,
+  scatter_ws_payload payload_scatter_ws = {
+    token_to_idx.data(),
     top_k_experts.data(),
-    output_weighted_sum_ptr,
+    output_down_ptr,
+    output_scatter_ptr,
     hidden_dim,
     top_k_,
     m
   };
-  ctx.ParallelFor(weighted_sum, static_cast<size_t>(m), 0, &payload_ws);
 
-  // NOTE: this was added since random output was observed when other custom ops
-  //       would use the same shared memory
-  const size_t scatter_out_buf_size =
-    m * top_k_ * hidden_dim * sizeof(std::uint16_t);
-  gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE, scatter_out_buf_size, 0);
-
-  // step 10 - copy to ORT output buffer
-  // Output activation - single output and same dims as input activation
-  auto output_tensor = ctx.GetOutput(0, input_act_dims);
-  auto out = output_tensor.GetTensorMutableData<uint16_t>();
-  auto output_count =
-    output_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
-  uint16_t* out_data_ptr = (uint16_t*)out;
-
-  memcpy(
-    out_data_ptr, output_weighted_sum_ptr,
-    m * hidden_dim * sizeof(std::uint16_t)
+  ctx.ParallelFor(
+    scatter_expert_tokens, static_cast<size_t>(m), 0, &payload_scatter_ws
   );
 
 #ifdef NPU_QMOE_PROFILE_EN

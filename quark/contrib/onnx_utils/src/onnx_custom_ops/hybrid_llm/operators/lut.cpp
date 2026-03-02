@@ -70,7 +70,7 @@ LutKernel::LutKernel(
     const auto& hybrid_opt_embedding_mmap_str =
       session_configs.at("hybrid_opt_embedding_mmap");
 
-    bool hybrid_opt_embedding_mmap = false;
+    bool hybrid_opt_embedding_mmap = true;
 
     if (!hybrid_opt_embedding_mmap_str.empty()) {
       // mmap embedding table instead of loading into memory
