@@ -4,7 +4,7 @@ evaluate
 git+https://github.com/felipemaiapolo/tinyBenchmarks
 immutabledict
 langdetect
-lm-eval>=0.4.8,<0.4.10
+lm-eval>=0.4.10,<0.4.12
 nltk>= 3.9.1
 numpy
 onnx
@@ -12,7 +12,6 @@ onnx_ir
 onnxruntime
 onnxruntime_extensions
 onnxruntime_genai>=0.6.0
-optimum[onnxruntime]
 py7zr
 rouge_score
 transformers

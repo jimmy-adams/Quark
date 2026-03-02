@@ -673,7 +673,7 @@ class QParamsLinearWithRotation(QParamsLinear):
                 K = None
 
                 # In case hadamard transform is used (non-trained case), it is serialized as torch.int8 with only `-1` and `1` values.
-                float_dtype = torch.float  # TODO: move that to QParamsLinear, and specify the correct dtype!
+                float_dtype = torch.float32
                 self.input_rotation = self.input_rotation.to(float_dtype)  # type: ignore
 
                 hadamard_K = self.input_rotation

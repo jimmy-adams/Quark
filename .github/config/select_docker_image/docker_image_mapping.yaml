@@ -115,12 +115,12 @@ mappings:
     python_version: "3.11"
     pytorch_version: "2.8.0"
     onnxruntime_version: "1.22.2"
-    transformers_version: "4.57"
+    transformers_version: "5.2.0"
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark
     tag: latest-rocm6.4-base-py3.11-torch2.8.0-onnxruntime1.22.2-ubuntu22.04
     is_public: false
-    description: Private Quark image for ROCm 6.4 and Ubuntu 22.04 with Python 3.11, PyTorch 2.8.0, ONNX Runtime 1.22.2, Transformers 4.57
+    description: Private Quark image for ROCm 6.4 and Ubuntu 22.04 with Python 3.11, PyTorch 2.8.0, ONNX Runtime 1.22.2, Transformers 5.2.0
 
   - accelerator_version: rocm-6.4
     os_version: ubuntu-22.04
@@ -142,12 +142,12 @@ mappings:
     python_version: "3.12"
     pytorch_version: "2.9.0"
     onnxruntime_version: "1.22.2"
-    transformers_version: "4.57"
+    transformers_version: "5.2.0"
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark
     tag: latest-cuda11.8.0-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
     is_public: false
-    description: Private Quark image for CUDA 11.8.0 and Ubuntu 22.04 with Python 3.12, PyTorch 2.9.0, ONNX Runtime 1.22.2, Transformers 4.57
+    description: Private Quark image for CUDA 11.8.0 and Ubuntu 22.04 with Python 3.12, PyTorch 2.9.0, ONNX Runtime 1.22.2, Transformers 5.2.0
 
   ##############################################################################
   # CPU Images
@@ -194,12 +194,36 @@ mappings:
     python_version: "3.12"
     pytorch_version: "2.9.0"
     onnxruntime_version: "1.22.2"
-    transformers_version: "4.57"
+    transformers_version: "5.2.0"
     registry: xcoartifactory.xilinx.com/uai-docker-local
     image: amd_quark
     tag: latest-cpu-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
     is_public: false
-    description: Private Quark image for CPU and Ubuntu 22.04 with Python 3.12, PyTorch 2.9.0, ONNX Runtime 1.22.2, Transformers 4.57
+    description: Private Quark image for CPU and Ubuntu 22.04 with Python 3.12, PyTorch 2.9.0, ONNX Runtime 1.22.2, Transformers 5.2.0
+
+  - accelerator_version: cpu
+    os_version: ubuntu-22.04
+    python_version: "3.13"
+    pytorch_version: "2.9.0"
+    onnxruntime_version: "1.23.2"
+    transformers_version: "5.2.0"
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark
+    tag: latest-cpu-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
+    is_public: false
+    description: Private Quark image for CPU and Ubuntu 22.04 with Python 3.12, PyTorch 2.9.0, ONNX Runtime 1.23.2, Transformers 5.2.0
+
+  - accelerator_version: cpu
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.0"
+    onnxruntime_version: "1.23.2"
+    transformers_version: "5.2.0"
+    registry: xcoartifactory.xilinx.com/uai-docker-local
+    image: amd_quark
+    tag: latest-cpu-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04
+    is_public: false
+    description: Private Quark image for CPU and Ubuntu 22.04 with Python 3.12, PyTorch 2.9.0, ONNX Runtime 1.23.2, Transformers 5.2.0
 
   - accelerator_version: cpu
     os_version: ubuntu-22.04

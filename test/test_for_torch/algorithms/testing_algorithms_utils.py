@@ -17,7 +17,8 @@ def assert_non_destructive_transform(algo_config: AlgoConfig, model_id: str):
     if "gpt-oss" in model_id or "gptoss" in model_id or "gpt_oss" in model_id:
         kwargs["quantization_config"] = Mxfp4Config(dequantize=True)
 
-    model = AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
+    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
+    model = AutoModelForCausalLM.from_pretrained(model_id, experts_implementation="eager", **kwargs)
     model = model.eval()
     model = model.to(torch_device)
 
@@ -31,7 +32,7 @@ def assert_non_destructive_transform(algo_config: AlgoConfig, model_id: str):
     with torch.no_grad():
         res_ref = model(**inp).logits
 
-    if model.config.model_type == "gpt_oss":
+    if model.config.model_type in ["gpt_oss", "qwen3_moe"]:
         prepare_for_moe_quant(model)
 
         with torch.no_grad():

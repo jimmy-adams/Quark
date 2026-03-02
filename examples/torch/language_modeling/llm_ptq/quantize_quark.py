@@ -37,7 +37,6 @@ from quark.torch.utils.llm import (
     get_model,
     get_tokenizer,
     prepare_for_moe_quant,
-    revert_model_patching,
 )
 
 # The code below demonstrates how to register custom model templates and
@@ -163,7 +162,6 @@ def main(args: argparse.Namespace) -> None:
         args.model_attn_implementation,
         trust_remote_code=args.trust_remote_code,
     )
-    prepare_for_moe_quant(model)
 
     # Check model compatibility with current Transformers version
     print("\n[INFO]: Checking model compatibility ...")
@@ -192,10 +190,6 @@ def main(args: argparse.Namespace) -> None:
         args.skip_quantization = True
     elif args.model_reload:
         print("\nRestore quantized model from hf_format safetensors file ...")
-
-        # TODO: This should be moved to quark namespace.
-        # Revert model transformations that were useful only for quantization (Transformers-specific).
-        revert_model_patching(model)
 
         model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
         args.skip_quantization = True
@@ -231,6 +225,8 @@ def main(args: argparse.Namespace) -> None:
 
     # 4. Quantization
     if not args.skip_quantization:
+        prepare_for_moe_quant(model)
+
         model_config_type = (
             model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
         )
@@ -254,10 +250,6 @@ def main(args: argparse.Namespace) -> None:
         # After quantization, freeze models - moving from soft weights that are quantized on the fly
         # to e.g. `QuantLinear.weight` actually holding the fake quantized weights.
         model = quantizer.freeze(model)
-
-        # TODO: This should be moved to quark namespace.
-        # Optionally, revert model transformations that were useful only for quantization (Transformers-specific).
-        revert_model_patching(model)
 
     if args.model_export is not None:
         if args.custom_mode != "quark" and args.export_weight_format == "fake_quantized":

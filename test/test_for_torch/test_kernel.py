@@ -60,7 +60,7 @@ def test_compile_kernel_rocm():
         logs = file.read().rstrip()
         offload_archs_single = set(re.findall(r"gfx\d+[a-zA-Z]*(?=[,\s])", logs))
 
-    os.environ["PYTORCH_ROCM_ARCH"] = "gfx90a,gfx942,gfx906"
+    os.environ["PYTORCH_ROCM_ARCH"] = "gfx90a,gfx942,gfx906,gfx950"
     kernel_dir = "test_kernel_ext_multiarch"
     compile_dir = Path(_get_build_directory(kernel_dir, False))
     if compile_dir.exists() and compile_dir.is_dir():
@@ -75,7 +75,7 @@ def test_compile_kernel_rocm():
         logs = file.read().rstrip()
         offload_archs_multi = set(re.findall(r"gfx\d+[a-zA-Z]*(?=[,\s])", logs))
 
-    assert len(offload_archs_multi - offload_archs_single) == 2
+    assert len(offload_archs_multi - offload_archs_single) == 3
     assert single_arch_compile_time < 0.6 * multi_arch_compile_time
 
 

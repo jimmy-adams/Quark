@@ -12,14 +12,20 @@ import numpy as np
 import onnxruntime
 import torch
 from datasets import load_dataset
-from optimum.onnxruntime import ORTModelForCausalLM
 from torch.nn import CrossEntropyLoss
 from torch.utils.data import DataLoader, Dataset, SequentialSampler
 from tqdm import tqdm
 from transformers import AutoTokenizer
 
+from quark.common.utils.import_utils import UnavailableObject, is_optimum_available
 from quark.experimental.cli import base_cli
 from quark.onnx.operators.custom_ops import get_library_path
+
+if is_optimum_available():
+    from optimum.onnxruntime import ORTModelForCausalLM
+else:
+    ORTModelForCausalLM = UnavailableObject("optimum[onnxruntime]")
+
 
 from .helper_utils import AverageMeter, load_dataloader
 

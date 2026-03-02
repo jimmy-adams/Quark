@@ -21,12 +21,11 @@ from lm_eval.api.task import Task
 from lm_eval.evaluator_utils import get_task_list
 from lm_eval.tasks import TaskManager, get_task_dict
 from onnxruntime import InferenceSession
-from optimum.onnxruntime import ORTModelForCausalLM
 from torch import nn as nn
 from transformers import AutoConfig, AutoTokenizer, tokenization_utils_base
 from utilities import _adjust_config, oga_generation
 
-from quark.common.utils.import_utils import is_package_lower_or_equal
+from quark.common.utils.import_utils import UnavailableObject, is_optimum_available, is_package_lower_or_equal
 from quark.contrib.llm_eval import (
     lm_eval_entrypoint,
     meteor_eval,
@@ -38,6 +37,11 @@ from quark.contrib.llm_eval import (
 )
 from quark.contrib.llm_eval.evaluation import ppl_eval_with_synthetic_dataset
 from quark.torch import import_model_from_safetensors
+
+if is_optimum_available():
+    from optimum.onnxruntime import ORTModelForCausalLM
+else:
+    ORTModelForCausalLM = UnavailableObject("optimum[onnxruntime]")
 
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))

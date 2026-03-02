@@ -54,7 +54,7 @@ This YAML file contains mappings from version combinations to Docker images. Eac
   python_version: "3.12"
   pytorch_version: "2.9.0"
   onnxruntime_version: "1.22.2"
-  transformers_version: "4.57"
+  transformers_version: "5.2.0"
   registry: xcoartifactory.xilinx.com/uai-docker-local
   image: amd_quark
   tag: latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04

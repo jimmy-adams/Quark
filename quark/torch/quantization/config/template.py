@@ -1287,7 +1287,7 @@ DEFAULT_TEMPLATES = {
     "qwen3_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*.gate"],
+        "exclude_layers_name": ["lm_head", "*.gate", "*.gate.linear"],
         "awq_config": "qwen3_moe",
         "gptq_config": "qwen3_moe",
         "gptaq_config": "qwen3_moe",

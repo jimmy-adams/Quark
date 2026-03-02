@@ -56,7 +56,7 @@ def main():
     parser.add_argument(
         "--transformers-version",
         default=None,
-        help="Transformers version (e.g., '4.57'). Optional.",
+        help="Transformers version (e.g., '5.2.0'). Optional.",
     )
 
     args = parser.parse_args()

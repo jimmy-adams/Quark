@@ -1074,7 +1074,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
-      transformers_version: 4.57
+      transformers_version: 5.2.0
       os_version: ubuntu-22.04
     secrets: inherit
   Prepare-ptq-cli-matrix:
@@ -1263,7 +1263,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
-      transformers_version: 4.57
+      transformers_version: 5.2.0
       os_version: ubuntu-22.04
     secrets: inherit
   Prepare-vision-matrix:
@@ -1306,7 +1306,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
-      transformers_version: 4.57
+      transformers_version: 5.2.0
       os_version: ubuntu-22.04
     secrets: inherit
   Prepare-diffusers-matrix:
@@ -1367,7 +1367,7 @@ jobs:
       onnxruntime_version: 1.22.2
       torch_version: 2.9.0
       accelerator_version: rocm-6.4
-      transformers_version: 4.57
+      transformers_version: 5.2.0
       os_version: ubuntu-22.04
     secrets: inherit
   # This job runs after all matrix jobs are complete.

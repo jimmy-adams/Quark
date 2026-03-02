@@ -103,7 +103,7 @@ jobs:
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+        transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
     # runs-on:
     #   group: enterpriseRunnerGroupAllOrgs
     #   labels: [xco,Ubuntu]
@@ -183,7 +183,7 @@ jobs:
         onnxruntime-version: ["1.22.2"]
         torch-version: ["2.9.0"]
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.57"]
+        transformers-version: ["5.2.0"]
     runs-on: ${{ fromJSON(format('["Ubuntu", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
     - name: Check out source code
@@ -271,7 +271,7 @@ jobs:
   #       onnxruntime-version: ["1.22.2"]  # The latest version
   #       torch-version: ["2.9.0"]  # The latest version
   #       os-version: ["ubuntu-22.04"]
-  #       transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+  #       transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
   #   runs-on: [Ubuntu, CUDA]
   #   steps:
   #   - name: Check out source code
@@ -357,7 +357,7 @@ jobs:
         python-version: ["3.13"]
         onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
-        transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+        transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
     runs-on: [Windows, CPU-Only]
     steps:
       - name: Checkout
@@ -439,7 +439,7 @@ jobs:
         python-version: ["3.13"]
         onnxruntime-version: ["1.22.0"]
         torch-version: ["2.9.0"]
-        transformers-version: ["4.57"]
+        transformers-version: ["5.2.0"]
     runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
       - name: Checkout
@@ -536,7 +536,7 @@ jobs:
   #       python-version: ["3.13"]
   #       onnxruntime-version: ["1.22.0"]
   #       torch-version: ["2.9.0"]
-  #       transformers-version: ["4.57"] # Policy: Use expected transformers version to be supported along next Quark public release
+  #       transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
   #   runs-on: [Windows, ROCm]
   #   steps:
   #     - name: Checkout

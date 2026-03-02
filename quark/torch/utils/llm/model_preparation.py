@@ -4,6 +4,7 @@
 #
 import os
 import random
+from typing import TYPE_CHECKING
 
 import numpy as np
 from tqdm import tqdm
@@ -30,12 +31,17 @@ if is_transformers_available():
         AutoTokenizer,
         MllamaForConditionalGeneration,
     )
-    from transformers.models.dbrx.modeling_dbrx import DbrxExperts
+    from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxRouter
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
     from transformers import Llama4ForConditionalGeneration
-    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
+    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
+    from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeExperts  # type: ignore[attr-defined]
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
+    from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeTopKRouter  # type: ignore[attr-defined]
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config  # type: ignore[attr-defined]
     from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
@@ -45,16 +51,20 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.57
     from transformers import Qwen3VLMoeForConditionalGeneration  # type: ignore[attr-defined]
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
+if TYPE_CHECKING:
+    from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 from quark.common.utils.log import ScreenLogger
 
 from ..torch_utils import setattr_recursive
-from .module_replacement.dbrx_expert import DbrxExperts_
+from .module_replacement.dbrx_expert import DbrxExperts_, fix_dbrx_router
 from .module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
     replace_gptoss_topkrouter_with_linear,
     replace_granite_moe_experts_with_linear,
     replace_llama4_experts_with_sequential,
+    replace_qwen3_moe_experts_with_linear,
+    replace_qwen3moe_topkrouter_with_linear,
     replace_qwen3vlmoe_experts_with_linear,
 )
 
@@ -63,7 +73,7 @@ logger = ScreenLogger(__name__)
 
 def get_tokenizer(
     ckpt_path: str, max_seq_len: int = 2048, model_type: str | None = None, trust_remote_code: bool = True
-) -> AutoTokenizer:
+) -> "PreTrainedTokenizerBase":
     logger.info(f"Initializing tokenizer from {ckpt_path}")
     tokenizer = AutoTokenizer.from_pretrained(ckpt_path, padding_side="left", trust_remote_code=trust_remote_code)  # type: ignore[no-untyped-call]
     if model_type and model_type in ["qwen", "qwen2"]:
@@ -82,10 +92,18 @@ def get_tokenizer(
 
 
 # TODO: we should implement a proper model patcher in quark namespace, well tested, with well supported cases / modularity. This if/else design is not tractable.
-def prepare_for_moe_quant(model: nn.Module) -> None:
-    if model.config.model_type in ["dbrx", "llama4"]:
+def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
+    if model.config.model_type in ["qwen3_5", "glm4_moe_lite", "glm_moe_dsa", "glm4_moe"]:
+        raise ValueError(
+            f"The model architecture model.config.model_type={model.config.model_type} is not yet supported in Quark."
+        )
+    elif model.config.model_type in ["dbrx", "llama4"]:
         for name, module in model.named_modules(remove_duplicate=False):
-            if isinstance(module, DbrxExperts):
+            if isinstance(module, DbrxRouter):
+                # Fix DbrxRouter for transformers v5+ bug
+                fix_dbrx_router(module, model.config.d_model)
+                logger.info(f"Fixed DbrxRouter dimensions for transformers v5+: {name}")
+            elif isinstance(module, DbrxExperts):
                 new_experts = DbrxExperts_.from_float(module)
                 setattr_recursive(model, name, new_experts)
                 logger.info(f"Module replaced for quantization: {name} ({type(module)} -> {type(new_experts)})")
@@ -96,11 +114,14 @@ def prepare_for_moe_quant(model: nn.Module) -> None:
             model.named_modules(remove_duplicate=False),
             desc="Replacing GptOssExperts implementation to use torch.nn.Linear for quantization",
         ):
+            # NOTE: MOE router patching is useful only in case the router is quantized,
+            # or in case we use rotation.
             if isinstance(module, GptOssExperts):
-                replace_gptoss_experts_with_linear(experts_module=module)
+                replace_gptoss_experts_with_linear(experts_module=module, reload=reload)
 
-            if isinstance(module, GptOssTopKRouter):
-                replace_gptoss_topkrouter_with_linear(router=module)
+            if not reload:
+                if isinstance(module, GptOssTopKRouter):
+                    replace_gptoss_topkrouter_with_linear(router=module)
     elif model.config.model_type == "granitemoehybrid":
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GraniteMoeHybridMoE):
@@ -109,6 +130,19 @@ def prepare_for_moe_quant(model: nn.Module) -> None:
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, Qwen3VLMoeTextExperts):
                 replace_qwen3vlmoe_experts_with_linear(module)
+    elif model.config.model_type == "qwen3_moe":
+        if is_transformers_version_higher_or_equal("5.0.0"):
+            for name, module in tqdm(
+                model.named_modules(remove_duplicate=False), desc="Replacing Qwen3MoeExperts to use nn.Linear"
+            ):
+                if isinstance(module, Qwen3MoeExperts):
+                    replace_qwen3_moe_experts_with_linear(module, reload=reload)
+
+                # NOTE: MOE router patching is useful only in case the router is quantized,
+                # or in case we use rotation.
+                if not reload:
+                    if isinstance(module, Qwen3MoeTopKRouter):
+                        replace_qwen3moe_topkrouter_with_linear(router=module)
 
 
 def revert_model_patching(model: nn.Module) -> None:
@@ -132,6 +166,26 @@ def revert_model_patching(model: nn.Module) -> None:
                     router = GptOssTopKRouter(model.config)  # type: ignore[no-untyped-call]
                     router.weight = weight
                     router.bias = bias
+
+                setattr_recursive(model, name, router)
+    elif model.config.model_type == "qwen3_moe" and is_transformers_version_higher_or_equal("5.0.0"):
+        for name, module in model.named_modules(remove_duplicate=False):
+            if isinstance(module, Qwen3MoeTopKRouter):
+                if not hasattr(module, "linear"):
+                    # qwen3_moe router should normally be replaced by an nn.Linear, e.g. to quantize it or to apply offline rotations on it. However, it is not strictly required.
+                    continue
+                else:
+                    if not isinstance(module.linear, nn.Linear):
+                        # Case where the router is quantized.
+                        # We leave the state_dict as `router.linear.weight`.
+                        continue
+
+                weight = module.linear.weight
+                device = module.linear.weight.device
+
+                with torch.device(device):
+                    router = Qwen3MoeTopKRouter(model.config)  # type: ignore[no-untyped-call]
+                    router.weight = weight
 
                 setattr_recursive(model, name, router)
 
@@ -270,17 +324,17 @@ def get_model(
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.
     model.config._name_or_path = ckpt_path
 
-    model.eval()
+    model.eval()  # type: ignore[no-untyped-call]
     model_dtype = next(model.parameters()).dtype
 
     return model, model_dtype
 
 
-def save_model(model: nn.Module, tokenizer: AutoTokenizer | None, save_dir: str) -> None:
+def save_model(model: nn.Module, tokenizer: "PreTrainedTokenizerBase | None", save_dir: str) -> None:
     model.save_pretrained(save_dir, safe_serialization=True)  # type: ignore[attr-defined]
     if tokenizer is None and getattr(model.config, "_name_or_path", None):  # type: ignore[attr-defined]
         try:
-            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)  # type: ignore[attr-defined,no-untyped-call]
+            tokenizer = AutoTokenizer.from_pretrained(model.config._name_or_path, trust_remote_code=True)  # type: ignore
             logger.info(f"Saving tokenizer from pretrained: {model.config._name_or_path}")  # type: ignore[attr-defined]
         except Exception:
             logger.exception("Failed to load tokenizer for saving.")

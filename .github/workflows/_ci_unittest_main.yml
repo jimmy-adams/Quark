@@ -25,7 +25,7 @@ on:
       transformers-version:
         required: true
         type: string
-        description: "Transformers version (e.g. 4.57). Policy: Test 2 versions - chosen stable and latest. Installed in conda env by tools/ci/install_quark.sh"
+        description: "Transformers version (e.g. 5.2.0). Policy: Test 2 versions - chosen stable and latest. Installed in conda env by tools/ci/install_quark.sh"
       test-quark-component:
         required: true
         type: string

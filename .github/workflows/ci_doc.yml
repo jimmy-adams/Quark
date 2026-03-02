@@ -193,7 +193,7 @@ jobs:
         onnxruntime-version: ["1.22.2"]  # The latest version
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.57"]  # Policy: Use expected transformers version to be supported along next Quark public release
+        transformers-version: ["5.2.0"]  # Policy: Use expected transformers version to be supported along next Quark public release
     runs-on: ${{ needs.parse_workflow_inputs.outputs.check_if_jupyter_notebooks_will_be_executed == 'true' && fromJSON('["build_jupyter_notebooks"]') || fromJSON('["Ubuntu", "ROCm", "xco"]') }}
     timeout-minutes: 10080
     outputs:

@@ -19,6 +19,7 @@
 import importlib
 import importlib.metadata
 import importlib.util  # type: ignore[attr-defined]
+from typing import Any
 
 from packaging import version
 
@@ -74,6 +75,7 @@ _is_vllm_available, _ = _is_package_available("vllm")  # pragma: no cover
 _compressed_tensors_available, _compressed_tensors_version = _is_package_available(
     "compressed_tensors"
 )  # pragma: no cover
+_optimum_available, _ = _is_package_available("optimum")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
@@ -140,6 +142,10 @@ def is_psutil_available() -> bool:  # pragma: no cover
     return _psutil_available
 
 
+def is_optimum_available() -> bool:  # pragma: no cover
+    return _optimum_available
+
+
 def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:
     _, package_version = _is_package_available(package_name)
 
@@ -155,3 +161,33 @@ def is_gguf_available_and_version_0_6_0() -> bool:  # pragma: no cover
 
 def is_compressed_tensors_available() -> bool:  # pragma: no cover
     return _compressed_tensors_available
+
+
+class UnavailableObject:
+    def __init__(self, package_name: str, message: str | None = None):
+        # Use object.__setattr__ to bypass our custom __setattr__
+        object.__setattr__(self, "_package_name", package_name)
+        object.__setattr__(self, "_message", message)
+
+    def _raise_error(self) -> None:
+        if self._message:
+            error_msg = self._message
+        else:
+            error_msg = f"'{self._package_name}' is not available. Please make sure it is installed."
+        raise ImportError(error_msg)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> None:
+        """Raise error when trying to instantiate"""
+        self._raise_error()
+
+    def __getattr__(self, name: Any) -> None:
+        """Raise error when accessing any attribute/method"""
+        self._raise_error()
+
+    def __setattr__(self, name: Any, value: Any) -> None:
+        """Raise error when setting any attribute"""
+        self._raise_error()
+
+    def __getitem__(self, key: Any) -> None:
+        """Raise error when using subscript notation"""
+        self._raise_error()

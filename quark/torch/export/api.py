@@ -28,10 +28,12 @@ from quark.common.utils.import_utils import (
     is_gguf_available_and_version_0_6_0,
     is_safetensors_available,
     is_transformers_available,
+    is_transformers_version_higher_or_equal,
 )
 from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.export.config.config import JsonExporterConfig
+from quark.torch.export.constants import QUARK_AWQ_WEIGHT_CONVERSIONS, QUARK_WEIGHT_CONVERSIONS
 from quark.torch.export.json_export.builder.native_model_info_builder import NativeModelInfoBuilder
 from quark.torch.export.main_export.model_post_process import ModelPostProcessor
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser, get_layer_quant_config
@@ -53,7 +55,7 @@ from quark.torch.quantization.model_transformation import (
     import_model_with_cache_from_safetensors,
 )
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
-from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT, setattr_recursive
+from quark.torch.utils import setattr_recursive
 
 if is_gguf_available_and_version_0_6_0():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
@@ -241,7 +243,15 @@ class SafetensorsExporter(BaseExporter):
 
         if self.weight_format == "real_quantized":
             # Useful only for Transformers models, see the comment below regarding the serialization keys.
-            processed_model._fix_state_dict_key_on_save = staticmethod(_fix_state_dict_key_on_save)
+            if is_transformers_version_higher_or_equal("4.99"):
+                # like weight_quantizer.0.scale, weight_quantizer.1.scale
+
+                if self.custom_mode == "awq":
+                    processed_model._weight_conversions = QUARK_AWQ_WEIGHT_CONVERSIONS
+                else:
+                    processed_model._weight_conversions = QUARK_WEIGHT_CONVERSIONS
+            else:
+                processed_model._fix_state_dict_key_on_save = staticmethod(_fix_state_dict_key_on_save)
 
         # Export using HF format
         export_hf_model(model=processed_model, export_dir=str(self.output_dir))
@@ -736,10 +746,15 @@ class SafetensorsImporter(BaseImporter):
 
             if has_non_persistent_buffers:
                 if not self.multi_device:
-                    raise ValueError(
-                        "Importing a model on meta device while it contains non-persistent buffers is not supported when multi_device=False. "
-                        "Please use multi_device=True or load the model on a real device first."
-                    )
+                    for name, module in self.model.named_modules():
+                        for buffer_name in module._non_persistent_buffers_set:
+                            # NOTE: How could a buffer be None here? Does this case really exist anywhere?
+                            buffer = getattr(module, buffer_name, None)
+                            if buffer is not None and buffer.device.type == "meta":
+                                raise ValueError(
+                                    "Importing a model containing non-persistent buffers on meta device is not supported. Consider initializing the model with `no_init_weights()` and `init_empty_weights()` context to initialize non-persistent buffers only."
+                                )
+
                 # Initialize non-persistent buffers from meta device (only when multi_device=True)
                 for name, module in self.model.named_modules():
                     if len(module._non_persistent_buffers_set) > 0:
@@ -764,15 +779,23 @@ class SafetensorsImporter(BaseImporter):
         # Build model with quantization support
         model = _build_quantized_model(self.model, model_config, checkpoint_weights)
 
-        # Handle parameter untying
-        if is_accelerate_available():
-            _untie_parameters(model, checkpoint_weights)
-
         # Save cache-related keys BEFORE any filtering or state_dict operations
         # (needed for real_quantized mode where these keys are not in model's state_dict)
         cache_state_dict = {
             k: v for k, v in checkpoint_weights.items() if ".output_scale" in k and ("k_proj" in k or "v_proj" in k)
         }
+
+        # e.g. fix .qweight -> .weight_quantizer.weight
+        # .weight_scale -> .weight_quantizer.scale
+        checkpoint_weights = _fix_loaded_weights_key_mismatch(
+            checkpoint_weights,
+            weight_format=model_config.weight_format,
+            custom_mode=model_config.quantization_config["quant_method"],
+        )
+
+        # Handle parameter untying
+        if is_accelerate_available():
+            _untie_parameters(model, checkpoint_weights)
 
         if cache_state_dict:
             logger.debug(
@@ -781,16 +804,6 @@ class SafetensorsImporter(BaseImporter):
 
         # Get current model state dict
         model_state_dict = model.state_dict()
-
-        # There is a mismatch between serialized checkpoints and `QParamsLinear` parameters/buffers keys.
-        # See context in #3665.
-        # TODO: Remove condition once we drop transformers<=4.56 support.
-        if not QPARAMSLINEAR_OVERRIDES_STATE_DICT:
-            checkpoint_weights = _fix_loaded_weights_key_mismatch(
-                checkpoint_weights,
-                weight_format=model_config.weight_format,
-                custom_mode=model_config.quantization_config["quant_method"],
-            )
 
         # In case we are loading the quantized weights into a model that is not on meta device,
         # we re-use the original device the weights were placed on, as `assign=True` is used later.

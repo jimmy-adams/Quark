@@ -22,7 +22,7 @@ Usage:
         --python-version 3.12 \
         --pytorch-version 2.9.1 \
         [--onnxruntime-version 1.22.2] \
-        [--transformers-version 4.57] \
+        [--transformers-version 5.2.0] \
         [--output-format image_tag|image|tag|json]
 
 Examples:
@@ -460,7 +460,7 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--transformers-version",
         default=None,
-        help="Transformers version (e.g., '4.57'). Optional.",
+        help="Transformers version (e.g., '5.2.0'). Optional.",
     )
     parser.add_argument(
         "--output-format",

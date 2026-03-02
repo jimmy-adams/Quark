@@ -52,7 +52,7 @@ jobs:
         onnxruntime-version: ["1.21.1"]  # The **PREVIOUS** minor release (not patch versions - e.g. 1.21.0 and 1.21.1) BEFORE the latest release (e.g., 1.22.2)
         torch-version: ["2.9.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["4.57"]  # Policy for ONNX: Test only with chosen stable version for upcoming quark release (4.57). Latest version testing happens in torch workflow.
+        transformers-version: ["5.2.0"]  # Policy for ONNX: Test only with chosen stable version for upcoming quark release (4.57). Latest version testing happens in torch workflow.
     uses: ./.github/workflows/_ci_unittest_main.yml
     with:
       python-version: ${{ matrix.python-version }}

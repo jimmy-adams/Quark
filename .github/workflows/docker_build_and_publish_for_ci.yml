@@ -121,7 +121,7 @@ jobs:
       image-name: "amd_quark"
       image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
       tag-as-latest: true
-      transformers-version: "4.57"
+      transformers-version: "5.2.0"
 
     secrets:
       XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"

@@ -13,7 +13,44 @@ if is_torch_available():
     import torch.nn as nn
 
 if is_transformers_available():
-    from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts
+    from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts, DbrxRouter
+
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
+
+
+def fix_dbrx_router(router: DbrxRouter, model_hidden_size: int) -> None:
+    """
+    Fix DbrxRouter for transformers v5+ where the router incorrectly uses
+    config.ffn_config.ffn_hidden_size instead of config.d_model.
+
+    In transformers v4.57, DbrxRouter used the model's hidden_size (d_model).
+    In transformers v5+, it incorrectly uses ffn_hidden_size, causing dimension mismatches.
+
+    Args:
+        router: The DbrxRouter instance to fix
+        model_hidden_size: The correct hidden size (config.d_model)
+    """
+    if not is_transformers_version_higher_or_equal("5.0.0"):
+        # No fix needed for v4.x
+        return
+
+    current_in_features = router.layer.in_features
+    if current_in_features == model_hidden_size:
+        # Already correct
+        return
+
+    # Router layer has wrong input size, need to recreate it
+    num_experts = router.layer.out_features
+    device = router.layer.weight.device
+    dtype = router.layer.weight.dtype
+
+    # Create new linear layer with correct dimensions
+    new_layer = nn.Linear(model_hidden_size, num_experts, bias=False, device=device, dtype=dtype)
+
+    # Note: We cannot preserve the old weights since dimensions don't match.
+    # The router will need to be loaded from checkpoint or reinitialized.
+    router.layer = new_layer
+    router.hidden_size = model_hidden_size
 
 
 class DbrxExpertGLU_(nn.Module):
@@ -35,8 +72,8 @@ class DbrxExpertGLU_(nn.Module):
 class DbrxExperts_(nn.Module):
     def __init__(self, experts_module: DbrxExperts):
         super().__init__()
-        self.moe_num_experts = experts_module.moe_num_experts
-        self.mlp = nn.ModuleList([DbrxExpertGLU_(experts_module.mlp) for _ in range(self.moe_num_experts)])
+        self.num_experts = experts_module.num_experts
+        self.mlp = nn.ModuleList([DbrxExpertGLU_(experts_module.mlp) for _ in range(self.num_experts)])
         w1_chunked = experts_module.mlp.w1.view(
             experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size, experts_module.mlp.hidden_size
         )
@@ -46,7 +83,7 @@ class DbrxExperts_(nn.Module):
         w2_chunked = experts_module.mlp.w2.view(
             experts_module.mlp.moe_num_experts, experts_module.mlp.ffn_hidden_size, experts_module.mlp.hidden_size
         )
-        for idx in range(self.moe_num_experts):
+        for idx in range(self.num_experts):
             self.mlp[idx].w1.weight.data = w1_chunked[idx].contiguous()
             self.mlp[idx].v1.weight.data = v1_chunked[idx].contiguous()
             self.mlp[idx].w2.weight.data = w2_chunked[idx].t().contiguous()
@@ -59,13 +96,33 @@ class DbrxExperts_(nn.Module):
         return cls(experts_module=float_module)
 
     def forward(
-        self, x: torch.Tensor, weights: torch.Tensor, top_weights: torch.Tensor, top_experts: torch.LongTensor
+        self,
+        x: torch.Tensor,
+        weights_or_top_k_index: torch.Tensor,
+        top_weights_or_top_k_weights: torch.Tensor | None = None,
+        top_experts: torch.LongTensor | None = None,
     ) -> torch.Tensor:
+        """
+        Forward pass supporting both transformers v4 and v5 signatures.
+
+        Transformers v4.57: forward(x, weights, top_weights, top_experts)
+        Transformers v5+:   forward(x, top_k_index, top_k_weights)
+        """
+        # Detect which version based on the number of arguments
+        if top_experts is None:
+            # v5 signature: (x, top_k_index, top_k_weights)
+            top_experts = weights_or_top_k_index
+            top_weights = top_weights_or_top_k_weights
+        else:
+            # v4 signature: (x, weights, top_weights, top_experts)
+            # weights_or_top_k_index is actually 'weights' (unused in this implementation)
+            top_weights = top_weights_or_top_k_weights
+
         bsz, q_len, hidden_size = x.shape
         x = x.view(-1, hidden_size)
         out = torch.zeros_like(x)
-        expert_mask = nn.functional.one_hot(top_experts, num_classes=self.moe_num_experts).permute(2, 1, 0)
-        for expert_idx in range(0, self.moe_num_experts):
+        expert_mask = nn.functional.one_hot(top_experts, num_classes=self.num_experts).permute(2, 1, 0)
+        for expert_idx in range(0, self.num_experts):
             topk_idx, token_idx = torch.where(expert_mask[expert_idx])
             if token_idx.shape[0] == 0:
                 continue

@@ -14,9 +14,9 @@ try:
     from transformers import AutoProcessor  # type: ignore[attr-defined]
     from transformers.processing_utils import ProcessorMixin
 
-except ImportError:
+except ImportError as e:
     print(
-        "AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/experimental/cli/requirements.txt`."
+        f"AMD Quark CLI dependencies need to be installed with `pip3 install -r quark/experimental/cli/requirements.txt`: {e}."
     )
     exit(1)
 
@@ -36,8 +36,8 @@ try:
         get_tokenizer,
         prepare_for_moe_quant,
     )
-except ImportError:
-    print("AMD Quark needs to be installed with e.g. `pip3 install amd-quark`.")
+except ImportError as e:
+    print(f"AMD Quark needs to be installed with e.g. `pip3 install amd-quark`: {e}.")
     exit(1)
 
 logger = ScreenLogger(__name__)

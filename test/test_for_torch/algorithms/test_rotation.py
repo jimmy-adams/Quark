@@ -47,6 +47,7 @@ from quark.torch.quantization import (
 )
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils import getattr_recursive
+from quark.torch.utils.llm import prepare_for_moe_quant
 
 if torch.device(torch_device).type == "cpu" or torch.version.cuda is not None:
     ATTN_IMPLEMENTATION = "sdpa"
@@ -137,7 +138,7 @@ SCALING_LAYERS_QWEN_MOE = {
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.up_proj",
                 "model.layers.layer_id.mlp.experts.*.gate_proj",
-                "model.layers.layer_id.mlp.gate",
+                "model.layers.layer_id.mlp.gate.linear",
             ],
         },
     ],
@@ -161,7 +162,7 @@ SCALING_LAYERS_QWEN_MOE = {
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.up_proj",
                 "model.layers.layer_id.mlp.experts.*.gate_proj",
-                "model.layers.layer_id.mlp.gate",
+                "model.layers.layer_id.mlp.gate.linear",
             ],
         },
     ],
@@ -238,7 +239,10 @@ MODEL_TYPE_TO_SCALING_LAYERS = {
 def run_rotation_training(
     quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool, steps: int = 30
 ):
-    model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
+    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
+    model = AutoModelForCausalLM.from_pretrained(
+        model_id, attn_implementation=ATTN_IMPLEMENTATION, experts_implementation="eager"
+    )
     model = model.eval()
 
     # Qwen/Qwen3-30B-A3B is quite big for a unit test.
@@ -258,7 +262,16 @@ def run_rotation_training(
     ).to(torch_device)
 
     with torch.no_grad():
+        reference_output_before_patch = model(**inp).logits
+
+    if model.config.model_type in ["gpt_oss", "qwen3_moe"]:
+        prepare_for_moe_quant(model)
+
+    with torch.no_grad():
         reference_output = model(**inp).logits
+
+    # TODO: test this elsewhere & remove this check.
+    assert torch.allclose(reference_output_before_patch, reference_output, atol=1e-3, rtol=1e-3)
 
     original_weights = {name: param.clone() for name, param in model.named_parameters()}
 
@@ -348,7 +361,6 @@ def run_rotation_training(
             logging_dir=tmpdir,
             do_eval=False,
             do_train=True,
-            overwrite_output_dir=True,
             gradient_checkpointing=True,
             max_steps=steps,
             lr_scheduler_type="cosine",
@@ -1156,12 +1168,16 @@ def test_serialization_and_reload(
     algo_config = [rotation_config]
 
     global_config = QLayerConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
-    quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate"])
+    quant_config = QConfig(
+        global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate", "*.gate.linear"]
+    )
 
     with sdpa_kernel(SDPBackend.MATH):
         model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
         model = model.eval()
         model = model.to(device_test)
+
+        prepare_for_moe_quant(model)
 
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model)

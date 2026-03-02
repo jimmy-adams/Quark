@@ -414,6 +414,8 @@ class HadamardTransform(nn.Module):
             else:
                 rotation_matrix = hadamard_K
 
+            # Ensure rotation matrix stays in float32 for numerical match.
+            rotation_matrix = rotation_matrix.to(torch.float32)
             rotation_matrix = rotation_matrix / math.sqrt(self.rotation_size)
         else:
             assert K is not None

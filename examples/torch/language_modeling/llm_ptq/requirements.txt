@@ -10,6 +10,6 @@ nltk
 pillow
 psutil
 tiktoken
-transformers<5.0
+transformers<5.3
 transformers_stream_generator
 zstandard
