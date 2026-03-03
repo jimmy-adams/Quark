@@ -7,6 +7,7 @@ from . import register_model
 @register_model
 class GptOss(LlmModelBase):
     model_type = LlmModel.GPT_OSS
+    default_jit_enabled = False
 
     def _override_eager_attributes(self) -> None:
         self._set_attribute("skip_lm_head", "True")
@@ -14,9 +15,12 @@ class GptOss(LlmModelBase):
 
     def _override_eager_operators(self, operators: set[str]) -> set[str]:
         assert self.llm_mode == LlmMode.NPU_EAGER, "gpt-oss model only supports npu_eager mode"
+        # qmoe is excluded by default, add it back
         operators.add("qmoe")
+        # always enable embeddings, indepenednt of memory priority
         operators.add("embeddings")
-        operators.add("sslrn")
+        # disable first SLRN offload as no txns present
+        operators.discard("slrn")
 
         return operators
 

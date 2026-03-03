@@ -8,7 +8,6 @@ import functools
 import importlib
 import importlib.resources
 import importlib.util
-import json
 import logging
 import logging.handlers
 import shutil
@@ -564,16 +563,7 @@ def partition_main(args: argparse.Namespace) -> None:
         else:
             logger.handlers[0].setLevel(logging.INFO)
 
-    def dynamic_shape_list_handler(value: str) -> Any:
-        value = json.loads(value.replace("'", '"').strip())
-        if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
-            raise TypeError("invalid dynamic_shape_list attr, shoudl be list(dict)")
-        return value
-
-    custom_handlers = {
-        "dynamic_shape_list": dynamic_shape_list_handler,
-    }
-    runtime_attributes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.attributes, custom_handlers)
+    runtime_attributes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.attributes)
 
     input_path = input_path.absolute()
     output_path = output_path.absolute()

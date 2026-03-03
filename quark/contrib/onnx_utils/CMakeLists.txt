@@ -46,6 +46,7 @@ option(ONNX_UTILS_BUILD_TESTS "Build tests" OFF)
 option(ONNX_UTILS_USE_STATIC_PROTOBUF "Use static protobuf" ON)
 option(ONNX_UTILS_USE_STATIC_DD "Use static DynamicDispatch" ON)
 option(ONNX_UTILS_USE_RYZENAI_EP "Use RyzenAI EP" OFF)
+option(ONNX_UTILS_MSVC_STATIC_RUNTIME "Use static runtime for MSVC builds" OFF)
 set(
   RYZENAI_BIN_METADATA_REPO_URL
   "https://gitenterprise.xilinx.com/FaaSApps/ryzenai_bin_metadata.git"
@@ -93,6 +94,9 @@ if(WIN32)
     CACHE STRING
     "Flags to add to all compilation targets by default"
   )
+  if(ONNX_UTILS_MSVC_STATIC_RUNTIME)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  endif()
 else()
   set(
     ONNX_UTILS_DEFAULT_COMPILE_OPTIONS

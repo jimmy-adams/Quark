@@ -23,6 +23,7 @@ def replacement(
     domain = params.get_domain(skipsimplified_node.op_type)
 
     new_nodes = []
+    new_inputs = []
     new_tvis = []
 
     pre_cast_0, pre_tvi_0 = cast.add_cast_dtype_to_bfloat16_auto(
@@ -30,6 +31,7 @@ def replacement(
     )
     # this is used to match and remove casts in hybrid_llm_add_cast_attributes
     pre_cast_0[0].name += ".hybrid_llm_0"
+    new_inputs.append(pre_cast_0[0].output[0])
     new_nodes.extend(pre_cast_0)
     new_tvis.extend(pre_tvi_0)
 

@@ -64,6 +64,10 @@ class LlmModelBase:
         for key, value in self.args.attributes.items():
             self._set_attribute(key, value)
 
+        if self.args.dry_run:
+            print(f"Saving strategy to {output_strategy_path}")
+            return
+
         with open(output_strategy_path, "w") as f:
             yaml.dump(self.base_strategy, f)
 
@@ -107,6 +111,8 @@ class LlmModelBase:
 
         self._prune_logits(True)
 
+        self.pass_builder.add_step(self._path("normalize"))
+
         for operator in operators:
             if operator not in self.args.exclude:
                 self.pass_builder.add_step(self._path(operator))
@@ -122,10 +128,11 @@ class LlmModelBase:
             self.pass_builder.add_conditional_pass("hybrid_llm_kv_cache_to_bf16", "hybrid_llm_gqo")
             self.pass_builder.add_step(self._path("simplify_casts_eager_npu"))
 
-        self.pass_builder.add_step(self._common_path("simplify_casts"))
         self.pass_builder.add_step(self._path("cast_logits"))
-        self.pass_builder.add_step(self._path("cleanup"))
         self.pass_builder.add_step(self._path("postprocess"))
+
+        self.pass_builder.add_post_step(self._common_path("simplify_casts"))
+        self.pass_builder.add_post_step(self._path("cleanup"))
 
         self._set_default_jit_attribute(self.default_jit_enabled)
 
@@ -147,12 +154,16 @@ class LlmModelBase:
     def _token_fusion(self) -> None:
         self._set_token_fusion_attributes()
 
+        self.pass_builder.add_step(self._path("normalize"))
+
         if self.args.dynamic_attention_mask:
             self.pass_builder.add_step(self._path("dynamic_attention_mask"))
 
         if self._priority_memory():
             self.pass_builder.add_step(self._path("embeddings"))
             self._enable_offload_embedding()
+
+        self.pass_builder.add_pass("hybrid_llm_pad_sin_cos_cache")
 
         self.pass_builder.add_step(self._path("dd_token"))
         self.pass_builder.add_step(self._common_path("simplify_casts"))
@@ -165,13 +176,16 @@ class LlmModelBase:
             self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
 
         self.pass_builder.add_step(self._path("cast_logits"))
-        self.pass_builder.add_step(self._path("cleanup"))
+        self.pass_builder.add_post_step(self._path("simplify_casts"))
+        self.pass_builder.add_post_step(self._path("cleanup"))
 
         if _conditional_true(self.args.shared_weights, self._priority_memory()) or self.args.lora:
             self.pass_builder.add_step(self._path("postprocess"))
 
     def _prefill_fusion(self) -> None:
         self._set_prefill_fusion_attributes()
+
+        self.pass_builder.add_step(self._path("normalize"))
 
         self.pass_builder.add_step(self._path("pad_input_ids"))
 
@@ -194,7 +208,8 @@ class LlmModelBase:
         # must occur before cast_logits
         self.pass_builder.add_pass("promote_slices")
         self.pass_builder.add_step(self._path("cast_logits"))
-        self.pass_builder.add_step(self._path("cleanup"))
+        self.pass_builder.add_post_step(self._path("simplify_casts"))
+        self.pass_builder.add_post_step(self._path("cleanup"))
 
     def _prune_logits(self, default_val: str | bool):
         prune_logits = self.args.prune_logits

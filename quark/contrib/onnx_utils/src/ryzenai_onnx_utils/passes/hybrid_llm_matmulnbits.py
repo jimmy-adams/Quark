@@ -31,7 +31,7 @@ def replacement(
 
     N = ryzenai_onnx_utils.matcher.get_attribute(node, "N")
 
-    if params.get_int_attr("skip_small_n", 128) > N:
+    if params.get_int_attr("skip_small_n", 0) > N:
         return subgraph, [], None
 
     bits = ryzenai_onnx_utils.matcher.get_attribute(node, "bits", 4)

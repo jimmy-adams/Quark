@@ -33,6 +33,7 @@ def update_output_tvi(output_name: str, extractor: onnx.utils.Extractor) -> onnx
     old_tvi = extractor.graph.output[found_index]
     extractor.graph.output.remove(extractor.graph.output[found_index])
     extractor.graph.output.insert(found_index, new_tvi)
+    extractor.vimap.pop(output_name, None)
 
     return old_tvi
 

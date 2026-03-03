@@ -1,0 +1,18 @@
+# Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
+
+---
+setup:
+    - normalize_matmulnbits
+    - hybrid_llm_add_fp16_casts
+    - hybrid_llm_absorb_transformation_ops
+    - normalize_rotaryembedding
+    - normalize_gqa
+    - hybrid_llm_io_cast
+passes: []
+cleanup:
+    - hybrid_llm_gqa_rotary_dim
+    - hybrid_llm_unabsorb_transformation_ops
+    - remove_parallel_casts
+    - cast_to_castavx
+    - simplify_casts
+    - simplify_matmulnbits

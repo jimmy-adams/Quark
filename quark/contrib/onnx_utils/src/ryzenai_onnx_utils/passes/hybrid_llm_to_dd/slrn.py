@@ -18,34 +18,23 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("MLADFRMSNORM")
 
-    reshape_0 = subgraph[0]
-    if len(subgraph) == 3:
-        ssln = subgraph[1]
-        reshape_1 = subgraph[2]
-    else:
-        ssln = subgraph[2]
-        reshape_1 = subgraph[4]
+    ssln = subgraph[0]
 
     new_nodes = []
     new_tvis = []
     eps = onnx.helper.get_node_attr_value(ssln, "epsilon")
     eps_tensor = ryzenai_onnx_utils.utils.float_numpy_to_bfloat_tensor(np.array([eps]), f"eps_{pass_id}")
-    reshaped_shape = ryzenai_onnx_utils.matcher.get_shape(reshape_0.output[0], extractor)
     op_version = MladfVersion(params.attributes["mladf_version"])
     seq_len_multi = 1
-    if op_version == MladfVersion.AIE2_V2:
-        reshaped_shape_in = ryzenai_onnx_utils.matcher.get_shape(reshape_0.input[0], extractor)
-        seq_len_multi = reshaped_shape_in[-1] // reshaped_shape[-1]
-        reshaped_shape = reshaped_shape_in
-    input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(
-        reshape_0.input[0], pass_id, domain, extractor, shape=reshaped_shape
-    )
+    if ryzenai_onnx_utils.matcher.has_attribute(ssln, "ryzenai_absorb_input_reshape_new_shapes"):
+        reshaped_shape = ryzenai_onnx_utils.matcher.get_attribute(ssln, "ryzenai_absorb_input_reshape_new_shapes")
+        seq_len_multi = reshaped_shape[-2]
+
+    input_cast_0, input_cast_0_tvis = cast.add_cast_dtype_to_bfloat16_auto(ssln.input[0], pass_id, domain, extractor)
     new_nodes.extend(input_cast_0)
     new_tvis.extend(input_cast_0_tvis)
 
-    output_cast_1, output_cast_1_tvis = cast.add_cast_bfloat16_to_dtype_auto(
-        reshape_1.output[0], pass_id, domain, extractor
-    )
+    output_cast_1, output_cast_1_tvis = cast.add_cast_bfloat16_to_dtype_auto(ssln.output[0], pass_id, domain, extractor)
     new_nodes.extend(output_cast_1)
     new_tvis.extend(output_cast_1_tvis)
 
@@ -74,17 +63,6 @@ def replacement(
 
 
 PATTERN = [
-    [
-        "Reshape([?, ?], [a1])",
-        "SimplifiedLayerNormalization([a1,?], a2)",
-        "Reshape([a2, ?], [?])",
-    ],
-    [
-        "Reshape([?, ?], [a1])",
-        "Cast([a1], [a11])",
-        "SimplifiedLayerNormalization([a11,?], a2)",
-        "Cast([a2], [a22])",
-        "Reshape([a22, ?], [?])",
-    ],
+    "SimplifiedLayerNormalization([?,?], ?)",
 ]
-REPLACEMENT = [replacement] * 2
+REPLACEMENT = replacement

@@ -22,6 +22,19 @@ CASTAVX_SUPPORTED_TYPES = {
 }
 
 
+def simplify_single_cast(
+    extractor: onnx.utils.Extractor, subgraph: list[onnx.NodeProto], params: ryzenai_onnx_utils.ReplaceParams
+) -> PassOutputArgs:
+    cast_0 = subgraph[0]
+    input_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.input[0], extractor)
+    output_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.output[0], extractor)
+    if input_0 == output_0:
+        # this is a pointless cast - a cast casting from one type to the same type
+        _logger.debug(f"Removing redundant cast {cast_0.name} to/from {input_0}")
+        return [], [], None
+    return subgraph, [], None
+
+
 def replacement(
     extractor: onnx.utils.Extractor,
     pass_id: str,
@@ -38,11 +51,7 @@ def replacement(
     output_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.output[0], extractor)
 
     if len(subgraph) == 1:
-        if input_0 == output_0:
-            # this is a pointless cast - a cast casting from one type to the same type
-            _logger.debug(f"Removing redundant cast {cast_0.name} to/from {input_0}")
-            return [], [], None
-        return subgraph, [], None
+        return simplify_single_cast(extractor, subgraph, params)
 
     cast_1 = subgraph[1]
     input_1 = ryzenai_onnx_utils.matcher.get_dtype(cast_1.input[0], extractor)
@@ -84,8 +93,6 @@ PATTERN = [
     ["SDCastBf2Bfp(?, a0)", "SDCastBfp2Bf(a0, ?)"],
     ["SDCastBfp2Bf(?, a0)", "SDCastBf2Bfp(a0, ?)"],
     ["Cast(?, a0)", "Cast(a0, ?)"],
-    ["Cast(?, a0)", "CastAvx(a0, ?)"],
-    ["CastAvx(?, a0)", "Cast(a0, ?)"],
     ["CastAvx(?, ?)"],
     ["Cast(?, ?)"],
 ]

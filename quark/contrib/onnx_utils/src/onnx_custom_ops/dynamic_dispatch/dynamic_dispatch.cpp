@@ -234,10 +234,17 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   read_attributes(info_ptr);
   Lora::enableLora(session_configs);
 
+  is_const_input_.resize(info_ptr.GetInputCount(), false);
+  for (size_t i = 0; i < info_ptr.GetInputCount(); ++i) {
+    int is_constant = 0;
+    info_ptr.GetTensorConstantInput(i, &is_constant);
+    is_const_input_[i] = (is_constant != 0);
+  }
+
   try {
     initialize_fusion_rt(info_ptr, session_configs);
     if (Lora::isEnabled()) {
-      external_buffers_.zeroesAllLoraData();
+      external_buffers_.getLoraBuffer()->zeroesAllLoraData();
     }
   } catch (const std::exception& e) {
     std::cerr << "Failed to initialize fusion runtime for node '" << node_name_
@@ -245,7 +252,34 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
     throw;
   }
 
+  if (model_type_ == ModelType::Llm_Token) {
+    setLlmAttentionMask(info_ptr);
+  }
+
   Lora::addLoraOp(this);
+}
+
+void DynamicDispatchKernelBase::setLlmAttentionMask(
+  const Ort::ConstKernelInfo& info_ptr
+) {
+  if (llm_attention_mask_idx_ >= 0) {
+    return;
+  }
+
+  const size_t input_count = info_ptr.GetInputCount();
+  for (size_t i = 0; i < input_count; ++i) {
+    const std::string input_name = info_ptr.GetInputName(i);
+    if (input_name.find("attention_mask") != std::string::npos) {
+      llm_attention_mask_idx_ = static_cast<int>(i);
+      break;
+    }
+  }
+
+  if (llm_attention_mask_idx_ < 0) {
+    throw std::runtime_error(
+      "Failed to find attention_mask input for LLM model in node: " + node_name_
+    );
+  }
 }
 
 std::pair<std::string, OpsFusion::DDConfig> getConfig(
@@ -599,7 +633,7 @@ void DynamicDispatchKernelBase::loadLoraData() {
           input_name, lora_tensor_map.at(lora_key)
         );
         if (tensor_info.size > 0) {
-          external_buffers_.loadLoraBin(
+          external_buffers_.getLoraBuffer()->loadLoraBin(
             input_name, tensor_info.offset, tensor_info.size, meta_
           );
         }
@@ -610,8 +644,8 @@ void DynamicDispatchKernelBase::loadLoraData() {
 
 void DynamicDispatchKernelBase::LoadLora() {
   const auto& lora_name = Lora::getLoraName();
-  if (lora_name != external_buffers_.getLoraName()) {
-    external_buffers_.zeroesAllLoraData();
+  if (lora_name != external_buffers_.getLoraBuffer()->getLoraName()) {
+    external_buffers_.getLoraBuffer()->zeroesAllLoraData();
     if (lora_name != "base") {
       loadLoraData();
     }
@@ -621,6 +655,8 @@ void DynamicDispatchKernelBase::LoadLora() {
 void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   PROFILING_START(Compute)
   Ort::KernelContext ctx(context);
+
+  bool external_buffers_initialized = false;
   if (external_buffers_.hasExternalBuffers()) {
     if (isLlmModel(model_type_)) {
       uint32_t seq_len;
@@ -629,27 +665,28 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         auto input_shape = input_tensor.GetTensorTypeAndShapeInfo().GetShape();
         seq_len = static_cast<uint32_t>(input_shape[0] * input_shape[1]);
       } else {
-        auto attention_mask_idx = external_buffers_.getAttentionMaskIndex();
         auto attention_mask = getInputTensor(
-          ctx, static_cast<int>(attention_mask_idx),
-          input_shapes_[attention_mask_idx]
+          ctx, llm_attention_mask_idx_, input_shapes_[llm_attention_mask_idx_]
         );
         seq_len = *((uint32_t*)attention_mask.data) - 1;
       }
 
       if (past_seq_len_ == 0 || seq_len != past_seq_len_ + 1) {
+        external_buffers_initialized = true;
         // TODO(varunsh): this is assuming the new prompt will not be the same
         // size as the previous number of tokens
         PROFILING_START(external_buffers_initialize)
         RecordDuration(Metric::MemCpy, [&]() {
-          external_buffers_.initialize(ctx, input_shapes_, output_shapes_);
+          external_buffers_.initialize(
+            ctx, input_shapes_, output_shapes_, true, is_const_input_
+          );
         });
         PROFILING_END(external_buffers_initialize, false, "fusionruntime")
 
         // this should only happen once. DD pushes the tensors internally
         if (past_seq_len_ == 0) {
-          if (external_buffers_.bindKvCache()) {
-            auto kv_cache_bo = external_buffers_.getKvCacheBO();
+          if (external_buffers_.getKvCacheBuffer()->isBound()) {
+            auto kv_cache_bo = external_buffers_.getKvCacheBuffer()->getBO();
             rt_->setup_external_bos(kv_cache_bo);
             const bool include_kv_cache = false;
             auto external_bufs =
@@ -693,12 +730,12 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
   if (Lora::isEnabled()) {
     PROFILING_START(LoadLoraData)
     const auto& lora_name = Lora::getLoraName();
-    if (lora_name != external_buffers_.getLoraName()) {
+    if (lora_name != external_buffers_.getLoraBuffer()->getLoraName()) {
       if (model_type_ == ModelType::Llm_Token) {
         Lora::releasePrefillHeader();
       }
-      external_buffers_.setLora(lora_name);
-      external_buffers_.syncLora((void*)rt_.get());
+      external_buffers_.getLoraBuffer()->setLora(lora_name);
+      external_buffers_.getLoraBuffer()->syncLora((void*)rt_.get());
       if (model_type_ == ModelType::Llm_Token) {
         Lora::releaseTokenHeader();
       }
@@ -768,6 +805,14 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     output_Tensor.push_back(output_tensor);
   }
 
+  // if we didn't just initialize the external buffers, sync all non-const, non-
+  // owned buffers again.
+  if (external_buffers_.hasExternalBuffers() && !external_buffers_initialized) {
+    external_buffers_.initialize(
+      ctx, input_shapes_, output_shapes_, false, is_const_input_
+    );
+  }
+
   PROFILING_START(execute)
   RecordDuration(Metric::KernelExecution, [&]() {
     rt_->execute(input_Tensor, output_Tensor);
@@ -783,13 +828,13 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     if (model_type_ == ModelType::Llm_Prefill) {
       PROFILING_START(copyKvCacheToOrtTensors)
       RecordDuration(Metric::Casting, [&]() {
-        external_buffers_.copyKvCacheToOrtTensors(
+        external_buffers_.getKvCacheBuffer()->copyToOrtTensors(
           ctx, output_shapes_, seq_len_index_, true
         );
       });
       PROFILING_END(copyKvCacheToOrtTensors, false, "fusionruntime")
     } else {
-      if (external_buffers_.bindKvCache()) {
+      if (external_buffers_.getKvCacheBuffer()->isBound()) {
         auto external_output_indices =
           external_buffers_.getExternalOutputIndices();
         for (auto index : external_output_indices) {
@@ -798,7 +843,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
       } else {
         PROFILING_START(copyKvCacheToOrtTensors)
         RecordDuration(Metric::Casting, [&]() {
-          external_buffers_.copyKvCacheToOrtTensors(
+          external_buffers_.getKvCacheBuffer()->copyToOrtTensors(
             ctx, output_shapes_, past_seq_len_, false
           );
         });

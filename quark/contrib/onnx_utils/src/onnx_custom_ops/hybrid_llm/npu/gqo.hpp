@@ -217,8 +217,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     uint16_t* k_data_ptr, Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data,
     uint16_t* past_v_data, uint16_t* present_k_data, uint16_t* present_v_data,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
-    int64_t past_sequence_length, uint64_t seq_len_k, uint64_t total_seq_len,
-    bool past_present_share_buffer, OrtKernelContext* context
+    int64_t past_sequence_length, const int32_t* seq_len_k,
+    uint64_t total_seq_len, bool past_present_share_buffer,
+    OrtKernelContext* context
   );
   std::future<void> runAieGqa(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
@@ -242,12 +243,11 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     OrtKernelContext* context
   );
 
-  RyzenMM::BufferRef runCpuRope(
+  std::pair<RyzenMM::BufferRef, RyzenMM::BufferRef> runCpuRope(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
-    Ort::BFloat16_t* q_data_ptr, Ort::BFloat16_t* bf16_k_rope_data,
-    uint16_t* k_data_ptr, const int32_t* seq_len_k, uint64_t rewind_pos,
-    const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
-    OrtKernelContext* context
+    Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr, const int32_t* seq_len_k,
+    uint64_t rewind_pos, const Ort::ConstValue& cos_cache,
+    const Ort::ConstValue& sin_cache, OrtKernelContext* context
   );
   std::pair<uint16_t*, uint16_t*> runAieRope(
     const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,
@@ -347,6 +347,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   /// RoPE
   uint16_t* sin_ = nullptr;
   uint16_t* cos_ = nullptr;
+  bool const_sin_cos_cache_ = true;
   uint16_t* trig_max_len_ = nullptr;
   Ort::ConstValue const_cos_, const_sin_;
   // head sink
@@ -396,6 +397,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   inline static const char* const op_type_ = "GQO";
 
   OrtTranspose<Ort::BFloat16_t> ort_transpose_;
+  OrtTranspose<float> ort_transpose_fp32_;
   OrtRotaryEmbedding ort_rope_q_;
   OrtRotaryEmbedding ort_rope_k_;
   OrtCast<Ort::Float16_t, Ort::BFloat16_t> ort_cast_fp16_to_bf16_;

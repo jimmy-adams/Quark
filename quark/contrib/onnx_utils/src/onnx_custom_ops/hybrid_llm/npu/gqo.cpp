@@ -953,7 +953,7 @@ AMDGQOKernel::AMDGQOKernel(
   mha_aie_kernel_info_.setVersion(mladfVersion());
   rope_cache_name_ = info.GetInputName(kCosIdx);
   ss_->cos_sin_cache_[rope_cache_name_] = {};
-  auto is_const_cache =
+  const_sin_cos_cache_ =
     setUseAieRope(info, rotary_embedding_dim_, session_configs);
   setUseAieGqa(session_configs);
   setUseFlashMHA(session_configs);
@@ -998,6 +998,7 @@ AMDGQOKernel::AMDGQOKernel(
 
   // transpose [0, 1, 2, 3] to [0, 2, 1, 3]
   ort_transpose_.construct(info, {0, 2, 1, 3});
+  ort_transpose_fp32_.construct(info, {0, 2, 1, 3});
 
   ort_cast_fp16_to_bf16_.construct(info);
   ort_cast_fp16_to_fp32_.construct(info);
@@ -1012,8 +1013,9 @@ AMDGQOKernel::AMDGQOKernel(
     info, scale_, rotary_interleaved_, kv_num_heads_, rotary_embedding_dim_
   );
 
+  const int64_t do_rotary = const_sin_cos_cache_ ? do_rotary_ : 0;
   ort_gqa_.construct(
-    info, do_rotary_, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
+    info, do_rotary, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
     rotary_embedding_dim_, softcap, local_window_size_, has_head_sink_
   );
 
@@ -1025,7 +1027,7 @@ AMDGQOKernel::AMDGQOKernel(
   );
 
   // requires setUseAieRope to have been called
-  if (use_aie_rope_ && is_const_cache &&
+  if (use_aie_rope_ && const_sin_cos_cache_ &&
       !ss_->cos_sin_cache_[rope_cache_name_]) {
     std::tie(ss_->cos_sin_cache_[rope_cache_name_], ss_->cos_shape_) =
       getRopeCache(
@@ -4220,6 +4222,7 @@ void AMDGQOKernel::Compute(
   bool is_packed_qkv = key == nullptr;
   auto past_k = ctx.GetInput(kPastKeyIdx);
   auto past_v = ctx.GetInput(4);
+  // total_seqlen is one more than seqlens_k and increments every iteration
   auto seqlens_k = ctx.GetInput(5);
   auto total_seqlen = ctx.GetInput(6);
   auto cos_cache = ctx.GetInput(kCosIdx);
@@ -4242,7 +4245,8 @@ void AMDGQOKernel::Compute(
       getRopeCache(
         &allocator_, cos_cache, sin_cache, rotary_interleaved_, mladfVersion()
       );
-  } else if (ss_->cos_shape_.empty()) {
+  } else if ((ss_->cos_shape_.empty() || !const_sin_cos_cache_) &&
+             (cos_cache != nullptr)) {
     ss_->cos_shape_ = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
   }
 
@@ -4312,12 +4316,14 @@ void AMDGQOKernel::Compute(
   Ort::BFloat16_t* q_data_ptr = nullptr;
   uint16_t* k_data_ptr = nullptr;
 
-  bool create_fp32_cache =
-    ss_->cos_cache_fp32_.find(rope_cache_name_) == ss_->cos_cache_fp32_.end();
-  // AIE RoPE is disabled, AIE MHA is disabled, context chunking flow, or
-  // batch>1.
-  bool use_cpu_rope = (!use_aie_rope_) || (!use_aie_gqo_) ||
-                      use_context_chunk_ || (batch_size != 1);
+  bool create_fp32_cache = ((ss_->cos_cache_fp32_.find(rope_cache_name_) ==
+                             ss_->cos_cache_fp32_.end()) ||
+                            !const_sin_cos_cache_) &&
+                           do_rotary_;
+  // AIE RoPE is disabled, AIE MHA is disabled, context chunking flow
+  bool use_cpu_rope = ((!use_aie_rope_) || (!use_aie_gqo_) ||
+                       use_context_chunk_ || (batch_size != 1)) &&
+                      do_rotary_;
   // use CPU during token phase
   use_cpu_rope = use_cpu_rope || (!is_prefill);
 
@@ -4573,7 +4579,7 @@ void AMDGQOKernel::Compute(
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point gqo_compute_start = Clock::now();
 #endif
-  if (seq_len >= ss_->cos_shape_[0]) {
+  if (do_rotary_ && seq_len > ss_->cos_shape_[0]) {
     throw std::invalid_argument(
       "Input is larger than model rope cache shape[0]"
     );
@@ -4597,8 +4603,8 @@ void AMDGQOKernel::Compute(
     output_ptr1 = runCpuGqa(
       gqa_attrs, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data, past_v_data,
       present_k_data, present_v_data, cos_cache_fp32, sin_cache_fp32,
-      past_sequence_length, seq_len_k[0], total_seq_len,
-      past_present_share_buffer, context
+      past_sequence_length, seq_len_k, total_seq_len, past_present_share_buffer,
+      context
     );
 
     mm_inp = static_cast<const uint16_t*>(output_ptr1.Data());
@@ -4882,13 +4888,50 @@ static void kv_cast_row(void* data, size_t index) {
   }
 }
 
+namespace {
+
+std::vector<int64_t> getRopePosIds(
+  int64_t batch_size, const GQAattrs& gqa_attrs, int64_t total_seq_len,
+  const int32_t* seq_len_k, const std::vector<int64_t>& rope_cache_shape
+) {
+  // rope pos ids
+  // fix from
+  // https://github.com/microsoft/onnxruntime/blob/main/onnxruntime/contrib_ops/cpu/bert/group_query_attention.cc#L146
+  int64_t seq_len = gqa_attrs.seq_len;
+  int64_t past_seqlen = total_seq_len - seq_len;
+  std::vector<int64_t> pos_ids(gqa_attrs.batch_size * seq_len);
+  if (seq_len == 1) {
+    // if the sin/cos cache is smaller than total seq_len, assume it's
+    // [1, head_size] and always use 0 for pos_id
+    auto use_zero = rope_cache_shape[0] < total_seq_len;
+    for (int b = 0; b < gqa_attrs.batch_size; b++) {
+      pos_ids[b] = static_cast<int64_t>(use_zero ? 0 : seq_len_k[b]);
+    }
+  } else {
+    for (int b = 0; b < gqa_attrs.batch_size; b++) {
+      for (auto s = 0; s < seq_len; s++) {
+        if (past_seqlen + s < total_seq_len) {
+          pos_ids[b * seq_len + s] = static_cast<int64_t>(past_seqlen) + s;
+        } else {
+          pos_ids[b * seq_len + s] = static_cast<int64_t>(1);
+        }
+      }
+    }
+  }
+
+  return pos_ids;
+}
+
+}  // namespace
+
 RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr,
   Ort::BFloat16_t* v_data_ptr, uint16_t* past_k_data, uint16_t* past_v_data,
   uint16_t* present_k_data, uint16_t* present_v_data,
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
-  int64_t past_sequence_length, uint64_t seq_len_k, uint64_t total_seq_len,
-  bool past_present_share_buffer, OrtKernelContext* context
+  int64_t past_sequence_length, const int32_t* seq_len_k,
+  uint64_t total_seq_len, bool past_present_share_buffer,
+  OrtKernelContext* context
 ) {
   // assume only 1 set of KV cache buffers
   if (!past_present_share_buffer) {
@@ -4901,10 +4944,6 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   int64_t curr_kv_seq_len = total_seq_len - gqa_attrs.seq_len;
 
   // inputs: q, k, v, past_key and past_value
-  auto float_q_data_converter =
-    allocator_.AllocateBuffer(gqa_attrs.q_num * sizeof(float));
-  auto float_k_data_converter =
-    allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(float));
   auto float_v_data_converter =
     allocator_.AllocateBuffer(gqa_attrs.v_num * sizeof(float));
 
@@ -4948,13 +4987,6 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
   RecordDuration(Metric::Casting, [&]() {
     bfloat16_buffer_to_float(
-      (uint16_t*)q_data_ptr, gqa_attrs.q_num,
-      float_q_data_converter.Data<float>()
-    );
-    bfloat16_buffer_to_float(
-      k_data_ptr, gqa_attrs.k_num, float_k_data_converter.Data<float>()
-    );
-    bfloat16_buffer_to_float(
       (uint16_t*)v_data_ptr, gqa_attrs.v_num,
       float_v_data_converter.Data<float>()
     );
@@ -4997,15 +5029,68 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     );
   }
 
+  auto float_q_data_transpose =
+    allocator_.AllocateBuffer(gqa_attrs.q_num * sizeof(float));
+  auto float_k_data_transpose =
+    allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(float));
+
+  if (do_rotary_ && !const_sin_cos_cache_) {
+    auto cos_shape = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
+    auto pos_ids = getRopePosIds(
+      gqa_attrs.batch_size, gqa_attrs, total_seq_len, seq_len_k, cos_shape
+    );
+
+    auto rewind_pos = total_seq_len - gqa_attrs.seq_len;
+
+    auto [float_q_rope_data, float_k_rope_data] = runCpuRope(
+      gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, seq_len_k,
+      curr_kv_seq_len, cos_cache, sin_cache, context
+    );
+
+    RecordDuration(Metric::Transpose, [&]() {
+      ort_transpose_fp32_.execute(
+        float_q_data_transpose.Data<float>(), float_q_rope_data.Data<float>(),
+        {gqa_attrs.batch_size, num_heads_, gqa_attrs.seq_len,
+         gqa_attrs.head_size},
+        context
+      );
+    });
+    RecordDuration(Metric::Transpose, [&]() {
+      ort_transpose_fp32_.execute(
+        float_k_data_transpose.Data<float>(), float_k_rope_data.Data<float>(),
+        {gqa_attrs.batch_size, kv_num_heads_, gqa_attrs.seq_len,
+         gqa_attrs.head_size},
+        context
+      );
+    });
+  } else {
+    RecordDuration(Metric::Casting, [&]() {
+      bfloat16_buffer_to_float(
+        (uint16_t*)q_data_ptr, gqa_attrs.q_num,
+        float_q_data_transpose.Data<float>()
+      );
+      bfloat16_buffer_to_float(
+        (uint16_t*)k_data_ptr, gqa_attrs.k_num,
+        float_k_data_transpose.Data<float>()
+      );
+    });
+  }
+
+  auto empty_tensor = Ort::ConstValue{nullptr};
+  const auto& cos_cache_tensor =
+    do_rotary_ && const_sin_cos_cache_ ? cos_cache : empty_tensor;
+  const auto& sin_cache_tensor =
+    do_rotary_ && const_sin_cos_cache_ ? sin_cache : empty_tensor;
+
   // Create single Ort tensors
   auto t = ONNXTensorElementDataType::ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
   ort_gqa_.execute(
     float_output_data_converter.Data<float>(), k_cache_ptr, v_cache_ptr,
-    float_q_data_converter.Data<float>(), float_k_data_converter.Data<float>(),
+    float_q_data_transpose.Data<float>(), float_k_data_transpose.Data<float>(),
     float_v_data_converter.Data<float>(), k_cache_ptr, v_cache_ptr,
     gqa_attrs.q_shape, gqa_attrs.k_shape, kv_cache_shape, kv_cache_shape,
-    kv_cache_shape, kv_cache_shape, gqa_attrs.seq_len, cos_cache, sin_cache,
-    head_sink_, context
+    kv_cache_shape, kv_cache_shape, gqa_attrs.seq_len, cos_cache_tensor,
+    sin_cache_tensor, head_sink_, context
   );
 
   /// convert float32 output to bfloat16
@@ -5382,40 +5467,16 @@ void AMDGQOKernel::runAieMha(
   }
 }
 
-RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
+std::pair<RyzenMM::BufferRef, RyzenMM::BufferRef> AMDGQOKernel::runCpuRope(
   const GQAattrs& gqa_attrs, int64_t total_seq_len, Ort::BFloat16_t* q_data_ptr,
-  Ort::BFloat16_t* bf16_k_rope_data, uint16_t* k_data_ptr,
-  const int32_t* seq_len_k, uint64_t rewind_pos,
+  uint16_t* k_data_ptr, const int32_t* seq_len_k, uint64_t rewind_pos,
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   OrtKernelContext* context
 ) {
-  // rope pos ids
-  // fix from
-  // https://github.com/microsoft/onnxruntime/blob/main/onnxruntime/contrib_ops/cpu/bert/group_query_attention.cc#L146
-  int64_t seq_len = gqa_attrs.seq_len;
-  int64_t past_seqlen = total_seq_len - seq_len;
-  std::vector<int64_t> pos_ids(
-    seq_len == 1 ? gqa_attrs.batch_size : gqa_attrs.batch_size * seq_len
+  auto cos_shape = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
+  auto pos_ids = getRopePosIds(
+    gqa_attrs.batch_size, gqa_attrs, total_seq_len, seq_len_k, cos_shape
   );
-  if (seq_len == 1) {
-    for (int b = 0; b < gqa_attrs.batch_size; b++) {
-      pos_ids[b] = static_cast<int64_t>(seq_len_k[b]);
-    }
-  } else {
-    if (0) {  //(is_prefill && prefill_cnt < 32){
-      pos_ids[0] = static_cast<int64_t>(0);
-    } else {
-      for (int b = 0; b < gqa_attrs.batch_size; b++) {
-        for (auto s = 0; s < seq_len; s++) {
-          if (past_seqlen + s < total_seq_len) {
-            pos_ids[b * seq_len + s] = static_cast<int64_t>(past_seqlen) + s;
-          } else {
-            pos_ids[b * seq_len + s] = static_cast<int64_t>(1);
-          }
-        }
-      }
-    }
-  }
 
   // shared buffer for q and kv
   auto buffer_size =
@@ -5443,16 +5504,14 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
   auto fp32_q_rope_buffer =
     allocator_.AllocateBuffer(gqa_attrs.q_num * sizeof(float));
   auto fp32_q_rope = (float*)fp32_q_rope_buffer.Data();
+  const std::vector<int64_t> pos_id_shape = {
+    1, static_cast<int64_t>(pos_ids.size())
+  };
   ort_rope_q_.execute(
-    fp32_q_rope, fp32_q_data, pos_ids.data(), cos_cache, sin_cache,
+    fp32_q_rope, fp32_q_data, pos_ids, pos_id_shape, cos_cache, sin_cache,
     {gqa_attrs.batch_size, num_heads_, gqa_attrs.seq_len, gqa_attrs.head_size},
     context, rewind_pos
   );
-  // bf16_q_rope_buffer = {};
-  auto bf16_q_rope = (uint16_t*)fp32_q_rope;
-  RecordDuration(Metric::Casting, [&]() {
-    float_buffer_to_bfloat16(fp32_q_rope, gqa_attrs.q_num, bf16_q_rope);
-  });
 
   // process k
   uint16_t* bf16_k_data_transposed =
@@ -5475,19 +5534,13 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuRope(
     allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(float));
   float* fp32_k_rope = (float*)fp32_k_rope_buffer.Data();
   ort_rope_k_.execute(
-    fp32_k_rope, fp32_k_data, pos_ids.data(), cos_cache, sin_cache,
+    fp32_k_rope, fp32_k_data, pos_ids, pos_id_shape, cos_cache, sin_cache,
     {gqa_attrs.batch_size, kv_num_heads_, gqa_attrs.seq_len,
      gqa_attrs.head_size},
     context, rewind_pos
   );
-  RecordDuration(Metric::Casting, [&]() {
-    float_buffer_to_bfloat16(
-      fp32_k_rope, gqa_attrs.k_num,
-      reinterpret_cast<uint16_t*>(bf16_k_rope_data)
-    );
-  });
 
-  return fp32_q_rope_buffer;
+  return {fp32_q_rope_buffer, fp32_k_rope_buffer};
 }
 
 std::pair<uint16_t*, uint16_t*> AMDGQOKernel::runAieRope(
@@ -6008,6 +6061,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
   OrtKernelContext* context
 ) {
   RyzenMM::BufferRef fp32_q_rope_buffer;
+  RyzenMM::BufferRef fp32_k_rope_buffer;
   RyzenMM::BufferRef bf16_k_rope_buffer;
   RyzenMM::BufferRef kv_concat_buf_bf16;
   // RyzenMM::BufferRef bf16_k_rope_padded_buffer;
@@ -6045,22 +6099,40 @@ std::future<void> AMDGQOKernel::runAieGqa(
     bf16_k_rope_data = (Ort::BFloat16_t*)bf16_k_rope_buffer.Data();
   }
 
-  if (use_aie_rope_) {
-    uint16_t* tmp = nullptr;
-    std::tie(tmp, bf16_q_rope) = runAieRope(
-      gqa_attrs, q_data_ptr, k_data_ptr,
-      mha_aie_kernel_info_.tryPadSeq(gqa_attrs.seq_len, maxSeqLength()),
-      rewind_pos, bf16_k_rope_data
-    );
-    if (tmp) {
-      bf16_k_rope_padded = tmp;
+  if (do_rotary_) {
+    if (use_aie_rope_) {
+      uint16_t* tmp = nullptr;
+      std::tie(tmp, bf16_q_rope) = runAieRope(
+        gqa_attrs, q_data_ptr, k_data_ptr,
+        mha_aie_kernel_info_.tryPadSeq(gqa_attrs.seq_len, maxSeqLength()),
+        rewind_pos, bf16_k_rope_data
+      );
+      if (tmp) {
+        bf16_k_rope_padded = tmp;
+      }
+    } else {
+      std::tie(fp32_q_rope_buffer, fp32_k_rope_buffer) = runCpuRope(
+        gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, seq_len_k, rewind_pos,
+        cos_cache, sin_cache, context
+      );
+
+      bf16_q_rope = fp32_q_rope_buffer.Data<uint16_t>();
+      RecordDuration(Metric::Casting, [&]() {
+        float_buffer_to_bfloat16(
+          fp32_q_rope_buffer.Data<float>(), gqa_attrs.q_num, bf16_q_rope
+        );
+      });
+
+      RecordDuration(Metric::Casting, [&]() {
+        float_buffer_to_bfloat16(
+          fp32_k_rope_buffer.Data<float>(), gqa_attrs.k_num,
+          reinterpret_cast<uint16_t*>(bf16_k_rope_data)
+        );
+      });
     }
   } else {
-    fp32_q_rope_buffer = runCpuRope(
-      gqa_attrs, total_seq_len, q_data_ptr, bf16_k_rope_data, k_data_ptr,
-      seq_len_k, rewind_pos, cos_cache, sin_cache, context
-    );
-    bf16_q_rope = reinterpret_cast<uint16_t*>(fp32_q_rope_buffer.Data());
+    bf16_q_rope = reinterpret_cast<uint16_t*>(q_data_ptr);
+    bf16_k_rope_data = reinterpret_cast<Ort::BFloat16_t*>(k_data_ptr);
   }
 
   /// save present k/v

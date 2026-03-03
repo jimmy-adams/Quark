@@ -9,31 +9,24 @@ attention_bias and head sinks if they are missing.
 import onnx
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.passes import global_pass
 
 
+@global_pass
 def replacement(
     extractor: onnx.utils.Extractor,
     pass_id: str,
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
-) -> PassOutputArgs:
-    rope = subgraph[0]
-
-    new_inputs = rope.input
-    new_inputs[1] = "position_ids"
-
-    new_node = onnx.helper.make_node(
-        "RotaryEmbedding",
-        inputs=new_inputs,
-        outputs=rope.output,
-        name=rope.name + f"_{pass_id}",
-        domain=rope.domain,
-    )
-    ryzenai_onnx_utils.matcher.copy_attributes(rope, new_node)
-
-    return [new_node], [], None
+) -> None:
+    position_ids = None
+    for node in extractor.graph.node:
+        if node.op_type == "RotaryEmbedding":
+            if position_ids is None:
+                position_ids = node.input[1]
+            if node.input[1] != position_ids:
+                node.input[1] = position_ids
 
 
 REPLACEMENT = replacement
-PATTERN = ["RotaryEmbedding(?, ?)"]
+PATTERN = []

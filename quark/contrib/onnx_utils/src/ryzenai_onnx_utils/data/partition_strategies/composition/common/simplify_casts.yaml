@@ -4,6 +4,7 @@
 setup: []
 passes:
     - remove_parallel_casts
+    - cast_to_castavx
     # run twice to replace any sets of three casts that would not be replaced
     # by one pass
     - simplify_casts

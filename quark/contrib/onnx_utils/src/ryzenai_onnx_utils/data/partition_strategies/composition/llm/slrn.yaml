@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_sln
+    - hybrid_llm_simplifiedlayernorm
 cleanup: []

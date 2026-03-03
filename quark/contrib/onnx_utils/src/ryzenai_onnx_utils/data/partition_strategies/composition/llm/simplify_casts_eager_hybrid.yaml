@@ -6,6 +6,7 @@ passes:
     - remove_parallel_casts
     - hybrid_llm_simplify_casts
     - hybrid_llm_add_cast_attributes
+    - cast_to_castavx
     - simplify_casts
     - hybrid_llm_add_empty_cast_attributes
 cleanup: []

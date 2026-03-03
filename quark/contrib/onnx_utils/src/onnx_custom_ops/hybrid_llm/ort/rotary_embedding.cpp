@@ -49,10 +49,10 @@ void OrtRotaryEmbedding::construct(
 }
 
 void OrtRotaryEmbedding::execute(
-  float* output_data, float* input_data, int64_t* pos_ids_data,
-  const OrtValue* cos_cache, const OrtValue* sin_cache,
-  const std::vector<int64_t>& input_shape, OrtKernelContext* context,
-  int rewind_pos
+  float* output_data, float* input_data, const std::vector<int64_t>& pos_ids,
+  const std::vector<int64_t>& pos_ids_shape, const OrtValue* cos_cache,
+  const OrtValue* sin_cache, const std::vector<int64_t>& input_shape,
+  OrtKernelContext* context, int rewind_pos
 ) {
   if (!isInitialized()) {
     throw std::runtime_error("Rotary Embedding operator is not initialized");
@@ -69,15 +69,14 @@ void OrtRotaryEmbedding::execute(
   const auto& total_seq_len = input_shape[2];
   const auto& head_size = input_shape[3];
 
-  std::vector<int64_t> pos_ids_shape{batch};
   Ort::MemoryInfo info =
     Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
   Ort::Value input_tensor = Ort::Value::CreateTensor<float>(
     info, input_data, tensor_size, input_shape.data(), input_shape.size()
   );
-  Ort::Value pos_ids = Ort::Value::CreateTensor<int64_t>(
-    info, pos_ids_data, rewind_pos ? total_seq_len : batch,
+  Ort::Value pos_ids_tensor = Ort::Value::CreateTensor<int64_t>(
+    info, const_cast<int64_t*>(pos_ids.data()), pos_ids.size(),
     pos_ids_shape.data(), pos_ids_shape.size()
   );
   Ort::Value output_tensor = Ort::Value::CreateTensor<float>(
@@ -85,7 +84,8 @@ void OrtRotaryEmbedding::execute(
   );
   try {
     invokeOp(
-      context, {input_tensor, pos_ids, cos_cache, sin_cache}, {output_tensor}
+      context, {input_tensor, pos_ids_tensor, cos_cache, sin_cache},
+      {output_tensor}
     );
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

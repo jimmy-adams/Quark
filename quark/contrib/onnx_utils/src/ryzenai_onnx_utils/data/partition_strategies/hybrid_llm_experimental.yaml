@@ -23,7 +23,7 @@ passes:
     - hybrid_llm_gqa
     - hybrid_llm_qkv_matmul
     - hybrid_llm_qkv_lrn_matmul
-    - hybrid_llm_sln
+    - hybrid_llm_simplifiedlayernorm
     - hybrid_llm_gqo
     - hybrid_llm_matmulnbits
     - hybrid_llm_gqa_rotary_dim

@@ -361,7 +361,7 @@ def _check_output(args: LlmArgs, path: Path, prompt: str, force_default: str) ->
         sys.exit(0)
     elif answer == "y":
         if path.suffix == ".onnx":
-            _delete_model(args, path)
+            _delete_model(args, path, False)
         elif path.is_dir():
             shutil.rmtree(path, ignore_errors=True)
         return False
@@ -485,9 +485,6 @@ def llm_preprocess_optimize(args: LlmArgs, output_model: Path):
         "--save-as-external",
         "--fixed-shapes",
         "graphs=1",
-        "sequence_length=''",
-        "total_sequence_length=''",
-        "past_sequence_length=''",
         "--optimize",
         "llm",
     ]
@@ -578,12 +575,15 @@ def llm_npu_eager(args: LlmArgs) -> llm_strategy_builder.LlmModelBase:
     return builder
 
 
-def _delete_model(args: LlmArgs, model: Path):
+def _delete_model(args: LlmArgs, model: Path, delete_auxilary_files: bool = True):
     if args.dry_run:
         print(f"Delete model {model} and associated files, if they exist")
         return
     ryzenai_onnx_utils.matcher.delete_model(model, args.external_data_extension)
     shutil.rmtree(model.parent / f"{DEFAULT_DD_CACHE_PREFIX}_{model.stem}", ignore_errors=True)
+    if delete_auxilary_files:
+        (model.parent / f"{model.stem}_strategy.yaml").unlink(missing_ok=True)
+        (model.parent / f"{model.stem}_genai_config.json").unlink(missing_ok=True)
 
 
 def _copytree(src_path: Path, dst_path: Path, dry_run: bool):

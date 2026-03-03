@@ -86,8 +86,6 @@ struct GQO : HybridOperator<GQOKernel, kGQO> {
       case 4:   // past value
       case 5:   // total_seq_len
       case 6:   // seq_len_k
-      case 7:   // cos_cache
-      case 8:   // sin_cache
       case 12:  // matmul weights
       case 13:  // matmul scales
       case 14:  // matmul zeros
@@ -95,6 +93,8 @@ struct GQO : HybridOperator<GQOKernel, kGQO> {
         return OrtCustomOpInputOutputCharacteristic::INPUT_OUTPUT_REQUIRED;
       case 1:   // key
       case 2:   // value
+      case 7:   // cos_cache
+      case 8:   // sin_cache
       case 9:   // position_ids
       case 10:  // attention_bias
       case 11:  // head_sink

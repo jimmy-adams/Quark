@@ -96,7 +96,7 @@ AMDSLRNKernel::AMDSLRNKernel(
   // Get Logger
   logger_ = info.GetLogger();
 
-  shape_in_ = info.GetAttributes<int64_t>("shape_in");
+  // shape_in_ = info.GetAttributes<int64_t>("shape_in");
 
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_fp16_to_bf16_.construct(info);
@@ -270,7 +270,7 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   size_t M = input_elem_cnt / (K * B);  // Seq len
 
   auto output_tensor = ctx.GetOutput(0, input_shape);  // Output activation
-  auto slrn_out_data_token = output_tensor.GetTensorMutableData<uint16_t>();
+  auto* slrn_out_data_token = output_tensor.GetTensorMutableRawData();
 
   std::vector<bool> input_cast = {false, false};
   bool output_cast = false;
@@ -294,6 +294,8 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
       ss_->seq_len_ = M;
     }
   }
+
+  RyzenMM::BufferRef input_ptr_buffer;
   if (input_cast[0]) {
     auto rms_norm_ip0 = ss_->rms_norm_->get_inputs()[0];
     uint16_t* rms_norm_input_0_map = rms_norm_ip0.map<uint16_t*>();
@@ -314,7 +316,17 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     });
 
   } else {
-    in_data_ptr = (uint16_t*)input_data;
+    if (input_tensor.GetTensorTypeAndShapeInfo().GetElementType() ==
+        ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+      auto in_data = input_tensor.GetTensorData<float>();
+      input_ptr_buffer =
+        allocator_.AllocateBuffer(input_elem_cnt * sizeof(uint16_t));
+      in_data_ptr = (uint16_t*)input_ptr_buffer.Data();
+
+      ryzenai::float_buffer_to_bfloat16(in_data, input_elem_cnt, in_data_ptr);
+    } else {
+      in_data_ptr = (uint16_t*)input_data;
+    }
   }
 
   if ((M > 1) ||
@@ -395,7 +407,20 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
         );
       });
     } else {
-      MemCpy(slrn_out_data_token, out_ptr, slrn_cnt * sizeof(uint16_t));
+      if (output_tensor.GetTensorTypeAndShapeInfo().GetElementType() ==
+          ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+        input_ptr_buffer =
+          allocator_.AllocateBuffer(slrn_cnt * sizeof(uint16_t));
+        in_data_ptr = (uint16_t*)input_ptr_buffer.Data();
+
+        ryzenai::bfloat16_buffer_to_float(
+          out_ptr, slrn_cnt, (float*)slrn_out_data_token
+        );
+      } else {
+        MemCpy(
+          (uint16_t*)slrn_out_data_token, out_ptr, slrn_cnt * sizeof(uint16_t)
+        );
+      }
     }
 
   } else {
@@ -405,10 +430,18 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
         input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
       );
     } else {
-      ort_slrn_.execute(
-        (Ort::BFloat16_t*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
-        input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
-      );
+      if (output_tensor.GetTensorTypeAndShapeInfo().GetElementType() ==
+          ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+        ort_slrn_.execute(
+          (float*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
+          input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+        );
+      } else {
+        ort_slrn_.execute(
+          (Ort::BFloat16_t*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
+          input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+        );
+      }
     }
   }
 

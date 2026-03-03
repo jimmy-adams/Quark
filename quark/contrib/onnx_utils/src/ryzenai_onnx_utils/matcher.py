@@ -536,12 +536,12 @@ def append_value_in_attribute(node: onnx.NodeProto, attr_key: str, value: Any) -
     try:
         values = onnx.helper.get_node_attr_value(node, attr_key)
     except ValueError:
-        set_attribute(node, attr_key, [value])
+        set_attribute(node, attr_key, list(value) if isinstance(value, list | tuple) else [value])
         return
     assert isinstance(values, list), f"Attribute {attr_key} is not a list"
     if isinstance(values[0], bytes):
         values = [x.decode("utf-8") for x in values]
-    if isinstance(value, list):
+    if isinstance(value, list | tuple):
         values.extend(value)
     else:
         values.append(value)
@@ -953,6 +953,24 @@ def find_inputs_by_nodes(
                 inputs_ordered.append(io_name)
                 real_inputs.remove(io_name)
     return inputs_ordered
+
+
+def find_indices_of_input(input_name: str, child_node: onnx.NodeProto) -> list[int]:
+    input_indices = []
+    # an input may appear multiple times in the same node
+    for idx, inp in enumerate(child_node.input):
+        if inp == input_name:
+            input_indices.append(idx)
+    if not input_indices:
+        raise ValueError(f"Could not find input {input_name} in {child_node.name} inputs")
+    return input_indices
+
+
+def find_index_of_output(output_name: str, child_node: onnx.NodeProto) -> int:
+    for idx, out in enumerate(child_node.output):
+        if out == output_name:
+            return idx
+    raise ValueError(f"Could not find output {output_name} in {child_node.name} outputs")
 
 
 def find_outputs_by_nodes(

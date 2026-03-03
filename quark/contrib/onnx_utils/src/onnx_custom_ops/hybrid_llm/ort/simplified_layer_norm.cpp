@@ -105,8 +105,15 @@ void OrtSimplifiedLayerNorm::execute(
     weights_shape.size()
   );
 
+  float* output_data_ptr;
+  if constexpr (std::is_same_v<Out, float>) {
+    output_data_ptr = output_data;
+  } else {
+    output_data_ptr = output_1.Data<float>();
+  }
+
   Ort::Value output_tensor_1 = Ort::Value::CreateTensor<float>(
-    memory_info_, output_1.Data<float>(), num_elements, input_shape.data(),
+    memory_info_, output_data_ptr, num_elements, input_shape.data(),
     input_shape.size()
   );
 
@@ -122,10 +129,12 @@ void OrtSimplifiedLayerNorm::execute(
       output_1.Data<float>(), batch_size * seq_length * hidden_size,
       (uint16_t*)output_data
     );
+  } else if constexpr (std::is_same_v<Out, float>) {
+    // the output is already in the output buffer, so no need to copy
   } else {
     static_assert(
       !sizeof(Out),
-      "Unsupported output type. Only bfloat16 or float16 are supported."
+      "Unsupported output type. Only bfloat16, float16, float are supported."
     );
   }
 }
@@ -141,5 +150,6 @@ INSTANTIATE(Ort::BFloat16_t, Ort::BFloat16_t);
 INSTANTIATE(float, Ort::BFloat16_t);
 INSTANTIATE(Ort::Float16_t, Ort::BFloat16_t);
 INSTANTIATE(Ort::Float16_t, Ort::Float16_t);
+INSTANTIATE(Ort::Float16_t, float);
 
 }  // namespace ryzenai::onnx_utils

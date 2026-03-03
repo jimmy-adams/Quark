@@ -9,7 +9,7 @@ passed as a single packed QKV input.
 import onnx
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
+from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
 def replacement(
@@ -22,34 +22,12 @@ def replacement(
     if npu_only:
         return subgraph, [], None
 
-    is_lrn16 = len(subgraph) == 10
-
-    if is_lrn16:
-        q_matmul = subgraph[0]
-        k_matmul = subgraph[1]
-        v_matmul = subgraph[2]
-        q_reshape_1 = subgraph[3]
-        q_norm = subgraph[4]
-        q_reshape_2 = subgraph[5]
-        k_reshape_1 = subgraph[6]
-        k_norm = subgraph[7]
-        k_reshape_2 = subgraph[8]
-        gqa = subgraph[9]
-    else:
-        q_matmul = subgraph[0]
-        k_matmul = subgraph[1]
-        v_matmul = subgraph[2]
-        q_reshape_1 = subgraph[3]
-        cast_1 = subgraph[4]
-        q_norm = subgraph[5]
-        cast_2 = subgraph[6]
-        q_reshape_2 = subgraph[7]
-        k_reshape_1 = subgraph[8]
-        cast_3 = subgraph[9]
-        k_norm = subgraph[10]
-        cast_4 = subgraph[11]
-        k_reshape_2 = subgraph[12]
-        gqa = subgraph[13]
+    q_matmul = subgraph[0]
+    k_matmul = subgraph[1]
+    v_matmul = subgraph[2]
+    q_norm = subgraph[3]
+    k_norm = subgraph[4]
+    gqa = subgraph[5]
 
     # assuming matmulnbits have weights, scales, zero points and bias
     assert len(q_matmul.input) == len(k_matmul.input) == len(v_matmul.input)
@@ -61,8 +39,8 @@ def replacement(
 
     qkv_output_name = v_matmul.output[0].replace("v_proj", "qkv_proj")
 
-    q_norm_shape = ryzenai_onnx_utils.matcher.get_shape(q_reshape_2.output[0], extractor)
-    k_norm_shape = ryzenai_onnx_utils.matcher.get_shape(k_reshape_2.output[0], extractor)
+    q_norm_shape = ryzenai_onnx_utils.matcher.get_shape(q_norm.output[0], extractor)
+    k_norm_shape = ryzenai_onnx_utils.matcher.get_shape(k_norm.output[0], extractor)
     v_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(v_matmul.output[0], extractor)
     assert (
         isinstance(q_norm_shape[-1], int) and isinstance(k_norm_shape[-1], int) and isinstance(v_matmul_shape[-1], int)
@@ -72,7 +50,7 @@ def replacement(
     # Create Concat node
     concat_node = onnx.helper.make_node(
         "Concat",
-        inputs=[q_reshape_2.output[0], k_reshape_2.output[0], v_matmul.output[0]],
+        inputs=[q_norm.output[0], k_norm.output[0], v_matmul.output[0]],
         outputs=[qkv_output_name],
         axis=2,  # Concatenate along feature dimension (last axis)
     )
@@ -88,78 +66,23 @@ def replacement(
     k_matmul.name = f"MatMulNBits_k_{pass_id}"
     v_matmul.name = f"MatMulNBits_v_{pass_id}"
 
-    if is_lrn16:
-        new_nodes.append(q_matmul)
-        new_nodes.append(k_matmul)
-        new_nodes.append(v_matmul)
-        new_nodes.append(q_reshape_1)
-        new_nodes.append(q_norm)
-        new_nodes.append(q_reshape_2)
-        new_nodes.append(k_reshape_1)
-        new_nodes.append(k_norm)
-        new_nodes.append(k_reshape_2)
-        new_nodes.append(concat_node)
-        new_tvis.append(concat_tvi)
-    else:
-        new_nodes.append(q_matmul)
-        new_nodes.append(k_matmul)
-        new_nodes.append(v_matmul)
-        new_nodes.append(q_reshape_1)
-        new_nodes.append(cast_1)
-        new_nodes.append(q_norm)
-        new_nodes.append(cast_2)
-        new_nodes.append(q_reshape_2)
-        new_nodes.append(k_reshape_1)
-        new_nodes.append(cast_3)
-        new_nodes.append(k_norm)
-        new_nodes.append(cast_4)
-        new_nodes.append(k_reshape_2)
-        new_nodes.append(concat_node)
-        new_tvis.append(concat_tvi)
-
     gqa.input[0] = qkv_output_name
     gqa.input[1] = ""  # empty key input
     gqa.input[2] = ""  # empty value input
 
-    new_nodes.append(gqa)
+    new_nodes.extend(subgraph)
+    new_nodes.append(concat_node)
+    new_tvis.append(concat_tvi)
 
     return new_nodes, [], new_tvis
 
 
 PATTERN = [
-    SubPass(
-        "LRN16",
-        [
-            "MatMulNBits([?,?,?,?,?],a5)",
-            "MatMulNBits([?,?,?,?,?],a11)",
-            "MatMulNBits([?,?,?,?,?],a17)",
-            "Reshape([a5,?],a19)",
-            "SimplifiedLayerNormalization([a19,?],a21)",
-            "Reshape([a21,?],a23)",
-            "Reshape([a11,?],a25)",
-            "SimplifiedLayerNormalization([a25,?],a27)",
-            "Reshape([a27,?],a29)",
-            "GroupQueryAttention([a23,a29,a17,?,?,?,?,?,?],[?,?,?])",
-        ],
-    ),
-    SubPass(
-        "LRN32",
-        [
-            "MatMulNBits([?,?,?,?,?],a5)",
-            "MatMulNBits([?,?,?,?,?],a11)",
-            "MatMulNBits([?,?,?,?,?],a17)",
-            "Reshape([a5,?],a19)",
-            "Cast([a19],[a20])",
-            "SimplifiedLayerNormalization([a20,?],a22)",
-            "Cast([a22],[a23])",
-            "Reshape([a23,?],a25)",
-            "Reshape([a11,?],a26)",
-            "Cast([a26],[a27])",
-            "SimplifiedLayerNormalization([a27,?],a29)",
-            "Cast([a29],[a30])",
-            "Reshape([a30,?],a32)",
-            "GroupQueryAttention([a25,a32,a17,?,?,?,?,?,?],[?,?,?])",
-        ],
-    ),
+    "MatMulNBits([?,?,?,?,?],a1)",
+    "MatMulNBits([?,?,?,?,?],a2)",
+    "MatMulNBits([?,?,?,?,?],a3)",
+    "SimplifiedLayerNormalization([a1,?],a4)",
+    "SimplifiedLayerNormalization([a2,?],a5)",
+    "GroupQueryAttention([a4,a5,a3,?,?,?,?,?,?],[?,?,?])",
 ]
 REPLACEMENT = replacement

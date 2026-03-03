@@ -70,16 +70,10 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("FLATMHATTFT")
     q_matmul = subgraph[0]
-    if len(subgraph) == 6:
-        v_matmul = subgraph[2]
-        q_rotary = subgraph[3]
-        k_rotary = subgraph[4]
-        gqa = subgraph[5]
-    else:
-        v_matmul = subgraph[12]
-        q_rotary = subgraph[13]
-        k_rotary = subgraph[14]
-        gqa = subgraph[15]
+    v_matmul = subgraph[-4]
+    q_rotary = subgraph[-3]
+    k_rotary = subgraph[-2]
+    gqa = subgraph[-1]
 
     new_nodes: list[onnx.NodeProto] = []
     new_initializers: list[onnx.TensorProto] = []
@@ -167,24 +161,7 @@ def replacement(
     external_buffers.extend([2, 0, buffer_offset + 1, alias_offset + 1])
     ryzenai_onnx_utils.matcher.add_attribute(mha, "external_buffers", external_buffers)
     new_nodes.append(mha)
-    if len(subgraph) == 6:
-        new_nodes.append(subgraph[0])
-        new_nodes.append(subgraph[1])
-        new_nodes.append(subgraph[2])
-    else:
-        new_nodes.append(subgraph[0])
-        new_nodes.append(subgraph[1])
-        new_nodes.append(subgraph[2])
-        new_nodes.append(subgraph[3])
-        new_nodes.append(subgraph[4])
-        new_nodes.append(subgraph[5])
-        new_nodes.append(subgraph[6])
-        new_nodes.append(subgraph[7])
-        new_nodes.append(subgraph[8])
-        new_nodes.append(subgraph[9])
-        new_nodes.append(subgraph[10])
-        new_nodes.append(subgraph[11])
-        new_nodes.append(subgraph[12])
+    new_nodes.extend(subgraph[:-3])
     return new_nodes, new_initializers, new_tvis
 
 
@@ -199,17 +176,9 @@ PATTERN = [
     ],
     [
         "MatMulNBits([?,?,?,?,?], [a0])",  # q
-        "Reshape([a0, ?], [c00])",
-        "Cast(c00, c0)",
-        "SimplifiedLayerNormalization([c0,?], b00)",
-        "Cast(b00, b0)",
-        "Reshape([b0, ?], [d0])",
-        "MatMulNBits([?,?,?,?,?], [a1])",  # k
-        "Reshape([a1, ?], [c01])",
-        "Cast(c01, c1)",
-        "SimplifiedLayerNormalization([c1,?], b01)",
-        "Cast(b01, b1)",
-        "Reshape([b1, ?], [d1])",
+        "SimplifiedLayerNormalization([a0,?], d0)",
+        "MatMulNBits([?,?,?,?,?], [c1])",  # k
+        "SimplifiedLayerNormalization([c1,?], d1)",
         "MatMulNBits([?,?,?,?,?], [a2])",  # v
         "RotaryEmbedding([d0,?,?,?], a3)",
         "RotaryEmbedding([d1,?,?,?], a4)",

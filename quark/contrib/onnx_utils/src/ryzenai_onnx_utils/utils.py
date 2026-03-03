@@ -1,6 +1,7 @@
 # Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
 import importlib.util
+import json
 import logging
 import string
 import sys
@@ -148,6 +149,20 @@ def load_module_from_file(file_name: Path, name: str) -> ModuleType:
     return module
 
 
+def dynamic_shape_list_handler(value: str) -> Any:
+    value = json.loads(value.replace("'", '"').strip())
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise TypeError("invalid dynamic_shape_list attr, should be list(dict)")
+    return value
+
+
+def io_cast_handler(value: str) -> Any:
+    value = json.loads(value.replace("'", '"').strip())
+    if not isinstance(value, dict):
+        raise TypeError("invalid io_cast attr, should be dict")
+    return value
+
+
 def parse_runtime_attributes(
     attributes: list[str] | None, custom_handlers: dict[str, Callable[[str], Any]] | None = None
 ) -> dict[str, Any]:
@@ -166,6 +181,13 @@ def parse_runtime_attributes(
     Returns:
         dict[str, Any]: Dictionary of attributes
     """
+    default_custom_handlers: dict[str, Callable[[str], Any]] = {
+        "dynamic_shape_list": dynamic_shape_list_handler,
+        "io_cast": io_cast_handler,
+    }
+    if custom_handlers is not None:
+        default_custom_handlers.update(custom_handlers)
+
     attributes_dict: dict[str, Any] = {}
     if attributes is not None:
         for attribute in attributes:
@@ -173,8 +195,8 @@ def parse_runtime_attributes(
                 raise ValueError(f"Invalid attribute key-value provided: {attribute}")
             split_string = attribute.split("=")
             key = split_string[0].strip()
-            if custom_handlers is not None and key in custom_handlers:
-                attributes_dict[key] = custom_handlers[key](split_string[1])
+            if key in default_custom_handlers:
+                attributes_dict[key] = default_custom_handlers[key](split_string[1])
             else:
                 attributes_dict[key] = split_string[1].strip()
     return attributes_dict

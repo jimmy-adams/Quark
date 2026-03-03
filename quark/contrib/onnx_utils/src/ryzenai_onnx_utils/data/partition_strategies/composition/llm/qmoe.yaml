@@ -5,5 +5,4 @@ setup:
     - normalize_qmoe
 passes:
     - hybrid_llm_qmoe
-cleanup:
-    - hybrid_llm_simplify_reshape_qmoe
+cleanup: []

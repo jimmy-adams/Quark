@@ -335,10 +335,21 @@ For any optional arguments, the default values are shown.
             # set the first time to compile the metastate from the const file.
             # The compiled metastate can be used in the future
             "compile_fusion_rt": "",
-            # optional for fusion: set to 1 to skip copying the KV cache between
-            # prefill and token phases if both are fused. Turning this on
-            # otherwise will result in bad output
+            # optional for fusion: set to a comma-separated string of integers
+            # to indicate that external buffer at index x should not be copied.
+            # This setting enables sharing the external buffer between two
+            # instances of the DynamicDispatch custom operator in prefill and
+            # token phases of a full fusion model. Typically, this would be used
+            # for the KV cache which is at external_buffer index 0 so set this
+            # to "0" in this case.
             "fusion_opt_skip_ext_buf_copy": "",
+            # optional for fusion: set to 1 to bind the KV cache inputs and
+            # outputs from OGA to a contiguous buffer valid for XRT. This allows
+            # the NPU to directly use the KV cache as-is without copying. Note,
+            # that this behavior requires additional support from OGA and other
+            # settings may be needed in the genai_config in addition to this
+            # setting.
+            "fusion_opt_io_bind_kv_cache": "",
             # optional for fusion: set to a value to set the XRT BO stack size.
             # Defaults to 30 for prefill fusion and default DD value otherwise.
             "fusion_opt_stack_size": "",

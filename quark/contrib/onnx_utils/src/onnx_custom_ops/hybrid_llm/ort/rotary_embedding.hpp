@@ -16,10 +16,10 @@ class OrtRotaryEmbedding : public OrtOperator {
     int64_t num_heads, int64_t rotary_embedding_dim
   );
   void execute(
-    float* output_data, float* input_data, int64_t* pos_ids_data,
-    const OrtValue* cos_cache, const OrtValue* sin_cache,
-    const std::vector<int64_t>& input_shape, OrtKernelContext* context,
-    int rewind_pos
+    float* output_data, float* input_data, const std::vector<int64_t>& pos_ids,
+    const std::vector<int64_t>& pos_ids_shape, const OrtValue* cos_cache,
+    const OrtValue* sin_cache, const std::vector<int64_t>& input_shape,
+    OrtKernelContext* context, int rewind_pos
   );
 };
 

@@ -179,24 +179,17 @@ def replacement(
         k_matmul = subgraph[1]
         v_matmul = subgraph[2]
         gqa = subgraph[3]
-    elif len(subgraph) == 10:
+    elif len(subgraph) == 6:
         q_matmul = subgraph[0]
-        k_matmul = subgraph[4]
-        v_matmul = subgraph[8]
-        gqa = subgraph[9]
+        k_matmul = subgraph[2]
+        v_matmul = subgraph[4]
+        gqa = subgraph[5]
         assert not fuse_qk_mha, "Cannot fuse qk matmulnbits when SLN is present"
-        # add back the SLNs and reshapes
-        new_nodes.extend(subgraph[1:4])
-        new_nodes.extend(subgraph[5:8])
+        # add back the SLNs
+        new_nodes.append(subgraph[1])
+        new_nodes.append(subgraph[3])
     else:
-        q_matmul = subgraph[0]
-        k_matmul = subgraph[6]
-        v_matmul = subgraph[12]
-        gqa = subgraph[13]
-        assert not fuse_qk_mha, "Cannot fuse qk matmulnbits when SLN is present"
-        # add back the SLNs and reshapes
-        new_nodes.extend(subgraph[1:6])
-        new_nodes.extend(subgraph[7:12])
+        raise ValueError(f"Unexpected subgraph length: {len(subgraph)}")
     # assuming matmulnbits have weights, scales, zero points, g_idx, and bias
     assert len(q_matmul.input) == len(k_matmul.input) == len(v_matmul.input)
     assert len(q_matmul.input) == 6, len(q_matmul.input)
@@ -346,9 +339,15 @@ def replacement(
     tensor_name = sin_cache_name + "_" + cos_cache_name
     sin_cos_exists = ryzenai_onnx_utils.matcher.find_consts(tensor_name, extractor.graph)
     if not sin_cos_exists:
-        sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(extractor, sin_cache_name, cos_cache_name)
-        new_nodes.extend(sin_cos_cache)
-        new_tvis.extend(sin_cos_cache_tvi)
+        if not ryzenai_onnx_utils.matcher.is_initializer(
+            sin_cache_name, extractor
+        ) or not ryzenai_onnx_utils.matcher.is_initializer(cos_cache_name, extractor):
+            # use name from hybrid_llm_pad_sin_cos_cache pass
+            tensor_name = "sin_cos_cache_padded"
+        else:
+            sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(extractor, sin_cache_name, cos_cache_name)
+            new_nodes.extend(sin_cos_cache)
+            new_tvis.extend(sin_cos_cache_tvi)
 
     attention_mask_exists = ryzenai_onnx_utils.matcher.find_nodes_by_output(
         "attention_mask_const_uint", extractor.graph
@@ -500,34 +499,11 @@ PATTERN = [
         "Per-head normalization",
         [
             "MatMulNBits([?,?,?,?,?], [a0])",  # q
-            "Reshape([a0, ?], [c0])",
-            "SimplifiedLayerNormalization([c0,?], b0)",
-            "Reshape([b0, ?], [d0])",
+            "SimplifiedLayerNormalization([a0,?], b0)",
             "MatMulNBits([?,?,?,?,?], [a1])",  # k
-            "Reshape([a1, ?], [c1])",
-            "SimplifiedLayerNormalization([c1,?], b1)",
-            "Reshape([b1, ?], [d1])",
+            "SimplifiedLayerNormalization([a1,?], b1)",
             "MatMulNBits([?,?,?,?,?], [a2])",  # v
-            "GroupQueryAttention([d0,d1,a2,?,?,?,?,?,?], [?,?,?])",
-        ],
-    ),
-    SubPass(
-        "Per-head normalization fp32 rmsnrom",
-        [
-            "MatMulNBits([?,?,?,?,?], [a0])",  # q
-            "Reshape([a0, ?], [c00])",
-            "Cast([c00], [c0])",
-            "SimplifiedLayerNormalization([c0,?], b00)",
-            "Cast([b00], [b0])",
-            "Reshape([b0, ?], [d0])",
-            "MatMulNBits([?,?,?,?,?], [a1])",  # k
-            "Reshape([a1, ?], [c11])",
-            "Cast([c11], [c1])",
-            "SimplifiedLayerNormalization([c1,?], b11)",
-            "Cast([b11], [b1])",
-            "Reshape([b1, ?], [d1])",
-            "MatMulNBits([?,?,?,?,?], [a2])",  # v
-            "GroupQueryAttention([d0,d1,a2,?,?,?,?,?,?], [?,?,?])",
+            "GroupQueryAttention([b0,b1,a2,?,?,?,?,?,?], [?,?,?])",
         ],
     ),
 ]

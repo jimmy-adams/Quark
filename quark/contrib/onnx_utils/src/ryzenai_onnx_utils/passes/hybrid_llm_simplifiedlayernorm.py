@@ -61,6 +61,8 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "shape_in", shape)
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "shape_out", shape)
 
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "mladf_version", params.attributes["mladf_version"])
+
     new_nodes.append(new_node)
 
     return new_nodes, [], new_tvis

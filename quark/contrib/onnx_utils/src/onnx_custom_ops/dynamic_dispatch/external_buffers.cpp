@@ -3,6 +3,7 @@
 
 #include <ryzenai/ryzen_mm.h>
 
+#include <algorithm>
 #include <future>
 #include <sstream>
 
@@ -12,21 +13,29 @@
 #include "ops/ops_common/dtype_utils.h"
 
 namespace {
+/**
+ * @brief Get the external tensors from the fusion metadata.
+ *
+ * @param meta the fusion metadata
+ * @return a vector of TensorInfo for the external tensors
+ */
 std::vector<OpsFusion::Metadata::TensorInfo> get_external_tensors(
   const OpsFusion::Metadata& meta
 ) {
   std::vector<OpsFusion::Metadata::TensorInfo> external_buffers;
 
-  std::array<std::string, 3> ext_buf_names = {
-    "ext_buf_0", "ext_buf_1", "ext_buf_2"
-  };
-
-  for (const auto& ext_buf_name : ext_buf_names) {
-    if (meta.fused_tensors.find(ext_buf_name) == meta.fused_tensors.end()) {
-      continue;
+  // read external buffers until we don't find one in the metadata, to allow for
+  // models with varying number of external buffers
+  auto i = 0;
+  do {
+    auto ext_buf_name = "ext_buf_" + std::to_string(i);
+    auto it = meta.fused_tensors.find(ext_buf_name);
+    if (it == meta.fused_tensors.end()) {
+      break;
     }
-    external_buffers.push_back(meta.fused_tensors.at(ext_buf_name));
-  }
+    external_buffers.push_back(it->second);
+    i++;
+  } while (true);
 
   return external_buffers;
 }
@@ -48,96 +57,151 @@ void fillSkipExtBufCopy(
 
 namespace ryzenai::onnx_utils {
 
-void ExternalBuffers::construct(
-  const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
-  ModelType model_type, const std::string& skip_ext_buf_copy,
-  bool legacy_llm_prefill, bool io_bind_kv_cache
+// =========================
+// ExternalBufferInterface
+// =========================
+
+void ExternalBufferInterface::addOffset(
+  const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
+  size_t external_buffer_index, size_t external_buffer_size, size_t offset,
+  bool skip_copy
 ) {
-  auto external_tensors = get_external_tensors(meta);
-  model_type_ = model_type;
-  // for fusion prefill, assumption is KV cache is flattened from OGA/ORT
-  // and we just need to query underlying bo;
-  bool is_llm_prefill_model =
-    model_type_ == ModelType::Llm_Prefill || legacy_llm_prefill;
-  bool bind_kv_cache = io_bind_kv_cache;
-  skip_ext_buf_copy_.resize(external_tensors.size(), bind_kv_cache);
-  fillSkipExtBufCopy(skip_ext_buf_copy, skip_ext_buf_copy_);
-
-  auto tensor_index = 0;
-  for (const auto& tensor_info : external_tensors) {
-    if (skip_ext_buf_copy_[tensor_index] &&
-        (kKvCacheTensorIndex == tensor_index)) {
-      external_buffers_.emplace_back(nullptr, tensor_info.size);
-    } else {
-#ifdef _WIN32
-      auto* buffer = _aligned_malloc(tensor_info.size, 4096);
-#else
-      auto* buffer = aligned_alloc(4096, tensor_info.size);
-#endif
-      external_buffers_.emplace_back(buffer, tensor_info.size);
-      // memset(external_buffers_.back().first, 0, tensor_info.size);
-    }
-    for (const auto& tensor_name : tensor_info.packed_tensors) {
-      auto offset = meta.tensor_map.at(tensor_name).offset;
-      external_buffer_addresses_.try_emplace(
-        tensor_name, external_buffers_.size() - 1, offset
+  if (external_buffer_index_ == -1) {
+    external_buffer_ = external_buffer;
+    external_buffer_index_ = external_buffer_index;
+    skip_copy_ = skip_copy;
+  } else {
+    if (external_buffer_index_ != external_buffer_index) {
+      throw std::runtime_error(
+        "Mismatched external buffer index for tensor: " + tensor_name +
+        ". Expected: " + std::to_string(external_buffer_index_) +
+        ", Got: " + std::to_string(external_buffer_index)
       );
-
-      // assume tensor_index 0 corresponds to KV cache
-      if (bind_kv_cache && (kKvCacheTensorIndex == tensor_index) &&
-          (0 == offset)) {
-        kv_cache_base_tensor_name_ = tensor_name;
-      } else if ((tensor_info.packed_tensors.size() > 1) &&
-                 (kLoraBufIndex_ == tensor_index) &&
-                 (tensor_name.find("lora") != std::string::npos) &&
-                 (lora_ext_buf_size_ == 0)) {
-        lora_ext_buf_offset_ = meta.tensor_map.at(tensor_name).offset;
-        lora_ext_buf_size_ = tensor_info.size - lora_ext_buf_offset_;
-      }
+    } else if (external_buffer_.first != external_buffer.first ||
+               external_buffer_.second != external_buffer.second) {
+      throw std::runtime_error(
+        "Mismatched external buffer address or size for tensor: " +
+        tensor_name + ". Expected address: " +
+        std::to_string((uintptr_t)external_buffer_.first) +
+        ", Got address: " + std::to_string((uintptr_t)external_buffer.first) +
+        ". Expected size: " + std::to_string(external_buffer_.second) +
+        ", Got size: " + std::to_string(external_buffer.second)
+      );
     }
-    tensor_index++;
   }
 
-  size_t input_num;
-  try {
-    input_num = info.GetAttribute<int64_t>("input_num");
-  } catch (const Ort::Exception&) {
-    input_num =
-      legacy_llm_prefill ? info.GetInputCount() - 1 : info.GetInputCount();
-  }
-  for (int i = 0U; i < input_num; ++i) {
-    const auto name = info.GetInputName(i);
-    if (external_buffer_addresses_.count(name) == 0) {
-      input_indices_.push_back(i);
+  external_buffer_offsets_.try_emplace(tensor_name, offset);
+}
+
+void ExternalBufferInterface::addToInputMap(
+  size_t index, const std::string& tensor_name
+) {
+  external_input_indices_.try_emplace(index, tensor_name);
+}
+
+bool ExternalBufferInterface::isExternal(const std::string& tensor_name) const {
+  return external_buffer_offsets_.count(tensor_name) > 0;
+}
+
+void ExternalBufferInterface::addToOutputMap(
+  size_t index, const std::string& tensor_name
+) {
+  external_output_indices_.try_emplace(index, tensor_name);
+}
+
+void ExternalBufferInterface::setModelType(ModelType model_type) {}
+
+bool ExternalBufferInterface::isOwned() const { return false; }
+
+void ExternalBufferInterface::initialize(
+  const Ort::KernelContext& ctx,
+  const std::vector<std::vector<int64_t>>& input_shapes,
+  const std::vector<std::vector<int64_t>>& output_shapes,
+  bool copy_const_inputs, const std::vector<bool>& is_const_input
+) {
+  for (const auto& [index, name] : external_input_indices_) {
+    auto external_tensor = getInputTensor(ctx, index, input_shapes.at(index));
+    const auto offset = external_buffer_offsets_.at(name);
+
+    // skip copying const inputs if set since they won't change.
+    if (!copy_const_inputs && (is_const_input.at(index) || isOwned())) {
+      continue;
+    }
+
+    auto size = std::accumulate(
+                  input_shapes.at(index).begin(), input_shapes.at(index).end(),
+                  1ULL, std::multiplies<>()
+                ) *
+                Utils::get_size_of_type(external_tensor.dtype);
+    if (skip_copy_) {
+      uintptr_t ptr_val;
+      std::memcpy(&ptr_val, external_tensor.data, sizeof(uintptr_t));
+      external_buffer_.first = reinterpret_cast<void*>(ptr_val);
     } else {
-      external_input_indices_.try_emplace(i, name);
-    }
-
-    if (name.find("attention_mask_const_uint") != std::string::npos) {
-      attention_mask_index_ = i;
-    }
-  }
-
-  const auto output_num = info.GetOutputCount();
-  for (int i = 0U; i < output_num; ++i) {
-    const auto name = info.GetOutputName(i);
-    if (external_buffer_addresses_.count(name) == 0) {
-      output_indices_.push_back(i);
-    } else {
-      external_output_indices_.try_emplace(i, name);
+      std::memcpy(
+        static_cast<std::byte*>(external_buffer_.first) + offset,
+        external_tensor.data, size
+      );
     }
   }
 }
 
-void ExternalBuffers::zeroesAllLoraData() const {
+bool ExternalBufferInterface::inExternalBuffer(size_t buffer_index) const {
+  return external_buffer_index_ == buffer_index;
+}
+
+// =========================
+// GenericExternalBuffer
+// =========================
+
+bool GenericExternalBuffer::match(const std::string& tensor_name) const {
+  // std::cout << "GenericExternalBuffer matching tensor: " << tensor_name
+  //           << std::endl;
+  return true;
+}
+
+// =========================
+// LoraExternalBuffer
+// =========================
+
+bool LoraExternalBuffer::match(const std::string& tensor_name) const {
+  return tensor_name.find("lora") != std::string::npos;
+}
+
+void LoraExternalBuffer::addOffset(
+  const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
+  size_t external_buffer_index, size_t external_tensor_size, size_t offset,
+  bool skip_copy
+) {
+  ExternalBufferInterface::addOffset(
+    tensor_name, external_buffer, external_buffer_index, external_tensor_size,
+    offset, skip_copy
+  );
+
+  // this assumes that the LoRA data will share the external buffer with other
+  // data and will be located at the end of the external buffer, so we can
+  // calculate the total size of the LoRA data
+  if (lora_ext_buf_size_ == 0) {
+    lora_ext_buf_offset_ = offset;
+    lora_ext_buf_size_ = external_tensor_size - lora_ext_buf_offset_;
+  }
+}
+
+void LoraExternalBuffer::setModelType(ModelType model_type) {
+  lora_data_type_ = model_type == ModelType::Llm_Prefill ? LoraDataType::Prefill
+                                                         : LoraDataType::Token;
+}
+
+bool LoraExternalBuffer::isOwned() const { return true; }
+
+void LoraExternalBuffer::zeroesAllLoraData() const {
   memset(
-    (int8_t*)(external_buffers_.at(kLoraBufIndex_).first) +
-      lora_ext_buf_offset_,
-    0, lora_ext_buf_size_
+    (int8_t*)(external_buffer_.first) + lora_ext_buf_offset_, 0,
+    lora_ext_buf_size_
   );
 }
 
-void ExternalBuffers::loadLoraBin(
+void LoraExternalBuffer::loadLoraBin(
   const std::string tensor_name, int bin_offset, int bin_size,
   const OpsFusion::Metadata& meta
 ) {
@@ -149,111 +213,101 @@ void ExternalBuffers::loadLoraBin(
     );
   }
   Lora::loadBinData(
-    (int8_t*)(external_buffers_.at(kLoraBufIndex_).first) +
-      meta.tensor_map.at(tensor_name).offset,
-    bin_size, bin_offset,
-    model_type_ == ModelType::Llm_Prefill ? LoraDataType::Prefill
-                                          : LoraDataType::Token
+    (int8_t*)(external_buffer_.first) + meta.tensor_map.at(tensor_name).offset,
+    bin_size, bin_offset, lora_data_type_
   );
 }
 
-void ExternalBuffers::initialize(
+void LoraExternalBuffer::initialize(
   const Ort::KernelContext& ctx,
   const std::vector<std::vector<int64_t>>& input_shapes,
-  const std::vector<std::vector<int64_t>>& output_shapes
+  const std::vector<std::vector<int64_t>>& output_shapes,
+  bool copy_const_inputs, const std::vector<bool>& is_const_input
 ) {
-  for (const auto& [index, name] : external_input_indices_) {
-    if (name.find("lora") != std::string::npos) continue;
+  // as compared to the default implementation, intentionally skip initializing
+  // inputs since they'll be loaded during LoRA loading.
+}
 
-    auto external_tensor = getInputTensor(ctx, index, input_shapes.at(index));
-    const auto [tensor_index, offset] = external_buffer_addresses_.at(name);
+void LoraExternalBuffer::syncLora(void* rt) {
+  static_cast<OpsFusion::FusionRuntime*>(rt)->sync_external_tensor_for_device(
+    external_buffer_index_
+  );
+}
 
-    auto size = std::accumulate(
-                  input_shapes.at(index).begin(), input_shapes.at(index).end(),
-                  1ULL, std::multiplies<>()
-                ) *
-                Utils::get_size_of_type(external_tensor.dtype);
-    if (skip_ext_buf_copy_[tensor_index] &&
-        (kKvCacheTensorIndex == tensor_index)) {
-      uintptr_t ptr_val;
-      std::memcpy(&ptr_val, external_tensor.data, sizeof(uintptr_t));
-      external_buffers_[tensor_index].first = reinterpret_cast<void*>(ptr_val);
-    } else {
-      std::memcpy(
-        static_cast<std::byte*>(external_buffers_[tensor_index].first) + offset,
-        external_tensor.data, size
-      );
-    }
+// =========================
+// KvCacheExternalBuffer
+// =========================
+
+bool KvCacheExternalBuffer::match(const std::string& tensor_name) const {
+  return std::regex_match(tensor_name, matcher_);
+}
+
+void KvCacheExternalBuffer::addOffset(
+  const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
+  size_t external_buffer_index, size_t external_tensor_size, size_t offset,
+  bool skip_copy
+) {
+  ExternalBufferInterface::addOffset(
+    tensor_name, external_buffer, external_buffer_index, external_tensor_size,
+    offset, skip_copy
+  );
+
+  // this assumes that the KV cache, if present, will be the first tensor in its
+  // external buffer
+  if (offset == 0) {
+    base_tensor_name_ = tensor_name;
   }
+}
+
+void KvCacheExternalBuffer::setModelType(ModelType model_type) {
+  model_type_ = model_type;
+}
+
+bool KvCacheExternalBuffer::isOwned() const { return true; }
+
+void KvCacheExternalBuffer::initialize(
+  const Ort::KernelContext& ctx,
+  const std::vector<std::vector<int64_t>>& input_shapes,
+  const std::vector<std::vector<int64_t>>& output_shapes,
+  bool copy_const_inputs, const std::vector<bool>& is_const_input
+) {
+  ExternalBufferInterface::initialize(
+    ctx, input_shapes, output_shapes, copy_const_inputs, is_const_input
+  );
 
   // initialize the KV cache pointer from the outputs because LLM Prefill does
   // not have KV cache inputs, only outputs. Assuming past and present caches
-  // are shared in OGA, this is not a problem. kv_cache_base_tensor_name_ is
-  // already gated by checking it's an LLM prefill model from initialize()
-  for (const auto& [index, name] : external_output_indices_) {
-    if (name == kv_cache_base_tensor_name_) {
-      auto external_tensor =
-        getOutputTensor(ctx, index, output_shapes.at(index));
-      const auto [external_buffer_index, packed_tensor_offset] =
-        external_buffer_addresses_.at(name);
-
-      external_buffers_.at(external_buffer_index).first = external_tensor.data;
+  // are shared in OGA, this is not a problem.
+  if (model_type_ == ModelType::Llm_Prefill && isBound()) {
+    for (const auto& [index, name] : external_output_indices_) {
+      if (name == base_tensor_name_) {
+        auto external_tensor =
+          getOutputTensor(ctx, index, output_shapes.at(index));
+        external_buffer_.first = external_tensor.data;
+        break;
+      }
     }
   }
 }
 
-std::vector<size_t> ExternalBuffers::getInputIndices() const {
-  return input_indices_;
-}
-
-std::vector<size_t> ExternalBuffers::getOutputIndices() const {
-  return output_indices_;
-}
-
-std::vector<size_t> ExternalBuffers::getExternalOutputIndices() const {
-  std::vector<size_t> indices;
-  for (const auto& [key, _] : external_output_indices_) {
-    indices.push_back(key);
-  }
-  return indices;
-}
-
-std::vector<::Tensor> ExternalBuffers::getExternalBuffers(
-  bool include_kv_cache
-) const {
-  std::vector<::Tensor> external_bufs;
-  for (auto i = 0U; i < external_buffers_.size(); i++) {
-    const auto& [ptr, size] = external_buffers_[i];
-    if ((!include_kv_cache) && (i == kKvCacheTensorIndex)) {
-      continue;
-    }
-    external_bufs.push_back(::Tensor{ptr, {size}, "uint8"});
-  }
-  return external_bufs;
-}
-
-std::vector<xrt::bo> ExternalBuffers::getKvCacheBO() const {
+std::vector<xrt::bo> KvCacheExternalBuffer::getBO() const {
   std::vector<xrt::bo> external_bufs_bo;
   external_bufs_bo.push_back(
     ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
-      ryzenai::RyzenMM::UnmanagedBufferPtr(
-        external_buffers_[kKvCacheTensorIndex].first
-      )
+      ryzenai::RyzenMM::UnmanagedBufferPtr(external_buffer_.first)
     )
   );
 
   return external_bufs_bo;
 }
 
-bool ExternalBuffers::bindKvCache() const {
-  return kv_cache_base_tensor_name_ != "";
-}
+bool KvCacheExternalBuffer::isBound() const { return bound_; }
 
-void ExternalBuffers::copyKvCacheToOrtTensors(
+void KvCacheExternalBuffer::copyToOrtTensors(
   const Ort::KernelContext& ctx,
   const std::vector<std::vector<int64_t>>& output_shapes, int64_t seq_len_arg,
   bool is_prefill
-) {
+) const {
   int thr = 2;
   std::vector<std::future<void>> futures(thr);
   int cnt = 0;
@@ -265,24 +319,20 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
 
   for (const auto& [index, name] : external_output_indices_) {
     auto external_tensor = getOutputTensor(ctx, index, output_shapes[index]);
-    const auto [tensor_index, offset] = external_buffer_addresses_.at(name);
-    if (tensor_index != kKvCacheTensorIndex) {
-      continue;
-    }
-    if (skip_ext_buf_copy_[tensor_index] && !bindKvCache()) {
-      auto i =
-        reinterpret_cast<std::uintptr_t>(external_buffers_[tensor_index].first);
+    const auto offset = external_buffer_offsets_.at(name);
+    if (skip_copy_ && !isBound()) {
+      auto i = reinterpret_cast<std::uintptr_t>(external_buffer_.first);
       std::memcpy(external_tensor.data, &i, sizeof(std::uintptr_t));
 
     } else {
       const auto kv_num_heads = output_shapes[index][1];
-      const void* src = external_buffers_[tensor_index].first;
+      const void* src = external_buffer_.first;
       void* dst = external_tensor.data;
       auto total_size = std::accumulate(
         output_shapes[index].begin(), output_shapes[index].end(), 1ULL,
         std::multiplies<>()
       );
-      if (!bindKvCache() && is_prefill) {
+      if (!isBound() && is_prefill) {
         std::memset(dst, 0, total_size);
       }
 
@@ -326,13 +376,182 @@ void ExternalBuffers::copyKvCacheToOrtTensors(
   // }
 }
 
-size_t ExternalBuffers::getAttentionMaskIndex() const {
-  if (attention_mask_index_ == std::numeric_limits<size_t>::max()) {
-    throw std::invalid_argument(
-      "No input with the name 'attention_mask' found!"
+// =========================
+// ConvCacheExternalBuffer
+// =========================
+
+bool ConvCacheExternalBuffer::match(const std::string& tensor_name) const {
+  return std::regex_match(tensor_name, matcher_);
+}
+
+bool ConvCacheExternalBuffer::isOwned() const { return true; }
+
+// =========================
+// ExternalBuffers
+// =========================
+
+ExternalBuffers::ExternalBuffers() {
+  // the order of these buffers must match the ExternalBufferType enum
+  external_buffer_interfaces_.push_back(
+    std::make_unique<KvCacheExternalBuffer>()
+  );
+  external_buffer_interfaces_.push_back(
+    std::make_unique<ConvCacheExternalBuffer>()
+  );
+  external_buffer_interfaces_.push_back(std::make_unique<LoraExternalBuffer>());
+  external_buffer_interfaces_.push_back(
+    std::make_unique<GenericExternalBuffer>()
+  );
+};
+
+void ExternalBuffers::addOffset(
+  const std::string& tensor_name, size_t external_buffer_index,
+  size_t external_tensor_size, size_t offset
+) {
+  for (const auto& buffer_interface : external_buffer_interfaces_) {
+    if (buffer_interface->match(tensor_name)) {
+      buffer_interface->addOffset(
+        tensor_name, external_buffers_[external_buffer_index],
+        external_buffer_index, external_tensor_size, offset,
+        skip_copy_[external_buffer_index]
+      );
+      return;
+    }
+  }
+}
+
+bool ExternalBuffers::isExternal(const std::string& tensor_name) const {
+  return std::any_of(
+    external_buffer_interfaces_.begin(), external_buffer_interfaces_.end(),
+    [&tensor_name](
+      const std::unique_ptr<ExternalBufferInterface>& buffer_interface
+    ) { return buffer_interface->isExternal(tensor_name); }
+  );
+}
+
+void ExternalBuffers::addToInputMap(
+  size_t index, const std::string& tensor_name
+) {
+  for (const auto& buffer_interface : external_buffer_interfaces_) {
+    if (buffer_interface->isExternal(tensor_name)) {
+      buffer_interface->addToInputMap(index, tensor_name);
+      return;
+    }
+  }
+  // if it's not an external input, save it as a regular input index
+  input_indices_.push_back(index);
+}
+
+void ExternalBuffers::addToOutputMap(
+  size_t index, const std::string& tensor_name
+) {
+  bool external_output = true;
+  for (const auto& buffer_interface : external_buffer_interfaces_) {
+    if (buffer_interface->isExternal(tensor_name)) {
+      buffer_interface->addToOutputMap(index, tensor_name);
+      external_output_indices_.push_back(index);
+      return;
+    }
+  }
+  output_indices_.push_back(index);
+}
+
+void ExternalBuffers::setModelType(ModelType model_type) {
+  for (const auto& buffer_interface : external_buffer_interfaces_) {
+    buffer_interface->setModelType(model_type);
+  }
+}
+
+void ExternalBuffers::construct(
+  const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
+  ModelType model_type, const std::string& skip_ext_buf_copy,
+  bool legacy_llm_prefill, bool io_bind_kv_cache
+) {
+  auto external_tensors = get_external_tensors(meta);
+  setModelType(model_type);
+  skip_copy_.resize(external_tensors.size());
+  fillSkipExtBufCopy(skip_ext_buf_copy, skip_copy_);
+
+  auto tensor_index = 0;
+  for (const auto& tensor_info : external_tensors) {
+    if (skip_copy_[tensor_index]) {
+      external_buffers_.emplace_back(nullptr, tensor_info.size);
+    } else {
+#ifdef _WIN32
+      auto* buffer = _aligned_malloc(tensor_info.size, 4096);
+#else
+      auto* buffer = aligned_alloc(4096, tensor_info.size);
+#endif
+      external_buffers_.emplace_back(buffer, tensor_info.size);
+      // memset(external_buffers_.back().first, 0, tensor_info.size);
+    }
+
+    for (const auto& tensor_name : tensor_info.packed_tensors) {
+      auto offset = meta.tensor_map.at(tensor_name).offset;
+      addOffset(tensor_name, tensor_index, tensor_info.size, offset);
+    }
+    tensor_index++;
+  }
+
+  size_t input_num;
+  try {
+    input_num = info.GetAttribute<int64_t>("input_num");
+  } catch (const Ort::Exception&) {
+    input_num =
+      legacy_llm_prefill ? info.GetInputCount() - 1 : info.GetInputCount();
+  }
+
+  for (int i = 0U; i < input_num; ++i) {
+    const auto name = info.GetInputName(i);
+    addToInputMap(i, name);
+  }
+
+  const auto output_num = info.GetOutputCount();
+  for (int i = 0U; i < output_num; ++i) {
+    const auto name = info.GetOutputName(i);
+    addToOutputMap(i, name);
+  }
+}
+
+void ExternalBuffers::initialize(
+  const Ort::KernelContext& ctx,
+  const std::vector<std::vector<int64_t>>& input_shapes,
+  const std::vector<std::vector<int64_t>>& output_shapes,
+  bool copy_const_inputs, const std::vector<bool>& is_const_input
+) {
+  for (const auto& buffer_interface : external_buffer_interfaces_) {
+    buffer_interface->initialize(
+      ctx, input_shapes, output_shapes, copy_const_inputs, is_const_input
     );
   }
-  return attention_mask_index_;
+}
+
+const std::vector<size_t>& ExternalBuffers::getInputIndices() const {
+  return input_indices_;
+}
+
+const std::vector<size_t>& ExternalBuffers::getOutputIndices() const {
+  return output_indices_;
+}
+
+const std::vector<size_t>& ExternalBuffers::getExternalOutputIndices() const {
+  return external_output_indices_;
+}
+
+std::vector<::Tensor> ExternalBuffers::getExternalBuffers(
+  bool include_kv_cache
+) const {
+  std::vector<::Tensor> external_bufs;
+  for (auto i = 0U; i < external_buffers_.size(); i++) {
+    const auto& [ptr, size] = external_buffers_[i];
+    if ((!include_kv_cache) && external_buffer_interfaces_
+                                 [static_cast<int>(ExternalBufferType::KvCache)]
+                                   ->inExternalBuffer(i)) {
+      continue;
+    }
+    external_bufs.push_back(::Tensor{ptr, {size}, "uint8"});
+  }
+  return external_bufs;
 }
 
 bool ExternalBuffers::hasExternalBuffers() const {
@@ -351,16 +570,24 @@ void ExternalBuffers::syncForDevice(OpsFusion::FusionRuntime* rt) const {
   }
 }
 
-void ExternalBuffers::syncLora(void* rt) {
-  static_cast<OpsFusion::FusionRuntime*>(rt)->sync_external_tensor_for_device(
-    kLoraBufIndex_
+LoraExternalBuffer* ExternalBuffers::getLoraBuffer() const {
+  return dynamic_cast<LoraExternalBuffer*>(
+    external_buffer_interfaces_[static_cast<int>(ExternalBufferType::Lora)]
+      .get()
+  );
+}
+
+KvCacheExternalBuffer* ExternalBuffers::getKvCacheBuffer() const {
+  return dynamic_cast<KvCacheExternalBuffer*>(
+    external_buffer_interfaces_[static_cast<int>(ExternalBufferType::KvCache)]
+      .get()
   );
 }
 
 ExternalBuffers::~ExternalBuffers() {
   auto tensor_index = 0;
 
-  for (auto skip_copy : skip_ext_buf_copy_) {
+  for (auto skip_copy : skip_copy_) {
     if (!skip_copy) {
 #ifdef _WIN32
       _aligned_free(external_buffers_.at(tensor_index).first);

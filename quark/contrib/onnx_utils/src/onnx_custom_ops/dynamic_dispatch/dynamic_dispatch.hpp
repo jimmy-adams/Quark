@@ -81,6 +81,10 @@ class DynamicDispatchKernelBase : public LoraOpInterface {
     const OpsFusion::DynamicShapeInfo& partial_shape_info
   );
   bool use_shared_memory_ = false;
+  int llm_attention_mask_idx_ = -1;
+
+ protected:
+  std::vector<bool> is_const_input_;
 
  private:
   // if the legacy LLM prefill model support can be dropped, this should be
@@ -92,6 +96,7 @@ class DynamicDispatchKernelBase : public LoraOpInterface {
     const std::string& dynamic_dims_str, std::vector<std::string>& dims,
     std::vector<bool>& is_dynamic
   );
+  void setLlmAttentionMask(const Ort::ConstKernelInfo& info_ptr);
 };
 
 class DynamicDispatchKernel : public DynamicDispatchKernelBase,

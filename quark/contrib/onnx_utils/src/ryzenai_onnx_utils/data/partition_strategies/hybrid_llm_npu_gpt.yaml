@@ -49,8 +49,6 @@ passes:
     - hybrid_llm_add_npu_weights
     # to remove castavx insertions
     - hybrid_llm_simplify_reshape
-    # to remove reshape feeding router input
-    - hybrid_llm_simplify_reshape_qmoe
     - hybrid_llm_transpose_matmul
     - hybrid_llm_prune_logits
     - simplify_casts
