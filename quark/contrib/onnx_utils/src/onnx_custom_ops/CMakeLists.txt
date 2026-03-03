@@ -74,6 +74,10 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
   list(APPEND target_libs ${ep_target})
 
   target_compile_definitions(${ep_target} PRIVATE ORT_API_MANUAL_INIT)
+  # ORT includes a header from Boost::mp11 when we built the EP. It's not a
+  # dependency of ORT since it's internal.
+  find_package(Boost CONFIG REQUIRED COMPONENTS mp11)
+  target_link_libraries(${ep_target} PRIVATE Boost::mp11)
 endif()
 
 ryzenai_onnx_utils_add_protobuf_target(external_data external_data.proto)
