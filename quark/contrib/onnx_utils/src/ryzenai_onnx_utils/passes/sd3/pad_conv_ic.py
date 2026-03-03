@@ -6,17 +6,34 @@ import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.pattern_generator
-from ryzenai_onnx_utils.matcher import copy_attributes
+from ryzenai_onnx_utils.matcher import copy_attributes, get_shape, get_shapes
+from ryzenai_onnx_utils.partitioner import get_dynamic_shape_candidate
+from ryzenai_onnx_utils.passes.sd15.conv_to_sd_conv2d import in_conv_black_list
 from ryzenai_onnx_utils.transform.transpose import add_transpose
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
-def is_ic_needs_padding(transpose: onnx.NodeProto, conv: onnx.NodeProto, extractor: onnx.utils.Extractor) -> bool:
-    conv_ifm_shape = ryzenai_onnx_utils.matcher.get_shape(conv.input[0], extractor)
+def is_ic_needs_padding(
+    transpose: onnx.NodeProto,
+    conv: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    params: ryzenai_onnx_utils.ReplaceParams,
+    op_namespace: str,
+) -> bool:
     permute = onnx.helper.get_node_attr_value(transpose, "perm")
     if permute != [0, 2, 3, 1]:
         return False
-    ic = conv_ifm_shape[-1]
+
+    input_shape, weight_shape = get_shapes(conv.input, extractor)[:2]
+    output_shape = get_shape(conv.output[0], extractor)
+    ic = input_shape[-1]
+    candidates = get_dynamic_shape_candidate([input_shape, weight_shape, output_shape], params.attributes)
+
+    for shape_group in candidates:
+        input_shape, weight_shape, output_shape = shape_group
+        if in_conv_black_list(op_namespace, input_shape, weight_shape, output_shape):
+            return False
+
     return ic != 4 and ic % 8 != 0
 
 
@@ -27,8 +44,9 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     (transpose, conv) = subgraph
+    op_namespace = params.get_subgraph_op_namespace(subgraph)
     # assert len(conv.input) == 3
-    if not is_ic_needs_padding(transpose, conv, extractor):
+    if not is_ic_needs_padding(transpose, conv, extractor, params, op_namespace):
         return subgraph, [], None
     N, C, H, W = ryzenai_onnx_utils.matcher.get_shape(transpose.input[0], extractor)
     dtype = ryzenai_onnx_utils.matcher.get_dtype(transpose.input[0], extractor)
