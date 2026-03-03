@@ -29,7 +29,11 @@ from quark.torch.quantization.graph.processor.processor import (
     post_quant_optimize,
     prepare_quant_model,
 )
-from quark.torch.quantization.model_transformation import process_model_transformation
+from quark.torch.quantization.model_transformation import (
+    build_shared_layer_mapping,
+    process_model_transformation,
+    sync_shared_scales,
+)
 from quark.torch.quantization.nn.modules import (
     QuantConv2d,
     QuantConvTranspose2d,
@@ -98,6 +102,8 @@ class ModelQuantizer:
         self._is_accelerate: bool | None = None
         self.multi_device: bool = multi_device
         self.config_verifier = ConfigVerifier(config)
+        # Cached mapping for shared-scale groups (built lazily after model is available).
+        self._shared_layer_mapping: dict[str, str] = {}
 
         if self.config_verifier.is_weight_only:
             config_parsing_result = "weight only quantization"
@@ -386,7 +392,12 @@ class ModelQuantizer:
 
     def _prepare_model(self, model: nn.Module) -> nn.Module:
         if self.config.quant_mode is QuantizationMode.eager_mode:
-            return process_model_transformation(model, self.config)
+            model = process_model_transformation(model, self.config)
+            # Cache the shared-layer mapping (built inside process_model_transformation)
+            # so we can reuse it in _calibrate_all_params for scale sync.
+            if self.config.shared_scale_groups:
+                self._shared_layer_mapping = build_shared_layer_mapping(model, self.config.shared_scale_groups)
+            return model
         elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
             # Quantization with torch.fx does not support some quantization config and some FX graphs.
             # This raises an error if the config / model used are not supported.
@@ -637,6 +648,13 @@ class ModelQuantizer:
                             _ = module.get_quant_bias(module.bias)
 
                 torch.cuda.empty_cache()
+
+        # After all weights have been observed, synchronise scale/zero_point
+        # buffers for layers that share an observer (shared_scale_groups).
+        # Earlier layers in a shared group may hold stale values because the
+        # observer had not yet seen all sibling weights when they were calibrated.
+        if self._shared_layer_mapping:
+            sync_shared_scales(model, self._shared_layer_mapping)
 
         clear_memory()
 

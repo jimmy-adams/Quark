@@ -22,7 +22,7 @@ from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTenso
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
+from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, ScaledFakeQuantize, SequentialQuantize
 from quark.torch.utils import setattr_recursive
 
 logger = ScreenLogger(__name__)
@@ -34,6 +34,184 @@ LAYER_TO_QUANT_LAYER_MAP = {
     nn.Embedding: QuantEmbedding,
     nn.EmbeddingBag: QuantEmbeddingBag,
 }
+
+
+def build_shared_layer_mapping(
+    model: nn.Module,
+    shared_scale_groups: list[list[str]],
+) -> dict[str, str]:
+    """Build mapping from original layer names to shared names.
+
+    Recursively traverses the model to find sibling layers whose names match
+    the suffixes in *shared_scale_groups* and maps them to a common key (the
+    first matching sibling's full name).
+
+    :param nn.Module model: The model to traverse.
+    :param list[list[str]] shared_scale_groups: Suffix groups, e.g.
+        ``[["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]``.
+    :returns: ``{full_layer_name: shared_key}``.
+    """
+    shared_mapping: dict[str, str] = {}
+    if not shared_scale_groups:
+        return shared_mapping
+
+    def _traverse(module: nn.Module, prefix: str = "") -> None:
+        child_names = {name: child for name, child in module.named_children()}
+        for group in shared_scale_groups:
+            matching: list[str] = []
+            for suffix in group:
+                for child_name in child_names:
+                    if child_name.endswith(suffix):
+                        full_name = f"{prefix}.{child_name}" if prefix else child_name
+                        matching.append(full_name)
+            if len(matching) > 1:
+                shared_key = matching[0]
+                for name in matching:
+                    shared_mapping[name] = shared_key
+        for child_name, child_module in child_names.items():
+            _traverse(child_module, f"{prefix}.{child_name}" if prefix else child_name)
+
+    _traverse(model)
+    return shared_mapping
+
+
+def _get_per_tensor_quantizers(
+    quantizer: FakeQuantizeBase | SequentialQuantize | None,
+) -> list[ScaledFakeQuantize]:
+    """Return all per-tensor sub-quantizers whose observers are eligible for sharing.
+
+    Only ``per_tensor`` quantizers produce a scalar scale that is
+    shape-compatible across parallel layers with potentially different weight
+    dimensions (e.g. q_proj vs k_proj in GQA).  Per-channel / per-group
+    scales depend on layer-specific shapes and cannot be shared.
+
+    For a plain ``ScaledFakeQuantize`` with per-tensor scheme, returns ``[quantizer]``.
+    For ``SequentialQuantize`` (multi-stage, e.g. NVFP4), returns **all**
+    per-tensor sub-quantizers (ordered by their position in the sequence).
+    """
+    from quark.torch.quantization.config.type import QSchemeType
+
+    if quantizer is None:
+        return []
+    if isinstance(quantizer, SequentialQuantize):
+        return [
+            module
+            for module in quantizer
+            if isinstance(module, ScaledFakeQuantize) and module.qscheme == QSchemeType.per_tensor
+        ]
+    if isinstance(quantizer, ScaledFakeQuantize) and quantizer.qscheme == QSchemeType.per_tensor:
+        return [quantizer]
+    return []
+
+
+def _build_shared_groups(
+    model: nn.Module,
+    shared_layer_mapping: dict[str, str],
+) -> list[list[ScaledFakeQuantize]]:
+    """Group per-tensor quantizers by shared key **and** position index.
+
+    For each shared key (e.g. all q/k/v projections in the same
+    Transformer layer), collects per-tensor quantizers from every sibling
+    layer and pairs them **by position** within each layer's quantizer list.
+
+    Returns a flat list of groups.  Each group contains ≥ 2 quantizers
+    that should share the same observer.
+
+    Example – NVFP4 with ``[FP4_per_group, FP8_per_tensor]``::
+
+        Layer       per_tensor quantizers (by position)
+        q_proj  →   [q_fp8]           (index 0)
+        k_proj  →   [k_fp8]           (index 0)
+        v_proj  →   [v_fp8]           (index 0)
+
+        Result: [[q_fp8, k_fp8, v_fp8]]
+
+    Hypothetical three-stage with two per-tensor quantizers::
+
+        q_proj  →   [q_pt_0, q_pt_1]
+        k_proj  →   [k_pt_0, k_pt_1]
+
+        Result: [[q_pt_0, k_pt_0], [q_pt_1, k_pt_1]]
+    """
+    from quark.torch.quantization.nn.modules.mixin import QuantMixin
+
+    named_modules = dict(model.named_modules(remove_duplicate=False))
+
+    # Group layer names by shared key.
+    key_to_names: dict[str, list[str]] = {}
+    for layer_name, shared_key in shared_layer_mapping.items():
+        key_to_names.setdefault(shared_key, []).append(layer_name)
+
+    result: list[list[ScaledFakeQuantize]] = []
+
+    for layer_names in key_to_names.values():
+        # Collect per-tensor quantizer lists for each sibling layer.
+        per_layer_quantizers: list[list[ScaledFakeQuantize]] = []
+        for name in layer_names:
+            module = named_modules.get(name)
+            if module is not None and isinstance(module, QuantMixin):
+                pt_qs = _get_per_tensor_quantizers(module._weight_quantizer)
+                if pt_qs:
+                    per_layer_quantizers.append(pt_qs)
+
+        if len(per_layer_quantizers) < 2:
+            continue
+
+        # Pair by position index across sibling layers.
+        n_positions = min(len(qs) for qs in per_layer_quantizers)
+        for pos in range(n_positions):
+            group = [qs[pos] for qs in per_layer_quantizers]
+            if len(group) >= 2:
+                result.append(group)
+
+    return result
+
+
+def share_observers_for_parallel_layers(
+    model: nn.Module,
+    shared_layer_mapping: dict[str, str],
+) -> None:
+    """Replace observers in parallel layers so they share a single observer.
+
+    After standard layer replacement (each layer has independent quantizers),
+    this function finds sibling layers in *shared_layer_mapping* and makes
+    their per-tensor weight quantizers share the **same observer object**.
+
+    This ensures that during calibration, the shared observer sees the
+    statistics of **all** parallel layers and produces a unified scale.
+    """
+    for quantizer_group in _build_shared_groups(model, shared_layer_mapping):
+        primary_observer = quantizer_group[0].observer
+        for quantizer in quantizer_group[1:]:
+            quantizer.observer = primary_observer
+
+
+def sync_shared_scales(
+    model: nn.Module,
+    shared_layer_mapping: dict[str, str],
+) -> None:
+    """Synchronise scale / zero_point buffers across shared groups.
+
+    After weight calibration each layer's ``calculate_qparams()`` has been
+    called independently, so earlier layers in the group may hold stale
+    scale values (computed before the observer had seen all sibling weights).
+
+    This function re-derives the scale from the (fully-observed) shared
+    observer and writes it back to **every** quantizer in the group,
+    ensuring all parallel layers end up with exactly the same scale.
+    """
+    for quantizer_group in _build_shared_groups(model, shared_layer_mapping):
+        # The observer is shared, so calling _calculate_qparams once gives
+        # the final unified result.
+        qparams = quantizer_group[0].observer._calculate_qparams()
+        if qparams is None:
+            continue
+        final_scale, final_zp = qparams
+        for quantizer in quantizer_group:
+            if hasattr(quantizer, "scale"):
+                quantizer.update_buffer("scale", final_scale, final_scale.device)
+            if hasattr(quantizer, "zero_point"):
+                quantizer.update_buffer("zero_point", final_zp, final_zp.device)
 
 
 def process_model_transformation(model: nn.Module, config: QConfig) -> nn.Module:
@@ -51,6 +229,16 @@ def process_model_transformation(model: nn.Module, config: QConfig) -> nn.Module
     # Note: Cache setup moved to after quantization - see setup_cache_integration_post_quantization()
 
     in_place_replace_layer(model, config, named_modules, module_configs)
+
+    # After layer replacement, share observers between parallel layers.
+    if config.shared_scale_groups:
+        shared_layer_mapping = build_shared_layer_mapping(model, config.shared_scale_groups)
+        if shared_layer_mapping:
+            logger.info(
+                f"Sharing observers for {len(shared_layer_mapping)} layers, "
+                f"following shared_scale_groups={config.shared_scale_groups}."
+            )
+            share_observers_for_parallel_layers(model, shared_layer_mapping)
 
     # Set up cache integration AFTER quantization when quantizers exist
     _setup_cache_based_kv_quantization_post_quantization(model, config, module_configs)

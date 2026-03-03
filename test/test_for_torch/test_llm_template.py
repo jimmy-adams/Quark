@@ -392,6 +392,53 @@ def test_fp4_block16_scale_e4m3_scheme():
     assert input_second_stage.scale_type == ScaleType.float32
 
 
+def test_fp4_block16_scale_e4m3_default_shared_scale_groups():
+    """Test that fp4_block16_scale_e4m3 scheme automatically sets default shared_scale_groups"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config("fp4_block16_scale_e4m3")
+
+    # NVFP4 should have default shared_scale_groups
+    assert config.shared_scale_groups == [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
+
+
+def test_fp4_block16_scale_e4m3_shared_scale_groups_explicit_override():
+    """Test that shared_scale_groups can be explicitly overridden for fp4_block16_scale_e4m3"""
+    template = LLMTemplate.get("llama")
+
+    # Override with custom groups
+    config = template.get_config(
+        "fp4_block16_scale_e4m3",
+        shared_scale_groups=[["q_proj", "k_proj"]],
+    )
+    assert config.shared_scale_groups == [["q_proj", "k_proj"]]
+
+    # Disable with empty list
+    config_disabled = template.get_config(
+        "fp4_block16_scale_e4m3",
+        shared_scale_groups=[],
+    )
+    assert config_disabled.shared_scale_groups == []
+
+
+def test_non_nvfp4_no_default_shared_scale_groups():
+    """Test that non-NVFP4 schemes do not have default shared_scale_groups"""
+    template = LLMTemplate.get("llama")
+
+    for scheme in ["fp8", "int4_wo_128", "mxfp4", "bfp16", "ptpc_fp8"]:
+        config = template.get_config(scheme)
+        assert config.shared_scale_groups == [], f"{scheme} should not have default shared_scale_groups"
+
+
+def test_non_nvfp4_explicit_shared_scale_groups():
+    """Test that shared_scale_groups can be explicitly set for any scheme"""
+    template = LLMTemplate.get("llama")
+    config = template.get_config(
+        "fp8",
+        shared_scale_groups=[["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]],
+    )
+    assert config.shared_scale_groups == [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
+
+
 def test_unsupported_scheme():
     """Test unsupported quantization scheme raises error"""
     template = LLMTemplate.get("llama")

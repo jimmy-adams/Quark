@@ -636,6 +636,7 @@ class LLMTemplate:
         layer_type_config: dict[type[nn.Module], str] | None = None,
         exclude_layers: list[str] | None = None,
         algo_configs: dict[str, AlgoConfig] | None = None,
+        shared_scale_groups: list[list[str]] | None = None,
     ) -> Config:
         """
         Create a quantization configuration based on the provided parameters.
@@ -649,6 +650,7 @@ class LLMTemplate:
         :param Optional[Dict[Type[nn.Module], str]] layer_type_config: Dictionary of layer types and quantization scheme names.
         :param Optional[List[str]] exclude_layers: List of layer names to exclude from quantization.
         :param Optional[Dict[str, AlgoConfig]] algo_configs: Dictionary of algorithm names to their configurations.
+        :param Optional[List[List[str]]] shared_scale_groups: Groups of layer name suffixes that should share the global-scale observer. Each inner list represents a group of parallel layer suffixes (e.g. ``["q_proj", "k_proj", "v_proj"]``). If ``None``, the default for the scheme is used. Pass ``[]`` to disable.
 
         Example:
 
@@ -679,12 +681,17 @@ class LLMTemplate:
         # Set up base global configuration
         global_config = self._create_global_config(scheme)
 
+        # Resolve shared_scale_groups
+        if shared_scale_groups is None:
+            shared_scale_groups = self._get_default_shared_scale_groups(scheme)
+
         # Create config object
         config = Config(
             global_quant_config=global_config,
             min_kv_scale=min_kv_scale,
             exclude=self.exclude_layers_name,
             kv_cache_group=self.kv_layers_name,
+            shared_scale_groups=shared_scale_groups,
         )
 
         # Apply algorithm if specified
@@ -715,6 +722,16 @@ class LLMTemplate:
 
     def _create_global_config(self, scheme: str) -> QLayerConfig:
         return LLMTemplate._SCHEME_COLLECTION.get_scheme(scheme).config
+
+    def _get_default_shared_scale_groups(self, scheme: str) -> list[list[str]]:
+        """Return default ``shared_scale_groups`` for a given quantization scheme.
+
+        Currently only the ``fp4_block16_scale_e4m3`` (NVFP4) scheme benefits
+        from shared observers; all other schemes return an empty list.
+        """
+        if scheme != "fp4_block16_scale_e4m3":
+            return []
+        return [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
 
     def _set_algorithm(
         self, config: Config, algorithm: str | list[str], algo_configs: dict[str, AlgoConfig] | None = None

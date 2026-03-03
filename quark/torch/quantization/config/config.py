@@ -163,6 +163,13 @@ class QConfig(BaseConfigImpl, BaseQConfig):
     # When False (default), legacy pre-RoPE behaviour applies (module-level K/V output quantizers).
     kv_cache_post_rope: bool = False
 
+    # Groups of layer name suffixes that should share the global-scale quantizer.
+    # Each inner list represents a group of parallel layer suffixes
+    # (e.g. ``["q_proj", "k_proj", "v_proj"]``).
+    # The system recursively finds sibling layers ending with these suffixes and
+    # shares observers among them so they produce a single unified scale.
+    shared_scale_groups: list[list[str]] = field(default_factory=list)
+
     # A quantization specifications of nn.functional.softmax output.
     softmax_quant_spec: QTensorConfig | None = None
 
