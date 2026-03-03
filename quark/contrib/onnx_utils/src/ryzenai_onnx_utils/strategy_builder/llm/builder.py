@@ -122,7 +122,7 @@ class LlmModelBase:
             self.pass_builder.add_conditional_pass("hybrid_llm_kv_cache_to_bf16", "hybrid_llm_gqo")
             self.pass_builder.add_step(self._path("simplify_casts_eager_npu"))
 
-        self.pass_builder.add_step(self._path("simplify_casts"))
+        self.pass_builder.add_step(self._common_path("simplify_casts"))
         self.pass_builder.add_step(self._path("cast_logits"))
         self.pass_builder.add_step(self._path("cleanup"))
         self.pass_builder.add_step(self._path("postprocess"))
@@ -155,7 +155,7 @@ class LlmModelBase:
             self._enable_offload_embedding()
 
         self.pass_builder.add_step(self._path("dd_token"))
-        self.pass_builder.add_step(self._path("simplify_casts"))
+        self.pass_builder.add_step(self._common_path("simplify_casts"))
 
         self._override_token_fusion_fuse()
 
@@ -185,7 +185,7 @@ class LlmModelBase:
             self.pass_builder.add_pass("hybrid_llm_kv_cache_to_bf16")
 
         self.pass_builder.add_step(self._path("dd_prefill"))
-        self.pass_builder.add_step(self._path("simplify_casts"))
+        self.pass_builder.add_step(self._common_path("simplify_casts"))
         self.pass_builder.add_step(self._path("fuse_prefill"))
         if self.args.lora:
             self.pass_builder.add_pass("remove_obsolete_lora_inputs")
@@ -456,6 +456,10 @@ class LlmModelBase:
     @staticmethod
     def _path(key: str) -> Path:
         return Path(f"composition/llm/{key}.yaml")
+
+    @staticmethod
+    def _common_path(key: str) -> Path:
+        return Path(f"composition/common/{key}.yaml")
 
 
 CUSTOM_MODELS: dict[LlmModel, LlmModelBase] = {}

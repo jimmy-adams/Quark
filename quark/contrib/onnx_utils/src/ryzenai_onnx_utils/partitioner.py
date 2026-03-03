@@ -289,6 +289,9 @@ def partition(
 ) -> tuple[onnx.ModelProto, int]:
     def recurse(sub_graph: onnx.GraphProto) -> tuple[int, onnx.GraphProto]:
         sub_model = onnx.helper.make_model(sub_graph, producer_name="from_subgraph")
+        # Propagate external-data base path so nested extractors resolve initializers correctly.
+        base_dir = ryzenai_onnx_utils.matcher.get_external_base_dir(extractor)
+        sub_model.graph.metadata_props.add(key="onnx_utils_load", value=base_dir)
         sub_extractor = ryzenai_onnx_utils.matcher.get_extractor(sub_model)
         # some passes need to know if they are running on a nested graph
         nested_graph = params.attributes.get("_nested_graph", False)

@@ -8,4 +8,5 @@ passes:
     # by one pass
     - simplify_casts
     - simplify_casts
+
 cleanup: []

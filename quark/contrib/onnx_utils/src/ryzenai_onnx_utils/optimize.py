@@ -15,6 +15,7 @@ import ryzenai_onnx_utils.postprocess as postprocesser
 import ryzenai_onnx_utils.preprocess as preprocesser
 import ryzenai_onnx_utils.strategy_builder as strategy_builder
 import ryzenai_onnx_utils.strategy_builder.llm as llm_strategy_builder
+import ryzenai_onnx_utils.strategy_builder.vit as vit_strategy_builder
 import ryzenai_onnx_utils.utils
 
 _logger = logging.getLogger(__name__)
@@ -42,10 +43,6 @@ class OptimizeArgs:
         self.force: bool = args.force
         self.dry_run: bool = args.dry_run
         self.clean: bool = not args.no_clean
-        self.include: list[str] = args.include
-        self.include_only: list[str] = args.include_only
-        self.exclude: list[str] = args.exclude
-        self.attributes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.attributes)
 
         self.external_data_extension = args.external_data_extension
 
@@ -53,11 +50,15 @@ class OptimizeArgs:
 class LlmArgs(OptimizeArgs):
     def __init__(self, args: argparse.Namespace):
         super().__init__(args)
+        self.attributes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.attributes)
         self.prefill: str = args.prefill
         self.token: str = args.token
         self.priority: strategy_builder.Priority = args.priority
         self.genai_config: llm_strategy_builder.GenaiMode = args.genai_config
         self.genai_config_model: str = args.genai_config_model
+        self.include: list[str] = args.include
+        self.include_only: list[str] = args.include_only
+        self.exclude: list[str] = args.exclude
         self.jit: bool | None = args.jit
         self.lora: bool | None = args.lora
         self.max_seq_len: int | None = args.max_seq_len
@@ -112,6 +113,18 @@ class LlmArgs(OptimizeArgs):
             f"prefill={self.prefill}, token={self.token}, priority={self.priority}, "
             f"jit={self.jit}, lora={self.lora})"
         )
+
+
+class VitArgs(OptimizeArgs):
+    def __init__(self, args: argparse.Namespace):
+        super().__init__(args)
+        self.optimize_subparser: str = getattr(args, "optimize_subparser", "")
+        self.height: int = args.height
+        self.width: int = args.width
+        self.model_type: vit_strategy_builder.VitModel = getattr(args, "model_type", vit_strategy_builder.VitModel.AUTO)
+
+    def __str__(self):
+        return f"VitArgs(input_model={self.input_model}, output_model={self.output_model})"
 
 
 # TODO(varunsh): this should be updated to inherit parser arguments from the others somehow
@@ -313,6 +326,17 @@ def configure_parser(subparser: argparse._SubParsersAction):
         nargs="+",
         type=str,
     )
+
+    vit_parser = optimize_subparsers.add_parser("vit", help="VIT (vision) model optimization")
+    vit_parser.add_argument(
+        "--model-type",
+        help="VIT model type (default: infer from path)",
+        type=vit_strategy_builder.VitModel,
+        default=vit_strategy_builder.VitModel.AUTO,
+        choices=[e.value for e in vit_strategy_builder.VitModel],
+    )
+    vit_parser.add_argument("--height", type=int, required=True, help="Image height for fixed-shape preprocess")
+    vit_parser.add_argument("--width", type=int, required=True, help="Image width for fixed-shape preprocess")
 
     return optimize_parser
 
@@ -871,6 +895,93 @@ def llm(args: LlmArgs):
         _logger.info("Optimized LLM model saved to %s", global_output_model)
 
 
+def _vit_preprocess_optimize_type(model_type: vit_strategy_builder.VitModel) -> str:
+    """Map VitModel to preprocess --optimize value (e.g. phi4_vision, gemma3_vision)."""
+    if model_type == vit_strategy_builder.VitModel.PHI4:
+        return "llm_vision"
+    if model_type == vit_strategy_builder.VitModel.GEMMA3:
+        return "llm_vision"
+    raise ValueError(f"Unexpected model type {model_type}, the model type should be phi4 or gemma3")
+
+
+def vit_preprocess(
+    input_model: Path,
+    output_model: Path,
+    height: int,
+    width: int,
+    model_type: vit_strategy_builder.VitModel,
+    dry_run: bool,
+):
+    optimize_type = _vit_preprocess_optimize_type(model_type)
+    fixed_shapes = ["graphs=1"]
+    if model_type == vit_strategy_builder.VitModel.GEMMA3:
+        fixed_shapes.append("num_images=1")
+    fixed_shapes.extend([f"height={height}", f"width={width}"])
+    cmd = [
+        "preprocess",
+        input_model.as_posix(),
+        output_model.as_posix(),
+        "--save-as-external",
+        "--fixed-shapes",
+        *fixed_shapes,
+        "--optimize",
+        optimize_type,
+    ]
+    preprocess(cmd, dry_run)
+
+
+def vit_fusion_preprocess(args: VitArgs):
+    if check_output_model(args, args.output_model):
+        return
+    vit_preprocess(
+        args.input_model,
+        args.output_model,
+        args.height,
+        args.width,
+        args.model_type,
+        args.dry_run,
+    )
+
+
+def vit_fusion(args: VitArgs, strategy: str):
+    final_model = args.output_model
+    if check_output_model(args, final_model):
+        return
+
+    _logger.info("Preprocessing temporary model for VIT fusion")
+    output_dir = args.output_model.parent
+    tmp_preprocess_model = output_dir / f"optimized_vit_{args.input_model.name}"
+    args.output_model = tmp_preprocess_model
+    vit_fusion_preprocess(args)
+
+    _logger.info("Partitioning temporary model for VIT fusion")
+    args.input_model = tmp_preprocess_model
+    args.output_model = final_model
+    partition(args, strategy)
+
+
+def vit_optimize(args: VitArgs):
+    global_output_model = args.output_model
+    if global_output_model.parent == Path.cwd():
+        _logger.error("Output model cannot be in the current working directory")
+        sys.exit(-1)
+
+    if check_output_model(args, global_output_model):
+        return
+
+    if check_output_cache(args, global_output_model.parent / DEFAULT_DD_CACHE_PREFIX):
+        return
+
+    # Infer model type first so the initial preprocess uses the correct --optimize (phi4_vision / gemma3_vision)
+    output_strategy = args.output_model.parent / f"{args.output_model.stem}_strategy.yaml"
+    builder = vit_strategy_builder.get_builder(args, vit_strategy_builder.VitMode.NPU_VISION)
+
+    builder.save(output_strategy)
+    vit_fusion(args, output_strategy.as_posix())
+
+    _logger.info("Optimized VIT model saved to %s", global_output_model)
+
+
 def main(args):
     args.input_model = Path(args.input_model).resolve()
     args.output_model = Path(args.output_model).resolve()
@@ -878,5 +989,8 @@ def main(args):
     if args.optimize_subparser == "llm":
         llm_args = LlmArgs(args)
         llm(llm_args)
+    elif args.optimize_subparser == "vit":
+        vit_args = VitArgs(args)
+        vit_optimize(vit_args)
     else:
         raise ValueError(f"Unexpected optimize subparser {args.optimize_subparser} passed")
