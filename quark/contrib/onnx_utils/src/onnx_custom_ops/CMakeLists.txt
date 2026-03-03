@@ -75,8 +75,10 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
 
   target_compile_definitions(${ep_target} PRIVATE ORT_API_MANUAL_INIT)
   # ORT includes a header from Boost::mp11 when we built the EP. It's not a
-  # dependency of ORT since it's internal.
-  find_package(Boost CONFIG REQUIRED COMPONENTS mp11)
+  # dependency of ORT since it's internal. Find boost_mp11 directly so we accept
+  # any installed version (e.g. 1.90) and avoid Boost umbrella's exact-version
+  # check when BoostConfig is 1.85 but only boost_mp11 1.90 is present.
+  find_package(boost_mp11 CONFIG REQUIRED)
   target_link_libraries(${ep_target} PRIVATE Boost::mp11)
 endif()
 
