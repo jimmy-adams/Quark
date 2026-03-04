@@ -892,7 +892,7 @@ def func_test_trained_rotation_correctness(
     else:
         layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate"])
+    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate", "*.gate.linear"])
 
     quant_config_rotation = copy.deepcopy(quant_config_base)
     quant_config_rotation.algo_config = [rotation_config]
