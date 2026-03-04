@@ -121,7 +121,8 @@ def replacement(
     new_nodes = [*pre_cast]
     lora_input_index = 1
     if lora:
-        lora_input_name, lora_tvi = create_lora_input(matmul, is_flat=True)
+        # prefill (is_ttft=True) uses V2 layout; token uses flat layout
+        lora_input_name, lora_tvi = create_lora_input(matmul, is_flat=not is_ttft)
         if all(input_tvi.name != lora_input_name for input_tvi in extractor.graph.input):
             extractor.graph.input.append(lora_tvi)
         tvis.insert(lora_input_index, lora_tvi)

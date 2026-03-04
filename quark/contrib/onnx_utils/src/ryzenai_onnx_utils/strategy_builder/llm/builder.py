@@ -138,7 +138,6 @@ class LlmModelBase:
 
         if self.args.lora:
             # skip lm_head conversion to match manual partition behavior
-            self._set_attribute("skip_lm_head", True)
             self.genai_config.set_option("hybrid_opt_npu_pdi_name", "DPU_4")
             self.genai_config.set_option("hybrid_opt_enable_dynamic_dpm", "1")
             self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")

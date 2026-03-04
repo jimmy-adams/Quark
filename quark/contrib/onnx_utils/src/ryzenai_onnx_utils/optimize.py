@@ -436,8 +436,6 @@ def lora_process(args: LlmArgs, header_path: Path, mode: str):
             lora_adapter.as_posix(),
             "--lora-name",
             lora_name,
-            "--base-model-header",
-            header_path.as_posix(),
             "--scaling-factor",
             str(lora_scaling_factor),
             "--mode",
@@ -445,6 +443,8 @@ def lora_process(args: LlmArgs, header_path: Path, mode: str):
             "--output-dir",
             args.output_model.parent.as_posix(),
         ]
+        if mode == "prefill_eager":
+            cmd.extend(["--base-model-header", header_path.as_posix()])
         if args.dry_run:
             print("onnx_utils " + " ".join(cmd))
             continue
@@ -454,12 +454,12 @@ def lora_process(args: LlmArgs, header_path: Path, mode: str):
         lora_processor.main(new_args)
 
 
-def generate_lora_bins(args: LlmArgs, prefill_model: Path, token_model: Path):
+def generate_lora_bins(args: LlmArgs, prefill_model: Path, token_model: Path, prefill_mode: str = "prefill_eager"):
     if args.lora and args.lora_adapter:
         _logger.info("Generating LoRA adapters for optimized model")
         prefill_external_data = prefill_model.with_suffix(".pb.bin")
         if prefill_external_data.exists():
-            lora_process(args, prefill_external_data, "prefill")
+            lora_process(args, prefill_external_data, prefill_mode)
         else:
             _logger.warning(
                 "Prefill external data file %s does not exist, skipping LoRA generation for prefill",
@@ -737,7 +737,7 @@ def llm_prefill_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
         tmp_token_model, tmp_prefill_model, tmp_token_model, global_output_model, postprocess_attributes, args.dry_run
     )
 
-    generate_lora_bins(args, tmp_prefill_model, tmp_token_model)
+    generate_lora_bins(args, tmp_prefill_model, tmp_token_model, prefill_mode="prefill_fusion")
 
     _rename_external_data_file(args, tmp_token_model, global_output_model)
     _copy_cache(
@@ -798,7 +798,7 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
             _rename_external_data_file(args, tmp_token_model, global_output_model)
 
     # for now LoRA has no fallback to eager option so these two models are fine
-    generate_lora_bins(args, tmp_prefill_model, tmp_token_model)
+    generate_lora_bins(args, tmp_prefill_model, tmp_token_model, prefill_mode="prefill_fusion")
 
     _copy_cache(
         output_dir / f"{DEFAULT_DD_CACHE_PREFIX}_{tmp_prefill_model.stem}",

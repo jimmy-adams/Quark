@@ -479,8 +479,8 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
     lora_parser.add_argument(
         "--base-model-header",
         type=str,
-        required=True,
-        help="Base model header file to use for lora adapter",
+        default=None,
+        help="Base model header file to use for lora adapter (required for prefill_eager mode)",
     )
 
     lora_parser.add_argument(
@@ -506,9 +506,9 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
     lora_parser.add_argument(
         "--mode",
         type=str,
-        default="prefill",
-        choices=["prefill", "token"],
-        help="Different modes for processing lora adapters. Options: 'prefill', 'token'",
+        default="prefill_eager",
+        choices=["prefill_eager", "prefill_fusion", "token"],
+        help="Different modes for processing lora adapters. Options: 'prefill_eager', 'prefill_fusion', 'token'",
     )
     lora_parser.add_argument("--lora-name", type=str, default="lora", help="Name of the lora adapter")
     lora_parser.add_argument(
@@ -522,13 +522,17 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> argparse.Arg
 
 
 def lora(args: argparse.Namespace) -> None:
-    if args.mode == "prefill":
+    if args.mode in ("prefill_eager", "prefill_fusion"):
         args.lora_type = MladfVersion.AIE2_V2
-    if args.mode == "token":
+        output_phase = "prefill"
+    elif args.mode == "token":
         args.lora_type = MladfVersion.FLAT
+        output_phase = "token"
+    else:
+        raise ValueError(f"Unknown mode: {args.mode}")
     header = proto.external_data.Header()
-    header_file_name: str = args.output_dir + f"/{args.lora_name}_{args.mode}.pb.bin"
-    bin_file_name: str = args.output_dir + f"/{args.lora_name}_{args.mode}.bin"
+    header_file_name: str = args.output_dir + f"/{args.lora_name}_{output_phase}.pb.bin"
+    bin_file_name: str = args.output_dir + f"/{args.lora_name}_{output_phase}.bin"
     os.makedirs(args.output_dir, exist_ok=True)
     # if the output files already exist, remove them
     if os.path.exists(header_file_name):
@@ -538,12 +542,20 @@ def lora(args: argparse.Namespace) -> None:
 
     header.external_data.npu = True
 
-    base_header = proto.open_header(args.base_model_header)
-    mm_prefix, ssmlp_prefix, gqo_prefix, mm_names, ssmlp_names, gqo_names = get_operator_name_prefix(args, base_header)
-    print(f"Reading node names from base model header: {args.base_model_header}...")
-    print(
-        f"-- Found {len(mm_names)} MatMulNBits operators, {len(ssmlp_names)} SSMLP operators, and {len(gqo_names)} GQO operators."
-    )
+    mm_names: list[str] = []
+    ssmlp_names: list[str] = []
+    gqo_names: list[str] = []
+    if args.mode == "prefill_eager":
+        if args.base_model_header is None:
+            raise ValueError("--base-model-header is required for prefill_eager mode")
+        base_header = proto.open_header(args.base_model_header)
+        mm_prefix, ssmlp_prefix, gqo_prefix, mm_names, ssmlp_names, gqo_names = get_operator_name_prefix(
+            args, base_header
+        )
+        print(f"Reading node names from base model header: {args.base_model_header}...")
+        print(
+            f"-- Found {len(mm_names)} MatMulNBits operators, {len(ssmlp_names)} SSMLP operators, and {len(gqo_names)} GQO operators."
+        )
 
     lora_raw_data: dict[str, dict[str, npt.NDArray[Any]]] = {}
     lora_data_bfp: dict[str, list[npt.NDArray[Any] | None]] = {}
@@ -592,7 +604,7 @@ def lora(args: argparse.Namespace) -> None:
     print(f"-- Found {len(lora_raw_data)} tensors with lora data, num_layers = {num_layers}")
     written_tensors = []
 
-    if args.mode == "token":
+    if args.mode in ("token", "prefill_fusion"):
         for layer_name in lora_raw_data:
             if args.verbose:
                 print(f"\nProcessing LoRA layer: {layer_name}")

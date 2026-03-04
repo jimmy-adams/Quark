@@ -32,21 +32,39 @@ Usage
 Lora Processing requires:
 
 1. *lora-file* - Path to lora adapter
-2. *base-model-header* - Base model header file to use for lora adapter
+2. *mode* - Processing mode: ``prefill_eager``, ``prefill_fusion`` (default), or ``token``
+
+   - ``prefill_eager`` - For models using NPU eager prefill. Requires *base-model-header* to read operator names (MatMulNBits, SSMLP, GQO) from the base model header.
+   - ``prefill_fusion`` - For models using NPU fusion prefill. Uses LoRA adapter tensor names directly (e.g. ``q_proj_lora.0``) with V2 data format.
+   - ``token`` - For token phase processing. Uses LoRA adapter tensor names directly with flat data format.
 
 Optional:
 
-1. *scaling-factor* - Scaling factor of lora weights, default is 1.0
-2. *output-dir* - Directory to save output files, default is the "current_directory/lora_bin".
-3. *lora-name* - Name of the target lora adapter, default is "lora".
-4. *verify* - Verify the written files with original data, default is False.
-5. *verbose* - Enable verbose output for debugging, default is False.
+1. *base-model-header* - Base model header file to use for lora adapter (required for ``prefill_eager`` mode)
+2. *scaling-factor* - Scaling factor of lora weights, default is 1.0
+3. *output-dir* - Directory to save output files, default is the "current_directory/lora_bin".
+4. *lora-name* - Name of the target lora adapter, default is "lora".
+5. *verify* - Verify the written files with original data, default is False.
+6. *verbose* - Enable verbose output for debugging, default is False.
 
 
 See the :ref:`command-line arguments <cli:lora-process>` for the full list of arguments and options.
 
-Example
--------
+Examples
+--------
 
-As an example, the :onnxUtilsTree:`lora-process  --lora-file adapter_model.safetensors  --lora-name gsm8k --base-model-header /path/to/model.pb.bin  --scaling-factor 0.25`
-preprocesses the LoRA adapter file `adapter_model.safetensors` for the base model header file `/path/to/model.pb.bin` with a scaling factor of `0.25`. The output files will be saved in the current directory under `lora_bin` as `gsm8k.bin` and `gsm8k.pb.bin`.
+For fusion models (prefill_fusion + token):
+
+.. code-block:: console
+
+    onnx_utils lora-process --lora-file adapter_model.safetensors --lora-name gsm8k --scaling-factor 0.25 --mode prefill_fusion
+    onnx_utils lora-process --lora-file adapter_model.safetensors --lora-name gsm8k --scaling-factor 0.25 --mode token
+
+For eager prefill models (prefill_eager + token):
+
+.. code-block:: console
+
+    onnx_utils lora-process --lora-file adapter_model.safetensors --lora-name gsm8k --base-model-header /path/to/model.pb.bin --scaling-factor 0.25 --mode prefill_eager
+    onnx_utils lora-process --lora-file adapter_model.safetensors --lora-name gsm8k --scaling-factor 0.25 --mode token
+
+The output files will be saved in the current directory under ``lora_bin`` as ``gsm8k_prefill.pb.bin``, ``gsm8k_prefill.bin``, ``gsm8k_token.pb.bin``, and ``gsm8k_token.bin``.
