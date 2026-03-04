@@ -658,6 +658,7 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
             in (
                 QuantType.QInt8,
                 QuantType.QInt16,
+                ExtendedQuantType.QInt8,
                 ExtendedQuantType.QInt16,
                 ExtendedQuantType.QInt32,
                 ExtendedQuantType.QFloat16,
