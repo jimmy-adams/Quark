@@ -125,11 +125,13 @@ def replacement(
 
     if not is_ttft:
         present_v_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node.output[0], extractor)
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "head_num", present_v_shape[1])
+        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "use_gm", 1)
         mul_func = int(og.StateOperation.MUL)
         ryzenai_onnx_utils.matcher.add_attribute(
             matmul_node,
             "update_tensor_offsets",
-            [5 + lora_addition, 0, mul_func, present_v_shape[-1] * 2],
+            [present_v_index, 0, mul_func, present_v_shape[-1] * 2],
         )
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:

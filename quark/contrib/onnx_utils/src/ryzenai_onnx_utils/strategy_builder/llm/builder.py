@@ -176,7 +176,7 @@ class LlmModelBase:
             self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
 
         self.pass_builder.add_step(self._path("cast_logits"))
-        self.pass_builder.add_post_step(self._path("simplify_casts"))
+        self.pass_builder.add_post_step(self._common_path("simplify_casts"))
         self.pass_builder.add_post_step(self._path("cleanup"))
 
         if _conditional_true(self.args.shared_weights, self._priority_memory()) or self.args.lora:
@@ -208,7 +208,7 @@ class LlmModelBase:
         # must occur before cast_logits
         self.pass_builder.add_pass("promote_slices")
         self.pass_builder.add_step(self._path("cast_logits"))
-        self.pass_builder.add_post_step(self._path("simplify_casts"))
+        self.pass_builder.add_post_step(self._common_path("simplify_casts"))
         self.pass_builder.add_post_step(self._path("cleanup"))
 
     def _prune_logits(self, default_val: str | bool):
