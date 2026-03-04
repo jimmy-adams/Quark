@@ -9,7 +9,7 @@ import onnx
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 from ryzenai_onnx_utils.matcher import get_initializer_as_numpy, is_initializer
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.typing import PassOutputArgs, is_static_shape
 
 
 def is_broadcastable(shape1: tuple, shape2: tuple) -> bool:
@@ -30,6 +30,7 @@ def replacement(
     domain = params.get_domain("MLADFADD")
     add = subgraph[0]
     input_shape = ryzenai_onnx_utils.matcher.get_shape(add.input[0], extractor)
+    input_shape_len = len(input_shape)
     input_shape2 = ryzenai_onnx_utils.matcher.get_shape(add.input[1], extractor)
 
     is_bias_add = is_initializer(add.input[1], extractor)
@@ -37,8 +38,19 @@ def replacement(
         if not is_broadcastable(input_shape, input_shape2):
             return subgraph, [], []
     else:
-        if len(input_shape) == 1 or len(input_shape2) == 1 or (len(input_shape) != len(input_shape2)):
+        if input_shape_len == 1 or len(input_shape2) == 1 or (input_shape_len != len(input_shape2)):
             return subgraph, [], []
+
+    # for Qwen3-VL, there are small adds near the dynamic sin/cos calculation
+    # with shape [1,1,64] in token fusion
+    add_skip_threshold = params.get_int_attr("skip_small_n", 0)
+    if (
+        is_static_shape(input_shape)
+        and add_skip_threshold >= input_shape[-1]
+        and input_shape_len > 1
+        and input_shape[-2] == 1
+    ):
+        return subgraph, [], None
 
     new_nodes = []
     new_tvis = []

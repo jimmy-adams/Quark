@@ -4,7 +4,7 @@ import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.typing import PassOutputArgs, is_static_shape
 
 from ..hybrid_llm_prune_logits import prune_config
 
@@ -21,10 +21,23 @@ def replacement(
     new_nodes = []
     new_tvis = []
     input_shape = ryzenai_onnx_utils.matcher.get_shape(mul.input[0], extractor)
+    input_shape_len = len(input_shape)
     input_shape2 = ryzenai_onnx_utils.matcher.get_shape(mul.input[1], extractor)
 
-    if len(input_shape) == 1 or len(input_shape2) == 1 or (len(input_shape) != len(input_shape2)):
+    if input_shape_len == 1 or len(input_shape2) == 1 or (input_shape_len != len(input_shape2)):
         return subgraph, [], []
+
+    # for Qwen3-VL, there are small muls near the dynamic sin/cos calculation
+    # with shape [1,1,64] in token fusion
+    mul_skip_threshold = params.get_int_attr("skip_small_n", 0)
+    if (
+        is_static_shape(input_shape)
+        and mul_skip_threshold >= input_shape[-1]
+        and input_shape_len > 1
+        and input_shape[-2] == 1
+    ):
+        return subgraph, [], None
+
     input_cast, input_cast_tvis = cast.add_cast_dtype_to_bfloat16_auto(mul.input[0], pass_id, domain, extractor)
     new_nodes.extend(input_cast)
     new_tvis.extend(input_cast_tvis)

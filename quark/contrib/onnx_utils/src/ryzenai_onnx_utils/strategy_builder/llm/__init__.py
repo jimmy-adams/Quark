@@ -24,6 +24,7 @@ class LlmModel(enum.StrEnum):
     PHI_4 = "phi-4"
     QWEN3_14B = "qwen3-14b"
     QWEN3_4B = "qwen3-4b"
+    QWEN3_VL_4B = "qwen3-vl-4b"
     DEFAULT = "default"
 
 
