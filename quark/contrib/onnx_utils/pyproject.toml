@@ -1,12 +1,12 @@
 # Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
 name = "ryzenai_onnx_utils"
-version = "0.10.0.dev0"
+dynamic = ["version"]
 description = "onnx utils"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -45,6 +45,14 @@ docs = [
 
 [project.scripts]
 onnx_utils = "ryzenai_onnx_utils.partitioner:main"
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+search_parent_directories = true
+fallback_version = "0.11.1"
+version_scheme = "release-branch-semver"
 
 # This will compile the proto files for Python whenever the wheel is built. By
 # having this here, proto files will always be added into the wheel, instead of
