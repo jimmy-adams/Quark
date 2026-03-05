@@ -5876,9 +5876,91 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
     }
 
     auto offset = num_blocks * kBlockSize;
+    auto cache_offset = num_blocks * kCacheBlockSize;
+    auto num_remaining_elems =
+      std::min(kBlockSize - 1, half_rotary_dim - num_blocks * kBlockSize);
 
-    if (offset != half_rotary_dim) {
-      throw std::runtime_error("Implement leftover rotate K");
+    if (num_remaining_elems > 0) {
+      std::uint16_t scratch[kBlockSize * 2];
+      std::uint32_t cache[kBlockSize * 2];
+
+      const std::uint16_t* curr_src_ptr_0 = &src_ptr[offset];
+      const std::uint16_t* curr_src_ptr_1 = &src_ptr[offset + half_rotary_dim];
+
+      // copy to internal scratch to avoid accessing out of bounds
+      memcpy(
+        scratch, curr_src_ptr_0, sizeof(std::uint16_t) * num_remaining_elems
+      );
+      memcpy(
+        &scratch[kBlockSize], curr_src_ptr_1,
+        sizeof(std::uint16_t) * num_remaining_elems
+      );
+
+      const float* cos_cache_ptr = &cos_cache_base[cache_offset];
+      const float* sin_cache_ptr = &sin_cache_base[cache_offset];
+
+      // do same for cache
+      memcpy(cache, cos_cache_ptr, sizeof(std::uint32_t) * num_remaining_elems);
+      memcpy(
+        &cache[kBlockSize], sin_cache_ptr,
+        sizeof(std::uint32_t) * num_remaining_elems
+      );
+
+      std::uint16_t* curr_dest_ptr_0 = &dest_ptr[offset];
+      std::uint16_t* curr_dest_ptr_1 = &dest_ptr[offset + half_rotary_dim];
+
+      // read 16 bfloat16 from each half
+      __m256i src_packed16_0_i =
+        _mm256_loadu_si256(reinterpret_cast<const __m256i*>(scratch));
+
+      __m256i src_packed16_1_i = _mm256_loadu_si256(
+        reinterpret_cast<const __m256i*>(&scratch[kBlockSize])
+      );
+
+      // cast from bloat16 to float32
+      __m512 x_0 = _mm512_cvtpbh_ps((__m256bh)src_packed16_0_i);
+      __m512 x_1 = _mm512_cvtpbh_ps((__m256bh)src_packed16_1_i);
+
+      // load cos/sin cache
+      __m512 cos = _mm512_loadu_ps(cache);
+      __m512 sin = _mm512_loadu_ps(&cache[kBlockSize]);
+
+      // apply rotation
+      __m512 x_0_rot = _mm512_mul_ps(x_1, sin);
+      x_0_rot = _mm512_fmsub_ps(x_0, cos, x_0_rot);
+
+      __m512 x_1_rot = _mm512_mul_ps(x_1, cos);
+      x_1_rot = _mm512_fmadd_ps(x_0, sin, x_1_rot);
+
+      if (cast_kv_to_fp16) {
+        // cast from float32 to float16
+        __m256i out_0_fp16 = _mm512_cvtps_ph(x_0_rot, kRoundingMode);
+        __m256i out_1_fp16 = _mm512_cvtps_ph(x_1_rot, kRoundingMode);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(scratch), out_0_fp16);
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(&scratch[kBlockSize]), out_1_fp16
+        );
+      } else {
+        // cast from float32 to bfloat16
+        __m256bh out_0_bf16 = _mm512_cvtneps_pbh(x_0_rot);
+        __m256bh out_1_bf16 = _mm512_cvtneps_pbh(x_1_rot);
+
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(scratch), (__m256i)out_0_bf16
+        );
+        _mm256_storeu_si256(
+          reinterpret_cast<__m256i*>(&scratch[kBlockSize]), (__m256i)out_1_bf16
+        );
+      }
+
+      // copy from internal scratch to output
+      memcpy(
+        curr_dest_ptr_0, scratch, sizeof(std::uint16_t) * num_remaining_elems
+      );
+      memcpy(
+        curr_dest_ptr_1, &scratch[kBlockSize],
+        sizeof(std::uint16_t) * num_remaining_elems
+      );
     }
   }
 
