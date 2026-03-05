@@ -226,11 +226,39 @@ function Install-OnnxRuntime {
             exit 1
         }
     } elseif (${acceleratorVersionLower} -match '^rocm') {
-        Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for ROCM"
-        Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -AcceleratorVersion ${AcceleratorVersion} -OnnxRuntimeFlavor "onnxruntime_rocm" -PythonVersion ${PythonVersion}
-        if (${LASTEXITCODE} -ne 0) {
-            Write-Error "Failed to install ONNXRuntime ${OnnxRuntimeVersion} for ROCM"
-            exit 1
+        # Extract ROCm version (e.g., rocm-7.1 -> 7.1)
+        ${rocmVersion} = ${acceleratorVersionLower} -replace '^rocm-', ''
+        ${rocmMajor} = [int](${rocmVersion}.Split('.')[0])
+
+        # For ROCm 7.x and above, use CPU ONNXRuntime due to build compatibility issues
+        if (${rocmMajor} -ge 7) {
+            Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for ROCm ${rocmVersion} (using CPU variant due to ROCm 7.x build incompatibilities)"
+
+            # Check if exact version is available on PyPI (preferred source)
+            ${versionsOutput} = & "${pipCmd}" index versions onnxruntime 2>&1 | Out-String
+            if (${versionsOutput} -match ${OnnxRuntimeVersion}) {
+                Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for CPU from (official) pypi.org"
+                & "${pipCmd}" install --no-cache-dir "onnxruntime==${OnnxRuntimeVersion}"
+                if (${LASTEXITCODE} -ne 0) {
+                    Write-Error "Failed to install ONNXRuntime ${OnnxRuntimeVersion} from PyPI"
+                    exit 1
+                }
+            } else {
+                Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for CPU from xcoartifactory.xilinx.com"
+                Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -AcceleratorVersion "cpu" -OnnxRuntimeFlavor "onnxruntime" -PythonVersion ${PythonVersion}
+                if (${LASTEXITCODE} -ne 0) {
+                    Write-Error "Failed to install ONNXRuntime ${OnnxRuntimeVersion} from Artifactory"
+                    exit 1
+                }
+            }
+        } else {
+            # ROCm 6.x and below: use ROCm-specific variant
+            Write-Host "Installing ONNXRuntime ${OnnxRuntimeVersion} for ROCM ${rocmVersion}"
+            Install-OnnxRuntimeFromArtifactory -OnnxRuntimeVersion ${OnnxRuntimeVersion} -AcceleratorVersion ${AcceleratorVersion} -OnnxRuntimeFlavor "onnxruntime_rocm" -PythonVersion ${PythonVersion}
+            if (${LASTEXITCODE} -ne 0) {
+                Write-Error "Failed to install ONNXRuntime ${OnnxRuntimeVersion} for ROCM"
+                exit 1
+            }
         }
     } else {
         Write-Error "Invalid accelerator version ${AcceleratorVersion}"

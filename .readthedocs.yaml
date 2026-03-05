@@ -19,7 +19,7 @@ build:
    jobs:
      pre_install:
        - pip install "cmake<4.0"
-       - pip install torch==2.9.0
+       - pip install torch==2.10.0  # The latest version
        - bash -c "cd $READTHEDOCS_REPOSITORY_PATH && pip install ."
        - bash -c "cd docs && ./install_requirements.sh"
      build:

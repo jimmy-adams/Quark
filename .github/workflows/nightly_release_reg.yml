@@ -106,11 +106,11 @@ jobs:
     with:
       branch: ${{ matrix.branch }}
       caller_name: ${{ github.workflow }}
-      python_version: 3.13
-      onnxruntime_version: 1.22.2
-      torch_version: 2.9.0
-      transformers_version: 5.2.0
-      accelerator_version: rocm-6.4
+      python_version: 3.13          # The latest version
+      onnxruntime_version: 1.23.2   # The latest version
+      torch_version: 2.10.0         # The latest version
+      transformers_version: 5.2.0   # The latest version
+      accelerator_version: rocm-7.1
       os_version: ubuntu-22.04
     secrets:
       XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}

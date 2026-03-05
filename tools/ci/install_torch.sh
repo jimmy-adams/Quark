@@ -28,124 +28,96 @@ install_torch() {
     fi
 
     # Install pytorch before other quark dependencies to make sure the correct variant is selected
-    if [[ ${accelerator_version,,} =~ ^rocm-6\.1(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for ROCm"
-        if [[ ${torch_version} == "2.5.1" ]]; then
-            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.1
-        elif [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/rocm6.1
+    if [[ ${accelerator_version,,} =~ ^rocm-6\.4(\.[0-9]+)? ]]; then
+        echo "Installing PyTorch for ROCm 6.4"
+        if [[ ${torch_version} == "2.9.0" ]]; then
+            pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/rocm6.4
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/rocm6.4
+        else
+            echo "Invalid pytorch version ${torch_version} for ROCm 6.4"
+            echo "ROCm 6.4 only supports PyTorch 2.9.0 and 2.9.1"
+            echo "PyTorch 2.10+ requires ROCm 7.0 or newer"
+            exit 1
+        fi
+    elif [[ ${accelerator_version,,} =~ ^rocm-7\.0(\.[0-9]+)? ]]; then
+        echo "Installing PyTorch for ROCm 7.0"
+        if [[ ${torch_version} == "2.9.0" ]]; then
+            pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/rocm6.4
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/rocm6.4
+        elif [[ ${torch_version} == "2.10" ]] || [[ ${torch_version} == "2.10.0" ]]; then
+            pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/rocm7.0
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
-    elif [[ ${accelerator_version,,} =~ ^rocm-6\.2(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for ROCm"
-        if [[ ${torch_version} == "2.5.1" ]]; then
-            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/rocm6.2
-        elif [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/rocm6.2.4
-        elif [[ ${torch_version} == "2.7.1" ]]; then
-            pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.2.4
-        else
-            echo "Invalid pytorch version ${torch_version}"
-            exit 1
-        fi
-    elif [[ ${accelerator_version,,} =~ ^rocm-6\.3(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for ROCm"
-        if [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/rocm6.2.4
-        elif [[ ${torch_version} == "2.7.1" ]]; then
-            pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/rocm6.3
-        else
-            echo "Invalid pytorch version ${torch_version}"
-            exit 1
-        fi
-    elif [[ ${accelerator_version,,} =~ ^rocm-6\.4(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for ROCm"
-        if [[ ${torch_version} == "2.8.0" ]]; then
-            pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
-        elif [[ ${torch_version} == "2.9.0" ]]; then
-            pip install torch~=2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/rocm6.4
+    elif [[ ${accelerator_version,,} =~ ^rocm-7\.1(\.[0-9]+)? ]]; then
+        echo "Installing PyTorch for ROCm 7.1"
+        if [[ ${torch_version} == "2.9.0" ]]; then
+            pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/rocm6.4
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/rocm6.4
+        elif [[ ${torch_version} == "2.10" ]] || [[ ${torch_version} == "2.10.0" ]]; then
+            pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/rocm7.1
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
     elif [[ ${accelerator_version,,} =~ ^cuda-11\.8(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for CUDA"
-        if [[ ${torch_version} == "2.5.1" ]]; then
-            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu118
-        elif [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu118
-        elif [[ ${torch_version} == "2.7.1" ]]; then
-            pip install torch~=2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118
-        else
-            echo "Invalid pytorch version ${torch_version}"
-            exit 1
-        fi
-    elif [[ ${accelerator_version,,} =~ ^cuda-12\.1(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for CUDA"
-        if [[ ${torch_version} == "2.5.1" ]]; then
-            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu121
-        elif [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu121
-        else
-            echo "Invalid pytorch version ${torch_version}"
-            exit 1
-        fi
-    elif [[ ${accelerator_version} =~ ^cuda-12.4(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for CUDA"
-        if [[ ${torch_version} == "2.5.1" ]]; then
-            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
-        elif [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+        echo "Installing PyTorch for CUDA 11.8"
+        if [[ ${torch_version} == "2.9.0" ]]; then
+            pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cu118
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu118
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
     elif [[ ${accelerator_version} =~ ^cuda-12\.6(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for CUDA"
-        if [[ ${torch_version} == "2.7.1" ]]; then
-            pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu126
-        elif [[ ${torch_version} == "2.8.0" ]]; then
-            pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
-        elif [[ ${torch_version} == "2.9.0" ]]; then
+        echo "Installing PyTorch for CUDA 12.6"
+        if [[ ${torch_version} == "2.9.0" ]]; then
             pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cu126
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu126
+        elif [[ ${torch_version} == "2.10" ]] || [[ ${torch_version} == "2.10.0" ]]; then
+            pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu126
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
     elif [[ ${accelerator_version} =~ ^cuda-12\.8(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for CUDA"
-        if [[ ${torch_version} == "2.7.1" ]]; then
-            pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128
-        elif [[ ${torch_version} == "2.8.0" ]]; then
-            pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
-        elif [[ ${torch_version} == "2.9.0" ]]; then
+        echo "Installing PyTorch for CUDA 12.8"
+        if [[ ${torch_version} == "2.9.0" ]]; then
             pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cu128
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu128
+        elif [[ ${torch_version} == "2.10" ]] || [[ ${torch_version} == "2.10.0" ]]; then
+            pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu128
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
     elif [[ ${accelerator_version} =~ ^cuda-13\.0(\.[0-9]+)? ]]; then
-        echo "Installing PyTorch for CUDA 13"
+        echo "Installing PyTorch for CUDA 13.0"
         if [[ ${torch_version} == "2.9.0" ]]; then
             pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cu130
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cu130
+        elif [[ ${torch_version} == "2.10" ]] || [[ ${torch_version} == "2.10.0" ]]; then
+            pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu130
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1
         fi
     elif [[ ${accelerator_version} == "cpu" ]]; then
         echo "Installing PyTorch for CPU"
-        if [[ ${torch_version} == "2.5.1" ]]; then
-            pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
-        elif [[ ${torch_version} == "2.6.0" ]]; then
-            pip install torch~=2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
-        elif [[ ${torch_version} == "2.7.1" ]]; then
-            pip install torch~=2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
-        elif [[ ${torch_version} == "2.8.0" ]]; then
-            pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
-        elif [[ ${torch_version} == "2.9.0" ]]; then
-            pip install torch~=2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
+        if [[ ${torch_version} == "2.9.0" ]]; then
+            pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
+        elif [[ ${torch_version} == "2.9.1" ]]; then
+            pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cpu
+        elif [[ ${torch_version} == "2.10" ]] || [[ ${torch_version} == "2.10.0" ]]; then
+            pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
         else
             echo "Invalid pytorch version ${torch_version}"
             exit 1

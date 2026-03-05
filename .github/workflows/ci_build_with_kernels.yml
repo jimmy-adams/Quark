@@ -98,12 +98,12 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        accelerator-version: ["cpu"] # to be aligned with images names
-        python-version: ["3.13"]  # The latest version
-        onnxruntime-version: ["1.22.2"]  # The latest version
-        torch-version: ["2.9.0"]  # The latest version
+        accelerator-version: ["cpu"]     # to be aligned with images names
+        python-version: ["3.13"]         # The latest version
+        onnxruntime-version: ["1.23.2"]  # The latest version
+        torch-version: ["2.10.0"]        # The latest version
+        transformers-version: ["5.2.0"]  # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
     # runs-on:
     #   group: enterpriseRunnerGroupAllOrgs
     #   labels: [xco,Ubuntu]
@@ -178,12 +178,12 @@ jobs:
       fail-fast: true
       matrix:
         github-runner-gpu-label: ["MI210", "MI250", "MI300"]
-        accelerator-version: ["rocm-6.4"]
-        python-version: ["3.13"]
-        onnxruntime-version: ["1.22.2"]
-        torch-version: ["2.9.0"]
+        accelerator-version: ["rocm-7.1"]
+        python-version: ["3.13"]           # The latest version
+        onnxruntime-version: ["1.23.2"]    # The latest version
+        torch-version: ["2.10.0"]          # The latest version
+        transformers-version: ["5.2.0"]    # The latest version
         os-version: ["ubuntu-22.04"]
-        transformers-version: ["5.2.0"]
     runs-on: ${{ fromJSON(format('["Ubuntu", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
     - name: Check out source code
@@ -266,12 +266,12 @@ jobs:
   #   strategy:
   #     fail-fast: true
   #     matrix:
-  #       accelerator-version: ["cuda-12.8"] # to be aligned with images names
-  #       python-version: ["3.13"]  # The latest version
-  #       onnxruntime-version: ["1.22.2"]  # The latest version
-  #       torch-version: ["2.9.0"]  # The latest version
+  #       accelerator-version: ["cuda-12.8"]  # to be aligned with images names
+  #       python-version: ["3.13"]            # The latest version
+  #       onnxruntime-version: ["1.23.2"]     # The latest version
+  #       torch-version: ["2.10.0"]           # The latest version
+  #       transformers-version: ["5.2.0"]     # The latest version
   #       os-version: ["ubuntu-22.04"]
-  #       transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
   #   runs-on: [Ubuntu, CUDA]
   #   steps:
   #   - name: Check out source code
@@ -353,11 +353,11 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        accelerator-version: ["cpu"] # Windows CPU runner - race condition on conda env names
-        python-version: ["3.13"]
-        onnxruntime-version: ["1.22.0"]
-        torch-version: ["2.9.0"]
-        transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
+        accelerator-version: ["cpu"]     # Windows CPU runner - race condition on conda env names
+        python-version: ["3.13"]         # The latest version
+        onnxruntime-version: ["1.23.2"]  # The latest version
+        torch-version: ["2.10.0"]        # The latest version
+        transformers-version: ["5.2.0"]  # The latest version
     runs-on: [Windows, CPU-Only]
     steps:
       - name: Checkout
@@ -427,7 +427,7 @@ jobs:
           ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
           & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
           & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
-  compile-kernels-windows-cuda:
+  compile-kernels-windows-cuda-12:
     needs: [check-paths, check-github-label]
     if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
@@ -436,10 +436,10 @@ jobs:
         # github-runner-gpu-label: ["V100", "H100", "H200"]  # TODO: Uncomment this when H100 and H200 are available
         github-runner-gpu-label: ["V100"]
         accelerator-version: ["cuda-12.8"]
-        python-version: ["3.13"]
-        onnxruntime-version: ["1.22.0"]
-        torch-version: ["2.9.0"]
-        transformers-version: ["5.2.0"]
+        python-version: ["3.13"]          # The latest version
+        onnxruntime-version: ["1.23.2"]   # The latest version
+        torch-version: ["2.9.1"]          # The latest SUPPORTED version
+        transformers-version: ["5.2.0"]   # The latest version
     runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
     steps:
       - name: Checkout
@@ -525,6 +525,105 @@ jobs:
           ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
           & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
           & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
+  # TODO: Add runners with Windows and CUDA 13 support
+  # compile-kernels-windows-cuda-13:
+  #   needs: [check-paths, check-github-label]
+  #   if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
+  #   strategy:
+  #     fail-fast: true
+  #     matrix:
+  #       # github-runner-gpu-label: ["V100", "H100", "H200"]  # TODO: Uncomment this when H100 and H200 are available
+  #       github-runner-gpu-label: ["V100"]
+  #       accelerator-version: ["cuda-13.0"]
+  #       python-version: ["3.13"]          # The latest version
+  #       onnxruntime-version: ["1.23.2"]   # The latest version
+  #       torch-version: ["2.10.0"]          # The latest SUPPORTED version
+  #       transformers-version: ["5.2.0"]   # The latest version
+  #   runs-on: ${{ fromJSON(format('["Windows", "{0}"]', matrix.github-runner-gpu-label)) }}
+  #   steps:
+  #     - name: Checkout
+  #       uses: actions/checkout@v4
+  #     - name: Print Runner Environment
+  #       uses: ./.github/actions/print_runner_environment
+  #     #  Uncomment this when https://gitenterprise.xilinx.com/GHE/sync-external-actions/pull/59 is merged
+  #     # - name: Install PowerShell
+  #     #   uses: actions-ext/PSModule-install-powershell
+  #     #   with:
+  #     #     Version: 7.5.0
+  #     # - name: Setup Python
+  #     #   uses: actions/setup-python@v4
+  #     #   with:
+  #     #     python-version: ${{ matrix.python-version }}
+  #     # - name: Selects GPU(s) for CUDA_VISIBLE_DEVICES
+  #     #   id: select_gpus
+  #     #   shell: pwsh
+  #     #   run: |
+  #     #     ${ids} = python "${env:GITHUB_WORKSPACE}\.github\scripts\select_gpus.py" --required-gpus 1 --action generate_gpu_ids
+  #     #     Write-Host "Selected GPU IDs: ${ids}"
+  #     #     echo "ids=${ids}" >> ${env:GITHUB_OUTPUT}
+  #     - name: Install Quark and validate runtime kernel compilation
+  #       shell: pwsh
+  #       # env:
+  #       #   CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
+  #       run: |
+  #         cd ${env:GITHUB_WORKSPACE}
+  #         ${pythonVersion} = "${{ matrix.python-version }}"
+  #         ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+  #         ${torchVersion} = "${{ matrix.torch-version }}"
+  #         ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
+  #         ${transformersVersion} = "${{ matrix.transformers-version }}"
+  #         ${workspaceRootDir} = "${{ github.workspace }}"
+  #         ${condaDir} = "C:\Users\z1aieinfra\miniforge3"
+  #         # extension_subdir will be auto-detected, so leave it empty
+  #         ${extensionSubdir} = ""
+
+  #         ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+  #         ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+  #         ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
+
+  #         Write-Host "conda_dir: ${condaDir}"
+  #         Write-Host "workspace_root_dir: ${workspaceRootDir}"
+  #         Write-Host "conda_env_name: ${condaEnvName}"
+  #         Write-Host "python_version: ${pythonVersion}"
+  #         Write-Host "onnxruntime_version: ${onnxruntimeVersion}"
+  #         Write-Host "torch_version: ${torchVersion}"
+  #         Write-Host "accelerator_version: ${acceleratorVersion}"
+  #         Write-Host "transformers_version: ${transformersVersion}"
+  #         Write-Host "extension_subdir: (will be auto-detected)"
+
+  #         ${testScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\test_kernel_build.ps1"
+  #         ${scriptArgs} = @{
+  #             CondaDir = ${condaDir}
+  #             WorkspaceRootDir = ${workspaceRootDir}
+  #             CondaEnvName = ${condaEnvName}
+  #             PythonVersion = ${pythonVersion}
+  #             OnnxRuntimeVersion = ${onnxruntimeVersion}
+  #             TorchVersion = ${torchVersion}
+  #             AcceleratorVersion = ${acceleratorVersion}
+  #             TransformersVersion = ${transformersVersion}
+  #             ExtensionSubdir = ${extensionSubdir}
+  #         }
+  #         & "${testScriptPath}" @scriptArgs
+  #     - name: Clean environment
+  #       if: always()
+  #       shell: pwsh
+  #       run: |
+  #         cd ${env:GITHUB_WORKSPACE}
+  #         ${env:WORKSPACE_ROOT_DIR} = ${env:GITHUB_WORKSPACE}
+  #         ${pythonVersion} = "${{ matrix.python-version }}"
+  #         ${onnxruntimeVersion} = "${{ matrix.onnxruntime-version }}"
+  #         ${torchVersion} = "${{ matrix.torch-version }}"
+  #         ${acceleratorVersion} = "${{ matrix.accelerator-version }}"
+  #         ${condaEnvName} = "quark_reg_py$(${pythonVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_onnxruntime$(${onnxruntimeVersion} -replace '\.', '')"
+  #         ${condaEnvName} = "${condaEnvName}_torch$(${torchVersion} -replace '\.', '')"
+  #         ${acceleratorVersionSanitized} = ${acceleratorVersion} -replace '\.', '' -replace '-', ''
+  #         ${condaEnvName} = "${condaEnvName}_${acceleratorVersionSanitized}"
+  #         ${installQuarkScriptPath} = Join-Path ${env:GITHUB_WORKSPACE} "tools\ci\install_quark.ps1"
+  #         & "${installQuarkScriptPath}" unset_conda C:\Users\z1aieinfra\miniforge3 ${condaEnvName}
+  #         & "${installQuarkScriptPath}" clean_quark_torch_extensions_cache
   # TODO: Add runners with Windows and ROCm
   # compile-kernels-windows-rocm:
   #   needs: [check-paths, check-github-label]
@@ -532,11 +631,11 @@ jobs:
   #   strategy:
   #     fail-fast: true
   #     matrix:
-  #       accelerator-version: ["rocm-6.4"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
-  #       python-version: ["3.13"]
-  #       onnxruntime-version: ["1.22.0"]
-  #       torch-version: ["2.9.0"]
-  #       transformers-version: ["5.2.0"] # Policy: Use expected transformers version to be supported along next Quark public release
+  #       accelerator-version: ["rocm-7.1"] # Windows ROCm runner - adjust based on available ROCm version - race condition on conda env names
+  #       python-version: ["3.13"]          # The latest version
+  #       onnxruntime-version: ["1.23.2"]   # The latest version
+  #       torch-version: ["2.10.0"]         # The latest version
+  #       transformers-version: ["5.2.0"]   # The latest version
   #   runs-on: [Windows, ROCm]
   #   steps:
   #     - name: Checkout

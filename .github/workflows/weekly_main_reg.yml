@@ -26,12 +26,12 @@ permissions:
   id-token: write
 
 env:
-  PYTHON_VERSION: 3.13
-  ONNXRUNTIME_VERSION: 1.22.2
-  PYTORCH_VERSION: 2.9.0
-  ACCELERATOR_VERSION: rocm-6.4
+  PYTHON_VERSION: 3.13          # The latest version
+  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
+  PYTORCH_VERSION: 2.10.0       # The latest version
+  TRANSFORMERS_VERSION: 5.2.0   # The latest version
+  ACCELERATOR_VERSION: rocm-7.1
   OS_VERSION: ubuntu-22.04
-  TRANSFORMERS_VERSION: 5.2.0
 
 jobs:
   vllm_test:
@@ -576,11 +576,11 @@ jobs:
     with:
       caller_name: ${{ github.workflow }}
       matrix_yaml: ${{ needs.Prepare-ptq-matrix.outputs.matrix_yaml }}
-      python_version: 3.13
-      onnxruntime_version: 1.22.2
-      torch_version: 2.9.0
-      accelerator_version: rocm-6.4
-      transformers_version: 4.55.4
+      python_version: 3.13         # The latest version
+      onnxruntime_version: 1.23.2  # The latest version
+      torch_version: 2.10.0        # The latest version
+      transformers_version: 5.2.0  # The latest version
+      accelerator_version: rocm-7.1
       os_version: ubuntu-22.04
     secrets: inherit
   llm_awq_memory:

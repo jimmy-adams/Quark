@@ -17,28 +17,28 @@ on:
       python_version:
         required: true
         type: string
-        default: "3.13"
+        default: "3.13"    # The latest version
         description: Python version for the environment
       onnxruntime_version:
         required: true
         type: string
-        default: "1.22.2"
+        default: "1.23.2"  # The latest version
         description: ONNXRuntime version
       torch_version:
         required: true
         type: string
-        default: "2.9.0"
+        default: "2.10.0"  # The latest version
         description: PyTorch version
-      accelerator_version:
-        required: true
-        type: string
-        default: "rocm-6.4"
-        description: Accelerator version for the test environment
       transformers_version:
         required: true
         type: string
-        default: "5.2.0"
+        default: "5.2.0"    # The latest version
         description: Transformers version for the test environment
+      accelerator_version:
+        required: true
+        type: string
+        default: "rocm-7.1"
+        description: Accelerator version for the test environment
       os_version:
         required: true
         type: string

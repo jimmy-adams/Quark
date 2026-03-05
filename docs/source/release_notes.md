@@ -4,7 +4,7 @@
 
 ## Release 0.12
 
-AMD Quark 0.12 is tested against PyTorch 2.9, and compatible with upstream `transformers<5`.
+AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstream `transformers<5`.
 
 ### New Features
 

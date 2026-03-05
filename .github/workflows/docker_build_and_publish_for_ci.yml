@@ -34,7 +34,7 @@ on:
         description: "Version for the new Docker image e.g., YYYYMMDD."
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}-${{ github.event_name == 'workflow_dispatch' }}-${{ inputs.accelerator-version }}-${{ inputs.os-version }}-${{ inputs.python-version }}-${{ inputs.pytorch-version }}-${{ inputs.onnxruntime-version }}
   cancel-in-progress: true
 
 permissions:
@@ -67,27 +67,32 @@ jobs:
     - name: Select accelerator version for the new image
       id: select_accelerator_version
       run: |
-        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-6.4\"' }}]" >> ${GITHUB_OUTPUT}
+        # ALL Supported versions must be selected by default
+        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-7.1\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_accelerator_version=$(grep 'selected_accelerator_version' ${GITHUB_OUTPUT})"
     - name: Select operating system version for the new image
       id: select_os_version
       run: |
+        # ALL Supported versions must be selected by default
         echo "selected_os_version=[${{ inputs.os-version || '\"ubuntu-22.04\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_os_version=$(grep 'selected_os_version' ${GITHUB_OUTPUT})"
     - name: Select python version for the new image
       id: select_python_version
       run: |
+        # ALL Supported versions must be selected by default
         echo "selected_python_version=[${{ inputs.python-version || '\"3.11\",\"3.12\",\"3.13\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_python_version=$(grep 'selected_python_version' ${GITHUB_OUTPUT})"
     - name: Select pytorch version for the new image
       id: select_pytorch_version
       run: |
-        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.9.0\"' }}]" >> ${GITHUB_OUTPUT}
+        # ALL Supported versions must be selected by default
+        echo "selected_pytorch_version=[${{ inputs.pytorch-version || '\"2.9.1\",\"2.10.0\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_pytorch_version=$(grep 'selected_pytorch_version' ${GITHUB_OUTPUT})"
     - name: Select onnxruntime version for the new image
       id: select_onnxruntime_version
       run: |
-        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.21.1\",\"1.22.2\"' }}]" >> ${GITHUB_OUTPUT}
+        # ALL Supported versions must be selected by default
+        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.21.1\",\"1.22.2\",\"1.23.2\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_onnxruntime_version=$(grep 'selected_onnxruntime_version' ${GITHUB_OUTPUT})"
     - name: Select image version for the new image
       id: select_image_version

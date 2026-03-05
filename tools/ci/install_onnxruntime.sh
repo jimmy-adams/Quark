@@ -75,8 +75,25 @@ install_onnxruntime() {
         echo "Installing ONNXRuntime for CUDA 12.X"
         pip install --no-cache-dir onnxruntime-gpu
     elif [[ ${accelerator_version} =~ ^rocm* ]]; then
-        echo "Installing ONNXRuntime for ROCM"
-        _install_onnxruntime_from_artifactory ${onnxruntime_version} ${accelerator_version} onnxruntime_rocm ${python_version}
+        # Extract ROCm version (e.g., rocm-7.1 -> 7.1)
+        rocm_version=${accelerator_version#rocm-}
+        rocm_major=$(echo ${rocm_version} | cut -d. -f1)
+
+        # For ROCm 7.x and above, use CPU ONNXRuntime due to build compatibility issues
+        if [[ ${rocm_major} -ge 7 ]]; then
+            echo "Installing ONNXRuntime for ROCm ${rocm_version} (using CPU variant due to ROCm 7.x build incompatibilities)"
+            if pip index versions onnxruntime | grep "Available versions:" | grep -q "${onnxruntime_version}"; then
+                echo "Installing ONNXRuntime for CPU from (official) pypi.org"
+                pip install --no-cache-dir onnxruntime==${onnxruntime_version}
+            else
+                echo "Installing ONNXRuntime for CPU from xcoartifactory.xilinx.com"
+                _install_onnxruntime_from_artifactory ${onnxruntime_version} cpu onnxruntime ${python_version}
+            fi
+        else
+            # ROCm 6.x and below: use ROCm-specific variant
+            echo "Installing ONNXRuntime for ROCM ${rocm_version}"
+            _install_onnxruntime_from_artifactory ${onnxruntime_version} ${accelerator_version} onnxruntime_rocm ${python_version}
+        fi
     else
         echo "Invalid accelerator version ${accelerator_version}"
         exit 1

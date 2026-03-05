@@ -47,48 +47,40 @@ ${acceleratorVersionLower} = ${AcceleratorVersion}.ToLower()
 # Each entry specifies: torch version constraint, torchvision version, and pip index URL
 ${torchConfigs} = @{
     "cpu" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/cpu" }
-        "2.7.1" = @{ torch = "torch~=2.7.1"; torchvision = "torchvision==0.22.1"; index = "https://download.pytorch.org/whl/cpu" }
-        "2.8.0" = @{ torch = "torch~=2.8.0"; torchvision = "torchvision==0.23.0"; index = "https://download.pytorch.org/whl/cpu" }
-        "2.9.0" = @{ torch = "torch~=2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/cpu" }
+        "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/cpu" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/cpu" }
+        "2.10.0" = @{ torch = "torch==2.10.0"; torchvision = "torchvision==0.25.0"; index = "https://download.pytorch.org/whl/cpu" }
     }
     "cuda-11.8" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/cu118" }
-        "2.7.1" = @{ torch = "torch~=2.7.1"; torchvision = "torchvision==0.22.1"; index = "https://download.pytorch.org/whl/cu118" }
-    }
-    "cuda-12.1" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/cu121" }
-    }
-    "cuda-12.4" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/cu124" }
+        "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/cu118" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/cu118" }
     }
     "cuda-12.6" = @{
-        "2.7.1" = @{ torch = "torch==2.7.1"; torchvision = "torchvision==0.22.1"; index = "https://download.pytorch.org/whl/cu126" }
-        "2.8.0" = @{ torch = "torch==2.8.0"; torchvision = "torchvision==0.23.0"; index = "https://download.pytorch.org/whl/cu126" }
         "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/cu126" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/cu126" }
     }
     "cuda-12.8" = @{
-        "2.7.1" = @{ torch = "torch==2.7.1"; torchvision = "torchvision==0.22.1"; index = "https://download.pytorch.org/whl/cu128" }
-        "2.8.0" = @{ torch = "torch==2.8.0"; torchvision = "torchvision==0.23.0"; index = "https://download.pytorch.org/whl/cu128" }
         "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/cu128" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/cu128" }
     }
     "cuda-13.0" = @{
         "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/cu130" }
-    }
-    "rocm-6.1" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/rocm6.1" }
-    }
-    "rocm-6.2" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/rocm6.2.4" }
-        "2.7.1" = @{ torch = "torch==2.7.1"; torchvision = "torchvision==0.22.1"; index = "https://download.pytorch.org/whl/rocm6.2.4" }
-    }
-    "rocm-6.3" = @{
-        "2.6.0" = @{ torch = "torch~=2.6.0"; torchvision = "torchvision==0.21.0"; index = "https://download.pytorch.org/whl/rocm6.2.4" }
-        "2.7.1" = @{ torch = "torch==2.7.1"; torchvision = "torchvision==0.22.1"; index = "https://download.pytorch.org/whl/rocm6.3" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/cu130" }
+        "2.10.0" = @{ torch = "torch==2.10.0"; torchvision = "torchvision==0.25.0"; index = "https://download.pytorch.org/whl/cu130" }
     }
     "rocm-6.4" = @{
-        "2.8.0" = @{ torch = "torch~=2.8.0"; torchvision = "torchvision==0.23.0"; index = "https://download.pytorch.org/whl/rocm6.4" }
-        "2.9.0" = @{ torch = "torch~=2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/rocm6.4" }
+        "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/rocm6.4" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/rocm6.4" }
+    }
+    "rocm-7.0" = @{
+        "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/rocm7.0" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/rocm7.0" }
+        "2.10.0" = @{ torch = "torch==2.10.0"; torchvision = "torchvision==0.25.0"; index = "https://download.pytorch.org/whl/rocm7.0" }
+    }
+    "rocm-7.1" = @{
+        "2.9.0" = @{ torch = "torch==2.9.0"; torchvision = "torchvision==0.24.0"; index = "https://download.pytorch.org/whl/rocm7.1" }
+        "2.9.1" = @{ torch = "torch==2.9.1"; torchvision = "torchvision==0.24.1"; index = "https://download.pytorch.org/whl/rocm7.1" }
+        "2.10.0" = @{ torch = "torch==2.10.0"; torchvision = "torchvision==0.25.0"; index = "https://download.pytorch.org/whl/rocm7.1" }
     }
 }
 
@@ -104,7 +96,7 @@ if (${acceleratorVersionLower} -eq "cpu") {
     ${hwKey} = ${acceleratorVersionLower}
 } else {
     Write-Error "Invalid accelerator version: ${AcceleratorVersion}"
-    Write-Host "Supported values: cpu, cuda-11.8, cuda-12.1, cuda-12.4, cuda-12.6, cuda-12.8, cuda-13.0, rocm-6.1, rocm-6.2, rocm-6.3, rocm-6.4"
+    Write-Host "Supported values: cpu, cuda-11.8, cuda-12.6, cuda-12.8, cuda-13.0, rocm-6.4, rocm-7.0, rocm-7.1"
     exit 1
 }
 
