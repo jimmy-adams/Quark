@@ -123,11 +123,10 @@ def replacement(
     present_v_index = 5 + lora_addition
     external_buffers.extend([present_v_index, 0, buffer_offset + (buffer_factor - 1), alias_offset + 1])
     ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
-
+    present_v_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node.output[0], extractor)
+    ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "head_num", present_v_shape[1])
+    ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "use_gm", 1)
     if not is_ttft:
-        present_v_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node.output[0], extractor)
-        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "head_num", present_v_shape[1])
-        ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "use_gm", 1)
         mul_func = int(og.StateOperation.MUL)
         ryzenai_onnx_utils.matcher.add_attribute(
             matmul_node,
