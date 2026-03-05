@@ -237,8 +237,9 @@ jobs:
     - name: Run Vision Regression Test
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_cuda_gpus.outputs.ids }}
-        PRETRAINED_MODEL_DIR: /group/amdneuralopt/huggingface/pretrained_models/
-        HUGGINGFACE_HUB_CACHE: /group/amdneuralopt/huggingface/hub/
+        HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
@@ -257,12 +258,12 @@ jobs:
         -v /scratch:/scratch \
         -v /group/amdneuralopt:/group/amdneuralopt \
         -v "${{ github.workspace }}:${{ github.workspace }}" \
-        -e HUGGINGFACE_HUB_CACHE=${HUGGINGFACE_HUB_CACHE} \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e HF_DATASETS_CACHE=${GITHUB_WORKSPACE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e PRETRAINED_MODEL_DIR=${PRETRAINED_MODEL_DIR} \
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e GITHUB_ACTIONS=True \
         ${{ steps.docker-pull.outputs.image }} \
@@ -299,6 +300,12 @@ jobs:
       run: |
         echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
     - name: Consolidate Reports and Send Email
+      env:
+        HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
         docker run \
           --rm \
@@ -311,6 +318,11 @@ jobs:
           --group-add 2 \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
+          -e HF_HOME=${HF_HOME} \
+          -e HF_TOKEN=${HF_TOKEN} \
+          -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
+          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
           -e GITHUB_ACTIONS=True \
           rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \

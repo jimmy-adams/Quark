@@ -166,6 +166,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
         HF_HOME: /group/amdneuralopt/huggingface/
         HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         CUSTOM_CI_TINY_MODELS_CACHE: /group/amdneuralopt/ci_quark_tiny_models_cache/torch/Tiny-LLM/
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
@@ -216,6 +217,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
         -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \

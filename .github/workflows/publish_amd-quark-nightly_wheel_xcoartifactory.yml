@@ -32,6 +32,7 @@ env:
   OS_VERSION: ubuntu-22.04
   HF_HOME: /group/amdneuralopt/huggingface/
   HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+  HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
   LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
   LOCAL_MODEL_CACHE: /group/amdneuralopt/
   ARTIFACTORY_DIR: uai-pip-local/amd-quark-nightly
@@ -203,6 +204,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
         -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \

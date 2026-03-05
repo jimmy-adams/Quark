@@ -86,6 +86,7 @@ jobs:
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         HF_HOME: /group/amdneuralopt/huggingface/
         HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running Quantize tests on MI325 GPU..."
@@ -106,6 +107,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
         -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -114,6 +116,11 @@ jobs:
     - name: Run VLLM Loading Tests
       env:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
+        HF_HOME: /group/amdneuralopt/huggingface/
+        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
+        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
+        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
         echo "Running VLLM Loading tests on MI300 GPU..."
         echo "Branch:${{ github.ref_name }}"
@@ -130,6 +137,12 @@ jobs:
         --group-add 1 \
         --group-add 2 \
         -v /scratch:/scratch \
+        -v /group/amdneuralopt:/group/amdneuralopt \
+        -e HF_HOME=${HF_HOME} \
+        -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
+        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
+        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 \
         bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_loading.sh ${GITHUB_WORKSPACE}"
@@ -190,6 +203,7 @@ jobs:
         CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
         HF_HOME: /group/amdneuralopt/huggingface/
         HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
@@ -210,6 +224,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
         -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -620,6 +635,7 @@ jobs:
           LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
           HF_HOME: /group/amdneuralopt/huggingface/
           HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
           LOCAL_MODEL_CACHE: /scratch/local_model_cache/
         run: |
           echo "Running LLM PTQ Test"
@@ -639,6 +655,7 @@ jobs:
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
           -e HF_TOKEN=${HF_TOKEN} \
+          -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
           -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
           -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
@@ -703,6 +720,7 @@ jobs:
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HF_HOME: /group/amdneuralopt/huggingface/
         HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
@@ -723,6 +741,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
         -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
@@ -786,6 +805,7 @@ jobs:
         IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
         HF_HOME: /group/amdneuralopt/huggingface/
         HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /scratch/local_model_cache/
       run: |
@@ -806,6 +826,7 @@ jobs:
         -v /group/amdneuralopt:/group/amdneuralopt \
         -e HF_HOME=${HF_HOME} \
         -e HF_TOKEN=${HF_TOKEN} \
+        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
         -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
         -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
