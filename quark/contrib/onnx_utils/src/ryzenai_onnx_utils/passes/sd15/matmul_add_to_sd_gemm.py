@@ -287,11 +287,12 @@ def replacement(
 
 
 PATTERN = [
-    ["MatMul([?,?], b0)", "Add([?,b0], b1)", "Reshape([b1, ?], ?)"],
+    ["MatMul([?,?], b0)", "Add([?, b0], b1)", "Reshape([b1, ?], ?)"],
     ["MatMul([?,?], b0)", "Add([b0, ?], b1)", "Reshape([b1, ?], ?)"],
     ["MatMul([?,?], b0)", "Add([?, b0], b1)", "Gelu([b1], ?)"],
-    ["MatMul([?,?], b0)", "Add([?,b0], ?)"],
-    ["MatMul([?,?], b0)", "Add([b0,?], ?)"],
+    ["MatMul([?,?], b0)", "Add([b0, ?], b1)", "Gelu([b1], ?)"],
+    ["MatMul([?,?], b0)", "Add([?, b0], ?)"],
+    ["MatMul([?,?], b0)", "Add([b0, ?], ?)"],
     ["MatMul([?,?], b0)", "Reshape([b0, ?], ?)"],
     ["MatMul([?,?], b0)"],
 ]
