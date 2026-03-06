@@ -7,6 +7,7 @@ well or keep them separate depending on the inputs of FLATMHA.
 """
 
 import contextlib
+import logging
 from collections.abc import Sequence
 
 import ml_dtypes
@@ -21,6 +22,8 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_dtype_to_bfloat16_auto,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType, SubPass
+
+_logger = logging.getLogger(__name__)
 
 
 def concatenate_initializers(
@@ -389,7 +392,9 @@ def replacement(
         # TODO get sink value from attr
         window_size = onnx.helper.get_node_attr_value(gqa, "local_window_size")
         # TODO some models have a large window, so just make it work for small window
-        if window_size >= 2048:
+        # we also need txns to exist for window sizes so enable as they come
+        if window_size > 0 and window_size != 1024:
+            _logger.warning(f"NPU GQA does not support window size {window_size}, setting window size to -1")
             window_size = -1
             ryzenai_onnx_utils.matcher.add_attribute(gqa, "local_window_size", -1)
         if window_size > 0:
