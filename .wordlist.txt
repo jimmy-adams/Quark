@@ -336,6 +336,7 @@ EOS
 EP
 eps
 Erf
+esrgan
 eval
 EvalDataReader
 EvalMetrics

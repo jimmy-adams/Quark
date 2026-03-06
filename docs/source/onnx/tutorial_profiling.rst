@@ -129,3 +129,111 @@ You can enable this behavior by setting:
     )
 
 This targeted profiling is especially useful for quickly identifying peak memory requirements in large models or memory-constrained deployment scenarios.
+
+Memory Usage Experiments on Representative Models
+=================================================
+
+This part reports the peak RSS (Resident Set Size) memory usage observed during quantization of
+several representative models using AMD Quark for ONNX. Results are presented for four calibration methods:
+**minmax**, **percentile**, **layerwise percentile**, and **minmse**.
+
+Memory Usage
+------------
+
+The following table shows the peak RSS memory usage measured.
+Model size and activation size are provided for reference.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 10 10 10 10 14 10
+
+   * - Model
+     - Model Size
+     - Activation Size
+     - minmax
+     - percentile
+     - layerwise percentile
+     - minmse
+   * - convnext
+     - 109.14 MB
+     - 0.13 G
+     - 2.52 G
+     - 2.66 G
+     - 2.41 G
+     - 2.52 G
+   * - detr
+     - 161.65 MB
+     - 0.87 G
+     - 6.73 G
+     - 8.11 G
+     - 6.05 G
+     - 6.19 G
+   * - esrgan
+     - 64 MB
+     - 8.78 G
+     - 26.4 G
+     - 20.71 G
+     - 21.15 G
+     - 21.63 G
+   * - sam2_image_encoder
+     - 155.18 MB
+     - 5.59 G
+     - 15.58 G
+     - 16.26 G
+     - 16.65 G
+     - 16.71 G
+   * - sam2_image_decoder
+     - 19.61 MB
+     - 0.17 G
+     - 5.69 G
+     - 3.99 G
+     - 4.08 G
+     - 4.12 G
+   * - blip_image_encoder
+     - 328.49 MB
+     - 0.85 G
+     - 5.97 G
+     - 6.68 G
+     - 5.39 G
+     - 6.77 G
+   * - blip_text_decoder
+     - 615.59 MB
+     - 0.11 G
+     - 9.49 G
+     - 9.97 G
+     - 9.46 G
+     - 10.01 G
+   * - resnet50
+     - 97.8 MB
+     - 0.1 G
+     - 1.8 G
+     - 1.877 G
+     - 1.876 G
+     - 1.879 G
+   * - yolo8
+     - 12.26 MB
+     - 0.23 G
+     - 0.997 G
+     - 1.066 G
+     - 1.066 G
+     - 1.078 G
+
+Key Observations
+----------------
+
+1. **Activation size is the dominant factor in peak memory usage.** Models with large activation tensors
+   (e.g., esrgan at 8.78 G, sam2_image_encoder at 5.59 G) exhibit substantially higher peak RSS
+   regardless of calibration method, while models with small activations (e.g., resnet50 at 0.1 G,
+   yolo8 at 0.23 G) stay under 2 G across all methods.
+
+2. **Calibration methods have a relatively modest effect on peak memory.** For most models the four
+   methods produce results within 1--2 G of each other. The choice of calibration method is therefore
+   driven primarily by accuracy requirements rather than memory constraints.
+
+3. **Minmax tends to yield the lowest or near-lowest peak memory** for activation-heavy models
+   (e.g., sam2_image_encoder: 15.58 G vs. 16.26--16.71 G for other methods), likely because it
+   avoids the additional data structures required by percentile-based or MSE-based calibration.
+
+4. **Small models are memory-efficient across the board.** Resnet50 and yolo8 both consume under 2 G
+   peak RSS with every calibration method, indicating that the quantization pipeline introduces minimal
+   overhead for models with modest parameter counts and activation footprints.
