@@ -57,13 +57,15 @@ def fp8_e5m3_qdq(inputs_f32: torch.Tensor) -> torch.Tensor:
     BLOCK_SIZE = 1024
     grid = (triton.cdiv(n_elements, BLOCK_SIZE),)
 
-    _fp8_e5m3_qdq_kernel[grid](
-        inputs_f32,
-        output,
-        E5M3_LOOKUP_TABLE[inputs_f32.device],
-        n_elements,
-        BLOCK_SIZE=BLOCK_SIZE,
-    )
+    # NOTE: `with torch.cuda.device` is necessary, otherwise the Triton kernel may be dispatched to a wrong device.
+    with torch.cuda.device(inputs_f32.device):
+        _fp8_e5m3_qdq_kernel[grid](
+            inputs_f32,
+            output,
+            E5M3_LOOKUP_TABLE[inputs_f32.device],
+            n_elements,
+            BLOCK_SIZE=BLOCK_SIZE,
+        )
 
     return output
 
@@ -181,11 +183,13 @@ def triton_convert_fp32_to_e5m3_bits(inputs_f32: torch.Tensor) -> torch.Tensor:
     BLOCK_SIZE = 1024
     grid = (triton.cdiv(n_elements, BLOCK_SIZE),)
 
-    _fp32_to_e5m3_kernel[grid](
-        inputs_f32,
-        output,
-        n_elements,
-        BLOCK_SIZE=BLOCK_SIZE,
-    )
+    # NOTE: `with torch.cuda.device` is necessary, otherwise the Triton kernel may be dispatched to a wrong device.
+    with torch.cuda.device(inputs_f32.device):
+        _fp32_to_e5m3_kernel[grid](
+            inputs_f32,
+            output,
+            n_elements,
+            BLOCK_SIZE=BLOCK_SIZE,
+        )
 
     return output
