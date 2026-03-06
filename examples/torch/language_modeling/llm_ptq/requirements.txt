@@ -1,5 +1,6 @@
 accelerate
 addict
+ai2-olmo
 datasets
 easydict
 einops
