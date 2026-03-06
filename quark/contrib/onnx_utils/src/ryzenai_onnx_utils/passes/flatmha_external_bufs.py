@@ -40,29 +40,47 @@ def replacement(
         ryzenai_onnx_utils.matcher.add_attribute(mha, "dyn_pos_ids", 1)
         pos_offset = 1
 
-    window_offset = 0
-
-    # flatmha with widnow enabled has one more input, this check is to see if sliding window is enabled
+    window_offset_input = 0
+    window_offset_buffer = 0
+    # flatmha with window enabled has one more input, this check is to see if sliding window is enabled
     if len(mha.input) > (6 + ort_offset + pos_offset):
-        window_offset = 2
+        window_offset_input = 2
+        window_offset_buffer = 1
     # first is the onnx arg index (inputs + outputs) and second is buffer index,
     # third is index in the buffer, fourth is an alias index
-    if window_offset > 0:
-        external_buffers.extend([4 + ort_offset, 2, 0, 0])  # sin/cos cache
+    present_k_shape = ryzenai_onnx_utils.matcher.get_shape(mha.output[1], extractor)
+    if ryzenai_onnx_utils.matcher.has_attribute(mha, "split_ext_buf"):
+        split_ext_buf = onnx.helper.get_node_attr_value(mha, "split_ext_buf")
     else:
-        external_buffers.extend([4 + ort_offset, 1, 0, 0])  # sin/cos cache
-    external_buffers.extend([1 + ort_offset, 0, buffer_offset + 0, alias_offset + 0])  # past k
-    external_buffers.extend([2 + ort_offset, 0, buffer_offset + 1, alias_offset + 1])  # past v
-    external_buffers.extend(
-        [6 + ort_offset + attention_mask_offset + window_offset + pos_offset, 0, buffer_offset + 2, alias_offset + 0]
-    )  # present k
+        split_ext_buf = False
+    if split_ext_buf:
+        # if we're splitting the KV cache into separate buffers per layer, then
+        # the buffer indices and aliases all change
+        external_buffers.extend([4 + ort_offset, window_offset_buffer, 0, 0])  # sin/cos cache
+        external_buffers.extend([1 + ort_offset, alias_offset + window_offset_buffer + 1, 0, 0])  # past k
+        external_buffers.extend([2 + ort_offset, alias_offset + window_offset_buffer + 2, 0, 0])  # past v
+        external_buffers.extend(
+            [6 + ort_offset + attention_mask_offset, alias_offset + window_offset_buffer + 1, 1, 0]
+        )  # present k
+    else:
+        external_buffers.extend([4 + ort_offset, 1 + window_offset_buffer, 0, 0])  # sin/cos cache
+        external_buffers.extend([1 + ort_offset, 0, buffer_offset + 0, alias_offset + 0])  # past k
+        external_buffers.extend([2 + ort_offset, 0, buffer_offset + 1, alias_offset + 1])  # past v
+        external_buffers.extend(
+            [
+                6 + ort_offset + attention_mask_offset + window_offset_input + pos_offset,
+                0,
+                buffer_offset + 2,
+                alias_offset + 0,
+            ]
+        )  # present k
     ryzenai_onnx_utils.matcher.add_attribute(mha, "external_buffers", external_buffers)
     # [onnx_arg_index, state_table_idx, function, function_arg]
     # for LLMs, there's only one state table so set it to zero here
 
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(mha.output[1], extractor)
     state_idx = 1 if pos_offset else 0
-    if window_offset > 0:
+    if window_offset_input > 0:
         # if op has window_size supported in NPU, we should update past k v state
         ryzenai_onnx_utils.matcher.append_value_in_attribute(
             mha, "update_tensor_offsets", [1 + ort_offset, 1, mul_func, present_k_shape[-1] * 2]
@@ -81,7 +99,12 @@ def replacement(
     ryzenai_onnx_utils.matcher.append_value_in_attribute(
         mha,
         "update_tensor_offsets",
-        [6 + ort_offset + attention_mask_offset + window_offset + pos_offset, 0, mul_func, present_k_shape[-1] * 2],
+        [
+            6 + ort_offset + attention_mask_offset + window_offset_input + pos_offset,
+            0,
+            mul_func,
+            present_k_shape[-1] * 2,
+        ],
     )
     return subgraph, [], None
 

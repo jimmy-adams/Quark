@@ -4,7 +4,6 @@
 #include <ryzenai/ryzen_mm.h>
 
 #include <algorithm>
-#include <future>
 #include <sstream>
 
 #include "external_data.hpp"
@@ -61,36 +60,44 @@ namespace ryzenai::onnx_utils {
 // ExternalBufferInterface
 // =========================
 
-void ExternalBufferInterface::addOffset(
+size_t ExternalBufferInterface::addOffset(
   const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
   size_t external_buffer_index, size_t external_buffer_size, size_t offset,
   bool skip_copy
 ) {
-  if (external_buffer_index_ == -1) {
-    external_buffer_ = external_buffer;
-    external_buffer_index_ = external_buffer_index;
-    skip_copy_ = skip_copy;
+  // Support multiple external buffers
+  // If this buffer index is new, add it to the vectors
+  auto it = std::find(
+    external_buffer_indices_.begin(), external_buffer_indices_.end(),
+    static_cast<int>(external_buffer_index)
+  );
+  size_t buf_idx = 0;
+  if (it == external_buffer_indices_.end()) {
+    buf_idx = external_buffers_.size();
+    external_buffers_.push_back(external_buffer);
+    skip_copies_.push_back(skip_copy);
+    external_buffer_indices_.push_back(static_cast<int>(external_buffer_index));
   } else {
-    if (external_buffer_index_ != external_buffer_index) {
-      throw std::runtime_error(
-        "Mismatched external buffer index for tensor: " + tensor_name +
-        ". Expected: " + std::to_string(external_buffer_index_) +
-        ", Got: " + std::to_string(external_buffer_index)
-      );
-    } else if (external_buffer_.first != external_buffer.first ||
-               external_buffer_.second != external_buffer.second) {
+    buf_idx = static_cast<size_t>(it - external_buffer_indices_.begin());
+    if (external_buffers_[buf_idx].first != external_buffer.first ||
+        external_buffers_[buf_idx].second != external_buffer.second) {
       throw std::runtime_error(
         "Mismatched external buffer address or size for tensor: " +
         tensor_name + ". Expected address: " +
-        std::to_string((uintptr_t)external_buffer_.first) +
+        std::to_string((uintptr_t)external_buffers_[buf_idx].first) +
         ", Got address: " + std::to_string((uintptr_t)external_buffer.first) +
-        ". Expected size: " + std::to_string(external_buffer_.second) +
+        ". Expected size: " +
+        std::to_string(external_buffers_[buf_idx].second) +
         ", Got size: " + std::to_string(external_buffer.second)
       );
     }
   }
 
-  external_buffer_offsets_.try_emplace(tensor_name, offset);
+  // Map tensor_name to (buffer index, offset)
+  external_buffer_offsets_.try_emplace(
+    tensor_name, std::make_pair(buf_idx, offset)
+  );
+  return buf_idx;
 }
 
 void ExternalBufferInterface::addToInputMap(
@@ -121,8 +128,11 @@ void ExternalBufferInterface::initialize(
 ) {
   for (const auto& [index, name] : external_input_indices_) {
     auto external_tensor = getInputTensor(ctx, index, input_shapes.at(index));
-    const auto offset = external_buffer_offsets_.at(name);
-
+    auto buf_offset_it = external_buffer_offsets_.find(name);
+    if (buf_offset_it == external_buffer_offsets_.end()) {
+      continue;
+    }
+    const auto [buf_idx, offset] = buf_offset_it->second;
     // skip copying const inputs if set since they won't change.
     if (!copy_const_inputs && (is_const_input.at(index) || isOwned())) {
       continue;
@@ -133,13 +143,13 @@ void ExternalBufferInterface::initialize(
                   1ULL, std::multiplies<>()
                 ) *
                 Utils::get_size_of_type(external_tensor.dtype);
-    if (skip_copy_) {
+    if (skip_copies_[buf_idx]) {
       uintptr_t ptr_val;
       std::memcpy(&ptr_val, external_tensor.data, sizeof(uintptr_t));
-      external_buffer_.first = reinterpret_cast<void*>(ptr_val);
+      external_buffers_[buf_idx].first = reinterpret_cast<void*>(ptr_val);
     } else {
       std::memcpy(
-        static_cast<std::byte*>(external_buffer_.first) + offset,
+        static_cast<std::byte*>(external_buffers_[buf_idx].first) + offset,
         external_tensor.data, size
       );
     }
@@ -147,7 +157,10 @@ void ExternalBufferInterface::initialize(
 }
 
 bool ExternalBufferInterface::inExternalBuffer(size_t buffer_index) const {
-  return external_buffer_index_ == buffer_index;
+  return std::find(
+           external_buffer_indices_.begin(), external_buffer_indices_.end(),
+           static_cast<int>(buffer_index)
+         ) != external_buffer_indices_.end();
 }
 
 // =========================
@@ -168,15 +181,22 @@ bool LoraExternalBuffer::match(const std::string& tensor_name) const {
   return tensor_name.find("lora") != std::string::npos;
 }
 
-void LoraExternalBuffer::addOffset(
+size_t LoraExternalBuffer::addOffset(
   const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
   size_t external_buffer_index, size_t external_tensor_size, size_t offset,
   bool skip_copy
 ) {
-  ExternalBufferInterface::addOffset(
+  auto buf_index = ExternalBufferInterface::addOffset(
     tensor_name, external_buffer, external_buffer_index, external_tensor_size,
     offset, skip_copy
   );
+
+  if (buf_index != 0) {
+    throw std::runtime_error(
+      "Currently only support one external buffer for LoRA data, but tensor " +
+      tensor_name + " is mapped to buffer index " + std::to_string(buf_index)
+    );
+  }
 
   // this assumes that the LoRA data will share the external buffer with other
   // data and will be located at the end of the external buffer, so we can
@@ -185,6 +205,8 @@ void LoraExternalBuffer::addOffset(
     lora_ext_buf_offset_ = offset;
     lora_ext_buf_size_ = external_tensor_size - lora_ext_buf_offset_;
   }
+
+  return buf_index;
 }
 
 void LoraExternalBuffer::setModelType(ModelType model_type) {
@@ -195,10 +217,13 @@ void LoraExternalBuffer::setModelType(ModelType model_type) {
 bool LoraExternalBuffer::isOwned() const { return true; }
 
 void LoraExternalBuffer::zeroesAllLoraData() const {
-  memset(
-    (int8_t*)(external_buffer_.first) + lora_ext_buf_offset_, 0,
-    lora_ext_buf_size_
-  );
+  // Zero all LoRA data in all associated external buffers
+  for (size_t i = 0; i < external_buffers_.size(); ++i) {
+    memset(
+      static_cast<int8_t*>(external_buffers_[i].first) + lora_ext_buf_offset_,
+      0, lora_ext_buf_size_
+    );
+  }
 }
 
 void LoraExternalBuffer::loadLoraBin(
@@ -212,9 +237,18 @@ void LoraExternalBuffer::loadLoraBin(
       tensor_name
     );
   }
+  // Find which buffer this tensor belongs to
+  auto it = external_buffer_offsets_.find(tensor_name);
+  if (it == external_buffer_offsets_.end()) {
+    throw std::runtime_error(
+      "Tensor name " + tensor_name +
+      " not found in external_buffer_offsets_ for LoRA"
+    );
+  }
+  const auto [buf_idx, offset] = it->second;
   Lora::loadBinData(
-    (int8_t*)(external_buffer_.first) + meta.tensor_map.at(tensor_name).offset,
-    bin_size, bin_offset, lora_data_type_
+    static_cast<int8_t*>(external_buffers_[buf_idx].first) + offset, bin_size,
+    bin_offset, lora_data_type_
   );
 }
 
@@ -229,9 +263,12 @@ void LoraExternalBuffer::initialize(
 }
 
 void LoraExternalBuffer::syncLora(void* rt) {
-  static_cast<OpsFusion::FusionRuntime*>(rt)->sync_external_tensor_for_device(
-    external_buffer_index_
-  );
+  // Sync all LoRA external buffers
+  for (int buf_idx : external_buffer_indices_) {
+    static_cast<OpsFusion::FusionRuntime*>(rt)->sync_external_tensor_for_device(
+      buf_idx
+    );
+  }
 }
 
 // =========================
@@ -240,23 +277,6 @@ void LoraExternalBuffer::syncLora(void* rt) {
 
 bool KvCacheExternalBuffer::match(const std::string& tensor_name) const {
   return std::regex_match(tensor_name, matcher_);
-}
-
-void KvCacheExternalBuffer::addOffset(
-  const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
-  size_t external_buffer_index, size_t external_tensor_size, size_t offset,
-  bool skip_copy
-) {
-  ExternalBufferInterface::addOffset(
-    tensor_name, external_buffer, external_buffer_index, external_tensor_size,
-    offset, skip_copy
-  );
-
-  // this assumes that the KV cache, if present, will be the first tensor in its
-  // external buffer
-  if (offset == 0) {
-    base_tensor_name_ = tensor_name;
-  }
 }
 
 void KvCacheExternalBuffer::setModelType(ModelType model_type) {
@@ -278,29 +298,43 @@ void KvCacheExternalBuffer::initialize(
   // initialize the KV cache pointer from the outputs because LLM Prefill does
   // not have KV cache inputs, only outputs. Assuming past and present caches
   // are shared in OGA, this is not a problem.
-  if (model_type_ == ModelType::Llm_Prefill && isBound()) {
+  if (model_type_ == ModelType::Llm_Prefill && isBound() &&
+      !external_buffers_.empty()) {
     for (const auto& [index, name] : external_output_indices_) {
-      if (name == base_tensor_name_) {
+      auto [buf_idx, offset] = external_buffer_offsets_.at(name);
+      if (offset == 0) {
         auto external_tensor =
           getOutputTensor(ctx, index, output_shapes.at(index));
-        external_buffer_.first = external_tensor.data;
+        external_buffers_[buf_idx].first = external_tensor.data;
         break;
       }
     }
   }
 }
 
+bool KvCacheExternalBuffer::inExternalBuffer(size_t buffer_index) const {
+  return std::find(
+           external_buffer_indices_.begin(), external_buffer_indices_.end(),
+           static_cast<int>(buffer_index)
+         ) != external_buffer_indices_.end();
+}
+
 std::vector<xrt::bo> KvCacheExternalBuffer::getBO() const {
   std::vector<xrt::bo> external_bufs_bo;
-  external_bufs_bo.push_back(
-    ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
-      ryzenai::RyzenMM::UnmanagedBufferPtr(external_buffer_.first)
-    )
-  );
-
+  external_bufs_bo.reserve(external_buffers_.size());
+  for (const auto& [ptr, size] : external_buffers_) {
+    if (ptr != nullptr) {
+      external_bufs_bo.push_back(
+        ryzenai::RyzenMM::Platform::XRT::GetUnderlyingBO(
+          ryzenai::RyzenMM::UnmanagedBufferPtr(ptr)
+        )
+      );
+    }
+  }
   return external_bufs_bo;
 }
 
+void KvCacheExternalBuffer::setBound(bool bound) { bound_ = bound; }
 bool KvCacheExternalBuffer::isBound() const { return bound_; }
 
 void KvCacheExternalBuffer::copyToOrtTensors(
@@ -308,72 +342,57 @@ void KvCacheExternalBuffer::copyToOrtTensors(
   const std::vector<std::vector<int64_t>>& output_shapes, int64_t seq_len_arg,
   bool is_prefill
 ) const {
-  int thr = 2;
-  std::vector<std::future<void>> futures(thr);
-  int cnt = 0;
-
-  // interpret seq_len_arg based on is_prefill
   const int64_t seq_len =
     is_prefill ? *(ctx.GetInput(seq_len_arg).GetTensorData<int64_t>()) : 1;
   const int64_t past_seq_len = is_prefill ? 0 : seq_len_arg;
 
   for (const auto& [index, name] : external_output_indices_) {
+    auto it = external_buffer_offsets_.find(name);
+    if (it == external_buffer_offsets_.end()) {
+      continue;
+    }
+    const auto [buffer_idx, offset] = it->second;
+    const bool skip_copy = skip_copies_[buffer_idx];
+    const void* src = external_buffers_[buffer_idx].first;
+
     auto external_tensor = getOutputTensor(ctx, index, output_shapes[index]);
-    const auto offset = external_buffer_offsets_.at(name);
-    if (skip_copy_ && !isBound()) {
-      auto i = reinterpret_cast<std::uintptr_t>(external_buffer_.first);
+    if (skip_copy && !isBound()) {
+      auto i = reinterpret_cast<std::uintptr_t>(src);
       std::memcpy(external_tensor.data, &i, sizeof(std::uintptr_t));
+      continue;
+    }
 
-    } else {
-      const auto kv_num_heads = output_shapes[index][1];
-      const void* src = external_buffer_.first;
-      void* dst = external_tensor.data;
-      auto total_size = std::accumulate(
-        output_shapes[index].begin(), output_shapes[index].end(), 1ULL,
-        std::multiplies<>()
-      );
-      if (!isBound() && is_prefill) {
-        std::memset(dst, 0, total_size);
-      }
+    const auto kv_num_heads = output_shapes[index][1];
+    void* dst = external_tensor.data;
+    auto total_size = std::accumulate(
+      output_shapes[index].begin(), output_shapes[index].end(), 1ULL,
+      std::multiplies<>()
+    );
+    if (!isBound() && is_prefill) {
+      std::memset(dst, 0, total_size);
+    }
 
-      for (auto i = 0; i < kv_num_heads; ++i) {
-        int slot = cnt % thr;
+    for (auto i = 0; i < kv_num_heads; ++i) {
+      auto size = seq_len * output_shapes[index][3];
+      auto new_offset =
+        ((i * output_shapes[index][2] + past_seq_len) *
+         output_shapes[index][3] * sizeof(uint16_t));
 
-        // Wait for previous future in the slot if valid
-        // if (futures[slot].valid()) {
-        //   futures[slot].get();
-        // }
-
-        auto size = seq_len * output_shapes[index][3];
-        auto new_offset =
-          ((i * output_shapes[index][2] + past_seq_len) *
-           output_shapes[index][3] * sizeof(uint16_t));
-
-        // Launch async task
-        // futures[slot] = std::async(std::launch::async, [src, offset,
-        // new_offset, size, dst]() {
-        if (is_prefill && (external_tensor.dtype != "bfloat16")) {
-          ryzenai::bfloat16_buffer_to_float16(
-            (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
-                              new_offset),
-            size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset)
-          );
-        } else {
-          memcpy(
-            (static_cast<std::byte*>(dst) + new_offset),
-            (static_cast<const std::byte*>(src) + offset + new_offset),
-            size * sizeof(uint16_t)
-          );
-        }
-        // });
-
-        ++cnt;
+      if (is_prefill && (external_tensor.dtype != "bfloat16")) {
+        ryzenai::bfloat16_buffer_to_float16(
+          (const uint16_t*)(static_cast<const std::byte*>(src) + offset +
+                            new_offset),
+          size, (uint16_t*)(static_cast<std::byte*>(dst) + new_offset)
+        );
+      } else {
+        memcpy(
+          (static_cast<std::byte*>(dst) + new_offset),
+          (static_cast<const std::byte*>(src) + offset + new_offset),
+          size * sizeof(uint16_t)
+        );
       }
     }
   }
-  // for (auto& f : futures) {
-  //   if (f.valid()) f.get();
-  // }
 }
 
 // =========================
@@ -465,7 +484,7 @@ void ExternalBuffers::setModelType(ModelType model_type) {
 void ExternalBuffers::construct(
   const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
   ModelType model_type, const std::string& skip_ext_buf_copy,
-  bool legacy_llm_prefill, bool io_bind_kv_cache
+  bool legacy_llm_prefill
 ) {
   auto external_tensors = get_external_tensors(meta);
   setModelType(model_type);

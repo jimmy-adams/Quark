@@ -490,9 +490,9 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     bool io_bind_kv_cache =
       session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
     external_buffers_.construct(
-      info, meta_, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_,
-      io_bind_kv_cache
+      info, meta_, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_
     );
+    external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
   }
 }
 

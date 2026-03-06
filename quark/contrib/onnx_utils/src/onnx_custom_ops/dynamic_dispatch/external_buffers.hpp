@@ -38,7 +38,7 @@ class ExternalBufferInterface {
  public:
   bool isExternal(const std::string& tensor_name) const;
   virtual bool match(const std::string& tensor_name) const = 0;
-  virtual void addOffset(
+  virtual size_t addOffset(
     const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
     size_t buffer_index, size_t buffer_size, size_t offset, bool skip_copy
   );
@@ -57,19 +57,21 @@ class ExternalBufferInterface {
    * contents and it doesn't need to be synced on every iteration.
    */
   virtual bool isOwned() const;
-  bool inExternalBuffer(size_t buffer_index) const;
+  virtual bool inExternalBuffer(size_t buffer_index) const;
 
  protected:
-  std::pair<void*, size_t> external_buffer_;
-  int external_buffer_index_ = -1;
-  // map of the external tensor name to the offset in the external buffer
-  std::unordered_map<std::string, size_t> external_buffer_offsets_;
+  // Multiple external buffers: different tensors can use different buffers
+  std::vector<std::pair<void*, size_t>> external_buffers_;
+  std::vector<int> external_buffer_indices_;
+  // tensor_name -> (index into external_buffers_, offset within that buffer)
+  std::unordered_map<std::string, std::pair<size_t, size_t>>
+    external_buffer_offsets_;
   // map of the input index to external tensor name
   std::unordered_map<size_t, std::string> external_input_indices_;
   // map of the output index to external tensor name
   std::unordered_map<size_t, std::string> external_output_indices_;
 
-  bool skip_copy_ = false;
+  std::vector<bool> skip_copies_;
 };
 
 class GenericExternalBuffer : public ExternalBufferInterface {
@@ -84,6 +86,7 @@ class KvCacheExternalBuffer : public ExternalBufferInterface {
 
  public:
   std::vector<xrt::bo> getBO() const;
+  void setBound(bool bound);
   bool isBound() const;
   /**
    * @brief Copy the KV Cache from the external buffers to the ORT tensors.
@@ -116,13 +119,9 @@ class KvCacheExternalBuffer : public ExternalBufferInterface {
     const std::vector<std::vector<int64_t>>& output_shapes,
     bool copy_const_inputs, const std::vector<bool>& is_const_input
   ) override;
-  void addOffset(
-    const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
-    size_t external_buffer_index, size_t external_tensor_size, size_t offset,
-    bool skip_copy
-  ) override;
 
   void setModelType(ModelType model_type) override;
+  bool inExternalBuffer(size_t buffer_index) const override;
 
   bool bound_ = false;
   std::string base_tensor_name_;
@@ -162,7 +161,7 @@ class LoraExternalBuffer : public ExternalBufferInterface,
  private:
   bool match(const std::string& tensor_name) const override;
   void setModelType(ModelType model_type) override;
-  void addOffset(
+  size_t addOffset(
     const std::string& tensor_name, std::pair<void*, size_t> external_buffer,
     size_t external_buffer_index, size_t external_tensor_size, size_t offset,
     bool skip_copy
@@ -187,7 +186,7 @@ class ExternalBuffers {
   void construct(
     const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
     ModelType model_type, const std::string& skip_ext_buf_copy,
-    bool legacy_llm_prefill, bool io_bind_kv_cache
+    bool legacy_llm_prefill
   );
   void initialize(
     const Ort::KernelContext& ctx,

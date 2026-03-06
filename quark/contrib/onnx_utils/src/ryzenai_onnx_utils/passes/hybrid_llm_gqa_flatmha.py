@@ -245,6 +245,17 @@ def replacement(
     else:
         new_nodes.append(q_matmul)
         new_nodes.append(k_matmul)
+    past_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
+    kv_num_heads = past_k_shape[1]
+    num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
+    # for now, only enable for cases with large kv_num_heads and long context
+    # there may be binding costs associated with splitting the external buffers
+    # so it's not enabled yet for all models (though it could) until it can be
+    # benchmarked
+    split_ext_buf = kv_num_heads == num_heads and past_k_shape[2] > 4096
+    # this assumes that this operator will be offloaded to NPU or else it will
+    # be an error as an unknown attribute.
+    ryzenai_onnx_utils.matcher.add_attribute(v_matmul, "split_ext_buf", split_ext_buf)
     new_nodes.append(v_matmul)
 
     v_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(v_matmul.output[0], extractor)
@@ -369,10 +380,6 @@ def replacement(
             tensor_name,
         ]
     )
-    past_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
-    kv_num_heads = past_k_shape[1]
-    num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
-    seq_len = output_shape[1]
     total_seq_len = past_k_shape[2]
     token_len = total_seq_len
     head_size = past_k_shape[3]
@@ -449,11 +456,9 @@ def replacement(
         domain=domain,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(gqa, new_node)
-
-    kv_num_heads = past_k_shape[1]
-    num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
     seq_len = output_shape[1]
     total_seq_len = past_k_shape[2]
+
     if window_size > 0:
         token_len = window_size
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "sliding_window", True)
@@ -472,6 +477,7 @@ def replacement(
         "input_shape",
         input_shapes,
     )
+
     if not fuse_qk_mha:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "split_qk", 1)
     lora = params.get_bool_attr("lora", False)
@@ -483,6 +489,7 @@ def replacement(
     pdi_id = int(params.attributes.get("pdi_id", 0))
     if pdi_id != 0:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "pdi_id", int(pdi_id))
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "split_ext_buf", split_ext_buf)
     new_nodes.append(new_node)
 
     return new_nodes, new_initializers, new_tvis

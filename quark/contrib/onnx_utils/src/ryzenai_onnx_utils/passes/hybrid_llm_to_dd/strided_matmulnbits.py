@@ -112,6 +112,16 @@ def replacement(
 
     buffer_offset = (match_index) * buffer_factor
     alias_offset = (match_index) * 2
+    if ryzenai_onnx_utils.matcher.has_attribute(matmul, "split_ext_buf"):
+        split_ext_buf = onnx.helper.get_node_attr_value(matmul, "split_ext_buf")
+    else:
+        split_ext_buf = False
+    ext_buf_id = 0
+    if split_ext_buf and not is_ttft:
+        ext_buf_id = (match_index) * 2 + 2
+        buffer_offset = 0
+        alias_offset = -1
+        buffer_factor = 2
 
     external_buffers = []
     if lora:
@@ -121,7 +131,7 @@ def replacement(
         external_buffers.extend([lora_input_index, 1, buf_idx, buf_idx])
     # present v
     present_v_index = 5 + lora_addition
-    external_buffers.extend([present_v_index, 0, buffer_offset + (buffer_factor - 1), alias_offset + 1])
+    external_buffers.extend([present_v_index, ext_buf_id, buffer_offset + (buffer_factor - 1), alias_offset + 1])
     ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
     present_v_shape = ryzenai_onnx_utils.matcher.get_shape(matmul_node.output[0], extractor)
     ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "head_num", present_v_shape[1])
