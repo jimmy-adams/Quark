@@ -45,14 +45,15 @@ void OrtGQA::construct(
   attrs.push_back(std::move(attr_local_window_size));
 
   has_head_sink_ = has_head_sink;
-  const auto num_inputs = has_head_sink ? (12) : 9;
+  // Always 12 inputs so we can pass optional position_ids (9), attention_bias
+  // (10), head_sink (11)
+  const auto num_inputs = 12;
 
   createOp(
     info.Copy(), "GroupQueryAttention", "com.microsoft", 1,
     {{"T", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT}}, std::move(attrs), num_inputs,
     3
-  );  // 7 attributes, 9 inputs by default followed by [position_ids,
-      // attention_bias, head_sink], 3 output
+  );
 }
 
 void OrtGQA::execute(
@@ -65,7 +66,8 @@ void OrtGQA::execute(
   const std::vector<int64_t>& present_k_shape,
   const std::vector<int64_t>& present_v_shape, int64_t seq_len,
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
-  std::vector<float>& head_sink, OrtKernelContext* context
+  std::vector<float>& head_sink, OrtKernelContext* context,
+  const int64_t* pos_ids, int64_t pos_ids_batch, int64_t pos_ids_seq_len
 ) {
   if (!isInitialized()) {
     throw std::runtime_error("GQA operator is not initialized");
@@ -168,24 +170,31 @@ void OrtGQA::execute(
       head_sink_shape.size()
     );
   }
+
+  // Optional input 9: position_ids (for dynamic RoPE when provided)
+  Ort::Value position_ids_opt;
+  if (pos_ids != nullptr && pos_ids_batch > 0 && pos_ids_seq_len > 0) {
+    const std::vector<int64_t> pos_ids_shape = {pos_ids_batch, pos_ids_seq_len};
+    const size_t pos_ids_count =
+      static_cast<size_t>(pos_ids_batch) * static_cast<size_t>(pos_ids_seq_len);
+    position_ids_opt = Ort::Value::CreateTensor<int64_t>(
+      info, const_cast<int64_t*>(pos_ids), pos_ids_count, pos_ids_shape.data(),
+      pos_ids_shape.size()
+    );
+  }
+  Ort::Value empty_opt;
   //__TOC__(ORTKernelCreateOutputOrtTensorValue)
 
   try {
-    if (has_head_sink_) {
-      invokeOp(
-        context,
-        {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
-         sin_cache, nullptr, nullptr, head_sink_value},
-        {fp_out, fp_present_key, fp_present_value}
-      );
-    } else {
-      invokeOp(
-        context,
-        {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
-         sin_cache},
-        {fp_out, fp_present_key, fp_present_value}
-      );
-    }
+    // Always pass 12 inputs: 0-8 required, 9=position_ids, 10=attention_bias,
+    // 11=head_sink
+    invokeOp(
+      context,
+      {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
+       sin_cache, position_ids_opt, empty_opt,
+       has_head_sink_ ? head_sink_value : empty_opt},
+      {fp_out, fp_present_key, fp_present_value}
+    );
 
   } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

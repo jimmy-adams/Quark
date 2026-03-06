@@ -384,6 +384,7 @@ def replacement(
         # TODO some models have a large window, so just make it work for small window
         if window_size >= 2048:
             window_size = -1
+            ryzenai_onnx_utils.matcher.add_attribute(gqa, "local_window_size", -1)
         if window_size > 0:
             const_exist = ryzenai_onnx_utils.matcher.find_consts("window_size", extractor.graph)
             if not const_exist:
@@ -421,6 +422,8 @@ def replacement(
         mask_shape = ryzenai_onnx_utils.matcher.get_shape("attention_mask_padded", extractor)
         token_len = mask_shape[1]
         is_dyn = True
+        if params.get_bool_attr("dyn_pos_ids", False):
+            new_inputs.append(gqa.input[9])  # pos_ids
     post_cast_output, post_cast_output_tvi = add_cast_bfloat16_to_dtype_auto(gqa.output[0], pass_id, domain, extractor)
     new_nodes.extend(post_cast_output)
     new_tvis.extend(post_cast_output_tvi)

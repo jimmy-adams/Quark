@@ -4585,26 +4585,35 @@ void AMDGQOKernel::Compute(
     );
   }
   std::future<void> kv_cache_update;
+  // position_ids is optional input at index 9 (rope pos ids for dynamic RoPE)
+  const int64_t* rope_ids = nullptr;
+  if (num_inputs > 9) {
+    auto pos_ids_input = ctx.GetInput(9);
+    if (pos_ids_input && pos_ids_input.IsTensor()) {
+      rope_ids = pos_ids_input.GetTensorData<int64_t>();
+    }
+  }
+
   if (use_aie_chunk_gqa) {
     runAieChunkGqa(
       gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data,
       past_v_data, present_k_data, present_v_data, cos_cache_fp32,
       sin_cache_fp32, past_sequence_length, seq_len_k,
-      past_present_share_buffer, with_custom_allocator, context
+      past_present_share_buffer, with_custom_allocator, rope_ids, context
     );
   } else if (use_aie_single_gqa) {
     kv_cache_update = runAieGqa(
       gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data,
       past_v_data, present_k_data, present_v_data, cos_cache_fp32,
       sin_cache_fp32, past_sequence_length, seq_len_k,
-      past_present_share_buffer, with_custom_allocator, context
+      past_present_share_buffer, with_custom_allocator, rope_ids, context
     );
   } else {
     output_ptr1 = runCpuGqa(
       gqa_attrs, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data, past_v_data,
       present_k_data, present_v_data, cos_cache_fp32, sin_cache_fp32,
       past_sequence_length, seq_len_k, total_seq_len, past_present_share_buffer,
-      context
+      rope_ids, context
     );
 
     mm_inp = static_cast<const uint16_t*>(output_ptr1.Data());
@@ -4931,7 +4940,7 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   int64_t past_sequence_length, const int32_t* seq_len_k,
   uint64_t total_seq_len, bool past_present_share_buffer,
-  OrtKernelContext* context
+  const int64_t* rope_ids, OrtKernelContext* context
 ) {
   // assume only 1 set of KV cache buffers
   if (!past_present_share_buffer) {
@@ -5035,16 +5044,16 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     allocator_.AllocateBuffer(gqa_attrs.k_num * sizeof(float));
 
   if (do_rotary_ && !const_sin_cos_cache_) {
-    auto cos_shape = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
-    auto pos_ids = getRopePosIds(
-      gqa_attrs.batch_size, gqa_attrs, total_seq_len, seq_len_k, cos_shape
-    );
-
+    // start position: use input pos_ids[0] when provided (dynamic RoPE), else
+    // contiguous
     auto rewind_pos = total_seq_len - gqa_attrs.seq_len;
+    if (rope_ids != nullptr) {
+      rewind_pos = static_cast<int>(rope_ids[0]);
+    }
 
     auto [float_q_rope_data, float_k_rope_data] = runCpuRope(
-      gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, seq_len_k,
-      curr_kv_seq_len, cos_cache, sin_cache, context
+      gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, seq_len_k, rewind_pos,
+      cos_cache, sin_cache, context, rope_ids
     );
 
     RecordDuration(Metric::Transpose, [&]() {
@@ -5090,7 +5099,8 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     float_v_data_converter.Data<float>(), k_cache_ptr, v_cache_ptr,
     gqa_attrs.q_shape, gqa_attrs.k_shape, kv_cache_shape, kv_cache_shape,
     kv_cache_shape, kv_cache_shape, gqa_attrs.seq_len, cos_cache_tensor,
-    sin_cache_tensor, head_sink_, context
+    sin_cache_tensor, head_sink_, context, rope_ids, gqa_attrs.batch_size,
+    gqa_attrs.seq_len
   );
 
   /// convert float32 output to bfloat16
@@ -5471,12 +5481,18 @@ std::pair<RyzenMM::BufferRef, RyzenMM::BufferRef> AMDGQOKernel::runCpuRope(
   const GQAattrs& gqa_attrs, int64_t total_seq_len, Ort::BFloat16_t* q_data_ptr,
   uint16_t* k_data_ptr, const int32_t* seq_len_k, uint64_t rewind_pos,
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
-  OrtKernelContext* context
+  OrtKernelContext* context, const int64_t* pos_ids_override
 ) {
   auto cos_shape = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
-  auto pos_ids = getRopePosIds(
-    gqa_attrs.batch_size, gqa_attrs, total_seq_len, seq_len_k, cos_shape
-  );
+  std::vector<int64_t> pos_ids;
+  if (pos_ids_override != nullptr) {
+    const size_t n = gqa_attrs.batch_size * gqa_attrs.seq_len;
+    pos_ids.assign(pos_ids_override, pos_ids_override + n);
+  } else {
+    pos_ids = getRopePosIds(
+      gqa_attrs.batch_size, gqa_attrs, total_seq_len, seq_len_k, cos_shape
+    );
+  }
 
   // shared buffer for q and kv
   auto buffer_size =
@@ -5624,7 +5640,8 @@ static void append_row_v_cache(void* payload, size_t index) {
   auto seq_idx = index % seq_len;
   auto kv_head_idx = index / seq_len;
 
-  auto seq_id = seq_idx + row_payload->rewind_pos;
+  int seq_id = seq_idx + row_payload->rewind_pos;
+
   auto head_size = row_payload->head_size;
   auto cast_kv_to_fp16 = row_payload->cast_kv_to_fp16;
   auto kv_total_seq_len = row_payload->kv_total_seq_len;
@@ -5679,6 +5696,8 @@ struct rotate_and_append_row_payload {
   const float* sin_cache_data;
   int max_context_size;
   int half_rotary_dim;
+  // optional; when set, RoPE uses pos_ids[seq_idx] per token
+  const int64_t* pos_ids;
 };
 
 static void rotate_and_append_row_k_cache(void* payload, size_t index) {
@@ -5687,9 +5706,9 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
 
   // src layout [num_kv_heads, seq_len, head_size]
   // dst layout [num_kv_heads, rewind_pos:rewind_pos+seq_len, head_size]
-  // rotation applied looking at position id = rewind_pos + seq_idx and
-  // and on [num_kv_heads, seq_len, 0:rotary_dim elements] remainder is pass
-  // through
+  // rotation: when pos_ids provided use pos_ids[seq_idx]; else rewind_pos +
+  // seq_idx dest position in cache is always rewind_pos + seq_idx (by sequence
+  // order)
 
   auto seq_len = rotate_payload->seq_len;
   auto kv_total_seq_len = rotate_payload->kv_total_seq_len;
@@ -5701,8 +5720,13 @@ static void rotate_and_append_row_k_cache(void* payload, size_t index) {
   auto seq_idx = index % seq_len;
   auto kv_head_idx = index / seq_len;
 
-  int pos_id = seq_idx + rewind_pos;
-  auto dest_pos_id = pos_id - rotate_payload->dest_pos_offset;
+  // RoPE position id: from input pos_ids when provided, else contiguous from
+  // rewind_pos
+  int pos_id = (rotate_payload->pos_ids != nullptr)
+                 ? static_cast<int>(rotate_payload->pos_ids[seq_idx])
+                 : (seq_idx + rewind_pos);
+
+  int dest_pos_id = rewind_pos + seq_idx - rotate_payload->dest_pos_offset;
 
   const std::uint16_t* src_ptr =
     &rotate_payload
@@ -5987,7 +6011,7 @@ static void rotate_and_append_k_cache(
   int kv_total_seq_len, int rewind_pos, int dest_pos_offset, int seq_len,
   int kv_num_heads, int head_size, bool cast_kv_to_fp16, int do_rotary,
   int rotary_interleaved, Ort::Value& cos_cache, Ort::Value& sin_cache,
-  OrtKernelContext* context
+  OrtKernelContext* context, const int64_t* pos_ids
 ) {
   Ort::KernelContext ctx{context};
 
@@ -6008,7 +6032,7 @@ static void rotate_and_append_k_cache(
     present_k_data,  k_data_ptr,       kv_total_seq_len,   rewind_pos,
     dest_pos_offset, seq_len,          kv_num_heads,       head_size,
     cast_kv_to_fp16, do_rotary,        rotary_interleaved, cos_cache_data,
-    sin_cache_data,  max_context_size, half_rotary_dim
+    sin_cache_data,  max_context_size, half_rotary_dim,    pos_ids
   };
 
   ctx.ParallelFor(
@@ -6024,7 +6048,7 @@ void AMDGQOKernel::runAieChunkGqa(
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   int64_t past_sequence_length, const int32_t* seq_len_k,
   bool past_present_share_buffer, bool with_custom_allocator,
-  OrtKernelContext* context
+  const int64_t* pos_ids, OrtKernelContext* context
 ) {
   if (!past_present_share_buffer) {
     throw std::runtime_error(
@@ -6038,6 +6062,9 @@ void AMDGQOKernel::runAieChunkGqa(
   // start position id
   auto rewind_pos = total_seq_len - gqa_attrs.seq_len;
   bool is_token_phase = (1 == gqa_attrs.seq_len);
+
+  // per-token RoPE in prefill and decode when provided
+  const int64_t* rope_pos_ids = pos_ids;
 
   // bfloat16 or float16
   const auto kv_dtype = gqa_attrs.present_k_data_type;
@@ -6074,13 +6101,15 @@ void AMDGQOKernel::runAieChunkGqa(
   );
 
   // then apply rotation and finally strided write back to KV cache similar to V
+  // When rope_pos_ids provided (prefill or decode), RoPE uses per-token
+  // positions; else contiguous rewind_pos + seq_idx
   if (do_rotary_) {
     rotate_and_append_k_cache(
       present_k_data, k_data_ptr, kv_total_seq_len, rewind_pos, 0,
       gqa_attrs.seq_len, kv_num_heads_, gqa_attrs.head_size, cast_kv,
       do_rotary_, rotary_interleaved_,
       ss_->cos_cache_fp32_tensor_[rope_cache_name_],
-      ss_->sin_cache_fp32_tensor_[rope_cache_name_], context
+      ss_->sin_cache_fp32_tensor_[rope_cache_name_], context, rope_pos_ids
     );
 
     rotate_and_append_k_cache(
@@ -6088,7 +6117,7 @@ void AMDGQOKernel::runAieChunkGqa(
       rewind_pos, rewind_pos, gqa_attrs.seq_len, num_heads_,
       gqa_attrs.head_size, false, do_rotary_, rotary_interleaved_,
       ss_->cos_cache_fp32_tensor_[rope_cache_name_],
-      ss_->sin_cache_fp32_tensor_[rope_cache_name_], context
+      ss_->sin_cache_fp32_tensor_[rope_cache_name_], context, rope_pos_ids
     );
   } else {
     // if no rotation reuse what is done for V
@@ -6140,7 +6169,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   int64_t past_sequence_length, const int32_t* seq_len_k,
   bool past_present_share_buffer, bool with_custom_allocator,
-  OrtKernelContext* context
+  const int64_t* pos_ids, OrtKernelContext* context
 ) {
   RyzenMM::BufferRef fp32_q_rope_buffer;
   RyzenMM::BufferRef fp32_k_rope_buffer;
@@ -6151,7 +6180,8 @@ std::future<void> AMDGQOKernel::runAieGqa(
   uint16_t* bf16_k_rope_padded = nullptr;       // for k buffer padded if needed
   Ort::BFloat16_t* bf16_k_rope_data = nullptr;  // for k buffer no padded
 
-  // TODO
+  // rewind position: use rope pos_ids when provided for dynamic RoPE (prefill
+  // and token)
   auto rewind_pos = total_seq_len - gqa_attrs.seq_len;
 
   std::future<std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*>> init_kv_past;
@@ -6182,7 +6212,9 @@ std::future<void> AMDGQOKernel::runAieGqa(
   }
 
   if (do_rotary_) {
-    if (use_aie_rope_) {
+    // When input[9] (pos_ids) provided use CPU RoPE for per-token positions;
+    // AIE RoPE only supports contiguous rewind_pos
+    if (use_aie_rope_ && pos_ids == nullptr) {
       uint16_t* tmp = nullptr;
       std::tie(tmp, bf16_q_rope) = runAieRope(
         gqa_attrs, q_data_ptr, k_data_ptr,
@@ -6195,7 +6227,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
     } else {
       std::tie(fp32_q_rope_buffer, fp32_k_rope_buffer) = runCpuRope(
         gqa_attrs, total_seq_len, q_data_ptr, k_data_ptr, seq_len_k, rewind_pos,
-        cos_cache, sin_cache, context
+        cos_cache, sin_cache, context, pos_ids
       );
 
       bf16_q_rope = fp32_q_rope_buffer.Data<uint16_t>();

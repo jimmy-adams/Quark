@@ -219,7 +219,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     int64_t past_sequence_length, const int32_t* seq_len_k,
     uint64_t total_seq_len, bool past_present_share_buffer,
-    OrtKernelContext* context
+    const int64_t* rope_ids, OrtKernelContext* context
   );
   std::future<void> runAieGqa(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
@@ -229,7 +229,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     int64_t past_sequence_length, const int32_t* seq_len_k,
     bool past_present_share_buffer, bool with_custom_allocator,
-    OrtKernelContext* context
+    const int64_t* pos_ids, OrtKernelContext* context
   );
 
   void runAieChunkGqa(
@@ -240,14 +240,15 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     int64_t past_sequence_length, const int32_t* seq_len_k,
     bool past_present_share_buffer, bool with_custom_allocator,
-    OrtKernelContext* context
+    const int64_t* pos_ids, OrtKernelContext* context
   );
 
   std::pair<RyzenMM::BufferRef, RyzenMM::BufferRef> runCpuRope(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,
     Ort::BFloat16_t* q_data_ptr, uint16_t* k_data_ptr, const int32_t* seq_len_k,
     uint64_t rewind_pos, const Ort::ConstValue& cos_cache,
-    const Ort::ConstValue& sin_cache, OrtKernelContext* context
+    const Ort::ConstValue& sin_cache, OrtKernelContext* context,
+    const int64_t* pos_ids = nullptr
   );
   std::pair<uint16_t*, uint16_t*> runAieRope(
     const GQAattrs& gqa_attrs, Ort::BFloat16_t* q_data_ptr,

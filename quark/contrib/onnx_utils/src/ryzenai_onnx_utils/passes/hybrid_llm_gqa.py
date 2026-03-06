@@ -27,7 +27,8 @@ def replacement(
     new_inputs[1] = k_rotary.input[0]  # k_matmul
     new_inputs[7] = q_rotary.input[2]  # cos
     new_inputs[8] = q_rotary.input[3]  # sin
-
+    if params.get_bool_attr("dyn_pos_ids", False):
+        new_inputs[9] = q_rotary.input[1]  # pos_ids
     new_gqa = onnx.helper.make_node(
         "GroupQueryAttention",
         inputs=new_inputs,

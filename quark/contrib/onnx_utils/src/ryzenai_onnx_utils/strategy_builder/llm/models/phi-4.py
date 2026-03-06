@@ -4,10 +4,7 @@ from .. import LlmModel, LlmModelBase
 from . import register_model
 
 
-@register_model
 class Phi4(LlmModelBase):
-    model_type = LlmModel.PHI_4
-
     def _eager(self) -> None:
         super()._eager()
         self.genai_config.set_option("hybrid_opt_npu_pdi_name", "DPU_9")
@@ -24,3 +21,22 @@ class Phi4(LlmModelBase):
     @classmethod
     def matches(cls, input_path: str) -> bool:
         return cls.model_type.value in input_path
+
+
+@register_model
+class Phi4_Text(Phi4):
+    model_type = LlmModel.PHI_4
+
+
+@register_model
+class Phi4_MM(Phi4):
+    model_type = LlmModel.PHI_4_MM
+
+    def _eager(self) -> None:
+        super()._eager()
+        self._set_attribute("dyn_pos_ids", True)
+        self._set_attribute("skip_lm_head", True)
+
+    def _override_token_fusion_attributes(self):
+        self._set_attribute("dyn_pos_ids", True)
+        self._set_attribute("input_name", "inputs_embeds")

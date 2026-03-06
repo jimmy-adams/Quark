@@ -81,11 +81,19 @@ def replacement(
             extra_outputs=extra_outputs,
             meta_name="Token_",
         )
-
-        mha = subgraph[6] if params.get_bool_attr("fuse_qk_mha", True) else subgraph[7]
+        for node in subgraph:
+            if node.op_type == "FLATMHA":
+                mha = node
+                break
         local_window_size = ryzenai_onnx_utils.matcher.get_attribute(mha, "local_window_size", -1)
         if local_window_size > 0:
             ryzenai_onnx_utils.matcher.add_attribute(dd_node, "local_window_size", local_window_size)
+
+        if ryzenai_onnx_utils.matcher.get_attribute(mha, "dyn_pos_ids", False):
+            for input_cnt, input_name in enumerate(node.input):
+                if input_name == mha.input[-1]:
+                    ryzenai_onnx_utils.matcher.add_attribute(dd_node, "dyn_pos_ids", input_cnt - 1)
+                    break
 
         # must match with ModelType enum for Llm_Token in dynamic_dispatch.hpp
         ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))
