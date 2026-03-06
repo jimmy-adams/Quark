@@ -118,5 +118,6 @@ PATTERN = [
     ["MatMulNBits(?, ?)"],
     ["MatMulNBitsBf(?, ?)"],
     ["CastAvx(?, ?)"],
+    ["Mul(?, ?)"],
 ]
 REPLACEMENT = [replacement] * len(PATTERN)

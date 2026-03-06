@@ -84,6 +84,16 @@ def get_valid_filename(name: str) -> str:
     return "".join(c for c in name if c in valid_chars)
 
 
+def is_broadcastable(shape1: tuple[int | str, ...], shape2: tuple[int | str, ...]) -> bool:
+    """Return True if shape1 and shape2 are broadcast-compatible (ONNX rules; str dims skipped)."""
+    for dim1, dim2 in zip(reversed(shape1), reversed(shape2), strict=False):
+        if isinstance(dim1, str) or isinstance(dim2, str):
+            continue
+        if dim1 != dim2 and dim1 != 1 and dim2 != 1:
+            return False
+    return True
+
+
 def float_tensor_to_bfloat_tensor(tensor: onnx.TensorProto, flatten: bool = False) -> onnx.TensorProto:
     assert onnx_tool.tensor.onnxdtype2npdtype(tensor.data_type) is not None, "Unsupported type by onnx_tool"
     np_f = onnx_tool.tensor.tensorproto2ndarray(tensor)

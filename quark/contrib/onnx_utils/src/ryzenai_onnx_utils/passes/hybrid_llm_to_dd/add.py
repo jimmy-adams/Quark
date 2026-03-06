@@ -10,15 +10,7 @@ import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 from ryzenai_onnx_utils.matcher import get_initializer_as_numpy, is_initializer
 from ryzenai_onnx_utils.typing import PassOutputArgs, is_static_shape
-
-
-def is_broadcastable(shape1: tuple, shape2: tuple) -> bool:
-    for dim1, dim2 in zip(reversed(shape1), reversed(shape2), strict=False):
-        if isinstance(dim1, str) or isinstance(dim2, str):
-            continue
-        if dim1 != dim2 and dim1 != 1 and dim2 != 1:
-            return False
-    return True
+from ryzenai_onnx_utils.utils import is_broadcastable
 
 
 def replacement(

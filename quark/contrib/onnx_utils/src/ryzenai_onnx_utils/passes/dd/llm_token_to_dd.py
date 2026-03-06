@@ -47,7 +47,7 @@ def generate_pattern(
     patterns[0].insert(0, "CastAvx(?, b0)")
     matmul_0 = ryzenai_onnx_utils.pattern.Pattern(patterns[0][1])
     matmul_0.inputs[0] = "b0"
-    if "MLADFRMSNORM" in patterns[0][1]:
+    if "MLADFRMSNORM" in patterns[0][1] or "ELWMUL" in patterns[0][1]:
         patterns[0][1] = str(matmul_0)
         return patterns
     patterns[0][1] = str(matmul_0)
