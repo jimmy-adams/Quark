@@ -61,19 +61,16 @@ verify_quark_basic_import
 verify_quark_import_with_kernel_build
 
 LOG_FILE="${LOG_DIR}/${NOTEBOOK_NAME}.log"
-if [ -z "$TIMM_MODEL" ]; then
+if [ -n "$TIMM_MODEL" ]; then
     LOG_FILE="${LOG_DIR}/${TIMM_MODEL}.log"
 fi
-
-log() {
-  echo "$@" | tee -a "$LOG_FILE"
-}
 
 start=$(date +%s)
 
 cd "${WORKSPACE_ROOT_DIR}/tutorials/onnx/${NOTEBOOK_PATH}"
 pip install -r "requirements.txt"
-log "Running notebook: ${WORKSPACE_ROOT_DIR}/${NOTEBOOK_PATH}.ipynb"
+echo "Running notebook: ${WORKSPACE_ROOT_DIR}/${NOTEBOOK_PATH}.ipynb"
+echo "Log is: ${LOG_FILE}"
 
 jupyter nbconvert \
   --to notebook \
@@ -91,4 +88,4 @@ elapsed=$((end - start))
 echo "Timestamp: $end"
 date -ud "@$elapsed" "+Time elapsed: %H:%M:%S"
 
-log "Test finished."
+echo "Test finished."

@@ -194,7 +194,7 @@ def compare_llm_results(log_dir, output_csv, model_list, config_list, golden_fil
     diff_count = 0
     for model in model_list:
         for config in config_list:
-            log_files = glob.glob(f"{log_dir}/{config}*.log")
+            log_files = glob.glob(f"{log_dir}/*{config}*.log")
             if len(log_files) == 1:
                 log_file = log_files[0]
                 with open(log_file) as f:
