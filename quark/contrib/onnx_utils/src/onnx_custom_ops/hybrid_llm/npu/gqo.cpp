@@ -1275,6 +1275,14 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
     });
   }
 
+#ifdef _WIN32
+  const bool wait = !continueOnException();
+#else
+  // on Linux, cannot execute in async mode: xrt::run objects go out of scope
+  // in DD eager execute. Windows makes a copy unlike Linux
+  const bool wait = true;
+#endif
+
   if (b_isK) {
     ss_->rope_outbos_[0] = ss_->bmm1_inputs_[1];
     RecordDuration(Metric::XRTBOSync, [&]() {
@@ -1282,9 +1290,7 @@ uint16_t* AMDGQOKernel::rope_aie_execute(
     });
     tryContinueOnException([&]() {
       RecordDuration(Metric::KernelExecution, [&]() {
-        ss_->rope_->execute(
-          ss_->rope_inbos_, ss_->rope_outbos_, !continueOnException()
-        );
+        ss_->rope_->execute(ss_->rope_inbos_, ss_->rope_outbos_, wait);
       });
     });
     RecordDuration(Metric::XRTBOSync, [&]() {
@@ -1498,7 +1504,7 @@ void execute_bmm2_npu(
   conditionalTry(
     [&]() {
       epx.RecordDuration(Metric::KernelExecution, [&]() {
-        bmm->execute(bmm2_inputs, bmm2_outputs, !continue_on_exception);
+        bmm->execute(bmm2_inputs, bmm2_outputs, wait);
       });
     },
     continue_on_exception, name
@@ -1877,6 +1883,15 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 
   ss_->gemm_->set_shape(a_shape, wts_shape_dd, grp_size);
 
+#ifdef _WIN32
+  const bool wait =
+    !continueOnException() || mladfVersion() == MladfVersion::aie4_v1;
+#else
+  // on Linux, cannot execute in async mode: xrt::run objects go out of scope
+  // in DD eager execute. Windows makes a copy unlike Linux
+  const bool wait = true;
+#endif
+
   auto o_wts = ss_->gemm_->get_const();
   mm_outputs_ = ss_->gemm_->get_outputs(kGemmBOsSelector);
   // inputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
@@ -1893,17 +1908,11 @@ void AMDGQOKernel::executeMatMulNBitsAie(
           0, shared_weights_.weightAddr(0), 0
         };
         std::vector<uint64_t> out_addrs;
-        ss_->gemm_->execute(
-          o_in, input_addrs, mm_outputs_, out_addrs, !continueOnException()
-        );
+        ss_->gemm_->execute(o_in, input_addrs, mm_outputs_, out_addrs, wait);
       } else {
         std::vector<xrt::bo> o_in = {inputs[0], o_wts[cnt_wts]};
         if (Lora::isEnabled()) o_in.push_back(lora_buffers_.getBo(0));
-        ss_->gemm_->execute(
-          o_in, mm_outputs_,
-          mladfVersion() == MladfVersion::aie4_v1 ? true
-                                                  : !continueOnException()
-        );
+        ss_->gemm_->execute(o_in, mm_outputs_, wait);
       }
     });
   });

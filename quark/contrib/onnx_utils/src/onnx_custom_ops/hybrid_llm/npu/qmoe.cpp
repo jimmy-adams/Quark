@@ -1008,7 +1008,13 @@ static void execute_batched_matmul(
     //       and without cpu needing to reformat
     //       alternatively can overlap mapping/binding of FC2 with NPU
     //       exectution with dynamic loading of experts
-    bool sync = (num_experts_sched == expert_idx);
+#ifdef _WIN32
+    const bool sync = (num_experts_sched == expert_idx);
+#else
+    // on Linux, cannot execute in async mode: xrt::run objects go out of scope
+    // in DD eager execute. Windows makes a copy unlike Linux
+    const bool sync = true;
+#endif
 
     const size_t m_offset = expert_to_offset.at(expert_id);
     const size_t input_bo_offset = m_offset * mat_k * sizeof(std::uint16_t);

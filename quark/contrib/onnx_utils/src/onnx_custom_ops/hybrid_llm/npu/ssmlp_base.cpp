@@ -2009,7 +2009,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0]};
 
     // will go next to CPU sslrn, so must wait
-    wait = !supported_shapes && !continueOnException();
+    wait = (!supported_shapes && !continueOnException()) || execute_async;
     // MY_LOG(2) << "exec gp...";
     //  Up proj
     PROFILING_START(execute_matmul_dp)
