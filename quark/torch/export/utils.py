@@ -30,6 +30,11 @@ from quark.torch.export.main_import.pretrained_config import PretrainedConfig
 from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
 from quark.torch.quantization.config.config import QConfig
 from quark.torch.quantization.config.type import QSchemeType
+from quark.torch.quantization.inverse_quantizer import (
+    dequantize_prequantized_to_linear,
+    find_prequantized_linears,
+    is_prequantized_linear,
+)
 from quark.torch.quantization.model_transformation import prepare_for_attention_quant
 from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, NonScaledFakeQuantize, ScaledFakeQuantize
@@ -226,6 +231,24 @@ def _build_quantized_model(
     # TODO: doing this here, frankly I don't like. We need in the future to have a proper better solution.
     # reload=True: remove `gate_up_proj` in any case, and do not modify the router.
     prepare_for_moe_quant(model, reload=True)
+    # First pass: Handle pre-quantized linears NOT in quantization list
+    # These need to be converted to nn.Linear for compatibility
+    prequant_converted_count = 0
+    model_dtype = getattr(getattr(model, "config", None), "torch_dtype", None)
+    for name, module in tqdm(find_prequantized_linears(model), desc="Processing pre-quantized linears"):
+        # Check if this layer is in the quantization list
+        # Use nn.Linear as the type to check since pre-quantized linears are treated as Linear
+        layer_config = get_layer_quant_config(quantization_config, nn.Linear, name)
+        if layer_config is None:
+            # Not in quantization list → dequantize to nn.Linear
+            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
+            setattr_recursive(model, name, dequant_linear)
+            prequant_converted_count += 1
+            del module
+            torch.cuda.empty_cache()
+
+    if prequant_converted_count > 0:
+        logger.info(f"Converted {prequant_converted_count} pre-quantized linears (not in quant list) to nn.Linear")
 
     # Replace modules with quantized versions
     if is_real_quantized_mode:
@@ -242,18 +265,32 @@ def _build_quantized_model(
         # Handle fake quantization mode
         named_modules = dict(model.named_modules(remove_duplicate=False))
         for name, float_module in tqdm(named_modules.items()):
-            layer_quantization_config = get_layer_quant_config(quantization_config, type(float_module), name)
-            if layer_quantization_config is not None and isinstance(float_module, nn.Linear):
+            # Check if this is a pre-quantized linear (FP8Linear, CompressedLinear)
+            is_prequant = is_prequantized_linear(float_module)
+
+            # For pre-quantized linears, use nn.Linear type to get config; otherwise use actual type
+            config_type = nn.Linear if is_prequant else type(float_module)
+            layer_config = get_layer_quant_config(quantization_config, config_type, name)
+
+            # Skip if not in quantization list
+            if layer_config is None:
+                continue
+
+            # Handle nn.Linear and pre-quantized linear
+            if isinstance(float_module, nn.Linear):
                 # Initialize on proper device
                 if float_module.weight.device.type == "meta":
                     device = torch.device("cpu")
                 else:
                     device = float_module.weight.device
+                quant_module = QuantLinear.from_float(float_module, layer_config, device=device)
+            elif is_prequant:
+                quant_module = QuantLinear.from_prequantized(float_module, layer_config)
+            else:
+                continue
 
-                quant_module = QuantLinear.from_float(float_module, layer_quantization_config, device=device)
-                quant_module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
-
-                setattr_recursive(model, name, quant_module)
+            quant_module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
+            setattr_recursive(model, name, quant_module)
 
         # Enable observers and fake quantization for dynamic quantization
         for name, module in model.named_modules():

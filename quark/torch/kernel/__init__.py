@@ -475,6 +475,7 @@ class DeQuantizeFunction(Function):
         axis: int | None,
         group_size: int | None,
         qscheme: str | None,
+        block_size: tuple[int, int] | None = None,
     ) -> torch.Tensor:
         # Default value setting
         zero_point = zero_point if zero_point is not None else torch.Tensor([])  # Set illegal value for zero_point
@@ -482,11 +483,15 @@ class DeQuantizeFunction(Function):
         group_size = group_size if group_size is not None else 1  # Set same default value as ONNX QuantLinear
         qscheme = qscheme if qscheme is not None else "None"
 
+        # For per_block quantization, use dedicated dequantize_fp8_per_block op
+        if qscheme == "per_block" and quant_dtype == "fp8_e4m3" and block_size is not None:
+            return ops.quark.dequantize_fp8_per_block(inputs, scale, block_size)
+
         return ops.quark.dequantize(quant_dtype, inputs, scale, zero_point, axis, group_size, qscheme)
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
-        return None, grad_outputs, None, None, None, None, None
+        return None, grad_outputs, None, None, None, None, None, None
 
 
 dequantize = DeQuantizeFunction.apply

@@ -1671,6 +1671,16 @@ def dequantize_int_per_channel_affine(
     return res.contiguous()
 
 
+def _prepare_scale_for_group_dequant(tensor: torch.Tensor, axis: int, num_groups: int) -> torch.Tensor:
+    """
+    Reshape scale/zero_point tensor for per-group broadcast.
+    Output shape: [-1, num_groups, 1]
+    """
+    tensor_transpose = torch.transpose(tensor, axis, -1)
+    tensor_flat = tensor_transpose.reshape(-1, num_groups)
+    return tensor_flat.to(torch.float).unsqueeze(-1)
+
+
 def dequantize_int_per_group_affine(
     inputs: torch.Tensor, scale: torch.Tensor, zero_point: torch.Tensor, axis: int, group_size: int
 ) -> torch.Tensor:
@@ -1680,32 +1690,33 @@ def dequantize_int_per_group_affine(
     If axis = 1:
     - `scale` is assumed to be of shape (out_features, in_features // group_size).
     - `zero_point` is assumed to be of shape (out_features, in_features // group_size).
+
+    Memory optimization (similar to dequantize_fp4_fp6_per_group):
+    - Uses reshape + broadcast instead of fancy indexing
+    - scale/zp reshaped to [batch, num_groups, 1] for broadcast, no memory expansion
     """
-    scale_type = scale.dtype
-    if scale_type != torch.float:
-        scale = scale.to(torch.float)
-
+    # Save original shape for final reshape
     inputs_transpose = torch.transpose(inputs, axis, -1)
-    scale_transpose = torch.transpose(scale, axis, -1)
-    zp_transpose = torch.transpose(zero_point, axis, -1)
-
     inputs_shape = inputs_transpose.shape
-    scale_shape = scale_transpose.shape
-    g_size = inputs_shape[-1] // scale_shape[-1]
+    quant_dim = inputs_shape[-1]
+    num_groups = scale.shape[axis]
+    g_size = quant_dim // num_groups
 
-    inputs_reshape = torch.reshape(inputs_transpose, (-1, inputs_transpose.shape[-1]))
-    scale_reshape = torch.reshape(scale_transpose, (-1, scale_transpose.shape[-1]))
-    zp_reshape = torch.reshape(zp_transpose, (-1, zp_transpose.shape[-1]))
+    # Reshape inputs to [batch, num_groups, group_size] for broadcast
+    inputs_grouped = inputs_transpose.reshape(-1, num_groups, g_size)
+    del inputs_transpose
 
-    quant_dim = inputs_transpose.shape[-1]
-    dequantized = (inputs_reshape.to(torch.float) - zp_reshape[:, torch.arange(quant_dim) // g_size]) * scale_reshape[
-        :, torch.arange(quant_dim) // g_size
-    ]
+    # Reshape scale/zp to [batch, num_groups, 1] for broadcast (no memory expansion!)
+    scale_grouped = _prepare_scale_for_group_dequant(scale, axis, num_groups)
+    zp_grouped = _prepare_scale_for_group_dequant(zero_point, axis, num_groups)
 
+    # Dequantize with broadcast (scale/zp automatically broadcast to [batch, num_groups, group_size])
+    dequantized = (inputs_grouped.to(torch.float) - zp_grouped) * scale_grouped
+    del inputs_grouped, scale_grouped, zp_grouped
+
+    # Reshape back to original shape
     res = dequantized.reshape(inputs_shape).transpose(-1, axis)
-
-    if scale.dtype != scale_type:
-        scale = scale.to(scale_type)
+    del dequantized
 
     return res.contiguous()
 
@@ -1723,6 +1734,104 @@ def dequantize_fp8_per_channel_with_scale(inputs: torch.Tensor, scale: torch.Ten
             scale = scale.unsqueeze(-1)
     res = inputs.to(torch.float32) * scale.to(torch.float32)
     return res.contiguous()
+
+
+quant_scope_lib.define("dequantize_fp8_per_block(Tensor inputs, Tensor scale, int[] block_size) -> Tensor")
+
+
+@impl(quant_scope_lib, "dequantize_fp8_per_block", "CompositeExplicitAutograd")
+def dequantize_fp8_per_block(
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    block_size: tuple[int, int],
+) -> torch.Tensor:
+    """
+    Dequantizes FP8 tensor with per-block scaling.
+
+    Args:
+        inputs: FP8 quantized tensor of shape (M, N)
+        scale: Scale tensor of shape (M // block_size[0], N // block_size[1])
+        block_size: Tuple of two integers (block_row, block_col) defining the block dimensions
+
+    Returns:
+        Dequantized tensor of shape (M, N)
+    """
+    return dequantize_fp8_per_block_impl(inputs, scale, block_size)
+
+
+@register_fake("quark::dequantize_fp8_per_block")
+def _(inputs: torch.Tensor, scale: torch.Tensor, block_size: tuple[int, int]) -> torch.Tensor:
+    return torch.empty_like(inputs, dtype=torch.float32)
+
+
+@register_decomposition(torch.ops.quark.dequantize_fp8_per_block)
+def dequantize_fp8_per_block_impl(
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    block_size: tuple[int, int],
+) -> torch.Tensor:
+    """
+    Implementation of per-block FP8 dequantization.
+
+    Handles cases where input dimensions are not exact multiples of block_size
+    by using the scale shape to determine the actual block structure.
+    """
+    M, N = inputs.shape
+    BM, BN = block_size
+
+    # Use scale shape to determine actual number of blocks
+    # scale shape: (num_block_rows, num_block_cols)
+    num_block_rows, num_block_cols = scale.shape
+
+    # Calculate actual block sizes (may differ from nominal block_size if not divisible)
+    actual_BM = M // num_block_rows
+    actual_BN = N // num_block_cols
+
+    # Check if dimensions are compatible
+    if num_block_rows * actual_BM != M or num_block_cols * actual_BN != N:
+        # Handle non-divisible case: process row by row with padding
+        return _dequantize_fp8_per_block_with_padding(inputs, scale, BM, BN)
+
+    # Reshape inputs to 4D: (num_block_rows, actual_block_row, num_block_cols, actual_block_col)
+    inputs_reshaped = inputs.reshape(num_block_rows, actual_BM, num_block_cols, actual_BN)
+    # Reshape scale to broadcast: (num_block_rows, 1, num_block_cols, 1)
+    scale_reshaped = scale.reshape(num_block_rows, 1, num_block_cols, 1)
+
+    # Dequantize: multiply each block by its corresponding scale
+    outputs = inputs_reshaped.to(torch.float32) * scale_reshaped.to(torch.float32)
+
+    # Reshape back to original 2D shape
+    return outputs.reshape(M, N).contiguous()
+
+
+def _dequantize_fp8_per_block_with_padding(
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    BM: int,
+    BN: int,
+) -> torch.Tensor:
+    """
+    Fallback dequantization for non-divisible dimensions.
+    Processes each scale element individually.
+    """
+    M, N = inputs.shape
+    num_block_rows, num_block_cols = scale.shape
+    device = inputs.device
+
+    outputs = torch.empty((M, N), dtype=torch.float32, device=device)
+
+    for i in range(num_block_rows):
+        row_start = i * BM
+        row_end = min((i + 1) * BM, M)
+
+        for j in range(num_block_cols):
+            col_start = j * BN
+            col_end = min((j + 1) * BN, N)
+
+            block = inputs[row_start:row_end, col_start:col_end]
+            outputs[row_start:row_end, col_start:col_end] = block.to(torch.float32) * scale[i, j].to(torch.float32)
+
+    return outputs.contiguous()
 
 
 def dequantize_fp4_fp6_per_group(

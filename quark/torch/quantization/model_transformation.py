@@ -19,6 +19,7 @@ from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
 from quark.torch.quantization.cache_integration import patch_model_with_quark_cache, prepare_cache_for_export
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
+from quark.torch.quantization.inverse_quantizer import is_prequantized_linear
 from quark.torch.quantization.nn.modules.quantize_conv import QuantConv2d, QuantConvTranspose2d
 from quark.torch.quantization.nn.modules.quantize_embed import QuantEmbedding, QuantEmbeddingBag
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
@@ -247,12 +248,33 @@ def process_model_transformation(model: nn.Module, config: QConfig) -> nn.Module
     return model
 
 
+def _is_quantizable_layer(module: nn.Module) -> bool:
+    """
+    Check if a module is a quantizable layer.
+
+    This includes:
+    - Standard layers in LAYER_TO_QUANT_LAYER_MAP (nn.Linear, nn.Conv2d, etc.)
+    - Pre-quantized layers (FP8Linear, CompressedLinear)
+    """
+    # Check standard layers
+    if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+        return True
+
+    # Check pre-quantized layers
+    if is_prequantized_linear(module):
+        return True
+
+    return False
+
+
 def setup_config_per_layer(
     config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, Any]
 ) -> None:
     """
     Retrieves the `QuantizationConfig` used for each layer, based on the
     `config`'s `global_quant_config`, `layer_quant_config` and `layer_type_quant_config`.
+
+    Also handles pre-quantized layers (FP8Linear, CompressedLinear) for re-quantization.
     """
     exclude_count = dict.fromkeys(config.exclude, 0)
     exclude_fullname = []
@@ -261,7 +283,7 @@ def setup_config_per_layer(
         if type(module) in [nn.Embedding, nn.EmbeddingBag]:
             strict = True
 
-        if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+        if _is_quantizable_layer(module):
             excluded = False
             for name_pattern in config.exclude:
                 if fnmatch.fnmatch(name, name_pattern):
@@ -303,7 +325,7 @@ def setup_config_per_layer(
 
 def setup_kv_cache_config(config: QConfig, named_modules: dict[str, nn.Module], module_configs: dict[str, Any]) -> None:
     for name, module in named_modules.items():
-        if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+        if _is_quantizable_layer(module):
             for name_pattern, kv_cache_quant_config in config.kv_cache_quant_config.items():
                 if fnmatch.fnmatch(name, name_pattern):
                     module_configs[name] = kv_cache_quant_config
@@ -523,13 +545,44 @@ def in_place_replace_layer(
 ) -> None:
     """
     Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.
+
+    Also handles pre-quantized layers (FP8Linear, CompressedLinear) for re-quantization.
+    Pre-quantized layers are converted to QuantLinear with an inverse quantizer
+    to enable dequantization before applying new quantization.
     """
     replace_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP}
     module_count = {module_class.__name__: 0 for module_class in LAYER_TO_QUANT_LAYER_MAP}
 
+    # Track pre-quantized layer statistics
+    prequant_count: dict[str, int] = {}
+    prequant_replace_count: dict[str, int] = {}
+
     for name, module in tqdm(named_modules.items()):
         module_name = module.__class__.__name__
-        if type(module) in LAYER_TO_QUANT_LAYER_MAP:
+
+        # Check if this is a pre-quantized layer
+        if is_prequantized_linear(module):
+            prequant_count[module_name] = prequant_count.get(module_name, 0) + 1
+
+            # Replace pre-quantized layer if in module_configs
+            if name in module_configs:
+                prequant_replace_count[module_name] = prequant_replace_count.get(module_name, 0) + 1
+
+                # Use QuantLinear.from_prequantized for pre-quantized layers
+                if hasattr(QuantLinear, "from_prequantized"):
+                    quant_module = QuantLinear.from_prequantized(module, module_configs[name])
+                    logger.debug(f"Replacing pre-quantized {name} of type {module_name} to QuantLinear")
+                    setattr_recursive(model, name, quant_module)
+
+                    # Free memory: move original module to meta device and clear cache
+                    module.to("meta")
+                    del module
+                    torch.cuda.empty_cache()
+                else:
+                    raise ValueError(f"The class {str(QuantLinear)} does not have a method `from_prequantized`.")
+
+        # Check standard layer types
+        elif type(module) in LAYER_TO_QUANT_LAYER_MAP:
             module_count[module_name] += 1
 
             # Some modules may be excluded.
@@ -546,9 +599,19 @@ def in_place_replace_layer(
         else:
             module_count[module_name] = module_count.get(module_name, 0) + 1
 
+    # Log standard module replacement summary
     row_format = "|{:^40}|{:^20}|{:^20}|"
     table = row_format.format("Original module", "Number original", "Number replaced") + "\n"
     for module_name, num_original in module_count.items():
         table += row_format.format(module_name, num_original, replace_count.get(module_name, 0)) + "\n"
 
     logger.info(f"Module replacement for quantization summary:\n{table}")
+
+    # Log pre-quantized module replacement summary if any
+    if prequant_count:
+        prequant_table = row_format.format("Pre-quantized module", "Number original", "Number replaced") + "\n"
+        for module_name, num_original in prequant_count.items():
+            prequant_table += (
+                row_format.format(module_name, num_original, prequant_replace_count.get(module_name, 0)) + "\n"
+            )
+        logger.info(f"Pre-quantized module re-quantization summary:\n{prequant_table}")

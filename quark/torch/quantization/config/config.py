@@ -1858,6 +1858,15 @@ class QTensorConfig(BaseQTensorConfig):
                 raise ValueError(
                     f"Got group_size={self.group_size} in QTensorConfig initialization with qscheme={self.qscheme}. A correct positive integer value is required for per-group quantization."
                 )
+        elif self.qscheme == QSchemeType.per_block:
+            if not (
+                isinstance(self.block_size, (tuple, list))
+                and len(self.block_size) == 2
+                and all(isinstance(x, int) for x in self.block_size)
+            ):
+                raise ValueError(
+                    f"Got block_size={self.block_size} in QTensorConfig initialization with qscheme={self.qscheme}. A correct tuple or list of two positive integers is required for per-block quantization."
+                )
         else:  # NOTE for developer
             raise ModuleNotFoundError(
                 f"Please decide {self.observer_cls.__name__} belongs to which kind of quant (tensor/channel/group)."

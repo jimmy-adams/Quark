@@ -1839,3 +1839,126 @@ def test_checkpoint_conversion_mapping(tmpdir: str):
                 assert torch.equal(ref_output, output)
             else:
                 assert torch.allclose(output, ref_output, atol=1e-4)
+
+
+# ---------------------------------------------------------------------------
+# Pre-quantized model tests
+# ---------------------------------------------------------------------------
+
+
+def _run_prequantized_export_import_test(
+    model_id: str, expected_layer_type: str, weight_format: str, trust_remote_code: bool = True
+) -> None:
+    """Helper to test quantizing, exporting, and importing a pre-quantized model.
+
+    Loads a pre-quantized HuggingFace model (with FP8Linear or CompressedLinear layers),
+    re-quantizes it with Quark using FP8 per-tensor, exports to safetensors,
+    and verifies the import produces matching outputs.
+    """
+    if expected_layer_type == "CompressedLinear":
+        pytest.importorskip("compressed_tensors", reason="compressed_tensors required for CompressedLinear tests")
+
+    FP8_PER_TENSOR_SPEC = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        is_dynamic=False,
+    )
+    EXCLUDE_LAYERS = ["lm_head"]
+    quant_config = QConfig(
+        global_quant_config=QLayerConfig(
+            weight=FP8_PER_TENSOR_SPEC,
+            input_tensors=FP8_PER_TENSOR_SPEC,
+        ),
+        exclude=EXCLUDE_LAYERS,
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
+        # Load pre-quantized model
+        model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto", trust_remote_code=trust_remote_code)
+        model.eval()
+        model = model.to(torch_device)
+
+        # Verify pre-quantized layers are present
+        prequant_count = sum(1 for m in model.modules() if type(m).__name__ == expected_layer_type)
+        assert prequant_count > 0, f"Expected {expected_layer_type} layers in {model_id}, found {prequant_count}"
+
+        # Create calibration dataloader using model's tokenizer
+        tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=trust_remote_code)
+        text = "Hello, how are you?"
+        tokenized_outputs = tokenizer(text, return_tensors="pt")
+        calib_dataloader = DataLoader(tokenized_outputs["input_ids"].to(model.device))
+
+        # Quantize with Quark
+        quantizer = ModelQuantizer(quant_config)
+        quant_model = quantizer.quantize_model(model, calib_dataloader)
+        for i in calib_dataloader:
+            quant_model(i)
+        quant_model = quantizer.freeze(quant_model)
+
+        # Export
+        export_safetensors(
+            model=quant_model,
+            output_dir=tmpdir,
+            weight_format=weight_format,
+            pack_method="reorder",
+        )
+
+        # Reference outputs
+        with torch.no_grad():
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+        # Import and verify
+        for device in ["meta", torch_device]:
+            config = AutoConfig.from_pretrained(model_id, trust_remote_code=trust_remote_code)
+            # Remove quantization_config to create a standard (non-quantized) model
+            if hasattr(config, "quantization_config"):
+                config.quantization_config = None
+            with torch.device(device):
+                original_model = AutoModelForCausalLM.from_config(config, trust_remote_code=trust_remote_code)
+
+            q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
+            q_model = q_model.eval()
+
+            for _, param in q_model.named_parameters():
+                assert param.device != "meta"
+            for _, param in q_model.named_buffers():
+                assert param.device != "meta"
+
+            # Use PatchEverywhere to disable scaled_mm for consistent testing
+            with PatchEverywhere("SCALED_MM_AVAILABLE_DEV", None, module_name_prefix="quark"):
+                if device == "meta":
+                    q_model = q_model.to(torch_device)
+
+                with torch.no_grad():
+                    outputs = q_model(INPUT_IDS).to_tuple()
+
+                for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
+                    if torch_device.type == "cpu":
+                        assert torch.equal(ref_output, output)
+                    else:
+                        assert torch.allclose(output, ref_output, atol=1e-4)
+
+
+@slow_test
+@require_torch_higher_or_equal("2.6")
+@skip_torch_version("2.8")
+@pytest.mark.parametrize(
+    "model_id, expected_layer_type",
+    [
+        ("Qwen/Qwen3-4B-FP8", "FP8Linear"),
+        ("RedHatAI/Qwen2.5-0.5B-quantized.w4a16", "CompressedLinear"),
+        ("RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic", "CompressedLinear"),
+    ],
+    ids=["fp8-native", "compressed-w4a16", "compressed-fp8-dynamic"],
+)
+@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+@retry_flaky_test()
+def test_prequantized_export_import(model_id: str, expected_layer_type: str, weight_format: str):
+    """
+    Test Features:
+        Pre-quantized Model:      FP8Linear (Qwen3-4B-FP8) / CompressedLinear (w4a16, FP8-dynamic)
+        Re-quantization Method:   FP8 per-tensor (weight + activation)
+        Import Format:            Json-safetensors
+    """
+    _run_prequantized_export_import_test(model_id, expected_layer_type, weight_format)

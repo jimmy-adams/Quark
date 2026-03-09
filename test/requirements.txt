@@ -1,5 +1,6 @@
 accelerate<1.12
 brevitas
+compressed-tensors
 gguf==0.6.0
 huggingface_hub
 importlib-metadata

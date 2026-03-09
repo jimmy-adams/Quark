@@ -50,6 +50,7 @@ from quark.torch.export.utils import (
     _untie_parameters,
 )
 from quark.torch.quantization.config.type import QuantizationMode
+from quark.torch.quantization.inverse_quantizer import is_prequantized_linear
 from quark.torch.quantization.model_transformation import (
     export_cache_state_dict_from_model,
     import_model_with_cache_from_safetensors,
@@ -1002,10 +1003,15 @@ def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: s
             )
 
     for op_name, float_module in tqdm(named_modules.items()):
-        op_type = type(float_module)
-        layer_quantization_config = get_layer_quant_config(quantization_config, op_type, op_name)
+        # Check if this is a pre-quantized linear (FP8Linear, CompressedLinear)
+        is_prequant = is_prequantized_linear(float_module)
 
-        if layer_quantization_config is not None and isinstance(float_module, nn.Linear):
+        # For pre-quantized linears, use nn.Linear type to get config; otherwise use actual type
+        config_type = nn.Linear if is_prequant else type(float_module)
+        layer_quantization_config = get_layer_quant_config(quantization_config, config_type, op_name)
+
+        # Handle both nn.Linear and pre-quantized linears in quantization list
+        if layer_quantization_config is not None and (isinstance(float_module, nn.Linear) or is_prequant):
             if op_name in layers_online_rotation:
                 qparams_linear_cls = QParamsLinearWithRotation
             else:

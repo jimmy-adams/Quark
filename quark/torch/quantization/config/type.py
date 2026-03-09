@@ -46,12 +46,14 @@ class QSchemeType(BaseQSchemeType):
     - `per_tensor`: Quantization is applied uniformly across the entire tensor.
     - `per_channel`: Quantization parameters differ across channels of the tensor.
     - `per_group`: Quantization parameters differ across defined groups of weight tensor elements.
+    - `per_block`: Quantization parameters differ across defined blocks of weight tensor elements.
 
     """
 
     per_tensor = "per_tensor"
     per_channel = "per_channel"
     per_group = "per_group"
+    per_block = "per_block"
 
 
 class ZeroPointType(BaseZeroPointType):

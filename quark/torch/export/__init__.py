@@ -5,4 +5,8 @@
 
 from quark.torch.export.config.config import ExporterConfig, JsonExporterConfig, OnnxExporterConfig
 
-__all__ = ["ExporterConfig", "JsonExporterConfig", "OnnxExporterConfig"]
+__all__ = [
+    "ExporterConfig",
+    "JsonExporterConfig",
+    "OnnxExporterConfig",
+]

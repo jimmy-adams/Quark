@@ -148,3 +148,73 @@ def test_quantizer_enabled_disabled(monkeypatch, algo: None | str):
     quant_config = QConfig(global_quant_config=layer_config, algo_config=algo_config)
     quantizer = ModelQuantizer(quant_config)
     _ = quantizer.quantize_model(model, calib_dataloader)
+
+
+# =============================================================================
+# Tests for QuantLinear pre-quantized model support
+# =============================================================================
+
+
+class FakeCompressedLinear(nn.Module):
+    """Minimal fake CompressedLinear for unit-testing QuantLinear.from_prequantized."""
+
+    def __init__(self, in_features: int = 64, out_features: int = 32, bias: bool = False) -> None:
+        super().__init__()
+        self.in_features = in_features
+        self.out_features = out_features
+        self.weight = nn.Parameter(torch.randn(out_features, in_features).to(torch.float8_e4m3fn))
+        self.bias = nn.Parameter(torch.randn(out_features)) if bias else None
+        self.weight_scale = torch.ones(out_features, 1)
+        self.weight_zero_point = None
+        self.weight_shape = None
+        self.weight_g_idx = None
+
+
+class TestQuantLinearPrequantized:
+    """Tests for QuantLinear extensions supporting pre-quantized models."""
+
+    def test_from_prequantized(self) -> None:
+        """from_prequantized creates QuantLinear with correct attributes and bias handling."""
+        from unittest.mock import patch
+
+        from quark.torch.quantization.inverse_quantizer import CompressedLinearInverseQuantizer
+
+        for has_bias in (False, True):
+            fake = FakeCompressedLinear(64, 32, bias=has_bias)
+            with patch(
+                "quark.torch.quantization.inverse_quantizer.create_inverse_quantizer",
+                return_value=CompressedLinearInverseQuantizer(fake),
+            ):
+                ql = QuantLinear.from_prequantized(fake, QLayerConfig())
+
+            assert isinstance(ql, QuantLinear)
+            assert ql.is_prequantized is True
+            assert ql.in_features == 64 and ql.out_features == 32
+            assert (ql.bias is not None) == has_bias
+
+    def test_get_quant_weight_and_dequantized_weight(self) -> None:
+        """get_quant_weight and get_dequantized_weight use inverse quantizer for pre-quantized;
+        get_dequantized_weight returns self.weight for normal QuantLinear."""
+        from unittest.mock import MagicMock, patch
+
+        fake = FakeCompressedLinear(64, 32)
+        mock_inv = MagicMock()
+        mock_inv.dequantize.return_value = torch.randn(32, 64, dtype=torch.float32)
+
+        with patch(
+            "quark.torch.quantization.inverse_quantizer.create_inverse_quantizer",
+            return_value=mock_inv,
+        ):
+            ql = QuantLinear.from_prequantized(fake, QLayerConfig())
+
+        # Pre-quantized path
+        result = ql.get_quant_weight(ql.weight)
+        assert result.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        dequant = ql.get_dequantized_weight()
+        assert dequant.shape == (32, 64)
+        assert mock_inv.dequantize.call_count == 2
+
+        # Normal QuantLinear path: get_dequantized_weight returns self.weight directly
+        normal = QuantLinear(64, 32, device=torch.device("cpu"), bias=True, quant_config=QLayerConfig())
+        assert normal.is_prequantized is False
+        assert normal.get_dequantized_weight().data_ptr() == normal.weight.data_ptr()

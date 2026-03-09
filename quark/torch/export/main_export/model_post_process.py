@@ -12,6 +12,10 @@ from quark.common.utils.log import ScreenLogger
 from quark.torch.export.config.config import JsonExporterConfig
 from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
 from quark.torch.export.utils import find_patterns_groups
+from quark.torch.quantization.inverse_quantizer import (
+    dequantize_prequantized_to_linear,
+    find_prequantized_linears,
+)
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import SequentialQuantize
 from quark.torch.utils import getattr_recursive, setattr_recursive
@@ -52,24 +56,67 @@ class ModelPostProcessor:
         If `weight_format=real_quantized"` is used, relevant modules will be replaced by modules handling low-precision data types, as `QParamsLinear`.
 
         If `weight_format=fake_quantized"` high precision parameters and original modules are kept.
+
+        Pre-quantized linears (FP8Linear, CompressedLinear) that were NOT quantized by Quark
+        (e.g., in ignore list) will be dequantized to nn.Linear for export compatibility.
         """
         logger.info("Model post process start.")
         logger.info("Simplifying quantized operators...")
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
 
+        # First pass: handle pre-quantized linears that were NOT quantized by Quark
+        # These need to be converted to nn.Linear for export compatibility
+        prequant_converted_count = 0
+        model_dtype = getattr(getattr(self._model, "config", None), "torch_dtype", None)
+        for name, module in tqdm(find_prequantized_linears(self._model), desc="Converting pre-quantized linears"):
+            dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
+            setattr_recursive(self._model, name, dequant_linear)
+            prequant_converted_count += 1
+
+        if prequant_converted_count > 0:
+            logger.info(f"Converted {prequant_converted_count} pre-quantized linears to nn.Linear")
+            # Refresh named_modules after conversions
+            named_modules = dict(self._model.named_modules(remove_duplicate=False))
+
+        def _release_module_tensors(module: QuantLinear) -> None:
+            """Release all tensors from module to free GPU memory."""
+            # Weight tensors
+            if hasattr(module, "weight") and module.weight is not None:
+                module.weight = None
+            # Quantizers (hold scale, zero_point tensors)
+            if hasattr(module, "_weight_quantizer_inv"):
+                module._weight_quantizer_inv = None
+            if hasattr(module, "_weight_quantizer"):
+                module._weight_quantizer = None
+            if hasattr(module, "_input_quantizer"):
+                module._input_quantizer = None
+            if hasattr(module, "_output_quantizer"):
+                module._output_quantizer = None
+            if hasattr(module, "_bias_quantizer"):
+                module._bias_quantizer = None
+
         if self._config.weight_format == "real_quantized":
             logger.info("Real_quantized: Doing real quantization for operators...")
+            processed_count = 0
             for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantLinear):
                     # In export flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.
                     module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
-                    # w b at cpu, scale zero_point at gpu
+                    # Perform real quantization and packing on the original device
                     export_linear = QParamsLinear.from_module(
                         module,
                         self.custom_mode,
                         self._config.pack_method,
                     )
+                    _release_module_tensors(module)
                     setattr_recursive(self._model, name, export_linear)
+                    processed_count += 1
+                    # Periodically release memory to balance speed and memory usage
+                    # gc.collect() is expensive, so only call every 10 modules
+                    if processed_count % 10 == 0 and torch.cuda.is_available():
+                        torch.cuda.synchronize()
+                        # gc.collect()
+                        torch.cuda.empty_cache()
         elif self._config.weight_format == "fake_quantized":
             logger.info("Fake_quantized: save float_w, scale and zero_point for operators...")
             for name, module in tqdm(named_modules.items()):

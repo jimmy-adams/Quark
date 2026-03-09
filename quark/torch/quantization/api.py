@@ -355,10 +355,15 @@ class ModelQuantizer:
                             frozen_names.append(full_name)
 
                             if quantize:
-                                if "weight_quantizer" in subname:
+                                # Check if this is a pre-quantized model (FP8/INT4)
+                                # For pre-quantized models: keep weight in original dtype for memory efficiency
+                                # Dequantization happens on-the-fly during forward pass
+                                is_prequantized = getattr(module, "is_prequantized", False)
+
+                                if "weight_quantizer" in subname and not is_prequantized:
+                                    # Normal models: store fake-quantized weight
                                     module.weight.data = module.get_quant_weight(module.weight)
                                 elif "bias_quantizer" in subname and module.bias is not None:
-                                    # TODO: better understand why in some cases (e.g. in test/test_for_torch/test_fx_quant_align_hw_pow_of_2.py's `test_torch_fold_bn_after_concat_strategy`) we do have a `bias_quantizer` module attached, but the bias is None.
                                     module.bias.data = module.get_quant_bias(module.bias)
 
                             frozen_quantized_module = submodule.to_frozen_module(frozen_params=quantize)
@@ -386,6 +391,10 @@ class ModelQuantizer:
         if len(frozen_names) > 0:
             frozen_names = "\n- ".join(frozen_names)  # type: ignore
             logger.debug(f"Converted to frozen quantizers: \n- {frozen_names}")
+
+        # Clear cache after freeze to release any remaining memory
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
         logger.info("Freeze model end.")
         return model
@@ -617,12 +626,15 @@ class ModelQuantizer:
                         quantizer.scale.numel() == 1 and quantizer.scale.item() == 1 for quantizer in weight_quantizers
                     )
 
-                    if is_not_calibrated and module.weight is not None:
-                        if module.weight.device == torch.device("meta"):
-                            weight = module._hf_hook.weights_map["weight"].data
-                            _ = module.get_quant_weight(weight.to(module._hf_hook.execution_device))
-                            del weight
-                        else:
+                    if is_not_calibrated:
+                        # Trigger calibration by calling get_quant_weight
+                        if module.weight is not None and module.weight.device == torch.device("meta"):
+                            # Offloaded model: get weight from hook
+                            weight_data = module._hf_hook.weights_map["weight"].data
+                            _ = module.get_quant_weight(weight_data.to(module._hf_hook.execution_device))
+                            del weight_data
+                        elif module.weight is not None:
+                            # Other QuantMixin types require weight parameter
                             _ = module.get_quant_weight(module.weight)
 
                 # Calibrate bias
@@ -639,12 +651,12 @@ class ModelQuantizer:
                         quantizer.scale.numel() == 1 and quantizer.scale.item() == 1 for quantizer in bias_quantizers
                     )
 
-                    if is_not_calibrated and module.bias is not None:
-                        if module.bias.device == torch.device("meta"):
-                            bias = module._hf_hook.weights_map["bias"].data
-                            _ = module.get_quant_bias(bias.to(module._hf_hook.execution_device))
-                            del bias
-                        else:
+                    if is_not_calibrated:
+                        if module.bias is not None and module.bias.device == torch.device("meta"):
+                            bias_data = module._hf_hook.weights_map["bias"].data
+                            _ = module.get_quant_bias(bias_data.to(module._hf_hook.execution_device))
+                            del bias_data
+                        elif module.bias is not None:
                             _ = module.get_quant_bias(module.bias)
 
                 torch.cuda.empty_cache()

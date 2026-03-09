@@ -62,6 +62,8 @@ class BaseQTensorConfig(ABC):
 
     group_size: int | None = None
 
+    block_size: tuple[int, int] | None = None
+
     ###################################################################################################
     # Quantization Specification for BaseDtype in [Int]
 
