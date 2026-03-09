@@ -41,16 +41,22 @@ SSMLPBase<T>::SSMLPBase(
   const Clock::time_point config_start = Clock::now();
 #endif
 
-  op_type_ = is_ssgmlp_ ? ssgmlp_op_type_ : ssmlp_op_type_;
-
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
+  auto num_inputs = info.GetInputCount();
+
+  // SSMLPMul has 18 inputs (vs 16 for SSMLP)
+  if (!is_ssgmlp_ && num_inputs == 18) {
+    has_mul_scales_ = true;
+    op_type_ = ssmlpmul_op_type_;
+  } else {
+    op_type_ = is_ssgmlp_ ? ssgmlp_op_type_ : ssmlp_op_type_;
+  }
 
   auto header = initializeNpuOp(op_type_, session_configs, info);
-  auto num_inputs = info.GetInputCount();
+
   auto up_wts_tensor = info.GetInputName(num_inputs - 2);
   gate_up_fused_ = up_wts_tensor == "";
-  // info.GetInputName(9) + ".bin";
   if (!gate_up_fused_) {
     shared_weights_.setWeightsCount(3);
     shared_weights_.setWeightKey(0, info, "gate_wts_hash");
@@ -79,13 +85,13 @@ SSMLPBase<T>::SSMLPBase(
     ort_slrn_.construct(info);
   }
 
-  // kernel objects for sslrn 1 and 2
   initializeKernels();
 
   manageDynamicDpmState();
 
   int is_constant = 0;
-  int ssln1_wts_idx = is_ssgmlp_ ? 3 : 2;
+  // SSMLPMul and SSGMLP: ssln1_wts at index 3, SSMLP at index 2
+  int ssln1_wts_idx = (is_ssgmlp_ || has_mul_scales_) ? 3 : 2;
   m_weights = info.GetTensorConstantInput(ssln1_wts_idx, &is_constant);
   auto dimensions_wts = m_weights.GetTensorTypeAndShapeInfo().GetShape();
 
@@ -107,7 +113,11 @@ SSMLPBase<T>::SSMLPBase(
       wts_data_.push_back(wts_data_ort[i]);
     }
   } else {
-    throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
+    auto dtype = m_weights.GetTensorTypeAndShapeInfo().GetElementType();
+    throw std::invalid_argument(
+      "Unsupported dtype in SSMLP/SSMLPMul/SSGMLP weights at index " +
+      std::to_string(ssln1_wts_idx) + ", dtype: " + std::to_string(dtype)
+    );
   }
 
   wts_ =
@@ -115,13 +125,9 @@ SSMLPBase<T>::SSMLPBase(
   num_el_bo = wts_.size();
 
   is_constant = 0;
-  if (is_ssgmlp_) {
-    m2_weights =
-      info.GetTensorConstantInput(14, &is_constant);  // ssgmlp gemma pattern
-  } else {
-    m2_weights =
-      info.GetTensorConstantInput(12, &is_constant);  // ssmlp gemma pattern
-  }
+  // SSMLPMul and SSGMLP: ssln2_wts at index 14, SSMLP at index 12
+  int ssln2_wts_idx = (is_ssgmlp_ || has_mul_scales_) ? 14 : 12;
+  m2_weights = info.GetTensorConstantInput(ssln2_wts_idx, &is_constant);
 
   auto dimensions_wts2 = m2_weights.GetTensorTypeAndShapeInfo().GetShape();
 
@@ -141,7 +147,11 @@ SSMLPBase<T>::SSMLPBase(
       wts2_data_.push_back(wts2_data_ort[i]);
     }
   } else {
-    throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
+    auto dtype = m2_weights.GetTensorTypeAndShapeInfo().GetElementType();
+    throw std::invalid_argument(
+      "Unsupported dtype in SSMLP/SSMLPMul/SSGMLP weights at index " +
+      std::to_string(ssln2_wts_idx) + ", dtype: " + std::to_string(dtype)
+    );
   }
 
   wts2_ =
@@ -171,7 +181,12 @@ SSMLPBase<T>::SSMLPBase(
         wts3_data_.push_back(wts3_data_ort[i]);
       }
     } else {
-      throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
+      auto dtype = m3_weights.GetTensorTypeAndShapeInfo().GetElementType();
+      throw std::invalid_argument(
+        "Unsupported dtype in SSMLP/SSMLPMul/SSGMLP weights at index 2, "
+        "dtype: " +
+        std::to_string(dtype)
+      );
     }
 
     wts3_ =
@@ -198,7 +213,12 @@ SSMLPBase<T>::SSMLPBase(
         wts4_data_.push_back(wts4_data_ort[i]);
       }
     } else {
-      throw std::invalid_argument("Unsupported dtype in SSGMLP weights");
+      auto dtype = m4_weights.GetTensorTypeAndShapeInfo().GetElementType();
+      throw std::invalid_argument(
+        "Unsupported dtype in SSMLP/SSMLPMul/SSGMLP weights at index 13, "
+        "dtype: " +
+        std::to_string(dtype)
+      );
     }
 
     wts4_ =
@@ -280,12 +300,13 @@ SSMLPBase<T>::SSMLPBase(
       ss_->down_proj_.get();
 
   int total_input_num = info.GetInputCount();
-  auto expected_packed_input_num = is_ssgmlp_ ? 18 : 16;
+  // SSMLPMul and SSGMLP: 18 inputs, SSMLP: 16 inputs
+  auto expected_packed_input_num = (is_ssgmlp_ || has_mul_scales_) ? 18 : 16;
   const bool packed_consts = (expected_packed_input_num == total_input_num);
   if (!packed_consts) {
     is_constant = 0;
     int base_idx = 3;
-    if (is_ssgmlp_) base_idx = 4;
+    if (is_ssgmlp_ || has_mul_scales_) base_idx = 4;
 
     auto gp_weights_tensor =
       info.GetTensorConstantInput(base_idx, &is_constant);
@@ -1046,7 +1067,11 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
     {"elwmul_out", alignTo4096(std::max(d_bo_in_size, size_map_mul["out"]))},
     {"dp", alignTo4096(std::max(d_bo_size, alignTo4096(size_map_add["in0"])))},
   };
-
+  if (has_mul_scales_) {
+    shared_buffer_reqs.emplace_back(
+      "scale_mul", alignTo4096(size_map_add["in0"])
+    );
+  }
   if (has_scratch_buffer_dp_ || has_scratch_buffer_up_ ||
       has_scratch_buffer_gp_) {
     shared_buffer_reqs.emplace_back("scratch", alignTo4096(scratch0_bo_size));
@@ -1403,6 +1428,15 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   if (auto rebind = shared_buffer_.Validate("add1", ss_->add_->get_inputs()[1]))
     ss_->add_->create_bo(rebind->ptr, rebind->len, 1);
 
+  // ElwMul
+  auto ewmul =
+    (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ss_->ewmul_.get();
+  if (has_mul_scales_) {
+    if (auto rebind =
+          shared_buffer_.Validate("scale_mul", ewmul->get_inputs()[0])) {
+      ewmul->create_bo(rebind->ptr, rebind->len, 0);
+    }
+  }
   bool need_op0_copy = true;
   // Create NPU input tensor
   auto input_count = input.GetTensorTypeAndShapeInfo().GetElementCount();
@@ -1463,6 +1497,18 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     });
   } else
     skip_ptr = (uint16_t*)skip_data;
+
+  // SSMLPMul: apply first Mul scale to input before first SSLN
+  if (has_mul_scales_) {
+    auto mul_scale_0 = ctx.GetInput(2);
+    auto mul_scale_0_data = mul_scale_0.GetTensorData<float>();
+    float scale_0 = mul_scale_0_data[0];
+
+    for (size_t i = 0; i < input_count; i++) {
+      float val = Ort::BFloat16_t::FromBits(input_ptr[i]).ToFloat();
+      input_ptr[i] = Ort::BFloat16_t(val * scale_0).val;
+    }
+  }
 
   PROFILING_END(input_format, false, name().c_str())
 #ifdef NPU_SS_MLP_PROFILE_EN
@@ -1557,7 +1603,26 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
   // for cpu
   sslrn_cpu_out = false;
   RyzenMM::BufferRef sslrn_out_data_token1;
+  std::vector<size_t> dp_c_shape = {
+    static_cast<size_t>(B * M), static_cast<size_t>(dp_n)
+  };
+  if (has_mul_scales_) {
+    auto mul_scale_1 = ctx.GetInput(13);
+    auto mul_scale_1_data = mul_scale_1.GetTensorData<float>();
+    float scale_1 = mul_scale_1_data[0];
 
+    // Create broadcast buffer with scalar value
+    auto dp_output_count = dp_c_shape[0] * dp_c_shape[1];
+    // auto scale_buffer =
+    //   allocator_.AllocateBuffer(dp_output_count * sizeof(uint16_t));
+    // uint16_t* scale_ptr = scale_buffer.Data<uint16_t>();
+    uint16_t* scale_ptr = ewmul->get_inputs()[0].map<uint16_t*>();
+    uint16_t scale_bf16 = Ort::BFloat16_t(scale_1).val;
+    for (size_t i = 0; i < dp_output_count; i++) {
+      scale_ptr[i] = scale_bf16;
+    }
+    ewmul->get_inputs()[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+  }
   if (supported_shapes) {
     std::vector<xrt::bo> add_inputs;
     add_inputs = ss_->add_->get_inputs();
@@ -1758,9 +1823,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     }
   }
 
-  // ElwMul
-  auto ewmul =
-    (ryzenai::elw_mul<uint16_t, uint16_t, uint16_t>*)ss_->ewmul_.get();
   size_t gate_n_mul = gate_up_fused_ ? 2 : 1;
 
   // Ryzen-AI implementation
@@ -1787,10 +1849,6 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 
   std::vector<size_t> dp_a_shape = {
     static_cast<size_t>(gp_M), static_cast<size_t>(dp_k)
-  };
-
-  std::vector<size_t> dp_c_shape = {
-    static_cast<size_t>(gp_M), static_cast<size_t>(dp_n)
   };
 
   // NOT: this assumes buffer layout is
@@ -2161,6 +2219,34 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point mlp_0_end = Clock::now();
 #endif
+  // SSMLPMul: apply second Mul scale to down_proj output on NPU
+  if (has_mul_scales_) {
+    std::vector<size_t> mul_shape = {
+      static_cast<size_t>(dp_c_shape[0]), static_cast<size_t>(dp_c_shape[1])
+    };
+    tryContinueOnException([&]() {
+      RecordDuration(Metric::Tiling, [&]() {
+        ewmul->set_kernel_shape(mul_shape);
+      });
+    });
+
+    // Use ewmul's pre-allocated output BO
+    auto mul_outputs = ewmul->get_outputs();
+    std::vector<xrt::bo> mul_inputs;
+    mul_inputs.push_back(dp_outputs[0]);
+    mul_inputs.push_back(ewmul->get_inputs()[0]);
+
+    PROFILING_START(execute_scale_mul)
+    tryContinueOnException([&]() {
+      RecordDuration(Metric::KernelExecution, [&]() {
+        ewmul->execute(mul_inputs, mul_outputs, true);
+      });
+    });
+    PROFILING_END(execute_scale_mul, false, name().c_str())
+
+    // Replace dp_outputs[0] with mul result
+    dp_outputs[0] = mul_outputs[0];
+  }
   uint16_t* sln2_output_bo = nullptr;
   std::vector<xrt::bo> rms_norm4_outputs;
   if (is_ssgmlp_) {
@@ -2413,6 +2499,17 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
           output_data, num_elements, input_b.Data<float>()
         );
       });
+
+      // SSMLPMul: apply second Mul scale to down_proj output
+      if (has_mul_scales_ && !is_ssgmlp_) {
+        auto mul_scale_1 = ctx.GetInput(13);
+        auto mul_scale_1_data = mul_scale_1.GetTensorData<float>();
+        float scale_1 = mul_scale_1_data[0];
+
+        for (size_t i = 0; i < num_elements; i++) {
+          input_b.Data<float>()[i] *= scale_1;
+        }
+      }
     }
 
     // Define input shape

@@ -62,6 +62,56 @@ def process_ssmlp(
     )
 
 
+def process_ssmlp_with_mul(
+    subgraph: list[onnx.NodeProto], extractor: onnx.utils.Extractor
+) -> tuple[list[str], list[str], onnx.NodeProto, onnx.NodeProto, onnx.NodeProto, onnx.NodeProto]:
+    mul_0 = subgraph[0]
+    ssln_0 = subgraph[1]
+    gate_proj = subgraph[2]
+    up_proj = subgraph[5]
+    down_proj = subgraph[7]
+    mul_1 = subgraph[8]
+    ssln_1 = subgraph[9]
+
+    assert len(gate_proj.input) == 6
+    assert len(up_proj.input) == 6
+    assert len(down_proj.input) == 6
+
+    assert len(ssln_0.output) == 4
+    # the last SSLN has a single output
+    assert len(ssln_1.output) in [1, 4]
+
+    epsilon = onnx.helper.get_node_attr_value(ssln_0, "epsilon")
+    epsilon_2 = onnx.helper.get_node_attr_value(ssln_1, "epsilon")
+    assert epsilon == epsilon_2
+
+    check_biases(gate_proj, up_proj, down_proj, extractor)
+
+    before_cast_inputs = [
+        ssln_0.input[0],
+        *mul_0.input,
+        ssln_0.input[2],
+        # matmul initializer
+        *gate_proj.input[1:4],
+        *up_proj.input[1:4],
+        *down_proj.input[1:4],
+        # mul_1 second input (scale)
+        mul_1.input[1],
+        # last ssln initializer
+        ssln_1.input[2],
+    ]
+    before_cast_outputs = get_before_cast_outputs(ssln_1)
+
+    return (
+        before_cast_inputs,
+        before_cast_outputs,
+        gate_proj,
+        up_proj,
+        down_proj,
+        ssln_0,
+    )
+
+
 def process_ssgmlp(
     subgraph: list[onnx.NodeProto], extractor: onnx.utils.Extractor
 ) -> tuple[list[str], list[str], onnx.NodeProto, onnx.NodeProto, onnx.NodeProto, onnx.NodeProto]:
@@ -181,6 +231,7 @@ def add_casts(
         pre_cast_1[0].output[0],
         *before_cast_inputs[2:],
     ]
+
     new_outputs = [post_cast_0[0].input[0]]
     if len(before_cast_outputs) > 1:
         new_outputs.append(post_cast_1[0].input[0])
@@ -195,6 +246,7 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     is_ssmlp = len(subgraph) == 8
+    is_ssmlp_with_mul = len(subgraph) == 10
 
     if is_ssmlp:
         (
@@ -206,6 +258,17 @@ def replacement(
             ssln_0,
         ) = process_ssmlp(subgraph, extractor)
         op_type = "SSMLP"
+        node_name = f"ssmlp_{pass_id}"
+    elif is_ssmlp_with_mul:
+        (
+            before_cast_inputs,
+            before_cast_outputs,
+            gate_proj,
+            up_proj,
+            down_proj,
+            ssln_0,
+        ) = process_ssmlp_with_mul(subgraph, extractor)
+        op_type = "SSMLPMul"
         node_name = f"ssmlp_{pass_id}"
     else:
         (
@@ -249,6 +312,23 @@ def replacement(
 
 
 PATTERN = [
+    # TODO: Debug why SSMLP pattern is matched with Granite model if SSMLP
+    # is placed before SSMLPMul pattern
+    SubPass(
+        "SSMLPMul",
+        [
+            "Mul([?,?], [a0])",
+            "SkipSimplifiedLayerNormalization([?,a0,?], [a1,?,?,a2])",
+            "MatMulNBits([a1,?,?,?], [a3])",
+            "Sigmoid(a3, a4)",
+            "Mul([a3,a4], a5)",
+            "MatMulNBits([a1,?,?,?], [a6])",
+            "Mul([a5,a6], a7)",
+            "MatMulNBits([a7,?,?,?], [a8])",
+            "Mul([a8,?], [a9])",
+            "SkipSimplifiedLayerNormalization([a2,a9,?], [?,?,?,?])",
+        ],
+    ),
     SubPass(
         "SSMLP",
         [

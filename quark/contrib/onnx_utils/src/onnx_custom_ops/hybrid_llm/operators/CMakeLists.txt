@@ -20,6 +20,7 @@ set(
   "sslrn.cpp"
   "ssmlp.cpp"
   "ssmlpfuse.cpp"
+  "ssmlpmul.cpp"
   "sub.cpp"
 )
 

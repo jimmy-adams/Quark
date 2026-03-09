@@ -18,6 +18,7 @@
 #include "operators/sslrn.hpp"
 #include "operators/ssmlp.hpp"
 #include "operators/ssmlpfuse.hpp"
+#include "operators/ssmlpmul.hpp"
 #include "operators/sub.hpp"
 
 namespace ryzenai::onnx_utils {
@@ -42,6 +43,7 @@ std::vector<const OrtCustomOp*> create_hybrid_llm_ops(
   hybrid_llm_ops.emplace_back(GetCustomOp<SSGMlp>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SSMlpFuse>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<SSMlp>(options));
+  hybrid_llm_ops.emplace_back(GetCustomOp<SSMlpMul>(options));
   hybrid_llm_ops.emplace_back(GetCustomOp<Sub>(options));
 
   return hybrid_llm_ops;

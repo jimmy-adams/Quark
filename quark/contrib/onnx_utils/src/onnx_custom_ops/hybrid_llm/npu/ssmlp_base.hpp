@@ -125,6 +125,7 @@ class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
   int cnt_;
   size_t buffer_size_ = 0;
   bool is_ssgmlp_;
+  bool has_mul_scales_ = false;
 
   bool has_scratch_buffer_dp_{false};
   bool has_scratch_buffer_gp_{false};
@@ -178,6 +179,7 @@ class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
 
   inline static const char* const ssgmlp_op_type_ = "SSGMLP";
   inline static const char* const ssmlp_op_type_ = "SSMLP";
+  inline static const char* const ssmlpmul_op_type_ = "SSMLPMul";
   const char* op_type_;
 
 #ifdef NPU_SS_MLP_PROFILE_EN

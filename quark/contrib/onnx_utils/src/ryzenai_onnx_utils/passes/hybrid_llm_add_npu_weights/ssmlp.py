@@ -23,6 +23,9 @@ def replacement(
     if node.op_type == "SSMLP":
         bias_enable = len(node.input) > 13
         bias_offset = 3
+    elif node.op_type == "SSMLPMul":
+        bias_enable = len(node.input) > 15
+        bias_offset = 4
     else:
         bias_enable = len(node.input) > 15
         bias_offset = 4
@@ -47,6 +50,10 @@ def replacement(
     if npu_only:
         if node.op_type == "SSMLP":
             new_inputs = [*node.input[:bias_offset], *[""] * 9, node.input[12]]
+        elif node.op_type == "SSMLPMul":
+            # SSMLPMul: preserve inputs 0-3 and 13-14 (mul scales and norm weights), empty 4-12 (matmul weights)
+            new_inputs = [*node.input[:bias_offset], *[""] * 9]
+            new_inputs.extend(node.input[13:15])  # mul_1 scale and ssln2_wts
         else:
             new_inputs = [*node.input[:bias_offset], *[""] * 9]
             new_inputs.extend(node.input[13:15])
@@ -153,8 +160,9 @@ def replacement(
     return [new_node], new_initializers, None
 
 
-REPLACEMENT = [replacement] * 2
+REPLACEMENT = [replacement] * 3
 PATTERN = [
     ["SSMLP([?,?,?,?,?,?,?,?,?,?,?,?,?], [?,?])"],
     ["SSGMLP([?,?,?,?,?,?,?,?,?,?,?,?,?,?,?], [?,?])"],
+    ["SSMLPMul([?,?,?,?,?,?,?,?,?,?,?,?,?,?,?], [?,?])"],
 ]
