@@ -11,6 +11,7 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.algorithm import apply_pre_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
@@ -26,7 +27,6 @@ from quark.onnx.tools.fix_shapes import fix_input_and_output_shapes, infer_all_t
 from quark.onnx.tools.float16 import convert_float16_to_float
 from quark.onnx.utils.model_utils import convert_nchw_to_nhwc as convert_func
 from quark.onnx.utils.model_utils import save_onnx_model_with_external_data
-from quark.onnx.utils.system_utils import Profiler
 
 logger = ScreenLogger(__name__)
 
@@ -302,7 +302,7 @@ def apply_pre_optimization_after_algo(
 
 
 @log_errors
-@Profiler(msg=[["pre process"]])
+@profile_scope(ProfileStep.PRE_PROCESS)
 def apply_pre_process(
     float_model: onnx.ModelProto,
     model_path: Path,

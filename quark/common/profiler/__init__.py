@@ -6,22 +6,22 @@
 from .metrics import (
     BaseMetric,
     CheckpointMetric,
-    DeltaMbMetric,
-    MemoryMbMetric,
+    CPUMemoryMbMetric,
+    CPUPeakMemoryMetric,
     MetricContext,
-    PeakMemoryMetric,
     RelativeTimeMetric,
     StepNameMetric,
     SummaryMetric,
     TimestampMetric,
     TotalTimeMetric,
 )
-from .profiler import GlobalProfiler, ProfileStep
+from .profiler import GlobalProfiler, ProfileStep, profile_scope
 
 __all__ = [
-    # Main profiler
-    "GlobalProfiler",
+    # Profiler constants
     "ProfileStep",
+    "GlobalProfiler",
+    "profile_scope",
     # Base classes for custom metrics
     "BaseMetric",
     "SummaryMetric",
@@ -29,11 +29,10 @@ __all__ = [
     "MetricContext",
     # Built-in summary metrics
     "TotalTimeMetric",
-    "PeakMemoryMetric",
+    "CPUPeakMemoryMetric",
     # Built-in checkpoint metrics
     "StepNameMetric",
     "TimestampMetric",
     "RelativeTimeMetric",
-    "MemoryMbMetric",
-    "DeltaMbMetric",
+    "CPUMemoryMbMetric",
 ]

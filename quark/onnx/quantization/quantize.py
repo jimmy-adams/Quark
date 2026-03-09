@@ -9,7 +9,6 @@
 # --------------------------------------------------------------------------
 
 import os
-import time
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +22,6 @@ from onnxruntime.quantization.quant_utils import (
     save_and_reload_model_with_shape_infer,
 )
 
-from quark.common.profiler import GlobalProfiler, ProfileStep
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration import (
     CachedDataReader,
@@ -52,7 +50,7 @@ from quark.onnx.quantizers import (
     run_matmul_nbits_quantization,
     run_static_quantization,
 )
-from quark.onnx.utils.file_utils import save_quantized_info, update_crypto_mode
+from quark.onnx.utils.file_utils import update_crypto_mode
 from quark.onnx.utils.model_utils import (
     cache_onnx_model_and_infer_shapes,
     check_onnx_model,
@@ -131,19 +129,8 @@ def quantize_static(
     """Qantize a given onnx model using static quantization. This api will return an onnx.ModelProto format quantized model
     if the argument 'model_output' is None or 'crypto_mode' is True.
     """
-    profiler = GlobalProfiler()
-    profiler.start()
 
     update_crypto_mode(crypto_mode)
-    e2e_quantize_start_time = time.perf_counter()
-    model_input_info = type(model_input) if isinstance(model_input, onnx.ModelProto) else model_input
-    save_quantized_info(
-        [
-            [f"{model_input_info} quantization quantization info", time.strftime("%Y-%m-%d %H:%M:%S")],
-            ["quantization stage", "time consumed(s)", "sub stage", "time consumed(s)"],
-        ],
-        write_mode="w",
-    )
 
     if nodes_to_quantize is None:
         nodes_to_quantize = []
@@ -158,7 +145,6 @@ def quantize_static(
     update_user_custom_op_lib_paths(extra_options.get("UserCustomOpLibPath"))
 
     float_model: onnx.ModelProto = model_input if isinstance(model_input, onnx.ModelProto) else onnx.load(model_input)
-    profiler.checkpoint(ProfileStep.MODEL_LOADED)
     quant_model: onnx.ModelProto = onnx.ModelProto()  # the quantized model
 
     skip_pre_process_graph_optimization = extra_options.get("SkipPreprocess", False)
@@ -369,7 +355,6 @@ def quantize_static(
     data_reader = get_data_reader(float_model, calibration_data_reader, calibration_data_path, extra_options)
     cached_data_reader = CachedDataReader(data_reader, None, convert_nchw_to_nhwc, quantize_fp16)
 
-    profiler.checkpoint(ProfileStep.PRE_PROCESS_START)
     float_model = apply_pre_process(
         float_model,
         Path(cache_path),
@@ -390,7 +375,6 @@ def quantize_static(
         include_rotation=include_rotation,
         extra_options=extra_options,
     )
-    profiler.checkpoint(ProfileStep.PRE_PROCESS_END)
 
     cached_data_reader.reset_iter()
 
@@ -439,7 +423,6 @@ def quantize_static(
             if missing_types:
                 op_types_to_quantize += missing_types
 
-        profiler.checkpoint(ProfileStep.CALIBRATION_START)
         tensors_range = run_calibration(
             float_model,
             cached_data_reader,
@@ -450,7 +433,6 @@ def quantize_static(
             execution_providers,
             extra_options,
         )
-        profiler.checkpoint(ProfileStep.CALIBRATION_END)
         cached_data_reader.reset_iter()
 
         if calib_passthrought_op_types:
@@ -465,9 +447,7 @@ def quantize_static(
             tensors_range = fake_calibration(float_model)
 
     if extra_options.get("UseMatMulNBits", False):
-        profiler.checkpoint(ProfileStep.QUANTIZATION_MATMUL_NBITS_START)
         quant_model = run_matmul_nbits_quantization(float_model, cached_data_reader, extra_options)
-        profiler.checkpoint(ProfileStep.QUANTIZATION_MATMUL_NBITS_END)
         cached_data_reader.reset_iter()
     else:
         if extra_options.get("Int16Scale", False):
@@ -476,7 +456,6 @@ def quantize_static(
             else:
                 calibrate_method = Int16Method.MinMax
 
-        profiler.checkpoint(ProfileStep.QUANTIZATION_STATIC_START)
         quant_model = run_static_quantization(
             float_model,
             tensors_range,
@@ -493,10 +472,8 @@ def quantize_static(
             op_types_to_quantize,
             extra_options,
         )
-        profiler.checkpoint(ProfileStep.QUANTIZATION_STATIC_END)
 
     float_model = topo_model.model
-    profiler.checkpoint(ProfileStep.POST_PROCESS_START)
     quant_model = apply_post_process(
         float_model,
         quant_model,
@@ -512,14 +489,7 @@ def quantize_static(
         include_fast_ft=include_fast_ft,
         extra_options=extra_options,
     )
-    profiler.checkpoint(ProfileStep.POST_PROCESS_END)
     cached_data_reader.reset_iter()
-
-    e2e_quantized_end_time = time.perf_counter()
-    e2e_quantize_time_consumed = e2e_quantized_end_time - e2e_quantize_start_time
-    save_quantized_info([["e2e", e2e_quantize_time_consumed]], write_mode="a")
-    if not crypto_mode:
-        logger.info(f"Quark_latency_profiler: e2e quantization time consumed:{e2e_quantize_time_consumed:1f}")
 
     if print_summary and fp32_nodes_dict and not crypto_mode:
         shared_init_optypes = extra_options.get("CopySharedInit")
@@ -536,12 +506,10 @@ def quantize_static(
 
     if model_output is None or crypto_mode:
         quant_model = onnx.shape_inference.infer_shapes(quant_model)
-        profiler.stop()
         return quant_model
 
     quant_model = save_and_reload_model_with_shape_infer(quant_model)
     save_onnx_model_with_external_data(quant_model, model_output, save_as_external_data=use_external_data_format)
-    profiler.stop()
     return None
 
 

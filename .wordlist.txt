@@ -414,6 +414,7 @@ Github
 glb
 GLM
 GlobalAveragePool
+GlobalProfiler
 gpt
 gptq
 GPTQConfig
@@ -586,6 +587,7 @@ mem
 MemOptLevel
 MERCHANTABILITY
 metastate
+metric's
 MetricContext
 mha
 MHA
@@ -703,6 +705,7 @@ numpy
 NumpyArrayEncoder
 numref
 NumTarget
+nvidia
 OCP
 oga
 OGA
@@ -1000,6 +1003,7 @@ SimplifyModel
 SimplifyModelOptions
 SimulateDPU
 SkipPreprocess
+smi
 SmoothAlpha
 smoothquant
 SmoothQuant

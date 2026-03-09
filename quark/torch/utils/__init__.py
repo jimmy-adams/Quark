@@ -21,7 +21,6 @@ from .debug import assert_no_nan
 from .device import TPDeviceManager, e4m3fn_to_e4m3fnuz
 from .exceptions import AppError, LossError
 from .pack import create_pack_method
-from .profile import GPUMemoryProfiling, gpu_memory_profiled
 from .torch_utils import create_dir, get_op_name, getattr_recursive, resolve_star, setattr_recursive
 
 __all__ = [
@@ -42,8 +41,6 @@ __all__ = [
     "AppError",
     "LossError",
     "create_pack_method",
-    "gpu_memory_profiled",
-    "GPUMemoryProfiling",
     "create_dir",
     "get_op_name",
     "getattr_recursive",

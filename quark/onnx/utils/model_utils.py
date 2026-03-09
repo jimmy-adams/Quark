@@ -19,6 +19,7 @@ from onnx import ModelProto, NodeProto, TensorProto, TensorShapeProto, ValueInfo
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import add_infer_metadata
 
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.operators.custom_ops import get_library_path
 from quark.onnx.quantization.quant_utils import (
@@ -710,6 +711,7 @@ def onnx_load_model_with_decryption(path: str | Path, secret_key: bytes) -> Mode
     return model
 
 
+@profile_scope(ProfileStep.MODEL_CACHING)
 def cache_onnx_model_and_infer_shapes(
     input_model: str | Path | ModelProto,
     path: str | Path,

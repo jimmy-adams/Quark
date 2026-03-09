@@ -13,8 +13,9 @@ import onnxruntime
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, TensorsData
 from onnxruntime.quantization.quant_utils import QuantType
 
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.log import ScreenLogger, log_errors
-from quark.onnx.utils.system_utils import Profiler, get_memory_usage
+from quark.onnx.utils.system_utils import get_memory_usage
 
 from .calib_utils import save_tensor_hist_fig
 from .calibrate import calibrate_model
@@ -42,7 +43,7 @@ extra_options_keys_mapping = [
 
 
 @log_errors
-@Profiler(msg=[["calibration (collect data + compute data)"]])
+@profile_scope(ProfileStep.CALIBRATION)
 def run_calibration(
     model_input: str | Path | onnx.ModelProto,
     data_reader: CalibrationDataReader,

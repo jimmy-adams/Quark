@@ -45,6 +45,7 @@ import torch
 
 import quark
 from quark.common.config import BaseQLayerConfig
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.import_utils import (
     is_compressed_tensors_available,
     is_safetensors_available,
@@ -683,6 +684,7 @@ def _quantize_and_save_safetensor_shard(
     return None
 
 
+@profile_scope(ProfileStep.FILE_TO_FILE_QUANTIZATION)
 def quantize_model_per_safetensor(
     pretrained_model_path: str,
     quant_config: Config,

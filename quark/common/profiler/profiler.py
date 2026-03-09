@@ -3,142 +3,158 @@
 # SPDX-License-Identifier: MIT
 #
 
+import atexit
+import functools
 import logging
 import os
 import time
 from typing import Any
 
+import psutil
+
 from quark.common.utils.import_utils import _is_package_available
 
 from .metrics import (
-    CheckpointMetric,
-    DeltaMbMetric,
-    MemoryMbMetric,
+    CPUMemoryMbMetric,
+    CPUPeakMemoryMetric,
+    GPUMemoryMbMetric,
+    GPUPeakMemoryMetric,
     MetricContext,
-    PeakMemoryMetric,
     RelativeTimeMetric,
     StepNameMetric,
-    SummaryMetric,
     TimestampMetric,
     TotalTimeMetric,
 )
+from .utils import get_cpu_memory, get_gpu_memory, init_gpu_profiling, init_psutil_profiling
 
 logger = logging.getLogger(__name__)
 
 
+def profile_scope(step: str, user_msg: str | None = None):  # type: ignore[no-untyped-def]
+    """
+    Decorator to automatically profile a function with the given ProfileStep.
+
+    This is cleaner than manually adding profiling code inside function bodies.
+
+    Args:
+        step: ProfileStep constant (e.g., ProfileStep.MODEL_QUANTIZATION)
+        user_msg: Custom message for ProfileStep.USER_DEFINED steps
+
+    Example:
+        @profile_scope(ProfileStep.FREEZE_MODEL)
+        def freeze(model):
+            # function body unchanged
+            return model
+
+        @profile_scope(ProfileStep.USER_DEFINED, user_msg="Custom Validation")
+        def validate_model(model):
+            # custom validation logic
+            return validation_results
+    """
+
+    def decorator(func):  # type: ignore[no-untyped-def]
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):  # type: ignore[no-untyped-def]
+            profiler = GlobalProfiler()
+            with profiler.scope(step, user_msg=user_msg):
+                return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 class ProfileStep:
     """
-    Standard profiling steps.
+    Standard profiling scope names for type-safe profiling.
+
+    Use these constants with profiler.scope() instead of string literals to:
+    - Prevent typos
+    - Enable IDE auto-complete
+    - Ensure consistent naming across the codebase
+    - Make refactoring safer
+
+    Example:
+        >>> profiler = GlobalProfiler(output_path="profile.yaml")
+        >>> with profiler.scope(ProfileStep.MODEL_LOADING):
+        ...     # your code
+        >>> # Creates "Model Loading Start" and "Model Loading End" checkpoints
+
+        >>> # For custom user-defined steps:
+        >>> with profiler.scope(ProfileStep.USER_DEFINED, user_msg="Custom Data Preprocessing"):
+        ...     # your custom code
+        >>> # Creates "Custom Data Preprocessing Start" and "Custom Data Preprocessing End"
     """
 
+    # General steps
     START = "Start"
+    END = "End"
+    USER_DEFINED = "User-Defined"  # For custom profiling steps with user_msg parameter
     MODEL_LOADED = "Model Loaded"
 
-    PRE_PROCESS_START = "Pre-process Start"
-    PRE_PROCESS_END = "Pre-process End"
+    # Torch quantization steps
+    FILE_TO_FILE_QUANTIZATION = "File-to-File Quantization"
+    MODEL_LOADING = "Model Loading"
+    DATASET_LOADING = "Dataset Loading"
+    MODEL_QUANTIZATION = "Model Quantization"
+    MODEL_EVALUATION = "Model Evaluation"
+    ADVANCED_ALGORITHMS = "Advanced Algorithms"
+    CALIBRATION_WEIGHTS = "Calibration (Weights)"
+    CALIBRATION_FORWARD = "Calibration (Forward)"
+    FREEZE_MODEL = "Freeze Model"
+    MODEL_PREPARATION = "Model Preparation"
 
-    CALIBRATION_START = "Calibration Start"
-    CALIBRATION_END = "Calibration End"
+    # Export steps
+    EXPORT_HF_SAFETENSORS = "Export HF Safetensors"
+    EXPORT_ONNX = "Export ONNX"
+    EXPORT_GGUF = "Export GGUF"
 
-    QUANTIZATION_MATMUL_NBITS_START = "Quantization (MatMulNBits) Start"
-    QUANTIZATION_MATMUL_NBITS_END = "Quantization (MatMulNBits) End"
-
-    QUANTIZATION_STATIC_START = "Quantization (Static) Start"
-    QUANTIZATION_STATIC_END = "Quantization (Static) End"
-
-    POST_PROCESS_START = "Post-process Start"
-    POST_PROCESS_END = "Post-process End"
-
-    FAST_FINETUNE_START = "Fast Finetune Start"
-    FAST_FINETUNE_END = "Fast Finetune End"
+    # ONNX quantization steps
+    PRE_PROCESS = "Pre-process"
+    CALIBRATION = "Calibration"
+    QUANTIZATION_MATMUL_NBITS = "Quantization (MatMulNBits)"
+    QUANTIZATION_STATIC = "Quantization (Static)"
+    QUANTIZATION_DYNAMIC = "Quantization (Dynamic)"
+    POST_PROCESS = "Post-process"
+    FAST_FINETUNE = "Fast Finetune"
+    MODEL_CACHING = "Model Caching"
+    FLOAT_MODEL_VALIDATION = "Float Model Validation"
 
 
 class GlobalProfiler:
     """
-    A singleton class for profiling Quark operation.
+    Profiler for tracking memory and timing metrics during Quark operations.
 
-    This class acts as a singleton to ensure consistent tracking
-    across different modules without passing the instance around.
+    Singleton pattern - only one instance exists. Use GlobalProfiler() to access it.
+    Automatically starts and streams results to YAML file in real-time.
+    Auto-finalizes on program exit via atexit.
 
-    It tracks metrics at different steps of the quantization process
-    and saves the profiling data to a YAML file. It uses the ``psutil`` library
-    to measure the Resident Set Size (RSS) of the current process and its children.
-
-    The profiler uses an extensible metric system. Default metrics are registered
-    automatically, but users can add custom metrics by extending ``SummaryMetric``
-    or ``CheckpointMetric`` and calling ``register_metric()`` before ``start()``.
-
-    Enable Profiling:
-        Set the environment variable ``QUARK_PROFILING=1`` before running the script.
+    Enable: Set environment variable QUARK_PROFILING=1
 
     Usage:
-        >>> from quark.common.profiler import Profiler, ProfileStep
-        >>> profiler = Profiler(output_path="quark_profile.yaml")
-        >>> profiler.start()
-        >>> profiler.checkpoint(ProfileStep.MODEL_LOADED)
-        >>> # ... perform resource-intensive operations ...
-        >>> profiler.checkpoint(ProfileStep.QUANTIZATION_STATIC_END)
-        >>> profiler.stop()
+        >>> from quark.common.profiler import GlobalProfiler, ProfileStep
+        >>> profiler = GlobalProfiler(output_path="profile.yaml")  # Gets singleton instance
+        >>> with profiler.scope(ProfileStep.MODEL_LOADING):
+        >>>     # code here
+        >>> # Auto-finalizes on exit
 
-    Output:
-        The results are saved to a YAML file (default: ``quark_profile.yaml``).
-
-    YAML File Format:
-        .. code-block:: yaml
-
-            total_quantization_time_seconds: 12.3456
-            memory_usage:
-              - step: "Start"
-                timestamp: 1700000000.000
-                relative_time_secs: 0.000
-                memory_mb: 150.50
-                delta_mb: 0.00
-              - step: "Model Loaded"
-                timestamp: 1700000005.123
-                relative_time_secs: 5.123
-                memory_mb: 1024.00
-                delta_mb: 873.50
-
-    Viewing Results:
-        The YAML file is human-readable and can be opened in any text editor.
-        For analysis, you can parse the YAML file to plot memory usage over steps.
-
-    Requirements:
-        - ``psutil``: Required for fetching memory statistics. If missing, profiling is disabled.
-        - ``PyYAML``: Recommended for writing the output file. A fallback manual writer is used if missing.
+    Requirements: psutil for CPU metrics, torch+CUDA for GPU metrics (optional)
     """
 
-    _instance = None
+    _instance: "GlobalProfiler | None" = None  # Singleton instance
+    _initialized: bool
 
-    def __new__(cls, *args: Any, **kwargs: Any) -> "GlobalProfiler":
-        """
-        Implements singleton pattern for Profiler.
-
-        Ensures only one instance of Profiler exists throughout the application lifecycle.
-
-        Args:
-            cls: The class being instantiated
-            *args: Variable length argument list
-            **kwargs: Arbitrary keyword arguments
-
-        Returns:
-            Profiler: The singleton instance of Profiler
-        """
+    def __new__(cls, output_path: str = "quark_profile.yaml") -> "GlobalProfiler":
+        """Implement singleton pattern - only one profiler instance allowed."""
         if cls._instance is None:
             cls._instance = super(GlobalProfiler, cls).__new__(cls)
             cls._instance._initialized = False
         return cls._instance
 
     def __init__(self, output_path: str = "quark_profile.yaml"):
-        """
-        Initialize the Profiler.
-
-        Default metrics are automatically registered. Custom metrics can be added
-        via ``register_metric()`` before calling ``start()``.
-
-        :param output_path: Path to the output YAML file. Defaults to "quark_profile.yaml".
-        """
-        if getattr(self, "_initialized", False):
+        """Initialize profiler. Auto-starts if QUARK_PROFILING=1 and output_path provided."""
+        # Singleton: only initialize once
+        if self._initialized:
             return
 
         self.enabled = os.environ.get("QUARK_PROFILING", "0") == "1"
@@ -147,105 +163,116 @@ class GlobalProfiler:
         self.start_time: float | None = None
         self.base_memory: int = 0
         self._has_psutil, _ = _is_package_available("psutil")
-        self._process = None
-        self._initialized = True
+        self._process: psutil.Process | None = None
+        self._file_handle: Any = None
+
+        # GPU initialization
+        self._gpu_available = False
+        self.gpu_baseline_memory: int = 0
+        self.gpu_peak_memory: int = 0  # Track peak GPU memory usage
+
+        # Context manager scope stack (for nested scopes)
+        self._scope_stack: list[str] = []
+
+        # Initialize CPU and GPU profiling
+        if self.enabled:
+            psutil_enabled, self._process, self.base_memory = init_psutil_profiling()
+            if not psutil_enabled:
+                self.enabled = False
+            self._gpu_available = init_gpu_profiling() if self.enabled else False
 
         # Register default metrics
-        self.summary_metrics: list[SummaryMetric] = []
-        self.checkpoint_metrics: list[CheckpointMetric] = []
-        self._register_default_metrics()
-
-        if self.enabled:
-            if self._has_psutil:
-                import psutil  # type: ignore
-
-                self._process = psutil.Process(os.getpid())
-            else:
-                logger.warning("[Profiler] psutil module not found. Memory profiling will be disabled.")
-                self.enabled = False
-
-        if self.can_profile():
-            self.base_memory = self._get_current_memory()
-            logger.info("[Profiler] Memory profiling is enabled.")
-
-    def _register_default_metrics(self) -> None:
-        """Register the default built-in metrics."""
-        # Summary metrics (collected at stop())
         self.summary_metrics = [
             TotalTimeMetric(),
-            PeakMemoryMetric(),
+            CPUPeakMemoryMetric(),
+            GPUPeakMemoryMetric(),
         ]
-
-        # Checkpoint metrics (collected at each checkpoint())
         self.checkpoint_metrics = [
             StepNameMetric(),
             TimestampMetric(),
             RelativeTimeMetric(),
-            MemoryMbMetric(),
-            DeltaMbMetric(),
+            CPUMemoryMbMetric(),
+            GPUMemoryMbMetric(),
         ]
 
-    def register_metric(self, metric: SummaryMetric | CheckpointMetric) -> None:
+        # Auto-start profiling if output path is provided
+        if self.enabled and self.output_path:
+            self._auto_start()
+            atexit.register(self._cleanup_on_exit)
+
+        self._initialized = True
+
+    def __enter__(self) -> "GlobalProfiler":
+        """Context manager entry - creates start checkpoint."""
+        if self._scope_stack:
+            step_name = self._scope_stack[-1]
+            self._checkpoint(f"{step_name} Start")
+        return self
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: Any | None) -> None:
+        """Context manager exit - creates end checkpoint."""
+        if self._scope_stack:
+            step_name = self._scope_stack.pop()
+            self._checkpoint(f"{step_name} End")
+
+    def scope(self, step_name: str, user_msg: str | None = None) -> "GlobalProfiler":
         """
-        Register a custom metric to be collected during profiling.
+        Create a profiling scope. Use with ProfileStep constants for type safety.
 
-        Call this method before ``start()`` to add custom metrics.
-
-        :param metric: A metric instance extending SummaryMetric or CheckpointMetric.
-        :raises TypeError: If the metric is not a SummaryMetric or CheckpointMetric.
+        Args:
+            step_name: ProfileStep constant (e.g., ProfileStep.MODEL_LOADING)
+            user_msg: Custom message for ProfileStep.USER_DEFINED steps. If provided,
+                     this message will be used instead of the step_name.
 
         Example:
-            >>> class GpuMemoryMetric(CheckpointMetric):
-            ...     @property
-            ...     def name(self) -> str:
-            ...         return "gpu_memory_mb"
-            ...     def get_definition(self) -> str:
-            ...         return "GPU memory usage in MB."
-            ...     def collect(self, context: MetricContext) -> float | None:
-            ...         # Custom collection logic
-            ...         return None
-            >>> profiler = Profiler()
-            >>> profiler.register_metric(GpuMemoryMetric())
-            >>> profiler.start()
-        """
-        if isinstance(metric, SummaryMetric):
-            self.summary_metrics.append(metric)
-        elif isinstance(metric, CheckpointMetric):
-            self.checkpoint_metrics.append(metric)
-        else:
-            raise TypeError(f"Metric must be a SummaryMetric or CheckpointMetric, got {type(metric).__name__}")
+            >>> # Using predefined constant
+            >>> with profiler.scope(ProfileStep.MODEL_LOADING):
+            ...     load_model()
 
-    def start(self) -> None:
+            >>> # Using custom user-defined step
+            >>> with profiler.scope(ProfileStep.USER_DEFINED, user_msg="Custom Data Validation"):
+            ...     validate_data()
         """
-        Start profiling.
+        effective_name = user_msg if user_msg is not None else step_name
+        self._scope_stack.append(effective_name)
+        return self
 
-        Resets records and sets the start time. Logs the initial state as 'Start'.
-        Does nothing if profiling is not enabled.
-        """
+    def _auto_start(self) -> None:
+        """Auto-start profiling: open file and write initial checkpoint."""
         if not self.enabled:
             return
-        # Only reset if we called start deliberately.
-        # But if we use singleton, multiple calls to start might reset it.
-        # For now, let's assume one main entry point calls start().
-        self.records = []
-        self.checkpoint(ProfileStep.START)
+
+        # Open the output file for writing
+        try:
+            self._file_handle = open(self.output_path, "w")
+            self._file_handle.write("# Quark Profiling Results\n")
+            self._file_handle.write("\nmemory_usage:\n")
+            self._file_handle.flush()
+        except Exception as e:
+            logger.error(f"[Profiler] Failed to open output file {self.output_path}: {e}")
+            self.enabled = False
+            return
+
+        self._checkpoint(ProfileStep.START)
 
     def stop(self) -> None:
-        """
-        Stop the profiling session and save results to YAML file.
-
-        This method collects all summary metrics, compiles memory usage records,
-        and saves them to the configured output path.
-
-        If the profiler is not enabled, this method returns early without performing any action.
-        If start_time was never set, it will be set to the current end time.
-        """
+        """Stop profiling and finalize file. Called automatically on exit. Idempotent."""
         if not self.enabled:
             return
+
+        # If file handle is already closed, we've already stopped
+        if not self._file_handle:
+            return
+
+        # Create "End" checkpoint
+        self._checkpoint(ProfileStep.END)
 
         end_time = time.time()
         if self.start_time is None:
             self.start_time = end_time
+
+        # Use manually tracked peak GPU memory (works for all frameworks, not just PyTorch)
+        gpu_peak_memory = self.gpu_peak_memory if self._gpu_available else 0
 
         # Build context for summary metrics
         context = MetricContext(
@@ -253,39 +280,62 @@ class GlobalProfiler:
             end_time=end_time,
             base_memory=self.base_memory,
             process=self._process,
+            gpu_available=self._gpu_available,
+            gpu_peak_memory=gpu_peak_memory,
         )
 
-        # Collect summary metrics
-        data: dict[str, Any] = {}
-        for metric in self.summary_metrics:
-            value = metric.collect(context)
-            if value is not None:
-                data[metric.name] = value
+        # Write summary metrics to file
+        if self._file_handle:
+            try:
+                self._file_handle.write("\n# Summary Metrics\n")
+                for metric in self.summary_metrics:
+                    value = metric.collect(context)
+                    if value is not None:
+                        self._file_handle.write(f"{metric.name}: {value}\n")
 
-        # Add checkpoint records
-        data["memory_usage"] = self.records
+                # Write metric definitions
+                self._write_metric_definitions(self._file_handle)
+                self._file_handle.close()
+                self._file_handle = None
+                logger.info(f"[Profiler] Memory usage profile saved to {self.output_path}")
+            except Exception as e:
+                logger.error(f"[Profiler] Failed to finalize profile file: {e}")
 
-        self._save_to_yaml(data)
+    def _cleanup_on_exit(self) -> None:
+        """Cleanup handler called on program exit."""
+        if hasattr(self, "_file_handle") and self._file_handle:
+            try:
+                self.stop()
+            except Exception:
+                pass
 
-    def checkpoint(self, step_name: str) -> None:
-        """
-        Record a profiling checkpoint with the given step name.
+    def __del__(self) -> None:
+        """Ensure file is finalized when profiler is destroyed."""
+        self._cleanup_on_exit()
 
-        Collects all registered checkpoint metrics and stores them as a record.
-
-        :param step_name: A descriptive name for the current step (e.g. "Model Loaded").
-        """
-        if not self.can_profile():
+    def _checkpoint(self, step_name: str) -> None:
+        """Record checkpoint and stream to file immediately."""
+        if not (self.enabled and self._has_psutil and self._process is not None):
             return
 
         current_memory = self._get_current_memory()
         if current_memory == 0:
             return
 
+        # Get GPU memory
+        gpu_memory = get_gpu_memory() if self._gpu_available else 0
+
+        # Track peak GPU memory
+        if self._gpu_available and gpu_memory > self.gpu_peak_memory:
+            self.gpu_peak_memory = gpu_memory
+
         current_time = time.time()
         # Auto-start if not started (e.g. called from a subprocess or without explicit start)
         if self.start_time is None:
             self.start_time = current_time
+            # Set baselines on first checkpoint
+            self.base_memory = current_memory
+            self.gpu_baseline_memory = gpu_memory
 
         # Build context for checkpoint metrics
         context = MetricContext(
@@ -295,6 +345,9 @@ class GlobalProfiler:
             step_name=step_name,
             current_time=current_time,
             current_memory=current_memory,
+            gpu_available=self._gpu_available,
+            gpu_baseline_memory=self.gpu_baseline_memory,
+            gpu_current_memory=gpu_memory,
         )
 
         # Collect all checkpoint metrics
@@ -306,119 +359,56 @@ class GlobalProfiler:
 
         self.records.append(record)
 
-    def _get_current_memory(self) -> int:
-        """
-        Get the current Resident Set Size (RSS) memory usage in bytes.
-        Includes memory from child processes.
-
-        :return: Memory usage in bytes, or 0 if profiling is not possible.
-        """
-        if not self.can_profile():
-            return 0
-        try:
-            import psutil  # type: ignore
-
-            total_rss = self._process.memory_info().rss  # type: ignore
-            children = self._process.children(recursive=True)  # type: ignore
-            for child in children:
-                try:
-                    total_rss += child.memory_info().rss
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    pass
-            # RSS in bytes
-            return total_rss
-        except Exception as e:
-            logger.warning(f"[Profiler] Failed to get current memory info: {e}")
-            return 0
-
-    def can_profile(self) -> bool:
-        """
-        Check if profiling is possible (enabled and psutil available).
-
-        :return: True if profiling is possible, False otherwise.
-        """
-        return self.enabled and self._has_psutil and self._process is not None
-
-    def _save_to_yaml(self, data: dict[str, Any]) -> None:
-        """
-        Save the profiling data to the output YAML file.
-        Uses PyYAML if available, otherwise falls back to manual string formatting.
-
-        :param data: The dictionary containing profiling results.
-        """
-        try:
-            import yaml  # type: ignore
-
-            with open(self.output_path, "w") as f:
-                yaml.dump(data, f, sort_keys=False)
-                self._write_metric_definitions(f)
-        except ImportError:
-            # Fallback for simple structure if yaml is not installed
+        # Write checkpoint to file (OS will buffer and flush periodically)
+        if self._file_handle:
             try:
-                with open(self.output_path, "w") as f:
-                    # Write summary metrics
-                    for summary_metric in self.summary_metrics:
-                        if summary_metric.name in data:
-                            f.write(f"{summary_metric.name}: {data[summary_metric.name]}\n")
-
-                    # Write checkpoint records
-                    f.write("memory_usage:\n")
-                    for record in data["memory_usage"]:
-                        first = True
-                        for checkpoint_metric in self.checkpoint_metrics:
-                            if checkpoint_metric.name in record:
-                                prefix = "  - " if first else "    "
-                                value = record[checkpoint_metric.name]
-                                if isinstance(value, str):
-                                    f.write(f'{prefix}{checkpoint_metric.name}: "{value}"\n')
-                                else:
-                                    f.write(f"{prefix}{checkpoint_metric.name}: {value}\n")
-                                first = False
-
-                    self._write_metric_definitions(f)
+                self._write_checkpoint_to_file(record)
             except Exception as e:
-                logger.error(f"[Profiler] Failed to save to file manually: {e}")
-        except Exception as e:
-            logger.error(f"[Profiler] Failed to save profile: {e}")
-        else:
-            logger.info(f"[Profiler] Memory usage profile saved to {self.output_path}")
+                logger.warning(f"[Profiler] Failed to write checkpoint to file: {e}")
+
+    def _write_checkpoint_to_file(self, record: dict[str, Any]) -> None:
+        """Write checkpoint record to file in YAML format."""
+        if not self._file_handle:
+            return
+
+        # Write record as YAML list item
+        first = True
+        for metric in self.checkpoint_metrics:
+            if metric.name in record:
+                prefix = "- " if first else "  "
+                value = record[metric.name]
+                if isinstance(value, str):
+                    self._file_handle.write(f'{prefix}{metric.name}: "{value}"\n')
+                else:
+                    self._file_handle.write(f"{prefix}{metric.name}: {value}\n")
+                first = False
+
+    def _get_current_memory(self) -> int:
+        """Get current RSS memory usage in bytes."""
+        if not (self.enabled and self._has_psutil and self._process is not None):
+            return 0
+        return get_cpu_memory()
 
     def _write_metric_definitions(self, f: Any) -> None:
-        """
-        Write metric definitions as YAML comments at the end of the file.
+        """Write metric definitions as YAML comments by collecting from all registered metrics."""
+        f.write("\n# Metric Definitions:\n")
 
-        Collects definitions from all registered metrics.
-
-        :param f: File handle to write to.
-        """
-        lines = [
-            "",
-            "# ==============================================================================",
-            "# METRIC DEFINITIONS",
-            "# ==============================================================================",
-            "#",
-            "# Summary metrics (top-level):",
-            "# ----------------------------",
-        ]
-
-        # Add summary metric definitions
-        for metric in self.summary_metrics:
-            lines.append(f"# {metric.name}:")
-            for line in metric.get_definition().split("\n"):
-                lines.append(f"#     {line}")
-            lines.append("#")
-
-        lines.append("# Checkpoint metrics (within memory_usage):")
-        lines.append("# -----------------------------------------")
-
-        # Add checkpoint metric definitions
+        # Collect definitions from checkpoint metrics (appear in each record)
+        f.write("#\n# Checkpoint Metrics (per record):\n")
         for metric in self.checkpoint_metrics:
-            lines.append(f"# {metric.name}:")
-            for line in metric.get_definition().split("\n"):
-                lines.append(f"#     {line}")
-            lines.append("#")
+            definition = metric.get_definition()
+            # Handle multi-line definitions by prefixing each line with #
+            lines = definition.split("\n")
+            f.write(f"# - {metric.name}: {lines[0]}\n")
+            for line in lines[1:]:
+                f.write(f"#{line}\n")
 
-        lines.append("# ==============================================================================")
-        lines.append("")
-
-        f.write("\n".join(lines))
+        # Collect definitions from summary metrics (appear once at the end)
+        f.write("#\n# Summary Metrics (overall):\n")
+        for metric in self.summary_metrics:
+            definition = metric.get_definition()
+            # Handle multi-line definitions by prefixing each line with #
+            lines = definition.split("\n")
+            f.write(f"# - {metric.name}: {lines[0]}\n")
+            for line in lines[1:]:
+                f.write(f"#{line}\n")

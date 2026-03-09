@@ -26,6 +26,10 @@ class MetricContext:
         step_name: Name of the current checkpoint step (only set during checkpoint() calls).
         current_time: Unix timestamp of the current checkpoint (only set during checkpoint() calls).
         current_memory: Current memory usage in bytes (only set during checkpoint() calls).
+        gpu_available: Whether GPU (CUDA or ROCm) is available for profiling.
+        gpu_baseline_memory: Baseline GPU memory usage in bytes at start.
+        gpu_current_memory: Current GPU memory usage in bytes (only set during checkpoint() calls).
+        gpu_peak_memory: Peak GPU memory usage in bytes (only set during stop()).
     """
 
     start_time: float | None = None
@@ -35,6 +39,10 @@ class MetricContext:
     step_name: str | None = None
     current_time: float | None = None
     current_memory: int = 0
+    gpu_available: bool = False
+    gpu_baseline_memory: int = 0
+    gpu_current_memory: int = 0
+    gpu_peak_memory: int = 0
 
 
 class BaseMetric(ABC):

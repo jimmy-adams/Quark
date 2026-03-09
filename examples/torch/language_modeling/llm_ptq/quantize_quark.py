@@ -13,6 +13,7 @@ from pathlib import Path
 import torch
 from transformers import AutoProcessor
 
+from quark.common.profiler import GlobalProfiler, ProfileStep
 from quark.torch import (
     LLMTemplate,
     ModelQuantizer,
@@ -38,6 +39,13 @@ from quark.torch.utils.llm import (
     get_tokenizer,
     prepare_for_moe_quant,
 )
+
+# set env variable for profiling
+os.environ["QUARK_PROFILING"] = "1"
+
+# set CUDA_VISIBLE_DEVICES for profiling
+if "CUDA_VISIBLE_DEVICES" not in os.environ:
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
 # The code below demonstrates how to register custom model templates and
 # quantization schemes. If you need to add support for a new model architecture
@@ -123,6 +131,9 @@ def _build_quant_config(args: argparse.Namespace, model_config_type: str):
 
 
 def main(args: argparse.Namespace) -> None:
+    # Initialize global profiler
+    profiler = GlobalProfiler(output_path=os.path.join(args.output_dir, "quark_profile.yaml"))
+
     # File-to-file quantization mode: bypass model loading, calibration and quantization,
     # directly quantize safetensors files shard-by-shard and export.
     if args.file2file_quantization:
@@ -132,11 +143,14 @@ def main(args: argparse.Namespace) -> None:
         quant_config = _build_quant_config(args, model_config_type)
 
         print("\n[INFO]: Quantizing safetensors shards directly (file-to-file) ...")
-        quantizer = ModelQuantizer(quant_config)
-        quantizer.direct_quantize_checkpoint(
-            pretrained_model_path=args.model_dir,
-            save_path=args.output_dir,
-        )
+
+        with profiler.scope(ProfileStep.FILE_TO_FILE_QUANTIZATION):
+            quantizer = ModelQuantizer(quant_config)
+            quantizer.direct_quantize_checkpoint(
+                pretrained_model_path=args.model_dir,
+                save_path=args.output_dir,
+            )
+
         print(f"[INFO]: File-to-file quantization output saved to {args.output_dir}")
         return
 
@@ -153,15 +167,17 @@ def main(args: argparse.Namespace) -> None:
     else:
         device = args.device
 
-    model, model_dtype = get_model(
-        args.model_dir,
-        args.data_type,
-        device,
-        args.multi_gpu,
-        args.multi_device,
-        args.model_attn_implementation,
-        trust_remote_code=args.trust_remote_code,
-    )
+    with profiler.scope(ProfileStep.MODEL_LOADING):
+        model, model_dtype = get_model(
+            args.model_dir,
+            args.data_type,
+            device,
+            args.multi_gpu,
+            args.multi_device,
+            args.model_attn_implementation,
+            trust_remote_code=args.trust_remote_code,
+        )
+        prepare_for_moe_quant(model)
 
     # Check model compatibility with current Transformers version
     print("\n[INFO]: Checking model compatibility ...")
@@ -211,17 +227,20 @@ def main(args: argparse.Namespace) -> None:
 
     # 3. Define calibration dataloader(still need this step for weight only and dynamic quantization in Quark for current version.)
     print("\n[INFO]: Loading dataset ...")
+
     # When the model is small, accelerate will place it on the last device
     main_device = model.device if args.multi_gpu or args.multi_device else args.device
-    calib_dataloader = get_calib_dataloader(
-        dataset_name=args.dataset,
-        processor=processor if multimodal else None,
-        tokenizer=tokenizer,
-        batch_size=args.batch_size,
-        num_calib_data=args.num_calib_data,
-        seqlen=args.seq_len,
-        device=main_device,
-    )
+
+    with profiler.scope(ProfileStep.DATASET_LOADING):
+        calib_dataloader = get_calib_dataloader(
+            dataset_name=args.dataset,
+            processor=processor if multimodal else None,
+            tokenizer=tokenizer,
+            batch_size=args.batch_size,
+            num_calib_data=args.num_calib_data,
+            seqlen=args.seq_len,
+            device=main_device,
+        )
 
     # 4. Quantization
     if not args.skip_quantization:
@@ -258,7 +277,7 @@ def main(args: argparse.Namespace) -> None:
         # Export option 1: hugging-face safetensors format
         if "hf_format" in args.model_export:
             print("\n[INFO]: Exporting hugging face format safetensors...")
-            with torch.no_grad():
+            with profiler.scope(ProfileStep.EXPORT_HF_SAFETENSORS), torch.no_grad():
                 export_safetensors(
                     model=model,
                     output_dir=args.output_dir,
@@ -268,10 +287,11 @@ def main(args: argparse.Namespace) -> None:
                 )
                 if not multimodal:
                     tokenizer.save_pretrained(args.output_dir)
+
         # Export option 2: onnx
         if "onnx" in args.model_export:
             print("\n[INFO]: Exporting onnx graph...")
-            with torch.inference_mode():
+            with profiler.scope(ProfileStep.EXPORT_ONNX), torch.inference_mode():
                 batch_iter = iter(calib_dataloader)
                 input_args = next(batch_iter)
                 if "uint4" in args.quant_scheme or "int4" in args.quant_scheme:
@@ -282,10 +302,11 @@ def main(args: argparse.Namespace) -> None:
                 export_onnx(
                     model=model, output_dir=args.output_dir, input_args=input_args, uint4_int4_flag=uint4_int4_flag
                 )
+
         # Export option 3: gguf
         if "gguf" in args.model_export:
             print("\n[INFO]: Exporting gguf model...")
-            with torch.inference_mode():
+            with profiler.scope(ProfileStep.EXPORT_GGUF), torch.inference_mode():
                 export_gguf(model, output_dir=args.output_dir, model_type=model_type, tokenizer_path=args.model_dir)
 
     if args.torch_compile:
@@ -298,15 +319,17 @@ def main(args: argparse.Namespace) -> None:
 
     if not args.skip_evaluation:
         print("\n[INFO]: Evaluating ...")
-        args.use_ppl_eval_model = True
-        eval_model(
-            args,
-            model,
-            main_device,
-            save_metrics_to_csv=args.save_metrics_to_csv,
-            output_dir=args.metrics_output_dir,
-            multimodal=multimodal,
-        )
+
+        with profiler.scope(ProfileStep.MODEL_EVALUATION):
+            args.use_ppl_eval_model = True
+            eval_model(
+                args,
+                model,
+                main_device,
+                save_metrics_to_csv=args.save_metrics_to_csv,
+                output_dir=args.metrics_output_dir,
+                multimodal=multimodal,
+            )
 
     if args.use_tp:
         TPDeviceManager.tp_cleanup()
@@ -555,6 +578,8 @@ if __name__ == "__main__":
     )
     parser.set_defaults(trust_remote_code=True)
     args = parser.parse_args()
+
+    os.makedirs(args.output_dir, exist_ok=True)
 
     if args.layer_quant_scheme is not None:
         for layer_info in args.layer_quant_scheme:

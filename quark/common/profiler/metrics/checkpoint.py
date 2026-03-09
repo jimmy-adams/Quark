@@ -74,7 +74,7 @@ class RelativeTimeMetric(CheckpointMetric):
         return context.current_time - context.start_time
 
 
-class MemoryMbMetric(CheckpointMetric):
+class CPUMemoryMbMetric(CheckpointMetric):
     """
     Returns the current Resident Set Size (RSS) in megabytes.
 
@@ -83,7 +83,7 @@ class MemoryMbMetric(CheckpointMetric):
 
     @property
     def name(self) -> str:
-        return "memory_mb"
+        return "cpu_memory_mb"
 
     def get_definition(self) -> str:
         return (
@@ -94,25 +94,3 @@ class MemoryMbMetric(CheckpointMetric):
 
     def collect(self, context: MetricContext) -> float:
         return float(f"{context.current_memory / (1024 * 1024):.2f}")
-
-
-class DeltaMbMetric(CheckpointMetric):
-    """
-    Calculates the memory change compared to the baseline at start.
-    """
-
-    @property
-    def name(self) -> str:
-        return "delta_mb"
-
-    def get_definition(self) -> str:
-        return (
-            "Memory delta (in megabytes) compared to the baseline memory at the "
-            '"Start" step. Positive values indicate memory growth; negative values '
-            "indicate memory was freed. Useful for identifying which steps consume "
-            "the most additional memory."
-        )
-
-    def collect(self, context: MetricContext) -> float:
-        delta = context.current_memory - context.base_memory
-        return float(f"{delta / (1024 * 1024):.2f}")

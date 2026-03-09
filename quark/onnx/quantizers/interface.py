@@ -22,10 +22,10 @@ from onnxruntime.quantization.quant_utils import (
 )
 from onnxruntime.quantization.registry import IntegerOpsRegistry
 
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.calibration import Int16Method, LayerWiseMethod, PowerOfTwoMethod
 from quark.onnx.quantization.quant_utils import ExtendedQuantFormat
-from quark.onnx.utils.system_utils import Profiler
 
 from .extended_quantizer import ExtendedQDQQuantizer
 from .matmul_nbits_quantizer import (
@@ -154,6 +154,7 @@ def create_matmul_nbits_quantizer(
 
 
 @log_errors
+@profile_scope(ProfileStep.QUANTIZATION_MATMUL_NBITS)
 def run_matmul_nbits_quantization(
     float_model: onnx.ModelProto,
     data_reader: CalibrationDataReader,
@@ -406,7 +407,7 @@ def create_static_quantizer(
 
 
 @log_errors
-@Profiler(msg=[["static quantization"]])
+@profile_scope(ProfileStep.QUANTIZATION_STATIC)
 def run_static_quantization(
     float_model: onnx.ModelProto,
     tensors_range: TensorsData,
@@ -537,6 +538,7 @@ def create_dynamic_quantizer(
 
 
 @log_errors
+@profile_scope(ProfileStep.QUANTIZATION_DYNAMIC)
 def run_dynamic_quantization(
     float_model: onnx.ModelProto,
     per_channel: bool = False,

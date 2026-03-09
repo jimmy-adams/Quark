@@ -7,13 +7,14 @@
 
 from .base import BaseMetric, CheckpointMetric, MetricContext, SummaryMetric
 from .checkpoint import (
-    DeltaMbMetric,
-    MemoryMbMetric,
+    CPUMemoryMbMetric,
     RelativeTimeMetric,
     StepNameMetric,
     TimestampMetric,
 )
-from .summary import PeakMemoryMetric, TotalTimeMetric
+from .gpu_checkpoint import GPUMemoryMbMetric
+from .gpu_summary import GPUPeakMemoryMetric
+from .summary import CPUPeakMemoryMetric, TotalTimeMetric
 
 __all__ = [
     # Base classes
@@ -23,11 +24,12 @@ __all__ = [
     "MetricContext",
     # Summary metrics
     "TotalTimeMetric",
-    "PeakMemoryMetric",
+    "CPUPeakMemoryMetric",
+    "GPUPeakMemoryMetric",
     # Checkpoint metrics
     "StepNameMetric",
     "TimestampMetric",
     "RelativeTimeMetric",
-    "MemoryMbMetric",
-    "DeltaMbMetric",
+    "CPUMemoryMbMetric",
+    "GPUMemoryMbMetric",
 ]

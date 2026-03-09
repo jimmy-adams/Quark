@@ -34,7 +34,7 @@ class TotalTimeMetric(SummaryMetric):
         return float(f"{total_time:.4f}")
 
 
-class PeakMemoryMetric(SummaryMetric):
+class CPUPeakMemoryMetric(SummaryMetric):
     """
     Reads the peak resident set size (RSS) for the process.
 
@@ -85,8 +85,8 @@ class PeakMemoryMetric(SummaryMetric):
                 # peak_wset is in bytes
                 return process.memory_info().peak_wset
             else:
-                logger.debug("[PeakMemoryMetric] Peak memory retrieval not supported on this platform.")
+                logger.debug("[CPUPeakMemoryMetric] Peak memory retrieval not supported on this platform.")
                 return 0
         except Exception as e:
-            logger.warning(f"[PeakMemoryMetric] Failed to get VmHWM/peak memory: {e}")
+            logger.warning(f"[CPUPeakMemoryMetric] Failed to get VmHWM/peak memory: {e}")
             return 0

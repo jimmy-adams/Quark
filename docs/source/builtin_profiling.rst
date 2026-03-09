@@ -8,7 +8,56 @@ Quark includes a built-in profiler that allows users to track, among other thing
 
 Unlike external tools that sample memory periodically, this built-in profiler is integrated into the Quark codebase and records memory usage at specific execution steps (e.g., "Start", "Model Loaded", "Quantization Finished"), providing a more context-aware view of memory consumption.
 
+**Two-Level Profiling Architecture:**
+
+1. **Internal Collection Points**: Quark automatically profiles key quantization stages (Pre-process, Calibration, Quantization, Post-process, etc.) without any user code changes. These measurements happen inside Quark's quantization functions.
+
+2. **User-Defined Checkpoints**: Users can add application-level profiling in their scripts (e.g., data loading, model preparation, export) using the same profiler API.
+
+This design makes profiling both easy to use (automatic for core operations) and flexible (extensible for custom workflows).
+
 The profiler uses an extensible metric system. Default metrics are registered automatically, but users can add custom metrics by extending the ``SummaryMetric`` or ``CheckpointMetric`` base classes.
+
+Quick Start
+-----------
+
+**Automatic Profiling (Most Common):**
+
+For ONNX or PyTorch quantization workflows, simply enable profiling - Quark automatically profiles all quantization stages:
+
+.. code-block:: python
+
+    import os
+    os.environ["QUARK_PROFILING"] = "1"
+
+    from quark.onnx import quantize_static
+    # or: from quark.torch import ModelQuantizer
+
+    # Run your quantization - profiling happens automatically!
+    quantize_static(...)  # Results written to quark_profile.yaml
+
+**User-Defined Checkpoints (Optional):**
+
+Add application-level profiling for operations outside Quark's internal quantization:
+
+.. code-block:: python
+
+    import os
+    os.environ["QUARK_PROFILING"] = "1"
+
+    from quark.common.profiler import GlobalProfiler, ProfileStep
+
+    profiler = GlobalProfiler(output_path="quark_profile.yaml")
+
+    # Use predefined constants for common operations
+    with profiler.scope(ProfileStep.MODEL_LOADING):
+        model = load_model()  # Your custom model loading
+
+    # Use USER_DEFINED with user_msg for custom operations
+    with profiler.scope(ProfileStep.USER_DEFINED, user_msg="Custom Data Preprocessing"):
+        preprocess_data()  # Your custom preprocessing
+
+    # Results written to quark_profile.yaml on exit
 
 Enabling the Profiler
 ---------------------
@@ -29,45 +78,114 @@ or in Python:
 Usage in Code
 -------------
 
-The ``Profiler`` class is a singleton that can be accessed from anywhere in the code. Ideally, it is used internally by Quark, but users can also instrument their own scripts.
+The profiler provides three usage patterns:
+
+**Pattern 1: Context Manager (Recommended)**
 
 .. code-block:: python
 
-    from quark.common.profiler import Profiler, ProfileStep
+    from quark.common.profiler import GlobalProfiler, ProfileStep
 
-    # Initialize (singleton)
-    profiler = Profiler(output_path="my_profile.yaml")
+    profiler = GlobalProfiler(output_path="my_profile.yaml")
 
-    # Explicit start (optional if auto-start is triggered by checkpoint)
-    profiler.start()
+    with profiler.scope(ProfileStep.MODEL_QUANTIZATION):
+        quantized_model = quantize(model)
 
-    # Record checkpoints at specific steps
-    profiler.checkpoint(ProfileStep.PRE_PROCESS_START)
-    # ... pre-process ...
-    profiler.checkpoint(ProfileStep.PRE_PROCESS_END)
+**Pattern 2: Decorator**
 
-    # Stop and save results
-    profiler.stop()
+.. code-block:: python
+
+    from quark.common.profiler import profile_scope, ProfileStep
+
+    @profile_scope(ProfileStep.CALIBRATION)
+    def calibrate_model(model, data):
+        # calibration code
+        return calibrated_model
+
+    # For custom operations, use USER_DEFINED with user_msg
+    @profile_scope(ProfileStep.USER_DEFINED, user_msg="Custom Validation")
+    def validate_model(model):
+        # custom validation logic
+        return validation_results
+
+**Pattern 3: Multiple Custom Steps**
+
+You can use ``ProfileStep.USER_DEFINED`` with different messages for various custom operations:
+
+.. code-block:: python
+
+    from quark.common.profiler import GlobalProfiler, ProfileStep
+
+    profiler = GlobalProfiler(output_path="my_profile.yaml")
+
+    # Profile different custom operations
+    with profiler.scope(ProfileStep.USER_DEFINED, user_msg="Custom Data Validation"):
+        validate_data()
+
+    with profiler.scope(ProfileStep.USER_DEFINED, user_msg="Custom Feature Engineering"):
+        engineer_features()
+
+    with profiler.scope(ProfileStep.USER_DEFINED, user_msg="Custom Post-processing"):
+        postprocess_results()
 
 ProfileStep Constants
 ---------------------
 
-The ``ProfileStep`` class defines standard constants for profiling steps. These constants ensure consistency across different quantization stages.
+The ``ProfileStep`` class defines standard constants for profiling steps across both PyTorch and ONNX quantization workflows. Use these constants with ``profiler.scope()`` to ensure consistent naming and enable IDE auto-complete.
 
-* ``ProfileStep.START``: "Start"
-* ``ProfileStep.MODEL_LOADED``: "Model Loaded"
-* ``ProfileStep.PRE_PROCESS_START``: "Pre-process Start"
-* ``ProfileStep.PRE_PROCESS_END``: "Pre-process End"
-* ``ProfileStep.CALIBRATION_START``: "Calibration Start"
-* ``ProfileStep.CALIBRATION_END``: "Calibration End"
-* ``ProfileStep.QUANTIZATION_MATMUL_NBITS_START``: "Quantization (MatMulNBits) Start"
-* ``ProfileStep.QUANTIZATION_MATMUL_NBITS_END``: "Quantization (MatMulNBits) End"
-* ``ProfileStep.QUANTIZATION_STATIC_START``: "Quantization (Static) Start"
-* ``ProfileStep.QUANTIZATION_STATIC_END``: "Quantization (Static) End"
-* ``ProfileStep.POST_PROCESS_START``: "Post-process Start"
-* ``ProfileStep.POST_PROCESS_END``: "Post-process End"
-* ``ProfileStep.FAST_FINETUNE_START``: "Fast Finetune Start"
-* ``ProfileStep.FAST_FINETUNE_END``: "Fast Finetune End"
+**Note on Internal vs. User-Defined Collection:**
+
+* **Automatically collected by Quark** (marked with ✓): These steps are profiled internally by Quark's quantization functions. Users do not need to add these checkpoints manually.
+* **User-defined in scripts**: Constants provided for user code to profile application-level operations (data loading, model export, etc.).
+
+**General Constants:**
+
+* ``ProfileStep.START``: "Start" - ✓ Automatically created at profiler initialization
+* ``ProfileStep.END``: "End" - ✓ Automatically created when profiler stops
+* ``ProfileStep.USER_DEFINED``: "User-Defined" - For custom profiling with ``user_msg`` parameter
+* ``ProfileStep.MODEL_LOADED``: "Model Loaded" - User-defined
+
+**PyTorch Quantization Steps:**
+
+* ``ProfileStep.FILE_TO_FILE_QUANTIZATION``: "File-to-File Quantization" - ✓ Auto-collected (when using file-to-file API)
+* ``ProfileStep.MODEL_LOADING``: "Model Loading" - User-defined
+* ``ProfileStep.DATASET_LOADING``: "Dataset Loading" - User-defined
+* ``ProfileStep.MODEL_QUANTIZATION``: "Model Quantization" - ✓ Auto-collected (by ``ModelQuantizer.quantize_model()``)
+* ``ProfileStep.MODEL_EVALUATION``: "Model Evaluation" - User-defined
+* ``ProfileStep.CALIBRATION``: "Calibration" - ✓ Auto-collected (during calibration phase)
+* ``ProfileStep.CALIBRATION_WEIGHTS``: "Calibration (Weights)" - Internal sub-step
+* ``ProfileStep.CALIBRATION_FORWARD``: "Calibration (Forward)" - Internal sub-step
+* ``ProfileStep.FREEZE_MODEL``: "Freeze Model" - ✓ Auto-collected (by ``ModelQuantizer.freeze()``)
+* ``ProfileStep.MODEL_PREPARATION``: "Model Preparation" - ✓ Auto-collected (during model prep)
+* ``ProfileStep.ADVANCED_ALGORITHMS``: "Advanced Algorithms" - ✓ Auto-collected (when using advanced algorithms)
+
+**Export Steps (PyTorch):**
+
+* ``ProfileStep.EXPORT_HF_SAFETENSORS``: "Export HF Safetensors" - User-defined
+* ``ProfileStep.EXPORT_ONNX``: "Export ONNX" - User-defined
+* ``ProfileStep.EXPORT_GGUF``: "Export GGUF" - User-defined
+
+**ONNX Quantization Steps:**
+
+* ``ProfileStep.PRE_PROCESS``: "Pre-process" - ✓ Auto-collected (by ONNX preprocessing)
+* ``ProfileStep.CALIBRATION``: "Calibration" - ✓ Auto-collected (by ONNX calibration)
+* ``ProfileStep.QUANTIZATION_MATMUL_NBITS``: "Quantization (MatMulNBits)" - ✓ Auto-collected (by MatMulNBits quantizer)
+* ``ProfileStep.QUANTIZATION_STATIC``: "Quantization (Static)" - ✓ Auto-collected (by static quantizer)
+* ``ProfileStep.QUANTIZATION_DYNAMIC``: "Quantization (Dynamic)" - ✓ Auto-collected (by dynamic quantizer)
+* ``ProfileStep.POST_PROCESS``: "Post-process" - ✓ Auto-collected (by ONNX postprocessing)
+* ``ProfileStep.FAST_FINETUNE``: "Fast Finetune" - Internal (when finetuning enabled)
+* ``ProfileStep.MODEL_CACHING``: "Model Caching" - Internal (when caching enabled)
+* ``ProfileStep.FLOAT_MODEL_VALIDATION``: "Float Model Validation" - Internal (when validation enabled)
+
+**Automatic Start/End Checkpoints:**
+
+When used with ``profiler.scope()``, the profiler automatically creates "Start" and "End" checkpoints:
+
+.. code-block:: python
+
+    with profiler.scope(ProfileStep.MODEL_LOADING):
+        # code here
+    # Creates: "Model Loading Start" and "Model Loading End" checkpoints
 
 Results
 -------
@@ -78,18 +196,59 @@ Example Output:
 
 .. code-block:: yaml
 
-    total_quantization_time_seconds: 45.20
+    # Quark Profiling Results
+    # Checkpoints are written in real-time as they occur
+
     memory_usage:
-      - step: "Pre-process Start"
-        timestamp: 1678886400.123
-        relative_time_secs: 0.000
-        memory_mb: 150.5
-        delta_mb: 0.0
-      - step: "Pre-process End"
-        timestamp: 1678886405.456
-        relative_time_secs: 5.333
-        memory_mb: 2048.0
-        delta_mb: 1897.5
+    - step: "Start"
+      timestamp: 1709395200.123
+      relative_time_secs: 0.0
+      cpu_memory_mb: 150.5
+      gpu_memory_mb: 0.0
+    - step: "Model Loading Start"
+      timestamp: 1709395200.456
+      relative_time_secs: 0.333
+      cpu_memory_mb: 155.2
+      gpu_memory_mb: 0.0
+    - step: "Model Loading End"
+      timestamp: 1709395205.789
+      relative_time_secs: 5.666
+      cpu_memory_mb: 2048.0
+      gpu_memory_mb: 1024.5
+    - step: "Model Quantization Start"
+      timestamp: 1709395206.012
+      relative_time_secs: 5.889
+      cpu_memory_mb: 2048.5
+      gpu_memory_mb: 1025.0
+    - step: "Model Quantization End"
+      timestamp: 1709395245.678
+      relative_time_secs: 45.555
+      cpu_memory_mb: 1536.0
+      gpu_memory_mb: 768.0
+    - step: "End"
+      timestamp: 1709395245.901
+      relative_time_secs: 45.778
+      cpu_memory_mb: 1530.0
+      gpu_memory_mb: 765.0
+
+    # Summary Metrics
+    total_quantization_time_seconds: 45.778
+    peak_memory_mb: 2048.5
+    gpu_peak_memory_mb: 1025.0
+
+    # Metric Definitions:
+    #
+    # Checkpoint Metrics (per record):
+    # - step: Name of the profiling checkpoint
+    # - timestamp: Unix timestamp (seconds since epoch)
+    # - relative_time_secs: Time elapsed since profiling started
+    # - cpu_memory_mb: Current RSS memory in megabytes
+    # - gpu_memory_mb: Current GPU memory usage in megabytes
+    #
+    # Summary Metrics (overall):
+    # - total_quantization_time_seconds: Total elapsed time from start to end
+    # - peak_memory_mb: Peak CPU memory (RSS) during profiling session
+    # - peak_gpu_memory_mb: Peak GPU memory during profiling session
 
 Output Format Details
 ~~~~~~~~~~~~~~~~~~~~~
@@ -100,6 +259,7 @@ The YAML output file consists of global statistics and a detailed log of memory 
 
 * ``total_quantization_time_seconds``: The total duration (in seconds) from the start to the stop of the profiler.
 * ``peak_memory_mb``: The maximum Resident Set Size (RSS) memory reached by the process during the profiled session. This provides an upper bound on memory consumption.
+* ``gpu_peak_memory_mb``: The maximum GPU memory usage in MB during the profiled session (when GPU profiling is enabled).
 
 **Checkpoint Metrics (within ``memory_usage``):**
 
@@ -108,8 +268,139 @@ This list contains snapshots recorded at each ``checkpoint()`` call.
 * ``step``: A descriptive string label for the quantization step or event (e.g., "Start", "Calibrate Method").
 * ``timestamp``: The absolute system timestamp (Unix epoch) of the event.
 * ``relative_time_secs``: Time in seconds elapsed since the profiler started. Use this to analyze the timing of sequential steps.
-* ``memory_mb``: Current memory usage (RSS) in Megabytes (MB).
-* ``delta_mb``: The increase in memory usage in Megabytes (MB) relative to the first recorded step ("Start"). This helps isolate the memory cost of specific operations.
+* ``cpu_memory_mb``: Current CPU memory usage (RSS) in Megabytes (MB).
+* ``gpu_memory_mb``: Current GPU memory usage in Megabytes (MB) (when GPU profiling is enabled).
+
+**Metric Definitions in Output:**
+
+The YAML output automatically includes detailed metric definitions at the bottom as comments. These definitions are dynamically generated from each metric's ``get_definition()`` method, so custom metrics will automatically have their definitions included in the output file.
+
+GPU Memory Profiling
+--------------------
+
+The GlobalProfiler automatically tracks GPU memory usage when GPUs are available. Both NVIDIA CUDA and AMD ROCm platforms are supported.
+
+**Platform Support:**
+
+* **CUDA (NVIDIA GPUs)**: Uses ``nvidia-smi`` to query GPU memory for devices in ``CUDA_VISIBLE_DEVICES``
+* **ROCm (AMD GPUs)**: Uses ``rocm-smi`` to query GPU memory for devices in ``CUDA_VISIBLE_DEVICES`` or ``HIP_VISIBLE_DEVICES``
+
+**Automatic GPU Detection:**
+
+GPU profiling is enabled automatically when GPUs are detected. The profiler will:
+
+* Profile all available GPUs if no environment variables are set
+* Profile specific GPUs when ``CUDA_VISIBLE_DEVICES`` or ``HIP_VISIBLE_DEVICES`` are set
+* Skip GPU profiling if no GPUs are available (CPU-only mode)
+
+**Best Practices for Accurate GPU Profiling:**
+
+For the most accurate GPU memory measurements, it is recommended to set ``CUDA_VISIBLE_DEVICES`` (or ``HIP_VISIBLE_DEVICES`` for ROCm) to isolate specific GPU(s). This prevents the profiler from including memory usage from other processes on shared GPUs:
+
+.. code-block:: bash
+
+    # For NVIDIA GPUs (recommended)
+    export CUDA_VISIBLE_DEVICES=0
+    export QUARK_PROFILING=1
+    python your_script.py
+
+    # For AMD GPUs (recommended)
+    export CUDA_VISIBLE_DEVICES=0  # or HIP_VISIBLE_DEVICES=0
+    export QUARK_PROFILING=1
+    python your_script.py
+
+If these environment variables are not set, the profiler will issue a warning and track all available GPUs. This may include memory from other processes, potentially leading to less accurate measurements.
+
+**GPU Metrics:**
+
+When GPU profiling is enabled, the following metrics are tracked:
+
+* ``gpu_memory_mb``: GPU memory usage at each checkpoint (in checkpoint records)
+* ``gpu_peak_memory_mb``: Peak GPU memory usage across all checkpoints (in summary metrics)
+
+If no GPUs are available, these metrics will not appear in the output YAML file.
+
+Framework-Specific Usage
+------------------------
+
+PyTorch Example
+~~~~~~~~~~~~~~~
+
+Complete example for PyTorch model quantization showing user-defined checkpoints:
+
+.. code-block:: python
+
+    import os
+    os.environ["QUARK_PROFILING"] = "1"
+
+    from quark.common.profiler import GlobalProfiler, ProfileStep
+    from quark.torch import ModelQuantizer
+
+    # Initialize profiler
+    profiler = GlobalProfiler(output_path="torch_profile.yaml")
+
+    # User-defined: Profile model loading
+    with profiler.scope(ProfileStep.MODEL_LOADING):
+        model = load_pretrained_model()
+
+    # User-defined: Profile dataset loading
+    with profiler.scope(ProfileStep.DATASET_LOADING):
+        calib_dataloader = get_calibration_data()
+
+    # Quark auto-profiles: MODEL_QUANTIZATION, CALIBRATION, FREEZE_MODEL, etc.
+    quantizer = ModelQuantizer(quant_config)
+    quantized_model = quantizer.quantize_model(model, calib_dataloader)
+    quantized_model = quantizer.freeze(quantized_model)
+
+    # User-defined: Profile export step
+    with profiler.scope(ProfileStep.EXPORT_ONNX):
+        export_onnx(quantized_model, "model.onnx")
+
+    # Results automatically saved to torch_profile.yaml
+    # Output includes both user-defined and Quark's internal checkpoints
+
+ONNX Example
+~~~~~~~~~~~~
+
+Complete example for ONNX model quantization:
+
+.. code-block:: python
+
+    import os
+    os.environ["QUARK_PROFILING"] = "1"
+
+    from quark.common.profiler import GlobalProfiler, ProfileStep
+    from quark.onnx import quantize_static
+
+    # Initialize profiler
+    profiler = GlobalProfiler(output_path="onnx_profile.yaml")
+
+    # User could add custom checkpoints for data preparation if needed
+    # with profiler.scope("Data Preprocessing"):
+    #     calibration_data_reader = prepare_calibration_data()
+
+    # Quark auto-profiles: PRE_PROCESS, CALIBRATION, QUANTIZATION_STATIC, POST_PROCESS
+    quantize_static(
+        model_input="float_model.onnx",
+        model_output="quantized_model.onnx",
+        calibration_data_reader=calibration_data_reader,
+    )
+
+    # Results automatically saved to onnx_profile.yaml
+    # Output includes Quark's internal checkpoints (no user intervention needed)
+
+**Automatic Internal Profiling:**
+
+When you call ONNX quantization functions, Quark automatically profiles these steps:
+
+* ``PRE_PROCESS`` - Model preprocessing
+* ``CALIBRATION`` - Calibration data collection
+* ``QUANTIZATION_STATIC`` / ``QUANTIZATION_DYNAMIC`` / ``QUANTIZATION_MATMUL_NBITS`` - Quantization phase
+* ``POST_PROCESS`` - Model postprocessing
+
+You only need to add user-defined checkpoints for your application-level operations.
+
+For more detailed ONNX profiling examples and workflow-specific guidance, see :doc:`onnx/tutorial_profiling`.
 
 Creating Custom Metrics
 -----------------------
@@ -132,7 +423,7 @@ To create a custom checkpoint metric, extend the ``CheckpointMetric`` class and 
 .. code-block:: python
 
     from quark.common.profiler import (
-        Profiler,
+        GlobalProfiler,
         CheckpointMetric,
         MetricContext,
     )
@@ -161,11 +452,9 @@ To create a custom checkpoint metric, extend the ``CheckpointMetric`` class and 
                 return None  # Skip this metric if unavailable
 
     # Register and use the custom metric
-    profiler = Profiler()
-    profiler.register_metric(GpuMemoryMetric())
-    profiler.start()
-    profiler.checkpoint("GPU Operation")
-    profiler.stop()
+    profiler = GlobalProfiler()
+    profiler.checkpoint_metrics.append(GpuMemoryMetric())
+    profiler._checkpoint("GPU Operation")
 
 Creating a Custom Summary Metric
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -175,7 +464,7 @@ To create a custom summary metric, extend the ``SummaryMetric`` class:
 .. code-block:: python
 
     from quark.common.profiler import (
-        Profiler,
+        GlobalProfiler,
         SummaryMetric,
         MetricContext,
     )
@@ -201,11 +490,10 @@ To create a custom summary metric, extend the ``SummaryMetric`` class:
             return None
 
     # Register and use the custom metric
-    profiler = Profiler()
-    profiler.register_metric(ModelSizeMetric("output_model.onnx"))
-    profiler.start()
+    profiler = GlobalProfiler()
+    profiler.summary_metrics.append(ModelSizeMetric("output_model.onnx"))
     # ... quantization ...
-    profiler.stop()
+    # Results written on exit
 
 MetricContext
 ~~~~~~~~~~~~~
@@ -214,11 +502,15 @@ The ``MetricContext`` dataclass provides all the information a metric might need
 
 * ``start_time``: Unix timestamp when profiling started.
 * ``end_time``: Unix timestamp when profiling stopped (only for summary metrics).
-* ``base_memory``: Baseline memory in bytes recorded at start.
+* ``base_memory``: Baseline CPU memory in bytes recorded at start.
 * ``process``: The ``psutil.Process`` object (may be None).
 * ``step_name``: Name of the current checkpoint (only for checkpoint metrics).
 * ``current_time``: Unix timestamp of the current checkpoint.
-* ``current_memory``: Current memory usage in bytes.
+* ``current_memory``: Current CPU memory usage in bytes.
+* ``gpu_available``: Whether GPU profiling is enabled.
+* ``gpu_baseline_memory``: Baseline GPU memory in bytes.
+* ``gpu_current_memory``: Current GPU memory in bytes (only for checkpoint metrics).
+* ``gpu_peak_memory``: Peak GPU memory in bytes (only for summary metrics).
 
 Requirements
 ------------

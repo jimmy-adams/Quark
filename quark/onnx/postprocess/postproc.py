@@ -9,7 +9,7 @@ import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod
 from onnxruntime.quantization.quant_utils import QuantType
 
-from quark.common.profiler import GlobalProfiler, ProfileStep
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.onnx.algorithm import apply_post_quant_algorithms
 from quark.onnx.calibration import CachedDataReader
@@ -21,7 +21,6 @@ from quark.onnx.tools.remove_bf16_cast import remove_bf16_cast
 from quark.onnx.tools.remove_qdq_between_ops import remove_qdq_between_ops
 from quark.onnx.tools.remove_qdq_mul_add import remove_qdq_mul_add
 from quark.onnx.tools.replace_bfloat16_qdq_cast import replace_bfloat16_qdq_cast
-from quark.onnx.utils.system_utils import Profiler
 
 logger = ScreenLogger(__name__)
 
@@ -177,7 +176,6 @@ def apply_post_quantization_algorithms(
         data_reader.reset_iter()
 
     if include_fast_ft:
-        GlobalProfiler().checkpoint(ProfileStep.FAST_FINETUNE_START)
         quant_model = apply_post_quant_algorithms(
             float_model,
             quant_model,
@@ -186,7 +184,6 @@ def apply_post_quantization_algorithms(
             extra_options=extra_options,
             algorithm="FastFinetune",
         )
-        GlobalProfiler().checkpoint(ProfileStep.FAST_FINETUNE_END)
         data_reader.reset_iter()
 
     return quant_model
@@ -254,7 +251,7 @@ def apply_post_optimization_after_algo(
 
 
 @log_errors
-@Profiler(msg=[["post process(including finetuning)"]])
+@profile_scope(ProfileStep.POST_PROCESS)
 def apply_post_process(
     float_model: onnx.ModelProto,
     quant_model: onnx.ModelProto,

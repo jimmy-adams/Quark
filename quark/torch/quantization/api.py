@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 import quark.torch.kernel
+from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.import_utils import is_safetensors_available, is_transformers_available
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.algorithm.api import add_algorithm_config_by_model, apply_advanced_quant_algo
@@ -54,10 +55,8 @@ from quark.torch.utils import (
     QUARK_COUNT_OBSERVED_SAMPLES,
     QUARK_TOKENS_DISTRIBUTION_PATH,
     TOKEN_DISTRIBUTION_THRESHOLD,
-    GPUMemoryProfiling,
     create_pack_method,
     getattr_recursive,
-    gpu_memory_profiled,
     setattr_recursive,
 )
 
@@ -114,6 +113,7 @@ class ModelQuantizer:
                 config_parsing_result = "weight quantization and activation static quantization"
         logger.info(f"Using {config_parsing_result}.")
 
+    @profile_scope(ProfileStep.MODEL_QUANTIZATION)
     def quantize_model(
         self,
         model: nn.Module,
@@ -177,21 +177,20 @@ class ModelQuantizer:
         """
         logger.info(f"Quantizing with the quantization configuration:\n{self.config}")
 
-        with GPUMemoryProfiling("quantize_model"):
-            # Step0: Pre quant device check
-            self._check_model_device(model)
+        # Step0: Pre quant device check
+        self._check_model_device(model)
 
-            # Step1: Prepare quantization model for graph mode and eager mode
-            model = self._prepare_model(model)
+        # Step1: Prepare quantization model for graph mode and eager mode
+        model = self._prepare_model(model)
 
-            # Step2[optional]: Apply Advanced quant algo such as gptq, awq, qronos ...
-            model = self._apply_advanced_quant_algo(model, dataloader)
+        # Step2[optional]: Apply Advanced quant algo such as gptq, awq, qronos ...
+        model = self._apply_advanced_quant_algo(model, dataloader)
 
-            # Step3[optional]: Do calibration
-            model = self._do_calibration(model, dataloader)
+        # Step3[optional]: Do calibration
+        model = self._do_calibration(model, dataloader)
 
-            # Step4[optional]: Post calib optimization
-            model = self._do_post_calib_optimazation(model)
+        # Step4[optional]: Post calib optimization
+        model = self._do_post_calib_optimazation(model)
 
         # Log warnings in case certain layers use static activation quantization but did not receive
         # calibration samples.
@@ -224,7 +223,6 @@ class ModelQuantizer:
 
         return model
 
-    @gpu_memory_profiled(tag=" DirectQuantizeCheckpoint")  # type: ignore[arg-type]
     def direct_quantize_checkpoint(
         self,
         pretrained_model_path: str,
@@ -304,6 +302,7 @@ class ModelQuantizer:
 
     @staticmethod
     @torch.no_grad()
+    @profile_scope(ProfileStep.FREEZE_MODEL)
     def freeze(
         model: nn.Module | torch.fx.GraphModule, quantize: bool | None = None
     ) -> nn.Module | torch.fx.GraphModule:
@@ -399,6 +398,7 @@ class ModelQuantizer:
         logger.info("Freeze model end.")
         return model
 
+    @profile_scope(ProfileStep.MODEL_PREPARATION)
     def _prepare_model(self, model: nn.Module) -> nn.Module:
         if self.config.quant_mode is QuantizationMode.eager_mode:
             model = process_model_transformation(model, self.config)
@@ -414,6 +414,7 @@ class ModelQuantizer:
 
             return prepare_quant_model(model, self.config).eval()  # type: ignore [arg-type]
 
+    @profile_scope(ProfileStep.ADVANCED_ALGORITHMS)
     def _apply_advanced_quant_algo(
         self,
         model: nn.Module,
@@ -497,6 +498,7 @@ class ModelQuantizer:
     # when using multi_device, you must add it here or offload will fail.
     # The gpu memory used for gradients cannot be cleaned up by torch.cuda.empty_cache()
     @torch.no_grad()
+    @profile_scope(ProfileStep.CALIBRATION)
     def _do_calibration(
         self,
         model: nn.Module,
