@@ -49,7 +49,7 @@ EOF
 
 if [ $? -eq 1 ]; then
     pip uninstall -y torchvision torch
-    pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
+    pip install torch~=2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/rocm7.1
     conda list torch
 else
     echo "No need to install torch 2.6.0"
@@ -59,6 +59,7 @@ fi
 pip install -r ../../../contrib/llm_eval/requirements.txt
 pip install -r requirements.txt
 pip install pillow
+pip install transformers==4.57.6
 
 if [ -n "$HF_HOME" ]; then
     declare -A MODEL_DATAPATH=(

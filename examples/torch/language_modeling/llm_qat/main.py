@@ -316,9 +316,12 @@ def run(training_args, data_args, export_args):
         if training_args.gradient_checkpointing and training_args.gradient_checkpointing_kwargs is None:
             training_args.gradient_checkpointing_kwargs = {"use_reentrant": True}
 
+        import transformers
+
+        trainer_tokenizer_kwarg = "processing_class" if transformers.__version__ >= "5.0.0" else "tokenizer"
         trainer = Trainer(
             model=model,
-            tokenizer=tokenizer,
+            **{trainer_tokenizer_kwarg: tokenizer},
             args=training_args,
             compute_metrics=compute_metrics,
             preprocess_logits_for_metrics=preprocess_logits_for_metrics,
