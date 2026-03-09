@@ -192,14 +192,16 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
@@ -272,14 +274,16 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
@@ -352,14 +356,16 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: uint4_wo_32
               base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
@@ -442,12 +448,13 @@ jobs:
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: uint4_wo_128
               base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_qronos"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
@@ -584,14 +591,16 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
@@ -666,12 +675,13 @@ jobs:
               require_gpu_count: 1
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: w_uint4_per_channel_asym
               base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_channel_asym_with_gptq"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
@@ -704,14 +714,16 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: int4_wo_128
               base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
@@ -827,12 +839,13 @@ jobs:
               require_gpu_count: 1
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: w_mxfp4
               base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_mxfp4_smoothquant"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
@@ -865,14 +878,16 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_mxfp4_awq"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: w_mxfp4
               base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_mxfp4_awq"
               model_name: Gemma2_2B
               model_path_suffix: google/gemma-2-2b
@@ -979,12 +994,13 @@ jobs:
               require_gpu_count: 1
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: chatglm3-6b
-              model_path_suffix: THUDM/chatglm3-6b
+              model_path_suffix: zai-org/chatglm3-6b
               quant_scheme: w_int8_a_int8_per_token_dynamic
               base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct

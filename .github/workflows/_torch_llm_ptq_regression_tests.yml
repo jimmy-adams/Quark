@@ -98,7 +98,7 @@ jobs:
           --python-version ${{ inputs.python_version }} \
           --pytorch-version ${{ inputs.torch_version }} \
           --onnxruntime-version ${{ inputs.onnxruntime_version }} \
-          --transformers-version ${{ inputs.transformers_version }}
+          --transformers-version ${{ matrix.transformers_version || inputs.transformers_version }}
     - name: Configure Docker login (when needed) and pull image
       id: docker-pull
       uses: ./.github/actions/docker_login_and_pull
@@ -137,7 +137,7 @@ jobs:
           '${{ inputs.onnxruntime_version }}' \
           '${{ inputs.torch_version }}' \
           '${{ inputs.accelerator_version }}' \
-          '${{ inputs.transformers_version }}'"
+          '${{ matrix.transformers_version || inputs.transformers_version }}'"
         docker run \
         --rm \
         --network=host \
