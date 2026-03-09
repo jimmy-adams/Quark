@@ -4277,14 +4277,14 @@ void AMDGQOKernel::Compute(
     getContextChunkSize(seq_len, total_seq_len, local_window_size_);
   use_context_chunk_ = run_context_chunk(total_seq_len, seq_len);
 
-  auto chunked_max_seq_len =
-    use_context_chunk_ ? context_chunk_size_ : maxSeqLength();
+  auto chunked_total_seq_len =
+    use_context_chunk_ ? context_chunk_size_ : total_seq_len;
 
   const auto& flash_mha_granularity = setFlashMhaGranularity();
   std::vector<size_t> default_granularity = {1024, 2048, 3072, 4096};
   npu_kernel_size_ = getNPUKernelGranularity(
-    total_seq_len, use_flash_mha_ ? flash_mha_granularity : default_granularity,
-    maxSeqLength()
+    chunked_total_seq_len,
+    use_flash_mha_ ? flash_mha_granularity : default_granularity
   );
 
   const auto is_supported =
@@ -4295,8 +4295,7 @@ void AMDGQOKernel::Compute(
     use_aie_rope_ = 0;
   }
 
-  npu_kernel_size_q_ =
-    getNPUKernelGranularity(seq_len, default_granularity, chunked_max_seq_len);
+  npu_kernel_size_q_ = getNPUKernelGranularity(seq_len);
 
   q_seq_len_ = npu_kernel_size_;
   total_seq_len_ = total_seq_len;

@@ -156,7 +156,7 @@ size_t getStackSize(
 
 }  // namespace
 
-std::string getModelDirectory(
+fs::path getModelDirectory(
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
   // 1. dd_cache explicitly provided
@@ -175,11 +175,11 @@ std::string getModelDirectory(
     // If dd_cache points to cache/.cache, return its parent as base directory
     const auto name = p.filename().string();
     if (name == "cache" || name == ".cache") {
-      return p.parent_path().string();
+      return p.parent_path();
     }
 
     // Otherwise treat dd_cache as base cache directory
-    return p.string();
+    return p;
   }
 
   // 2. Infer from external_data_file
@@ -189,11 +189,11 @@ std::string getModelDirectory(
 
     if (fs::exists(external_data_path) &&
         fs::is_directory(external_data_path)) {
-      return external_data_path.lexically_normal().string();
+      return external_data_path.lexically_normal();
     }
 
     // external_data_file is a file, use its parent directory
-    return external_data_path.parent_path().lexically_normal().string();
+    return external_data_path.parent_path().lexically_normal();
   }
 
   throw std::runtime_error(
@@ -209,14 +209,14 @@ std::string getCacheDirectory(
 
   // Resolve actual cache directory: <base>/cache or <base>/.cache
   for (const auto& sub : {"cache", ".cache"}) {
-    fs::path p = fs::path(model_directory) / sub;
+    fs::path p = model_directory / sub;
     if (fs::exists(p) && fs::is_directory(p)) {
       return p.string();
     }
   }
 
   throw std::runtime_error(
-    "No valid cache directory found under: " + model_directory
+    "No valid cache directory found under: " + model_directory.string()
   );
 }
 
@@ -413,7 +413,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       model_type_ == ModelType::Unknown
         ? getConfig(model_type_, preemption, model_hash)
         : getConfig(model_type_, preemption, model_hash);
-    cfg.cache_dir = model_directory_;
+    cfg.cache_dir = model_directory_.string();
 
     use_shared_memory_ = useSharedMemory(model_type_);
 
@@ -468,16 +468,16 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     const auto metastate_filename = "dd_metastate_" +
                                     ModelTypeToString(model_type_) + "_" +
                                     node_name_ + ".state";
-    const auto metastate_filepath = model_directory_ + "/" + metastate_filename;
+    const auto metastate_filepath = model_directory_ / metastate_filename;
     bool force_compile =
       !compile_fusion_rt_.empty() && compile_fusion_rt_ == "1";
-    if (force_compile || !fs::exists(fs::path(metastate_filepath))) {
+    if (force_compile || !fs::exists(metastate_filepath)) {
       rt_->compile(meta_, "", cfg);
       rt_->save_state(metastate_filename);
     }
     rt_->load_state(
-      metastate_filepath, OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(),
-      dd_const_key_, cfg
+      metastate_filepath.string(),
+      OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(), dd_const_key_, cfg
     );
 
     rt_->init(meta_, "", cfg);

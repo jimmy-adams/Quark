@@ -462,6 +462,11 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(gqa, new_node)
     seq_len = output_shape[1]
+    if seq_len != 1:
+        _logger.warning(
+            f"Expected sequence length of 1 for {gqa.name}, but got {seq_len}. Setting sequence length to 1."
+        )
+        seq_len = 1
     total_seq_len = past_k_shape[2]
 
     if window_size > 0:

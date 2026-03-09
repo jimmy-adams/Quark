@@ -153,21 +153,17 @@ class NpuOp : public ExecutionProviderExtensions {
   //            this helps to simplify re-binding xrt::bo logic
   size_t getNPUKernelGranularity(
     std::int64_t prompt_size,
-    const std::vector<size_t>& granularity_options = {1024, 2048, 3072, 4096},
-    size_t max_length = 0
+    const std::vector<size_t>& granularity_options = {1024, 2048, 3072, 4096}
   ) {
     assert(
       std::is_sorted(granularity_options.begin(), granularity_options.end()) &&
       "granularity_options should be sorted"
     );
-    if (max_length == 0) {
-      max_length = maxSeqLength();
-    }
 
-    if (prompt_size > max_length) {
+    if (prompt_size > maxSeqLength()) {
       throw std::invalid_argument(
         "Prompt size " + std::to_string(prompt_size) +
-        " exceeds max sequence length " + std::to_string(max_length) +
+        " exceeds max sequence length " + std::to_string(maxSeqLength()) +
         ". Set a higher value with the hybrid_opt_max_seq_length option in the "
         "session options"
       );
@@ -179,7 +175,7 @@ class NpuOp : public ExecutionProviderExtensions {
       }
     }
 
-    return max_length;
+    return maxSeqLength();
   }
 
   bool static getPrefillBufferRelease(size_t npu_kernel_size) {

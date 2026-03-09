@@ -74,6 +74,9 @@ class GenAiConfig:
     def set_search_option(self, option: str, value: Any) -> None:
         self.config["search"][option] = value
 
+    def has_search_option(self, option: str) -> bool:
+        return option in self.config["search"]
+
     def set_filename(self, filename: str) -> None:
         self._config_model()["filename"] = filename
 

@@ -434,8 +434,10 @@ class LlmModelBase:
         self.keep_external_data = True
 
     def _enable_chunking(self) -> None:
-        if self._long_context() and self.llm_mode in {LlmMode.NPU_EAGER, LlmMode.NPU_TOKEN_FUSION}:
+        if self._long_context() and self.llm_mode in {LlmMode.HYBRID, LlmMode.NPU_EAGER, LlmMode.NPU_TOKEN_FUSION}:
             self.genai_config.set_option("hybrid_opt_chunk_context", "1")
+            if self.genai_config.has_search_option("chunk_size"):
+                self.genai_config.set_option("hybrid_opt_chunk_context_threshold", "1")
 
     def _long_context(self) -> bool:
         return self.args.max_seq_len > self.default_max_seq_len

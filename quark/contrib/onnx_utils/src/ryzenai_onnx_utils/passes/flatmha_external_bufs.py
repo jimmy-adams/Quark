@@ -80,6 +80,13 @@ def replacement(
 
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(mha.output[1], extractor)
     state_idx = 1 if pos_offset else 0
+    if window_offset_input > 0 and pos_offset:
+        state_idx = 2
+    # sin/cos
+    sin_cos_shape = ryzenai_onnx_utils.matcher.get_shape(mha.input[4 + ort_offset], extractor)
+    ryzenai_onnx_utils.matcher.add_attribute(
+        mha, "update_tensor_offsets", [4 + ort_offset, state_idx, mul_func, sin_cos_shape[-1] * 2]
+    )
     if window_offset_input > 0:
         # if op has window_size supported in NPU, we should update past k v state
         ryzenai_onnx_utils.matcher.append_value_in_attribute(
@@ -88,13 +95,7 @@ def replacement(
         ryzenai_onnx_utils.matcher.append_value_in_attribute(
             mha, "update_tensor_offsets", [2 + ort_offset, 1, mul_func, present_k_shape[-1] * 2]
         )
-        state_idx = 2
 
-    # sin/cos
-    sin_cos_shape = ryzenai_onnx_utils.matcher.get_shape(mha.input[4 + ort_offset], extractor)
-    ryzenai_onnx_utils.matcher.add_attribute(
-        mha, "update_tensor_offsets", [4 + ort_offset, state_idx, mul_func, sin_cos_shape[-1] * 2]
-    )
     # present_k
     ryzenai_onnx_utils.matcher.append_value_in_attribute(
         mha,
