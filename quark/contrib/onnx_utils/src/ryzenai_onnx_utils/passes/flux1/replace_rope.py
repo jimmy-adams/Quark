@@ -16,7 +16,6 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    # print(subgraph)
     new_nodes = subgraph[0:30]
     new_tvis = []
     new_initializers = []
@@ -106,23 +105,190 @@ def replacement(
     # batch, num_heads, sequence_length, head_size
     input_shape = ryzenai_onnx_utils.matcher.get_shape(subgraph[30].output[0], extractor)
     batch_size, seq_len, num_head, head_dim = input_shape
+    # Check if seq_len and batch_size are static (integers)
+    is_static = isinstance(seq_len, int) and isinstance(batch_size, int)
 
-    position_ids_data = np.arange(seq_len, dtype=np.int64).reshape(1, -1)
-    position_ids_data = np.tile(position_ids_data, (batch_size, 1))
-    position_ids = onnx.helper.make_tensor(
-        "position_ids",
-        onnx.TensorProto.INT64,
-        position_ids_data.shape,
-        position_ids_data.tobytes(),
-        raw=True,
-    )
-    new_initializers.append(position_ids)
+    if is_static:
+        # Static shape: create constant position_ids
+        position_ids_data = np.arange(seq_len, dtype=np.int64).reshape(1, -1)
+        position_ids_data = np.tile(position_ids_data, (batch_size, 1))
+        position_ids = onnx.helper.make_tensor(
+            "position_ids" + pass_id,
+            onnx.TensorProto.INT64,
+            position_ids_data.shape,
+            position_ids_data.tobytes(),
+            raw=True,
+        )
+        new_initializers.append(position_ids)
+        position_ids_tvi = onnx.helper.make_tensor_value_info(
+            "position_ids" + pass_id,
+            onnx.TensorProto.INT64,
+            position_ids_data.shape,
+        )
+        position_ids_name = "position_ids" + pass_id
+        new_tvis.append(position_ids_tvi)
+    else:
+        # Dynamic shape: generate position_ids using ONNX operations
+        input_tensor_name = subgraph[30].input[0]
 
-    position_ids_tvi = onnx.helper.make_tensor_value_info(
-        "position_ids",
-        onnx.TensorProto.INT64,
-        position_ids_data.shape,
-    )
+        # Step 1: Get shape of input tensor
+        shape_output = f"position_ids_shape_{pass_id}"
+        shape_node = onnx.helper.make_node(
+            "Shape",
+            inputs=[input_tensor_name],
+            outputs=[shape_output],
+            name=f"position_ids_shape_{pass_id}",
+        )
+        shape_tvi = onnx.helper.make_tensor_value_info(
+            shape_output,
+            onnx.TensorProto.INT64,
+            [4],  # [batch, seq_len, num_head, head_dim]
+        )
+        new_nodes.append(shape_node)
+        new_tvis.append(shape_tvi)
+
+        # Step 2: Gather seq_len (index 1)
+        gather_indices = onnx.helper.make_tensor(
+            f"position_ids_gather_idx_{pass_id}",
+            onnx.TensorProto.INT64,
+            [1],
+            [1],  # Get seq_len at index 1
+        )
+        new_initializers.append(gather_indices)
+        gather_output = f"position_ids_seq_len_{pass_id}"
+        gather_node = onnx.helper.make_node(
+            "Gather",
+            inputs=[shape_output, gather_indices.name],
+            outputs=[gather_output],
+            name=f"position_ids_gather_{pass_id}",
+            axis=0,
+        )
+        gather_tvi = onnx.helper.make_tensor_value_info(
+            gather_output,
+            onnx.TensorProto.INT64,
+            [1],
+        )
+        new_nodes.append(gather_node)
+        new_tvis.append(gather_tvi)
+
+        # Step 3: Create constants for Range: start=0, delta=1
+        start_const = onnx.helper.make_tensor(
+            f"position_ids_start_{pass_id}",
+            onnx.TensorProto.INT64,
+            [],
+            [0],
+        )
+        delta_const = onnx.helper.make_tensor(
+            f"position_ids_delta_{pass_id}",
+            onnx.TensorProto.INT64,
+            [],
+            [1],
+        )
+        new_initializers.extend([start_const, delta_const])
+
+        # Step 4: Range(0, seq_len, 1) to generate [0, 1, 2, ..., seq_len-1]
+        range_output = f"position_ids_range_{pass_id}"
+        range_node = onnx.helper.make_node(
+            "Range",
+            inputs=[start_const.name, gather_output, delta_const.name],
+            outputs=[range_output],
+            name=f"position_ids_range_{pass_id}",
+        )
+        range_tvi = onnx.helper.make_tensor_value_info(
+            range_output,
+            onnx.TensorProto.INT64,
+            None,  # Dynamic shape
+        )
+        new_nodes.append(range_node)
+        new_tvis.append(range_tvi)
+
+        # Step 5: Unsqueeze to add batch dimension: [seq_len] -> [1, seq_len]
+        unsqueeze1_output = f"position_ids_unsqueeze1_{pass_id}"
+        unsqueeze1_axes = onnx.helper.make_tensor(
+            f"position_ids_unsqueeze1_axes_{pass_id}",
+            onnx.TensorProto.INT64,
+            [1],
+            [0],
+        )
+        new_initializers.append(unsqueeze1_axes)
+        unsqueeze1_node = onnx.helper.make_node(
+            "Unsqueeze",
+            inputs=[range_output, unsqueeze1_axes.name],
+            outputs=[unsqueeze1_output],
+            name=f"position_ids_unsqueeze1_{pass_id}",
+        )
+        unsqueeze1_tvi = onnx.helper.make_tensor_value_info(
+            unsqueeze1_output,
+            onnx.TensorProto.INT64,
+            [1, seq_len],
+        )
+        new_nodes.append(unsqueeze1_node)
+        new_tvis.append(unsqueeze1_tvi)
+
+        # Step 6: Get batch_size (index 0) and create repeats [batch_size, 1] for Tile
+        gather_batch_idx = onnx.helper.make_tensor(
+            f"position_ids_gather_batch_idx_{pass_id}",
+            onnx.TensorProto.INT64,
+            [1],
+            [0],  # Get batch_size at index 0
+        )
+        new_initializers.append(gather_batch_idx)
+        gather_batch_output = f"position_ids_batch_size_{pass_id}"
+        gather_batch_node = onnx.helper.make_node(
+            "Gather",
+            inputs=[shape_output, gather_batch_idx.name],
+            outputs=[gather_batch_output],
+            name=f"position_ids_gather_batch_{pass_id}",
+            axis=0,
+        )
+        gather_batch_tvi = onnx.helper.make_tensor_value_info(
+            gather_batch_output,
+            onnx.TensorProto.INT64,
+            [1],
+        )
+        new_nodes.append(gather_batch_node)
+        new_tvis.append(gather_batch_tvi)
+
+        # Create constant [1] and concat with gather_batch_output to get [batch_size, 1] for Tile repeats
+        ones_const = onnx.helper.make_tensor(
+            f"position_ids_ones_{pass_id}",
+            onnx.TensorProto.INT64,
+            [1],
+            [1],
+        )
+        new_initializers.append(ones_const)
+
+        # Concat gather_batch_output [1] and ones_const [1] to get [2] shape: [batch_size, 1]
+        repeats_output = f"position_ids_repeats_{pass_id}"
+        concat_repeats_node = onnx.helper.make_node(
+            "Concat",
+            inputs=[gather_batch_output, ones_const.name],
+            outputs=[repeats_output],
+            name=f"position_ids_concat_repeats_{pass_id}",
+            axis=0,
+        )
+        repeats_tvi = onnx.helper.make_tensor_value_info(
+            repeats_output,
+            onnx.TensorProto.INT64,
+            [2],  # [batch_size, 1]
+        )
+        new_nodes.append(concat_repeats_node)
+        new_tvis.append(repeats_tvi)
+
+        # Step 7: Tile to expand: [1, seq_len] -> [batch_size, seq_len]
+        position_ids_name = f"position_ids_{pass_id}"
+        tile_node = onnx.helper.make_node(
+            "Tile",
+            inputs=[unsqueeze1_output, repeats_output],
+            outputs=[position_ids_name],
+            name=f"position_ids_tile_{pass_id}",
+        )
+        position_ids_tvi = onnx.helper.make_tensor_value_info(
+            position_ids_name,
+            onnx.TensorProto.INT64,
+            None,  # [batch_size, seq_len] - dynamic
+        )
+        new_nodes.append(tile_node)
     new_tvis.append(position_ids_tvi)
 
     rope_node_name = subgraph[36].name + "_rope"
@@ -134,7 +300,7 @@ def replacement(
     new_tvis.append(rope_tvi)
     new_rope = onnx.helper.make_node(
         "RotaryEmbedding",
-        inputs=[subgraph[30].input[0], "position_ids", cos_cache_name, sin_cache_name],
+        inputs=[subgraph[30].input[0], position_ids_name, cos_cache_name, sin_cache_name],
         outputs=[rope_tvi.name],
         name="rotary_embedding" + f"_out_{pass_id}",
         domain="com.microsoft",

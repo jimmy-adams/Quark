@@ -7,7 +7,7 @@ import ryzenai_onnx_utils
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
-def is_supported_pattern(extractor, shape, gather, div, mul, unsqueeze) -> bool:
+def is_supported_pattern(extractor, shape, gather, mul, unsqueeze) -> bool:
     """Check if the pattern can be optimized to a constant."""
     # Check if gather has constant indices
     if len(gather.input) != 2:
@@ -20,11 +20,6 @@ def is_supported_pattern(extractor, shape, gather, div, mul, unsqueeze) -> bool:
     gather_axis = onnx.helper.get_node_attr_value(gather, "axis")
     if gather_axis != 0:
         return False
-    if div is not None:
-        if len(div.input) != 2:
-            return False
-        if not ryzenai_onnx_utils.matcher.is_initializer(div.input[1], extractor):
-            return False
     if mul is not None:
         if len(mul.input) != 2:
             return False
@@ -41,7 +36,7 @@ def is_supported_pattern(extractor, shape, gather, div, mul, unsqueeze) -> bool:
     return True
 
 
-def get_constant_value(shape, gather, div, mul, extractor):
+def get_constant_value(shape, gather, mul, extractor):
     input_shape = ryzenai_onnx_utils.matcher.get_shape(shape.input[0], extractor)
     gather_indices = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gather.input[1], extractor)
 
@@ -58,11 +53,7 @@ def get_constant_value(shape, gather, div, mul, extractor):
         if isinstance(gather_output, str):
             return None
 
-    div_output = gather_output
-    if div is not None:
-        div_input1 = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(div.input[1], extractor)
-        div_output = np.divide(gather_output, div_input1)
-    mul_output = div_output
+    mul_output = gather_output
     if mul is not None:
         mul_input1 = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(mul.input[1], extractor)
         mul_output = np.array(gather_output) * mul_input1
@@ -75,20 +66,17 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    shape, gather, div, mul, unsqueeze = None, None, None, None, None
+    shape, gather, mul, unsqueeze = None, None, None, None
     if len(subgraph) == 3:
         shape, gather, unsqueeze = subgraph
     elif len(subgraph) == 4:
-        shape, gather, div, unsqueeze = subgraph
-    elif len(subgraph) == 5:
-        shape, gather, div, mul, unsqueeze = subgraph
+        shape, gather, mul, unsqueeze = subgraph
     else:
         raise ValueError(f"Unexpected number of nodes in subgraph: {len(subgraph)}")
-
-    if not is_supported_pattern(extractor, shape, gather, div, mul, unsqueeze):
+    if not is_supported_pattern(extractor, shape, gather, mul, unsqueeze):
         return subgraph, [], None
 
-    constant_value = get_constant_value(shape, gather, div, mul, extractor)
+    constant_value = get_constant_value(shape, gather, mul, extractor)
     if constant_value is None:
         return subgraph, [], None
 
@@ -146,17 +134,6 @@ def replacement(
             name=f"{gather.name}_{pass_id}",
         )
         new_nodes.append(gather_node)
-    if div is not None:
-        div_fanouts = ryzenai_onnx_utils.matcher.find_nodes_by_input(div.output[0], extractor.graph)
-        if len(div_fanouts) > 1:
-            # create div node
-            div_node = onnx.helper.make_node(
-                "Div",
-                inputs=div.input,
-                outputs=div.output,
-                name=f"{div.name}_{pass_id}",
-            )
-            new_nodes.append(div_node)
     unsequeeze_fanouts = ryzenai_onnx_utils.matcher.find_nodes_by_input(unsqueeze.output[0], extractor.graph)
     if len(unsequeeze_fanouts) > 1:
         # create unsqueeze node
@@ -182,7 +159,15 @@ def replacement(
     return new_nodes, [constant_tensor], [constant_tensor_value_info]
 
 
-PATTERN = ["Shape([?], a0)", "Gather([a0,?],a1)", "Unsqueeze([a1,?],a2)"]
+PATTERN = [
+    ["Shape([?], a0)", "Gather([a0,?],a1)", "Unsqueeze([a1,?],a2)"],
+    [
+        "Shape([?], a0)",
+        "Gather([a0,?],a1)",
+        "Mul([a1,?],a2)",
+        "Unsqueeze([a2,?],a3)",
+    ],
+]
 
 
-REPLACEMENT = replacement
+REPLACEMENT = [replacement] * len(PATTERN)
