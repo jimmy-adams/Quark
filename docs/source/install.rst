@@ -44,11 +44,11 @@ We will install Quark from PyPI, which will pull in required dependencies.
 
    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
 
-Next, if you are using the ONNX-to-ONNX flow in Quark, please install ONNX Runtime. We recommend using an ONNX Runtime version ≥ 1.21.1 and ≤ 1.23.2 for compatibility.
+Next, if you are using the ONNX-to-ONNX flow in Quark, please install ONNX Runtime. We recommend using an ONNX Runtime version ≥ 1.22.2 and ≤ 1.24.2 for compatibility.
 
 .. code-block:: bash
 
-   pip install "onnxruntime>=1.21.1,<=1.23.2"
+   pip install "onnxruntime>=1.22.2,<=1.24.2"
 
 Next, if you are using the OnnxRuntime Gen AI (OGA) Flow for LLM models, please install ONNX Runtime Gen AI.
 
@@ -133,19 +133,19 @@ Linux
 """""
 .. note::
 
-   The commands below assume **ROCm 6.4**, but for a different ROCm version or further options, consult the `PyTorch <https://pytorch.org/get-started/locally/>`__ install guide.
+   The commands below assume **ROCm 7.1**, but for a different ROCm version or further options, consult the `PyTorch <https://pytorch.org/get-started/locally/>`__ install guide.
 
-To install **PyTorch with ROCm** 6.4 GPU support, in a Python environment using ``pip``:
-
-.. code-block:: bash
-
-   pip install torch torchvision --index-url https://download.pytorch.org/whl/rocm6.4
-
-To install **PyTorch with CUDA** 12.6 GPU support:
+To install **PyTorch with ROCm** 7.1 GPU support, in a Python environment using ``pip``:
 
 .. code-block:: bash
 
-   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
+   pip install torch torchvision --index-url https://download.pytorch.org/whl/rocm7.1
+
+To install **PyTorch with CUDA** 13.0 GPU support:
+
+.. code-block:: bash
+
+   pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
 
 If neither of these combinations is available on your system, you may install without GPU support:
 
@@ -157,14 +157,14 @@ If neither of these combinations is available on your system, you may install wi
 Install ONNX Runtime
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-ONNX Runtime version >=1.21.1 and <=1.23.2 is required.
+ONNX Runtime version >=1.23.2 and <=1.24.2 is required.
 
 Windows
 """""""
 .. note::
    ROCm support on Windows is under active development and will be made available in a future release.
 
-To install **ONNX Runtime with CUDA** 12.X GPU support, in a Python environment using ``pip``:
+To install **ONNX Runtime with CUDA** 13.X GPU support, in a Python environment using ``pip``:
 
 .. code-block:: bash
 
@@ -181,15 +181,15 @@ Linux
 """""
 .. note::
 
-   The commands below assume **ROCm 6.4.4**, but for a different ROCm version or further options, consult the `ONNX Runtime <https://onnxruntime.ai/docs/install/#install-onnx-runtime-gpu-rocm>`__ install guide.
+   The commands below assume **CPU**, but for a different accelerator or further options, consult the `ONNX Runtime <https://onnxruntime.ai/docs/install/#install-onnx-runtime-gpu-rocm>`__ install guide.
 
-To install **ONNX Runtime with ROCm 6.4.4** GPU support, in a Python environment using ``pip``:
+.. To install **ONNX Runtime with ROCm 7.1** GPU support, in a Python environment using ``pip``:
 
-.. code-block:: bash
+.. .. code-block:: bash
 
-   pip install onnxruntime-rocm
+..    pip install onnxruntime-rocm
 
-To install **ONNX Runtime with CUDA** 12.X GPU support:
+To install **ONNX Runtime with CUDA** 13.X GPU support:
 
 .. code-block:: bash
 

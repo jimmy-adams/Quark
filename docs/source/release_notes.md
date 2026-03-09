@@ -14,12 +14,12 @@ AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstr
 
 #### Enhancements
 
-- Added support for ONNX Runtime 1.23.2
+- Added support for ONNX Runtime 1.23.2 and 1.24.2
 
 #### Deprecations and breaking changes
 
 - Support for Python 3.10 is deprecated and was removed.
-- Support for ONNX Runtime 1.20.1 is deprecated and is no longer tested
+- Support for ONNX Runtime 1.20.1, 1.21.1 and 1.22.2 are deprecated and no longer tested
 
 ## Release 0.11.1
 
