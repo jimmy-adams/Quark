@@ -33,7 +33,6 @@ from quark.contrib.llm_eval import eval_model
 from quark.torch.utils.llm import (
     get_calib_dataloader,
     prepare_for_moe_quant,
-    revert_model_patching,
 )
 
 
@@ -186,7 +185,6 @@ def main(quark_args, script_args, training_args, model_args):
 
     if not quark_args.skip_quantization:
         model = quantizer.freeze(model)
-        revert_model_patching(model)
 
     torch.cuda.empty_cache()
     if not quark_args.skip_evaluation:

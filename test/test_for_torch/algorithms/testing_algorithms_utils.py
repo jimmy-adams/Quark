@@ -6,7 +6,7 @@
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, Mxfp4Config
 
-from quark.common.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, torch_device
 from quark.torch.quantization.api import ModelQuantizer
 from quark.torch.quantization.config.config import AlgoConfig, QConfig, QLayerConfig
 from quark.torch.utils.llm import prepare_for_moe_quant
@@ -17,8 +17,7 @@ def assert_non_destructive_transform(algo_config: AlgoConfig, model_id: str):
     if "gpt-oss" in model_id or "gptoss" in model_id or "gpt_oss" in model_id:
         kwargs["quantization_config"] = Mxfp4Config(dequantize=True)
 
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-    model = AutoModelForCausalLM.from_pretrained(model_id, experts_implementation="eager", **kwargs)
+    model = AutoModelForCausalLM.from_pretrained(model_id, **FROM_PRETRAINED_KWARGS, **kwargs)
     model = model.eval()
     model = model.to(torch_device)
 

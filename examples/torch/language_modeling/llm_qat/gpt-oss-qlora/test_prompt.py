@@ -9,7 +9,7 @@ from trl import ModelConfig, ScriptArguments, SFTConfig, TrlParser
 from utils import QuarkQuantArguments
 
 from quark.torch import import_model_from_safetensors
-from quark.torch.utils.llm import prepare_for_moe_quant, revert_model_patching
+from quark.torch.utils.llm import prepare_for_moe_quant
 
 
 def main(quark_args, script_args, training_args, model_args):
@@ -37,7 +37,6 @@ def main(quark_args, script_args, training_args, model_args):
 
     if quark_args.import_model_dir is not None:
         print("\nRestore quantized model from hf_format safetensors file ...")
-        revert_model_patching(model)
         model = import_model_from_safetensors(
             model, model_dir=quark_args.import_model_dir, multi_device=quark_args.multi_device
         )

@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterator
 import pytest
 from packaging import version
 
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.common.utils.log import CustomFormatter
 
 from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available
@@ -308,3 +309,10 @@ def capture_quark_logs() -> Iterator[None]:
 
         # Restore original stderr
         sys.stderr = old_stderr
+
+
+# TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
+if is_transformers_version_higher_or_equal("5.0"):
+    FROM_PRETRAINED_KWARGS = {"experts_implementation": "eager"}
+else:
+    FROM_PRETRAINED_KWARGS = {}

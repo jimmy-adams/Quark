@@ -38,6 +38,7 @@ def export_hf_model(
     state_dict = get_state_dict_for_export(model)
 
     # Save model to safetensors.
+    # NOTE: Tied weights sharing the same `tensor.data_ptr()` are removed in the `save_pretrained` call.
     model.save_pretrained(export_dir, state_dict=state_dict)  # type: ignore[attr-defined]
 
     # Optionally, save the tokenizer from the original model.

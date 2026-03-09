@@ -30,6 +30,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
     from transformers.models.qwen3_moe.modeling_qwen3_moe import (  # type: ignore[attr-defined]
         Qwen3MoeExperts,
         Qwen3MoeMLP,
+        Qwen3MoeSparseMoeBlock,
     )
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
@@ -43,10 +44,12 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
     from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1") and TYPE_CHECKING:
-    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssMLP
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0") and TYPE_CHECKING:
-    from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeTopKRouter  # type: ignore[attr-defined]
+    from transformers.models.qwen3_moe.modeling_qwen3_moe import (  # type: ignore[attr-defined]
+        Qwen3MoeSparseMoeBlock,
+    )
 
 
 logger = ScreenLogger(__name__)
@@ -171,66 +174,132 @@ def replace_llama4_experts_with_sequential(moe_model: "Llama4TextMoe", config: "
     torch.cuda.empty_cache()
 
 
-def _gptoss_router_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    hidden_states = hidden_states.reshape(-1, self.hidden_dim)
-    router_logits = self.linear(hidden_states)
+def _gptoss_mlp_forward_v4(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Forward pass for patched GptOssMLP where self.router is an nn.Linear.
+    This is for transformers v4.x (< 5.0).
+    Adapted from transformers v4.57.6.
+    """
+    hidden_states_router = hidden_states.reshape(-1, self.hidden_dim)
+    router_logits = self.router(hidden_states_router)  # (seq_len, num_experts)
     router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)  # (seq_len, top_k)
     router_top_value = torch.nn.functional.softmax(router_top_value, dim=1, dtype=router_top_value.dtype)
     router_scores = torch.zeros_like(router_logits).scatter_(1, router_indices, router_top_value)
-    return router_logits, router_scores, router_indices
+
+    routed_out = self.experts(hidden_states, router_indices=router_indices, routing_weights=router_scores)
+    return routed_out, router_scores
 
 
-def _qwen3moe_router_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def _gptoss_mlp_forward_v5(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Forward pass for patched GptOssMLP where self.router is an nn.Linear.
+    This is for transformers v5.0+.
+    Adapted from transformers v5.2.0.
+    """
+    batch_size, sequence_length, hidden_dim = hidden_states.shape
+    hidden_states = hidden_states.reshape(-1, hidden_dim)
+
+    router_logits = self.router(hidden_states)  # (num_tokens, num_experts) - using nn.Linear
+    router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)  # (num_tokens, top_k)
+    router_scores = torch.nn.functional.softmax(router_top_value, dim=1, dtype=router_top_value.dtype)
+
+    hidden_states_out = self.experts(hidden_states, router_indices, router_scores)
+    hidden_states_out = hidden_states_out.reshape(batch_size, sequence_length, hidden_dim)
+    return hidden_states_out, router_scores
+
+
+@torch.no_grad()
+def replace_gptoss_mlp_with_linear_router(
+    mlp: "GptOssMLP",
+) -> None:
+    """
+    Replace GptOssMLP.router (GptOssTopKRouter) with a direct nn.Linear layer.
+    This avoids state_dict mismatch by keeping the router as a simple linear layer.
+
+    The router logic is moved into the MLP's forward method.
+    """
+    # Get router configuration
+    router = mlp.router
+
+    # Create an nn.Linear directly to replace the router
+    linear_router = nn.Linear(
+        router.hidden_dim, router.num_experts, bias=True, dtype=router.weight.dtype, device=router.weight.device
+    )
+
+    # Copy the router weight and bias to the linear layer
+    linear_router.weight.data.copy_(router.weight.data)
+    linear_router.bias.data.copy_(router.bias.data)
+
+    # Store router config on the mlp for use in forward
+    mlp.top_k = router.top_k
+    mlp.num_experts = router.num_experts
+    mlp.hidden_dim = router.hidden_dim
+
+    # Replace the router with the linear layer
+    mlp.router = linear_router
+
+    # Replace forward method with the appropriate version based on transformers version
+    if is_transformers_version_higher_or_equal("5.0.0"):
+        mlp.forward = MethodType(_gptoss_mlp_forward_v5, mlp)
+    else:
+        mlp.forward = MethodType(_gptoss_mlp_forward_v4, mlp)
+
+
+def _qwen3moe_sparse_moe_block_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    Forward pass for patched Qwen3MoeSparseMoeBlock where self.gate is an nn.Linear.
+    This incorporates the router logic directly into the MoeBlock forward.
+
     # Adapted from https://github.com/huggingface/transformers/blob/v5.2.0/src/transformers/models/qwen3_moe/modeling_qwen3_moe.py#L266
-    hidden_states = hidden_states.reshape(-1, self.hidden_dim)
-    router_logits = self.linear(hidden_states)  # (seq_len, num_experts)
+    """
+    batch_size, sequence_length, hidden_dim = hidden_states.shape
+    hidden_states_reshaped = hidden_states.view(-1, hidden_dim)
+
+    # Router logic (previously in Qwen3MoeTopKRouter.forward)
+    router_logits = self.gate(hidden_states_reshaped)  # (seq_len, num_experts) - using nn.Linear
     router_logits = torch.nn.functional.softmax(router_logits, dtype=torch.float, dim=-1)
     router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)  # (seq_len, top_k)
     if self.norm_topk_prob:
         router_top_value /= router_top_value.sum(dim=-1, keepdim=True)
     router_top_value = router_top_value.to(router_logits.dtype)
-    router_scores = router_top_value
+    routing_weights = router_top_value
+    selected_experts = router_indices
 
-    return router_logits, router_scores, router_indices
-
-
-@torch.no_grad()
-def replace_gptoss_topkrouter_with_linear(
-    router: "GptOssTopKRouter",
-) -> None:
-    router.linear = nn.Linear(router.hidden_dim, router.num_experts, bias=True)
-    router.linear.weight = router.weight
-    router.linear.bias = router.bias
-
-    delattr(router, "weight")
-    delattr(router, "bias")
-
-    router.forward = MethodType(_gptoss_router_forward, router)
+    # Expert forward
+    final_hidden_states = self.experts(hidden_states_reshaped, selected_experts, routing_weights)
+    return final_hidden_states.reshape(batch_size, sequence_length, hidden_dim)
 
 
 @torch.no_grad()
-def replace_qwen3moe_topkrouter_with_linear(
-    router: "Qwen3MoeTopKRouter",
+def replace_qwen3moe_sparse_moe_block_with_linear_gate(
+    moe_block: "Qwen3MoeSparseMoeBlock",
 ) -> None:
     """
-    Replace Qwen3MoeTopKRouter with a linear layer for rotation algorithm support.
-    Similar to replace_gptoss_topkrouter_with_linear.
+    Replace Qwen3MoeSparseMoeBlock.gate (Qwen3MoeTopKRouter) with a direct nn.Linear layer.
+    This avoids state_dict mismatch by keeping the gate as a simple linear layer.
+
+    The router logic is moved into the MoeBlock's forward method.
     """
-    # Create linear layer with the router's weight
-    router.linear = nn.Linear(
+    # Get router configuration
+    router = moe_block.gate
+
+    # Create an nn.Linear directly to replace the router
+    linear_gate = nn.Linear(
         router.hidden_dim, router.num_experts, bias=False, dtype=router.weight.dtype, device=router.weight.device
     )
 
-    assert router.linear.weight.data.dtype == router.weight.data.dtype
-    assert router.linear.weight.data.device == router.weight.data.device
-    assert router.linear.weight.data.shape == router.weight.data.shape
-    router.linear.weight.data.copy_(router.weight.data)
+    # Copy the router weight to the linear layer
+    linear_gate.weight.data.copy_(router.weight.data)
 
-    # Remove the original weight to avoid duplication
-    delattr(router, "weight")
+    # Store router config on the moe_block for use in forward
+    moe_block.top_k = router.top_k
+    moe_block.norm_topk_prob = router.norm_topk_prob
 
-    # Replace forward method
-    router.forward = MethodType(_qwen3moe_router_forward, router)
+    # Replace the gate with the linear layer
+    moe_block.gate = linear_gate
+
+    # Replace forward method with the patched version
+    moe_block.forward = MethodType(_qwen3moe_sparse_moe_block_forward, moe_block)
 
 
 @torch.no_grad()

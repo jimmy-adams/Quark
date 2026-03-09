@@ -38,13 +38,13 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
     from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-    from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeExperts  # type: ignore[attr-defined]
-
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-    from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeTopKRouter  # type: ignore[attr-defined]
+    from transformers.models.qwen3_moe.modeling_qwen3_moe import (  # type: ignore[attr-defined]
+        Qwen3MoeExperts,
+        Qwen3MoeSparseMoeBlock,
+    )
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
     from transformers import Mxfp4Config  # type: ignore[attr-defined]
-    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
+    from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssMLP
     from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
@@ -60,11 +60,11 @@ from ..torch_utils import setattr_recursive
 from .module_replacement.dbrx_expert import DbrxExperts_, fix_dbrx_router
 from .module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
-    replace_gptoss_topkrouter_with_linear,
+    replace_gptoss_mlp_with_linear_router,
     replace_granite_moe_experts_with_linear,
     replace_llama4_experts_with_sequential,
     replace_qwen3_moe_experts_with_linear,
-    replace_qwen3moe_topkrouter_with_linear,
+    replace_qwen3moe_sparse_moe_block_with_linear_gate,
     replace_qwen3vlmoe_experts_with_linear,
 )
 
@@ -119,9 +119,8 @@ def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
             if isinstance(module, GptOssExperts):
                 replace_gptoss_experts_with_linear(experts_module=module, reload=reload)
 
-            if not reload:
-                if isinstance(module, GptOssTopKRouter):
-                    replace_gptoss_topkrouter_with_linear(router=module)
+            if isinstance(module, GptOssMLP):
+                replace_gptoss_mlp_with_linear_router(mlp=module)
     elif model.config.model_type == "granitemoehybrid":
         for name, module in model.named_modules(remove_duplicate=False):
             if isinstance(module, GraniteMoeHybridMoE):
@@ -131,6 +130,7 @@ def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
             if isinstance(module, Qwen3VLMoeTextExperts):
                 replace_qwen3vlmoe_experts_with_linear(module)
     elif model.config.model_type == "qwen3_moe":
+        # transformers<5 used split experts and nn.Linear gate - no need to patch in this case.
         if is_transformers_version_higher_or_equal("5.0.0"):
             for name, module in tqdm(
                 model.named_modules(remove_duplicate=False), desc="Replacing Qwen3MoeExperts to use nn.Linear"
@@ -140,54 +140,8 @@ def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
 
                 # NOTE: MOE router patching is useful only in case the router is quantized,
                 # or in case we use rotation.
-                if not reload:
-                    if isinstance(module, Qwen3MoeTopKRouter):
-                        replace_qwen3moe_topkrouter_with_linear(router=module)
-
-
-def revert_model_patching(model: nn.Module) -> None:
-    if model.config.model_type == "gpt_oss":
-        for name, module in model.named_modules(remove_duplicate=False):
-            if isinstance(module, GptOssTopKRouter):
-                if not hasattr(module, "linear"):
-                    # gpt_oss router should normally be replaced by an nn.Linear, e.g. to quantize it or to apply offline rotations on it. However, it is not strictly required.
-                    continue
-                else:
-                    if not isinstance(module.linear, nn.Linear):
-                        # Case where the router is quantized.
-                        # We leave the state_dict as `router.linear.weight`, `router.linear.bias`.
-                        continue
-
-                weight = module.linear.weight
-                bias = module.linear.bias
-                device = module.linear.weight.device
-
-                with torch.device(device):
-                    router = GptOssTopKRouter(model.config)  # type: ignore[no-untyped-call]
-                    router.weight = weight
-                    router.bias = bias
-
-                setattr_recursive(model, name, router)
-    elif model.config.model_type == "qwen3_moe" and is_transformers_version_higher_or_equal("5.0.0"):
-        for name, module in model.named_modules(remove_duplicate=False):
-            if isinstance(module, Qwen3MoeTopKRouter):
-                if not hasattr(module, "linear"):
-                    # qwen3_moe router should normally be replaced by an nn.Linear, e.g. to quantize it or to apply offline rotations on it. However, it is not strictly required.
-                    continue
-                else:
-                    if not isinstance(module.linear, nn.Linear):
-                        # Case where the router is quantized.
-                        # We leave the state_dict as `router.linear.weight`.
-                        continue
-
-                weight = module.linear.weight
-                device = module.linear.weight.device
-
-                with torch.device(device):
-                    router = Qwen3MoeTopKRouter(model.config)  # type: ignore[no-untyped-call]
-                    router.weight = weight
-
-                setattr_recursive(model, name, router)
+                if isinstance(module, Qwen3MoeSparseMoeBlock):
+                    replace_qwen3moe_sparse_moe_block_with_linear_gate(moe_block=module)
 
 
 def get_model(

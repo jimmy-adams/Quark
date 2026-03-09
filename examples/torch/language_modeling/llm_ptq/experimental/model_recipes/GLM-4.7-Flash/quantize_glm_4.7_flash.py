@@ -26,7 +26,6 @@ from quark.torch.utils.llm import (
     get_model,
     get_tokenizer,
     prepare_for_moe_quant,
-    revert_model_patching,
 )
 
 try:
@@ -481,7 +480,6 @@ def main(args: argparse.Namespace) -> None:
     quantizer = ModelQuantizer(quant_config, args.multi_device)
     model = quantizer.quantize_model(model, calib_dataloader)
     model = quantizer.freeze(model)
-    revert_model_patching(model)
 
     logger.info("Step 4/4: Exporting HF safetensors (following quantize_quark.py: export_safetensors) ...")
     _copy_non_weight_files(args.input_model_path, args.output_quantized_hf_path)

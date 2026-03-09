@@ -8,7 +8,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.template import LLMTemplate
 from quark.torch.quantization.model_transformation import _get_per_tensor_quantizers
@@ -309,10 +309,7 @@ class TestMoEExpertSharing:
     def test_moe_intra_expert_sharing(self):
         moe_model_name = "amd-quark/tiny-random-qwen3_moe"
 
-        # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-        model = (
-            AutoModelForCausalLM.from_pretrained(moe_model_name, experts_implementation="eager").eval().to(torch_device)
-        )
+        model = AutoModelForCausalLM.from_pretrained(moe_model_name, **FROM_PRETRAINED_KWARGS).eval().to(torch_device)
 
         prepare_for_moe_quant(model)
 
@@ -329,17 +326,15 @@ class TestMoEExpertSharing:
         for layer_idx in range(len(quant_model.model.layers)):
             layer_mlp = quant_model.model.layers[layer_idx].mlp
 
-            num_experts = layer_mlp.experts.num_experts
-
             # Within the same expert: observers should be shared
-            for expert_idx in range(num_experts):
+            for expert_idx in range(model.num_experts):
                 expert = getattr(layer_mlp.experts, str(expert_idx))
                 gate_obs = _get_weight_target_quantizer(expert.gate_proj).observer
                 up_obs = _get_weight_target_quantizer(expert.up_proj).observer
                 assert gate_obs is up_obs, f"Layer {layer_idx} expert {expert_idx}: observers not shared"
 
             # Across different experts: observers should NOT be shared
-            for expert_idx in range(num_experts - 1):
+            for expert_idx in range(model.num_experts - 1):
                 obs_0 = _get_weight_target_quantizer(getattr(layer_mlp.experts, str(expert_idx)).gate_proj).observer
                 obs_1 = _get_weight_target_quantizer(getattr(layer_mlp.experts, str(expert_idx + 1)).gate_proj).observer
                 assert obs_0 is not obs_1
@@ -347,10 +342,7 @@ class TestMoEExpertSharing:
     def test_moe_scales_equal_within_expert(self):
         moe_model_name = "amd-quark/tiny-random-qwen3_moe"
 
-        # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-        model = (
-            AutoModelForCausalLM.from_pretrained(moe_model_name, experts_implementation="eager").eval().to(torch_device)
-        )
+        model = AutoModelForCausalLM.from_pretrained(moe_model_name, **FROM_PRETRAINED_KWARGS).eval().to(torch_device)
         prepare_for_moe_quant(model)
 
         dataloader = _get_dataloader(moe_model_name)
@@ -366,9 +358,8 @@ class TestMoEExpertSharing:
 
         for layer_idx in range(len(frozen_model.model.layers)):
             layer_mlp = frozen_model.model.layers[layer_idx].mlp
-            num_experts = layer_mlp.experts.num_experts
 
-            for expert_idx in range(num_experts):
+            for expert_idx in range(model.num_experts):
                 expert = getattr(layer_mlp.experts, str(expert_idx))
                 gate_scale = expert.gate_proj._weight_quantizer.scale
                 up_scale = expert.up_proj._weight_quantizer.scale

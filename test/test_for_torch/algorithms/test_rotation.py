@@ -26,7 +26,7 @@ from transformers import (
 )
 from transformers.loss.loss_utils import fixed_cross_entropy
 
-from quark.common.utils.testing_utils import require_torch_cuda, require_vllm, torch_device
+from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, require_torch_cuda, require_vllm, torch_device
 from quark.testing import slow_test
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG
@@ -138,7 +138,7 @@ SCALING_LAYERS_QWEN_MOE = {
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.up_proj",
                 "model.layers.layer_id.mlp.experts.*.gate_proj",
-                "model.layers.layer_id.mlp.gate.linear",
+                "model.layers.layer_id.mlp.gate",
             ],
         },
     ],
@@ -162,7 +162,7 @@ SCALING_LAYERS_QWEN_MOE = {
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.up_proj",
                 "model.layers.layer_id.mlp.experts.*.gate_proj",
-                "model.layers.layer_id.mlp.gate.linear",
+                "model.layers.layer_id.mlp.gate",
             ],
         },
     ],
@@ -194,7 +194,7 @@ SCALING_LAYERS_GPT_OSS_MOE = {
             "target_modules": ["model.layers.layer_id.mlp.experts.*.gate_up_proj"],
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.gate_up_proj",
-                "model.layers.layer_id.mlp.router.linear",
+                "model.layers.layer_id.mlp.router",
             ],
         },
     ],
@@ -214,7 +214,7 @@ SCALING_LAYERS_GPT_OSS_MOE = {
             "target_modules": ["model.layers.layer_id.mlp.experts.*.gate_up_proj"],
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.gate_up_proj",
-                "model.layers.layer_id.mlp.router.linear",
+                "model.layers.layer_id.mlp.router",
             ],
         },
     ],
@@ -239,9 +239,8 @@ MODEL_TYPE_TO_SCALING_LAYERS = {
 def run_rotation_training(
     quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool, steps: int = 30
 ):
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
     model = AutoModelForCausalLM.from_pretrained(
-        model_id, attn_implementation=ATTN_IMPLEMENTATION, experts_implementation="eager"
+        model_id, attn_implementation=ATTN_IMPLEMENTATION, **FROM_PRETRAINED_KWARGS
     )
     model = model.eval()
 
@@ -892,7 +891,7 @@ def func_test_trained_rotation_correctness(
     else:
         layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate", "*.gate.linear"])
+    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate"])
 
     quant_config_rotation = copy.deepcopy(quant_config_base)
     quant_config_rotation.algo_config = [rotation_config]
@@ -1168,9 +1167,7 @@ def test_serialization_and_reload(
     algo_config = [rotation_config]
 
     global_config = QLayerConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
-    quant_config = QConfig(
-        global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate", "*.gate.linear"]
-    )
+    quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate"])
 
     with sdpa_kernel(SDPBackend.MATH):
         model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)

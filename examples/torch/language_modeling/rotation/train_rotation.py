@@ -31,7 +31,6 @@ from quark.torch.utils.llm import (
     get_tokenizer,
     get_wikitext2,
     prepare_for_moe_quant,
-    revert_model_patching,
 )
 
 logger = ScreenLogger(__name__)
@@ -440,10 +439,6 @@ def main(args: argparse.Namespace) -> None:
         model.quant_config.algo_config = algo_config
 
     model = quantizer.freeze(model)
-
-    # TODO: This should be moved to quark namespace.
-    # Optionally, revert model transformations that were useful only for quantization (Transformers-specific).
-    revert_model_patching(model)
 
     # Export the model.
     if args.model_export is not None:

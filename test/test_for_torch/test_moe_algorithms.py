@@ -14,7 +14,7 @@ from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, Llama4Config, Llama4ForConditionalGeneration
 
 from quark.common.utils.log import ScreenLogger
-from quark.common.utils.testing_utils import torch_device
+from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import (
     FP8E4M3PerTensorSpec,
@@ -58,10 +58,7 @@ def test_moe_gptq():
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-    config = AutoConfig.from_pretrained(
-        config_path + "/config.json", trust_remote_code=True, experts_implementation="eager"
-    )
+    config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True, **FROM_PRETRAINED_KWARGS)
     model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
     logits_original = model(dataloader.dataset).logits
 
@@ -88,10 +85,7 @@ def test_moe_qronos():
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-    config = AutoConfig.from_pretrained(
-        config_path + "/config.json", trust_remote_code=True, experts_implementation="eager"
-    )
+    config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True, **FROM_PRETRAINED_KWARGS)
     model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
     logits_original = model(dataloader.dataset).logits
 
@@ -117,10 +111,7 @@ def test_moe_awq():
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-    config = AutoConfig.from_pretrained(
-        config_path + "/config.json", trust_remote_code=True, experts_implementation="eager"
-    )
+    config = AutoConfig.from_pretrained(config_path + "/config.json", trust_remote_code=True, **FROM_PRETRAINED_KWARGS)
     model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
     logits_original = model(dataloader.dataset).logits
 
@@ -151,9 +142,8 @@ def test_moe_autosmoothquant(global_quant_config, model_config_name):
     dataloader = get_dataloader(config_path, torch_device)
 
     # original results
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
     config = AutoConfig.from_pretrained(
-        config_path + "/" + model_config_name, trust_remote_code=True, experts_implementation="eager"
+        config_path + "/" + model_config_name, trust_remote_code=True, **FROM_PRETRAINED_KWARGS
     )
     model = AutoModelForCausalLM.from_config(config=config, torch_dtype=torch.float16).to(torch_device).eval()
     logits_original = model(dataloader.dataset).logits
@@ -181,8 +171,7 @@ def test_moe_smoothquant():
     dataloader = get_dataloader(config_path, torch_device)
 
     # model
-    # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
-    config = Llama4Config.from_pretrained(config_path, experts_implementation="eager")
+    config = Llama4Config.from_pretrained(config_path, **FROM_PRETRAINED_KWARGS)
 
     model = Llama4ForConditionalGeneration(config).to(torch_device).to(torch.bfloat16).eval()
     # init parameters defined using torch.empty

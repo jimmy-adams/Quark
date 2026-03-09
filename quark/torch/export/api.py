@@ -55,12 +55,13 @@ from quark.torch.quantization.model_transformation import (
     import_model_with_cache_from_safetensors,
 )
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
-from quark.torch.utils import setattr_recursive
+from quark.torch.utils import getattr_recursive, setattr_recursive
 
 if is_gguf_available_and_version_0_6_0():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
 if is_transformers_available():
     from transformers import PreTrainedModel
+    from transformers.modeling_utils import _get_tied_weight_keys
 if is_accelerate_available():
     from accelerate.hooks import AlignDevicesHook, add_hook_to_module
 if is_safetensors_available():
@@ -809,12 +810,25 @@ class SafetensorsImporter(BaseImporter):
         # we re-use the original device the weights were placed on, as `assign=True` is used later.
         # This is helpful e.g. in case the original model was dispatched to multiple
         # devices ahead of time with `accelerate`.
+        missing_keys = []
         for name, param in model_state_dict.items():
             if name not in checkpoint_weights:
-                raise ValueError(f"The loaded checkpoint misses the key {name} present in the model weights.")
+                missing_keys.append(name)
             else:
                 if param.device.type != "meta":
                     checkpoint_weights[name] = checkpoint_weights[name].to(param.device)
+
+        # NOTE: We may be loading a checkpoint with untied weights (e.g. embed_tokens.weight and lm_head.weight are not duplicated in the checkpoint). In this case, and only in this case, we authorize missing keys, handled later by `model.tie_weights()`.
+        if hasattr(model, "tie_weights"):
+            tied_weights_keys = _get_tied_weight_keys(model)
+            if len(set(missing_keys) - set(tied_weights_keys)) > 0:
+                raise ValueError(
+                    f"The loaded checkpoint misses the keys {missing_keys} present in the model weights (which is larger than the tied weights {tied_weights_keys}). Some weights are not initialized. Please open an issue or double check your model."
+                )
+        elif len(missing_keys) > 0:
+            raise ValueError(
+                f"The loaded checkpoint misses the weight keys {missing_keys} present in the model weights. Some weights are not initialized. Please open an issue or double check your model."
+            )
 
         # Handle multi-device loading if enabled
         if self.multi_device and is_accelerate_available():
@@ -822,6 +836,32 @@ class SafetensorsImporter(BaseImporter):
 
         # Load weights into model with strict=False to handle missing quantization parameters
         model.load_state_dict(checkpoint_weights, assign=True, strict=False)
+
+        if hasattr(model, "tie_weights"):
+            # Main goal here is to call `model.tie_weights()`, as tied weights may have not been loaded.
+            # NOTE: Quark somewhat "supports" quantizing `lm_head` nn.Linear. However, there is no proper handling of tied weights in this case (embed_tokens still serialized in bf16/fp16 - thus in practice untied).
+            # Essentially, we do not want `tie_weights()` to replace quantized weights (e.g. lm_head), that were previously loaded in `model.load_state_dict`, by their non-quantized counterpart (e.g. embed_tokens).
+            tied_weights_keys = _get_tied_weight_keys(model)
+            data_ptrs = {name: getattr_recursive(model, name).data_ptr() for name in tied_weights_keys}
+
+            model.tie_weights()
+
+            modified_parameters_names = [
+                name for name in tied_weights_keys if getattr_recursive(model, name).data_ptr() != data_ptrs[name]
+            ]
+
+            if len(set(missing_keys) - set(modified_parameters_names)) > 0:
+                raise ValueError(
+                    f"The loaded checkpoint misses the weight keys {missing_keys} present in the model weights, and weight tying did not initialize them properly (`model.tie_weights()` tied only {modified_parameters_names}. Please open an issue."
+                )
+
+            checkpoint_weights = {
+                key: checkpoint_weights[key] for key in modified_parameters_names if key in checkpoint_weights
+            }
+
+            for name in checkpoint_weights:
+                # We do not use `load_state_dict` here as we may have a size mismatch after tying weights.
+                setattr_recursive(model, name, torch.nn.Parameter(checkpoint_weights[name], requires_grad=False))
 
         # Convert model
         model = _convert_quantized_model(model, model_config)

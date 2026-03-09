@@ -18,8 +18,8 @@ from safetensors import safe_open
 from safetensors.torch import save_file
 from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
-from transformers.initialization import no_init_weights
 
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.common.utils.testing_utils import (
     PatchEverywhere,
     require_accelerate,
@@ -57,9 +57,14 @@ from quark.torch.quantization.observer.observer import (
 from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 from quark.torch.utils.llm import prepare_for_moe_quant
 
-TEST_MODELS = {"opt-125m:": "facebook/opt-125m", "qwen3-tiny": "amd-quark/tiny-random-qwen3_moe_untie"}
+if is_transformers_version_higher_or_equal("5.0"):
+    from transformers.initialization import no_init_weights
+else:
+    from transformers.modeling_utils import no_init_weights
 
-MODEL_PREFIX = {"facebook/opt-125m": "model.decoder.layers", "amd-quark/tiny-random-qwen3_moe_untie": "model.layers"}
+TEST_MODELS = {"opt-125m:": "facebook/opt-125m", "qwen3-tiny": "amd-quark/tiny-random-qwen3_moe"}
+
+MODEL_PREFIX = {"facebook/opt-125m": "model.decoder.layers", "amd-quark/tiny-random-qwen3_moe": "model.layers"}
 
 
 torch.manual_seed(42)
@@ -211,8 +216,9 @@ def test_load_multi_device(weight_format: str, model_id: str):
         for qscheme in [QSchemeType.per_tensor, QSchemeType.per_channel, QSchemeType.per_group]
     ],
 )
+@pytest.mark.parametrize("exclude", [True, False])
 @pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
-def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
+def test_int2_import_export(qscheme: QSchemeType, weight_format: str, exclude: bool):
     """
     Test Features:
         Import Format:            Json-safetensors
@@ -241,7 +247,12 @@ def test_int2_import_export(qscheme: QSchemeType, weight_format: str):
         group_size=8 if qscheme == QSchemeType.per_group else None,
     )
 
-    quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
+    if exclude:
+        exclude = ["*lm_head*", "*embed_tokens*"]
+    else:
+        exclude = []
+
+    quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec), exclude=exclude)
 
     quant_model = quantize_model(quant_config, model_name=model_id, multi_gpu=False, device_map=None)
 
@@ -932,7 +943,7 @@ def test_gptq_import(weight_format: str, model_id: str):
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = QConfig(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[gptq_config])
 
-    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"]
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
@@ -1696,7 +1707,8 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str, torch_dtype: torch.
     INT4_PER_CHANNEL_SPEC = Int4PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
     FP8_INT4_PER_CHANNEL_SPEC = [FP8_PER_TENSOR_SPEC, INT4_PER_CHANNEL_SPEC]
 
-    EXCLUDE_LAYERS = ["lm_head", "*gate.linear"]
+    # NOTE: qwen3_moe tiny's gate is too small to be quantized here.
+    EXCLUDE_LAYERS = ["lm_head", "*mlp.gate"]
     W_FP8_A_INT4_PER_CHANNEL = QLayerConfig(weight=FP8_INT4_PER_CHANNEL_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
 
     quant_config = QConfig(global_quant_config=W_FP8_A_INT4_PER_CHANNEL, exclude=EXCLUDE_LAYERS)

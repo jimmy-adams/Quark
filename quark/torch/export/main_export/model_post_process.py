@@ -15,7 +15,6 @@ from quark.torch.export.utils import find_patterns_groups
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import SequentialQuantize
 from quark.torch.utils import getattr_recursive, setattr_recursive
-from quark.torch.utils.llm import revert_model_patching
 
 logger = ScreenLogger(__name__)
 
@@ -55,10 +54,6 @@ class ModelPostProcessor:
         If `weight_format=fake_quantized"` high precision parameters and original modules are kept.
         """
         logger.info("Model post process start.")
-        # Optionally, revert model transformations that were useful only for quantization (Transformers-specific).
-        # TODO: make this a first class citizen.
-        revert_model_patching(self.model)
-
         logger.info("Simplifying quantized operators...")
         named_modules = dict(self._model.named_modules(remove_duplicate=False))
 
