@@ -4273,7 +4273,7 @@ void AMDGQOKernel::Compute(
   int total_seq_len = seq_len_k[0] + 1;
   context_chunk_size_ =
     getContextChunkSize(seq_len, total_seq_len, local_window_size_);
-  use_context_chunk_ = run_context_chunk(total_seq_len, seq_len);
+  use_context_chunk_ = run_context_chunk(total_seq_len, seq_len, batch_size);
 
   auto chunked_total_seq_len =
     use_context_chunk_ ? context_chunk_size_ : total_seq_len;
@@ -4844,10 +4844,12 @@ void AMDGQOKernel::setContextChunkSize(
   }
 }
 
-bool AMDGQOKernel::run_context_chunk(size_t total_seq_len, size_t seq_len) {
+bool AMDGQOKernel::run_context_chunk(
+  size_t total_seq_len, size_t seq_len, size_t batch_size
+) {
   return (total_seq_len > context_size_threshold_) &&
          (seq_len > context_size_threshold_) && context_chunk_en_ &&
-         (!use_flash_mha_);
+         (1 == batch_size) && (!use_flash_mha_);
 }
 
 void AMDGQOKernel::setUseFlashMHA(

@@ -185,7 +185,9 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const std::unordered_map<std::string, std::string>& session_configs
   );
 
-  bool run_context_chunk(size_t total_seq_len, size_t seq_len);
+  bool run_context_chunk(
+    size_t total_seq_len, size_t seq_len, size_t batch_size
+  );
 
   void parseUnpackedWeights(const Ort::ConstKernelInfo& info);
   void initializeMatMulNBits(
