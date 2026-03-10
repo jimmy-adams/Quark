@@ -57,6 +57,7 @@ if TYPE_CHECKING:
 from quark.common.utils.log import ScreenLogger
 
 from ..torch_utils import setattr_recursive
+from .device_mapping import create_auto_adjusted_device_map
 from .module_replacement.dbrx_expert import DbrxExperts_, fix_dbrx_router
 from .module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
@@ -148,7 +149,7 @@ def get_model(
     ckpt_path: str,
     data_type: str = "auto",
     device: str = "cuda",
-    multi_gpu: bool = False,
+    multi_gpu: str | bool | None = False,
     multi_device: bool = False,
     attn_implementation: str = "eager",
     trust_remote_code: bool = True,
@@ -165,16 +166,20 @@ def get_model(
         raise ValueError(f"Unsupported data_type={data_type}. Expected one of: float16, bfloat16, float32, auto.")
     config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=trust_remote_code)
     max_memory = None
+    device_map: str | dict[str, int | str] = device
     if multi_device:
-        device = "auto"
+        device_map = "auto"
         max_memory = get_device_max_memory()
     if multi_gpu:
-        device = "auto"
+        if multi_gpu == "balanced":
+            device_map = create_auto_adjusted_device_map(config)
+        else:
+            device_map = "auto"
     try:
         if config.model_type == "mllama":
             model = MllamaForConditionalGeneration.from_pretrained(
                 ckpt_path,
-                device_map=device,
+                device_map=device_map,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
@@ -183,7 +188,7 @@ def get_model(
         elif config.model_type == "llama4":
             model = Llama4ForConditionalGeneration.from_pretrained(
                 ckpt_path,
-                device_map=device,
+                device_map=device_map,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
@@ -193,7 +198,7 @@ def get_model(
             quantization_config = Mxfp4Config(dequantize=True)  # type: ignore[misc]
             model = AutoModelForCausalLM.from_pretrained(
                 ckpt_path,
-                device_map=device,
+                device_map=device_map,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
@@ -210,7 +215,7 @@ def get_model(
         elif config.model_type == "qwen3_vl_moe":
             model = Qwen3VLMoeForConditionalGeneration.from_pretrained(  # type: ignore[misc]
                 ckpt_path,
-                device_map=device,
+                device_map=device_map,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
@@ -219,7 +224,7 @@ def get_model(
         elif config.model_type == "deepseek_vl_v2":
             model = AutoModel.from_pretrained(
                 ckpt_path,
-                device_map=device,
+                device_map=device_map,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
@@ -230,7 +235,7 @@ def get_model(
             try:
                 model = AutoModelForCausalLM.from_pretrained(
                     ckpt_path,
-                    device_map=device,
+                    device_map=device_map,
                     torch_dtype=model_dtype,
                     max_memory=max_memory,
                     trust_remote_code=trust_remote_code,
@@ -244,7 +249,7 @@ def get_model(
                 )
                 model = AutoModelForCausalLM.from_pretrained(
                     ckpt_path,
-                    device_map=device,
+                    device_map=device_map,
                     torch_dtype=model_dtype,
                     max_memory=max_memory,
                     trust_remote_code=trust_remote_code,

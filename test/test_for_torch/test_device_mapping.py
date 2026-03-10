@@ -1,0 +1,202 @@
+#
+# Copyright (C) 2023 - 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+#
+
+"""Tests for quark.torch.utils.llm.device_mapping module."""
+
+import pytest
+import torch
+import torch.nn as nn
+
+from quark.torch.utils.llm.device_mapping import (
+    _log_device_map_distribution,
+    check_need_rebalance,
+    get_no_split_modules,
+    rebalance_device_map,
+)
+
+
+# =============================================================================
+# Test Models
+# =============================================================================
+class SimpleModel(nn.Module):
+    """A simple model without _no_split_modules."""
+
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(64, 64)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(x)
+
+
+class ModelWithNoSplitModules(nn.Module):
+    """A model with _no_split_modules attribute."""
+
+    _no_split_modules = ["TransformerBlock", "AttentionBlock"]
+
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(64, 64)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(x)
+
+
+class DecoderLayer(nn.Module):
+    """A mock decoder layer."""
+
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(64, 64)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(x)
+
+
+class ModelWithLayers(nn.Module):
+    """A model with model.layers.0 structure."""
+
+    def __init__(self):
+        super().__init__()
+        self.model = nn.Module()
+        self.model.layers = nn.ModuleList([DecoderLayer() for _ in range(4)])
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        for layer in self.model.layers:
+            x = layer(x)
+        return x
+
+
+class TransformerBlock(nn.Module):
+    """A mock transformer block."""
+
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(64, 64)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(x)
+
+
+class ModelWithTransformerH(nn.Module):
+    """A model with transformer.h.0 structure (GPT-2 style)."""
+
+    def __init__(self):
+        super().__init__()
+        self.transformer = nn.Module()
+        self.transformer.h = nn.ModuleList([TransformerBlock() for _ in range(4)])
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        for block in self.transformer.h:
+            x = block(x)
+        return x
+
+
+# =============================================================================
+# Tests for get_no_split_modules
+# =============================================================================
+@pytest.mark.parametrize(
+    "model_class,expected",
+    [
+        (ModelWithNoSplitModules, ["TransformerBlock", "AttentionBlock"]),
+        (ModelWithLayers, ["DecoderLayer"]),
+        (ModelWithTransformerH, ["TransformerBlock"]),
+        (SimpleModel, []),
+    ],
+    ids=["no_split_attr", "layers_structure", "transformer_h_structure", "simple_model"],
+)
+def test_get_no_split_modules(model_class, expected):
+    """Test get_no_split_modules with various model structures."""
+    model = model_class()
+    result = get_no_split_modules(model)
+    assert result == expected
+
+
+# =============================================================================
+# Tests for check_need_rebalance
+# =============================================================================
+@pytest.mark.parametrize(
+    "gpu_layer_counts,max_layer_imbalance,expected_rebalance",
+    [
+        ({0: 32}, 1, False),  # Single GPU
+        ({0: 10, 1: 11}, 1, False),  # Balanced (diff=1, equal to max_layer_imbalance)
+        ({0: 10, 1: 15}, 1, True),  # Imbalanced (diff=5 > max_layer_imbalance)
+        ({0: 8, 1: 8, 2: 8, 3: 16}, 1, True),  # Multi-GPU imbalanced
+        ({0: 0, 1: 32}, 1, False),  # Second-last GPU has 0 layers
+        ({0: 10, 1: 13}, 5, False),  # Custom max_layer_imbalance (diff=3 < 5)
+        ({0: 10, 1: 13}, 2, True),  # Custom max_layer_imbalance (diff=3 > 2)
+    ],
+    ids=["single_gpu", "balanced", "imbalanced", "multi_gpu", "zero_layers", "max_imbalance_5", "max_imbalance_2"],
+)
+def test_check_need_rebalance(gpu_layer_counts, max_layer_imbalance, expected_rebalance):
+    """Test check_need_rebalance with various GPU distributions."""
+    need_rebalance, _ = check_need_rebalance(gpu_layer_counts, max_layer_imbalance=max_layer_imbalance)
+    assert need_rebalance is expected_rebalance
+
+
+# =============================================================================
+# Tests for rebalance_device_map
+# =============================================================================
+def test_rebalance_device_map():
+    """Test rebalance_device_map preserves non-layer modules and keeps layers contiguous."""
+    preview_map = {
+        "model.embed_tokens": 0,
+        "model.layers.0": 0,
+        "model.layers.1": 0,
+        "model.layers.2": 0,
+        "model.layers.3": 1,
+        "model.layers.4": 1,
+        "model.layers.5": 1,
+        "model.layers.6": 1,
+        "model.layers.7": 1,
+        "model.norm": 1,
+        "lm_head": 1,
+    }
+    gpu_layer_counts = {0: 3, 1: 5}
+    rebalance_info = {
+        "last_gpu": 1,
+        "second_last_gpu": 0,
+        "last_gpu_layers": 5,
+        "second_last_gpu_layers": 3,
+    }
+
+    result = rebalance_device_map(preview_map, gpu_layer_counts, rebalance_info, num_layers=8, num_gpus=2)
+
+    # Check non-layer modules are preserved
+    assert result["model.embed_tokens"] == 0
+    assert result["model.norm"] == 1
+    assert result["lm_head"] == 1
+
+    # Check all layers are present and contiguous per GPU
+    layer_gpus = {i: result[f"model.layers.{i}"] for i in range(8)}
+    for gpu_id in [0, 1]:
+        layers = sorted([i for i, g in layer_gpus.items() if g == gpu_id])
+        if layers:
+            assert layers == list(range(min(layers), max(layers) + 1)), f"GPU {gpu_id} layers not contiguous"
+
+
+# =============================================================================
+# Tests for _log_device_map_distribution
+# =============================================================================
+@pytest.mark.parametrize(
+    "device_map",
+    [
+        {"model.embed_tokens": 0, "model.layers.0": 0, "model.layers.1": 1, "model.norm": 1},
+        {"model.layers.0": 0, "model.layers.1": 0, "model.layers.2": 0, "model.layers.3": 1, "model.layers.4": 1},
+        {"model.layers.0": 0, "model.layers.2": 0, "model.layers.1": 1, "model.layers.3": 1},
+        {
+            "model.embed_tokens": 0,
+            "model.rotary_emb": 0,
+            "model.layers.0": 0,
+            "model.layers.1": 1,
+            "model.norm": 1,
+            "lm_head": 1,
+        },
+    ],
+    ids=["single_layer", "contiguous_layers", "non_contiguous_layers", "with_other_modules"],
+)
+def test_log_device_map_distribution(device_map):
+    """Test _log_device_map_distribution with various device map configurations."""
+    _log_device_map_distribution(device_map, num_gpus=2, method_name="Test")

@@ -344,7 +344,15 @@ if __name__ == "__main__":
         required=True,
     )
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
-    parser.add_argument("--multi_gpu", action="store_true")
+    parser.add_argument(
+        "--multi_gpu",
+        nargs="?",
+        const="auto",
+        default=None,
+        choices=["auto", "balanced"],
+        help="Enable multi-GPU mode. 'auto': default accelerate device map. "
+        "'balanced': use auto-adjusted device map for better GPU memory balance.",
+    )
     parser.add_argument(
         "--model_attn_implementation",
         help="The attention implementation to use in the model",
