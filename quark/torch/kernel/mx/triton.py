@@ -606,6 +606,12 @@ def upcast_from_mxfp(
     blocks_quant_dim = triton.cdiv(logical_quant_dim_shape, BLOCK_QUANT_DIM)
 
     out = torch.empty((outer_dim, logical_quant_dim_shape), dtype=dtype, device=tensor.device)
+
+    if blocks_quant_dim > 65536:
+        raise ValueError(
+            f"blocks_quant_dim={blocks_quant_dim} is larger than the supported grid dimension on dimension y (maximum 65536)."
+        )
+
     _upcast_from_mxfp[(blocks_out_dim, blocks_quant_dim)](
         out,
         out.stride(0),

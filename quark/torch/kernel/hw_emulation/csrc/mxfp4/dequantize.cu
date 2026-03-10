@@ -68,7 +68,7 @@ void dq_uint8_mxfp4_to_half(torch::Tensor inp, torch::Tensor scales, torch::Tens
     at::DeviceGuard device_guard(inp.device());
     TORCH_CHECK(inp.device() == scales.device(), "Expected inp and scales to be on the same device");
     TORCH_CHECK(inp.device() == out.device(), "Expected inp and out to be on the same device");
-    int numel = out.numel();
+    int64_t numel = out.numel();
     int block_size;
 
     if (numel % (8 * 128) == 0) {
@@ -80,7 +80,12 @@ void dq_uint8_mxfp4_to_half(torch::Tensor inp, torch::Tensor scales, torch::Tens
     else {
         TORCH_CHECK(false, "The number of output elements should be a multiple of 64.");
     }
-    dim3 dimGrid(numel / (8 * block_size), 1, 1);
+
+    int64_t grid_size = numel / (8 * block_size);
+
+    TORCH_CHECK(grid_size <= 2147483647LL, "Grid size exceeds CUDA maximum grid dimension");
+
+    dim3 dimGrid(grid_size, 1, 1);
     dim3 dimBlock(block_size, 1, 1); // < 1024: we are good!
 
     TORCH_CHECK(numel % (8 * block_size) == 0, "Expected dq_uint8_mxfp4_to_half input number of elements to be a multiple of 512, but it is not!");

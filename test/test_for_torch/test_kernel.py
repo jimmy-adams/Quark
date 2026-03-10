@@ -297,6 +297,7 @@ def test_mxfp4_fused_qdq_match_quark(
         )
 
 
+@pytest.mark.parametrize("shape", [(11008, 512), (256, 4194304)])
 @pytest.mark.parametrize("scale_dtype", ["uint8", "float"])
 @pytest.mark.parametrize("float_dtype", [torch.bfloat16, torch.float16])
 @pytest.mark.parametrize("scalings", [[2.3, 0.03, 7.3, 0.1, 0.004, 17.3, 1e4, 1e-4]])
@@ -324,7 +325,7 @@ def test_mxfp4_fused_qdq_match_quark(
     ],
 )
 def test_mxfp4_dequant_kernel_match_quark(
-    scale_dtype: str, float_dtype: torch.dtype, scalings: list[int], kernel: str, device: str
+    scale_dtype: str, float_dtype: torch.dtype, scalings: list[int], kernel: str, device: str, shape: tuple[int, int]
 ):
     qspec = FP4PerGroupSpec(
         ch_axis=-1,
@@ -345,8 +346,7 @@ def test_mxfp4_dequant_kernel_match_quark(
 
     observer = qspec.observer_cls(qspec, device=device)
 
-    hidden_size = 512
-    shape = (11008, hidden_size)
+    hidden_size = shape[1]
 
     w = (torch.rand(shape, device=device, dtype=float_dtype) - 0.5) * 2
 
@@ -370,10 +370,16 @@ def test_mxfp4_dequant_kernel_match_quark(
     out = torch.zeros(shape, device=device, dtype=float_dtype)
     if kernel == "hip":
         out = mx_kernel.dq_mxfp4_hip(w_mxfp4, scale, float_dtype)
+        assert torch.equal(w_qdq, out)
     elif kernel == "triton":
         if scale_dtype == "float":
             # not supported
             return
-        out = mx_kernel.dq_mxfp4_triton(w_mxfp4, scale, float_dtype)
 
-    assert torch.equal(w_qdq, out)
+        if hidden_size > 65536:
+            with pytest.raises(ValueError, match=r"is larger than the supported grid dimension"):
+                out = mx_kernel.dq_mxfp4_triton(w_mxfp4, scale, float_dtype)
+        else:
+            out = mx_kernel.dq_mxfp4_triton(w_mxfp4, scale, float_dtype)
+
+            assert torch.equal(w_qdq, out)
