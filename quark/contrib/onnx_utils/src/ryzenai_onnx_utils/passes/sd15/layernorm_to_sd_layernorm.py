@@ -107,10 +107,12 @@ def replacement(
     flatten = True
     gamma_name = layernorm.input[1]
     gamma_f = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(gamma_name, extractor)
-    gamma = float_numpy_to_bfloat_tensor(gamma_f, gamma_name, flatten)
+    # for ssd-1b, there are multiple layernorms sharing identical weights
+    # add a postfix in weights after data_type cast to avoid conflicts
+    gamma = float_numpy_to_bfloat_tensor(gamma_f, gamma_name + "_" + pass_id, flatten)
     beta_name = layernorm.input[2]
     beta_f = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(beta_name, extractor)
-    beta = float_numpy_to_bfloat_tensor(beta_f, beta_name, flatten)
+    beta = float_numpy_to_bfloat_tensor(beta_f, beta_name + "_" + pass_id, flatten)
 
     new_nodes = []
     new_inputs = []

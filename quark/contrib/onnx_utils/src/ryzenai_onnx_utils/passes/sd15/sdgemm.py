@@ -115,7 +115,9 @@ def replacement(
         scale_bf = get_initializer_as_numpy(gemm.input[-1], extractor).astype(ml_dtypes.bfloat16)
         wts_bytes = wts_bytes + scale_bf.tobytes()
 
-    weight_bfp_name = gemm.input[1]
+    # for ssd-1b, there are multiple matmuls sharing identical weights
+    # add a postfix in weights after weights shuffle to avoid conflicts
+    weight_bfp_name = gemm.input[1] + "_" + pass_id
     weight_bfp_tensor = onnx.helper.make_tensor(
         weight_bfp_name,
         onnx.TensorProto.UINT8,

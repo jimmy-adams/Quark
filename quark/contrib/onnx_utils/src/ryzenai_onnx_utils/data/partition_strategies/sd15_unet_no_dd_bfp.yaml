@@ -19,6 +19,7 @@ passes:
     - sd15.conv_to_sd_conv2d
     - sd_bfp.conv_bfp
 # gemm
+    - sd15.duplicate_matmul_before_mha
     - sd15.matmul_add_to_sd_gemm
 # resize
     - sd15.resize_to_sd_resize
