@@ -138,19 +138,7 @@ AMDSLRNKernel::AMDSLRNKernel(
     std::multiplies<int64_t>()
   );
 
-  wts_data_.reserve(num_el);
-  if (m_weights.GetTensorTypeAndShapeInfo().GetElementType() ==
-      ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
-    const auto* wts_data_ort = m_weights.GetTensorData<Ort::Float16_t>();
-    for (int i = 0; i < num_el; i++) {
-      wts_data_.push_back(wts_data_ort[i].ToFloat());
-    }
-  } else {
-    const auto* wts_data_ort = m_weights.GetTensorData<float>();
-    for (int i = 0; i < num_el; i++) {
-      wts_data_.push_back(wts_data_ort[i]);
-    }
-  }
+  wts_data_ = tensorToFloatVector(m_weights);
   wts_ =
     init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
   num_el_bo = wts_.size();
@@ -259,10 +247,10 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   auto input_elem_cnt =
     input_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
   auto input_data = input_tensor.GetTensorData<uint16_t>();
+  std::vector<float> input_data_f = tensorToFloatVector(input_tensor);
 
   auto wts_tensor = ctx.GetInput(1);  // wts
   auto wts_shape = wts_tensor.GetTensorTypeAndShapeInfo().GetShape();
-  auto wts_data = wts_tensor.GetTensorData<uint16_t>();
 
   size_t B = input_shape[0];  // Batch
   size_t K =
@@ -426,20 +414,20 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   } else {
     if (!output_cast_indices_.empty()) {
       ort_slrn_.execute(
-        (Ort::Float16_t*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
-        input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+        (Ort::Float16_t*)slrn_out_data_token, input_data_f.data(), input_shape,
+        wts_data_.data(), wts_shape, allocator_, context
       );
     } else {
       if (output_tensor.GetTensorTypeAndShapeInfo().GetElementType() ==
           ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
         ort_slrn_.execute(
-          (float*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
-          input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+          (float*)slrn_out_data_token, input_data_f.data(), input_shape,
+          wts_data_.data(), wts_shape, allocator_, context
         );
       } else {
         ort_slrn_.execute(
-          (Ort::BFloat16_t*)slrn_out_data_token, (Ort::BFloat16_t*)input_data,
-          input_shape, (Ort::Float16_t*)wts_data, wts_shape, allocator_, context
+          (Ort::BFloat16_t*)slrn_out_data_token, input_data_f.data(),
+          input_shape, wts_data_.data(), wts_shape, allocator_, context
         );
       }
     }

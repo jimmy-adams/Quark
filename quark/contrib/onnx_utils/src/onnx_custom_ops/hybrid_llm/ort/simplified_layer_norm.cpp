@@ -35,11 +35,10 @@ void OrtSimplifiedLayerNorm::construct(const Ort::ConstKernelInfo& info) {
   );  // 3 attributes, 2 inputs, 1 outputs
 }
 
-template <typename Wts, typename Out>
+template <typename In, typename Wts, typename Out>
 void OrtSimplifiedLayerNorm::execute(
-  Out* output_data, Ort::BFloat16_t* input_data,
-  const std::vector<int64_t>& input_shape, Wts* weights_data,
-  const std::vector<int64_t>& weights_shape,
+  Out* output_data, In* input_data, const std::vector<int64_t>& input_shape,
+  Wts* weights_data, const std::vector<int64_t>& weights_shape,
   const RyzenMM::Allocator& allocator, OrtKernelContext* context
 ) {
   if (!isInitialized()) {
@@ -62,18 +61,33 @@ void OrtSimplifiedLayerNorm::execute(
 
   size_t num_elements = batch_size * seq_length * hidden_size;
 
-  RyzenMM::BufferRef input_a =
-    allocator.AllocateBuffer(num_elements * sizeof(float));
+  RyzenMM::BufferRef input_a;
   RyzenMM::BufferRef wts_a;
   RyzenMM::BufferRef output_1 =
     allocator.AllocateBuffer(num_elements * sizeof(float));
 
+  float* input_ptr;
+  if constexpr (std::is_same_v<In, Ort::BFloat16_t>) {
+    // If input are in bfloat16, convert them to float
+    input_a = allocator.AllocateBuffer(num_elements * sizeof(float));
+    input_ptr = input_a.Data<float>();
+    bfloat16_buffer_to_float((uint16_t*)input_data, num_elements, input_ptr);
+
+  } else if constexpr (std::is_same_v<In, Ort::Float16_t>) {
+    input_a = allocator.AllocateBuffer(num_elements * sizeof(float));
+    input_ptr = input_a.Data<float>();
+    float16_buffer_to_float((uint16_t*)input_data, num_elements, input_ptr);
+  } else if constexpr (std::is_same_v<In, float>) {
+    input_ptr = input_data;
+  } else {
+    static_assert(
+      !sizeof(In),
+      "Unsupported input type. Only bfloat16, float16 or float "
+      "are supported."
+    );
+  }
+
   float* wts_ptr;
-
-  bfloat16_buffer_to_float(
-    (uint16_t*)input_data, num_elements, input_a.Data<float>()
-  );
-
   if constexpr (std::is_same_v<Wts, Ort::BFloat16_t>) {
     // If weights are in bfloat16, convert them to float
     wts_a = allocator.AllocateBuffer(num_elements * sizeof(float));
@@ -96,7 +110,7 @@ void OrtSimplifiedLayerNorm::execute(
 
   // Create input tensor
   Ort::Value input_tensor_a = Ort::Value::CreateTensor<float>(
-    memory_info_, input_a.Data<float>(), num_elements, input_shape.data(),
+    memory_info_, input_ptr, num_elements, input_shape.data(),
     input_shape.size()
   );
 
@@ -139,17 +153,25 @@ void OrtSimplifiedLayerNorm::execute(
   }
 }
 
-#define INSTANTIATE(WtsType, OutType)                                         \
-  template void OrtSimplifiedLayerNorm::execute<WtsType, OutType>(            \
-    OutType*, Ort::BFloat16_t*, const std::vector<int64_t>&, WtsType*,        \
+#define INSTANTIATE(InType, WtsType, OutType)                                 \
+  template void OrtSimplifiedLayerNorm::execute<InType, WtsType, OutType>(    \
+    OutType*, InType*, const std::vector<int64_t>&, WtsType*,                 \
     const std::vector<int64_t>&, const RyzenMM::Allocator&, OrtKernelContext* \
   )
 
 // Explicit template instantiations
-INSTANTIATE(Ort::BFloat16_t, Ort::BFloat16_t);
-INSTANTIATE(float, Ort::BFloat16_t);
-INSTANTIATE(Ort::Float16_t, Ort::BFloat16_t);
-INSTANTIATE(Ort::Float16_t, Ort::Float16_t);
-INSTANTIATE(Ort::Float16_t, float);
+INSTANTIATE(Ort::BFloat16_t, Ort::BFloat16_t, Ort::BFloat16_t);
+INSTANTIATE(Ort::BFloat16_t, float, Ort::BFloat16_t);
+INSTANTIATE(Ort::BFloat16_t, Ort::Float16_t, Ort::BFloat16_t);
+INSTANTIATE(Ort::BFloat16_t, Ort::Float16_t, Ort::Float16_t);
+INSTANTIATE(Ort::BFloat16_t, Ort::Float16_t, float);
+
+INSTANTIATE(float, Ort::BFloat16_t, Ort::BFloat16_t);
+INSTANTIATE(float, float, Ort::BFloat16_t);
+INSTANTIATE(float, Ort::Float16_t, Ort::BFloat16_t);
+INSTANTIATE(float, Ort::Float16_t, Ort::Float16_t);
+INSTANTIATE(float, Ort::Float16_t, float);
+INSTANTIATE(float, float, Ort::Float16_t);
+INSTANTIATE(float, float, float);
 
 }  // namespace ryzenai::onnx_utils

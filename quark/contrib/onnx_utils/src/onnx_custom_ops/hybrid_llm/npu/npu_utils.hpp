@@ -98,5 +98,30 @@ inline uint16_t* getRmsNormConstData(uint16_t* base_addr) {
   return base_addr + 64 / sizeof(uint16_t);
 }
 
+inline static std::vector<float> tensorToFloatVector(
+  const Ort::ConstValue& tensor
+) {
+  auto info = tensor.GetTensorTypeAndShapeInfo();
+  size_t elem_cnt = info.GetElementCount();
+  auto type = info.GetElementType();
+
+  std::vector<float> data(elem_cnt);
+
+  if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+    const auto* src = tensor.GetTensorData<uint16_t>();
+    ryzenai::float16_buffer_to_float(src, elem_cnt, data.data());
+  } else if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
+    const auto* src = tensor.GetTensorData<uint16_t>();
+    ryzenai::bfloat16_buffer_to_float(src, elem_cnt, data.data());
+  } else if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+    const auto* src = tensor.GetTensorData<float>();
+    std::memcpy(data.data(), src, elem_cnt * sizeof(float));
+  } else {
+    throw std::runtime_error("Unsupported tensor type");
+  }
+
+  return data;
+}
+
 }  // namespace ryzenai::onnx_utils
 #endif
