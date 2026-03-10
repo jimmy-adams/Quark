@@ -174,11 +174,13 @@ jobs:
         echo "Python: ${{ inputs.python-version }}"
         echo "Torch: ${{ inputs.torch-version }}"
         echo "ONNX Runtime: ${{ inputs.onnxruntime-version }}"
+        echo "Transformers: ${{ inputs.transformers-version }}"
         echo "Test Quark component: ${{ inputs.test-quark-component }}"
         echo "Enable code coverage: ${{ inputs.with-code-coverage }}"
         echo "Branch: ${{ inputs.branch-name }}"
         echo "Github Workspace: ${{ github.workspace }}"
         echo "HF_HOME: ${HF_HOME}"
+        echo "HF_HUB_OFFLINE: ${HF_HUB_OFFLINE}"
         echo "LOCAL_DATA_CACHE: $LOCAL_DATA_CACHE"
         echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
         echo "CUSTOM_CI_TINY_MODELS_CACHE: $CUSTOM_CI_TINY_MODELS_CACHE"
@@ -187,7 +189,6 @@ jobs:
         echo "Accelerator version: ${{ inputs.accelerator-version }}"
         echo "Debug mode: ${{ inputs.debug }}"
         echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
-        echo "Github Workspace: ${{ github.workspace }}"
 
         include_slow_tests_env_var_arg=""
         if [[ "${{ inputs.include-slow-tests }}" == "1" ]]; then

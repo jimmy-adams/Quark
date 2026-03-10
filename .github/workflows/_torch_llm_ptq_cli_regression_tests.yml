@@ -125,6 +125,19 @@ jobs:
         LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
         LOCAL_MODEL_CACHE: /group/amdneuralopt/
       run: |
+        echo "Python: ${{ inputs.python_version }}"
+        echo "Torch: ${{ inputs.torch_version }}"
+        echo "ONNX Runtime: ${{ inputs.onnxruntime_version }}"
+        echo "Transformers: ${{ inputs.transformers_version }}"
+        echo "Github Workspace: ${{ github.workspace }}"
+        echo "HF_HOME: ${HF_HOME}"
+        echo "HF_HUB_OFFLINE: ${HF_HUB_OFFLINE}"
+        echo "LOCAL_DATA_CACHE: $LOCAL_DATA_CACHE"
+        echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
+        echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
+        echo "Accelerator version: ${{ inputs.accelerator_version }}"
+        echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
+
         # This single command now runs inside the docker container
         TEST_CMD="${GITHUB_WORKSPACE}/tools/ci/run_torch_llm_ptq_cli_model_regression_test.sh \
           '${{ matrix.cfg_name }}' \
