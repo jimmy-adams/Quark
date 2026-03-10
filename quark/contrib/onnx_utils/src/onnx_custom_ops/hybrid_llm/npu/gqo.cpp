@@ -2566,7 +2566,7 @@ struct bmm1_info {
   std::uint16_t* bmm1_out;        // [N, 1, key_chunk_size]
   const int num_heads;
   const int64_t kv_num_heads;
-  const int64_t ratio;
+  const int64_t batch_size;
   const int head_dim;
   const size_t key_start_pos_id;  // half open interval [start, end)
   const size_t key_end_pos_id;
@@ -2576,9 +2576,9 @@ struct bmm1_info {
 static void qk_bmm1(void* payload, size_t index) {
   const bmm1_info* bmm_payload = (const bmm1_info*)payload;
 
-  const auto head_index = index;
-  const auto ratio = bmm_payload->ratio;
-  const auto kv_head_idx = index / ratio;
+  const auto batch_size =
+    bmm_payload->batch_size;  // how many rows to calculate
+  const auto kv_head_idx = index;
   const auto head_dim = bmm_payload->head_dim;
   const auto key_chunk_size = bmm_payload->key_chunk_size;
 
@@ -2594,146 +2594,196 @@ static void qk_bmm1(void* payload, size_t index) {
     throw std::runtime_error("Expect head dim to be multiple of 32");
   }
 
-  const std::uint16_t* bmm1_in0_base =
-    &bmm_payload->bmm1_in0[head_index * head_dim];
+  constexpr size_t kBatchBlockSize = 4;
+
+  if (batch_size % kBatchBlockSize != 0) {
+    throw std::runtime_error("assume batch size is multiple of 4");
+  }
+
   const std::uint16_t* bmm1_in1_base =
     &bmm_payload->bmm1_in1
        [kv_head_idx * key_chunk_size * head_dim + key_start_pos_id * head_dim];
-  std::uint16_t* bmm1_out_base =
-    &bmm_payload->bmm1_out[head_index * key_chunk_size + key_start_pos_id];
 
-  constexpr size_t kBlockSize = 8;
+  std::vector<const std::uint16_t*> bmm1_in0_base(batch_size);
+  std::vector<std::uint16_t*> bmm1_out_base(batch_size);
+
+  for (auto i = 0; i < batch_size; i++) {
+    auto head_index = batch_size * kv_head_idx + i;
+    bmm1_in0_base.at(i) = &bmm_payload->bmm1_in0[head_index * head_dim];
+
+    bmm1_out_base.at(i) =
+      &bmm_payload->bmm1_out[head_index * key_chunk_size + key_start_pos_id];
+  }
+
+  constexpr size_t kBlockSize = 2;
   const auto num_blocks = num_elems / kBlockSize;
 
   constexpr size_t kAccBlockSize = 32;
   const auto num_acc_blocks = head_dim / kAccBlockSize;
 
-  std::vector<float> fp32_results(kBlockSize);
+  static_assert(kBatchBlockSize * kBlockSize == 8);
 
-  // outer loop on populating elements
-  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-    auto start_col_idx = kBlockSize * block_idx;
+  std::vector<float> fp32_results(kBatchBlockSize * kBlockSize);
+  std::uint32_t
+    bf16_results[kBatchBlockSize * kBlockSize / 2];  // compressed size
+  std::uint16_t* const bf16_results_alias = (std::uint16_t*)bf16_results;
 
-    auto col0_idx = start_col_idx;
-    auto col1_idx = start_col_idx + 1;
-    auto col2_idx = start_col_idx + 2;
-    auto col3_idx = start_col_idx + 3;
-    auto col4_idx = start_col_idx + 4;
-    auto col5_idx = start_col_idx + 5;
-    auto col6_idx = start_col_idx + 6;
-    auto col7_idx = start_col_idx + 7;
+  // Q: [1, batch_size, head_dim]
+  // K: [1, total_seq_len, head_dim]
+  // want to calculate QxK^T = [1, batch_size, total_seq_len]
 
-    // accumulators for 8 columns
-    __m512 accum_0 = _mm512_setzero_ps();
-    __m512 accum_1 = _mm512_setzero_ps();
-    __m512 accum_2 = _mm512_setzero_ps();
-    __m512 accum_3 = _mm512_setzero_ps();
-    __m512 accum_4 = _mm512_setzero_ps();
-    __m512 accum_5 = _mm512_setzero_ps();
-    __m512 accum_6 = _mm512_setzero_ps();
-    __m512 accum_7 = _mm512_setzero_ps();
+  for (auto batch_idx = 0; batch_idx < batch_size;
+       batch_idx += kBatchBlockSize) {
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      auto start_col_idx = kBlockSize * block_idx;
 
-    for (auto acc_block_idx = 0; acc_block_idx < num_acc_blocks;
-         acc_block_idx++) {
-      // load Q
-      __m512i q_i =
-        _mm512_loadu_si512(&bmm1_in0_base[acc_block_idx * kAccBlockSize]);
-      // compiler cast
-      __m512bh q = (__m512bh)q_i;
+      auto col0_idx = start_col_idx;
+      auto col1_idx = start_col_idx + 1;
 
-      // load K for columns [0, 1, ... 7]
-      __m512i k_0_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col0_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_1_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col1_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_2_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col2_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_3_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col3_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_4_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col4_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_5_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col5_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_6_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col6_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      __m512i k_7_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col7_idx * head_dim + acc_block_idx * kAccBlockSize]
-      );
-      // compiler cast
-      __m512bh k_0 = (__m512bh)k_0_i;
-      __m512bh k_1 = (__m512bh)k_1_i;
-      __m512bh k_2 = (__m512bh)k_2_i;
-      __m512bh k_3 = (__m512bh)k_3_i;
-      __m512bh k_4 = (__m512bh)k_4_i;
-      __m512bh k_5 = (__m512bh)k_5_i;
-      __m512bh k_6 = (__m512bh)k_6_i;
-      __m512bh k_7 = (__m512bh)k_7_i;
+      // accumulators for 4x2 output matrix
+      __m512 accum_0 = _mm512_setzero_ps();
+      __m512 accum_1 = _mm512_setzero_ps();
+      __m512 accum_2 = _mm512_setzero_ps();
+      __m512 accum_3 = _mm512_setzero_ps();
+      __m512 accum_4 = _mm512_setzero_ps();
+      __m512 accum_5 = _mm512_setzero_ps();
+      __m512 accum_6 = _mm512_setzero_ps();
+      __m512 accum_7 = _mm512_setzero_ps();
 
-      // dot product between Q and K_i
-      accum_0 = _mm512_dpbf16_ps(accum_0, q, k_0);
-      accum_1 = _mm512_dpbf16_ps(accum_1, q, k_1);
-      accum_2 = _mm512_dpbf16_ps(accum_2, q, k_2);
-      accum_3 = _mm512_dpbf16_ps(accum_3, q, k_3);
-      accum_4 = _mm512_dpbf16_ps(accum_4, q, k_4);
-      accum_5 = _mm512_dpbf16_ps(accum_5, q, k_5);
-      accum_6 = _mm512_dpbf16_ps(accum_6, q, k_6);
-      accum_7 = _mm512_dpbf16_ps(accum_7, q, k_7);
+      for (auto acc_block_idx = 0; acc_block_idx < num_acc_blocks;
+           acc_block_idx++) {
+        // load 4 rows of Q
+        __m512i q_0_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 0][acc_block_idx * kAccBlockSize]
+        );
+        __m512i q_1_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 1][acc_block_idx * kAccBlockSize]
+        );
+        __m512i q_2_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 2][acc_block_idx * kAccBlockSize]
+        );
+        __m512i q_3_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 3][acc_block_idx * kAccBlockSize]
+        );
+
+        // compiler cast
+        __m512bh q_0 = (__m512bh)q_0_i;
+        __m512bh q_1 = (__m512bh)q_1_i;
+        __m512bh q_2 = (__m512bh)q_2_i;
+        __m512bh q_3 = (__m512bh)q_3_i;
+
+        // load K for columns [0, 1]
+        __m512i k_0_i = _mm512_loadu_si512(
+          &bmm1_in1_base[col0_idx * head_dim + acc_block_idx * kAccBlockSize]
+        );
+        __m512i k_1_i = _mm512_loadu_si512(
+          &bmm1_in1_base[col1_idx * head_dim + acc_block_idx * kAccBlockSize]
+        );
+        // compiler cast
+        __m512bh k_0 = (__m512bh)k_0_i;
+        __m512bh k_1 = (__m512bh)k_1_i;
+
+        // dot product between Q and K_i
+        accum_0 = _mm512_dpbf16_ps(accum_0, q_0, k_0);
+        accum_1 = _mm512_dpbf16_ps(accum_1, q_1, k_0);
+        accum_2 = _mm512_dpbf16_ps(accum_2, q_2, k_0);
+        accum_3 = _mm512_dpbf16_ps(accum_3, q_3, k_0);
+        accum_4 = _mm512_dpbf16_ps(accum_4, q_0, k_1);
+        accum_5 = _mm512_dpbf16_ps(accum_5, q_1, k_1);
+        accum_6 = _mm512_dpbf16_ps(accum_6, q_2, k_1);
+        accum_7 = _mm512_dpbf16_ps(accum_7, q_3, k_1);
+      }
+
+      fp32_results[0] = _mm512_reduce_add_ps(accum_0);
+      fp32_results[1] = _mm512_reduce_add_ps(accum_4);
+      fp32_results[2] = _mm512_reduce_add_ps(accum_1);
+      fp32_results[3] = _mm512_reduce_add_ps(accum_5);
+      fp32_results[4] = _mm512_reduce_add_ps(accum_2);
+      fp32_results[5] = _mm512_reduce_add_ps(accum_6);
+      fp32_results[6] = _mm512_reduce_add_ps(accum_3);
+      fp32_results[7] = _mm512_reduce_add_ps(accum_7);
+
+      __m256 dst = _mm256_loadu_ps(fp32_results.data());
+      __m128bh dst_bf16 = _mm256_cvtneps_pbh(dst);
+      _mm_storeu_si128(
+        reinterpret_cast<__m128i*>(bf16_results), (__m128i)dst_bf16
+      );
+
+      // write out results
+      std::uint32_t* out_0_p = (std::uint32_t*)bmm1_out_base[batch_idx + 0];
+      std::uint32_t* out_1_p = (std::uint32_t*)bmm1_out_base[batch_idx + 1];
+      std::uint32_t* out_2_p = (std::uint32_t*)bmm1_out_base[batch_idx + 2];
+      std::uint32_t* out_3_p = (std::uint32_t*)bmm1_out_base[batch_idx + 3];
+
+      out_0_p[block_idx] = bf16_results[0];
+      out_1_p[block_idx] = bf16_results[1];
+      out_2_p[block_idx] = bf16_results[2];
+      out_3_p[block_idx] = bf16_results[3];
     }
 
-    fp32_results.at(0) = _mm512_reduce_add_ps(accum_0);
-    fp32_results.at(1) = _mm512_reduce_add_ps(accum_1);
-    fp32_results.at(2) = _mm512_reduce_add_ps(accum_2);
-    fp32_results.at(3) = _mm512_reduce_add_ps(accum_3);
-    fp32_results.at(4) = _mm512_reduce_add_ps(accum_4);
-    fp32_results.at(5) = _mm512_reduce_add_ps(accum_5);
-    fp32_results.at(6) = _mm512_reduce_add_ps(accum_6);
-    fp32_results.at(7) = _mm512_reduce_add_ps(accum_7);
+    const auto offset = num_blocks * kBlockSize;
 
-    __m256 dst = _mm256_loadu_ps(fp32_results.data());
-    __m128bh dst_bf16 = _mm256_cvtneps_pbh(dst);
-    _mm_storeu_si128(
-      reinterpret_cast<__m128i*>(&bmm1_out_base[kBlockSize * block_idx]),
-      (__m128i)dst_bf16
-    );
-  }
+    for (auto i = offset; i < num_elems; i++) {
+      auto col0_idx = i;
 
-  const auto offset = num_blocks * kBlockSize;
+      // accumulator for column
+      __m512 accum_0 = _mm512_setzero_ps();
+      __m512 accum_1 = _mm512_setzero_ps();
+      __m512 accum_2 = _mm512_setzero_ps();
+      __m512 accum_3 = _mm512_setzero_ps();
 
-  for (auto i = offset; i < num_elems; i++) {
-    auto col0_idx = i;
+      for (auto acc_block_idx = 0; acc_block_idx < num_acc_blocks;
+           acc_block_idx++) {
+        // load Q
+        __m512i q_0_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 0][acc_block_idx * kAccBlockSize]
+        );
+        __m512i q_1_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 1][acc_block_idx * kAccBlockSize]
+        );
+        __m512i q_2_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 2][acc_block_idx * kAccBlockSize]
+        );
+        __m512i q_3_i = _mm512_loadu_si512(
+          &bmm1_in0_base[batch_idx + 3][acc_block_idx * kAccBlockSize]
+        );
 
-    // accumulator for column
-    __m512 accum_0 = _mm512_setzero_ps();
+        // compiler cast
+        __m512bh q_0 = (__m512bh)q_0_i;
+        __m512bh q_1 = (__m512bh)q_1_i;
+        __m512bh q_2 = (__m512bh)q_2_i;
+        __m512bh q_3 = (__m512bh)q_3_i;
 
-    for (auto acc_block_idx = 0; acc_block_idx < num_acc_blocks;
-         acc_block_idx++) {
-      // load Q
-      __m512i q_i =
-        _mm512_loadu_si512(&bmm1_in0_base[acc_block_idx * kAccBlockSize]);
-      // compiler cast
-      __m512bh q = (__m512bh)q_i;
+        // load K
+        __m512i k_0_i = _mm512_loadu_si512(
+          &bmm1_in1_base[col0_idx * head_dim + acc_block_idx * kAccBlockSize]
+        );
+        // compiler cast
+        __m512bh k_0 = (__m512bh)k_0_i;
 
-      // load K
-      __m512i k_0_i = _mm512_loadu_si512(
-        &bmm1_in1_base[col0_idx * head_dim + acc_block_idx * kAccBlockSize]
+        // dot product between Q and K_i
+        accum_0 = _mm512_dpbf16_ps(accum_0, q_0, k_0);
+        accum_1 = _mm512_dpbf16_ps(accum_1, q_1, k_0);
+        accum_2 = _mm512_dpbf16_ps(accum_3, q_2, k_0);
+        accum_3 = _mm512_dpbf16_ps(accum_3, q_3, k_0);
+      }
+
+      fp32_results[0] = _mm512_reduce_add_ps(accum_0);
+      fp32_results[1] = _mm512_reduce_add_ps(accum_1);
+      fp32_results[2] = _mm512_reduce_add_ps(accum_2);
+      fp32_results[3] = _mm512_reduce_add_ps(accum_3);
+
+      __m128 dst = _mm_loadu_ps(fp32_results.data());
+      __m128bh dst_bf16 = _mm_cvtneps_pbh(dst);
+      _mm_storeu_si128(
+        reinterpret_cast<__m128i*>(bf16_results), (__m128i)dst_bf16
       );
-      // compiler cast
-      __m512bh k_0 = (__m512bh)k_0_i;
 
-      // dot product between Q and K_i
-      accum_0 = _mm512_dpbf16_ps(accum_0, q, k_0);
+      bmm1_out_base[batch_idx + 0][i] = bf16_results_alias[0];
+      bmm1_out_base[batch_idx + 1][i] = bf16_results_alias[1];
+      bmm1_out_base[batch_idx + 2][i] = bf16_results_alias[2];
+      bmm1_out_base[batch_idx + 3][i] = bf16_results_alias[3];
     }
-
-    float output = _mm512_reduce_add_ps(accum_0);
-
-    bmm1_out_base[i] = float_to_bfloat16(output);
   }
 }
 
@@ -2743,7 +2793,7 @@ struct bmm2_info {
   std::uint16_t* bmm2_out;        // [N, 1, H]
   const int num_heads;
   const int64_t kv_num_heads;
-  const int64_t ratio;
+  const int64_t batch_size;
   const int head_dim;
   const size_t key_start_pos_id;  // half open interval [start, end)
   const size_t key_end_pos_id;
@@ -2753,9 +2803,9 @@ struct bmm2_info {
 static void av_bmm2(void* payload, size_t index) {
   const bmm2_info* bmm_payload = (const bmm2_info*)payload;
 
-  const auto head_index = index;
-  const auto ratio = bmm_payload->ratio;
-  const auto kv_head_idx = index / ratio;
+  const auto batch_size =
+    bmm_payload->batch_size;  // how many rows to calculate for each V head
+  const auto kv_head_idx = index;
   const auto head_dim = bmm_payload->head_dim;
   const auto key_chunk_size = bmm_payload->key_chunk_size;
 
@@ -2763,184 +2813,128 @@ static void av_bmm2(void* payload, size_t index) {
   const auto key_end_pos_id = bmm_payload->key_end_pos_id;
   const auto num_elems = key_end_pos_id - key_start_pos_id;
 
-  const std::uint16_t* bmm2_in0_base =
-    &bmm_payload->bmm2_in0[head_index * key_chunk_size + key_start_pos_id];
   const std::uint16_t* bmm2_in1_base =
     &bmm_payload->bmm2_in1
        [kv_head_idx * key_chunk_size * head_dim + key_start_pos_id * head_dim];
-  std::uint16_t* bmm2_out_base =
-    &bmm_payload->bmm2_out[head_index * 1 * head_dim];
+
+  std::vector<const std::uint16_t*> bmm2_in0_base(batch_size);
+  std::vector<std::uint16_t*> bmm2_out_base(batch_size);
+
+  for (auto i = 0; i < batch_size; i++) {
+    auto head_index = batch_size * kv_head_idx + i;
+
+    bmm2_in0_base.at(i) =
+      &bmm_payload->bmm2_in0[head_index * key_chunk_size + key_start_pos_id];
+
+    bmm2_out_base.at(i) = &bmm_payload->bmm2_out[head_index * 1 * head_dim];
+  }
 
   if (num_elems == 0) {
-    memset(bmm2_out_base, 0, head_dim * sizeof(std::uint16_t));
+    for (auto i = 0; i < batch_size; i++) {
+      memset(bmm2_out_base.at(i), 0, head_dim * sizeof(std::uint16_t));
+    }
+
     return;
   }
 
-  if (head_dim % 16 != 0) {
-    throw std::runtime_error("assume head dim is multiple of 16");
+  if (head_dim % 32 != 0) {
+    throw std::runtime_error("assume head dim is multiple of 32");
   }
 
-  constexpr size_t kBlkSize = 16;
+  if (batch_size % 4 != 0) {
+    throw std::runtime_error("assume batch size is multiple of 4");
+  }
+
+  constexpr size_t kBlkSize = 32;
   const auto num_blocks = head_dim / kBlkSize;
 
-  constexpr size_t kRowBlkSize = 8;
-  float a_s[kRowBlkSize];
+  // a: [1, batch_size, total_seq_len]
+  // V: [1, total_seq_len, head_dim]
 
-  for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-    const auto num_row_blocks = num_elems / kRowBlkSize;
+  for (auto batch_idx = 0; batch_idx < batch_size; batch_idx += 4) {
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      __m512 accum_0 = _mm512_setzero_ps();
+      __m512 accum_1 = _mm512_setzero_ps();
+      __m512 accum_2 = _mm512_setzero_ps();
+      __m512 accum_3 = _mm512_setzero_ps();
+      __m512 accum_4 = _mm512_setzero_ps();
+      __m512 accum_5 = _mm512_setzero_ps();
+      __m512 accum_6 = _mm512_setzero_ps();
+      __m512 accum_7 = _mm512_setzero_ps();
 
-    __m512 accum_0 = _mm512_setzero_ps();
-    __m512 accum_1 = _mm512_setzero_ps();
-    __m512 accum_2 = _mm512_setzero_ps();
-    __m512 accum_3 = _mm512_setzero_ps();
+      for (auto row_idx = 0; row_idx < num_elems; row_idx++) {
+        // load single val from each row of a - convert bfloat16 to float32
+        std::uint32_t a_0_i = bmm2_in0_base[batch_idx + 0][row_idx] << 16;
+        std::uint32_t a_1_i = bmm2_in0_base[batch_idx + 1][row_idx] << 16;
+        std::uint32_t a_2_i = bmm2_in0_base[batch_idx + 2][row_idx] << 16;
+        std::uint32_t a_3_i = bmm2_in0_base[batch_idx + 3][row_idx] << 16;
 
-    for (auto row_block_idx = 0; row_block_idx < num_row_blocks;
-         row_block_idx++) {
-      // load 8 vals from single row of a
-      __m128i a_i = _mm_loadu_si128(
-        reinterpret_cast<const __m128i*>(
-          &bmm2_in0_base[row_block_idx * kRowBlkSize]
-        )
+        __m512 a_0 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_0_i));
+        __m512 a_1 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_1_i));
+        __m512 a_2 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_2_i));
+        __m512 a_3 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_3_i));
+
+        // load 32 vals from row of V
+        __m512i v_0_i = _mm512_loadu_si512(
+          reinterpret_cast<const __m512i*>(
+            &bmm2_in1_base[row_idx * head_dim + block_idx * kBlkSize]
+          )
+        );
+
+        // extract lo and hi
+        __m256i v_0_i_lo = _mm512_castsi512_si256(v_0_i);
+        __m256i v_0_i_hi = _mm512_extracti64x4_epi64(v_0_i, 1);
+
+        // compiler cast
+        __m256bh v_0_bf_lo = (__m256bh)v_0_i_lo;
+        __m256bh v_0_bf_hi = (__m256bh)v_0_i_hi;
+
+        // convert to float32
+        __m512 v_0_lo = _mm512_cvtpbh_ps(v_0_bf_lo);
+        __m512 v_0_hi = _mm512_cvtpbh_ps(v_0_bf_hi);
+
+        // fused multiply-add
+        accum_0 = _mm512_fmadd_ps(a_0, v_0_lo, accum_0);
+        accum_1 = _mm512_fmadd_ps(a_1, v_0_lo, accum_1);
+        accum_2 = _mm512_fmadd_ps(a_2, v_0_lo, accum_2);
+        accum_3 = _mm512_fmadd_ps(a_3, v_0_lo, accum_3);
+        accum_4 = _mm512_fmadd_ps(a_0, v_0_hi, accum_4);
+        accum_5 = _mm512_fmadd_ps(a_1, v_0_hi, accum_5);
+        accum_6 = _mm512_fmadd_ps(a_2, v_0_hi, accum_6);
+        accum_7 = _mm512_fmadd_ps(a_3, v_0_hi, accum_7);
+      }
+
+      // cast to bfloat16
+      __m512bh out_0_bf16 = _mm512_cvtne2ps_pbh(accum_4, accum_0);
+      __m512bh out_1_bf16 = _mm512_cvtne2ps_pbh(accum_5, accum_1);
+      __m512bh out_2_bf16 = _mm512_cvtne2ps_pbh(accum_6, accum_2);
+      __m512bh out_3_bf16 = _mm512_cvtne2ps_pbh(accum_7, accum_3);
+
+      _mm512_storeu_si512(
+        reinterpret_cast<__m512i*>(
+          &(bmm2_out_base[batch_idx + 0][block_idx * kBlkSize])
+        ),
+        (__m512i)out_0_bf16
       );
-
-      // convert to 8 float32
-      __m256 a_f = _mm256_cvtpbh_ps((__m128bh)a_i);
-
-      // store to scalar
-      _mm256_storeu_ps(a_s, a_f);
-
-      auto row0_idx = row_block_idx * kRowBlkSize;
-      auto row1_idx = row_block_idx * kRowBlkSize + 1;
-      auto row2_idx = row_block_idx * kRowBlkSize + 2;
-      auto row3_idx = row_block_idx * kRowBlkSize + 3;
-      auto row4_idx = row_block_idx * kRowBlkSize + 4;
-      auto row5_idx = row_block_idx * kRowBlkSize + 5;
-      auto row6_idx = row_block_idx * kRowBlkSize + 6;
-      auto row7_idx = row_block_idx * kRowBlkSize + 7;
-
-      // load 16 vals from 4 rows of V
-      __m256i v_0_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row0_idx * head_dim + block_idx * kBlkSize]
-        )
+      _mm512_storeu_si512(
+        reinterpret_cast<__m512i*>(
+          &(bmm2_out_base[batch_idx + 1][block_idx * kBlkSize])
+        ),
+        (__m512i)out_1_bf16
       );
-      __m256i v_1_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row1_idx * head_dim + block_idx * kBlkSize]
-        )
+      _mm512_storeu_si512(
+        reinterpret_cast<__m512i*>(
+          &(bmm2_out_base[batch_idx + 2][block_idx * kBlkSize])
+        ),
+        (__m512i)out_2_bf16
       );
-      __m256i v_2_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row2_idx * head_dim + block_idx * kBlkSize]
-        )
+      _mm512_storeu_si512(
+        reinterpret_cast<__m512i*>(
+          &(bmm2_out_base[batch_idx + 3][block_idx * kBlkSize])
+        ),
+        (__m512i)out_3_bf16
       );
-      __m256i v_3_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row3_idx * head_dim + block_idx * kBlkSize]
-        )
-      );
-
-      // broadcast scalr values
-      __m512 a_0 = _mm512_set1_ps(a_s[0]);
-      __m512 a_1 = _mm512_set1_ps(a_s[1]);
-      __m512 a_2 = _mm512_set1_ps(a_s[2]);
-      __m512 a_3 = _mm512_set1_ps(a_s[3]);
-
-      // compiler cast
-      __m256bh v_0_bf = (__m256bh)v_0_i;
-      __m256bh v_1_bf = (__m256bh)v_1_i;
-      __m256bh v_2_bf = (__m256bh)v_2_i;
-      __m256bh v_3_bf = (__m256bh)v_3_i;
-
-      // convert to float32
-      __m512 v_0 = _mm512_cvtpbh_ps(v_0_bf);
-      __m512 v_1 = _mm512_cvtpbh_ps(v_1_bf);
-      __m512 v_2 = _mm512_cvtpbh_ps(v_2_bf);
-      __m512 v_3 = _mm512_cvtpbh_ps(v_3_bf);
-
-      // fused multiply-add
-      accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);
-      accum_1 = _mm512_fmadd_ps(a_1, v_1, accum_1);
-      accum_2 = _mm512_fmadd_ps(a_2, v_2, accum_2);
-      accum_3 = _mm512_fmadd_ps(a_3, v_3, accum_3);
-
-      // repeat for second set
-      // load 16 vals from 4 rows of V
-      v_0_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row4_idx * head_dim + block_idx * kBlkSize]
-        )
-      );
-      v_1_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row5_idx * head_dim + block_idx * kBlkSize]
-        )
-      );
-      v_2_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row6_idx * head_dim + block_idx * kBlkSize]
-        )
-      );
-      v_3_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[row7_idx * head_dim + block_idx * kBlkSize]
-        )
-      );
-
-      // broadcast scalr values
-      a_0 = _mm512_set1_ps(a_s[4]);
-      a_1 = _mm512_set1_ps(a_s[5]);
-      a_2 = _mm512_set1_ps(a_s[6]);
-      a_3 = _mm512_set1_ps(a_s[7]);
-
-      // compiler cast
-      v_0_bf = (__m256bh)v_0_i;
-      v_1_bf = (__m256bh)v_1_i;
-      v_2_bf = (__m256bh)v_2_i;
-      v_3_bf = (__m256bh)v_3_i;
-
-      // convert to float32
-      v_0 = _mm512_cvtpbh_ps(v_0_bf);
-      v_1 = _mm512_cvtpbh_ps(v_1_bf);
-      v_2 = _mm512_cvtpbh_ps(v_2_bf);
-      v_3 = _mm512_cvtpbh_ps(v_3_bf);
-
-      // fused multiply-add
-      accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);
-      accum_1 = _mm512_fmadd_ps(a_1, v_1, accum_1);
-      accum_2 = _mm512_fmadd_ps(a_2, v_2, accum_2);
-      accum_3 = _mm512_fmadd_ps(a_3, v_3, accum_3);
     }
-
-    auto offset = num_row_blocks * kRowBlkSize;
-
-    for (auto i = offset; i < num_elems; i++) {
-      float a_0_s = bfloat16_to_float_single(bmm2_in0_base[i]);
-
-      __m256i v_0_i = _mm256_loadu_si256(
-        reinterpret_cast<const __m256i*>(
-          &bmm2_in1_base[i * head_dim + block_idx * kBlkSize]
-        )
-      );
-
-      __m512 a_0 = _mm512_set1_ps(a_0_s);
-
-      __m256bh v_0_bf = (__m256bh)v_0_i;
-
-      __m512 v_0 = _mm512_cvtpbh_ps(v_0_bf);
-
-      accum_0 = _mm512_fmadd_ps(a_0, v_0, accum_0);
-    }
-
-    accum_0 = _mm512_add_ps(accum_0, accum_1);
-    accum_2 = _mm512_add_ps(accum_2, accum_3);
-    accum_0 = _mm512_add_ps(accum_0, accum_2);
-
-    __m256bh out_bf16 = _mm512_cvtneps_pbh(accum_0);
-    _mm256_storeu_si256(
-      reinterpret_cast<__m256i*>(&bmm2_out_base[block_idx * kBlkSize]),
-      (__m256i)out_bf16
-    );
   }
 }
 
@@ -3117,7 +3111,9 @@ void AMDGQOKernel::token_mha_cpu(
       key_chunk_size
     };
 
-    ctx.ParallelFor(qk_bmm1, static_cast<size_t>(N), 0, &payload_bmm1);
+    ctx.ParallelFor(
+      qk_bmm1, static_cast<size_t>(kv_num_heads_), 0, &payload_bmm1
+    );
 
     // run masked softmax
     softmax_info payload_softmax = {
@@ -3154,7 +3150,9 @@ void AMDGQOKernel::token_mha_cpu(
       key_chunk_size
     };
 
-    ctx.ParallelFor(av_bmm2, static_cast<size_t>(N), 0, &payload_bmm2);
+    ctx.ParallelFor(
+      av_bmm2, static_cast<size_t>(kv_num_heads_), 0, &payload_bmm2
+    );
 
     // run scaled accumulation
     accumulate_info payload_accumulate = {
