@@ -641,12 +641,13 @@ class Subgraph:
 
         return q_input_data, f_input_data, f_output_data
 
-    def get_all_input(self) -> tuple[dict[str, list[NDArray[Any]]], int]:
+    def get_all_input(self) -> tuple[dict[str, NDArray[Any]], int]:
         n = 1
         self.data_reader.reset_iter()
         all_inputs = self.data_reader.get_next()
-        if all_inputs is not None:
-            concat_dict = {key: [value] for key, value in all_inputs.items()}
+        if all_inputs is None:
+            return {}, 0
+        concat_dict: dict[str, list[NDArray[Any]]] = {key: [np.asarray(value)] for key, value in all_inputs.items()}
 
         while True:
             inputs = self.data_reader.get_next()
@@ -655,12 +656,13 @@ class Subgraph:
                 break
 
             for key in inputs:
-                concat_dict[key].append(inputs[key])
+                concat_dict[key].append(np.asarray(inputs[key]))
 
+        result_dict: dict[str, NDArray[Any]] = {}
         for key in concat_dict:
-            concat_dict[key] = np.concatenate(concat_dict[key], axis=0)
+            result_dict[key] = np.concatenate(concat_dict[key], axis=0)
 
-        return concat_dict, n - 1
+        return result_dict, n - 1
 
     @log_errors
     def extract_submodel_weight(

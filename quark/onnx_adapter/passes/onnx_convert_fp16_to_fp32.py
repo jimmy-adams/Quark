@@ -173,7 +173,7 @@ class ONNXConvertFP16ToFP32Pass(ONNXAdapterPass):
             if tensor.raw_data:
                 float32_list = np.fromstring(tensor.raw_data, dtype="float32")  # type: ignore
                 float16_list = self._convert_np_to_float16(float32_list, min_positive_val, max_finite_val)
-                tensor.raw_data = float16_list.tostring()  # type: ignore
+                tensor.raw_data = float16_list.tobytes()
 
         return tensor
 
@@ -277,9 +277,9 @@ class ONNXConvertFP16ToFP32Pass(ONNXAdapterPass):
                 tensor.int32_data[:] = []
                 tensor.float_data[:] = float_list
             if tensor.raw_data:
-                float16_list = np.fromstring(tensor.raw_data, dtype="float16")  # type: ignore
+                float16_list = np.frombuffer(tensor.raw_data, dtype="float16")
                 float32_list = self._convert_np_to_float(float16_list)
-                tensor.raw_data = float32_list.tostring()  # type: ignore
+                tensor.raw_data = float32_list.tobytes()
         return tensor
 
     def _onnx_convert_fp16_to_fp32(

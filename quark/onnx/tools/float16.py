@@ -113,7 +113,7 @@ def convert_tensor_float_to_float16(
             # convert float to float16
             float16_list = convert_np_to_float16(float32_list, min_positive_val, max_finite_val)
             # convert float16 to bytes and write back to raw_data
-            tensor.raw_data = float16_list.tostring()  # type: ignore
+            tensor.raw_data = float16_list.tobytes()
 
     return tensor
 
@@ -249,7 +249,7 @@ def convert_tensor_float16_to_float(tensor: onnx_proto.TensorProto) -> onnx_prot
             # convert float to float16
             float32_list = convert_np_to_float(float16_list)
             # convert float16 to bytes and write back to raw_data
-            tensor.raw_data = float32_list.tostring()  # type: ignore
+            tensor.raw_data = float32_list.tobytes()
     return tensor
 
 

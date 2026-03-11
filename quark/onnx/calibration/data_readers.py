@@ -282,7 +282,8 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
                 if input_shape is not None:
                     np.random.seed(42)
                     if "tensor(string)" in input_node.type:
-                        input_data = np.chararray(tuple(input_shape))
+                        input_data = np.full(tuple(input_shape), "", dtype=object)
+
                     else:
                         if self._input_data_range is None:
                             input_data = np.random.random(input_shape).astype(input_type)
