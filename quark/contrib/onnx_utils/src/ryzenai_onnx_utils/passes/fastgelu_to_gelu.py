@@ -19,7 +19,7 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    old_gelu = subgraph[0]
+    old_gelu = subgraph[-1]
     tvis = []
     nodes = []
 
@@ -59,7 +59,7 @@ def replacement(
         nodes.append(add_node)
         gelu_input = [add_out]
     else:
-        gelu_input = old_gelu.input
+        gelu_input = subgraph[0].input
 
     new_gelu = onnx.helper.make_node(
         "Gelu",
@@ -76,8 +76,9 @@ def replacement(
 
 
 PATTERN = [
-    SubPass("FastGelu", ["FastGelu(?, ?)"]),
     SubPass("QuickGelu", ["QuickGelu(?, ?)"]),
     SubPass("BiasGelu", ["BiasGelu([?,?], ?)"]),
+    SubPass("IdentityGelu", ["Identity(?,a0)", "FastGelu(a0, ?)"]),
+    SubPass("FastGelu", ["FastGelu(?, ?)"]),
 ]
 REPLACEMENT = replacement

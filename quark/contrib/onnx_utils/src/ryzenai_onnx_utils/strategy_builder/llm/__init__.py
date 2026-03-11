@@ -14,6 +14,7 @@ class LlmMode(enum.Enum):
 
 class LlmModel(enum.StrEnum):
     AUTO = "infer_from_path"
+    GEMMA2 = "gemma2"
     GEMMA3_4B_TEXT = "gemma3-4b-text"
     GPT_OSS = "gpt-oss"
     LFM2_1_2B = "lfm2-1.2b"

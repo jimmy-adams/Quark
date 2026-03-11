@@ -21,7 +21,7 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype_auto,
     add_cast_dtype_to_bfloat16_auto,
 )
-from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType, SubPass
+from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType, SubPass, is_static_shape
 
 _logger = logging.getLogger(__name__)
 
@@ -251,11 +251,23 @@ def replacement(
     past_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.input[3], extractor)
     kv_num_heads = past_k_shape[1]
     num_heads = onnx.helper.get_node_attr_value(gqa, "num_heads")
-    # for now, only enable for cases with large kv_num_heads and long context
+    # Enable split external buffers when a single KV buffer would exceed 4GB / total KV
+    # tensor count (so that all KV tensors fit within 4GB total when split per layer).
     # there may be binding costs associated with splitting the external buffers
     # so it's not enabled yet for all models (though it could) until it can be
     # benchmarked
-    split_ext_buf = kv_num_heads == num_heads and past_k_shape[2] > 4096
+    BUFFER_4G_BYTES = 4 * 1024**3
+    total_kv_tensors = sum(1 for out in extractor.graph.output if "present" in out.name)
+    if total_kv_tensors > 0 and is_static_shape(past_k_shape):
+        kv_dtype = ryzenai_onnx_utils.matcher.get_dtype(gqa.input[3], extractor)
+        dtype_bytes = ryzenai_onnx_utils.matcher.tensor_dtype_to_np_dtype(kv_dtype).itemsize
+        kv_buffer_size_bytes = int(np.prod(past_k_shape)) * dtype_bytes
+        max_buf_per_tensor = BUFFER_4G_BYTES / total_kv_tensors
+        split_ext_buf = kv_buffer_size_bytes >= max_buf_per_tensor
+    else:
+        # Fallback when shape is dynamic or no present_k outputs (e.g. subgraph)
+        seq_len = past_k_shape[2] if len(past_k_shape) > 2 else 0
+        split_ext_buf = kv_num_heads == num_heads and isinstance(seq_len, int) and seq_len > 4096
     # this assumes that this operator will be offloaded to NPU or else it will
     # be an error as an unknown attribute.
     ryzenai_onnx_utils.matcher.add_attribute(v_matmul, "split_ext_buf", split_ext_buf)

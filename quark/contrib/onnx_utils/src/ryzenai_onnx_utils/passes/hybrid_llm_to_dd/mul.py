@@ -22,6 +22,8 @@ def replacement(
 ) -> PassOutputArgs:
     domain = params.get_domain("ELWMUL")
     mul = subgraph[0]
+    if not params.get_bool_attr("dd_fuse_mul", True):
+        return subgraph, [], []
     input_shape = ryzenai_onnx_utils.matcher.get_shape(mul.input[0], extractor)
     input_shape_len = len(input_shape)
     input_shape2 = ryzenai_onnx_utils.matcher.get_shape(mul.input[1], extractor)
