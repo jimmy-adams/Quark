@@ -28,6 +28,11 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     cast = subgraph[0]
+    # Skip if dtype info is unavailable (e.g. outer-scope tensors in subgraphs)
+    if (cast.input[0] not in extractor.wmap and cast.input[0] not in extractor.vimap) or (
+        cast.output[0] not in extractor.wmap and cast.output[0] not in extractor.vimap
+    ):
+        return subgraph, [], None
     input_0 = ryzenai_onnx_utils.matcher.get_dtype(cast.input[0], extractor)
     output_0 = ryzenai_onnx_utils.matcher.get_dtype(cast.output[0], extractor)
 
