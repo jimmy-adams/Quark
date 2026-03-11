@@ -15,6 +15,7 @@ from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
 from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
+from quark.torch.algorithm.config import BaseAlgoConfig
 from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportancePrunerProcessor
 from quark.torch.algorithm.gptaq.gptaq import GptaqProcessor
 from quark.torch.algorithm.gptq.gptq import GptqProcessor
@@ -139,22 +140,20 @@ def apply_advanced_pruning_algo(
 def blockwise_tuning_algo(
     fp_model: nn.Module,
     model: nn.Module,
-    config: Pruning_Config,
+    blockwise_tuning_config: BaseAlgoConfig,
     is_accelerate: bool | None,
     dataloader: DataLoader[torch.Tensor]
     | DataLoader[list[dict[str, torch.Tensor]]]
     | DataLoader[dict[str, torch.Tensor]]
     | None = None,
 ) -> nn.Module:
-    if config.blockwise_tuning_config is not None:
+    if blockwise_tuning_config is not None:
         logger.info("Blockwise tuning algorithm start.")
 
         device_map = get_device_map(model, is_accelerate)
 
-        pruner = PROCESSOR_MAP[config.blockwise_tuning_config.name](
-            fp_model, model, config.blockwise_tuning_config, dataloader
-        )
-        pruner.apply()
+        processor = PROCESSOR_MAP[blockwise_tuning_config.name](fp_model, model, blockwise_tuning_config, dataloader)
+        processor.apply()
 
         model = set_device_map(model, device_map)
 

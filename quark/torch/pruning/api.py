@@ -111,4 +111,6 @@ class ModelPruner:
         | DataLoader[dict[str, torch.Tensor]]
         | None = None,
     ) -> nn.Module:
-        return blockwise_tuning_algo(fp_model, model, self.config, self._is_accelerate, dataloader)
+        return blockwise_tuning_algo(
+            fp_model, model, self.config.blockwise_tuning_config, self._is_accelerate, dataloader
+        )

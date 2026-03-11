@@ -26,4 +26,4 @@ class BlockwiseTuningConfig(BaseAlgoConfig):
     trainable_modules: list[str] = field(default_factory=list)
 
 
-__all__ = ["BlockwiseTuningConfig"]
+__all__ = ["BaseAlgoConfig", "BlockwiseTuningConfig"]
