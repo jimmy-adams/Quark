@@ -66,7 +66,7 @@ def calculate_qmin_qmax(dtype: Dtype) -> tuple[int | float, int | float]:
     elif dtype == Dtype.fp4:
         return -6.0, 6.0
     else:
-        raise ValueError("The qmin and qmax of {dtype} are not defined")
+        raise ValueError(f"The qmin and qmax of {dtype} are not defined")
 
 
 def get_num_bits(dtype: Dtype) -> int | tuple[int, int] | None:

@@ -701,7 +701,7 @@ def onnx_load_model_with_decryption(path: str | Path, secret_key: bytes) -> Mode
         try:
             return onnx.load(path)
         except Exception:
-            raise ValueError("Failed to load an unknown model file {path}")
+            raise ValueError(f"Failed to load an unknown model file {path}")
 
     assert isinstance(secret_key, bytes)
     decrypted_data = decrypt_data(encrypted_data, secret_key[:16], secret_key[16:])

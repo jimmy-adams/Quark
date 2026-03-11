@@ -191,7 +191,7 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
             if self.extra_options is not None and "MXAttributes" in self.extra_options:
                 fn_attrs.update(self.extra_options["MXAttributes"])
         else:
-            raise ValueError("Unknown type {fn_type} for BFP and MX quantization")
+            raise ValueError(f"Unknown type {fn_type} for BFP and MX quantization")
         return fn_name, fn_attrs
 
     def _create_fn_nodes(
@@ -451,7 +451,7 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
                             data_type=tensor_info.data_type,
                         )
                     else:
-                        raise ValueError("Do not support the conversion case of {tensor_name}.")
+                        raise ValueError(f"Do not support the conversion case of {tensor_name}.")
 
                 del self.tensors_to_quantize[tensor_name]
 
