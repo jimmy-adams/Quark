@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from quark.torch.quantization import Int8PerTensorSpec, OCP_MXFP8E4M3Spec, QTensorConfig, Uint4PerTensorSpec
-from quark.torch.quantization.config.config import RocFP4Spec
+from quark.torch.quantization.config.config import FP4PerGroupSpec, RocFP4Spec
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import (
     PerBlockBFPObserver,
@@ -405,6 +405,74 @@ def test_rocfp4_observer():
     assert scale.shape == observer.amax.shape
     assert torch.all((ratio - quant_max).abs() < 0.25)
     assert zero_point is None
+
+
+def test_FP4PerGroupSpec_scale_type_default_backward_compatible():
+    """Verify that FP4PerGroupSpec default scale_type='float' produces ScaleType.float,
+    matching the original hardcoded behavior before the scale_type field was added."""
+    spec = FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True).to_quantization_spec()
+    assert spec.scale_type == ScaleType.float, (
+        f"Expected default scale_type to be ScaleType.float, but got {spec.scale_type}"
+    )
+
+
+def test_FP4PerGroupSpec_scale_type_float32():
+    """Verify that FP4PerGroupSpec(scale_type='float32') produces ScaleType.float32."""
+    spec = FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True, scale_type="float32").to_quantization_spec()
+    assert spec.scale_type == ScaleType.float32, (
+        f"Expected scale_type to be ScaleType.float32, but got {spec.scale_type}"
+    )
+
+
+def test_PerBlockMXObserver_scale_float32_with_bfloat16_input():
+    """Verify that when scale_type='float32', the scale is computed in float32 precision
+    even when the model input is BF16.
+
+    This is the core fix for the NVFP4 scale dtype issue: with scale_type='float32',
+    the amax is cast to float32 before the division, preventing precision loss.
+    """
+    spec_float32 = FP4PerGroupSpec(
+        ch_axis=-1, group_size=16, is_dynamic=True, scale_type="float32"
+    ).to_quantization_spec()
+    observer = PerBlockMXObserver(qspec=spec_float32)
+
+    input_bf16 = (torch.rand(10, 32) * 10.0).to(torch.bfloat16)
+    observer(input_bf16)
+    scale, _ = observer.calculate_qparams()
+
+    assert scale.dtype == torch.float32, (
+        f"Expected scale dtype to be float32 when scale_type='float32', but got {scale.dtype}"
+    )
+
+
+def test_PerBlockMXObserver_scale_precision_bf16_vs_fp32():
+    """Verify that BF16 and FP32 inputs produce close scale values with scale_type='float32'.
+
+    With scale_type='float32', the scale computation is done in float32 regardless of
+    input dtype. The results should be close because the only difference comes from
+    BF16 weight truncation, not from the scale computation itself.
+    """
+    spec = FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True, scale_type="float32").to_quantization_spec()
+
+    torch.manual_seed(42)
+    input_fp32 = torch.rand(10, 32) * 10.0
+    input_bf16 = input_fp32.to(torch.bfloat16)
+
+    observer_fp32 = PerBlockMXObserver(qspec=spec)
+    observer_bf16 = PerBlockMXObserver(qspec=spec)
+
+    observer_fp32(input_fp32)
+    observer_bf16(input_bf16)
+
+    scale_fp32, _ = observer_fp32.calculate_qparams()
+    scale_bf16, _ = observer_bf16.calculate_qparams()
+
+    assert scale_fp32.dtype == torch.float32
+    assert scale_bf16.dtype == torch.float32
+    assert torch.allclose(scale_fp32, scale_bf16, rtol=1e-2, atol=1e-6), (
+        f"Scale mismatch between FP32 and BF16 inputs exceeds tolerance. "
+        f"Max diff: {(scale_fp32 - scale_bf16).abs().max().item()}"
+    )
 
 
 if __name__ == "__main__":

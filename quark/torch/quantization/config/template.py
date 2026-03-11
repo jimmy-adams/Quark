@@ -269,11 +269,11 @@ class FP4Block16ScaleE4M3Scheme(QuantizationScheme):
     @property
     def config(self) -> QLayerConfig:
         weight_spec = ScaleQuantSpec(
-            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
+            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False, scale_type="float32"),
             second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False, scale_type="float32"),
         ).to_quantization_spec()
         input_spec = ScaleQuantSpec(
-            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True),
+            first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True, scale_type="float32"),
             second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True, scale_type="float32"),
         ).to_quantization_spec()
         return QLayerConfig(weight=weight_spec, input_tensors=input_spec)

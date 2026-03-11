@@ -213,7 +213,11 @@ class UniformScalingObserver(ObserverBase):
 
         amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
         _, max_norm = calculate_qmin_qmax(self.dtype)
-        scale = amax / max_norm
+        # Cast amax to scale_torch_dtype before division to avoid precision loss.
+        # When scale_type="float32", this ensures the division is computed in float32
+        # rather than the model's native dtype (e.g. BF16).
+        amax_for_scale = amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else amax
+        scale = amax_for_scale / max_norm
         scale = scale.masked_fill(scale == 0.0, self.eps)
         return scale.to(self.scale_torch_dtype), zero_point
 
@@ -246,7 +250,6 @@ class UniformScalingObserver(ObserverBase):
             scale = scale.masked_fill(scale == 0.0, self.eps)
 
             # two-level scale
-            orginal_dtype = scale.dtype
             local_amax = amax.float()
             elem_format_max = quant_max
             global_amax = amax.max().float()
@@ -254,12 +257,18 @@ class UniformScalingObserver(ObserverBase):
             local_unscale = local_amax / elem_format_max
             two_level_scale = scale_format_max * (elem_format_max / global_amax)
             scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
-            scale = scale.to(orginal_dtype)
+            # Output dtype is controlled by self.scale_torch_dtype (set via scale_type config).
+            # When scale_type="float32", scale stays in float32; otherwise follows model dtype.
+            scale = scale.to(self.scale_torch_dtype)
 
             zero_point = torch.zeros_like(scale)
         elif self.scale_format == "float32":
             _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            scale = torch.div(amax, quant_max)
+            # Cast amax to scale_torch_dtype before division to avoid precision loss.
+            # When scale_type="float32", this ensures the division is computed in float32
+            # rather than the model's native dtype (e.g. BF16).
+            amax_for_scale = amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else amax
+            scale = torch.div(amax_for_scale, quant_max)
             scale = scale.masked_fill(scale == 0.0, self.eps)
             zero_point = torch.zeros_like(scale)
         else:
@@ -737,7 +746,6 @@ class PerBlockMXObserver(ObserverBase):
             scale = scale.masked_fill(scale == 0.0, self.eps)
 
             # two-level scale
-            orginal_dtype = scale.dtype
             local_amax = self.amax.float()
             elem_format_max = quant_max
             global_amax = self.amax.max().float()
@@ -745,7 +753,9 @@ class PerBlockMXObserver(ObserverBase):
             local_unscale = local_amax / elem_format_max
             two_level_scale = scale_format_max * (elem_format_max / global_amax)
             scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
-            scale = scale.to(orginal_dtype)
+            # Output dtype is controlled by self.scale_torch_dtype (set via scale_type config).
+            # When scale_type="float32", scale stays in float32; otherwise follows model dtype.
+            scale = scale.to(self.scale_torch_dtype)
 
             zero_point = torch.zeros_like(scale)
         elif self.scale_format == "e5m3":
@@ -768,7 +778,11 @@ class PerBlockMXObserver(ObserverBase):
             zero_point = None
         elif self.scale_format == "float32":
             _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            scale = torch.div(self.amax, quant_max)
+            # Cast amax to scale_torch_dtype before division to avoid precision loss.
+            # When scale_type="float32", this ensures the division is computed in float32
+            # rather than the model's native dtype (e.g. BF16).
+            amax_for_scale = self.amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else self.amax
+            scale = torch.div(amax_for_scale, quant_max)
             scale = scale.masked_fill(scale == 0.0, self.eps)
             zero_point = torch.zeros_like(scale)
         else:

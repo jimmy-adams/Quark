@@ -1255,13 +1255,14 @@ class FP4PerGroupSpec(DataTypeSpec):
     scale_format: str | None = "float32"
     scale_calculation_mode: str | None = None
     is_dynamic: bool | None = True
+    scale_type: str | None = "float"
 
     def to_quantization_spec(self) -> QTensorConfig:
         return QTensorConfig(
             dtype=Dtype.fp4,
             observer_cls=PerBlockMXObserver,
             symmetric=None,
-            scale_type=ScaleType.float,
+            scale_type=get_scale_type(self.scale_type),
             scale_format=self.scale_format,
             scale_calculation_mode=self.scale_calculation_mode,
             round_method=RoundType.half_even,
