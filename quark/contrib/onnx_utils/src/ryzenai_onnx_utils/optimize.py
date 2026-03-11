@@ -575,7 +575,7 @@ def llm_npu_eager(args: LlmArgs) -> llm_strategy_builder.LlmModelBase:
     return builder
 
 
-def _delete_model(args: LlmArgs, model: Path, delete_auxilary_files: bool = True):
+def _delete_model(args: OptimizeArgs, model: Path, delete_auxilary_files: bool = True):
     if args.dry_run:
         print(f"Delete model {model} and associated files, if they exist")
         return
@@ -833,6 +833,20 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     return prefill_config
 
 
+def _clean_output_dir(args: OptimizeArgs, preprocessed_model: Path, output_model: Path):
+    if args.clean:
+        _delete_model(args, preprocessed_model)
+        strategy_file = output_model.parent / f"{output_model.stem}_strategy.yaml"
+        output_cache_dir = output_model.parent / DEFAULT_DD_CACHE_PREFIX
+        if args.dry_run:
+            print(f"Delete strategy file {strategy_file} if it exists")
+            print(f"Delete output cache directory {output_cache_dir} if it exists and is empty")
+            return
+        strategy_file.unlink(missing_ok=True)
+        if output_cache_dir.exists() and not any(output_cache_dir.iterdir()):
+            output_cache_dir.rmdir()
+
+
 def llm(args: LlmArgs):
     global_output_model = args.output_model
     if global_output_model.parent == Path.cwd():
@@ -890,9 +904,15 @@ def llm(args: LlmArgs):
         genai_config = builder.generate_genai_config(global_output_model.stem)
 
     if genai_config is not None:
-        genai_config.save(global_input_model.parent, global_output_model, args.dry_run)
+        genai_config_path = genai_config.save(global_input_model.parent, global_output_model, args.dry_run)
+        if not args.dry_run and genai_config_path is not None:
+            new_genai_config_path = genai_config_path.with_stem("genai_config")
+            new_genai_config_path.unlink(missing_ok=True)
+            genai_config_path.rename(new_genai_config_path)
 
         _logger.info("Optimized LLM model saved to %s", global_output_model)
+
+    _clean_output_dir(args, optimized_model, global_output_model)
 
 
 def _vit_preprocess_optimize_type(model_type: vit_strategy_builder.VitModel) -> str:
@@ -958,6 +978,8 @@ def vit_fusion(args: VitArgs, strategy: str):
     args.input_model = tmp_preprocess_model
     args.output_model = final_model
     partition(args, strategy)
+
+    _clean_output_dir(args, tmp_preprocess_model, final_model)
 
 
 def vit_optimize(args: VitArgs):

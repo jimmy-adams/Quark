@@ -129,10 +129,10 @@ class LlmModelBase:
             self.pass_builder.add_step(self._path("simplify_casts_eager_npu"))
 
         self.pass_builder.add_step(self._path("cast_logits"))
-        self.pass_builder.add_step(self._path("postprocess"))
 
         self.pass_builder.add_post_step(self._common_path("simplify_casts"))
         self.pass_builder.add_post_step(self._path("cleanup"))
+        self.pass_builder.add_post_step(self._path("postprocess"))
 
         self._set_default_jit_attribute(self.default_jit_enabled)
 
@@ -178,8 +178,12 @@ class LlmModelBase:
         self.pass_builder.add_post_step(self._common_path("simplify_casts"))
         self.pass_builder.add_post_step(self._path("cleanup"))
 
-        if _conditional_true(self.args.shared_weights, self._priority_memory()) or self.args.lora:
-            self.pass_builder.add_step(self._path("postprocess"))
+        if (
+            self._priority_memory()
+            or _conditional_true(self.args.shared_weights, self._priority_memory())
+            or self.args.lora
+        ):
+            self.pass_builder.add_post_step(self._path("postprocess"))
 
     def _prefill_fusion(self) -> None:
         self._set_prefill_fusion_attributes()
@@ -209,6 +213,8 @@ class LlmModelBase:
         self.pass_builder.add_step(self._path("cast_logits"))
         self.pass_builder.add_post_step(self._common_path("simplify_casts"))
         self.pass_builder.add_post_step(self._path("cleanup"))
+        if self._priority_memory():  # if embeddings is offloaded
+            self.pass_builder.add_post_step(self._path("postprocess"))
 
     def _prune_logits(self, default_val: str | bool):
         prune_logits = self.args.prune_logits

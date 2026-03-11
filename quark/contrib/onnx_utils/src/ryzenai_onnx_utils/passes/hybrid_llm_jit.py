@@ -7,6 +7,7 @@ ORT doesn't load all weights as the model is loaded. Depending on attributes,
 different weights may be extracted.
 """
 
+import logging
 import os
 import re
 from collections.abc import Callable, Generator, Sequence
@@ -19,6 +20,8 @@ import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.proto as proto
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
+
+_logger = logging.getLogger(__name__)
 
 
 def get_layer_id(node: onnx.NodeProto) -> int | None:
@@ -386,6 +389,25 @@ def save_jit_weights(
     proto.save_header(header, output_model_path.parent / header_file_name)
 
 
+def validate_jit(graph: onnx.GraphProto) -> bool:
+    """
+    Currently, JIT requires fused QKV matmuls and fused SSMLP for proper
+    operation in eager. If this case is not met, we should disable JIT.
+
+    Args:
+        graph (onnx.GraphProto): graph to validate
+
+    Returns:
+        bool: True if JIT is supported
+    """
+    for node in node_gen(graph):
+        if "MatMulNBits" in node.op_type:
+            siblings = ryzenai_onnx_utils.matcher.find_nodes_by_input(node.input[0], graph)
+            if len(siblings) > 1:
+                return False
+    return True
+
+
 @global_pass
 def extract_jit_weights(
     extractor: onnx.utils.Extractor,
@@ -404,6 +426,11 @@ def extract_jit_weights(
     gpu_jit = params.get_bool_attr("gpu_jit", False)
     offload_embedding = params.get_bool_attr("offload_embedding", False)
     offload_qmoe = params.get_bool_attr("offload_qmoe", False)
+
+    if not validate_jit(extractor.graph):
+        _logger.warning("Model does not meet requirements for JIT, disabling JIT weight extraction")
+        npu_jit = False
+        gpu_jit = False
 
     save_jit_weights(extractor, params.output_path, gpu_jit, npu_jit, offload_embedding, offload_qmoe)
 

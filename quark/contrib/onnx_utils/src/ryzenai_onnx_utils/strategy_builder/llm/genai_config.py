@@ -134,7 +134,7 @@ class GenAiConfig:
             else:
                 a[key] = b[key]
 
-    def save(self, input_dir: Path, output_model: Path, dry_run: bool):
+    def save(self, input_dir: Path, output_model: Path, dry_run: bool) -> Path | None:
         input_path = None
         # prioritize a file named with _cpu or _dml over the base in case multiple are present
         # this helps starting with a good default config file
@@ -145,13 +145,13 @@ class GenAiConfig:
 
         if input_path is None:
             _logger.warning("GenAI config file not found in %s, skipping generation", input_dir)
-            return
+            return None
 
         output_path = output_model.parent / f"{output_model.stem}_genai_config.json"
 
         if dry_run:
             print(f"Update GenAI config from {input_path} to {output_path}")
-            return
+            return None
 
         with input_path.open("r") as f:
             config: dict[str, Any] = json.load(f)
@@ -170,6 +170,8 @@ class GenAiConfig:
 
         with output_path.open("w") as f:
             json.dump(config, f, indent=4)
+
+        return output_path
 
     def _config_model(self) -> dict[str, Any]:
         return self._config_model_static(self.config, self.model)

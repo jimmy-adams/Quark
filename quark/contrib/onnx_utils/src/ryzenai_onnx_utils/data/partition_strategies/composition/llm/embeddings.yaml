@@ -4,5 +4,4 @@
 setup: []
 passes:
     - hybrid_llm_embedding
-cleanup:
-    - hybrid_llm_jit
+cleanup: []
