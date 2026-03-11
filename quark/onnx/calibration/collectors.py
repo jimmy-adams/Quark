@@ -9,6 +9,7 @@
 # license information.
 # --------------------------------------------------------------------------
 
+import math
 import multiprocessing
 import os
 from typing import Any
@@ -394,7 +395,7 @@ def compute_minmse_worker(
         rmin_mse, rmax_mse, *_ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
 
-    def _all_arrays_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any]:
+    def _all_arrays_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any, Any, Any]:
         assert all(isinstance(item, np.ndarray) for item in data_arr), "Not all elements are np.ndarray"
 
         if _all_dims_equal(data_arr):
@@ -406,13 +407,10 @@ def compute_minmse_worker(
         else:
             raise ValueError("The dims of samples do not match exactly!")
 
-        rmin_mse, rmax_mse, *_ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
-        return (rmin_mse, rmax_mse)
+        return quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method, is_partial_cal=True)
 
     if not tensor_data:
         raise ValueError(f"Missed data for the tensor {tensor_name}, please check.")
-
-    data_arr = loading_data_from_disk(tensor_data)
 
     act_type = activation_qType
     if tensor_name in quantized_tensor_type and quantized_tensor_type[tensor_name] in calib_quant_types:
@@ -422,11 +420,28 @@ def compute_minmse_worker(
         act_type = get_tensor_type_from_qType(quantized_tensor_type[tensor_name])
 
     if minmse_mode == "MostCommon" and symmetric:
+        data_arr = loading_data_from_disk(tensor_data)
         threshold = _mostcommon_mode(data_arr, act_type, symmetric, method)
     elif minmse_mode == "Percentile":
+        # This is an experimental parameter, not optimized yet
+        data_arr = loading_data_from_disk(tensor_data)
         threshold = _percentile_mode(data_arr, act_type, symmetric, method, percentile)
     else:
-        threshold = _all_arrays_mode(data_arr, act_type, symmetric, method)
+        chunk_size = 1
+        chunk_diffs = []
+        for i in range(math.ceil(len(tensor_data) / chunk_size)):
+            chunk_data_arr = loading_data_from_disk(tensor_data[i * chunk_size : (i + 1) * chunk_size])
+            minmse_diffs, minmse_scales, minmse_zps, qmin, qmax = _all_arrays_mode(
+                chunk_data_arr, act_type, symmetric, method
+            )
+            chunk_diffs.append(minmse_diffs)
+        merge_chunk_diffs = np.array(chunk_diffs).sum(axis=0)
+        minmse_idx = np.argmin(merge_chunk_diffs)
+        scale_mse = minmse_scales[minmse_idx]
+        zp_mse = minmse_zps[minmse_idx]
+        rmin_mse = (qmin.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
+        rmax_mse = (qmax.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
+        threshold = (np.array(rmin_mse), np.array(rmax_mse))
 
     return tensor_name, threshold
 

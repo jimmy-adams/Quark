@@ -1025,6 +1025,7 @@ def quantize_data(
     pos_range: int = 5,
     use_pof2s: bool = True,
     use_scaling: bool = False,
+    is_partial_cal: bool = False,
 ) -> Any:
     """
     :param data: data to quantize
@@ -1095,14 +1096,29 @@ def quantize_data(
 
     if method == PowerOfTwoMethod.NonOverflow:
         return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
-    elif method == PowerOfTwoMethod.MinMSE:
+    elif method == PowerOfTwoMethod.MinMSE and is_partial_cal:
+        zp_mse = zero_point
+        minmse_diffs = []
+        minmse_scales = []
+        minmse_zps = []
+        for i in range(pos_range):
+            new_scale = np.array(pos2scale(scale2pos(scale) + i - 1), dtype=data.dtype)
+            rmin = (qmin.astype(np.float32) - zero_point.astype(np.float32)) * new_scale
+
+            new_quantized_data = quantize_nparray(qType, np.asarray(data), new_scale, zp_mse)
+            diff = np.sum((dequantize_data(new_quantized_data, new_scale, zp_mse) - np.asarray(data)) ** 2)
+            minmse_diffs.append(diff)
+            minmse_scales.append(new_scale)
+            minmse_zps.append(zp_mse)
+
+        return (minmse_diffs, minmse_scales, minmse_zps, qmin, qmax)
+    elif method == PowerOfTwoMethod.MinMSE and not is_partial_cal:
         scale_mse = scale
         zp_mse = zero_point
         quantized_data_mse = quantized_data
         diff_min = float("inf")
         for i in range(pos_range):
-            new_scale = pos2scale(scale2pos(scale) + i - 1)
-            new_scale = np.array(new_scale, dtype=data.dtype)
+            new_scale = np.array(pos2scale(scale2pos(scale) + i - 1), dtype=data.dtype)
             rmin = (qmin.astype(np.float32) - zero_point.astype(np.float32)) * new_scale
 
             new_quantized_data = quantize_nparray(qType, np.asarray(data), new_scale, zp_mse)
@@ -1115,7 +1131,6 @@ def quantize_data(
         rmin_mse = (qmin.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
         rmax_mse = (qmax.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
         return _check_type(rmin_mse, rmax_mse, zp_mse, scale_mse, quantized_data_mse, zero_point_index=2)
-
     elif method == Int16Method.MinMax:
         return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
     else:
