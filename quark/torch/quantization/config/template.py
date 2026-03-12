@@ -748,79 +748,20 @@ class LLMTemplate:
         for algo in algorithm:
             if config.algo_config is None:
                 config.algo_config = []
-            algo_key = algo.lower()
-            if algo_key == "awq":
-                if effective_algo_config.get("awq"):
-                    config.algo_config.append(effective_algo_config["awq"])
-                else:
-                    logger.warning(
-                        f"No AWQ config provided for {self.model_type}, "
-                        "falling back to default AWQ config. If you need customized AWQ quantization for this model, "
-                        "please provide the AWQ config, and pass it to LLMTemplate constructor."
-                    )
-                    # Fallback to default AWQ config
-                    config.algo_config.append(AWQConfig())
-            elif algo_key == "gptq":
-                if effective_algo_config.get("gptq"):
-                    config.algo_config.append(effective_algo_config["gptq"])
-                else:
-                    logger.warning(
-                        f"No GPTQ config provided for {self.model_type}, "
-                        "falling back to default GPTQ config. If you need customized GPTQ quantization for this model, "
-                        "please provide the GPTQ config, and pass it to LLMTemplate constructor."
-                    )
-                    # Fallback to default GPTQ config
-                    config.algo_config.append(GPTQConfig())
-            elif algo_key == "gptaq":
-                if effective_algo_config.get("gptaq"):
-                    config.algo_config.append(effective_algo_config["gptaq"])
-                else:
-                    raise ValueError(
-                        f"No GPTAQ config provided for {self.model_type}. "
-                        "Please provide a GPTAQ config and pass it to the LLMTemplate constructor, "
-                        "or use a model type that has GPTAQ configuration defined."
-                    )
-            elif algo_key == "qronos":
-                if effective_algo_config.get("qronos"):
-                    config.algo_config.append(effective_algo_config["qronos"])
-                else:
-                    raise ValueError(
-                        f"No Qronos config provided for {self.model_type}. "
-                        "Please provide a Qronos config and pass it to the LLMTemplate constructor, "
-                        "or use a model type that has Qronos configuration defined."
-                    )
-            elif algo_key == "smoothquant":
-                if effective_algo_config.get("smoothquant"):
-                    config.algo_config.append(effective_algo_config["smoothquant"])
-                else:
-                    logger.warning(
-                        f"No SmoothQuant config provided for {self.model_type}, "
-                        "falling back to default SmoothQuant config. If you need customized SmoothQuant quantization for this model, "
-                        "please provide the SmoothQuant config, and pass it to LLMTemplate constructor."
-                    )
-                    # Fallback to default SmoothQuant config
-                    config.algo_config.append(SmoothQuantConfig())
-            elif algo_key == "autosmoothquant":
-                if effective_algo_config.get("autosmoothquant"):
-                    config.algo_config.append(effective_algo_config["autosmoothquant"])
-                else:
-                    logger.warning(
-                        f"No AutoSmoothQuant config provided for {self.model_type}, "
-                        "falling back to default AutoSmoothQuant config. If you need customized AutoSmoothQuant quantization for this model, "
-                        "please provide the AutoSmoothQuant config, and pass it to LLMTemplate constructor."
-                    )
-                    # Fallback to default AutoSmoothQuant config
-                    config.algo_config.append(AutoSmoothQuantConfig())
-            elif algo_key == "rotation":
-                if effective_algo_config.get("rotation"):
-                    config.algo_config.append(effective_algo_config["rotation"])
-                else:
-                    logger.warning(
-                        f"No Rotation config provided for {self.model_type}, "
-                        "not to use Rotation quantization for this model."
-                    )
-            else:
-                raise ValueError(f"Unsupported algorithm: {algo}")
+            algorithm_name = algo.lower()
+
+            if algorithm_name not in self._SUPPORTED_ALGORITHMS:
+                raise ValueError(
+                    f"The algorithm {algorithm_name} is not supported in Quark. Are you sure it is one of {self._SUPPORTED_ALGORITHMS}?"
+                )
+
+            if effective_algo_config[algorithm_name] is None:
+                raise ValueError(
+                    f"Requested the algorithm {algorithm_name}, but no default configuration is available for this algorithm for {self.model_type} architecture and no custom configuration was found in the provided `algo_configs: dict[str, AlgoConfig]` (algo_configs={algo_configs}). Consider using the argument `algo_configs` in `LLMTemplate.get_config` or open an issue."
+                )
+
+            config.algo_config.append(effective_algo_config[algorithm_name])
+
         return config
 
     def _set_kv_cache_config(self, config: Config, kv_cache_scheme: str) -> Config:

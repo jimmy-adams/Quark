@@ -524,44 +524,10 @@ def test_algorithm_config_missing_raises_error():
     )
 
     # Test that missing Qronos config raises error
-    with pytest.raises(ValueError, match="No Qronos config provided for test_missing_configs"):
+    with pytest.raises(
+        ValueError, match="no default configuration is available for this algorithm for test_missing_configs"
+    ):
         template.get_config("int4_wo_128", algorithm="qronos")
-
-
-def test_autosmoothquant_algorithm_fallback():
-    """Test AutoSmoothQuant algorithm fallback to default config when no custom config provided"""
-    # Create a template without autosmoothquant_config
-    template = LLMTemplate(
-        model_type="test_fallback_autosq",
-        kv_layers_name=["*k_proj", "*v_proj"],
-        q_layer_name="*q_proj",
-        exclude_layers_name=["lm_head"],
-        # No autosmoothquant_config provided
-    )
-
-    config = template.get_config("int4_wo_128", algorithm="autosmoothquant")
-    assert isinstance(config, Config)
-    assert len(config.algo_config) > 0
-    assert isinstance(config.algo_config[0], AutoSmoothQuantConfig)
-    assert config.algo_config[0].name == "autosmoothquant"
-
-
-def test_rotation_algorithm_no_config_warning():
-    """Test Rotation algorithm warning when no rotation config provided"""
-    # Create a template without rotation_config
-    template = LLMTemplate(
-        model_type="test_no_rotation",
-        kv_layers_name=["*k_proj", "*v_proj"],
-        q_layer_name="*q_proj",
-        exclude_layers_name=["lm_head"],
-        # No rotation_config provided
-    )
-
-    # Test that no config is added when rotation config is missing
-    config = template.get_config("int4_wo_128", algorithm="rotation")
-    assert isinstance(config, Config)
-    # Should have no algo_config since rotation doesn't fallback to default
-    assert config.algo_config is None or len(config.algo_config) == 0
 
 
 def test_unsupported_algorithm():
