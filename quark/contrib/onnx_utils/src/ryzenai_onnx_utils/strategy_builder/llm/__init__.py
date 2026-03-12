@@ -22,6 +22,7 @@ class LlmModel(enum.StrEnum):
     LFM2_5_1_2B = "lfm2.5-1.2b"
     LLAMA3_8B = "llama3-8b"
     OLMO_1B = "olmo-1b"
+    PHI_3_5 = "phi-3.5"
     PHI_4 = "phi-4"
     PHI_4_MM = "phi-4-mm"
     QWEN3_14B = "qwen3-14b"

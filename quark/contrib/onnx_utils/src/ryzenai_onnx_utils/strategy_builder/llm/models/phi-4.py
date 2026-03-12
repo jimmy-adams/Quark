@@ -1,7 +1,11 @@
 # Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 
-from .. import LlmModel, LlmModelBase
+import logging
+
+from .. import LlmMode, LlmModel, LlmModelBase
 from . import register_model
+
+_logger = logging.getLogger(__name__)
 
 
 class Phi4(LlmModelBase):
@@ -34,7 +38,12 @@ class Phi4_MM(Phi4):
 
     def _eager(self) -> None:
         super()._eager()
-        self._set_attribute("dyn_pos_ids", True)
+        if self.llm_mode != LlmMode.HYBRID:
+            self._set_attribute("dyn_pos_ids", True)
+        else:
+            _logger.warning(
+                "Resetting to static position IDs for hybrid model. Long context accuracy will be affected."
+            )
         self._set_attribute("skip_lm_head", True)
 
     def _override_token_fusion_attributes(self):

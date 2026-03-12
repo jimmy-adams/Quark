@@ -604,10 +604,10 @@ def get_external_base_dir(extractor: onnx.utils.Extractor) -> str:
 def tensor_dtype_to_np_dtype(dtype: int) -> npt.DTypeLike:
     np_dtype: npt.DTypeLike = onnx.helper.tensor_dtype_to_np_dtype(dtype)
     if dtype == onnx.TensorProto.BFLOAT16:
-        np_dtype = ml_dtypes.bfloat16
+        np_dtype = np.dtype("bfloat16")
     elif dtype == onnx.TensorProto.INT4:
         # INT4 data is read as UINT8
-        np_dtype = np.uint8
+        np_dtype = np.dtype("uint8")
     return np_dtype
 
 
