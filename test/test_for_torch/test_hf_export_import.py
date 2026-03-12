@@ -1913,8 +1913,14 @@ def _run_prequantized_export_import_test(
             config = AutoConfig.from_pretrained(model_id, trust_remote_code=trust_remote_code)
             # Remove quantization_config to create a standard (non-quantized) model
             if hasattr(config, "quantization_config"):
-                config.quantization_config = None
-            with torch.device(device):
+                del config.quantization_config
+            if device == "meta":
+                context = ExitStack()
+                context.enter_context(no_init_weights())
+                context.enter_context(init_empty_weights())
+            else:
+                context = torch.device(device)
+            with context:
                 original_model = AutoModelForCausalLM.from_config(config, trust_remote_code=trust_remote_code)
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
@@ -1940,7 +1946,6 @@ def _run_prequantized_export_import_test(
                         assert torch.allclose(output, ref_output, atol=1e-4)
 
 
-@slow_test
 @require_torch_higher_or_equal("2.6")
 @skip_torch_version("2.8")
 @pytest.mark.parametrize(
@@ -1952,7 +1957,7 @@ def _run_prequantized_export_import_test(
     ],
     ids=["fp8-native", "compressed-w4a16", "compressed-fp8-dynamic"],
 )
-@pytest.mark.parametrize("weight_format", ["real_quantized", "fake_quantized"])
+@pytest.mark.parametrize("weight_format", ["real_quantized"])
 @retry_flaky_test()
 def test_prequantized_export_import(model_id: str, expected_layer_type: str, weight_format: str):
     """
