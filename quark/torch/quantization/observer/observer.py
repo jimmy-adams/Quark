@@ -39,7 +39,13 @@ class ObserverBase(BaseObserverBase, nn.Module):
         super().__init__()
         self.dtype = qspec.dtype
 
+        self.qspec = qspec
         self.scale_torch_dtype = None
+
+        # TODO: Remove the usage of `scale_format` throughout Quark codebase and rely solely on `scale_type`
+        self.scale_format = qspec.scale_format
+        self.scale_calculation_mode = qspec.scale_calculation_mode
+
         if qspec.scale_type in [ScaleType.float32, ScaleType.float16, ScaleType.bfloat16]:
             self.scale_torch_dtype = qspec.scale_type.to_torch_dtype()
 
@@ -90,6 +96,79 @@ class ObserverBase(BaseObserverBase, nn.Module):
         observed_tokens = valid_rows.numel()
         self._num_observed_tokens += observed_tokens
 
+    def get_scale(
+        self,
+        amax: torch.Tensor,
+        eps: float,
+        scale_format: str,
+    ) -> torch.Tensor:
+        """
+        Calculate scale based on ``amax`` and ``scale_format``.
+
+        :param torch.Tensor amax: Maximum absolute value tensor used for scale calculation.
+        :param float eps: Small epsilon value to prevent division by zero.
+        :return: Calculated scale tensor.
+        """
+        if scale_format == "e8m0":
+            dtype = self.qspec.dtype if self.qspec.mx_element_dtype is None else self.qspec.mx_element_dtype
+            _, _, emax = get_dtype_params(dtype)
+            if self.scale_calculation_mode is None or self.scale_calculation_mode == "even":
+                scale = even_round(amax, dtype)
+            elif self.scale_calculation_mode == "floor":
+                scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
+                scale = scale.masked_fill(scale == 0.0, eps)
+            elif self.scale_calculation_mode == "ceil":
+                scale = torch.pow(2, torch.ceil(torch.log2(amax)) - emax)
+                scale = scale.masked_fill(scale == 0.0, eps)
+            else:
+                raise ValueError(f"Unsupported scale_calculation_mode: {self.scale_calculation_mode}")
+        elif scale_format == "e4m3":
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, eps)
+
+            # two-level scale
+            local_amax = amax.float()
+            elem_format_max = quant_max
+            global_amax = amax.max().float()
+            scale_format_max = 448.0  # FP8E4M3 scale
+            local_unscale = local_amax / elem_format_max
+            two_level_scale = scale_format_max * (elem_format_max / global_amax)
+            scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
+            # Output dtype is controlled by self.scale_torch_dtype (set via scale_type config).
+            # When scale_type="float32", scale stays in float32; otherwise follows model dtype.
+            scale = scale.to(self.scale_torch_dtype)
+        elif scale_format == "e5m3":
+            # E5M3 format: 5 exponent bits, 3 mantissa bits, no sign bit
+            # Compute scale to remap amax to e.g. FP4 max (similar to float32 case).
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            scale = torch.div(amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, eps)
+
+            # TODO: we should be able to call `non_scaled_fake_quantize`, `scaled_fake_quantize`, etc. with named arguments. This is quite ugly!
+            scale = quark.torch.kernel.non_scaled_fake_quantize(
+                scale,
+                "fp8_e5m3",
+                "",  # mx_element_dtype
+                -1,  # ch_axis
+                1,  # group_size=1, i.e. elementwise fake quantization.
+                "",  # scale_calculation_mode
+            )
+        elif scale_format == "float32":
+            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
+            # Cast amax to scale_torch_dtype before division to avoid precision loss.
+            # When scale_type="float32", this ensures the division is computed in float32
+            # rather than the model's native dtype (e.g. BF16).
+            amax = amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else amax
+            scale = torch.div(amax, quant_max)
+            scale = scale.masked_fill(scale == 0.0, eps)
+        else:
+            raise KeyError(
+                f"scale_format must be one of e8m0, e4m3, e5m3, or float32, got scale_format={scale_format}."
+            )
+
+        return scale
+
 
 class PlaceholderObserver(ObserverBase):
     r"""
@@ -136,14 +215,11 @@ class UniformScalingObserver(ObserverBase):
     ) -> None:
         super().__init__(qspec, device)
 
-        self.qspec = qspec
         self.symmetric = qspec.symmetric
         self.scale_type = qspec.scale_type
         self.qscheme = qspec.qscheme
         self.is_dynamic = qspec.is_dynamic
         self.zero_point_type = qspec.zero_point_type
-        self.scale_format = qspec.scale_format
-        self.scale_calculation_mode = qspec.scale_calculation_mode
 
         self.register_buffer("min_val", torch.tensor(float("inf"), device=device), persistent=False)
         self.register_buffer("max_val", torch.tensor(float("-inf"), device=device), persistent=False)
@@ -205,74 +281,31 @@ class UniformScalingObserver(ObserverBase):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
         max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
+
         self.eps = self.eps.to(min_val.dtype).to(min_val.device)
-
-        device = min_val_neg.device
-        scale = torch.ones(min_val_neg.size(), dtype=torch.float32, device=device)
-        zero_point = torch.zeros(min_val_neg.size(), dtype=torch.int32, device=device)
-
         amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
-        _, max_norm = calculate_qmin_qmax(self.dtype)
-        # Cast amax to scale_torch_dtype before division to avoid precision loss.
-        # When scale_type="float32", this ensures the division is computed in float32
-        # rather than the model's native dtype (e.g. BF16).
-        amax_for_scale = amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else amax
-        scale = amax_for_scale / max_norm
-        scale = scale.masked_fill(scale == 0.0, self.eps)
+
+        scale = self.get_scale(
+            amax=amax,
+            eps=self.eps,
+            scale_format="float32",
+        )
+        # TODO: We should just use `zero_point = None` here - not allocating unnecessary memory.
+        zero_point = torch.zeros_like(scale)
+
         return scale.to(self.scale_torch_dtype), zero_point
 
     def calculate_fp4_quant_parameters(
         self, min_val: torch.Tensor, max_val: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        # TODO: reduce redundancy with calculate_qparams in PerBlockMXObserver, need to re-design
         min_val_neg = torch.min(min_val, torch.zeros_like(min_val))
         max_val_pos = torch.max(max_val, torch.zeros_like(max_val))
 
         amax = torch.maximum(torch.abs(min_val_neg), torch.abs(max_val_pos))
-        _, _, emax = get_dtype_params(self.dtype)
-        _, quant_max = calculate_qmin_qmax(self.dtype)
 
-        if self.scale_format == "e8m0":
-            if self.scale_calculation_mode is None or self.scale_calculation_mode == "even":
-                scale = even_round(amax, self.dtype)
-            elif self.scale_calculation_mode == "floor":
-                scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
-                scale = scale.masked_fill(scale == 0.0, self.eps)
-            elif self.scale_calculation_mode == "ceil":
-                scale = torch.pow(2, torch.ceil(torch.log2(amax)) - emax)
-                scale = scale.masked_fill(scale == 0.0, self.eps)
-            else:
-                raise ValueError(f"Unsupported scale_calculation_mode: {self.scale_calculation_mode}")
-            zero_point = torch.zeros_like(scale)
-        elif self.scale_format == "e4m3":
-            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            scale = torch.div(amax, quant_max)
-            scale = scale.masked_fill(scale == 0.0, self.eps)
-
-            # two-level scale
-            local_amax = amax.float()
-            elem_format_max = quant_max
-            global_amax = amax.max().float()
-            scale_format_max = 448.0  # FP8E4M3 scale
-            local_unscale = local_amax / elem_format_max
-            two_level_scale = scale_format_max * (elem_format_max / global_amax)
-            scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
-            # Output dtype is controlled by self.scale_torch_dtype (set via scale_type config).
-            # When scale_type="float32", scale stays in float32; otherwise follows model dtype.
-            scale = scale.to(self.scale_torch_dtype)
-
-            zero_point = torch.zeros_like(scale)
-        elif self.scale_format == "float32":
-            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            # Cast amax to scale_torch_dtype before division to avoid precision loss.
-            # When scale_type="float32", this ensures the division is computed in float32
-            # rather than the model's native dtype (e.g. BF16).
-            amax_for_scale = amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else amax
-            scale = torch.div(amax_for_scale, quant_max)
-            scale = scale.masked_fill(scale == 0.0, self.eps)
-            zero_point = torch.zeros_like(scale)
-        else:
-            raise KeyError("scale_format must be either e8m0, e4m3 or float32.")
+        scale = self.get_scale(amax=amax, eps=self.eps, scale_format=self.scale_format)
+        # TODO: We should just use `zero_point = None` here - not allocating unnecessary memory.
+        zero_point = torch.zeros_like(scale)
 
         return scale.masked_fill(scale == 0.0, torch.finfo(torch.float32).eps).to(self.scale_torch_dtype), zero_point
 
@@ -474,7 +507,6 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
     ) -> None:
         super().__init__(qspec, device)
 
-        self.qspec = qspec
         self.ch_axis = qspec.ch_axis
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
@@ -698,7 +730,6 @@ class PerBlockMXObserver(ObserverBase):
         self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec=qspec, device=device)
-        self.qspec = qspec
         assert self.qspec.dtype in [Dtype.fp4, Dtype.fp8_e4m3, Dtype.fp8_e5m2, Dtype.fp6_e2m3, Dtype.fp6_e3m2]
         assert qspec.group_size is not None
         assert qspec.ch_axis is not None
@@ -709,8 +740,6 @@ class PerBlockMXObserver(ObserverBase):
         self.eps = eps
         self.is_dynamic = qspec.is_dynamic
         self.amax = torch.tensor(0.0, dtype=torch.float)
-        self.scale_format = qspec.scale_format
-        self.scale_calculation_mode = qspec.scale_calculation_mode
 
     def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
         block_x = reshape_to_blocks(x_orig, self.block_size, self.axis)
@@ -726,69 +755,19 @@ class PerBlockMXObserver(ObserverBase):
         return x_orig
 
     def calculate_qparams(self) -> tuple[torch.Tensor, torch.Tensor]:
-        if self.scale_format == "e8m0":
-            dtype = self.qspec.dtype if self.qspec.mx_element_dtype is None else self.qspec.mx_element_dtype
-            _, _, emax = get_dtype_params(dtype)
-            if self.scale_calculation_mode is None or self.scale_calculation_mode == "even":
-                scale = even_round(self.amax, dtype)
-            elif self.scale_calculation_mode == "floor":
-                scale = torch.pow(2, torch.floor(torch.log2(self.amax)) - emax)
-                scale = scale.masked_fill(scale == 0.0, self.eps)
-            elif self.scale_calculation_mode == "ceil":
-                scale = torch.pow(2, torch.ceil(torch.log2(self.amax)) - emax)
-                scale = scale.masked_fill(scale == 0.0, self.eps)
-            else:
-                raise ValueError(f"Unsupported scale_calculation_mode: {self.scale_calculation_mode}")
-            zero_point = torch.zeros_like(scale)
-        elif self.scale_format == "e4m3":
-            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            scale = torch.div(self.amax, quant_max)
-            scale = scale.masked_fill(scale == 0.0, self.eps)
-
-            # two-level scale
-            local_amax = self.amax.float()
-            elem_format_max = quant_max
-            global_amax = self.amax.max().float()
-            scale_format_max = 448.0  # FP8E4M3 scale
-            local_unscale = local_amax / elem_format_max
-            two_level_scale = scale_format_max * (elem_format_max / global_amax)
-            scale = (local_unscale * two_level_scale).to(torch.float8_e4m3fn).float() / two_level_scale
-            # Output dtype is controlled by self.scale_torch_dtype (set via scale_type config).
-            # When scale_type="float32", scale stays in float32; otherwise follows model dtype.
-            scale = scale.to(self.scale_torch_dtype)
-
-            zero_point = torch.zeros_like(scale)
-        elif self.scale_format == "e5m3":
-            # E5M3 format: 5 exponent bits, 3 mantissa bits, no sign bit
-            # Compute scale to remap amax to e.g. FP4 max (similar to float32 case).
-            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            scale = torch.div(self.amax, quant_max)
-            scale = scale.masked_fill(scale == 0.0, self.eps)
-
-            # TODO: we should be able to call `non_scaled_fake_quantize`, `scaled_fake_quantize`, etc. with named arguments. This is quite ugly!
-            scale = quark.torch.kernel.non_scaled_fake_quantize(
-                scale,
-                "fp8_e5m3",
-                "",  # mx_element_dtype
-                -1,  # ch_axis
-                1,  # group_size=1, i.e. elementwise fake quantization.
-                "",  # scale_calculation_mode
+        if self.scale_format in ["e8m0", "e4m3", "e5m3", "float32"]:
+            scale = self.get_scale(
+                amax=self.amax,
+                eps=self.eps,
+                scale_format=self.scale_format,
             )
-
-            zero_point = None
-        elif self.scale_format == "float32":
-            _, quant_max = calculate_qmin_qmax(self.qspec.dtype)
-            # Cast amax to scale_torch_dtype before division to avoid precision loss.
-            # When scale_type="float32", this ensures the division is computed in float32
-            # rather than the model's native dtype (e.g. BF16).
-            amax_for_scale = self.amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else self.amax
-            scale = torch.div(amax_for_scale, quant_max)
-            scale = scale.masked_fill(scale == 0.0, self.eps)
-            zero_point = torch.zeros_like(scale)
         else:
             # TODO: there is no test covering this case.
+            # TODO: Most likely should be removed.
             scale = t_exponent(self.amax)  # pragma: no cover
-            zero_point = torch.zeros_like(scale)
+
+        # TODO: We should just use `zero_point = None` here - not allocating unnecessary memory.
+        zero_point = torch.zeros_like(scale)
 
         scale = scale.to(self.scale_torch_dtype)
         return scale, zero_point
@@ -875,7 +854,6 @@ class PerBlockBFPObserver(ObserverBase):
         self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
     ) -> None:
         super().__init__(qspec=qspec, device=device)
-        self.qspec = qspec
         self.block_size = qspec.group_size
         self.axis = qspec.ch_axis
         self.eps = eps
@@ -932,7 +910,6 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
     ) -> None:
         super().__init__(qspec, device)
 
-        self.qspec = qspec
         self.ch_axis = cast(int, qspec.ch_axis)
         self.group_size = cast(int, qspec.group_size)
         self.group_count = 1  # Set default value

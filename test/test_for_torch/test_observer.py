@@ -404,7 +404,7 @@ def test_rocfp4_observer():
 
     assert scale.shape == observer.amax.shape
     assert torch.all((ratio - quant_max).abs() < 0.25)
-    assert zero_point is None
+    assert torch.all(zero_point == 0)
 
 
 def test_FP4PerGroupSpec_scale_type_default_backward_compatible():
