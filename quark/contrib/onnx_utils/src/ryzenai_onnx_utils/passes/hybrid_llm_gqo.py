@@ -138,6 +138,20 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.copy_attributes(gqa, new_node)
 
+    rotary_embedding_dim = ryzenai_onnx_utils.matcher.get_attribute(new_node, "rotary_embedding_dim", 0)
+    do_rotary = ryzenai_onnx_utils.matcher.get_attribute(new_node, "do_rotary", 0) != 0
+
+    # remove rotary_embedding_dim attr if no rotation is needed
+    if ryzenai_onnx_utils.matcher.has_attribute(new_node, "rotary_embedding_dim") and not do_rotary:
+        ryzenai_onnx_utils.matcher.delete_attribute(new_node, "rotary_embedding_dim")
+
+    # this also checks if attribute is missing in the first place
+    if rotary_embedding_dim == 0 and do_rotary:
+        COS_CACHE_INPUT_IDX = 7
+        cos_cache_dims = ryzenai_onnx_utils.matcher.get_shape(new_node.input[COS_CACHE_INPUT_IDX], extractor)
+        if isinstance(cos_cache_dims[-1], int) and cos_cache_dims[-1] > 0:
+            ryzenai_onnx_utils.matcher.set_attribute(new_node, "rotary_embedding_dim", cos_cache_dims[-1] * 2)
+
     for attr in matmul.attribute:
         attr.name = f"o_proj_{attr.name}"
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_node)
