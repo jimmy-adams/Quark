@@ -2256,7 +2256,11 @@ static void calc_row_softmax_state(void* data, size_t index) {
 #if defined(_WIN32)
     vals = _mm512_exp_ps(vals);
 #else
-    throw std::runtime_error("Need to implement exp");
+    _mm512_storeu_ps(curr_src_ptr, vals);
+    for (int i = 0; i < kBlockSize; i++) {
+      curr_src_ptr[i] = expf(curr_src_ptr[i]);
+    }
+    vals = _mm512_loadu_ps(curr_src_ptr);
 #endif
     sum_exp_vec = _mm512_add_ps(sum_exp_vec, vals);
 

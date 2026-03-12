@@ -106,6 +106,8 @@ else()
     -mavx512fp16
     -Wpsabi
     -flax-vector-conversions
+    -ffast-math
+    -ftree-vectorize
     CACHE STRING
     "Flags to add to all compilation targets by default"
   )

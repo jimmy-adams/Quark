@@ -138,7 +138,8 @@ AMDSLRNKernel::AMDSLRNKernel(
     std::multiplies<int64_t>()
   );
 
-  wts_data_ = tensorToFloatVector(m_weights);
+  auto wts_buffer = tensorToFloatBuffer(m_weights, allocator_);
+  wts_data_.assign(wts_buffer.Data<float>(), wts_buffer.Data<float>() + num_el);
   wts_ =
     init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
   num_el_bo = wts_.size();
@@ -247,7 +248,6 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
   auto input_elem_cnt =
     input_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
   auto input_data = input_tensor.GetTensorData<uint16_t>();
-  std::vector<float> input_data_f = tensorToFloatVector(input_tensor);
 
   auto wts_tensor = ctx.GetInput(1);  // wts
   auto wts_shape = wts_tensor.GetTensorTypeAndShapeInfo().GetShape();
@@ -412,21 +412,22 @@ void AMDSLRNKernel::Compute(OrtKernelContext* context) {
     }
 
   } else {
+    auto input_buffer = tensorToFloatBuffer(input_tensor, allocator_);
     if (!output_cast_indices_.empty()) {
       ort_slrn_.execute(
-        (Ort::Float16_t*)slrn_out_data_token, input_data_f.data(), input_shape,
-        wts_data_.data(), wts_shape, allocator_, context
+        (Ort::Float16_t*)slrn_out_data_token, input_buffer.Data<float>(),
+        input_shape, wts_data_.data(), wts_shape, allocator_, context
       );
     } else {
       if (output_tensor.GetTensorTypeAndShapeInfo().GetElementType() ==
           ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
         ort_slrn_.execute(
-          (float*)slrn_out_data_token, input_data_f.data(), input_shape,
+          (float*)slrn_out_data_token, input_buffer.Data<float>(), input_shape,
           wts_data_.data(), wts_shape, allocator_, context
         );
       } else {
         ort_slrn_.execute(
-          (Ort::BFloat16_t*)slrn_out_data_token, input_data_f.data(),
+          (Ort::BFloat16_t*)slrn_out_data_token, input_buffer.Data<float>(),
           input_shape, wts_data_.data(), wts_shape, allocator_, context
         );
       }
