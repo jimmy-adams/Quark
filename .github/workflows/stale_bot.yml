@@ -1,0 +1,19 @@
+name: 'Close stale issues and PRs'
+on:
+  schedule:
+    - cron: '30 1 * * *'
+
+jobs:
+  stale:
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
+    steps:
+      - uses: actions/stale@v10
+        with:
+            days-before-stale: ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_STALE }}
+            days-before-close: ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_CLOSE }}
+            stale-issue-message: "This issue is marked as stale because it has been open for ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_STALE }} days with no activity. Remove 'stale' label or comment, or this will be closed in ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_CLOSE }} days. If this issue should never stale, use the 'do-not-stale' label."
+            stale-pr-message: "This PR is marked as stale because it has been open for ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_STALE }} days with no activity. Remove 'stale' label or comment, or this will be closed in ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_CLOSE }} days. If this Pull Request should never stale, use the 'do-not-stale' label."
+            exempt-issue-labels: "do-not-stale"
+            exempt-pr-labels: "do-not-stale"
