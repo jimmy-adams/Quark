@@ -25,7 +25,10 @@ INPUT_INDICES = {
     "MatMulNBits": [0],
     "Mul": [0, 1],
     "Pow": [0, 1],
+    "QMoE": [1],
+    "QMoEBf": [1],
     "RotaryEmbedding": [0],
+    "Sigmoid": [0],
     "SimplifiedLayerNormalization": [0],
     "SkipSimplifiedLayerNormalization": [0, 1],
     "Sqrt": [0],
@@ -41,6 +44,7 @@ OUTPUT_INDICES = {
     "Mul": [0],
     "Pow": [0],
     "RotaryEmbedding": [0],
+    "Sigmoid": [0],
     "SimplifiedLayerNormalization": [0],
     "SkipSimplifiedLayerNormalization": [0, 3],
     "Sqrt": [0],
@@ -83,7 +87,7 @@ def replacement(
         _logger.debug("Skipping pass as model is not primarily FP16 already")
         return
 
-    prefix = params.attributes.get("local_cast_prefix", "")
+    prefix = params.attributes.get("local_prefix", "")
 
     all_new_nodes = []
     all_new_tvis = []

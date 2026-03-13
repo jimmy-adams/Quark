@@ -22,12 +22,12 @@ def finalize() -> list[str]:
         # remove FP16 casts added unconditionally by ORT
         {
             "hybrid_llm_add_fp16_casts": {
-                "attributes": {"local_cast_prefix": AUTO_INSERTED_CAST_PREFIX},
+                "attributes": {"local_prefix": AUTO_INSERTED_CAST_PREFIX},
             }
         },
         {
             "hybrid_llm_absorb_transformation_ops": {
-                "attributes": {"local_add_attributes": False, "local_cast_prefix": AUTO_INSERTED_CAST_PREFIX},
+                "attributes": {"local_add_attributes": False, "local_prefix": AUTO_INSERTED_CAST_PREFIX},
             }
         },
         "remove_parallel_casts",
