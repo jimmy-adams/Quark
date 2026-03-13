@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import sys
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -166,7 +167,7 @@ class OrthogonalTrainingCallback(TrainerCallback):
         self.start_params = start_params
 
     def on_step_begin(self, args, state, control, **kwargs):  # type: ignore
-        print("", flush=True)  # For some reason HF's trainer does not always flush.
+        sys.stdout.flush()  # For some reason HF's trainer does not always flush.
 
         tb_writer = self.tensorboard_callback.tb_writer
         assert tb_writer is not None

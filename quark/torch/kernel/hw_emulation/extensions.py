@@ -5,7 +5,6 @@
 
 import os
 import time
-import traceback
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -43,8 +42,7 @@ class set_rocm_user_architecture:
             if (torch.version.hip is not None) and (os.getenv("PYTORCH_ROCM_ARCH") is not None):
                 os.environ.pop("PYTORCH_ROCM_ARCH", None)
         else:
-            print(f"Exception Occurred of type {exc_value}. Traceback:")
-            traceback.print_tb(exc_traceback)
+            logger.error("Exception Occurred of type %s.", exc_value, exc_info=(exc_type, exc_value, exc_traceback))
 
 
 def compile_kernel(

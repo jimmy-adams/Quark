@@ -99,7 +99,7 @@ class QuantAdaptiveAvgPool2d(nn.AdaptiveAvgPool2d, QuantMixin):
         if (isinstance(self.output_size, (tuple, list)) and tuple(self.output_size) != (1, 1)) or (
             isinstance(self.output_size, int) and self.output_size != 1
         ):
-            print("[WARNING] For AdaptiveAvgPooling, NPU only supports output_size=1")
+            logger.warning("For AdaptiveAvgPooling, NPU only supports output_size=1")
 
         scale = 1.0
         if input.shape[2] == 3 and input.shape[3] == 3:

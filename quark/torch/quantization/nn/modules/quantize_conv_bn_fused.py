@@ -16,9 +16,12 @@ from torch.nn.modules.utils import _pair
 from torch.nn.parameter import Parameter
 from typing_extensions import Self
 
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QLayerConfig
 
 from .mixin import QuantMixin
+
+logger = ScreenLogger(__name__)
 
 __all__ = [
     "QuantizedConvBatchNorm2d",
@@ -218,7 +221,7 @@ class _ConvBnNd(nn.modules.conv._ConvNd, QuantMixin):
 
     def clear_non_native_bias(self) -> None:
         if self.bias is None:
-            print("[WARNING] No bias to unmerge")
+            logger.warning("No bias to unmerge")
             return
 
         with torch.no_grad():

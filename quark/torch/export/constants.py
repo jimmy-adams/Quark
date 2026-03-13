@@ -9,7 +9,10 @@ import subprocess
 import torch
 
 from quark.common.utils.import_utils import is_transformers_available, is_transformers_version_higher_or_equal
+from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.type import Dtype
+
+logger = ScreenLogger(__name__)
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.99"):
     from transformers.core_model_loading import WeightRenaming
@@ -138,8 +141,8 @@ def _check_scaled_mm_available_dev() -> str | None:
                 scaled_mm_available_dev = None
                 break
         if scaled_mm_available_dev == "hip":
-            print(
-                "[Warning] When the dtype of your model is float32 and custom_mode = 'fp8', a version of torch (rocm) lower than 2.4.0 will result in calculation errors of 'torch._scaled_mm', \n"
+            logger.warning(
+                "When the dtype of your model is float32 and custom_mode = 'fp8', a version of torch (rocm) lower than 2.4.0 will result in calculation errors of 'torch._scaled_mm'. "
                 "If you find that the ppl value is large, try to increase the version of torch. Besides, you should ensure your torch version matches your rocm to prevent errors."
             )
     return scaled_mm_available_dev

@@ -11,6 +11,9 @@ from enum import Enum, auto
 
 import quark.torch.extensions.brevitas.algos as brevitas_algos
 import quark.torch.quantization.config.type as quark_config_type
+from quark.common.utils.log import ScreenLogger
+
+logger = ScreenLogger(__name__)
 
 
 class Backend(Enum):
@@ -64,8 +67,9 @@ class QuantizationConfig:
     bias: QTensorConfig | None = None
 
     def __post_init__(self) -> None:
-        print(
-            f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QLayerConfig instead."
+        logger.warning(
+            "%s is deprecated and will be removed in a future release. Please use QLayerConfig instead.",
+            self.__class__.__name__,
         )
 
 
@@ -121,8 +125,9 @@ class QuantizationSpec:
     mantissa_bit_width: int | None = None
 
     def __post_init__(self) -> None:
-        print(
-            f"{self.__class__.__name__} is deprecated and will be removed in a future release. Please use QTensorConfig instead."
+        logger.warning(
+            "%s is deprecated and will be removed in a future release. Please use QTensorConfig instead.",
+            self.__class__.__name__,
         )
 
 
