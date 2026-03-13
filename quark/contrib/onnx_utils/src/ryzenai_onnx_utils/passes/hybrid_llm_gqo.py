@@ -156,6 +156,9 @@ def replacement(
         attr.name = f"o_proj_{attr.name}"
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_node)
 
+    if new_inputs[9]:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "dyn_pos_ids", 1)
+
     head_size = ryzenai_onnx_utils.matcher.get_shape(new_node.input[3], extractor)[-1]
     if not separate_qkv:
         qkv_input_tvi = [x for x in new_tvis if x.name == new_node.input[0]][0]

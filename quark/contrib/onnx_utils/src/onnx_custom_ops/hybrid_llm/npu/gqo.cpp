@@ -4813,6 +4813,14 @@ bool AMDGQOKernel::setUseAieRope(
   //   use_aie_rope_ = false;
   // }
 
+  auto dyn_pos_ids = getAttribute<int64_t>(info, "dyn_pos_ids", 0);
+
+  // When input[9] (pos_ids) provided use CPU RoPE for per-token positions;
+  // AIE RoPE only supports contiguous rewind_pos
+  if (dyn_pos_ids != 0) {
+    use_aie_rope_ = false;
+  }
+
   const auto& value = session_configs.at("hybrid_dbg_use_aie_rope");
   if (!value.empty()) {
     use_aie_rope_ = value == "1";
@@ -6229,9 +6237,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
   }
 
   if (do_rotary_) {
-    // When input[9] (pos_ids) provided use CPU RoPE for per-token positions;
-    // AIE RoPE only supports contiguous rewind_pos
-    if (use_aie_rope_ && pos_ids == nullptr) {
+    if (use_aie_rope_) {
       uint16_t* tmp = nullptr;
       std::tie(tmp, bf16_q_rope) = runAieRope(
         gqa_attrs, q_data_ptr, k_data_ptr,
