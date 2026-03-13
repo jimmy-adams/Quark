@@ -45,8 +45,9 @@ verify_quark_import_with_kernel_build
 cd "${WORKSPACE_ROOT_DIR}/examples/torch/language_modeling/llm_ptq"
 pip install -r requirements.txt
 pip install -r ../../../contrib/llm_eval/requirements.txt
+cd ${WORKSPACE_ROOT_DIR}/tools/ci
 
 SECONDS=0
-python ./internal_scripts/awq_memory_test.py 2>&1 | tee -a "${LOG_DIR}/awq_memory_test.log"
+python ./awq_memory_test.py 2>&1 | tee -a "${LOG_DIR}/awq_memory_test.log"
 duration=$SECONDS
 date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${LOG_DIR}/awq_memory_test.log"
