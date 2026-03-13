@@ -1,5 +1,7 @@
 #!/bin/bash
 
+set -e
+set -o pipefail
 set -x
 
 if [ $# -eq 0 ]; then

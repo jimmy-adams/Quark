@@ -6,6 +6,7 @@
 #
 
 set -e
+set -o pipefail
 set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -81,12 +82,13 @@ clean_quark_torch_extensions_cache
 verify_quark_import_with_kernel_build
 
 cd examples/torch/language_modeling/llm_ptq
-pip install -r requirements.txt -r ../../../contrib/llm_eval/requirements.txt
+pip install -r requirements.txt
+pip install -r ../../../contrib/llm_eval/requirements.txt
 
 # Start running vllm regression test for Meta_Llama_2_7b with weight_fp8 activation_fp8 configuration
 echo "Starting Quantize regression tests for Meta_Llama_2_7b (w_fp8_a_fp8) configuration..."
-python3 quantize_quark.py --model_dir $HF_HOME/hub/meta-llama/Llama-2-7b/ --output_dir w_fp8_a_fp8 --quant_scheme fp8 --num_calib_data 128 --model_export hf_format --custom_mode fp8 > ${workspace_root_dir}/logs_regression_test/Meta_Llama_2_7b_w_fp8_a_fp8_export_hf.log 2>&1
+python3 quantize_quark.py --model_dir $HF_HOME/hub/meta-llama/Llama-2-7b/ --output_dir w_fp8_a_fp8 --quant_scheme fp8 --num_calib_data 128 --model_export hf_format --custom_mode fp8 2>&1 | tee ${workspace_root_dir}/logs_regression_test/Meta_Llama_2_7b_w_fp8_a_fp8_export_hf.log
 
 # Start running vllm regression test for Meta_Llama_2_7b with weight_fp8 activation_fp8 kv_cache_fp8 configuration
 echo "Starting Quantize regression tests for Meta_Llama_2_7b (w_fp8_a_fp8_kv_fp8) configuration..."
-python3 quantize_quark.py --model_dir $HF_HOME/hub/meta-llama/Llama-2-7b/ --output_dir w_fp8_a_fp8_kv_fp8 --quant_scheme fp8 --num_calib_data 128 --kv_cache_dtype fp8 --model_export hf_format --custom_mode fp8 > ${workspace_root_dir}/logs_regression_test/Meta_Llama_2_7b_w_fp8_a_fp8_kv_fp8_export_hf.log 2>&1
+python3 quantize_quark.py --model_dir $HF_HOME/hub/meta-llama/Llama-2-7b/ --output_dir w_fp8_a_fp8_kv_fp8 --quant_scheme fp8 --num_calib_data 128 --kv_cache_dtype fp8 --model_export hf_format --custom_mode fp8 2>&1 | tee ${workspace_root_dir}/logs_regression_test/Meta_Llama_2_7b_w_fp8_a_fp8_kv_fp8_export_hf.log
