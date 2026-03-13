@@ -76,7 +76,8 @@ jupyter nbconvert \
   --to notebook \
   --debug \
   --execute \
-  --ExecutePreprocessor.extra_arguments="['--model_name=${TIMM_MODEL}', '--workspace_dir=${WORKSPACE_ROOT_DIR}']" \
+  --ExecutePreprocessor.extra_arguments="--model_name=${TIMM_MODEL}" \
+  --ExecutePreprocessor.extra_arguments="--workspace_dir=${WORKSPACE_ROOT_DIR}" \
   --ExecutePreprocessor.timeout=-1 \
   --ExecutePreprocessor.allow_errors=True \
   --TagRemovePreprocessor.enabled=False \

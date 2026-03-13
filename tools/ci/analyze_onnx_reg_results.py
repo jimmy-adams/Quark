@@ -10,6 +10,7 @@ import os
 import re
 
 import pandas as pd
+import quark_dashboard.api as dashboard_api
 
 # The cases of examples/onnx/internal_scripts:
 nightly_config_list = ["image_classification", "cle", "adaround", "adaquant", "mixed_precision", "layerwise"]
@@ -262,6 +263,16 @@ def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir)
     print(f"Success to get_overview_result, overview result file is: {overview_csv}")
 
 
+def upload_results_to_dashboard(log_dir):
+    print(f"Uploading results to dashboard from {log_dir}", " files: ", os.listdir(log_dir))
+    for file in glob.glob(f"{log_dir}/*.json"):
+        success = dashboard_api.upload_data("ONNX Regressions", file, api_url="http://quark.amd.com/dashboard")
+        if success:
+            print(f"Successfully uploaded {file} to dashboard")
+        else:
+            print(f"Failed to upload {file} to dashboard")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Analyze ONNX Regression Test Results.")
     parser.add_argument("log_dir", help="Path of regression log files.")
@@ -309,3 +320,4 @@ if __name__ == "__main__":
 
     # overview
     get_overview_result(llm_opts, cnn_opts, overview_csv, args.output_dir)
+    upload_results_to_dashboard(log_dir)
