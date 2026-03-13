@@ -44,7 +44,6 @@ jobs:
         onnxruntime-version: ["1.23.2"]     # The latest version
         torch-version: ["2.10.0"]           # The latest version
         transformers-version: ["5.2.0"]     # The latest version
-
         os-version: ["ubuntu-22.04"]
     uses: ./.github/workflows/_ci_build_and_unittest.yml
     with:

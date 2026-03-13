@@ -271,6 +271,15 @@ jobs:
     #     unique-id-for-comment: ${{ inputs.python-version }}-${{ inputs.torch-version }}-${{ inputs.onnxruntime-version }}-${{ inputs.test-quark-component }}
     #     report-only-changed-files: true
     #     pytest-xml-coverage-path: coverage.xml
+    - name: Check PR diff coverage threshold (>= ${{ vars.QUARK_CI_MINIMUM_PERCENTAGE_COVERAGE_THRESHOLD }})
+      if: ${{ inputs.with-code-coverage && github.event_name == 'pull_request' }}
+      run: |
+        # diff-cover: coverage of changed lines in PR (not overall codebase)
+        # Compares coverage.xml with git diff against PR base branch
+        pip install -r ${{ github.workspace }}/requirements-dev.txt
+        diff-cover coverage.xml \
+          --compare-branch origin/${{ github.event.pull_request.base.ref }} \
+          --fail-under ${{ vars.QUARK_CI_MINIMUM_PERCENTAGE_COVERAGE_THRESHOLD }}
     - name: Code coverage report generator
       if: ${{ inputs.with-code-coverage && inputs.test-quark-component == 'all' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
       uses: actions-ext/danielpalme-ReportGenerator-GitHub-Action@5.4.11
