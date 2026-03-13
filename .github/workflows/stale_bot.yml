@@ -9,7 +9,7 @@ jobs:
         group: enterpriseRunnerGroupAllOrgs
         labels: [xco,Ubuntu]
     steps:
-      - uses: actions/stale@v10
+      - uses: actions/stale@v8
         with:
             days-before-stale: ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_STALE }}
             days-before-close: ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_CLOSE }}
