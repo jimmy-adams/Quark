@@ -146,7 +146,7 @@ class FxGraphQuantizer(ModelQuantizer):
 
         # Step 2 precheck
         if not self._pre_check_before_quant(fx_graph_model):
-            raise Exception("model pre quant check failed")
+            raise RuntimeError("model pre quant check failed")
 
         # Step 3 pre_quant_optimize
         model = self._pre_quant_optimize(fx_graph_model, hw_constrain=True)

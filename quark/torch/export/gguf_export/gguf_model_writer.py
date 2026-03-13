@@ -127,7 +127,7 @@ class ModelWriter(ABC):
         ):
             return gguf.GGMLQuantizationType.Q4_1
         else:
-            raise Exception("Unsupported quant spec")
+            raise ValueError("Unsupported quant spec")
 
     def is_quant_spec_complete(self, quant_spec: QuantSpec) -> bool:
         return quant_spec.tensor is not None and quant_spec.scales is not None and quant_spec.zero_points is not None

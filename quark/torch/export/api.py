@@ -405,11 +405,11 @@ class OnnxExporter(BaseExporter):
             )
         except Exception as e:
             if not self.dynamo:
-                raise Exception(
+                raise RuntimeError(
                     f"The ONNX export failed during `torch.onnx.export` call. This could be due to an issue in the model definition not compatible with torch.jit.trace-based ONNX export, or other issues. Consider trying to export using `dynamo=True`, refer to `quark.torch.export.api.export_onnx` API documentation. Error: {e}"
                 )
             else:
-                raise Exception(
+                raise RuntimeError(
                     f"The ONNX export failed during `torch.onnx.export` call. Consider trying to export using `dynamo=False`, refer to `quark.torch.export.api.export_onnx` API documentation. Error: {e}"
                 )
 

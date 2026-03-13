@@ -141,7 +141,7 @@ def get_dtype_params(dtype: str | Dtype) -> tuple[int, int, int]:
         ebits, mbits = 8, 7
         emax = 2 ** (ebits - 1) - 1
     else:
-        raise Exception("Unknown element format %s" % dtype)
+        raise ValueError(f"Unknown element format {dtype}")
 
     _FORMAT_CACHE[dtype] = (ebits, mbits, emax)
 
