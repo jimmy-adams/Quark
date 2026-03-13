@@ -19,24 +19,36 @@ from ryzenai_onnx_utils.typing import PatternType
 _logger = logging.getLogger(__name__)
 
 INPUT_INDICES = {
-    "MatMulNBits": [0],
     "Add": [0, 1],
-    "Mul": [0, 1],
-    "RotaryEmbedding": [0],
+    "Div": [0, 1],
     "GroupQueryAttention": [0, 1, 2],
+    "MatMulNBits": [0],
+    "Mul": [0, 1],
+    "Pow": [0, 1],
+    "RotaryEmbedding": [0],
     "SimplifiedLayerNormalization": [0],
     "SkipSimplifiedLayerNormalization": [0, 1],
+    "Sqrt": [0],
+    "Sum": [0, 1],  # sum technically has variadic inputs
+    "Tanh": [0],
 }
 
 OUTPUT_INDICES = {
-    "MatMulNBits": [0],
     "Add": [0],
-    "Mul": [0],
-    "RotaryEmbedding": [0],
+    "Div": [0],
     "GroupQueryAttention": [0],
+    "MatMulNBits": [0],
+    "Mul": [0],
+    "Pow": [0],
+    "RotaryEmbedding": [0],
     "SimplifiedLayerNormalization": [0],
     "SkipSimplifiedLayerNormalization": [0, 3],
+    "Sqrt": [0],
+    "Sum": [0],
+    "Tanh": [0],
 }
+
+AUTO_INSERTED_CAST_PREFIX = "InsertedPrecisionFreeCast_"
 
 
 def is_model_fp16(extractor: onnx.utils.Extractor) -> bool:
@@ -48,7 +60,8 @@ def is_model_fp16(extractor: onnx.utils.Extractor) -> bool:
         for op_type, out_idxs in OUTPUT_INDICES.items():
             if node.op_type == op_type:
                 for idx in out_idxs:
-                    if idx < len(node.output):
+                    # intentionally ignore auto-inserted casts to avoid skewing the count
+                    if idx < len(node.output) and not node.output[idx].startswith(AUTO_INSERTED_CAST_PREFIX):
                         dtype = ryzenai_onnx_utils.matcher.get_dtype(node.output[idx], extractor)
                         dtype_counts[dtype] = dtype_counts.get(dtype, 0) + 1
 
@@ -70,6 +83,8 @@ def replacement(
         _logger.debug("Skipping pass as model is not primarily FP16 already")
         return
 
+    prefix = params.attributes.get("local_cast_prefix", "")
+
     all_new_nodes = []
     all_new_tvis = []
     input_casts: set[str] = set()
@@ -81,6 +96,8 @@ def replacement(
             if out_idx >= len(node.output):
                 continue
             output_name = node.output[out_idx]
+            if prefix and not output_name.startswith(prefix):
+                continue
             dtype = ryzenai_onnx_utils.matcher.get_dtype(output_name, extractor)
             if dtype == onnx.TensorProto.FLOAT16:
                 continue

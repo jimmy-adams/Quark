@@ -78,7 +78,6 @@ def replacement(
 PATTERN = [
     SubPass("QuickGelu", ["QuickGelu(?, ?)"]),
     SubPass("BiasGelu", ["BiasGelu([?,?], ?)"]),
-    SubPass("IdentityGelu", ["Identity(?,a0)", "FastGelu(a0, ?)"]),
     SubPass("FastGelu", ["FastGelu(?, ?)"]),
 ]
 REPLACEMENT = replacement

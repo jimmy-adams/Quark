@@ -19,17 +19,31 @@ from ryzenai_onnx_utils.typing import PatternType
 
 # Supported operators that can absorb transformation operations
 INPUT_INDICES = {
+    "Add": [0, 1],
+    "Div": [0, 1],
+    "Mul": [0, 1],
+    "Pow": [0, 1],
+    "QMoE": [1],
+    "QMoEBf": [1],
     "RotaryEmbedding": [0],
     "SimplifiedLayerNormalization": [0],
     "SkipSimplifiedLayerNormalization": [0, 1],
-    "QMoE": [1],
-    "QMoEBf": [1],
+    "Sqrt": [0],
+    "Sum": [0, 1],  # sum technically has variadic inputs
+    "Tanh": [0],
 }
 
 OUTPUT_INDICES = {
+    "Add": [0],
+    "Div": [0],
+    "Mul": [0],
+    "Pow": [0],
     "RotaryEmbedding": [0],
     "SimplifiedLayerNormalization": [0],
     "SkipSimplifiedLayerNormalization": [0, 3],
+    "Sqrt": [0],
+    "Sum": [0],
+    "Tanh": [0],
 }
 
 
@@ -57,7 +71,11 @@ def is_absorbable_index(node: onnx.NodeProto, index: int, index_label: str, is_i
 
 
 def absorb_cast(
-    cast_node: onnx.NodeProto, node: onnx.NodeProto, extractor: onnx.utils.Extractor, is_input: bool
+    cast_node: onnx.NodeProto,
+    node: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    is_input: bool,
+    add_attributes: bool,
 ) -> tuple[bool, onnx.TensorProto.DataType]:
     """
     Absorb a Cast operation into its parent/child node by adding attributes.
@@ -82,9 +100,10 @@ def absorb_cast(
         if not is_absorbable_index(node, idx, index_label, is_input):
             continue
         absorbed = True
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, dtype_label, to_dtype)
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, order_label, TransformationOperation.CAST.value)
+        if add_attributes:
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, dtype_label, to_dtype)
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, order_label, TransformationOperation.CAST.value)
 
         if is_input:
             node.input[idx] = cast_node.input[0]
@@ -138,7 +157,11 @@ def update_operator_dtypes(
 
 
 def absorb_reshape(
-    reshape_node: onnx.NodeProto, node: onnx.NodeProto, extractor: onnx.utils.Extractor, is_input: bool
+    reshape_node: onnx.NodeProto,
+    node: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    is_input: bool,
+    add_attributes: bool,
 ) -> bool:
     """
     Absorb a Reshape operation into its parent or child node by adding attributes.
@@ -176,17 +199,15 @@ def absorb_reshape(
         if not is_absorbable_index(node, idx, index_label, is_input):
             continue
         absorbed = True
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, shape_label, shape_data)
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, dim_label, len(shape_data))
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, new_shape_label, new_shape_data)
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, new_shape_dim_label, len(new_shape_data))
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, order_label, TransformationOperation.RESHAPE.value)
+        if add_attributes:
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, shape_label, shape_data)
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, dim_label, len(shape_data))
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, new_shape_label, new_shape_data)
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, new_shape_dim_label, len(new_shape_data))
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(
+                node, order_label, TransformationOperation.RESHAPE.value
+            )
 
         if is_input:
             node.input[idx] = reshape_node.input[0]
@@ -197,7 +218,11 @@ def absorb_reshape(
 
 
 def absorb_transpose(
-    transpose_node: onnx.NodeProto, node: onnx.NodeProto, extractor: onnx.utils.Extractor, is_input: bool
+    transpose_node: onnx.NodeProto,
+    node: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    is_input: bool,
+    add_attributes: bool,
 ) -> bool:
     """
     Absorb a Transpose operation into its parent or child node by adding attributes.
@@ -227,14 +252,13 @@ def absorb_transpose(
         if not is_absorbable_index(node, idx, index_label, is_input):
             continue
         absorbed = True
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, perm_label, list(perm))
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, dim_label, len(perm))
-
-        ryzenai_onnx_utils.matcher.append_value_in_attribute(node, order_label, TransformationOperation.TRANSPOSE.value)
-
+        if add_attributes:
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, perm_label, list(perm))
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(node, dim_label, len(perm))
+            ryzenai_onnx_utils.matcher.append_value_in_attribute(
+                node, order_label, TransformationOperation.TRANSPOSE.value
+            )
         if is_input:
             node.input[idx] = transpose_node.input[0]
         else:
@@ -249,6 +273,7 @@ def absorb(
     is_input: bool,
     nodes_to_remove_set: set[str],
     extractor: onnx.utils.Extractor,
+    add_attributes: bool,
 ):
     absorbed = False
     nodes_to_add = []
@@ -259,15 +284,15 @@ def absorb(
             continue
 
         if node.op_type == "Cast":
-            absorbed, from_dtype = absorb_cast(node, child_node, extractor, is_input)
+            absorbed, from_dtype = absorb_cast(node, child_node, extractor, is_input, add_attributes)
             # if a cast got absorbed, we may also need to update other inputs
             if absorbed and is_input:
                 new_nodes = update_operator_dtypes(child_node, from_dtype, extractor)
                 nodes_to_add.extend(new_nodes)
         elif node.op_type == "Reshape":
-            absorbed = absorb_reshape(node, child_node, extractor, is_input)
+            absorbed = absorb_reshape(node, child_node, extractor, is_input, add_attributes)
         elif node.op_type == "Transpose":
-            absorbed = absorb_transpose(node, child_node, extractor, is_input)
+            absorbed = absorb_transpose(node, child_node, extractor, is_input, add_attributes)
 
     return absorbed, nodes_to_add
 
@@ -284,6 +309,10 @@ def replacement(
     (Cast, Reshape, Transpose) into whitelisted child operators.
     """
     changed = True
+
+    prefix = params.attributes.get("local_cast_prefix", "")
+    add_attributes = params.attributes.get("local_add_attributes", True)
+
     while changed:
         changed = False
         nodes_to_remove: list[int] = []
@@ -293,9 +322,11 @@ def replacement(
             if node.op_type not in ["Cast", "Reshape", "Transpose"]:
                 continue
 
+            if prefix and not node.name.startswith(prefix):
+                continue
+
             # Try to absorb into child nodes (input transformation)
             child_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(node.output[0], extractor.graph)
-            multiple_consumers = len(child_nodes) > 1
             parent_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_output(node.input[0], extractor.graph)
 
             # try to absorb into child nodes first and if that fails, absorb into parent nodes.
@@ -310,17 +341,18 @@ def replacement(
             first_nodes = child_nodes if prioritize_input else parent_nodes
             second_nodes = parent_nodes if prioritize_input else child_nodes
 
-            absorbed, new_nodes = absorb(node, first_nodes, prioritize_input, nodes_to_remove_set, extractor)
+            absorbed, new_nodes = absorb(
+                node, first_nodes, prioritize_input, nodes_to_remove_set, extractor, add_attributes
+            )
             nodes_to_add.extend(new_nodes)
 
             if not absorbed:
-                absorbed, new_nodes = absorb(node, second_nodes, not prioritize_input, nodes_to_remove_set, extractor)
+                absorbed, new_nodes = absorb(
+                    node, second_nodes, not prioritize_input, nodes_to_remove_set, extractor, add_attributes
+                )
                 nodes_to_add.extend(new_nodes)
-                absorbed_input = not prioritize_input and absorbed
-            else:
-                absorbed_input = prioritize_input
 
-            if absorbed and not (absorbed_input and multiple_consumers):
+            if absorbed:
                 changed = True
                 nodes_to_remove.append(node_idx)
                 nodes_to_remove_set.add(node.name)

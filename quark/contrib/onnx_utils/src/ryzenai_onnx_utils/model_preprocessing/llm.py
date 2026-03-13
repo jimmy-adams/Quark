@@ -7,11 +7,29 @@ import onnxruntime as rt
 
 import ryzenai_onnx_utils.preprocess
 
+AUTO_INSERTED_CAST_PREFIX = "InsertedPrecisionFreeCast_"
+
+
+def pre_optimize_passes() -> list[str]:
+    return [
+        "add_identities",
+    ]
+
 
 def finalize() -> list[str]:
     return [
+        "remove_identities",
         # remove FP16 casts added unconditionally by ORT
-        "hybrid_llm_remove_precision_casts",
+        {
+            "hybrid_llm_add_fp16_casts": {
+                "attributes": {"local_cast_prefix": AUTO_INSERTED_CAST_PREFIX},
+            }
+        },
+        {
+            "hybrid_llm_absorb_transformation_ops": {
+                "attributes": {"local_add_attributes": False, "local_cast_prefix": AUTO_INSERTED_CAST_PREFIX},
+            }
+        },
         "remove_parallel_casts",
         "simplify_casts",
         "remove_dangling_nodes",
@@ -50,6 +68,7 @@ def optimize(
             {
                 "session.optimized_model_external_initializers_file_name": f"{output_model_path.stem}.{external_data_extension}",
                 "session.optimized_model_external_initializers_min_size_in_bytes": str(size_threshold),
+                "optimization.disable_specified_optimizers": "EliminateIdentity",
             }
         )
 
