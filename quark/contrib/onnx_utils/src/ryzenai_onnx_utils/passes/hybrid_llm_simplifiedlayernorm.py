@@ -9,7 +9,7 @@ import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
-import ryzenai_onnx_utils.transform.hybrid_llm
+import ryzenai_onnx_utils.transform.hybrid_llm as hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
@@ -21,6 +21,16 @@ def replacement(
 ) -> PassOutputArgs:
     simplified_node = subgraph[0]
     domain = params.get_domain(simplified_node.op_type)
+    input_name = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
+
+    # some models, e.g. gemma2-2b, have Gather -> Mul -> SLRN
+    is_gather_child = ryzenai_onnx_utils.matcher.has_parent_node(
+        simplified_node, extractor.graph, op_type="Gather", node_name=input_name, max_depth=3
+    )
+    if is_gather_child:
+        # Skip replacing the first SLRN after a Gather because of observed accuracy issues when this
+        # is offloaded to NPU e.g. on Qwen2.5-7B hybrid and others potentially.
+        return subgraph, [], []
 
     new_nodes = []
     new_tvis = []

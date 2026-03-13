@@ -152,6 +152,46 @@ def find_nodes_by_output(output_name: str, graph: onnx.GraphProto) -> list[onnx.
     return nodes
 
 
+def has_parent_node(
+    node: onnx.NodeProto,
+    graph: onnx.GraphProto,
+    op_type: str | None = None,
+    node_name: str | None = None,
+    max_depth: int = -1,
+) -> bool:
+    """
+    Recursively check if the node has a parent node with either a specific op_type or node_name anywhere above it in the graph.
+
+    Args:
+        node (onnx.NodeProto): Node to search from
+        graph (onnx.GraphProto): Graph to search within
+        op_type (str, optional): If specified, the parent node must have this op_type. Defaults to None.
+        node_name (str, optional): If specified, the parent node must have this name. Defaults to None.
+        max_depth (int, optional): Maximum recursion depth to control search. Defaults to -1 (unlimited).
+
+    Returns:
+        bool: True if a parent node matching the criteria is found, False otherwise.
+    """
+    assert op_type is not None or node_name is not None, "At least one of op_type or node_name must be specified"
+
+    if max_depth == 0:
+        return False
+
+    for input_name in node.input:
+        parent_nodes = find_nodes_by_output(input_name, graph)
+        for parent_node in parent_nodes:
+            if (op_type is None or parent_node.op_type == op_type) and (
+                node_name is None or parent_node.name == node_name
+            ):
+                return True
+            if has_parent_node(parent_node, graph, op_type, node_name, max_depth - 1):
+                return True
+        # if we also want to check a certain input name, we can check here
+        if not parent_nodes and node_name is not None and input_name == node_name:
+            return True
+    return False
+
+
 def build_input_map(
     graph_or_extractor: onnx.GraphProto | onnx.utils.Extractor,
     exclude_initializers: bool = True,
