@@ -243,11 +243,6 @@ class ScaledFakeQuantize(FakeQuantizeBase):
             else:
                 fake_quantize = quark.torch.kernel.scaled_fake_quantize_compiled  # type: ignore[attr-defined]
 
-                # Bypass a PyTorch bug: https://github.com/pytorch/pytorch/issues/165051
-                # This is fine to do as ScaledFakeQuantize backward is a straight-through estimator.
-                if isinstance(X, torch.nn.Parameter):
-                    X = X.data
-
             if self.zero_point_type == ZeroPointType.float32:
                 zero_point_dtype = torch.float32
             else:
