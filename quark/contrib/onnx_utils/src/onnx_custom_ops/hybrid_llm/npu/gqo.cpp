@@ -3592,7 +3592,7 @@ void AMDGQOKernel::aie_execute(
 
       const bool bmm1_wait = softmax_cpu_en || wait;
       const bool softmax_wait = bmm2_cpu_en || wait;
-      const bool bmm2_wait = continueOnException() || wait;
+      const bool bmm2_wait = !continueOnException() || wait;
 
       PROFILING_START(execute_bmm1)
       execute_bmm1(
@@ -4085,12 +4085,11 @@ void AMDGQOKernel::UpdateSharedBuffer(size_t kernel_size) {
 }
 
 void AMDGQOKernel::updateKvCache(
-  OrtKernelContext* context, Ort::BFloat16_t* k_rope_data,
-  Ort::BFloat16_t* v_data_ptr, uint16_t* present_k_data,
-  uint16_t* present_v_data, uint16_t* past_k_data, uint16_t* past_v_data,
-  uint64_t total_seq_len, const int head_size, int rewind_pos, const int N_kv,
-  const int seq_len, ONNXTensorElementDataType present_k_data_type,
-  bool with_custom_allocator
+  Ort::BFloat16_t* k_rope_data, Ort::BFloat16_t* v_data_ptr,
+  uint16_t* present_k_data, uint16_t* present_v_data, uint16_t* past_k_data,
+  uint16_t* past_v_data, uint64_t total_seq_len, const int head_size,
+  int rewind_pos, const int N_kv, const int seq_len,
+  ONNXTensorElementDataType present_k_data_type, bool with_custom_allocator
 ) {
   const size_t K_size = static_cast<size_t>(N_kv) *
                         static_cast<size_t>(seq_len) *
@@ -4126,8 +4125,9 @@ void AMDGQOKernel::updateKvCache(
       reinterpret_cast<Ort::Float16_t*>(cast_buffer);
 
     auto k_sync = std::async(std::launch::async, [=]() {
-      ort_cast_bf16_to_fp16_.execute(
-        curr_k_data_fp16, curr_k_data_bf16, K_shape_2, context
+      ryzenai::bfloat16_buffer_to_float16(
+        reinterpret_cast<const uint16_t*>(curr_k_data_bf16), K_size,
+        reinterpret_cast<uint16_t*>(curr_k_data_fp16)
       );
     });
 
@@ -4150,8 +4150,9 @@ void AMDGQOKernel::updateKvCache(
       reinterpret_cast<Ort::Float16_t*>(&cast_buffer[K_size]);
     // std::memset(curr_v_data_fp16, 0, V_size *
     // sizeof(Ort::Float16_t));
-    ort_cast_bf16_to_fp16_.execute(
-      curr_v_data_fp16, curr_v_data_bf16, V_shape_2, context
+    ryzenai::bfloat16_buffer_to_float16(
+      reinterpret_cast<const uint16_t*>(curr_v_data_bf16), V_size,
+      reinterpret_cast<uint16_t*>(curr_v_data_fp16)
     );
     k_sync.wait();
 #ifdef DUMP_KV_CACHE
@@ -5176,7 +5177,7 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
 std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> AMDGQOKernel::copyRewindKvCache(
   RyzenMM::BufferRef& kv_concat_buf_bf16, uint16_t* past_k_data,
   uint16_t* past_v_data, const GQAattrs& gqa_attrs, int64_t total_seq_len,
-  int64_t past_sequence_length, int64_t rewind_pos, OrtKernelContext* context
+  int64_t past_sequence_length, int64_t rewind_pos
 ) {
   int full_S_padded =
     mha_aie_kernel_info_.tryPadSeq(total_seq_len, maxSeqLength());
@@ -5226,8 +5227,9 @@ std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> AMDGQOKernel::copyRewindKvCache(
       uint16_t* pask_k_p = pask_k_p_base + i * past_sequence_length *
                                              gqa_attrs.head_size;  // i*4096*128
       Ort::Float16_t* data_fp16 = reinterpret_cast<Ort::Float16_t*>(pask_k_p);
-      ort_cast_fp16_to_bf16_.execute(
-        data_bf16, data_fp16, N1_K_shape_old_2, context
+      ryzenai::float16_buffer_to_bfloat16(
+        reinterpret_cast<uint16_t*>(data_fp16), N1_K_size_old,
+        reinterpret_cast<uint16_t*>(data_bf16)
       );
 
       // copy converted old k to dest
@@ -5243,8 +5245,9 @@ std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> AMDGQOKernel::copyRewindKvCache(
       uint16_t* pask_v_p = pask_v_p_base + i * past_sequence_length *
                                              gqa_attrs.head_size;  // i*4096*128
       data_fp16 = reinterpret_cast<Ort::Float16_t*>(pask_v_p);
-      ort_cast_fp16_to_bf16_.execute(
-        data_bf16, data_fp16, N1_K_shape_old_2, context
+      ryzenai::float16_buffer_to_bfloat16(
+        reinterpret_cast<uint16_t*>(data_fp16), N1_K_size_old,
+        reinterpret_cast<uint16_t*>(data_bf16)
       );
 
       // copy old v to dest
@@ -6214,7 +6217,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
     init_kv_past = std::async(
       std::launch::async, &AMDGQOKernel::copyRewindKvCache, this,
       std::ref(kv_concat_buf_bf16), past_k_data, past_v_data, gqa_attrs,
-      total_seq_len, past_sequence_length, rewind_pos, context
+      total_seq_len, past_sequence_length, rewind_pos
     );
   }
 
@@ -6276,12 +6279,12 @@ std::future<void> AMDGQOKernel::runAieGqa(
   std::future<void> kv_cache_update;
   if (past_present_share_buffer) {
     kv_cache_update = std::async(
-      std::launch::async, &AMDGQOKernel::updateKvCache, this, context,
-      bf16_k_rope_data, v_data_ptr, present_k_data, present_v_data, past_k_data,
-      past_v_data, gqa_attrs.past_k_shape[2],
-      static_cast<int>(gqa_attrs.head_size), static_cast<int>(rewind_pos),
-      static_cast<int>(kv_num_heads_), static_cast<int>(gqa_attrs.seq_len),
-      gqa_attrs.present_k_data_type, with_custom_allocator
+      std::launch::async, &AMDGQOKernel::updateKvCache, this, bf16_k_rope_data,
+      v_data_ptr, present_k_data, present_v_data, past_k_data, past_v_data,
+      gqa_attrs.past_k_shape[2], static_cast<int>(gqa_attrs.head_size),
+      static_cast<int>(rewind_pos), static_cast<int>(kv_num_heads_),
+      static_cast<int>(gqa_attrs.seq_len), gqa_attrs.present_k_data_type,
+      with_custom_allocator
     );
   } else {
     auto group_num = num_heads_ / kv_num_heads_;

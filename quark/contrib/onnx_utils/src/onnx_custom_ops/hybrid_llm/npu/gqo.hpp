@@ -203,12 +203,11 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     bool use_aie_chunk_gqa
   );
   void updateKvCache(
-    OrtKernelContext* context, Ort::BFloat16_t* k_rope_data,
-    Ort::BFloat16_t* v_data_ptr, uint16_t* present_k_data,
-    uint16_t* present_v_data, uint16_t* past_k_data, uint16_t* past_v_data,
-    uint64_t total_seq_len, const int head_size, int iRewindPos, const int N_kv,
-    const int seq_len, ONNXTensorElementDataType present_k_data_type,
-    bool with_custom_allocator
+    Ort::BFloat16_t* k_rope_data, Ort::BFloat16_t* v_data_ptr,
+    uint16_t* present_k_data, uint16_t* present_v_data, uint16_t* past_k_data,
+    uint16_t* past_v_data, uint64_t total_seq_len, const int head_size,
+    int iRewindPos, const int N_kv, const int seq_len,
+    ONNXTensorElementDataType present_k_data_type, bool with_custom_allocator
   );
   const Ort::BFloat16_t* inputCast(
     std::vector<Ort::BFloat16_t>& npu_qkv_input,
@@ -268,7 +267,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   std::pair<Ort::BFloat16_t*, Ort::BFloat16_t*> copyRewindKvCache(
     RyzenMM::BufferRef& kv_concat_buf_bf16, uint16_t* past_k_data,
     uint16_t* past_v_data, const GQAattrs& gqa_attrs, int64_t total_seq_len,
-    int64_t past_sequence_length, int64_t rewind_pos, OrtKernelContext* context
+    int64_t past_sequence_length, int64_t rewind_pos
   );
 
   void runAieMhaRewind(
