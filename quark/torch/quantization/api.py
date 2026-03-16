@@ -190,7 +190,7 @@ class ModelQuantizer:
         model = self._do_calibration(model, dataloader)
 
         # Step4[optional]: Post calib optimization
-        model = self._do_post_calib_optimazation(model)
+        model = self._do_post_calib_optimization(model)
 
         # Log warnings in case certain layers use static activation quantization but did not receive
         # calibration samples.
@@ -672,7 +672,7 @@ class ModelQuantizer:
 
         clear_memory()
 
-    def _do_post_calib_optimazation(self, model: nn.Module) -> nn.Module:
+    def _do_post_calib_optimization(self, model: nn.Module) -> nn.Module:
         """
         In some case:
             1. After calibration: get weight, activation and bias scale
