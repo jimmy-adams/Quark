@@ -120,11 +120,13 @@ BiasCorrection
 BiasTargetQuantType
 bitwidth
 Blankevoort
+Blockwise
 BlockSize
 bm
 bmm
 BMM
 bn
+blockwise
 bool
 Bool
 brecq
@@ -335,6 +337,7 @@ eos
 EOS
 EP
 eps
+EfficientQAT
 Erf
 esrgan
 eval
@@ -1162,6 +1165,7 @@ wether
 wget
 whl
 WiKi
+WikiText
 wikitext
 winogrande
 Winogrande

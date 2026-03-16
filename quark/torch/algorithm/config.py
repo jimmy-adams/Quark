@@ -26,4 +26,27 @@ class BlockwiseTuningConfig(BaseAlgoConfig):
     trainable_modules: list[str] = field(default_factory=list)
 
 
-__all__ = ["BaseAlgoConfig", "BlockwiseTuningConfig"]
+@dataclass
+class BlockwiseJointTuningConfig(BaseAlgoConfig):
+    """Config for blockwise_joint_tuning.
+
+    Difference from `blockwise_tuning`:
+    - `blockwise_tuning`: tunes module parameters selected by `trainable_modules`.
+    - `blockwise_joint_tuning`: is intended for joint optimization of module params
+      and quant-related params (e.g. scale/zero_point) with separate controls.
+    """
+
+    name: str = "blockwise_joint_tuning"
+    epochs: int = 5
+    weight_lr: float = 0.0001
+    qparam_lr: float = 0.0001
+    weight_decay: float = 0.0
+    qparam_weight_decay: float = 0.0
+    min_lr_factor: float = 20.0
+    max_grad_norm: float = 0.3
+    model_decoder_layers: str = field(default_factory=str)
+    trainable_modules: list[str] = field(default_factory=list)
+    quant_trainable_modules: list[str] = field(default_factory=list)
+
+
+__all__ = ["BaseAlgoConfig", "BlockwiseTuningConfig", "BlockwiseJointTuningConfig"]

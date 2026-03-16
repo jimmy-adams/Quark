@@ -14,6 +14,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.torch.algorithm.awq.auto_smooth import AutoSmoothQuantProcessor
 from quark.torch.algorithm.awq.awq import AwqProcessor
 from quark.torch.algorithm.awq.smooth import SmoothQuantProcessor
+from quark.torch.algorithm.blockwise_joint_tuning.processor import BlockwiseJointTuningProcessor
 from quark.torch.algorithm.blockwise_tuning.blockwise_tuning import BlockwiseTuningProcessor
 from quark.torch.algorithm.config import BaseAlgoConfig
 from quark.torch.algorithm.depth_pruning.layer_importance import LayerImportancePrunerProcessor
@@ -46,6 +47,7 @@ PROCESSOR_MAP = {
     "qronos": QronosProcessor,
     "osscar": OsscarProcessor,
     "blockwise_tuning": BlockwiseTuningProcessor,
+    "blockwise_joint_tuning": BlockwiseJointTuningProcessor,
     "layer_importance_depth_pruning": LayerImportancePrunerProcessor,
 }
 
