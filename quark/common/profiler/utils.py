@@ -6,7 +6,7 @@
 import logging
 import os
 import subprocess
-from enum import StrEnum
+from enum import Enum
 from functools import cache
 
 import psutil
@@ -15,7 +15,7 @@ import torch
 logger = logging.getLogger(__name__)
 
 
-class Hardware(StrEnum):
+class Hardware(str, Enum):
     """Hardware platform enumeration."""
 
     ROCM = "rocm"
