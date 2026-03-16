@@ -154,6 +154,7 @@ QCONFIG_ALL_PARAMS = {
     "EncryptionAlgorithm",
     "WeightCalibrateMethod",
     "MinMSEModeFloatScale",
+    "CalibPassthroughOpTypes",
 }
 
 

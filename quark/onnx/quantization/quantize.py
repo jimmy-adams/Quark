@@ -410,13 +410,13 @@ def quantize_static(
             return None
 
     if not skip_calibration:
-        calib_passthrought_op_types = extra_options.get("CalibPassthrougOpTypes", [])
+        calib_passthrough_op_types = extra_options.get("CalibPassthroughOpTypes", [])
         op_types_to_pass_through = []
         for item_op_type in op_types_to_quantize:
-            if item_op_type in calib_passthrought_op_types:
+            if item_op_type in calib_passthrough_op_types:
                 op_types_to_quantize.remove(item_op_type)
                 op_types_to_pass_through.append(item_op_type)
-        if calib_passthrought_op_types:
+        if calib_passthrough_op_types:
             dependencies_dict, missing_types = nearest_non_passthrough_ancestor_mapping(
                 float_model, op_types_to_pass_through
             )
@@ -435,7 +435,7 @@ def quantize_static(
         )
         cached_data_reader.reset_iter()
 
-        if calib_passthrought_op_types:
+        if calib_passthrough_op_types:
             tensors_range = update_tensors_range_with_dependencies(tensors_range, dependencies_dict)
 
         if save_and_restore is not None and not crypto_mode:
