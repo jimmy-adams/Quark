@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+
 import pytest
 import torch
 
@@ -472,6 +473,73 @@ def test_PerBlockMXObserver_scale_precision_bf16_vs_fp32():
     assert torch.allclose(scale_fp32, scale_bf16, rtol=1e-2, atol=1e-6), (
         f"Scale mismatch between FP32 and BF16 inputs exceeds tolerance. "
         f"Max diff: {(scale_fp32 - scale_bf16).abs().max().item()}"
+    )
+
+
+def test_combined_division_via_quant_max_first_level():
+    """Verify that setting quant_max_first_level enables single combined division.
+
+    When SequentialQuantize sets the second stage observer's quant_max_first_level
+    to element_format_max (e.g. 6.0), the scale is computed as:
+    amax / (6.0 * 448.0) in a single division, matching the reference implementation.
+    """
+    fp8_spec = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        is_dynamic=False,
+    )
+    observer = PerTensorMinMaxObserver(fp8_spec)
+
+    raw_amax = torch.tensor(3.14159265, dtype=torch.float32)
+    element_format_max = 6.0
+    scale_format_max = 448.0
+
+    # Set combined divisor (normally done by SequentialQuantize.__init__)
+    observer.quant_max_first_level = element_format_max
+
+    # Feed raw amax (normally passed by SequentialQuantize.forward via first_stage.observer.amax)
+    observer(raw_amax.unsqueeze(0))
+
+    scale, _ = observer._calculate_qparams()
+
+    # Expected: single combined division
+    expected_scale = raw_amax / (element_format_max * scale_format_max)
+
+    assert torch.allclose(scale, expected_scale), (
+        f"Expected single-division scale {expected_scale.item()}, but got {scale.item()}"
+    )
+
+
+def test_combined_division_accumulates_across_shared_layers():
+    """Verify that combined division works correctly with shared observer (shared scale).
+
+    In shared scale groups, the same observer receives raw amax from multiple layers.
+    The observer's min/max accumulation naturally tracks the global max across layers.
+    """
+    fp8_spec = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        is_dynamic=False,
+    )
+    shared_observer = PerTensorMinMaxObserver(fp8_spec)
+    shared_observer.quant_max_first_level = 6.0
+
+    # Layer 1: raw amax = 5.0
+    shared_observer(torch.tensor([5.0]))
+    # Layer 2: raw amax = 8.0 (largest)
+    shared_observer(torch.tensor([8.0]))
+    # Layer 3: raw amax = 3.0
+    shared_observer(torch.tensor([3.0]))
+
+    scale, _ = shared_observer._calculate_qparams()
+
+    # Expected: max(5, 8, 3) / (6.0 * 448.0) = 8.0 / 2688.0
+    expected_scale = torch.tensor(8.0 / (6.0 * 448.0))
+
+    assert torch.allclose(scale, expected_scale, rtol=1e-6), (
+        f"Expected accumulated scale {expected_scale.item()}, but got {scale.item()}"
     )
 
 

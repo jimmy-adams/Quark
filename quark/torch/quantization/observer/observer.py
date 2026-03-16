@@ -50,6 +50,7 @@ class ObserverBase(BaseObserverBase, nn.Module):
             self.scale_torch_dtype = qspec.scale_type.to_torch_dtype()
 
         self._num_observed_tokens: int = 0
+        self.quant_max_first_level: float | None = None
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> Any:
@@ -160,7 +161,15 @@ class ObserverBase(BaseObserverBase, nn.Module):
             # When scale_type="float32", this ensures the division is computed in float32
             # rather than the model's native dtype (e.g. BF16).
             amax = amax.to(self.scale_torch_dtype) if self.scale_torch_dtype else amax
-            scale = torch.div(amax, quant_max)
+            # In sequential quantization (e.g. FP4 with FP8 global scale), use a single
+            # division amax / (quant_max_first_level * quant_max) instead of successive
+            # divisions amax / quant_max_first_level / quant_max, avoiding intermediate rounding.
+            if self.quant_max_first_level is not None:
+                divisor = self.quant_max_first_level * quant_max
+            else:
+                divisor = quant_max
+
+            scale = torch.div(amax, divisor)
             scale = scale.masked_fill(scale == 0.0, eps)
         else:
             raise KeyError(

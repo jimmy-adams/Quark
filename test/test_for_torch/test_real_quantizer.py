@@ -308,3 +308,141 @@ def test_freeze_export_reload():
 
             # TODO: should be torch.equal here! This is strictly equal for MXFP4, but not for FP8 or INT. There is likely a bug somewhere.
             assert absdiff.max() < 5e-4
+
+
+@skip_if_no_gpu
+def test_combined_division_real_quantize_export():
+    """Test that two-stage FP4+FP8 real-quantized export uses combined division pre-computation."""
+    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
+    from quark.torch.quantization.config.config import ScaleQuantSpec
+    from quark.torch.quantization.tensor_quantize import SequentialQuantize
+
+    device = torch.device("cuda")
+    weight_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
+    ).to_quantization_spec()
+
+    # Create and calibrate SequentialQuantize
+    sequential_quantize = SequentialQuantize(weight_spec, device)
+    sequential_quantize.enable_observer()
+    weight_tensor = torch.randn(64, 64, dtype=torch.bfloat16, device=device)
+    sequential_quantize(weight_tensor)
+
+    # Create real quantizer — triggers combined division pre-computation
+    real_quantizer = get_real_quantizer(
+        qspec=weight_spec,
+        quantizer=sequential_quantize,
+        reorder=True,
+        real_quantized=True,
+        float_dtype=torch.float32,
+        device=device,
+    )
+
+    assert isinstance(real_quantizer, SequentialRealQuantizer)
+    # Verify pre-computed attributes exist
+    assert hasattr(real_quantizer[0], "_quantized_block_scale"), "Pre-computed FP8 block scale not found"
+    assert real_quantizer[0]._quantized_block_scale.dtype == torch.float8_e4m3fn
+
+    # Run to_real_quantize_params — should use pre-computed scale (skip to_fake_quantize_params)
+    packed_weight = real_quantizer.to_real_quantize_params(weight_tensor)
+    assert not packed_weight.isnan().any(), "Packed weight contains NaN"
+
+    # Run maybe_convert_and_transpose_scale — should pack the pre-computed FP8 block scale
+    real_quantizer.maybe_convert_and_transpose_scale()
+    # After packing, scale should be in FP8 format
+    assert real_quantizer[0].scale.dtype == torch.float8_e4m3fn
+
+
+@skip_if_no_gpu
+def test_combined_division_zero_fill_after_fp8_cast():
+    """Test that FP8 underflow zeros are correctly filled after dtype cast."""
+    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
+    from quark.torch.quantization.config.config import ScaleQuantSpec
+    from quark.torch.quantization.tensor_quantize import SequentialQuantize
+
+    device = torch.device("cuda")
+    weight_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
+    ).to_quantization_spec()
+
+    sequential_quantize = SequentialQuantize(weight_spec, device)
+    sequential_quantize.enable_observer()
+    # Use very small values to trigger FP8 underflow
+    weight_tensor = torch.randn(32, 32, dtype=torch.bfloat16, device=device) * 1e-6
+    sequential_quantize(weight_tensor)
+
+    real_quantizer = get_real_quantizer(
+        qspec=weight_spec,
+        quantizer=sequential_quantize,
+        reorder=True,
+        real_quantized=True,
+        float_dtype=torch.float32,
+        device=device,
+    )
+
+    # The effective scale should not contain zeros (which would cause NaN)
+    assert (real_quantizer[0].scale != 0).all(), "Effective scale contains zeros after FP8 underflow"
+    # The packed weight should not contain NaN
+    packed_weight = real_quantizer.to_real_quantize_params(weight_tensor)
+    assert not packed_weight.isnan().any(), "NaN in packed weight from FP8 underflow"
+
+
+@skip_if_no_gpu
+def test_combined_division_skipped_for_fake_quantized():
+    """Test that combined division pre-computation is skipped for fake_quantized mode."""
+    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
+    from quark.torch.quantization.config.config import ScaleQuantSpec
+    from quark.torch.quantization.tensor_quantize import SequentialQuantize
+
+    device = torch.device("cuda")
+    weight_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
+    ).to_quantization_spec()
+
+    sequential_quantize = SequentialQuantize(weight_spec, device)
+    sequential_quantize.enable_observer()
+    weight_tensor = torch.randn(32, 32, dtype=torch.bfloat16, device=device)
+    sequential_quantize(weight_tensor)
+
+    # Create with real_quantized=False — should NOT pre-compute
+    real_quantizer = get_real_quantizer(
+        qspec=weight_spec,
+        quantizer=sequential_quantize,
+        reorder=True,
+        real_quantized=False,
+        float_dtype=torch.float32,
+        device=device,
+    )
+
+    assert isinstance(real_quantizer, SequentialRealQuantizer)
+    assert not hasattr(real_quantizer[0], "_quantized_block_scale"), (
+        "Pre-computation should be skipped for fake_quantized"
+    )
+
+
+@skip_if_no_gpu
+def test_sequential_quantize_observer_standard_path():
+    """Test that non-FP8 scale quantizers use the standard observer path."""
+    from quark.torch.quantization.config.config import ScaleQuantSpec
+    from quark.torch.quantization.tensor_quantize import SequentialQuantize
+
+    device = torch.device("cuda")
+    # Use a config where the second stage does NOT have quant_max_first_level
+    # (e.g., FP4 with float32 scale, no FP8 second stage)
+    weight_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False, scale_format="float32"),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
+    ).to_quantization_spec()
+
+    sequential_quantize = SequentialQuantize(weight_spec, device)
+    sequential_quantize.enable_observer()
+    weight_tensor = torch.randn(32, 32, dtype=torch.bfloat16, device=device)
+
+    # Run forward — observer mode processes scale quantizer
+    result = sequential_quantize(weight_tensor)
+    assert not result.isnan().any(), "Observer mode produced NaN"
+    # Verify the second-stage scale was computed
+    assert sequential_quantize[1].scale.numel() > 0

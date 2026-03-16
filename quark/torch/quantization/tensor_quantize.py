@@ -688,6 +688,16 @@ class SequentialQuantize(nn.Sequential):
 
         self.is_dynamic = quantizers[0].is_dynamic
 
+        # For FP8 scale quantizers following an amax-based quantizer, configure combined
+        # division to avoid intermediate rounding precision loss. See forward() for details.
+        for quantizer_index, quantizer in enumerate(quantizers):
+            if quantizer.is_scale_quant and quantizer_index > 0:
+                preceding_quantizer = quantizers[quantizer_index - 1]
+                is_fp8_scale = quantizer.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
+                if is_fp8_scale and hasattr(preceding_quantizer.observer, "amax"):
+                    _, element_format_max = calculate_qmin_qmax(preceding_quantizer.quant_spec.dtype)
+                    quantizer.observer.quant_max_first_level = float(element_format_max)
+
     def disable_fake_quant(self) -> None:
         for module in self:
             if isinstance(module, FrozenScaledFakeQuantize):
@@ -746,7 +756,20 @@ class SequentialQuantize(nn.Sequential):
             for module_index, module in enumerate(self):
                 if module.is_scale_quant:
                     self._validate_scale_quantizer(module_index)
-                    module(self[module_index - 1].scale)
+                    preceding_quantizer = self[module_index - 1]
+                    is_fp8_scale = module.quant_spec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
+                    if is_fp8_scale and hasattr(preceding_quantizer.observer, "amax"):
+                        # Combined division: in two-stage quantization, the global scale is
+                        # normally computed as two sequential divisions:
+                        #   scale = (amax / element_format_max) / scale_format_max
+                        # The intermediate result gets rounded, causing precision loss.
+                        # Instead, pass raw amax here. The observer's quant_max_first_level
+                        # (set in __init__) combines both divisors into a single division:
+                        #   scale = amax / (element_format_max * scale_format_max)
+                        module(preceding_quantizer.observer.amax)
+                    else:
+                        # Standard path: pass the computed scale from the preceding quantizer.
+                        module(preceding_quantizer.scale)
                 else:
                     quant_x = self._process_tensor_quantizer(
                         module_index, module, previous_tensor_quantizer, quant_x, X.dtype

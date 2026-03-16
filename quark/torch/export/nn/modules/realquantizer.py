@@ -543,10 +543,9 @@ class SequentialRealQuantizer(nn.Sequential):
                 if i < len(self) - 1:
                     next_module = self[i + 1]
                     if next_module.is_scale_quant:
-                        # if the scale quantizer of current module exists, use the scale quantizer
-                        # to fake quantize the scale of current module, as we need the real float scale
-                        # to do quantization of current module
-                        module.scale = next_module.to_fake_quantize_params(module.scale)
+                        # Skip if scale was pre-computed in get_real_quantizer (combined division)
+                        if not hasattr(module, "_quantized_block_scale"):
+                            module.scale = next_module.to_fake_quantize_params(module.scale)
                 param = module.to_real_quantize_params(param)
         return param
 
@@ -558,9 +557,12 @@ class SequentialRealQuantizer(nn.Sequential):
         for i, module in enumerate(self):
             if not module.is_scale_quant:
                 if i < len(self) - 1 and self[i + 1].is_scale_quant and not self.is_dynamic:
-                    # if the scale quantizer of current module exists, use the scale quantizer
-                    # to real quantize the scale of current module
-                    module.scale = self[i + 1].to_real_quantize_params(module.scale)
+                    quantized_scale = getattr(module, "_quantized_block_scale", None)
+                    if quantized_scale is not None:
+                        # Use pre-computed quantized block scale (combined division)
+                        module.scale = self[i + 1].pack_method.pack(quantized_scale, self[i + 1].reorder)
+                    else:
+                        module.scale = self[i + 1].to_real_quantize_params(module.scale)
                     self[i + 1].maybe_convert_and_transpose_scale()
                 module.maybe_convert_and_transpose_scale()
 
@@ -705,7 +707,44 @@ def get_real_quantizer(
             )
             assert isinstance(real_quantizer, RealQuantizerBase), "real_quantizer must be a RealQuantizerBase!"
             quantizers.append(real_quantizer)
-        return SequentialRealQuantizer(*quantizers)
+
+        sequential_real_quantizer = SequentialRealQuantizer(*quantizers)
+        # For two-stage quantization (e.g. FP4 + FP8 scale): pre-compute the FP8 block scale via
+        # a single float32 division amax / (elem_max * gs), avoiding non-associativity
+        # from the two-step (amax / elem_max) / gs. The pre-computed values are used
+        # directly in to_real_quantize_params and maybe_convert_and_transpose_scale.
+        if (
+            quantizer is not None
+            and isinstance(quantizer, SequentialQuantize)
+            and sequential_real_quantizer.real_quantized
+        ):
+            for i in range(len(quantizers) - 1):
+                fake_stage = quantizer[i]
+                next_fake_stage = quantizer[i + 1]
+                is_fp8_scale = quantizers[i + 1].qspec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
+                if (
+                    quantizers[i + 1].is_scale_quant
+                    and is_fp8_scale
+                    and hasattr(next_fake_stage, "observer")
+                    and getattr(next_fake_stage.observer, "quant_max_first_level", None) is not None
+                ):
+                    elem_max = next_fake_stage.observer.quant_max_first_level
+                    amax = fake_stage.observer.amax.detach().float()
+                    global_scale = quantizers[i + 1].scale.float()
+
+                    # Compute per-block scale as a single division, then round to the
+                    # scale quantizer's target dtype (e.g. FP8 E4M3) via direct type cast.
+                    per_block_scale = amax / (global_scale * elem_max)
+                    scale_dtype = quantizers[i + 1].qspec.dtype.to_torch_packed_dtype()
+                    per_block_scale_quantized = per_block_scale.to(scale_dtype).float()
+                    # Zero-fill after dtype cast: small values may underflow to 0 in lower
+                    # precision, which would cause division-by-zero (NaN) during quantization.
+                    per_block_scale_quantized[per_block_scale_quantized == 0] = 1.0
+
+                    # Store: effective scale for weight quantization + quantized scale for export
+                    quantizers[i].scale = per_block_scale_quantized * global_scale
+                    quantizers[i]._quantized_block_scale = per_block_scale_quantized.to(scale_dtype)
+        return sequential_real_quantizer
     else:
         assert not isinstance(quantizer, SequentialQuantize), (
             "quantizer must be a FakeQuantizeBase for single real quantizer!"
