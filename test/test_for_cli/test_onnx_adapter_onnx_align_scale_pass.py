@@ -4,7 +4,7 @@
 #
 """Tests for the onnx_align_scale adapter pass.
 
-Export a Torch model (Concat, Pool, Pad, Slice, Transpose, Reshape) to ONNX, quantize
+Export a Torch model (Concat, MaxPool, AveragePool, GlobalAveragePool, Pad, Slice, Transpose, Reshape) to ONNX, quantize
 with Int8 Q/DQ, then run the onnx_align_scale pass via CLI and assert alignment logs
 and output model validity.
 """
@@ -145,7 +145,16 @@ def quantize_model(output_dir: str, calibration_data: np.ndarray) -> str:
     qconfig = QConfig(
         global_config=QLayerConfig(activation=Int8Spec(), weight=Int8Spec()),
         extra_options={
-            "ExtraOpTypesToQuantize": ["Concat", "Pad", "Slice", "Pool", "Transpose", "Reshape"],
+            "ExtraOpTypesToQuantize": [
+                "Concat",
+                "Pad",
+                "Slice",
+                "MaxPool",
+                "AveragePool",
+                "GlobalAveragePool",
+                "Transpose",
+                "Reshape",
+            ],
         },
     )
     quantizer = ModelQuantizer(qconfig)
@@ -186,7 +195,7 @@ def is_model_valid(model_path: str) -> bool:
 
 
 class TestONNXAdapterONNXAlignScalePass(unittest.TestCase):
-    """Test the onnx_align_scale pass on a quantized model with Concat, Pool, Pad, Slice, Transpose, Reshape."""
+    """Test the onnx_align_scale pass on a quantized model with Concat, MaxPool, AveragePool, GlobalAveragePool, Pad, Slice, Transpose, Reshape."""
 
     @use_temporary_directory
     def test_align_scale_pass_quantized_model_via_cli(self, tmpdir: str) -> None:
@@ -199,7 +208,16 @@ class TestONNXAdapterONNXAlignScalePass(unittest.TestCase):
                 tmpdir,
                 quant_model_path,
                 aligned_model_path,
-                align_scale_option=["Concat", "Pad", "Slice", "Pool", "Transpose", "Reshape"],
+                align_scale_option=[
+                    "Concat",
+                    "Pad",
+                    "Slice",
+                    "MaxPool",
+                    "AveragePool",
+                    "GlobalAveragePool",
+                    "Transpose",
+                    "Reshape",
+                ],
             )
             cli(["onnx-adapter", yaml_path])
             self.assertTrue(any("Have aligned Concat node /Concat inputs" in msg for msg in log_ctx.output))

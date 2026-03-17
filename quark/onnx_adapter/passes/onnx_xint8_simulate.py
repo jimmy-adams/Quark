@@ -4,7 +4,7 @@
 #
 """XINT8 DPU simulation pass: convert selected ops to DPU-compatible forms.
 
-Transforms LeakyReLU, Sigmoid, HardSigmoid, AveragePool, ReduceMean, Softmax,
+Transforms LeakyRelu, Sigmoid, HardSigmoid, AveragePool, ReduceMean, Softmax,
 InstanceNormalization, and Clip into DPU-simulated equivalents (e.g. Sigmoid->HardSigmoid,
 Softmax->polynomial approximation, Clip bounds to [-128, 127]).
 """
@@ -36,7 +36,7 @@ logger = ScreenLogger(__name__)
 
 @register_pass
 class ONNXXInt8SimulatePass(ONNXAdapterPass):
-    """Adapter pass: convert LeakyReLU, Sigmoid, HardSigmoid, Pool, ReduceMean, Softmax, InstanceNorm, Clip to DPU-simulated forms."""
+    """Adapter pass: convert LeakyRelu, Sigmoid, HardSigmoid, Pool, ReduceMean, Softmax, InstanceNorm, Clip to DPU-simulated forms."""
 
     def _default_config(self) -> dict[str, PassConfigParam]:
         """Default config: xint8_simulate (bool) to enable/disable the pass."""
@@ -45,7 +45,7 @@ class ONNXXInt8SimulatePass(ONNXAdapterPass):
                 type_=bool,
                 default_value=True,
                 required=True,
-                description="Enable XINT8 DPU simulation (LeakyReLU, Sigmoid, HardSigmoid, AvgPool, ReduceMean, Softmax, InstanceNorm, Clip conversions).",
+                description="Enable XINT8 DPU simulation (LeakyRelu, Sigmoid, HardSigmoid, AvgPool, ReduceMean, Softmax, InstanceNorm, Clip conversions).",
             )
         }
         config.update(self.config)
@@ -743,7 +743,7 @@ class SimulateDPUSoftmax:
 
 
 class SimulateDPU:
-    """Apply DPU simulation: LeakyReLU, Sigmoid->HardSigmoid, HardSigmoid, AvgPool, ReduceMean, Softmax, InstanceNorm, Clip."""
+    """Apply DPU simulation: LeakyRelu, Sigmoid->HardSigmoid, HardSigmoid, AvgPool, ReduceMean, Softmax, InstanceNorm, Clip."""
 
     def __init__(
         self,
@@ -771,7 +771,7 @@ class SimulateDPU:
         node.output[0] = mul_tensor
 
     def _convert_leaky_relu_to_dpu_version(self) -> None:
-        """Convert LeakyReLU alpha to DPU format: round(alpha*256)/256."""
+        """Convert LeakyRelu alpha to DPU format: round(alpha*256)/256."""
         for node in self.model.graph.node:
             if node.op_type == "LeakyRelu":
                 alpha_attr = next((attr for attr in node.attribute if attr.name == "alpha"), None)

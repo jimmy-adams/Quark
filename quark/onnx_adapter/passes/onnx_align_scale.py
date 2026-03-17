@@ -2,12 +2,12 @@
 # Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""Align scale and zero-point of Q/DQ nodes for Concat, Pool, Pad, Slice, Transpose, Reshape.
+"""Align scale and zero-point of Q/DQ nodes for Concat, MaxPool, AveragePool, GlobalAveragePool, Pad, Slice, Transpose, Reshape.
 
 This pass aligns quantization parameters (scale and zero_point) between the inputs and
 outputs of selected op types by copying Q/DQ info (e.g. output Q/DQ to inputs for Concat,
-or input Q/DQ to outputs for Pool/Slice) so that downstream compiler constraints are met.
-Supports both power-of-two and float scales.
+or input Q/DQ to outputs for MaxPool/AveragePool/GlobalAveragePool/Slice) so that downstream
+compiler constraints are met. Supports both power-of-two and float scales.
 """
 
 from typing import Any, Union
@@ -37,7 +37,8 @@ logger = ScreenLogger(__name__)
 class ONNXAlignScalePass(ONNXAdapterPass):
     """
     Adapter pass that aligns scale and zero-point of QuantizeLinear/DequantizeLinear
-    nodes for Concat, Pool, Pad, Slice, Transpose, and Reshape to meet compiler constraints for float-scale quantized models.
+    nodes for Concat, MaxPool, AveragePool, GlobalAveragePool, Pad, Slice, Transpose,
+    and Reshape to meet compiler constraints for float-scale quantized models.
     """
 
     def _default_config(self) -> dict[str, PassConfigParam]:
@@ -46,14 +47,14 @@ class ONNXAlignScalePass(ONNXAdapterPass):
 
         Returns:
             dict[str, PassConfigParam]: Config dict containing ``align_scale``, which may be
-            a bool, a single op type name (e.g. ``"Concat"``, ``"Pool"``), or a list of names.
+            a bool, a single op type name (e.g. ``"Concat"``, ``"MaxPool"``), or a list of names.
         """
         config = {
             "align_scale": PassConfigParam(
                 type_=Union[str, list[str]],
                 default_value="",
                 required=True,
-                description="Enable align scale; can be bool, op type name (e.g. Concat, Slice), or list of op type names.",
+                description="Enable align scale; can be bool, op type name (e.g. Concat, MaxPool, AveragePool, GlobalAveragePool, Slice), or list of op type names.",
             )
         }
         config.update(self.config)
@@ -64,7 +65,9 @@ class ONNXAlignScalePass(ONNXAdapterPass):
         model: ModelProto,
         max_loop_num: int = 5,
         align_concat: bool = False,
-        align_pool: bool = False,
+        align_max_pool: bool = False,
+        align_average_pool: bool = False,
+        align_global_average_pool: bool = False,
         align_pad: bool = False,
         align_slice: bool = False,
         align_transpose: bool = False,
@@ -90,8 +93,14 @@ class ONNXAlignScalePass(ONNXAdapterPass):
             if align_concat:
                 manager._align_concat()
 
-            if align_pool:
-                manager._align_pool()
+            if align_max_pool:
+                manager._align_max_pool()
+
+            if align_average_pool:
+                manager._align_average_pool()
+
+            if align_global_average_pool:
+                manager._align_global_average_pool()
 
             if align_pad:
                 manager._align_pad()
@@ -122,7 +131,9 @@ class ONNXAlignScalePass(ONNXAdapterPass):
             model = ONNXModel(model)
 
             align_concat = False
-            align_pool = False
+            align_max_pool = False
+            align_average_pool = False
+            align_global_average_pool = False
             align_pad = False
             align_slice = False
             align_transpose = False
@@ -131,8 +142,12 @@ class ONNXAlignScalePass(ONNXAdapterPass):
             if isinstance(config["align_scale"], str):
                 if config["align_scale"] == "Concat":
                     align_concat = True
-                elif config["align_scale"] == "Pool":
-                    align_pool = True
+                elif config["align_scale"] == "MaxPool":
+                    align_max_pool = True
+                elif config["align_scale"] == "AveragePool":
+                    align_average_pool = True
+                elif config["align_scale"] == "GlobalAveragePool":
+                    align_global_average_pool = True
                 elif config["align_scale"] == "Pad":
                     align_pad = True
                 elif config["align_scale"] == "Slice":
@@ -146,8 +161,12 @@ class ONNXAlignScalePass(ONNXAdapterPass):
                 for node_type in config["align_scale"]:
                     if node_type == "Concat":
                         align_concat = True
-                    elif node_type.endswith("Pool"):
-                        align_pool = True
+                    elif node_type == "MaxPool":
+                        align_max_pool = True
+                    elif node_type == "AveragePool":
+                        align_average_pool = True
+                    elif node_type == "GlobalAveragePool":
+                        align_global_average_pool = True
                     elif node_type == "Pad":
                         align_pad = True
                     elif node_type == "Slice":
@@ -161,7 +180,9 @@ class ONNXAlignScalePass(ONNXAdapterPass):
                 model,
                 max_loop_num=5,
                 align_concat=align_concat,
-                align_pool=align_pool,
+                align_max_pool=align_max_pool,
+                align_average_pool=align_average_pool,
+                align_global_average_pool=align_global_average_pool,
                 align_pad=align_pad,
                 align_slice=align_slice,
                 align_transpose=align_transpose,
@@ -177,7 +198,8 @@ class ONNXAlignScalePass(ONNXAdapterPass):
 class QuantInfoManager:
     """
     Manages scale and zero-point of Q/DQ nodes and aligns them for selected op types
-    (Concat, Pool, Pad, Slice, Transpose, Reshape) by copying one side's Q/DQ params to the other.
+    (Concat, MaxPool, AveragePool, GlobalAveragePool, Pad, Slice, Transpose, Reshape)
+    by copying one side's Q/DQ params to the other.
     """
 
     def __init__(self, model: ModelProto) -> None:
@@ -287,9 +309,17 @@ class QuantInfoManager:
         """Align Concat: copy output Q/DQ scale and zero_point to all input Q/DQ nodes."""
         self._copy_output_qinfo_to_inputs(["Concat"])
 
-    def _align_pool(self) -> None:
-        """Align Pool (MaxPool, AveragePool, GlobalAveragePool): copy input Q/DQ info to output Q/DQ."""
-        self._copy_input_qinfo_to_outputs(["MaxPool", "AveragePool", "GlobalAveragePool"])
+    def _align_max_pool(self) -> None:
+        """Align MaxPool: copy input Q/DQ info to output Q/DQ."""
+        self._copy_input_qinfo_to_outputs(["MaxPool"])
+
+    def _align_average_pool(self) -> None:
+        """Align AveragePool: copy input Q/DQ info to output Q/DQ."""
+        self._copy_input_qinfo_to_outputs(["AveragePool"])
+
+    def _align_global_average_pool(self) -> None:
+        """Align GlobalAveragePool: copy input Q/DQ info to output Q/DQ."""
+        self._copy_input_qinfo_to_outputs(["GlobalAveragePool"])
 
     def _align_pad(self) -> None:
         """Align Pad: copy output Q/DQ info to input Q/DQ."""
