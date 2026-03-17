@@ -571,6 +571,7 @@ LSTM
 luow
 lwp
 LWPMetric
+macOS
 mae
 makedirs
 mAP

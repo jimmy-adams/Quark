@@ -205,36 +205,50 @@ Example Output:
       relative_time_secs: 0.0
       cpu_memory_mb: 150.5
       gpu_memory_mb: 0.0
+      disk_read_mb: 0.0
+      disk_write_mb: 0.0
     - step: "Model Loading Start"
       timestamp: 1709395200.456
       relative_time_secs: 0.333
       cpu_memory_mb: 155.2
       gpu_memory_mb: 0.0
+      disk_read_mb: 12.5
+      disk_write_mb: 1.2
     - step: "Model Loading End"
       timestamp: 1709395205.789
       relative_time_secs: 5.666
       cpu_memory_mb: 2048.0
       gpu_memory_mb: 1024.5
+      disk_read_mb: 1024.0
+      disk_write_mb: 3.4
     - step: "Model Quantization Start"
       timestamp: 1709395206.012
       relative_time_secs: 5.889
       cpu_memory_mb: 2048.5
       gpu_memory_mb: 1025.0
+      disk_read_mb: 1030.1
+      disk_write_mb: 5.0
     - step: "Model Quantization End"
       timestamp: 1709395245.678
       relative_time_secs: 45.555
       cpu_memory_mb: 1536.0
       gpu_memory_mb: 768.0
+      disk_read_mb: 1245.7
+      disk_write_mb: 512.3
     - step: "End"
       timestamp: 1709395245.901
       relative_time_secs: 45.778
       cpu_memory_mb: 1530.0
       gpu_memory_mb: 765.0
+      disk_read_mb: 1246.0
+      disk_write_mb: 513.1
 
     # Summary Metrics
     total_quantization_time_seconds: 45.778
     peak_memory_mb: 2048.5
     gpu_peak_memory_mb: 1025.0
+    total_disk_read_mb: 1246.0
+    total_disk_write_mb: 513.1
 
     # Metric Definitions:
     #
@@ -244,11 +258,15 @@ Example Output:
     # - relative_time_secs: Time elapsed since profiling started
     # - cpu_memory_mb: Current RSS memory in megabytes
     # - gpu_memory_mb: Current GPU memory usage in megabytes
+    # - disk_read_mb: Cumulative disk bytes read (MB) since the start of profiling
+    # - disk_write_mb: Cumulative disk bytes written (MB) since the start of profiling
     #
     # Summary Metrics (overall):
     # - total_quantization_time_seconds: Total elapsed time from start to end
     # - peak_memory_mb: Peak CPU memory (RSS) during profiling session
     # - peak_gpu_memory_mb: Peak GPU memory during profiling session
+    # - total_disk_read_mb: Total disk bytes read (MB) during the entire profiling session
+    # - total_disk_write_mb: Total disk bytes written (MB) during the entire profiling session
 
 Output Format Details
 ~~~~~~~~~~~~~~~~~~~~~
@@ -260,6 +278,8 @@ The YAML output file consists of global statistics and a detailed log of memory 
 * ``total_quantization_time_seconds``: The total duration (in seconds) from the start to the stop of the profiler.
 * ``peak_memory_mb``: The maximum Resident Set Size (RSS) memory reached by the process during the profiled session. This provides an upper bound on memory consumption.
 * ``gpu_peak_memory_mb``: The maximum GPU memory usage in MB during the profiled session (when GPU profiling is enabled).
+* ``total_disk_read_mb``: Total disk bytes read (in MB) by the process and its children during the entire profiling session, measured relative to the baseline captured at start (when disk I/O profiling is enabled).
+* ``total_disk_write_mb``: Total disk bytes written (in MB) by the process and its children during the entire profiling session, measured relative to the baseline captured at start (when disk I/O profiling is enabled).
 
 **Checkpoint Metrics (within ``memory_usage``):**
 
@@ -270,6 +290,8 @@ This list contains snapshots recorded at each ``checkpoint()`` call.
 * ``relative_time_secs``: Time in seconds elapsed since the profiler started. Use this to analyze the timing of sequential steps.
 * ``cpu_memory_mb``: Current CPU memory usage (RSS) in Megabytes (MB).
 * ``gpu_memory_mb``: Current GPU memory usage in Megabytes (MB) (when GPU profiling is enabled).
+* ``disk_read_mb``: Cumulative disk bytes read (in MB) since the start of profiling, measured relative to the baseline captured at the ``Start`` checkpoint. Covers the main process and all child processes (when disk I/O profiling is enabled).
+* ``disk_write_mb``: Cumulative disk bytes written (in MB) since the start of profiling, measured relative to the baseline captured at the ``Start`` checkpoint. Covers the main process and all child processes (when disk I/O profiling is enabled).
 
 **Metric Definitions in Output:**
 
@@ -319,6 +341,36 @@ When GPU profiling is enabled, the following metrics are tracked:
 * ``gpu_peak_memory_mb``: Peak GPU memory usage across all checkpoints (in summary metrics)
 
 If no GPUs are available, these metrics will not appear in the output YAML file.
+
+Disk I/O Profiling
+-------------------
+
+The GlobalProfiler automatically tracks disk read and write activity for the current process and all its children. This is useful for understanding the I/O cost of model loading, checkpoint saving, calibration data loading, and other file-intensive operations.
+
+**Platform Support:**
+
+Disk I/O profiling relies on ``psutil``'s ``Process.io_counters()`` API, which in turn reads per-process I/O statistics from the operating system:
+
+* **Linux**: Available via ``/proc/<pid>/io``. No special privileges required.
+* **Windows**: Available natively.
+* **macOS**: Requires root privileges. Without root, disk I/O metrics will be omitted from the output YAML.
+
+If disk I/O counters are not available on the current platform, ``disk_read_mb``, ``disk_write_mb``, ``total_disk_read_mb``, and ``total_disk_write_mb`` will all be absent from the output file.
+
+**How the Baseline Works:**
+
+When profiling starts, the profiler records the cumulative I/O counters already accumulated by the process as a *baseline*. All subsequent measurements subtract this baseline, so the metrics reflect only the I/O activity that occurred *during* the profiling session — not any I/O from before ``GlobalProfiler`` was initialized.
+
+**Disk Metrics:**
+
+* ``disk_read_mb``: Cumulative disk bytes read (in MB) since the baseline, reported at each checkpoint.
+* ``disk_write_mb``: Cumulative disk bytes written (in MB) since the baseline, reported at each checkpoint.
+* ``total_disk_read_mb``: Total disk bytes read (in MB) across the entire profiling session (summary metric).
+* ``total_disk_write_mb``: Total disk bytes written (in MB) across the entire profiling session (summary metric).
+
+.. note::
+
+   On Linux, ``/proc/<pid>/io`` counters include all bytes passed through the kernel's read/write syscalls, even if served from the page cache. This means ``disk_read_mb`` may be higher than the actual physical bytes transferred from storage.
 
 Framework-Specific Usage
 ------------------------
@@ -511,6 +563,11 @@ The ``MetricContext`` dataclass provides all the information a metric might need
 * ``gpu_baseline_memory``: Baseline GPU memory in bytes.
 * ``gpu_current_memory``: Current GPU memory in bytes (only for checkpoint metrics).
 * ``gpu_peak_memory``: Peak GPU memory in bytes (only for summary metrics).
+* ``disk_io_available``: Whether disk I/O counters are available via ``psutil`` on this platform (Linux and Windows; not available on macOS without root).
+* ``baseline_disk_read_bytes``: Cumulative bytes read by the process at the start of profiling.
+* ``baseline_disk_write_bytes``: Cumulative bytes written by the process at the start of profiling.
+* ``current_disk_read_bytes``: Cumulative bytes read at this checkpoint (only for checkpoint metrics).
+* ``current_disk_write_bytes``: Cumulative bytes written at this checkpoint (only for checkpoint metrics).
 
 Requirements
 ------------

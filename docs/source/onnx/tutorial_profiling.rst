@@ -8,7 +8,7 @@ Introduction
 
 AMD Quark ONNX and PyTorch provides comprehensive latency and memory usage profiling through multiple complementary tools:
 
-1. **Built-in GlobalProfiler**: Tracks CPU/GPU memory and timing at major quantization stages (Pre-process, Calibration, Quantization, Post-process). Outputs to ``quark_profile.yaml``.
+1. **Built-in GlobalProfiler**: Tracks CPU/GPU memory, disk I/O, and timing at major quantization stages (Pre-process, Calibration, Quantization, Post-process). Outputs to ``quark_profile.yaml``.
 
 2. **External Tools**: Third-party tools like ``mprof`` (memory_profiler) for additional memory analysis.
 
@@ -19,7 +19,7 @@ For general profiler documentation including PyTorch examples and custom metrics
 Built-in Profiler (Memory and Timing)
 --------------------------------------
 
-Quark includes a built-in GlobalProfiler that provides comprehensive memory and timing metrics during ONNX quantization. This profiler tracks CPU memory, GPU memory (CUDA and ROCm), and execution timing for each quantization stage.
+Quark includes a built-in GlobalProfiler that provides comprehensive memory, disk I/O, and timing metrics during ONNX quantization. This profiler tracks CPU memory, GPU memory (CUDA and ROCm), disk read/write activity, and execution timing for each quantization stage.
 
 **Automatic Profiling (Zero-Code Setup):**
 
@@ -91,46 +91,64 @@ You can also add application-level profiling for operations outside Quark's quan
       relative_time_secs: 0.0
       cpu_memory_mb: 128.5
       gpu_memory_mb: 0.0
+      disk_read_mb: 0.0
+      disk_write_mb: 0.0
     - step: "Pre-process Start"
       timestamp: 1709395201.2
       relative_time_secs: 1.2
       cpu_memory_mb: 256.0
       gpu_memory_mb: 0.0
+      disk_read_mb: 45.2
+      disk_write_mb: 0.5
     - step: "Pre-process End"
       timestamp: 1709395203.5
       relative_time_secs: 3.5
       cpu_memory_mb: 512.5
       gpu_memory_mb: 0.0
+      disk_read_mb: 320.8
+      disk_write_mb: 1.1
     - step: "Calibration Start"
       timestamp: 1709395204.0
       relative_time_secs: 4.0
       cpu_memory_mb: 515.0
       gpu_memory_mb: 1024.0
+      disk_read_mb: 325.0
+      disk_write_mb: 1.3
     - step: "Calibration End"
       timestamp: 1709395220.5
       relative_time_secs: 20.5
       cpu_memory_mb: 520.0
       gpu_memory_mb: 2048.5
+      disk_read_mb: 890.4
+      disk_write_mb: 2.7
     - step: "Quantization (Static) Start"
       timestamp: 1709395221.0
       relative_time_secs: 21.0
       cpu_memory_mb: 768.0
       gpu_memory_mb: 2050.0
+      disk_read_mb: 892.1
+      disk_write_mb: 3.0
     - step: "Quantization (Static) End"
       timestamp: 1709395235.0
       relative_time_secs: 35.0
       cpu_memory_mb: 640.0
       gpu_memory_mb: 1536.0
+      disk_read_mb: 905.3
+      disk_write_mb: 158.6
     - step: "End"
       timestamp: 1709395235.5
       relative_time_secs: 35.5
       cpu_memory_mb: 635.0
       gpu_memory_mb: 1530.0
+      disk_read_mb: 906.0
+      disk_write_mb: 159.2
 
     # Summary Metrics
     total_quantization_time_seconds: 35.5
     peak_memory_mb: 768.0
     gpu_peak_memory_mb: 2050.0
+    total_disk_read_mb: 906.0
+    total_disk_write_mb: 159.2
 
     # Metric Definitions:
     #
@@ -140,11 +158,15 @@ You can also add application-level profiling for operations outside Quark's quan
     # - relative_time_secs: Time elapsed since profiling started
     # - cpu_memory_mb: Current RSS memory in megabytes
     # - gpu_memory_mb: Current GPU memory usage in megabytes
+    # - disk_read_mb: Cumulative disk bytes read (MB) since the start of profiling
+    # - disk_write_mb: Cumulative disk bytes written (MB) since the start of profiling
     #
     # Summary Metrics (overall):
     # - total_quantization_time_seconds: Total elapsed time from start to end
     # - peak_memory_mb: Peak CPU memory (RSS) during profiling session
     # - peak_gpu_memory_mb: Peak GPU memory during profiling session
+    # - total_disk_read_mb: Total disk bytes read (MB) during the entire profiling session
+    # - total_disk_write_mb: Total disk bytes written (MB) during the entire profiling session
 
 **Available ONNX ProfileStep Constants:**
 

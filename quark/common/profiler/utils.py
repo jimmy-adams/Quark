@@ -153,6 +153,64 @@ def get_gpu_memory() -> int:
         return 0
 
 
+def get_disk_io() -> tuple[int, int]:
+    """Get cumulative disk I/O counters for the process and its children.
+
+    Reads from /proc/<pid>/io on Linux or the equivalent OS API on Windows via
+    psutil.  On macOS, io_counters() requires root and will raise AccessDenied
+    for unprivileged processes.
+
+    Returns:
+        tuple[int, int]: (read_bytes, write_bytes) — cumulative bytes read and
+        written since the process started.  Returns (0, 0) if unavailable.
+    """
+    process = _get_process()
+    try:
+        counters = process.io_counters()
+        read_bytes: int = counters.read_bytes
+        write_bytes: int = counters.write_bytes
+        for child in process.children(recursive=True):
+            try:
+                child_counters = child.io_counters()
+                read_bytes += child_counters.read_bytes
+                write_bytes += child_counters.write_bytes
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        return read_bytes, write_bytes
+    except (psutil.AccessDenied, AttributeError, NotImplementedError):
+        return 0, 0
+    except Exception:
+        return 0, 0
+
+
+def init_disk_io_profiling() -> tuple[bool, int, int]:
+    """
+    Initialize disk I/O profiling by capturing the baseline I/O counters.
+
+    The OS counters are cumulative since process start, so we snapshot them
+    here and subtract at each measurement point to obtain the I/O incurred
+    only during the profiling session.
+
+    Returns:
+        tuple: (available, baseline_read_bytes, baseline_write_bytes) where:
+            - available: bool indicating if disk I/O profiling is supported
+            - baseline_read_bytes: cumulative read bytes at init time
+            - baseline_write_bytes: cumulative write bytes at init time
+    """
+    try:
+        _get_process().io_counters()
+    except (psutil.AccessDenied, AttributeError, NotImplementedError) as e:
+        logger.warning(f"[Profiler] Disk I/O profiling is not available on this platform: {e}")
+        return False, 0, 0
+    except Exception as e:
+        logger.warning(f"[Profiler] Failed to initialize disk I/O profiling: {e}")
+        return False, 0, 0
+
+    read_bytes, write_bytes = get_disk_io()
+    logger.info("[Profiler] Disk I/O profiling is enabled.")
+    return True, read_bytes, write_bytes
+
+
 def init_psutil_profiling() -> tuple[bool, psutil.Process | None, int]:
     """
     Initialize psutil for CPU profiling.

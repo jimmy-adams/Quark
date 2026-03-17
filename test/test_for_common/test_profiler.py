@@ -17,6 +17,9 @@ from quark.common.profiler import (
     SummaryMetric,
     profile_scope,
 )
+from quark.common.profiler.metrics.disk_checkpoint import DiskReadMbMetric, DiskWriteMbMetric
+from quark.common.profiler.metrics.disk_summary import TotalDiskReadMbMetric, TotalDiskWriteMbMetric
+from quark.common.profiler.utils import get_disk_io, init_disk_io_profiling
 
 
 class TestProfiler(unittest.TestCase):
@@ -63,6 +66,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
             self.assertTrue(profiler.enabled)
@@ -121,6 +127,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
             patch("quark.common.profiler.metrics.summary.sys.platform", "linux"),
             patch("quark.common.profiler.metrics.summary.open", m_open),
         ):
@@ -144,6 +153,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
             patch("quark.common.profiler.metrics.summary.sys.platform", "win32"),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
@@ -173,6 +185,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_parent),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
             self.assertTrue(profiler.enabled)
@@ -194,6 +209,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -221,6 +239,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_parent),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -243,6 +264,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_parent),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -276,6 +300,9 @@ class TestProfiler(unittest.TestCase):
             patch.object(real_process, "children", return_value=[mock_good_child, mock_bad_child]),
             patch("quark.common.profiler.utils.psutil.Process", return_value=real_process),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -304,6 +331,9 @@ class TestProfiler(unittest.TestCase):
             patch.object(real_process, "children", return_value=[mock_good_child, mock_terminated_child]),
             patch("quark.common.profiler.utils.psutil.Process", return_value=real_process),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -333,6 +363,9 @@ class TestProfiler(unittest.TestCase):
         with (
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -352,6 +385,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -398,6 +434,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -434,6 +473,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -459,6 +501,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -487,6 +532,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=True),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
             patch("quark.common.profiler.profiler.get_gpu_memory", return_value=100 * 1024 * 1024),  # 100 MB
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
@@ -514,6 +562,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
             self.assertFalse(profiler._gpu_available)
@@ -541,6 +592,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=True),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
             patch("quark.common.profiler.profiler.get_gpu_memory", side_effect=mock_gpu_memory),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
@@ -574,6 +628,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler1 = GlobalProfiler(output_path=self.output_file)
             profiler2 = GlobalProfiler(output_path="different_path.yaml")  # Should ignore this
@@ -595,6 +652,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -619,6 +679,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -644,6 +707,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             # Define a function with the decorator
             @profile_scope("Test Function")
@@ -674,6 +740,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -695,6 +764,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
             patch(
                 "quark.common.profiler.profiler.init_psutil_profiling",
                 return_value=(True, mock_process, 10 * 1024 * 1024),
@@ -747,6 +819,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -775,6 +850,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -809,6 +887,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -846,6 +927,9 @@ class TestProfiler(unittest.TestCase):
             patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
             patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
             patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
         ):
             profiler = GlobalProfiler(output_path=self.output_file)
 
@@ -866,6 +950,493 @@ class TestProfiler(unittest.TestCase):
                 # Verify custom message appears in output
                 self.assertIn('step: "Custom Function Start"', content)
                 self.assertIn('step: "Custom Function End"', content)
+
+
+class TestGetDiskIO(unittest.TestCase):
+    """Unit tests for get_disk_io() in quark.common.profiler.utils."""
+
+    def setUp(self):
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+
+    def tearDown(self):
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+
+    def test_get_disk_io_returns_read_and_write_bytes(self):
+        """get_disk_io() returns a (read_bytes, write_bytes) tuple from the process."""
+        mock_process = MagicMock()
+        mock_process.io_counters.return_value.read_bytes = 100
+        mock_process.io_counters.return_value.write_bytes = 200
+        mock_process.children.return_value = []
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            read, write = get_disk_io()
+
+        self.assertEqual(read, 100)
+        self.assertEqual(write, 200)
+
+    def test_get_disk_io_includes_child_process_counters(self):
+        """get_disk_io() sums I/O from main process and all children."""
+        mock_process = MagicMock()
+        mock_process.io_counters.return_value.read_bytes = 100
+        mock_process.io_counters.return_value.write_bytes = 50
+
+        mock_child = MagicMock()
+        mock_child.io_counters.return_value.read_bytes = 40
+        mock_child.io_counters.return_value.write_bytes = 20
+        mock_process.children.return_value = [mock_child]
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            read, write = get_disk_io()
+
+        self.assertEqual(read, 140)
+        self.assertEqual(write, 70)
+
+    def test_get_disk_io_skips_terminated_child(self):
+        """get_disk_io() skips children that raise NoSuchProcess and still returns parent counts."""
+        import psutil
+
+        mock_process = MagicMock()
+        mock_process.io_counters.return_value.read_bytes = 100
+        mock_process.io_counters.return_value.write_bytes = 50
+
+        dead_child = MagicMock()
+        dead_child.io_counters.side_effect = psutil.NoSuchProcess(9999, "dead")
+        mock_process.children.return_value = [dead_child]
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            read, write = get_disk_io()
+
+        self.assertEqual(read, 100)
+        self.assertEqual(write, 50)
+
+    def test_get_disk_io_skips_access_denied_child(self):
+        """get_disk_io() skips children that raise AccessDenied and still returns parent counts."""
+        import psutil
+
+        mock_process = MagicMock()
+        mock_process.io_counters.return_value.read_bytes = 200
+        mock_process.io_counters.return_value.write_bytes = 80
+
+        denied_child = MagicMock()
+        denied_child.io_counters.side_effect = psutil.AccessDenied(9998, "denied")
+        mock_process.children.return_value = [denied_child]
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            read, write = get_disk_io()
+
+        self.assertEqual(read, 200)
+        self.assertEqual(write, 80)
+
+    def test_get_disk_io_access_denied_on_main_process_returns_zero(self):
+        """get_disk_io() returns (0, 0) when the main process io_counters() raises AccessDenied (e.g. macOS)."""
+        import psutil
+
+        mock_process = MagicMock()
+        mock_process.io_counters.side_effect = psutil.AccessDenied(os.getpid(), "test")
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            read, write = get_disk_io()
+
+        self.assertEqual(read, 0)
+        self.assertEqual(write, 0)
+
+    def test_get_disk_io_not_implemented_returns_zero(self):
+        """get_disk_io() returns (0, 0) when io_counters() raises NotImplementedError."""
+        mock_process = MagicMock()
+        mock_process.io_counters.side_effect = NotImplementedError("not supported on this OS")
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            read, write = get_disk_io()
+
+        self.assertEqual(read, 0)
+        self.assertEqual(write, 0)
+
+
+class TestInitDiskIOProfiling(unittest.TestCase):
+    """Unit tests for init_disk_io_profiling() in quark.common.profiler.utils."""
+
+    def setUp(self):
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+
+    def tearDown(self):
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+
+    def test_init_disk_io_profiling_available(self):
+        """Returns (True, baseline_read, baseline_write) when io_counters() succeeds."""
+        mock_process = MagicMock()
+        mock_process.io_counters.return_value.read_bytes = 1000
+        mock_process.io_counters.return_value.write_bytes = 500
+        mock_process.children.return_value = []
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            available, baseline_read, baseline_write = init_disk_io_profiling()
+
+        self.assertTrue(available)
+        self.assertEqual(baseline_read, 1000)
+        self.assertEqual(baseline_write, 500)
+
+    def test_init_disk_io_profiling_access_denied_returns_false(self):
+        """Returns (False, 0, 0) when io_counters() raises AccessDenied (e.g. macOS without root)."""
+        import psutil
+
+        mock_process = MagicMock()
+        mock_process.io_counters.side_effect = psutil.AccessDenied(os.getpid(), "test")
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            available, baseline_read, baseline_write = init_disk_io_profiling()
+
+        self.assertFalse(available)
+        self.assertEqual(baseline_read, 0)
+        self.assertEqual(baseline_write, 0)
+
+    def test_init_disk_io_profiling_not_implemented_returns_false(self):
+        """Returns (False, 0, 0) when io_counters() raises NotImplementedError."""
+        mock_process = MagicMock()
+        mock_process.io_counters.side_effect = NotImplementedError("not supported")
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            available, baseline_read, baseline_write = init_disk_io_profiling()
+
+        self.assertFalse(available)
+        self.assertEqual(baseline_read, 0)
+        self.assertEqual(baseline_write, 0)
+
+    def test_init_disk_io_profiling_unexpected_error_returns_false(self):
+        """Returns (False, 0, 0) when io_counters() raises an unexpected exception."""
+        mock_process = MagicMock()
+        mock_process.io_counters.side_effect = RuntimeError("unexpected")
+
+        with patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process):
+            available, baseline_read, baseline_write = init_disk_io_profiling()
+
+        self.assertFalse(available)
+        self.assertEqual(baseline_read, 0)
+        self.assertEqual(baseline_write, 0)
+
+
+class TestDiskCheckpointMetrics(unittest.TestCase):
+    """Unit tests for DiskReadMbMetric and DiskWriteMbMetric."""
+
+    def _make_context(self, disk_io_available, baseline_read, baseline_write, current_read, current_write):
+        return MetricContext(
+            disk_io_available=disk_io_available,
+            baseline_disk_read_bytes=baseline_read,
+            baseline_disk_write_bytes=baseline_write,
+            current_disk_read_bytes=current_read,
+            current_disk_write_bytes=current_write,
+        )
+
+    def test_disk_read_mb_basic(self):
+        """DiskReadMbMetric computes (current_read - baseline_read) / 1 MB."""
+        metric = DiskReadMbMetric()
+        context = self._make_context(True, 0, 0, 5 * 1024 * 1024, 0)
+        self.assertEqual(metric.collect(context), 5.0)
+
+    def test_disk_write_mb_basic(self):
+        """DiskWriteMbMetric computes (current_write - baseline_write) / 1 MB."""
+        metric = DiskWriteMbMetric()
+        context = self._make_context(True, 0, 0, 0, 10 * 1024 * 1024)
+        self.assertEqual(metric.collect(context), 10.0)
+
+    def test_disk_read_mb_subtracts_baseline(self):
+        """DiskReadMbMetric correctly subtracts the baseline from the current counter."""
+        metric = DiskReadMbMetric()
+        # baseline = 1 MB, current = 3 MB → delta = 2 MB
+        context = self._make_context(True, 1 * 1024 * 1024, 0, 3 * 1024 * 1024, 0)
+        self.assertEqual(metric.collect(context), 2.0)
+
+    def test_disk_write_mb_subtracts_baseline(self):
+        """DiskWriteMbMetric correctly subtracts the baseline from the current counter."""
+        metric = DiskWriteMbMetric()
+        # baseline = 4 MB, current = 6 MB → delta = 2 MB
+        context = self._make_context(True, 0, 4 * 1024 * 1024, 0, 6 * 1024 * 1024)
+        self.assertEqual(metric.collect(context), 2.0)
+
+    def test_disk_read_mb_not_available_returns_none(self):
+        """DiskReadMbMetric returns None when disk_io_available is False."""
+        metric = DiskReadMbMetric()
+        context = self._make_context(False, 0, 0, 5 * 1024 * 1024, 0)
+        self.assertIsNone(metric.collect(context))
+
+    def test_disk_write_mb_not_available_returns_none(self):
+        """DiskWriteMbMetric returns None when disk_io_available is False."""
+        metric = DiskWriteMbMetric()
+        context = self._make_context(False, 0, 0, 0, 5 * 1024 * 1024)
+        self.assertIsNone(metric.collect(context))
+
+    def test_disk_read_mb_negative_delta_clipped_to_zero(self):
+        """DiskReadMbMetric clips negative deltas (counter wrap/reset) to 0.0."""
+        metric = DiskReadMbMetric()
+        # current (5 MB) < baseline (10 MB) → should not go negative
+        context = self._make_context(True, 10 * 1024 * 1024, 0, 5 * 1024 * 1024, 0)
+        self.assertEqual(metric.collect(context), 0.0)
+
+    def test_disk_read_mb_fractional_value_rounded_to_two_decimals(self):
+        """DiskReadMbMetric rounds to 2 decimal places."""
+        metric = DiskReadMbMetric()
+        # 1.5 MB = 1,572,864 bytes
+        context = self._make_context(True, 0, 0, 1572864, 0)
+        self.assertEqual(metric.collect(context), 1.5)
+
+
+class TestDiskSummaryMetrics(unittest.TestCase):
+    """Unit tests for TotalDiskReadMbMetric and TotalDiskWriteMbMetric."""
+
+    def test_total_disk_read_mb_basic(self):
+        """TotalDiskReadMbMetric subtracts baseline from the final read counter."""
+        metric = TotalDiskReadMbMetric()
+        context = MetricContext(
+            disk_io_available=True,
+            baseline_disk_read_bytes=2 * 1024 * 1024,
+        )
+        # Final counter = 7 MB → total during session = 5 MB
+        with patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(7 * 1024 * 1024, 0)):
+            result = metric.collect(context)
+        self.assertEqual(result, 5.0)
+
+    def test_total_disk_write_mb_basic(self):
+        """TotalDiskWriteMbMetric subtracts baseline from the final write counter."""
+        metric = TotalDiskWriteMbMetric()
+        context = MetricContext(
+            disk_io_available=True,
+            baseline_disk_write_bytes=3 * 1024 * 1024,
+        )
+        # Final counter = 8 MB → total during session = 5 MB
+        with patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 8 * 1024 * 1024)):
+            result = metric.collect(context)
+        self.assertEqual(result, 5.0)
+
+    def test_total_disk_read_mb_not_available_returns_none(self):
+        """TotalDiskReadMbMetric returns None when disk I/O is unavailable."""
+        metric = TotalDiskReadMbMetric()
+        context = MetricContext(disk_io_available=False)
+        self.assertIsNone(metric.collect(context))
+
+    def test_total_disk_write_mb_not_available_returns_none(self):
+        """TotalDiskWriteMbMetric returns None when disk I/O is unavailable."""
+        metric = TotalDiskWriteMbMetric()
+        context = MetricContext(disk_io_available=False)
+        self.assertIsNone(metric.collect(context))
+
+    def test_total_disk_read_mb_negative_delta_clipped_to_zero(self):
+        """TotalDiskReadMbMetric clips to 0.0 if final counter is below baseline."""
+        metric = TotalDiskReadMbMetric()
+        context = MetricContext(
+            disk_io_available=True,
+            baseline_disk_read_bytes=10 * 1024 * 1024,
+        )
+        with patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(5 * 1024 * 1024, 0)):
+            result = metric.collect(context)
+        self.assertEqual(result, 0.0)
+
+
+class TestDiskIOProfilerIntegration(unittest.TestCase):
+    """Integration tests for disk I/O profiling within GlobalProfiler."""
+
+    def setUp(self):
+        GlobalProfiler._instance = None
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+        self.test_dir = tempfile.mkdtemp()
+        self.output_file = os.path.join(self.test_dir, "test_profile.yaml")
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir)
+        GlobalProfiler._instance = None
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+
+    def _base_patches(self, disk_io_available=True, get_disk_io_return=(0, 0), disk_summary_return=(0, 0)):
+        """Return the standard set of patches used by most integration tests."""
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+        mock_process.children.return_value = []
+        return mock_process, [
+            patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch(
+                "quark.common.profiler.profiler.init_disk_io_profiling",
+                return_value=(disk_io_available, 0, 0),
+            ),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=get_disk_io_return),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=disk_summary_return),
+        ]
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_checkpoint_metrics_present_when_available(self):
+        """disk_read_mb and disk_write_mb keys appear in checkpoint records when disk I/O is available."""
+        _, patches = self._base_patches(
+            disk_io_available=True,
+            get_disk_io_return=(1 * 1024 * 1024, 512 * 1024),
+        )
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            self.assertIn("disk_read_mb", profiler.records[0])
+            self.assertIn("disk_write_mb", profiler.records[0])
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_checkpoint_metrics_absent_when_unavailable(self):
+        """disk_read_mb and disk_write_mb are absent from records when disk I/O is unavailable."""
+        _, patches = self._base_patches(disk_io_available=False)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            self.assertNotIn("disk_read_mb", profiler.records[0])
+            self.assertNotIn("disk_write_mb", profiler.records[0])
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_values_increase_over_checkpoints(self):
+        """disk_read_mb and disk_write_mb grow as I/O counters advance between checkpoints."""
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+        mock_process.children.return_value = []
+
+        # Sequence: Start, step_1, step_2
+        disk_io_sequence = iter(
+            [
+                (0, 0),  # Start (establishes baseline = 0)
+                (5 * 1024 * 1024, 2 * 1024 * 1024),  # step_1: 5 MB read, 2 MB write
+                (10 * 1024 * 1024, 4 * 1024 * 1024),  # step_2: 10 MB read, 4 MB write
+            ]
+        )
+
+        with (
+            patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", side_effect=disk_io_sequence),
+            patch(
+                "quark.common.profiler.metrics.disk_summary.get_disk_io",
+                return_value=(10 * 1024 * 1024, 4 * 1024 * 1024),
+            ),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            # Start checkpoint: baseline = (0, 0), current = (0, 0) → delta = 0
+            self.assertEqual(profiler.records[0]["disk_read_mb"], 0.0)
+            self.assertEqual(profiler.records[0]["disk_write_mb"], 0.0)
+
+            profiler._checkpoint("step_1")
+            self.assertEqual(profiler.records[1]["disk_read_mb"], 5.0)
+            self.assertEqual(profiler.records[1]["disk_write_mb"], 2.0)
+
+            profiler._checkpoint("step_2")
+            self.assertEqual(profiler.records[2]["disk_read_mb"], 10.0)
+            self.assertEqual(profiler.records[2]["disk_write_mb"], 4.0)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_summary_metrics_in_yaml_output(self):
+        """total_disk_read_mb and total_disk_write_mb appear with correct values in the YAML file."""
+        _, patches = self._base_patches(
+            disk_io_available=True,
+            get_disk_io_return=(0, 0),
+            disk_summary_return=(3 * 1024 * 1024, 1 * 1024 * 1024),
+        )
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+
+        self.assertIn("total_disk_read_mb: 3.0", content)
+        self.assertIn("total_disk_write_mb: 1.0", content)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_summary_absent_when_unavailable(self):
+        """total_disk_read_mb and total_disk_write_mb value lines are not written when disk I/O is unavailable.
+
+        The metric definitions comments (# - total_disk_read_mb: ...) are still written unconditionally,
+        but the actual data lines (total_disk_read_mb: <value>) must be absent.
+        """
+        _, patches = self._base_patches(disk_io_available=False)
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+
+        # Value lines start with the metric name at column 0 (no leading "# -")
+        import re
+
+        self.assertIsNone(re.search(r"^total_disk_read_mb:", content, re.MULTILINE))
+        self.assertIsNone(re.search(r"^total_disk_write_mb:", content, re.MULTILINE))
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_metric_definitions_in_yaml_output(self):
+        """The YAML output contains definitions for all four disk I/O metrics."""
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+
+        self.assertIn("# - disk_read_mb:", content)
+        self.assertIn("# - disk_write_mb:", content)
+        self.assertIn("# - total_disk_read_mb:", content)
+        self.assertIn("# - total_disk_write_mb:", content)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_default_disk_io_metrics_registered(self):
+        """GlobalProfiler registers disk I/O metrics in both checkpoint_metrics and summary_metrics by default."""
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+        checkpoint_names = [m.name for m in profiler.checkpoint_metrics]
+        self.assertIn("disk_read_mb", checkpoint_names)
+        self.assertIn("disk_write_mb", checkpoint_names)
+
+        summary_names = [m.name for m in profiler.summary_metrics]
+        self.assertIn("total_disk_read_mb", summary_names)
+        self.assertIn("total_disk_write_mb", summary_names)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_disk_io_baseline_captured_at_init(self):
+        """GlobalProfiler stores the baseline disk I/O counters returned by init_disk_io_profiling."""
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+        mock_process.children.return_value = []
+
+        with (
+            patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch(
+                "quark.common.profiler.profiler.init_disk_io_profiling",
+                return_value=(True, 50 * 1024 * 1024, 20 * 1024 * 1024),
+            ),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(50 * 1024 * 1024, 20 * 1024 * 1024)),
+            patch(
+                "quark.common.profiler.metrics.disk_summary.get_disk_io",
+                return_value=(50 * 1024 * 1024, 20 * 1024 * 1024),
+            ),
+        ):
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+        self.assertTrue(profiler._disk_io_available)
+        self.assertEqual(profiler.baseline_disk_read, 50 * 1024 * 1024)
+        self.assertEqual(profiler.baseline_disk_write, 20 * 1024 * 1024)
+
+        # Checkpoint delta = current - baseline = 0 when counters haven't advanced
+        self.assertEqual(profiler.records[0]["disk_read_mb"], 0.0)
+        self.assertEqual(profiler.records[0]["disk_write_mb"], 0.0)
 
 
 if __name__ == "__main__":

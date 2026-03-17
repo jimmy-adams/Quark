@@ -8,11 +8,15 @@ from .metrics import (
     CheckpointMetric,
     CPUMemoryMbMetric,
     CPUPeakMemoryMetric,
+    DiskReadMbMetric,
+    DiskWriteMbMetric,
     MetricContext,
     RelativeTimeMetric,
     StepNameMetric,
     SummaryMetric,
     TimestampMetric,
+    TotalDiskReadMbMetric,
+    TotalDiskWriteMbMetric,
     TotalTimeMetric,
 )
 from .profiler import GlobalProfiler, ProfileStep, profile_scope
@@ -30,9 +34,13 @@ __all__ = [
     # Built-in summary metrics
     "TotalTimeMetric",
     "CPUPeakMemoryMetric",
+    "TotalDiskReadMbMetric",
+    "TotalDiskWriteMbMetric",
     # Built-in checkpoint metrics
     "StepNameMetric",
     "TimestampMetric",
     "RelativeTimeMetric",
     "CPUMemoryMbMetric",
+    "DiskReadMbMetric",
+    "DiskWriteMbMetric",
 ]

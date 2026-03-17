@@ -17,15 +17,26 @@ from quark.common.utils.import_utils import _is_package_available
 from .metrics import (
     CPUMemoryMbMetric,
     CPUPeakMemoryMetric,
+    DiskReadMbMetric,
+    DiskWriteMbMetric,
     GPUMemoryMbMetric,
     GPUPeakMemoryMetric,
     MetricContext,
     RelativeTimeMetric,
     StepNameMetric,
     TimestampMetric,
+    TotalDiskReadMbMetric,
+    TotalDiskWriteMbMetric,
     TotalTimeMetric,
 )
-from .utils import get_cpu_memory, get_gpu_memory, init_gpu_profiling, init_psutil_profiling
+from .utils import (
+    get_cpu_memory,
+    get_disk_io,
+    get_gpu_memory,
+    init_disk_io_profiling,
+    init_gpu_profiling,
+    init_psutil_profiling,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -171,21 +182,30 @@ class GlobalProfiler:
         self.gpu_baseline_memory: int = 0
         self.gpu_peak_memory: int = 0  # Track peak GPU memory usage
 
+        # Disk I/O initialization
+        self._disk_io_available = False
+        self.baseline_disk_read: int = 0
+        self.baseline_disk_write: int = 0
+
         # Context manager scope stack (for nested scopes)
         self._scope_stack: list[str] = []
 
-        # Initialize CPU and GPU profiling
+        # Initialize CPU, GPU, and disk I/O profiling
         if self.enabled:
             psutil_enabled, self._process, self.base_memory = init_psutil_profiling()
             if not psutil_enabled:
                 self.enabled = False
-            self._gpu_available = init_gpu_profiling() if self.enabled else False
+            if self.enabled:
+                self._gpu_available = init_gpu_profiling()
+                self._disk_io_available, self.baseline_disk_read, self.baseline_disk_write = init_disk_io_profiling()
 
         # Register default metrics
         self.summary_metrics = [
             TotalTimeMetric(),
             CPUPeakMemoryMetric(),
             GPUPeakMemoryMetric(),
+            TotalDiskReadMbMetric(),
+            TotalDiskWriteMbMetric(),
         ]
         self.checkpoint_metrics = [
             StepNameMetric(),
@@ -193,6 +213,8 @@ class GlobalProfiler:
             RelativeTimeMetric(),
             CPUMemoryMbMetric(),
             GPUMemoryMbMetric(),
+            DiskReadMbMetric(),
+            DiskWriteMbMetric(),
         ]
 
         # Auto-start profiling if output path is provided
@@ -274,7 +296,11 @@ class GlobalProfiler:
         # Use manually tracked peak GPU memory (works for all frameworks, not just PyTorch)
         gpu_peak_memory = self.gpu_peak_memory if self._gpu_available else 0
 
-        # Build context for summary metrics
+        # Build context for summary metrics.
+        # Disk I/O totals are NOT pre-fetched here: TotalDiskReadMbMetric /
+        # TotalDiskWriteMbMetric call get_disk_io() directly inside collect(),
+        # the same way CPUPeakMemoryMetric reads /proc/<pid>/status directly.
+        # Only the baseline is needed so the summary metrics can subtract it.
         context = MetricContext(
             start_time=self.start_time,
             end_time=end_time,
@@ -282,6 +308,9 @@ class GlobalProfiler:
             process=self._process,
             gpu_available=self._gpu_available,
             gpu_peak_memory=gpu_peak_memory,
+            disk_io_available=self._disk_io_available,
+            baseline_disk_read_bytes=self.baseline_disk_read,
+            baseline_disk_write_bytes=self.baseline_disk_write,
         )
 
         # Write summary metrics to file
@@ -329,6 +358,9 @@ class GlobalProfiler:
         if self._gpu_available and gpu_memory > self.gpu_peak_memory:
             self.gpu_peak_memory = gpu_memory
 
+        # Get disk I/O counters
+        disk_read, disk_write = get_disk_io() if self._disk_io_available else (0, 0)
+
         current_time = time.time()
         # Auto-start if not started (e.g. called from a subprocess or without explicit start)
         if self.start_time is None:
@@ -336,6 +368,8 @@ class GlobalProfiler:
             # Set baselines on first checkpoint
             self.base_memory = current_memory
             self.gpu_baseline_memory = gpu_memory
+            self.baseline_disk_read = disk_read
+            self.baseline_disk_write = disk_write
 
         # Build context for checkpoint metrics
         context = MetricContext(
@@ -348,6 +382,11 @@ class GlobalProfiler:
             gpu_available=self._gpu_available,
             gpu_baseline_memory=self.gpu_baseline_memory,
             gpu_current_memory=gpu_memory,
+            disk_io_available=self._disk_io_available,
+            baseline_disk_read_bytes=self.baseline_disk_read,
+            baseline_disk_write_bytes=self.baseline_disk_write,
+            current_disk_read_bytes=disk_read,
+            current_disk_write_bytes=disk_write,
         )
 
         # Collect all checkpoint metrics

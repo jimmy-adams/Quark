@@ -12,6 +12,8 @@ from .checkpoint import (
     StepNameMetric,
     TimestampMetric,
 )
+from .disk_checkpoint import DiskReadMbMetric, DiskWriteMbMetric
+from .disk_summary import TotalDiskReadMbMetric, TotalDiskWriteMbMetric
 from .gpu_checkpoint import GPUMemoryMbMetric
 from .gpu_summary import GPUPeakMemoryMetric
 from .summary import CPUPeakMemoryMetric, TotalTimeMetric
@@ -26,10 +28,14 @@ __all__ = [
     "TotalTimeMetric",
     "CPUPeakMemoryMetric",
     "GPUPeakMemoryMetric",
+    "TotalDiskReadMbMetric",
+    "TotalDiskWriteMbMetric",
     # Checkpoint metrics
     "StepNameMetric",
     "TimestampMetric",
     "RelativeTimeMetric",
     "CPUMemoryMbMetric",
     "GPUMemoryMbMetric",
+    "DiskReadMbMetric",
+    "DiskWriteMbMetric",
 ]

@@ -30,6 +30,11 @@ class MetricContext:
         gpu_baseline_memory: Baseline GPU memory usage in bytes at start.
         gpu_current_memory: Current GPU memory usage in bytes (only set during checkpoint() calls).
         gpu_peak_memory: Peak GPU memory usage in bytes (only set during stop()).
+        disk_io_available: Whether disk I/O counters are available via psutil on this platform.
+        baseline_disk_read_bytes: Cumulative bytes read by the process at the start of profiling.
+        baseline_disk_write_bytes: Cumulative bytes written by the process at the start of profiling.
+        current_disk_read_bytes: Cumulative bytes read at this checkpoint (only set during checkpoint() calls).
+        current_disk_write_bytes: Cumulative bytes written at this checkpoint (only set during checkpoint() calls).
     """
 
     start_time: float | None = None
@@ -43,6 +48,11 @@ class MetricContext:
     gpu_baseline_memory: int = 0
     gpu_current_memory: int = 0
     gpu_peak_memory: int = 0
+    disk_io_available: bool = False
+    baseline_disk_read_bytes: int = 0
+    baseline_disk_write_bytes: int = 0
+    current_disk_read_bytes: int = 0
+    current_disk_write_bytes: int = 0
 
 
 class BaseMetric(ABC):
