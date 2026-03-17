@@ -1150,6 +1150,7 @@ VitisQuantizeLinear
 VitisQuantType
 VL
 vLLM
+vLLM's
 VLMs
 VMAF
 Wb

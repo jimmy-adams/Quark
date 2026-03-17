@@ -164,6 +164,14 @@ module = [
 ]
 ignore_errors = true
 
+# vLLM is an optional dependency; these modules import it for quantization support
+[[tool.mypy.overrides]]
+module = [
+  "quark.experimental.plugin.vllm_plugin",
+  "quark.experimental.plugin.fakequant_worker",
+]
+ignore_missing_imports = true
+
 # From mypy.ini, TODO: this is temporary while the submodule persists. Tracked in #2791
 [[tool.mypy.overrides]]
 module = ["quark.contrib.onnx_utils.*"]
@@ -216,6 +224,8 @@ module = [
   "torch.*",
   "transformers.*",
   "tqdm.*",
+  "vllm",
+  "vllm.*",
 ]
 ignore_missing_imports = true
 
