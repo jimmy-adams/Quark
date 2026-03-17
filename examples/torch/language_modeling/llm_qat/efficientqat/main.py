@@ -12,14 +12,12 @@ import torch.nn as nn
 from accelerate import Accelerator
 from data_preparation import get_blockwise_tuning_dataloader
 from datasets import load_dataset
+from quantization_schemes import SUPPORTED_QUANT_SCHEMES, weight_only_quantize
 from transformers import AutoModelForCausalLM, AutoTokenizer, HfArgumentParser
 from transformers import TrainingArguments as HFTrainingArguments
 
 from quark.contrib.llm_eval import ppl_eval
-from quark.torch import ModelQuantizer, export_safetensors
-from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
-from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
-from quark.torch.quantization.observer.observer import PerGroupMinMaxObserver
+from quark.torch import export_safetensors
 
 
 @dataclass
@@ -38,7 +36,7 @@ class QuarkTrainingArguments(HFTrainingArguments):
                 "users can customize the quantization configuration according to their own needs."
                 "If None, the model will be quantized by float16"
             ),
-            "choices": ["w_uint4_asym", "w_int4_sym", "w_int4_asym", "w_int2_asym"],
+            "choices": SUPPORTED_QUANT_SCHEMES,
         },
     )
     group_size: int = field(default=128, metadata={"help": "Group size for per_group quantization."})
@@ -116,43 +114,6 @@ def print_runtime_args_snapshot(
     for name, values in sections.items():
         msg = "\n".join([f"{k:<26}: {v}" for k, v in values.items()])
         accelerator.print(f"\n[{name}]\n{msg}")
-
-
-def weight_only_quantize(model: nn.Module, quant_scheme: str, group_size: int) -> nn.Module:
-    if quant_scheme == "w_uint4_asym":
-        dtype = Dtype.uint4
-        symmetric = False
-    elif quant_scheme == "w_int4_sym":
-        dtype = Dtype.int4
-        symmetric = True
-    elif quant_scheme == "w_int4_asym":
-        dtype = Dtype.int4
-        symmetric = False
-    elif quant_scheme == "w_int2_asym":
-        dtype = Dtype.int2
-        symmetric = False
-    else:
-        raise ValueError(f"Unsupported quant_scheme for PTQ: {quant_scheme}")
-
-    weight_spec = QTensorConfig(
-        dtype=dtype,
-        observer_cls=PerGroupMinMaxObserver,
-        symmetric=symmetric,
-        scale_type=ScaleType.float,
-        round_method=RoundType.half_even,
-        qscheme=QSchemeType.per_group,
-        ch_axis=1,
-        is_dynamic=False,
-        group_size=group_size,
-    )
-    quant_config = QConfig(
-        global_quant_config=QLayerConfig(weight=weight_spec),
-        # Keep lm_head in full precision to avoid eval/PPL drift.
-        exclude=["lm_head", "*lm_head"],
-    )
-    quantizer = ModelQuantizer(quant_config)
-    model = quantizer.quantize_model(model, None)
-    return model
 
 
 def _fix_rotary_emb_device_mismatch(model: nn.Module) -> None:
