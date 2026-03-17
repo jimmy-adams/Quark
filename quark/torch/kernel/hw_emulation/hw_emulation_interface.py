@@ -48,7 +48,8 @@ logger = ScreenLogger(__name__)
 # - running under no_grad/with gradient (e.g. if QAT is run, and later `with torch.no_grad()` is used).
 # - running different quantization specs that dispatch to different path within `scaled_fake_quantize`.
 # - running with different devices (`tensor 'args[1]' Tensor device index mismatch. Expected device index to be 3, actual 5`).
-RECOMPILATION_LIMIT = 24 * max(1, torch.cuda.device_count())
+# - using inputs as torch.Tensor (activation) or torch.nn.Parameter (weight), PyTorch bug. Reference: https://github.com/pytorch/pytorch/issues/165051 (`0/0: expected type of 'args[1]' to be a tensor type, ' but found <class 'torch.nn.parameter.Parameter'>`)
+RECOMPILATION_LIMIT = 48 * max(1, torch.cuda.device_count())
 
 if Version(torch.__version__) >= Version("2.7"):
     if torch._dynamo.config.recompile_limit == 8:
