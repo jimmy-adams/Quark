@@ -392,8 +392,10 @@ class EasyGraph:
                 else:
                     sub_node.bfs_flag = node.bfs_flag  # type: ignore[attr-defined]
                 node_list.insert(0, sub_node)
-        logger.info("no common node")
-        raise RuntimeError()
+        raise RuntimeError(
+            "Could not find a common descendant node for the specified layers. "
+            "This may indicate that the model graph structure is not compatible with the auto-config algorithm."
+        )
 
     def generate_module2inspect(self, parameterized_pair_dict: dict[str, Any]) -> None:
         self.module_name2node = {}

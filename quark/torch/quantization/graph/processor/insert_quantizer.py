@@ -55,7 +55,7 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
 
         # insert quantizer for WEIGHT
         if node.meta.get("weight_quantizer_quant_config", None) is None:
-            logger.warning(f"None: {node.name}'s ({quantized_mod.__class__.__name__}) weight is not quantized")
+            logger.warning(f"{node.name}'s ({quantized_mod.__class__.__name__}) weight is not quantized")
         else:
             quantized_mod._weight_quantizer = _create_fakequantize_from_qspec(
                 node.meta["weight_quantizer_quant_config"]
@@ -66,13 +66,13 @@ def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
             isinstance(quantized_mod, QUANT_CONV_WITH_BN) and quantized_mod.bn.track_running_stats is True
         ):
             if node.meta.get("bias_quantizer_quant_config", None) is None:
-                logger.warning(f"None: {node.name}'s ({quantized_mod.__class__.__name__}) bias is not quantized")
+                logger.warning(f"{node.name}'s ({quantized_mod.__class__.__name__}) bias is not quantized")
             else:
                 quantized_mod._bias_quantizer = _create_fakequantize_from_qspec(
                     node.meta["bias_quantizer_quant_config"]
                 ).to(model_device)
         else:  # if has no bias
-            logger.warning(f"None: {node.name}'s ({quantized_mod.__class__.__name__}) has no bias")
+            logger.warning(f"{node.name}'s ({quantized_mod.__class__.__name__}) has no bias")
     return
 
 
