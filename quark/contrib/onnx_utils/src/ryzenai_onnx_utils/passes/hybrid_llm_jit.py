@@ -389,7 +389,7 @@ def save_jit_weights(
     proto.save_header(header, output_model_path.parent / header_file_name)
 
 
-def validate_jit(graph: onnx.GraphProto) -> bool:
+def validate_jit(graph: onnx.GraphProto, params: ryzenai_onnx_utils.ReplaceParams) -> bool:
     """
     Currently, JIT requires fused QKV matmuls and fused SSMLP for proper
     operation in eager. If this case is not met, we should disable JIT.
@@ -400,6 +400,12 @@ def validate_jit(graph: onnx.GraphProto) -> bool:
     Returns:
         bool: True if JIT is supported
     """
+    shared_weights = params.get_bool_attr("enable_model_hash", False)
+    if shared_weights:
+        # if weight sharing is enabled, we want to remove the weights from the model so they're not
+        # loaded by ORT. In this case, traditional JIT requirements don't need to be met since the
+        # it won't apply in this case.
+        return True
     for node in node_gen(graph):
         if "MatMulNBits" in node.op_type:
             siblings = ryzenai_onnx_utils.matcher.find_nodes_by_input(node.input[0], graph)
@@ -427,7 +433,7 @@ def extract_jit_weights(
     offload_embedding = params.get_bool_attr("offload_embedding", False)
     offload_qmoe = params.get_bool_attr("offload_qmoe", False)
 
-    if not validate_jit(extractor.graph):
+    if not validate_jit(extractor.graph, params):
         _logger.warning("Model does not meet requirements for JIT, disabling JIT weight extraction")
         npu_jit = False
         gpu_jit = False
