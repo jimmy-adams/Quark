@@ -14,6 +14,7 @@ passes:
     - hybrid_llm_kv_cache_to_bf16
     # some models may need to skip this pass to keep rope unfused
     - hybrid_llm_gqa
+    - hybrid_llm_truncate_rope_cache
     - hybrid_llm_gqa_flatmha
     - hybrid_llm_flatmlp
     - hybrid_llm_flatrmsadd

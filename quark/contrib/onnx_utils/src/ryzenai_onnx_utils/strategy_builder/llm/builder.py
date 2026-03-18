@@ -142,9 +142,13 @@ class LlmModelBase:
             self.genai_config.set_option("hybrid_opt_enable_dynamic_dpm", "1")
             self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
             self.genai_config.set_option("hybrid_opt_init_prompt_size", "3072")
+            # TODO(varunsh): this can be enabled more generally but we need to be able to detect
+            # eager when running as part of fusion to avoid enabling for pure eager models
+            self._set_attribute("truncate_rope_cache", True)
 
         self._set_attribute("xclbins", "")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
+        self._set_attribute("total_seq_len", self.args.max_seq_len)
 
         self.genai_config.set_option("hybrid_opt_max_seq_length", str(self.args.max_seq_len))
 
@@ -265,6 +269,7 @@ class LlmModelBase:
     def _set_token_fusion_attributes(self) -> None:
         self._set_attribute("mladf_version", str(strategy_builder.MladfVersion.FLAT))
         self._set_attribute("is_llm", True)
+        self._set_attribute("total_seq_len", self.args.max_seq_len)
 
         if self.args.dynamic_attention_mask is None:
             # default token fusion to use dynamic attention mask
@@ -275,6 +280,7 @@ class LlmModelBase:
             self._set_attribute("lora", True)
             self._set_attribute("pdi_id", 0)
             self._set_attribute("skip_lm_head", True)
+            self._set_attribute("truncate_rope_cache", True)
         elif self.args.dynamic_attention_mask or self.args.ctrl_pkt:
             self._set_attribute("xclbins", "stx_LLM_TPS_10bo_mladf_2x4x4_bfp16_gemm_mlp_flat_rms")
         else:

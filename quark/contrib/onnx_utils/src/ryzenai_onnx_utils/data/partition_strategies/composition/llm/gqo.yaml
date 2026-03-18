@@ -6,6 +6,7 @@ setup:
     - normalize_gqa
 passes:
     - hybrid_llm_gqa
+    - hybrid_llm_truncate_rope_cache
     - hybrid_llm_gqo
 cleanup:
     - hybrid_llm_gqa_rotary_dim
