@@ -78,12 +78,12 @@ class FxGraphQuantizer(ModelQuantizer):
         return get_fx_model(model, args, kwargs, dynamic_shapes)
 
     # Step 2 precheck
-    def _pre_check_before_quant(self, model: GraphModule) -> bool:
+    def _pre_check_before_quant(self, model: GraphModule) -> None:
         """
         TODO check whether the GraphModule satisfied enquirements
         All check should be packaged here
         """
-        return pre_quant_model_and_config_checks(model, self.config)
+        pre_quant_model_and_config_checks(model, self.config)
 
     # Step 3 pre_quant_optimize
     def _pre_quant_optimize(self, model: GraphModule, hw_constrain: bool = True) -> GraphModule:
@@ -145,8 +145,7 @@ class FxGraphQuantizer(ModelQuantizer):
         fx_graph_model = self._prepare_fx_model(model, args, kwargs, dynamic_shapes)
 
         # Step 2 precheck
-        if not self._pre_check_before_quant(fx_graph_model):
-            raise RuntimeError("model pre quant check failed")
+        self._pre_check_before_quant(fx_graph_model)
 
         # Step 3 pre_quant_optimize
         model = self._pre_quant_optimize(fx_graph_model, hw_constrain=True)
