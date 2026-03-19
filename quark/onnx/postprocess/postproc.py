@@ -71,7 +71,15 @@ def apply_post_optimization_before_algo(
     quantize_fp16 = extra_options.get("QuantizeFP16", False)
     if extra_options.get("UseFP32Scale", quantize_fp16):
         if quantize_fp16:
-            quant_model = convert_fp16_scale_to_fp32(quant_model)
+            logger.warning(
+                "This function of converting float16 scale to float32 is deprecated, "
+                "use the tools/convert_fp16_to_fp32.py instead."
+            )
+            quant_model = convert_fp16_scale_to_fp32(
+                quant_model,
+                nodes_to_quantize if nodes_to_quantize else [],
+                nodes_to_exclude if nodes_to_exclude else [],
+            )
         else:
             logger.warning("The option of 'UseFP32Scale' is available only if 'QuantizeFP16' is enabled.")
 

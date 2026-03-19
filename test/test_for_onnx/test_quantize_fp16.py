@@ -100,6 +100,7 @@ def prepare_cast_model(output_dir):
         inputs=["input"],
         outputs=["cast_output"],
         to=TensorProto.FLOAT16,
+        name="cast",
     )
 
     const_tensor = numpy_helper.from_array(np.array([1.0], dtype=np.float16), name="const")
@@ -108,6 +109,7 @@ def prepare_cast_model(output_dir):
         "Add",
         inputs=["cast_output", "const"],
         outputs=["output"],
+        name="add",
     )
 
     input_tensor = helper.make_tensor_value_info("input", TensorProto.FLOAT16, [1])
@@ -133,13 +135,16 @@ def prepare_constant_of_shape_model(output_dir):
         inputs=["input_shape"],
         outputs=["output"],
         value=helper.make_tensor("value", TensorProto.FLOAT16, [1], [1.0]),
+        name="constant_of_shape",
     )
 
     output_tensor = helper.make_tensor_value_info("output", TensorProto.FLOAT16, [1, 3, 2, 2])
 
     graph = helper.make_graph([constant_of_shape_node], "ConstantOfShapeGraph", [input_shape_tensor], [output_tensor])
 
-    model = helper.make_model(graph, producer_name="onnx-example", ir_version=10)
+    model = helper.make_model(
+        graph, producer_name="onnx-example", ir_version=10, opset_imports=[helper.make_opsetid("", 17)]
+    )
 
     onnx.save(model, onnx_model_path)
     return onnx_model_path
@@ -174,6 +179,9 @@ def prepare_config():
     config_copy.extra_op_types_to_quantize = ["Cast"]
     config_copy.extra_options["QuantizeFP16"] = True
     config_copy.extra_options["UseFP32Scale"] = True
+    # To make sure the Cast and ConstantOfShape nodes are not optimized away
+    config_copy.optimize_model = False
+    config_copy.extra_options["SimplifyModel"] = False
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
@@ -182,6 +190,17 @@ def prepare_no_fp16_flag_config():
     config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
     config_copy.include_cle = False
     config_copy.extra_op_types_to_quantize = ["Cast"]
+    quant_config = Config(global_quant_config=config_copy)
+    return quant_config
+
+
+def prepare_exclude_add_node_config():
+    config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
+    config_copy.include_cle = False
+    config_copy.extra_op_types_to_quantize = ["Cast"]
+    config_copy.subgraphs_to_exclude = [(["/global_avg_pool/GlobalAveragePool"], ["/fc/Gemm"])]
+    config_copy.extra_options["QuantizeFP16"] = True
+    config_copy.extra_options["UseFP32Scale"] = True
     quant_config = Config(global_quant_config=config_copy)
     return quant_config
 
@@ -232,6 +251,15 @@ def tensor_quantize_no_fp16_flag(input_model_path, output_model_path, input_tens
     return output
 
 
+def tensor_quantize_exclude_add_node(input_model_path, output_model_path, input_tensor):
+    data_reader = prepare_data(input_tensor)
+    quant_config = prepare_exclude_add_node_config()
+    quantizer = prepare_quantizer(quant_config)
+    quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    output = infer_quantized_model(quantized_model_path, input_tensor)
+    return output
+
+
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_fp16(self, tmpdir: str):
@@ -248,6 +276,13 @@ class TestTensorQuantize(unittest.TestCase):
         self.assertEqual(comp_equal, True)
 
     @use_temporary_directory
+    def test_quantize_fp16_cast_with_exclude_add_node(self, tmpdir: str):
+        input_model_path, output_model_path = prepare_model(tmpdir)
+        output = tensor_quantize_exclude_add_node(input_model_path, output_model_path, fp16_input_tensor)
+        comp_equal = np.allclose(output, fp16_golden_output, atol=1e-1)
+        self.assertEqual(comp_equal, True)
+
+    @use_temporary_directory
     def test_quantize_fp16_cast(self, tmpdir: str):
         input_model_path, output_model_path = prepare_cast_model(tmpdir)
         output = tensor_quantize(input_model_path, output_model_path, fp16_input_cast_tensor)
@@ -257,7 +292,8 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_fp16_constant_of_shape_node(self, tmpdir: str):
         model_path = prepare_constant_of_shape_model(tmpdir)
-        convert_fp16_scale_to_fp32(model_path)
+        converted_model = convert_fp16_scale_to_fp32(model_path)
+        ort.InferenceSession(converted_model.SerializeToString())
 
 
 if __name__ == "__main__":

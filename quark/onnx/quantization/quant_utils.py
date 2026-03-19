@@ -1130,7 +1130,14 @@ def quantize_data(
 
         rmin_mse = (qmin.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
         rmax_mse = (qmax.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
-        return _check_type(rmin_mse, rmax_mse, zp_mse, scale_mse, quantized_data_mse, zero_point_index=2)
+        return _check_type(
+            rmin_mse.astype(data.dtype),
+            rmax_mse.astype(data.dtype),
+            zp_mse,
+            scale_mse,
+            quantized_data_mse,
+            zero_point_index=2,
+        )
     elif method == Int16Method.MinMax:
         return _check_type(rmin, rmax, zero_point, scale, quantized_data, zero_point_index=2)
     else:
@@ -1783,91 +1790,166 @@ def get_shape_from_tensor(tensor: onnx.TensorProto) -> list[int]:
     return shape
 
 
-def convert_fp16_scale_to_fp32(input_model: str | Path | ModelProto) -> ModelProto:
+def convert_fp16_scale_to_fp32(
+    input_model: str | Path | ModelProto,
+    nodes_to_quantize: list[str] = [],
+    nodes_to_exclude: list[str] = [],
+) -> ModelProto:
+    """Convert FP16 tensors to FP32 for selected nodes, inserting Cast nodes at boundaries.
+
+    :param input_model: ONNX model path or ``ModelProto``.
+    :param nodes_to_quantize: Node names to include for conversion (whitelist).
+    :param nodes_to_exclude: Node names to exclude from conversion (blacklist).
+    :return: Model with selected FP16 tensors converted to FP32.
+    """
     model = input_model if isinstance(input_model, onnx.ModelProto) else onnx.load(input_model)
+    onnx_model = ONNXModel(model)
 
-    for tensor in model.graph.initializer:
-        if tensor.data_type == onnx.TensorProto.FLOAT16:
-            logger.info(f"Converting initializer {tensor.name} from FP16 to FP32.")
+    input_name_to_nodes = onnx_model.input_name_to_nodes()
+    output_name_to_node = onnx_model.output_name_to_node()
+    node_by_name = {n.name: n for n in onnx_model.nodes() if n.name}
 
-            float16_data = onnx.numpy_helper.to_array(tensor)
-            float32_data = float16_data.astype(np.float32)
+    # ---------------------------------------------
+    # Convert nodes and initializers and value info
+    # ---------------------------------------------
+    all_node_names = set(node_by_name.keys())
 
-            new_tensor = onnx.numpy_helper.from_array(float32_data, tensor.name)
+    nodes_to_quantize_clean = [n for n in nodes_to_quantize if n in all_node_names]
+    nodes_to_exclude_clean = [n for n in nodes_to_exclude if n in all_node_names]
 
-            model.graph.initializer.remove(tensor)
-            model.graph.initializer.append(new_tensor)
+    # Phase 1 – Identify and convert nodes and initializers
+    nodes_for_conversion: set[str] = set()
+    inits_for_conversion: set[str] = set()
+    for node_name in all_node_names:
+        node = node_by_name[node_name]
+        if nodes_to_exclude_clean and node_name in nodes_to_exclude_clean:
+            continue
+        nodes_for_conversion.add(node_name)
 
-    for node in model.graph.node:
-        for i, input_name in enumerate(node.input):
-            for tensor in model.graph.initializer:
-                if tensor.name == input_name and tensor.data_type == onnx.TensorProto.FLOAT16:
-                    logger.info(f"Converting input {tensor.name} of node {node.name} from FP16 to FP32.")
+        for inp in node.input:
+            assert inp, f"Node {node.name} has no input!"
+            init = onnx_model.get_initializer(inp)
+            if init and init.data_type == onnx.TensorProto.FLOAT16:
+                inits_for_conversion.add(inp)
 
-                    float16_data = onnx.numpy_helper.to_array(tensor)
-                    float32_data = float16_data.astype(np.float32)
+    # Phase 2 – Convert attributes and value information for converted nodes
+    for node_name in nodes_for_conversion:
+        node = node_by_name[node_name]
 
-                    new_tensor = onnx.numpy_helper.from_array(float32_data, tensor.name)
-
-                    model.graph.initializer.remove(tensor)
-                    model.graph.initializer.append(new_tensor)
-
-        for i, output_name in enumerate(node.output):
-            for output in model.graph.value_info:
-                if output.name == output_name and output.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
-                    logger.info(f"Converting output {output.name} of node {node.name} from FP16 to FP32.")
-
-                    output.type.tensor_type.elem_type = onnx.TensorProto.FLOAT
-
+        # Convert attributes of the converted nodes
         for attr in node.attribute:
+            # For Cast node with to attribute
             if attr.name == "to" and attr.i == TensorProto.FLOAT16:
                 attr.i = TensorProto.FLOAT
-                logger.info(f"Converting attributes of node {node.name} from FP16 to FP32.")
-
+                logger.debug(f"Converting attribute 'to' of node {node.name} from FP16 to FP32.")
+            # For Constant node with value attribute
             if attr.name == "value" and attr.t.data_type == TensorProto.FLOAT16:
                 new_data = onnx.numpy_helper.to_array(attr.t).astype("float32")
-                attr.t.data_type = TensorProto.FLOAT
-                attr.t.raw_data = new_data.tobytes()
-                logger.info(f"Converting attributes of node {node.name} from FP16 to FP32.")
+                new_tensor = onnx.numpy_helper.from_array(new_data, attr.t.name)
+                attr.t.CopyFrom(new_tensor)
+                logger.debug(f"Converting attribute 'value' of node {node.name} from FP16 to FP32.")
 
-    new_nodes = []
-    input_to_node_map: dict[str, list[NodeProto]] = {}
-    for node in model.graph.node:
-        for input_ in node.input:
-            if input_ not in input_to_node_map:
-                input_to_node_map[input_] = []
-            input_to_node_map[input_].append(node)
-    output_to_node_map: dict[str, list[NodeProto]] = {}
-    for node in model.graph.node:
-        for output_ in node.output:
-            if output_ not in output_to_node_map:
-                output_to_node_map[output_] = []
-            output_to_node_map[output_].append(node)
+        # Convert value information at the input tensors of the converted nodes
+        for inp in node.input:
+            if not inp or onnx_model.is_graph_input(inp):
+                continue
+            tt = onnx_model.get_tensor_type(inp)
+            if tt and tt.elem_type == onnx.TensorProto.FLOAT16:
+                tt.elem_type = onnx.TensorProto.FLOAT
+                logger.debug(f"Converting value information of node {node.name} from FP16 to FP32.")
 
-    for input_tensor in model.graph.input:
-        if input_tensor.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
-            cast_node_name = f"{input_tensor.name}_Cast"
-            cast_node = onnx.helper.make_node(
-                "Cast", inputs=[input_tensor.name], outputs=[cast_node_name], to=onnx.TensorProto.FLOAT
+    # Phase 3 – Convert initializers
+    for init_name in inits_for_conversion:
+        old_init = onnx_model.get_initializer(init_name)
+        fp32_data = onnx.numpy_helper.to_array(old_init).astype(np.float32)
+        new_init = onnx.numpy_helper.from_array(fp32_data, old_init.name)
+        onnx_model.remove_initializer(old_init)
+        onnx_model.add_initializer(new_init)
+        logger.debug(f"Converting initializer {init_name} from FP16 to FP32.")
+
+    # ---------------------------------------------
+    # Insert Cast nodes
+    # ---------------------------------------------
+    # Insert Cast nodes at graph inputs, which should be kept as FP16
+    for inp in onnx_model.model.graph.input:
+        if inp.type.tensor_type.elem_type != onnx.TensorProto.FLOAT16:
+            continue
+
+        consumers = input_name_to_nodes.get(inp.name, [])
+        for index, consumer in enumerate(consumers):
+            if nodes_to_exclude_clean and consumer.name in nodes_to_exclude_clean:
+                continue
+
+            cast_name = f"{inp.name}_Cast_{index}"
+            cast_output_name = f"{cast_name}_output"
+            onnx_model.replace_node_input(consumer, inp.name, cast_output_name)
+            onnx_model.add_node(
+                onnx.helper.make_node(
+                    "Cast", inputs=[inp.name], outputs=[cast_output_name], name=cast_name, to=onnx.TensorProto.FLOAT
+                )
             )
-            new_nodes.append(cast_node)
+            logger.info(f"Inserted Cast node {cast_name} at the input of node {consumer.name} to convert FP16 to FP32.")
 
-            for after_input_node in input_to_node_map[input_tensor.name]:
-                after_input_node.input[0] = cast_node_name
+    if not (nodes_to_quantize_clean or nodes_to_exclude_clean):
+        # This is the simplest case, where we just need to insert Cast nodes at graph outputs
+        for out in onnx_model.model.graph.output:
+            if out.type.tensor_type.elem_type != onnx.TensorProto.FLOAT16:
+                continue
 
-    for output_tensor in model.graph.output:
-        if output_tensor.type.tensor_type.elem_type == onnx.TensorProto.FLOAT16:
-            cast_node_name = f"{output_tensor.name}_Cast"
-            cast_node = onnx.helper.make_node(
-                "Cast", inputs=[cast_node_name], outputs=[output_tensor.name], to=onnx.TensorProto.FLOAT16
-            )
-            new_nodes.append(cast_node)
+            producer = output_name_to_node.get(out.name, None)
+            if producer:
+                cast_name = f"{out.name}_Cast"
+                cast_input_name = f"{cast_name}_input"
+                onnx_model.replace_node_output(producer, out.name, cast_input_name)
+                onnx_model.add_node(
+                    onnx.helper.make_node(
+                        "Cast",
+                        inputs=[cast_input_name],
+                        outputs=[out.name],
+                        name=cast_name,
+                        to=onnx.TensorProto.FLOAT16,
+                    )
+                )
+                logger.info(
+                    f"Inserted Cast node {cast_name} at the output of node {producer.name} to convert FP32 to FP16."
+                )
+    else:
+        # Insert Cast nodes at the output of DQs at the boundaries between FP16 and FP32
+        for node_name in nodes_for_conversion:
+            node = node_by_name[node_name]
+            if not (
+                nodes_to_quantize_clean and node.name in nodes_to_quantize_clean or node.op_type in DEQUANT_OP_TYPES
+            ):
+                continue
 
-            for before_output_node in output_to_node_map[output_tensor.name]:
-                before_output_node.output[0] = cast_node_name
+            for output in node.output:
+                tensor_type = onnx_model.get_tensor_type(output)
+                if tensor_type and tensor_type.elem_type != onnx.TensorProto.FLOAT16:
+                    continue
 
-    model.graph.node.extend(new_nodes)
-    return model
+                consumers = input_name_to_nodes.get(output, [])
+                for index, consumer in enumerate(consumers):
+                    if nodes_to_exclude_clean and consumer.name not in nodes_to_exclude_clean:
+                        continue
+
+                    cast_name = f"{output}_Cast_{index}"
+                    cast_output_name = f"{cast_name}_output"
+                    onnx_model.replace_node_input(consumer, output, cast_output_name)
+                    onnx_model.add_node(
+                        onnx.helper.make_node(
+                            "Cast",
+                            inputs=[output],
+                            outputs=[cast_output_name],
+                            name=cast_name,
+                            to=onnx.TensorProto.FLOAT16,
+                        )
+                    )
+                    logger.info(
+                        f"Inserted Cast node {cast_name} at the input of node {consumer.name} to convert FP32 to FP16."
+                    )
+
+    onnx_model.topological_sort()
+    return onnx_model.model
 
 
 def get_eltwise_op(input_model: str | Path | ModelProto) -> list[str]:

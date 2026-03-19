@@ -10,6 +10,7 @@ import onnx
 import torch
 import torch.nn as nn
 import yaml
+from onnx import TensorProto
 
 from quark.common.utils.testing_utils import use_temporary_directory
 from quark.experimental.cli.main import main as cli
@@ -54,11 +55,14 @@ def prepare_model(output_dir):
     return onnx_model_path, onnx_optimized_model_path
 
 
-def prepare_yaml(output_dir, onnx_model_path, onnx_optimized_model_path):
+def prepare_yaml(output_dir, onnx_model_path, onnx_optimized_model_path, subgraphs_to_include=None):
     yaml_path = Path(output_dir, "convert_fp16_to_fp32.yaml").as_posix()
+    pass_config = {"convert_fp16_to_fp32": True}
+    if subgraphs_to_include is not None:
+        pass_config["subgraphs_to_include"] = subgraphs_to_include
     config = {
         "input_model_path": onnx_model_path,
-        "passes": {"onnx_convert_fp16_to_fp32": {"convert_fp16_to_fp32": True}},
+        "passes": {"onnx_convert_fp16_to_fp32": pass_config},
         "output_model_path": onnx_optimized_model_path,
     }
 
@@ -97,6 +101,30 @@ def check_fp32(onnx_optimized_model_path):
         return False
 
 
+def check_partial_fp32(onnx_optimized_model_path):
+    """Verify that the model has both fp32 and fp16 tensors (partial conversion)
+    and contains Cast nodes at the subgraph boundaries."""
+    model = onnx.load(onnx_optimized_model_path)
+    has_fp32 = False
+    has_fp16 = False
+
+    for init in model.graph.initializer:
+        if init.data_type == TensorProto.FLOAT:
+            has_fp32 = True
+        elif init.data_type == TensorProto.FLOAT16:
+            has_fp16 = True
+
+    for vi in list(model.graph.input) + list(model.graph.output) + list(model.graph.value_info):
+        elem_type = vi.type.tensor_type.elem_type
+        if elem_type == TensorProto.FLOAT:
+            has_fp32 = True
+        elif elem_type == TensorProto.FLOAT16:
+            has_fp16 = True
+
+    has_boundary_casts = any(n.op_type == "Cast" for n in model.graph.node)
+    return has_fp32 and has_fp16 and has_boundary_casts
+
+
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_onnx_adapter_onnx_convert_fp16_to_fp32_pass(self, tmpdir: str):
@@ -105,6 +133,19 @@ class TestTensorQuantize(unittest.TestCase):
         cli(["onnx-adapter", yaml_path])
         flag = check_fp32(onnx_optimized_model_path)
         self.assertEqual(flag, True)
+
+    @use_temporary_directory
+    def test_onnx_adapter_onnx_convert_fp16_to_fp32_pass_subgraphs_to_include(self, tmpdir: str):
+        onnx_model_path, onnx_optimized_model_path = prepare_model(tmpdir)
+        yaml_path = prepare_yaml(
+            tmpdir,
+            onnx_model_path,
+            onnx_optimized_model_path,
+            subgraphs_to_include=[[["node_conv2d_1"], ["node_view"]]],
+        )
+        cli(["onnx-adapter", yaml_path])
+        flag = check_partial_fp32(onnx_optimized_model_path)
+        self.assertTrue(flag, "Partial conversion should produce both fp16 and fp32 tensors with boundary Cast nodes")
 
 
 if __name__ == "__main__":

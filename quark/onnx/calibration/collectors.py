@@ -441,7 +441,7 @@ def compute_minmse_worker(
         zp_mse = minmse_zps[minmse_idx]
         rmin_mse = (qmin.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
         rmax_mse = (qmax.astype(np.float32) - zp_mse.astype(np.float32)) * scale_mse
-        threshold = (np.array(rmin_mse), np.array(rmax_mse))
+        threshold = (np.array(rmin_mse, dtype=scale_mse.dtype), np.array(rmax_mse, dtype=scale_mse.dtype))
 
     return tensor_name, threshold
 
