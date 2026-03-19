@@ -31,7 +31,7 @@ def main():
     parser.add_argument(
         "--accelerator-version",
         required=True,
-        help="Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')",
+        help="Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')",
     )
     parser.add_argument(
         "--os-version",
@@ -41,17 +41,17 @@ def main():
     parser.add_argument(
         "--python-version",
         required=True,
-        help="Python version (e.g., '3.12')",
+        help="Python version (e.g., '3.13')",
     )
     parser.add_argument(
         "--pytorch-version",
         required=True,
-        help="PyTorch version (e.g., '2.9.0')",
+        help="PyTorch version (e.g., '2.10.0')",
     )
     parser.add_argument(
         "--onnxruntime-version",
         default=None,
-        help="ONNX Runtime version (e.g., '1.22.2'). Optional.",
+        help="ONNX Runtime version (e.g., '1.23.2'). Optional.",
     )
     parser.add_argument(
         "--transformers-version",

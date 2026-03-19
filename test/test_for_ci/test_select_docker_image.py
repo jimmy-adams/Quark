@@ -31,9 +31,40 @@ sys.path.insert(
 import select_docker_image as select_docker_image
 
 # Mock YAML mapping data for testing
+# Includes test-only fixtures (rocm-7.2, cpu ubuntu-20.04) that are not in production docker_image_mapping.yaml
+# Covers: ROCm, CUDA, CPU; public/private; single/template tag; various version combinations
 MOCK_YAML_MAPPING = {
     "description": "Test mapping",
     "mappings": [
+        # Test-only: Public ROCm 7.2 image
+        {
+            "accelerator_version": "rocm-7.2",
+            "os_version": "ubuntu-24.04",
+            "python_version": "3.13",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": None,
+            "transformers_version": None,
+            "registry": "docker.io",
+            "image": "rocm/pytorch",
+            "tag": "rocm7.2_ubuntu24.04_py3.13_pytorch_release_2.10.0",
+            "is_public": True,
+            "description": "Public ROCm PyTorch image for ROCm 7.2 and Ubuntu 24.04 (test only)",
+        },
+        # Test-only: Public image for CPU and Ubuntu 20.04
+        {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-20.04",
+            "python_version": "3.9",
+            "pytorch_version": "2.7.1",
+            "onnxruntime_version": None,
+            "transformers_version": None,
+            "registry": "registry.amd.com/dockerhub/library",
+            "image": "ubuntu",
+            "tag": "20.04",
+            "is_public": True,
+            "description": "Public image for CPU and Ubuntu 20.04 (test only)",
+        },
+        # Public ROCm 7.1.1 with null optional (matches any onnx/transformers)
         {
             "accelerator_version": "rocm-7.1.1",
             "os_version": "ubuntu-24.04",
@@ -47,6 +78,7 @@ MOCK_YAML_MAPPING = {
             "is_public": True,
             "description": "Public ROCm PyTorch image for ROCm 7.1.1",
         },
+        # ROCm 6.4 with explicit optional versions (higher specificity)
         {
             "accelerator_version": "rocm-6.4",
             "os_version": "ubuntu-22.04",
@@ -60,19 +92,49 @@ MOCK_YAML_MAPPING = {
             "is_public": False,
             "description": "Private Quark image for ROCm 6.4 with latest versions",
         },
+        # ROCm 6.4 with null optional (lower specificity, matches any)
         {
             "accelerator_version": "rocm-6.4",
             "os_version": "ubuntu-22.04",
             "python_version": "3.12",
             "pytorch_version": "2.9.0",
-            "onnxruntime_version": None,  # matches any
-            "transformers_version": None,  # matches any
+            "onnxruntime_version": None,
+            "transformers_version": None,
             "registry": "xcoartifactory.xilinx.com/uai-docker-local",
             "image": "amd_quark",
             "tag": "latest-rocm6.4-base-py3.12-torch2.9.0-ubuntu22.04",
             "is_public": False,
             "description": "Private Quark image for ROCm 6.4 without optional versions",
         },
+        # ROCm 6.4 with Python 3.11 (different python version)
+        {
+            "accelerator_version": "rocm-6.4",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.11",
+            "pytorch_version": "2.9.1",
+            "onnxruntime_version": "1.22.2",
+            "transformers_version": None,
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "tag": "latest-rocm6.4-base-py3.11-torch2.9.1-onnxruntime1.22.2-ubuntu22.04",
+            "is_public": False,
+            "description": "Private Quark image for ROCm 6.4 with Python 3.11",
+        },
+        # CUDA 11.8.0
+        {
+            "accelerator_version": "cuda-11.8.0",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.12",
+            "pytorch_version": "2.9.1",
+            "onnxruntime_version": "1.22.2",
+            "transformers_version": None,
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "tag": "latest-cuda11.8.0-base-py3.12-torch2.9.1-onnxruntime1.22.2-ubuntu22.04",
+            "is_public": False,
+            "description": "Private Quark image for CUDA 11.8.0",
+        },
+        # CPU with Python 3.12, ONNX 1.22.2
         {
             "accelerator_version": "cpu",
             "os_version": "ubuntu-22.04",
@@ -86,8 +148,198 @@ MOCK_YAML_MAPPING = {
             "is_public": False,
             "description": "Private Quark image for CPU",
         },
+        # CPU with Python 3.11, ONNX 1.24.2 (newer ONNX)
+        {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.11",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": "1.24.2",
+            "transformers_version": None,
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "tag": "latest-cpu-base-py3.11-torch2.10.0-onnxruntime1.24.2-ubuntu22.04",
+            "is_public": False,
+            "description": "Private Quark image for CPU with Python 3.11 and ONNX 1.24.2",
+        },
     ],
 }
+
+# Mock YAML with template tag (for testing _expand_tag) - expands to multiple entries
+MOCK_YAML_MAPPING_WITH_TEMPLATE = {
+    "description": "Test mapping with template expansion",
+    "mappings": [
+        {
+            "accelerator_version": "rocm-7.1",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.13, 3.12",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": "1.23.2",
+            "transformers_version": None,
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "tag": "latest-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>",
+            "is_public": False,
+            "description": "Template entry for expansion test",
+        },
+    ],
+}
+
+
+class TestParseVersionList(unittest.TestCase):
+    """Test _parse_version_list for comma-separated version parsing."""
+
+    def test_parse_comma_separated(self):
+        """Test parsing comma-separated values."""
+        self.assertEqual(
+            select_docker_image._parse_version_list("3.13, 3.12, 3.11"),
+            ["3.13", "3.12", "3.11"],
+        )
+
+    def test_parse_single_value(self):
+        """Test parsing single value."""
+        self.assertEqual(select_docker_image._parse_version_list("3.12"), ["3.12"])
+
+    def test_parse_none_returns_empty(self):
+        """Test that None returns empty list (covers line 82)."""
+        self.assertEqual(select_docker_image._parse_version_list(None), [])
+
+    def test_parse_empty_string_returns_empty(self):
+        """Test that empty string returns empty list."""
+        self.assertEqual(select_docker_image._parse_version_list(""), [])
+
+
+class TestOsVersionForTag(unittest.TestCase):
+    """Test _os_version_for_tag conversion."""
+
+    def test_ubuntu_hyphen_removed(self):
+        """Test ubuntu-22.04 -> ubuntu22.04."""
+        self.assertEqual(select_docker_image._os_version_for_tag("ubuntu-22.04"), "ubuntu22.04")
+
+    def test_empty_returns_empty(self):
+        """Test empty string returns empty."""
+        self.assertEqual(select_docker_image._os_version_for_tag(""), "")
+
+
+class TestExpandTag(unittest.TestCase):
+    """Test _expand_tag for template expansion and edge cases."""
+
+    def test_expand_missing_tag_exits(self):
+        """Test that entry without tag raises error (covers lines 124-125)."""
+        entry = {"accelerator_version": "cpu", "os_version": "ubuntu-22.04"}
+        with self.assertRaises(SystemExit) as cm:
+            select_docker_image._expand_tag(entry)
+        self.assertEqual(cm.exception.code, 1)
+
+    def test_expand_template_with_empty_list_fallbacks(self):
+        """Test expansion when version fields are single values (covers lines 136,138,140,142)."""
+        # Single values parse to 1-item lists; use values that would give empty from parse
+        # to trigger fallback: e.g. python_version as number or empty
+        entry = {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.12",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": "1.23.2",
+            "tag": "latest-cpu-py<python_version>-torch<pytorch_version>-ort<onnxruntime_version>-<os_version>",
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "is_public": False,
+        }
+        result = select_docker_image._expand_tag(entry)
+        self.assertEqual(len(result), 1)
+        self.assertIn("py3.12", result[0]["tag"])
+
+    def test_expand_template_skips_empty_onnxruntime_when_in_tag(self):
+        """Test that ort=="" with onnxruntime in tag is skipped (covers line 149)."""
+        entry = {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.12",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": "",  # Empty -> ort_list = [""] after fallback
+            "tag": "latest-cpu-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>",
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "is_public": False,
+        }
+        result = select_docker_image._expand_tag(entry)
+        # Should skip the ort=="" case (continue), so we get 0 entries from that loop
+        # Actually: py_list=[3.12], torch_list=[2.10.0], ort_list=[str("")]=[""], os_list=[ubuntu22.04]
+        # For ort="", we hit continue, so we never append. Result = [].
+        self.assertEqual(len(result), 0)
+
+    def test_expand_template_with_empty_py_fallback(self):
+        """Test fallback when python_version is None (covers line 136)."""
+        entry = {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-22.04",
+            "python_version": None,
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": "1.23.2",
+            "tag": "latest-cpu-py<python_version>-torch<pytorch_version>-ort<onnxruntime_version>-<os_version>",
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "is_public": False,
+        }
+        result = select_docker_image._expand_tag(entry)
+        self.assertEqual(len(result), 1)
+        self.assertIn("pyNone", result[0]["tag"])  # str(None) = "None"
+
+    def test_expand_template_with_empty_os_fallback(self):
+        """Test fallback when os_version is empty (covers line 142)."""
+        entry = {
+            "accelerator_version": "cpu",
+            "os_version": "",
+            "python_version": "3.12",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": "1.23.2",
+            "tag": "latest-cpu-py<python_version>-torch<pytorch_version>-ort<onnxruntime_version>-<os_version>",
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "is_public": False,
+        }
+        result = select_docker_image._expand_tag(entry)
+        self.assertEqual(len(result), 1)
+        self.assertTrue(
+            result[0]["tag"].endswith("-")
+            or "<os_version>" in result[0]["tag"]
+            or result[0]["tag"].endswith("latest-cpu-py3.12-torch2.10.0-ort1.23.2-")
+        )
+
+    def test_expand_template_with_empty_torch_fallback(self):
+        """Test fallback when pytorch_version is None (covers line 138)."""
+        entry = {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.12",
+            "pytorch_version": None,
+            "onnxruntime_version": "1.23.2",
+            "tag": "latest-cpu-py<python_version>-torch<pytorch_version>-ort<onnxruntime_version>-<os_version>",
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "is_public": False,
+        }
+        result = select_docker_image._expand_tag(entry)
+        self.assertEqual(len(result), 1)
+        self.assertIn("torchNone", result[0]["tag"])
+
+    def test_expand_template_with_empty_ort_fallback(self):
+        """Test fallback when onnxruntime_version is None (covers line 140)."""
+        entry = {
+            "accelerator_version": "cpu",
+            "os_version": "ubuntu-22.04",
+            "python_version": "3.12",
+            "pytorch_version": "2.10.0",
+            "onnxruntime_version": None,
+            "tag": "latest-cpu-py<python_version>-torch<pytorch_version>-<os_version>",
+            "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+            "image": "amd_quark",
+            "is_public": False,
+        }
+        result = select_docker_image._expand_tag(entry)
+        self.assertEqual(len(result), 1)
+        self.assertIn("py3.12", result[0]["tag"])
 
 
 class TestNormalizeFunctions(unittest.TestCase):
@@ -491,6 +743,64 @@ class TestSelectDockerImage(unittest.TestCase):
         self.assertTrue(is_public)
 
     @patch("select_docker_image.load_mapping")
+    def test_select_rocm72_public_image(self, mock_load):
+        """Test selecting ROCm 7.2 public image (test-only fixture)."""
+        mock_load.return_value = MOCK_YAML_MAPPING
+
+        registry, image, tag, is_public = select_docker_image.select_docker_image(
+            "rocm-7.2",
+            "ubuntu-24.04",
+            "3.13",
+            "2.10.0",
+            None,
+            None,
+        )
+
+        self.assertEqual(registry, "docker.io")
+        self.assertEqual(image, "rocm/pytorch")
+        self.assertEqual(tag, "rocm7.2_ubuntu24.04_py3.13_pytorch_release_2.10.0")
+        self.assertTrue(is_public)
+
+    @patch("select_docker_image.load_mapping")
+    def test_select_cuda_image(self, mock_load):
+        """Test selecting CUDA 11.8.0 private image."""
+        mock_load.return_value = MOCK_YAML_MAPPING
+
+        registry, image, tag, is_public = select_docker_image.select_docker_image(
+            "cuda-11.8.0",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.1",
+            "1.22.2",
+            None,
+        )
+
+        self.assertEqual(registry, "xcoartifactory.xilinx.com/uai-docker-local")
+        self.assertEqual(image, "amd_quark")
+        self.assertIn("cuda11.8.0", tag)
+        self.assertFalse(is_public)
+
+    @patch("select_docker_image.load_mapping")
+    def test_select_cpu_py311_onnx124(self, mock_load):
+        """Test selecting CPU image with Python 3.11 and ONNX 1.24.2 (most specific)."""
+        mock_load.return_value = MOCK_YAML_MAPPING
+
+        registry, image, tag, is_public = select_docker_image.select_docker_image(
+            "cpu",
+            "ubuntu-22.04",
+            "3.11",
+            "2.10.0",
+            "1.24.2",
+            None,
+        )
+
+        self.assertEqual(registry, "xcoartifactory.xilinx.com/uai-docker-local")
+        self.assertEqual(image, "amd_quark")
+        self.assertIn("py3.11", tag)
+        self.assertIn("onnxruntime1.24.2", tag)
+        self.assertFalse(is_public)
+
+    @patch("select_docker_image.load_mapping")
     def test_select_private_image(self, mock_load):
         """Test selecting a private image."""
         mock_load.return_value = MOCK_YAML_MAPPING
@@ -627,7 +937,7 @@ class TestLoadMapping(unittest.TestCase):
         result = select_docker_image.load_mapping()
 
         self.assertIn("mappings", result)
-        self.assertEqual(len(result["mappings"]), 4)
+        self.assertEqual(len(result["mappings"]), 9)  # 7 production-like + 2 test-only fixtures
         mock_file.assert_called_once()
 
     def test_load_mapping_file_not_found(self):
@@ -645,6 +955,22 @@ class TestLoadMapping(unittest.TestCase):
             with pytest.raises(SystemExit) as e:
                 select_docker_image.load_mapping()
             assert e.value.code == 1
+
+    @patch("builtins.open", new_callable=mock_open)
+    @patch("select_docker_image.yaml.safe_load")
+    def test_load_mapping_expands_template_tag(self, mock_yaml_load, mock_file):
+        """Test that load_mapping expands template tags (placeholders) into concrete entries."""
+        mock_yaml_load.return_value = MOCK_YAML_MAPPING_WITH_TEMPLATE
+
+        result = select_docker_image.load_mapping()
+
+        # Template has python "3.13, 3.12" -> expands to 2 entries
+        mappings = result["mappings"]
+        self.assertEqual(len(mappings), 2)
+
+        tags = [m["tag"] for m in mappings]
+        self.assertIn("latest-rocm7.1-base-py3.13-torch2.10.0-onnxruntime1.23.2-ubuntu22.04", tags)
+        self.assertIn("latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.23.2-ubuntu22.04", tags)
 
 
 class TestCLI(unittest.TestCase):

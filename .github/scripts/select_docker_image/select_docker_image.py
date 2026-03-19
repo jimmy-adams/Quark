@@ -17,28 +17,28 @@ Requirements:
 
 Usage:
     python select_docker_image.py \
-        --accelerator-version rocm-7.1.1 \
-        --os-version ubuntu-24.04 \
-        --python-version 3.12 \
-        --pytorch-version 2.9.1 \
-        [--onnxruntime-version 1.22.2] \
+        --accelerator-version rocm-7.1 \
+        --os-version ubuntu-22.04 \
+        --python-version 3.13 \
+        --pytorch-version 2.10.0 \
+        [--onnxruntime-version 1.23.2] \
         [--transformers-version 5.2.0] \
         [--output-format image_tag|image|tag|json]
 
 Examples:
     # Get full image:tag (with registry if not docker.io)
-    python select_docker_image.py --accelerator-version rocm-7.1.1 --os-version ubuntu-24.04 --python-version 3.12 --pytorch-version 2.9.1
-    # Output: rocm/pytorch:rocm7.1.1_ubuntu24.04_py3.12_pytorch_release_2.9.1
+    python select_docker_image.py --accelerator-version rocm-7.1 --os-version ubuntu-22.04 --python-version 3.13 --pytorch-version 2.10.0 --onnxruntime-version 1.23.2
+    # Output: xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm7.1-base-py3.13-torch2.10.0-onnxruntime1.23.2-ubuntu22.04
 
     # Get JSON output with registry and public/private flag
-    python select_docker_image.py --accelerator-version rocm-6.4 --os-version ubuntu-22.04 --python-version 3.12 --pytorch-version 2.9.0 --onnxruntime-version 1.22.2 --output-format json
+    python select_docker_image.py --accelerator-version rocm-7.1 --os-version ubuntu-22.04 --python-version 3.13 --pytorch-version 2.10.0 --onnxruntime-version 1.23.2 --output-format json
     # Output: (json format)
 {
   "registry": "xcoartifactory.xilinx.com/uai-docker-local",
   "image": "amd_quark",
-  "tag": "latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
-  "image_tag": "amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
-  "full_image_tag": "xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm6.4-base-py3.12-torch2.9.0-onnxruntime1.22.2-ubuntu22.04",
+  "tag": "latest-rocm7.1-base-py3.13-torch2.10.0-onnxruntime1.23.2-ubuntu22.04",
+  "image_tag": "amd_quark:latest-rocm7.1-base-py3.13-torch2.10.0-onnxruntime1.23.2-ubuntu22.04",
+  "full_image_tag": "xcoartifactory.xilinx.com/uai-docker-local/amd_quark:latest-rocm7.1-base-py3.13-torch2.10.0-onnxruntime1.23.2-ubuntu22.04",
   "is_public": false
 }
 """
@@ -69,15 +69,112 @@ REPO_ROOT = os.path.join(SCRIPT_DIR, "../../../")
 DOCKER_IMAGE_MAPPING_YAML = os.path.join(REPO_ROOT, ".github/config/select_docker_image/docker_image_mapping.yaml")
 
 
+def _parse_version_list(value: str | None) -> list[str]:
+    """Parse comma-separated version string into list of trimmed versions.
+
+    Args:
+        value: Comma-separated string like "3.13, 3.12, 3.11" or single "3.13"
+
+    Returns:
+        List of version strings, e.g. ["3.13", "3.12", "3.11"]
+    """
+    if not value:
+        return []
+    return [v.strip() for v in str(value).split(",") if v.strip()]
+
+
+def _os_version_for_tag(os_version: str) -> str:
+    """Convert os_version to tag format (e.g., ubuntu-22.04 -> ubuntu22.04)."""
+    return os_version.replace("-", "") if os_version else ""
+
+
+_TAG_PLACEHOLDERS = ("<python_version>", "<pytorch_version>", "<onnxruntime_version>", "<os_version>")
+
+
+def _tag_has_placeholders(tag: str) -> bool:
+    """Check if tag contains any template placeholders."""
+    return any(ph in tag for ph in _TAG_PLACEHOLDERS)
+
+
+def _expand_tag(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    """Expand an entry into concrete mapping entries.
+
+    Uses unified 'tag' field:
+
+    - If tag contains placeholders (<python_version>, etc.) and version fields have multiple
+      values: expand into multiple concrete entries.
+      Example:
+      tag: "latest-rocm7.1-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
+      will expand into a list of multiple entries like:
+      - latest-rocm7.1-base-py3.13-torch2.10.0-onnxruntime1.23.2-ubuntu22.04
+      - latest-rocm7.1-base-py3.12-torch2.10.0-onnxruntime1.23.2-ubuntu22.04
+      - latest-rocm7.1-base-py3.11-torch2.10.0-onnxruntime1.23.2-ubuntu22.04
+
+    - If tag has no placeholders: use as-is (single entry).
+      Example:
+      tag: "latest-rocm7.1-base-ubuntu22.04"
+      will expand into a list with a single entry like:
+      - latest-rocm7.1-base-ubuntu22.04
+
+    Returns:
+        List of concrete entries, each with resolved 'tag'.
+    """
+    tag_str = entry.get("tag")
+    if not tag_str:
+        logger.error("Entry must have 'tag' field!")
+        sys.exit(1)
+
+    if not _tag_has_placeholders(tag_str):
+        return [dict(entry)]
+
+    py_list = _parse_version_list(entry.get("python_version"))
+    torch_list = _parse_version_list(entry.get("pytorch_version"))
+    ort_list = _parse_version_list(entry.get("onnxruntime_version"))
+    os_list = _parse_version_list(entry.get("os_version"))
+
+    if not py_list:
+        py_list = [str(entry.get("python_version", ""))]
+    if not torch_list:
+        torch_list = [str(entry.get("pytorch_version", ""))]
+    if not ort_list:
+        ort_list = [str(entry.get("onnxruntime_version", ""))]
+    if not os_list:
+        os_list = [str(entry.get("os_version", ""))]
+
+    result = []
+    for py in py_list:
+        for torch in torch_list:
+            for ort in ort_list:
+                if ort == "" and "onnxruntime" in tag_str:
+                    continue
+                for os_version in os_list:
+                    os_for_tag = _os_version_for_tag(os_version)
+                    concrete = dict(entry)
+                    concrete["python_version"] = py
+                    concrete["pytorch_version"] = torch
+                    concrete["onnxruntime_version"] = ort if ort else None
+                    concrete["os_version"] = os_version
+                    resolved_tag = tag_str.replace("<python_version>", py)
+                    resolved_tag = resolved_tag.replace("<pytorch_version>", torch)
+                    resolved_tag = resolved_tag.replace("<onnxruntime_version>", ort)
+                    resolved_tag = resolved_tag.replace("<os_version>", os_for_tag)
+                    concrete["tag"] = resolved_tag
+                    result.append(concrete)
+    return result
+
+
 def load_mapping() -> dict[str, Any]:
     """Load the Docker image mapping from YAML file.
 
     Reads and parses the docker_image_mapping.yaml file located in
-    .github/config/select_docker_image/. The YAML file contains mappings from
-    version combinations to Docker images.
+    .github/config/select_docker_image/. Uses unified 'tag' field:
+    - Template: tag contains placeholders (<python_version>, etc.) and version
+      fields are comma-separated lists; expanded into concrete entries.
+    - Single: tag has no placeholders; used as-is (special case of expansion).
 
     Returns:
         Dictionary containing the parsed YAML mapping data with 'mappings' key
+        (all templates expanded to concrete entries)
 
     Raises:
         SystemExit: If the mapping file is not found or contains invalid YAML,
@@ -85,13 +182,21 @@ def load_mapping() -> dict[str, Any]:
     """
     try:
         with open(DOCKER_IMAGE_MAPPING_YAML) as f:
-            return yaml.safe_load(f)
+            data = yaml.safe_load(f)
     except FileNotFoundError:
         logger.error(f"Mapping file not found: {DOCKER_IMAGE_MAPPING_YAML}")
         sys.exit(1)
     except yaml.YAMLError as e:
         logger.error(f"Invalid YAML in mapping file: {e}")
         sys.exit(1)
+
+    # Expand entries: tag with placeholders -> multiple concrete entries; single tag -> as-is
+    raw_mappings = data.get("mappings", [])
+    expanded = []
+    for entry in raw_mappings:
+        expanded.extend(_expand_tag(entry))
+    data["mappings"] = expanded
+    return data
 
 
 def normalize_accelerator_version(accelerator_version: str) -> str:
@@ -101,7 +206,7 @@ def normalize_accelerator_version(accelerator_version: str) -> str:
     This ensures consistent matching regardless of input case or spacing.
 
     Args:
-        accelerator_version: Accelerator version string (e.g., 'rocm-6.4', 'CPU', 'cuda-11.8.0')
+        accelerator_version: Accelerator version string (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
 
     Returns:
         Normalized accelerator version string (lowercase, trimmed)
@@ -122,14 +227,14 @@ def normalize_version(version: str) -> str | None:
     is None or empty, returns None.
 
     Args:
-        version: Version string (e.g., '3.12', ' 2.9.0 ', None)
+        version: Version string (e.g., '3.13', ' 2.10.0 ', None)
 
     Returns:
         Normalized version string (trimmed), or None if input is None/empty
 
     Example:
-        >>> normalize_version(" 3.12 ")
-        '3.12'
+        >>> normalize_version(" 3.13 ")
+        '3.13'
         >>> normalize_version(None)
         None
         >>> normalize_version("")
@@ -253,10 +358,10 @@ def match_mapping(
 
     Args:
         mapping: The loaded mapping configuration
-        accelerator_version: Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')
+        accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
         os_version: OS version (e.g., 'ubuntu-22.04')
-        python_version: Python version (e.g., '3.12')
-        pytorch_version: PyTorch version (e.g., '2.9.0')
+        python_version: Python version (e.g., '3.13')
+        pytorch_version: PyTorch version (e.g., '2.10.0')
         onnxruntime_version: Optional ONNX Runtime version
         transformers_version: Optional Transformers version
 
@@ -364,10 +469,10 @@ def select_docker_image(
     An exact match must be found in the mapping. If no match is found, raises ValueError.
 
     Args:
-        accelerator_version: Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')
+        accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
         os_version: OS version (e.g., 'ubuntu-22.04')
-        python_version: Python version (e.g., '3.12')
-        pytorch_version: PyTorch version (e.g., '2.9.0')
+        python_version: Python version (e.g., '3.13')
+        pytorch_version: PyTorch version (e.g., '2.10.0')
         onnxruntime_version: Optional ONNX Runtime version
         transformers_version: Optional Transformers version
 
@@ -435,7 +540,7 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--accelerator-version",
         required=True,
-        help="Accelerator version (e.g., 'rocm-6.4', 'cpu', 'cuda-11.8.0')",
+        help="Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')",
     )
     parser.add_argument(
         "--os-version",
@@ -445,17 +550,17 @@ def cli_parser() -> argparse.Namespace:
     parser.add_argument(
         "--python-version",
         required=True,
-        help="Python version (e.g., '3.12')",
+        help="Python version (e.g., '3.13')",
     )
     parser.add_argument(
         "--pytorch-version",
         required=True,
-        help="PyTorch version (e.g., '2.9.0')",
+        help="PyTorch version (e.g., '2.10.0')",
     )
     parser.add_argument(
         "--onnxruntime-version",
         default=None,
-        help="ONNX Runtime version (e.g., '1.22.2'). Optional.",
+        help="ONNX Runtime version (e.g., '1.23.2'). Optional.",
     )
     parser.add_argument(
         "--transformers-version",
@@ -509,7 +614,7 @@ def main():
 
     Parses command-line arguments, selects the appropriate Docker image
     based on the provided version parameters, and outputs the result in
-    the requested format (image_tag, image, tag, or JSON).
+    the requested format (image_tag, image, tag, or json).
 
     Raises:
         SystemExit: If no matching image is found or if ambiguous candidates
