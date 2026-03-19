@@ -3360,9 +3360,19 @@ void AMDGQOKernel::chunked_mha_aie(
       // vertically chunk K/V (total sequence length) and compute partial_j =
       // maskedsoftmax(Q_i x K_j^T) x V_j
 
-      std::int32_t remaining_key_seq = total_seq_len_;
+      int query_start_pos_id = rewind_pos + i * context_chunk_size;
+      int query_end_pos_id = query_start_pos_id + num_datums - 1;
 
-      for (auto j = 0; j < num_key_chunks; j++) {
+      int key_min_pos_id =
+        local_window_en
+          ? std::max(query_start_pos_id - (int)local_window_size + 1, 0)
+          : 0;
+      int key_start_chunk_idx = key_min_pos_id / context_chunk_size;
+
+      std::int32_t remaining_key_seq =
+        total_seq_len_ - key_start_chunk_idx * context_chunk_size;
+
+      for (auto j = key_start_chunk_idx; j < num_key_chunks; j++) {
         auto num_key_datums = std::min(context_chunk_size, remaining_key_seq);
         remaining_key_seq -= num_key_datums;
 
@@ -3371,8 +3381,6 @@ void AMDGQOKernel::chunked_mha_aie(
         // local_window_size can allow us to skip processing unnecessary chunked
         // tiles will be of size context_chunk_size x context_chunk_size
 
-        int query_start_pos_id = rewind_pos + i * context_chunk_size;
-        int query_end_pos_id = query_start_pos_id + num_datums - 1;
         int key_start_pos_id = j * context_chunk_size;
         int key_end_pos_id = key_start_pos_id + num_key_datums - 1;
 
@@ -3883,24 +3891,71 @@ int AMDGQOKernel::getContextChunkSize(
   const std::vector<int> bmm_buckets = {256, 512, 1024, 2048};
   // cost is from running latency experiments for different shapes
   // treating 256 as base shape
-  const std::vector<float> cost = {1.0f, 1.3f, 4.9f, 14.7f};
+  const std::vector<float> cost = {1.0f, 1.99f, 6.5f, 22.2f};
 
   float min_cost = -1.0f;
   int min_index = 0;
   int curr_index = 0;
 
+  const auto start_pos_id = total_seq_len - seq_len;
+
   for (const auto& bucket_size : bmm_buckets) {
-    auto num_chunks_q = (seq_len + bucket_size - 1) / bucket_size;
+    const auto num_chunks_q = (seq_len + bucket_size - 1) / bucket_size;
 
-    auto key_seq_len = total_seq_len;
+    // regular causal attention case
+    const auto num_chunks_k = (total_seq_len + bucket_size - 1) / bucket_size;
+    // 0:  num_chunks_k - (num_chunks_q - 1)
+    // 1
+    // ...
+    // num_chunks_q - 2: num_chunks_k - 1
+    // num_chunks_q - 1: num_chunks_k
+    // total = num_chunks_k * num_chunks_q - (1 + 2 + .. + num_chunks_q - 1)
+    //       = num_chunks_k * num_chunks_q -
+    //                               (num_chunks_q - 1) * num_chunks_q / 2
+    //       = num_chunks_q * (2 * num_chunks_k - num_chunks_q + 1) / 2
+    auto total_tiles =
+      (num_chunks_q * (2 * num_chunks_k - num_chunks_q + 1)) / 2;
 
-    if ((local_window_size > 0) && (seq_len < total_seq_len)) {
-      key_seq_len = std::min(key_seq_len, seq_len + local_window_size - 1);
+    if (local_window_size > 0) {
+      // clang-format off
+      // banded attention
+      //  0: num_chunks_k - (num_chunks_q - 1) - std::max(start_pos_id - local_window_size + 1, 0) / bucket_size
+      //  1: num_chunks_k - (num_chunks_q - 2) - std::max(start_pos_id - local_window_size + 1 + bucket_size, 0) / bucket_size
+      // ..
+      // num_chunks_q - 1: num_chunks_k - std::max(start_pos_id - local_window_size + 1 + (num_chunks_q - 1) * bucket_size , 0) / bucket_size
+      //
+      // case 0: start_pos_id - local_window_size + 1  + i * bucket_size < 0
+      //         ->  i < (local_window_size - 1 - start_pos_id) / bucket_size
+      //         ->  i < CEIL{(local_window_size - 1 - start_pos_id) / bucket_size}
+      //         values of i up to this do not subtract tiles that need to be scheduled
+      //
+      // case 1: start_pos_id - local_window_size + 1  + i * bucket_size >= 0
+      //         for each such i you subtract (start_pos_id - local_window_size + 1  + i * bucket_size) / bucket_size
+      //                                     = (start_pos_id - local_window_size + 1) / bucket_size + i
+      //                                     = offset + i
+      //         sum this over range i_0 to num_chunks_q - 1 inclusive
+      //         -> i_0 + ... + (num_chunks_q - 1)  + (num_chunks_q - i_0) * offset
+      // clang-format on
+
+      auto pos_id_threshold = start_pos_id - local_window_size + 1;
+      auto query_chunk_idx =
+        -(pos_id_threshold + bucket_size - 1) / bucket_size;
+
+      query_chunk_idx = std::min(std::max(0, query_chunk_idx), num_chunks_q);
+
+      auto offset = pos_id_threshold / bucket_size;
+      auto num_windowed_chunks = num_chunks_q - query_chunk_idx;
+
+      auto num_outside_window =
+        ((num_chunks_q - 1 + query_chunk_idx) * num_windowed_chunks) / 2;
+      num_outside_window += num_windowed_chunks * offset;
+
+      if (num_outside_window < total_tiles) {
+        total_tiles -= num_outside_window;
+      }
     }
 
-    auto num_chunks_k = (key_seq_len + bucket_size - 1) / bucket_size;
-
-    auto curr_cost = num_chunks_q * num_chunks_k * cost.at(curr_index);
+    float curr_cost = total_tiles * cost.at(curr_index);
 
     if ((-1.0f == min_cost) || (curr_cost < min_cost)) {
       min_cost = curr_cost;
