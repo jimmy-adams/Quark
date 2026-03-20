@@ -4,9 +4,6 @@
 #
 """Smoke tests for QADTrainer and QADSFTTrainer: MXFP4 quantized opt-125m as student, fp opt-125m as teacher."""
 
-import os
-
-os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 import torch
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, TrainingArguments
@@ -14,6 +11,17 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, TrainingArguments
 from quark.common.utils.testing_utils import torch_device
 from quark.torch import LLMTemplate, ModelQuantizer
 from quark.torch.algorithm.qad_trainer import QADSFTTrainer, QADTrainer
+
+
+def _force_single_gpu_no_dataparallel(args: TrainingArguments) -> None:
+    """Skip ``Trainer._wrap_model`` path ``model = nn.DataParallel(model)``.
+
+    In ``transformers.trainer.Trainer._wrap_model``, DataParallel is applied when
+    ``self.args.n_gpu > 1`` (multi-GPU, non-distributed). That wrapper does not expose
+    custom attrs like ``.teacher`` on the outer module. Forcing ``_n_gpu == 1`` after
+    ``Trainer`` construction avoids the wrap; must run before ``train()`` calls ``_wrap_model``.
+    """
+    args._n_gpu = 1
 
 
 class _FakeLMDataset(Dataset[dict[str, torch.Tensor]]):
@@ -65,7 +73,7 @@ def _build_student_and_teacher(
     config = LLMTemplate.get("opt").get_config(scheme="mxfp4")
 
     quantizer = ModelQuantizer(config)
-    model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
+    model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto", device_map="auto")
     model.eval()
     # model = model.to(torch_device)
     model.model.decoder.layers = model.model.decoder.layers[:num_layers]
@@ -80,7 +88,7 @@ def _build_student_and_teacher(
         p.requires_grad = True
 
     # init the teacher model
-    teacher = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto")
+    teacher = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype="auto", device_map="auto")
     teacher.eval()
     teacher.model.decoder.layers = teacher.model.decoder.layers[:num_layers]
     teacher.config.num_hidden_layers = num_layers
@@ -120,6 +128,7 @@ def test_smoke_qad_trainer():
         train_dataset=train_dataset,
         processing_class=tokenizer,
     )
+    _force_single_gpu_no_dataparallel(trainer.args)
     trainer.train()
 
 
@@ -152,6 +161,7 @@ def test_smoke_qad_sft_trainer():
         train_dataset=train_dataset,
         processing_class=tokenizer,
     )
+    _force_single_gpu_no_dataparallel(trainer.args)
     trainer.train()
 
 
