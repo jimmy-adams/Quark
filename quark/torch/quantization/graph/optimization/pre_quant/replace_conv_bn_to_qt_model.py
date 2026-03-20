@@ -12,6 +12,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QLayerConfig
 from quark.torch.quantization.graph.optimization.utils import (
     _copy_node_meta_info,
+    get_node_original_module_name,
     is_all_nodes_save_parameters,
     replace_ops_module_name_suffix,
 )
@@ -53,7 +54,8 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> GraphModule:
             recognized_but_not_optimized += 1
             logger.warning(f"Conv Node: {conv_node.name} have multi users, skip replace to QuantizedConvBatchNorm2d.")
             continue
-
+        org_bn_name = get_node_original_module_name(bn_node)
+        org_conv_name = get_node_original_module_name(conv_node)
         # get all need param
         conv_weight_node = conv_node.args[1]
         conv_bias_node = conv_node.args[2] if len(conv_node.args) > 2 else None
@@ -177,6 +179,10 @@ def replace_conv2dbn_quantizedconv_module(m: GraphModule) -> GraphModule:
             convbn_node = m.graph.create_node("call_module", convbn_name, (input_activation_node,), {})
             # NOTE modify the node's meta info
             _copy_node_meta_info(org_node=conv_node, target_node=convbn_node)
+            assert not hasattr(convbn_node.meta, "org_module_name")
+            convbn_node.meta["org_module_name"] = (
+                org_conv_name + "_" + org_bn_name if (org_conv_name is not None and org_bn_name is not None) else None
+            )
             # NOTE to compatable with different ops.aten.bn version
             # <built-in function getitem> (batchnorm followed by getitem)
             if isinstance(bn_node.next.target, type(operator.getitem)):

@@ -10,6 +10,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QLayerConfig
 from quark.torch.quantization.graph.optimization.utils import (
     _copy_node_meta_info,
+    get_node_original_module_name,
     is_all_nodes_save_parameters,
     replace_ops_module_name_suffix,
 )
@@ -36,7 +37,7 @@ def replace_linear_qtlinear(m: GraphModule) -> GraphModule:
         if not is_linear_node(n):
             continue
         linear_node = n
-
+        org_linear_name = get_node_original_module_name(linear_node)
         weight_node = linear_node.args[1]
         bias_node = linear_node.args[2] if len(linear_node.args) > 2 else None
 
@@ -83,6 +84,8 @@ def replace_linear_qtlinear(m: GraphModule) -> GraphModule:
             need_to_delete_node += to_delete_node
         with m.graph.inserting_after(input_activation_node):
             quant_linear_node = m.graph.create_node("call_module", quant_linear_name, (input_activation_node,), {})
+            assert not hasattr(quant_linear_node.meta, "org_module_name")
+            quant_linear_node.meta["org_module_name"] = org_linear_name
             # NOTE modify the node's meta info
             _copy_node_meta_info(org_node=linear_node, target_node=quant_linear_node)
             linear_node.replace_all_uses_with(quant_linear_node)

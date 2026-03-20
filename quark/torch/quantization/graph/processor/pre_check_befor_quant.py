@@ -81,11 +81,6 @@ def check_supported_model_and_config(model: torch.fx.GraphModule, config: QConfi
             "Quark graph-based quantization requires a model inheriting from torch.fx.GraphModule but the provided model is not. Please check your model and refer to https://pytorch.org/docs/stable/fx.html and https://pytorch.org/docs/stable/export.html#torch.export.ExportedProgram.module."
         )
 
-    if len(config.layer_quant_config) > 0:
-        raise NotImplementedError(
-            f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_quant_config`, got {config.layer_quant_config}. Please use eager mode quantization for now."
-        )
-
     if len(config.layer_type_quant_config) > 0:
         raise NotImplementedError(
             f"Quark quantization through fx.GraphModule (graph mode) currently does not support `layer_type_quant_config`, got {config.layer_type_quant_config}. Please use eager mode quantization for now."
