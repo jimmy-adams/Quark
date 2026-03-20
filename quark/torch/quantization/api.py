@@ -556,7 +556,7 @@ class ModelQuantizer:
 
             # Forward pass calibration (mainly for activations)
             with torch.no_grad():
-                for data in tqdm(dataloader):
+                for data in tqdm(dataloader, desc="Calibrating activations"):
                     if isinstance(data, dict):  # pragma: no cover
                         model(**data)
                     elif is_transformers_available() and isinstance(data, BatchFeature):  # pragma: no cover
@@ -584,7 +584,7 @@ class ModelQuantizer:
                 f"Turn off FakeQuantize for weight while keeping FakeQuantize enabled for activation to run evaluations."
             )
             named_modules = dict(model.named_modules(remove_duplicate=False))
-            for _, module in tqdm(named_modules.items()):
+            for _, module in tqdm(named_modules.items(), desc="Disabling weight quantizers"):
                 if isinstance(module, QuantMixin):
                     if module._weight_quantizer is not None:
                         enable_or_disable_quantizer(module._weight_quantizer, enable=False)
