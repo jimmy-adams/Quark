@@ -8,9 +8,12 @@ from typing import Iterator
 import torch
 from torch import nn
 
+from quark.common.utils.log import ScreenLogger
 from quark.experimental.torch.algorithm.blockwise_joint_tuning.quantize.learnable_linear import (
     ExperimentalLearnableQuantizedLinear,
 )
+
+logger = ScreenLogger(__name__)
 
 
 def set_quant_state(model: nn.Module, weight_quant: bool = False) -> None:
@@ -24,10 +27,19 @@ def set_op_by_name(layer: nn.Module, name: str, new_module: nn.Module) -> None:
     if len(levels) > 1:
         mod_ = layer
         for idx in range(len(levels) - 1):
-            if levels[idx].isdigit():
-                mod_ = mod_[int(levels[idx])]
-            else:
-                mod_ = getattr(mod_, levels[idx])
+            level = levels[idx]
+            try:
+                # Prefer attribute traversal because nn.Module stores children
+                # in _modules and supports numeric keys such as "0".
+                mod_ = getattr(mod_, level)
+            except AttributeError:
+                if not level.isdigit():
+                    logger.error(
+                        f"Failed to resolve module path '{name}': '{level}' is neither an attribute of "
+                        f"{type(mod_).__name__} nor a numeric submodule index."
+                    )
+                    raise
+                mod_ = mod_[int(level)]
         setattr(mod_, levels[-1], new_module)
     else:
         setattr(layer, name, new_module)

@@ -18,6 +18,7 @@ from transformers import TrainingArguments as HFTrainingArguments
 
 from quark.contrib.llm_eval import ppl_eval
 from quark.torch import export_safetensors
+from quark.torch.utils.llm import prepare_for_moe_quant
 
 
 @dataclass
@@ -116,39 +117,6 @@ def print_runtime_args_snapshot(
         accelerator.print(f"\n[{name}]\n{msg}")
 
 
-def _fix_rotary_emb_device_mismatch(model: nn.Module) -> None:
-    """Fix device mismatch for rotary embeddings in multi-GPU setups.
-
-    When device_map="auto" spreads layers across GPUs, hidden_states and position_ids
-    can arrive on different GPUs than inv_freq, causing bmm to fail. This patch:
-      1. Moves both x and position_ids to inv_freq's device before computation.
-      2. Moves the output (cos, sin) back to x's original device so downstream
-         attention layers (which may be on a different GPU) receive tensors on the
-         right device.
-    """
-    for module in model.modules():
-        if not hasattr(module, "inv_freq"):
-            continue
-        inv_freq_dev = module.inv_freq.device
-
-        # Accelerate may have already wrapped forward as _old_forward; patch whichever is the real impl.
-        attr = "_old_forward" if hasattr(module, "_old_forward") else "forward"
-        orig = getattr(module, attr)
-
-        def _make_fixed(f: object, dev: torch.device) -> object:
-            def fixed(x: torch.Tensor, position_ids: torch.Tensor, **kwargs: object) -> object:
-                orig_dev = x.device
-                result = f(x.to(dev), position_ids.to(dev), **kwargs)  # type: ignore[operator]
-                # Move outputs back to x's original device for downstream layers.
-                if isinstance(result, tuple):
-                    return tuple(t.to(orig_dev) if isinstance(t, torch.Tensor) else t for t in result)
-                return result.to(orig_dev) if isinstance(result, torch.Tensor) else result
-
-            return fixed
-
-        setattr(module, attr, _make_fixed(orig, inv_freq_dev))
-
-
 def load_original_model(training_args: QuarkTrainingArguments) -> tuple[nn.Module, AutoTokenizer]:
     accelerator.print("\n[QUARK-INFO]: Loading Model and Tokenizer... ")
     model = AutoModelForCausalLM.from_pretrained(
@@ -173,8 +141,6 @@ def load_original_model(training_args: QuarkTrainingArguments) -> tuple[nn.Modul
         if len(tokenizer) > embeddings.weight.shape[0]:
             model.resize_token_embeddings(len(tokenizer))
 
-    # _fix_rotary_emb_device_mismatch(model)
-
     return model, tokenizer
 
 
@@ -190,6 +156,7 @@ def run(
 
     if training_args.do_ptq:
         accelerator.print("\n[QUARK-INFO]: Running post-training quantization... ")
+        prepare_for_moe_quant(model)
         model = weight_only_quantize(model, training_args.quant_scheme, training_args.group_size)
 
     if blockwise_args.do_blockwise_joint_tuning:
