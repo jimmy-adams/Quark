@@ -56,6 +56,9 @@ Attributes
 
 (Optional) Shift bits of a sub-block, only effective if 'bfp_method' is 'to_bfp_prime'.
 
+**convert_to_bfloat_before_bfp - INT** (default is '0'):
+
+(Optional) Convert the input tensor to bfloat16 before converting to BFP or MX if set to 1. This is a custom option for specific kernels.
 
 Table 1. Configurations of commonly used block float-point series data types
 
