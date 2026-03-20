@@ -751,6 +751,47 @@ static inline float sigmoid(float x) {
   return val;
 }
 
+static inline __m512 tanh_approx_avx(__m512 x) {
+  // |x|
+  __m512 abs_x = _mm512_abs_ps(x);
+
+  // Masks for regions - threshold determined by error vs clamping
+  __mmask16 medium_mask = _mm512_cmplt_ps_mask(abs_x, _mm512_set1_ps(3.65f));
+
+  // --- Medium region: rational approximation ---
+  // tanh(x) ~ x * (945 + 105x^2 + x^4) / (945 + 420x^2 + 15x^4)
+  __m512 x_2 = _mm512_mul_ps(x, x);
+
+  // numerator = 945 + 105x^2 + x^4 = 945 + x^2(105 + x^2)
+  __m512 num =
+    _mm512_fmadd_ps(x_2, _mm512_set1_ps(1.0f), _mm512_set1_ps(105.0f));
+  // denominator = 945 + 420^2 + 15x^4 = 945 + x^2(420 + 15x^2)
+  __m512 den =
+    _mm512_fmadd_ps(x_2, _mm512_set1_ps(15.0f), _mm512_set1_ps(420.0f));
+
+  num = _mm512_fmadd_ps(x_2, num, _mm512_set1_ps(945.0f));
+  den = _mm512_fmadd_ps(x_2, den, _mm512_set1_ps(945.0f));
+
+  __m512 rcp = _mm512_rcp14_ps(den);
+  __m512 rat = _mm512_mul_ps(_mm512_mul_ps(x, num), rcp);
+
+  // --- Large region: saturate ---
+  const __m512 one = _mm512_set1_ps(1.0f);
+  const __m512 minus_one = _mm512_set1_ps(-1.0f);
+
+  __m512 sat = _mm512_mask_blend_ps(
+    _mm512_cmp_ps_mask(x, _mm512_setzero_ps(), _CMP_LT_OQ), one, minus_one
+  );
+
+  // --- Combine regions ---
+  __m512 result = sat;
+
+  // medium replaces large where |x| < 3.65
+  result = _mm512_mask_mov_ps(result, medium_mask, rat);
+
+  return result;
+}
+
 static void swiglu(void* data, size_t index) {
   const swiglu_payload* payload = (swiglu_payload*)data;
 
@@ -817,7 +858,7 @@ static void swiglu(void* data, size_t index) {
 #ifdef _WIN32
     g = _mm512_fmadd_ps(g, _mm512_tanh_ps(_mm512_mul_ps(g, scale)), g);
 #else
-    throw std::runtime_error("implement avx tanh");
+    g = _mm512_fmadd_ps(g, tanh_approx_avx(_mm512_mul_ps(g, scale)), g);
 #endif
 
     // output - 16 32-bit floats
