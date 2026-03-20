@@ -172,7 +172,7 @@ class ObserverBase(BaseObserverBase, nn.Module):
             scale = torch.div(amax, divisor)
             scale = scale.masked_fill(scale == 0.0, eps)
         else:
-            raise KeyError(
+            raise ValueError(
                 f"scale_format must be one of e8m0, e4m3, e5m3, or float32, got scale_format={scale_format}."
             )
 
@@ -570,7 +570,7 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
     def reset_min_max_vals(self) -> None:  # TODO
         """Resets the min/max values."""
         if not hasattr(self, "min_val") or not hasattr(self, "max_val"):
-            raise AttributeError("PerChannelMinMaxObserver has no attribute 'min_val' or 'max_val'.")
+            raise RuntimeError("PerChannelMinMaxObserver has no attribute 'min_val' or 'max_val'.")
         self.min_val = torch.tensor(float("inf"))
         self.max_val = torch.tensor(float("-inf"))
 
@@ -790,7 +790,7 @@ class PerBlockMXObserver(ObserverBase):
     def reset_min_max_vals(self) -> None:
         """Resets the amax values."""
         if not hasattr(self, "amax"):
-            raise AttributeError("PerBlockMXObserver has no attribute 'amax'.")
+            raise RuntimeError("PerBlockMXObserver has no attribute 'amax'.")
         self.amax = torch.tensor(0.0)
 
 

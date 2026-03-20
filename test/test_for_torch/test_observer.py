@@ -173,7 +173,7 @@ def test_reset_state(observer_cls):
     if observer_cls is PerBlockMXObserver:
         assert torch.equal(observer.amax, torch.tensor(0.0))
         del observer.amax
-        with pytest.raises(AttributeError):
+        with pytest.raises(RuntimeError):
             observer.reset_state()
 
     if observer_cls is PerBlockBFPObserver:
@@ -185,7 +185,7 @@ def test_reset_state(observer_cls):
         assert torch.equal(observer.max_val, torch.tensor(float("-inf")))
         del observer.min_val
         del observer.max_val
-        with pytest.raises(AttributeError):
+        with pytest.raises(RuntimeError):
             observer.reset_state()
 
 

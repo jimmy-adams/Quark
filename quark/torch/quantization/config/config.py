@@ -1869,7 +1869,7 @@ class QTensorConfig(BaseQTensorConfig):
                     f"Got block_size={self.block_size} in QTensorConfig initialization with qscheme={self.qscheme}. A correct tuple or list of two positive integers is required for per-block quantization."
                 )
         else:  # NOTE for developer
-            raise ModuleNotFoundError(
+            raise ValueError(
                 f"Please decide {self.observer_cls.__name__} belongs to which kind of quant (tensor/channel/group)."
             )
 
