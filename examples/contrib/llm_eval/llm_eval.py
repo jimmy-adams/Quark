@@ -345,11 +345,12 @@ if __name__ == "__main__":
         lm_eval_args = lm_eval_parser.parse_args()
 
         model_args = lm_eval_args.model_args if lm_eval_args.model_args is not None else {}
+        # In new lm-eval, trust_remote_code is passed via --model_args instead of a standalone flag
+        lm_eval_args.trust_remote_code = bool(model_args.get("trust_remote_code", False))
 
-    if getattr(lm_eval_args, "trust_remote_code", False):
+    if lm_eval_args.trust_remote_code:
         datasets.config.HF_DATASETS_TRUST_REMOTE_CODE = True
         model_args["trust_remote_code"] = True
-        lm_eval_args.trust_remote_code = None
 
     if args.metrics_output_dir is not None:
         from datetime import datetime
@@ -495,10 +496,16 @@ if __name__ == "__main__":
 
     # decoupled predictions and evaluations
     elif args.mode == "offline":
-        if "," in lm_eval_args.tasks:
-            raise ValueError("Please provide only 1 task")
-
-        task_name = lm_eval_args.tasks
+        # Normalize tasks to a plain string (new lm-eval versions may return a list)
+        tasks_value = lm_eval_args.tasks
+        if isinstance(tasks_value, list):
+            if len(tasks_value) > 1:
+                raise ValueError("Please provide only 1 task")
+            task_name = tasks_value[0]
+        else:
+            if "," in tasks_value:
+                raise ValueError("Please provide only 1 task")
+            task_name = tasks_value
         if args.retrieve_dataset:
             print("Retrieving dataset...")
             get_dataset(task_name, num_fewshot=lm_eval_args.num_fewshot, limit=lm_eval_args.limit)
@@ -528,7 +535,7 @@ if __name__ == "__main__":
             # parse the inputs.json file
             with open(str(args.inputs_path)) as f:
                 inputs = json.load(f)
-            filename = f"{args.model_name}_{lm_eval_args.tasks}_limit-{lm_eval_args.limit}_{args.case}.txt"
+            filename = f"{args.model_name}_{task_name}_limit-{lm_eval_args.limit}_{args.case}.txt"
             if args.import_file_format == "onnx_format":
                 references = oga_generation(
                     case=args.case,
