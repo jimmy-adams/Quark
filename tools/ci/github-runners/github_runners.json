@@ -74,5 +74,23 @@
       "account": "z1aieinfra",
       "runner_path": "/scratch/actions-runner-2"
     }
+  },
+  "smc300x-ccs-aus-e02-01.prov.aus.ccs.cpe.ice.amd.com": {
+    "smc300x-ccs-aus-e02-01-5": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-5"
+    },
+    "smc300x-ccs-aus-e02-01-6": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-6"
+    },
+    "smc300x-ccs-aus-e02-01-7": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-7"
+    },
+    "smc300x-ccs-aus-e02-01-8": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-8"
+    }
   }
 }
