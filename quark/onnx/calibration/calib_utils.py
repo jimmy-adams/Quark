@@ -4,7 +4,6 @@
 #
 
 import copy
-import json
 import os
 from pathlib import Path
 from typing import Any, Sequence
@@ -110,37 +109,6 @@ def save_tensor_hist_fig(
             logger.info(f"Saved the histogram of tensors using {calibrate_method} to {hist_tmp_dir}.")
 
         del calibrator
-
-
-def save_tensors_range(tensors_range: Any, tensors_range_file: None | str) -> None:
-    if tensors_range_file is not None:
-        tensors_range_dict = {}
-        for key in tensors_range.data:
-            temp_value = tensors_range.data[key].range_value
-            tensors_range_dict[key] = (temp_value[0].tolist(), temp_value[1].tolist())
-        with open(tensors_range_file, "w") as json_file:
-            json.dump(tensors_range_dict, json_file, indent=2)
-    else:
-        logger.error("Save the tensors range failed, because no file path provided.")
-
-
-def load_tensors_range(tensors_range_file: None | str) -> TensorsData | None:
-    tensors_range: TensorsData | None = None
-    if tensors_range_file is not None:
-        assert os.path.exists(tensors_range_file), "The tensors range file does not exist."
-        with open(tensors_range_file) as json_file:
-            loaded_dict = json.load(json_file)
-        tensors_range_dict = {}
-        for key in loaded_dict:
-            temp_value = loaded_dict[key]
-            tensors_range_dict[key] = (
-                np.array(temp_value[0], dtype=np.float32),
-                np.array(temp_value[1], dtype=np.float32),
-            )
-        tensors_range = TensorsData(CalibrationMethod.MinMax, tensors_range_dict)
-    else:
-        logger.error("Load the tensors range failed, because no file path provided.")
-    return tensors_range
 
 
 def build_tensor_producer_map(model: onnx.ModelProto) -> dict[str, onnx.NodeProto]:

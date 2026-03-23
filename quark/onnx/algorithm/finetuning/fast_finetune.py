@@ -14,7 +14,11 @@ from tqdm import tqdm
 
 from quark.common.utils.log import ScreenLogger
 from quark.onnx.algorithm.finetuning.torch_utils import estimate_largest_mem_layer
-from quark.onnx.utils.file_utils import save_quantized_info
+from quark.onnx.utils.file_utils import (
+    load_model_layers_to_finetune,
+    save_model_layers_to_finetune,
+    save_quantized_info,
+)
 
 from .onnx_evaluate import average_L2, inference_model
 from .onnx_subgraph import Subgraph
@@ -76,6 +80,14 @@ def fast_finetune(
         selected_fastft_layers = estimate_largest_mem_layer(sg)
         logger.info(f"The largest estimated memory usage layer index is: {selected_fastft_layers}")
 
+    save_and_restore = extra_options.get("SaveAndRestore")
+    if save_and_restore and os.path.exists(save_and_restore):
+        saved_model, saved_layers = load_model_layers_to_finetune(save_and_restore)
+        if saved_model:
+            quant_model = saved_model
+        if saved_layers:
+            selected_fastft_layers = saved_layers
+
     onnx_inference_time = 0.0
     torch_training_time = 0.0
 
@@ -84,6 +96,11 @@ def fast_finetune(
     for i, module in tqdm(enumerate(sg.subgraph_qmodel_list), total=len(sg.subgraph_qmodel_list)):
         if i not in selected_fastft_layers:
             continue
+        if save_and_restore is not None:
+            save_model_layers_to_finetune(
+                save_and_restore, idx=i, sg=sg, use_external_data_format=use_external_data_format
+            )
+
         # Prepare input and output data for the training
         got_data_flag: bool = False
         start_time = time.perf_counter()

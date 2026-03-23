@@ -2,6 +2,7 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+import os
 import unittest
 from pathlib import Path
 
@@ -142,7 +143,7 @@ class DataReader(CalibrationDataReader):
         self.index = 0
 
 
-def prepare_config(MemOptLevel: int = 0):
+def prepare_config(MemOptLevel: int = 0, save_and_restore: str | None = None):
     adaround_algo = AdaRoundConfig(
         learning_rate=0.1,
         fixed_seed=1705472343,
@@ -158,7 +159,9 @@ def prepare_config(MemOptLevel: int = 0):
     weight_spec.set_symmetric(True)
     weight_spec.set_quant_granularity(QuantGranularity.Channel)
     quant_config = QConfig(
-        global_config=QLayerConfig(activation=act_spec, weight=weight_spec), algo_config=[adaround_algo]
+        global_config=QLayerConfig(activation=act_spec, weight=weight_spec),
+        algo_config=[adaround_algo],
+        SaveAndRestore=save_and_restore,
     )
     return quant_config
 
@@ -192,10 +195,10 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(output_dir, MemOptLevel: int = 0):
+def tensor_quantize(output_dir, MemOptLevel: int = 0, save_and_restore: str | None = None):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config(MemOptLevel)
+    quant_config = prepare_config(MemOptLevel, save_and_restore)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
@@ -294,6 +297,14 @@ class TestTensorQuantize(unittest.TestCase):
         out1 = fp.dequantize(out0)
         out2 = fp.quantize_dequantize(inp)
         comp_equal = out1.detach().numpy() == out2.detach().numpy()
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_fastfinetune_saveandrestore(self, tmpdir: str):
+        save_and_restore = os.path.join(tmpdir, "save_and_restore_fastft.json")
+        output = tensor_quantize(tmpdir, MemOptLevel=0, save_and_restore=save_and_restore)
+        output = tensor_quantize(tmpdir, MemOptLevel=0, save_and_restore=save_and_restore)
+        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
 

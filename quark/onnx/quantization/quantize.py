@@ -29,10 +29,8 @@ from quark.onnx.calibration import (
     PowerOfTwoMethod,
     fake_calibration,
     get_data_reader,
-    load_tensors_range,
     nearest_non_passthrough_ancestor_mapping,
     run_calibration,
-    save_tensors_range,
     update_tensors_range_with_dependencies,
 )
 from quark.onnx.postprocess import apply_post_process
@@ -50,7 +48,10 @@ from quark.onnx.quantizers import (
     run_matmul_nbits_quantization,
     run_static_quantization,
 )
-from quark.onnx.utils.file_utils import update_crypto_mode
+from quark.onnx.utils.file_utils import (
+    save_and_restore_func,
+    update_crypto_mode,
+)
 from quark.onnx.utils.model_utils import (
     cache_onnx_model_and_infer_shapes,
     check_onnx_model,
@@ -68,6 +69,7 @@ from quark.onnx.utils.system_utils import (
     create_tmp_dir,
     update_tmp_dir,
 )
+from quark.version import __version__
 
 from .quant_utils import (
     ExtendedQuantFormat,
@@ -439,10 +441,23 @@ def quantize_static(
             tensors_range = update_tensors_range_with_dependencies(tensors_range, dependencies_dict)
 
         if save_and_restore is not None and not crypto_mode:
-            save_tensors_range(tensors_range, save_and_restore)
+            save_and_restore_func(
+                save_and_restore=save_and_restore,
+                command_type="save",
+                save_content=__version__,
+                stage_name="quark_version",
+            )
+            save_and_restore_func(
+                save_and_restore=save_and_restore,
+                command_type="save",
+                save_content=tensors_range,
+                stage_name="tensors_range",
+            )
     else:
         if save_and_restore is not None and not crypto_mode:
-            tensors_range = load_tensors_range(save_and_restore)
+            tensors_range = save_and_restore_func(
+                save_and_restore=save_and_restore, command_type="restore", stage_name="tensors_range"
+            )
         else:
             tensors_range = fake_calibration(float_model)
 
