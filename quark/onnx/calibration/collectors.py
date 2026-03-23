@@ -395,7 +395,29 @@ def compute_minmse_worker(
         rmin_mse, rmax_mse, *_ = quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method)
         return (rmin_mse, rmax_mse)
 
-    def _all_arrays_mode(data_arr: list[Any], act_type: Any, symmetric: Any, method: Any) -> tuple[Any, Any, Any, Any]:
+    def _all_arrays_mode(
+        data_arr: list[Any],
+        act_type: Any,
+        symmetric: Any,
+        method: Any,
+        rmin: np.ndarray[Any, Any] | None = None,
+        rmax: np.ndarray[Any, Any] | None = None,
+        is_partial_cal: bool = True,
+    ) -> tuple[Any, Any, Any, Any]:
+        """
+        Process all arrays mode for quantization data collection.
+        Flattens the input data arrays and performs quantization data calculation
+        using the specified quantization parameters.
+
+        :param list[Any] data_arr: List of numpy arrays to be processed.
+        :param Any act_type: Activation quantization type.
+        :param Any symmetric: Whether to use symmetric quantization.
+        :param Any method: Quantization method to use.
+        :param float | None rmin: Optional minimum range value for quantization.
+        :param float | None rmax: Optional maximum range value for quantization.
+        :return: Tuple containing quantization data results.
+        :rtype: tuple[Any, Any, Any, Any]
+        """
         assert all(isinstance(item, np.ndarray) for item in data_arr), "Not all elements are np.ndarray"
 
         if _all_dims_equal(data_arr):
@@ -407,7 +429,15 @@ def compute_minmse_worker(
         else:
             raise ValueError("The dims of samples do not match exactly!")
 
-        return quantize_data(data=d, qType=act_type, symmetric=symmetric, method=method, is_partial_cal=True)
+        return quantize_data(
+            data=d,
+            qType=act_type,
+            symmetric=symmetric,
+            method=method,
+            is_partial_cal=is_partial_cal,
+            rmin_override=rmin,
+            rmax_override=rmax,
+        )
 
     if not tensor_data:
         raise ValueError(f"Missed data for the tensor {tensor_name}, please check.")
@@ -428,11 +458,32 @@ def compute_minmse_worker(
         threshold = _percentile_mode(data_arr, act_type, symmetric, method, percentile)
     else:
         chunk_size = 1
+        is_partial_cal = True
         chunk_diffs = []
+        rmins = []
+        rmaxs = []
         for i in range(math.ceil(len(tensor_data) / chunk_size)):
-            chunk_data_arr = loading_data_from_disk(tensor_data[i * chunk_size : (i + 1) * chunk_size])
+            chunk_data_arr = loading_data_from_disk(
+                tensor_data, start_index=i * chunk_size, end_index=(i + 1) * chunk_size
+            )
+            rmin_temp = np.min(chunk_data_arr)
+            rmax_temp = np.max(chunk_data_arr)
+            rmins.append(rmin_temp)
+            rmaxs.append(rmax_temp)
+        rmin = np.array([np.min(rmins)])
+        rmax = np.array([np.max(rmaxs)])
+        for i in range(math.ceil(len(tensor_data) / chunk_size)):
+            chunk_data_arr = loading_data_from_disk(
+                tensor_data, start_index=i * chunk_size, end_index=(i + 1) * chunk_size
+            )
             minmse_diffs, minmse_scales, minmse_zps, qmin, qmax = _all_arrays_mode(
-                chunk_data_arr, act_type, symmetric, method
+                chunk_data_arr,
+                act_type,
+                symmetric,
+                method,
+                rmin,
+                rmax,
+                is_partial_cal=is_partial_cal,
             )
             chunk_diffs.append(minmse_diffs)
         merge_chunk_diffs = np.array(chunk_diffs).sum(axis=0)
