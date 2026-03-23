@@ -69,6 +69,7 @@ start=$(date +%s)
 
 cd "${WORKSPACE_ROOT_DIR}/tutorials/onnx/${NOTEBOOK_PATH}"
 pip install -r "requirements.txt"
+pip install "optimum[exporters,onnxruntime]"
 echo "Running notebook: ${WORKSPACE_ROOT_DIR}/${NOTEBOOK_PATH}.ipynb"
 echo "Log is: ${LOG_FILE}"
 

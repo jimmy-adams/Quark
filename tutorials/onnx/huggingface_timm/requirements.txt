@@ -9,7 +9,8 @@ notebook
 onnx==1.19.0
 onnxconverter-common==1.15.0
 onnxruntime~=1.24.2
-optimum>=1.26.0
+onnxruntime-genai
+optimum
 Pillow
 pycocotools
 safetensors

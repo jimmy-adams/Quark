@@ -46,7 +46,7 @@ jobs:
           cat << 'EOF' > matrix.yaml
           include:
             - notebook_name: onnx_bfp_tutorial
-                notebook_path: "accuracy_improvement/bfp"
+              notebook_path: "accuracy_improvement/bfp"
             - notebook_name: onnx_crypto_mode_tutorial
               notebook_path: "crypto_mode"
             - notebook_name: onnx_ryzen_ai_resnet50_tutorial
