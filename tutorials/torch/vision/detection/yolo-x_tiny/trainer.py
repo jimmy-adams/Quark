@@ -26,7 +26,7 @@ from utils import MeterBuffer, adjust_status, gpu_mem_usage, mem_usage
 from yolo_x_tiny_exp import Exp
 
 from quark.torch import ModelQuantizer, export_onnx
-from quark.torch.quantization.config.config import QConfig, QuantizationConfig, QuantizationSpec
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode, RoundType, ScaleType
 from quark.torch.quantization.graph.torch_utils import _active_bn, _enable_fake_quant, _enable_observer
 from quark.torch.quantization.observer.observer import PerTensorPowOf2MinMSEObserver
@@ -119,7 +119,7 @@ class Trainer:
         self.model.base_model = graph_model
 
         # step 2 config the quant config
-        INT8_PER_WEIGHT_TENSOR_SPEC = QuantizationSpec(
+        INT8_PER_WEIGHT_TENSOR_SPEC = QTensorConfig(
             dtype=Dtype.int8,
             qscheme=QSchemeType.per_tensor,
             observer_cls=PerTensorPowOf2MinMSEObserver,
@@ -130,7 +130,7 @@ class Trainer:
         )
 
         # quant config
-        quant_config_1 = QuantizationConfig(
+        quant_config_1 = QLayerConfig(
             weight=INT8_PER_WEIGHT_TENSOR_SPEC,
             input_tensors=INT8_PER_WEIGHT_TENSOR_SPEC,
             output_tensors=INT8_PER_WEIGHT_TENSOR_SPEC,

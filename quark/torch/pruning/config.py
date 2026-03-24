@@ -25,8 +25,6 @@ class PConfig(BaseConfigImpl):
 
     blockwise_tuning_config: BaseAlgoConfig | None = None
 
-    log_severity_level: None = None  # deprecated. TODO: remove.
-
 
 @dataclass
 class OSSCARConfig(BaseAlgoConfig):

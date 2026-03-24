@@ -52,7 +52,7 @@ from quark.common.utils.import_utils import (
     is_triton_available,
 )
 from quark.common.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import Config, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils.pack import create_pack_method
@@ -128,7 +128,7 @@ def _is_linear_weight_tensor(tensor_name: str) -> bool:
 
 def _get_layer_quant_config_by_tensor_name(
     tensor_name: str,
-    quant_config: Config,
+    quant_config: QConfig,
     excluded_layer_names: set[str] | None = None,
 ) -> BaseQLayerConfig | None:
     """
@@ -140,7 +140,7 @@ def _get_layer_quant_config_by_tensor_name(
     use the global quantization config.
 
     :param str tensor_name: The full name of the tensor (e.g., "model.layers.0.self_attn.q_proj.weight").
-    :param Config quant_config: Quantization configuration containing ``exclude`` patterns,
+    :param QConfig quant_config: Quantization configuration containing ``exclude`` patterns,
         ``layer_quant_config`` for layer-specific configs, and ``global_quant_config`` as default.
 
     :return: The quantization configuration for the layer, or None if the layer should not be quantized.
@@ -741,7 +741,7 @@ def _progressive_quantize_weight(
 def _quantize_and_save_safetensor_shard(
     safetensor_path: str,
     export_path: str,
-    quant_config: Config,
+    quant_config: QConfig,
     device: str | torch.device,
     output_weight_map: dict[str, str] | None = None,
     excluded_layer_names: set[str] | None = None,
@@ -759,7 +759,7 @@ def _quantize_and_save_safetensor_shard(
 
     :param str safetensor_path: Path to the input safetensors file.
     :param str export_path: Directory path to export the quantized safetensors file.
-    :param Config quant_config: Quantization configuration containing ``exclude`` patterns,
+    :param QConfig quant_config: Quantization configuration containing ``exclude`` patterns,
         ``layer_quant_config`` for layer-specific configs, and ``global_quant_config`` as default.
     :param dict[str, torch.Tensor] | None input_scale_dict: Optional dictionary mapping
         layer names to their input scales. If provided and a matching key is found,
@@ -853,7 +853,7 @@ def _quantize_and_save_safetensor_shard(
 @profile_scope(ProfileStep.FILE_TO_FILE_QUANTIZATION)
 def quantize_model_per_safetensor(
     pretrained_model_path: str,
-    quant_config: Config,
+    quant_config: QConfig,
     save_path: str,
     device: str | torch.device = "cuda",
 ) -> None:
@@ -870,7 +870,7 @@ def quantize_model_per_safetensor(
 
     :param str pretrained_model_path: Path to the pretrained model directory
         containing safetensors files.
-    :param Config quant_config: Quantization configuration specifying dtype, exclusions,
+    :param QConfig quant_config: Quantization configuration specifying dtype, exclusions,
         and per-layer settings.
     :param str save_path: Directory path to save the quantized safetensors files.
     :param str | torch.device device: Device for tensor operations (e.g., ``"cuda"``,
@@ -1016,7 +1016,7 @@ def _remove_quantization_config(config: dict[str, Any]) -> None:
 
 def _export_quant_config(
     hf_model_config: dict[str, Any],
-    quant_config: Config,
+    quant_config: QConfig,
     save_path: str,
     excluded_layer_names: set[str] | None = None,
 ) -> None:
@@ -1027,7 +1027,7 @@ def _export_quant_config(
     and export settings, then saves the updated config to the output directory.
 
     :param dict[str, Any] hf_model_config: HuggingFace model config dictionary (passed from caller).
-    :param Config quant_config: Quantization configuration to embed in the model config.
+    :param QConfig quant_config: Quantization configuration to embed in the model config.
     :param str save_path: Directory path to save the updated ``config.json``.
 
     :return: None
@@ -1055,7 +1055,7 @@ def _export_quant_config(
 
 def _export_config(
     pretrained_model_path: str,
-    quant_config: Config,
+    quant_config: QConfig,
     save_path: str,
     weight_map: dict[str, str],
     hf_model_config: dict[str, Any],
@@ -1069,7 +1069,7 @@ def _export_config(
     with quantization settings.
 
     :param str pretrained_model_path: Path to the original pretrained model directory.
-    :param Config quant_config: Quantization configuration used during quantization.
+    :param QConfig quant_config: Quantization configuration used during quantization.
     :param str save_path: Directory path to save all configuration files.
     :param dict[str, str] weight_map: Dictionary mapping tensor names to safetensors filenames.
     :param dict[str, Any] hf_model_config: HuggingFace model config dictionary.

@@ -15,7 +15,7 @@ from quark.torch.algorithm.awq.scale import scale_fc_fc
 from quark.torch.algorithm.utils.utils import is_attention_module
 from quark.torch.quantization.config.config import (
     AWQConfig,
-    Config,
+    QConfig,
     QLayerConfig,
     QTensorConfig,
     SmoothQuantConfig,
@@ -103,7 +103,7 @@ def test_gqa_smoothquant():
     output_original = model(input_tensor)
 
     # algorithm config
-    quant_config = Config(global_quant_config=FLOAT16_CONFIG)
+    quant_config = QConfig(global_quant_config=FLOAT16_CONFIG)
     quant_config = replace(quant_config, algo_config=[SmoothQuantConfig()])
     quant_config.algo_config[0].num_attention_heads = num_attention_heads
     quant_config.algo_config[0].num_key_value_heads = num_key_value_heads
@@ -141,7 +141,7 @@ def test_gqa_awq():
     output_original = model(input_tensor)
 
     # algorithm config
-    quant_config = Config(global_quant_config=FLOAT16_CONFIG)
+    quant_config = QConfig(global_quant_config=FLOAT16_CONFIG)
     quant_config = replace(quant_config, algo_config=[AWQConfig()])
     quant_config.algo_config[0].num_attention_heads = num_attention_heads
     quant_config.algo_config[0].num_key_value_heads = num_key_value_heads

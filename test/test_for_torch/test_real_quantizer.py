@@ -13,14 +13,14 @@ from quark.testing import skip_if_no_gpu
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer, StaticScaledRealQuantizer
 from quark.torch.quantization.config.config import (
-    Config,
     FP4PerGroupSpec,
     FP8E4M3PerTensorSpec,
     Int4PerTensorSpec,
     Int8PerChannelSpec,
     OCP_MXFP4Spec,
+    QConfig,
+    QLayerConfig,
     QTensorConfig,
-    QuantizationConfig,
 )
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerTensorMinMaxObserver
@@ -260,8 +260,8 @@ def test_freeze_export_reload():
         model = model.to(torch_device)
 
         print("----- weight_spec:", weight_spec)
-        global_quant_config = QuantizationConfig(weight=weight_spec)
-        quant_config = Config(global_quant_config=global_quant_config, exclude=["lm_head"])
+        global_quant_config = QLayerConfig(weight=weight_spec)
+        quant_config = QConfig(global_quant_config=global_quant_config, exclude=["lm_head"])
 
         state_dict = model.state_dict()
 

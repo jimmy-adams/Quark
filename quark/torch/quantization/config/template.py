@@ -16,7 +16,6 @@ from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
     AWQConfig,
     BFP16Spec,
-    Config,
     FP4PerGroupSpec,
     FP8E4M3PerChannelSpec,
     FP8E4M3PerTensorSpec,
@@ -29,6 +28,7 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP4Spec,
     OCP_MXFP6E2M3Spec,
     OCP_MXFP6E3M2Spec,
+    QConfig,
     QLayerConfig,
     QronosConfig,
     RocFP4Spec,
@@ -637,7 +637,7 @@ class LLMTemplate:
         exclude_layers: list[str] | None = None,
         algo_configs: dict[str, AlgoConfig] | None = None,
         shared_scale_groups: list[list[str]] | None = None,
-    ) -> Config:
+    ) -> QConfig:
         """
         Create a quantization configuration based on the provided parameters.
 
@@ -686,7 +686,7 @@ class LLMTemplate:
             shared_scale_groups = self._get_default_shared_scale_groups(scheme)
 
         # Create config object
-        config = Config(
+        config = QConfig(
             global_quant_config=global_config,
             min_kv_scale=min_kv_scale,
             exclude=self.exclude_layers_name,
@@ -734,8 +734,8 @@ class LLMTemplate:
         return [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
 
     def _set_algorithm(
-        self, config: Config, algorithm: str | list[str], algo_configs: dict[str, AlgoConfig] | None = None
-    ) -> Config:
+        self, config: QConfig, algorithm: str | list[str], algo_configs: dict[str, AlgoConfig] | None = None
+    ) -> QConfig:
         if isinstance(algorithm, str):
             algorithm = [algorithm]
 
@@ -764,7 +764,7 @@ class LLMTemplate:
 
         return config
 
-    def _set_kv_cache_config(self, config: Config, kv_cache_scheme: str) -> Config:
+    def _set_kv_cache_config(self, config: QConfig, kv_cache_scheme: str) -> QConfig:
         # Use pattern matching to identify KV projection layers
         if self.kv_layers_name is None:
             return config
@@ -794,7 +794,7 @@ class LLMTemplate:
             raise ValueError(f"Unsupported KV cache quantization scheme: {kv_cache_scheme}")
         return config
 
-    def _set_attention_config(self, config: Config, attention_scheme: str) -> Config:
+    def _set_attention_config(self, config: QConfig, attention_scheme: str) -> QConfig:
         if attention_scheme == "fp8":
             spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
             config.softmax_quant_spec = spec
@@ -816,17 +816,17 @@ class LLMTemplate:
             raise ValueError(f"Unsupported attention quantization scheme: {attention_scheme}")
         return config
 
-    def _set_layer_name_config(self, config: Config, layer_name_config: dict[str, str]) -> Config:
+    def _set_layer_name_config(self, config: QConfig, layer_name_config: dict[str, str]) -> QConfig:
         for layer_name, layer_scheme in layer_name_config.items():
             config.layer_quant_config[layer_name] = LLMTemplate._SCHEME_COLLECTION.get_scheme(layer_scheme).config
         return config
 
-    def _set_layer_type_config(self, config: Config, layer_type_config: dict[type[nn.Module], str]) -> Config:
+    def _set_layer_type_config(self, config: QConfig, layer_type_config: dict[type[nn.Module], str]) -> QConfig:
         for layer_type, layer_scheme in layer_type_config.items():
             config.layer_type_quant_config[layer_type] = LLMTemplate._SCHEME_COLLECTION.get_scheme(layer_scheme).config
         return config
 
-    def _set_exclude_layers_config(self, config: Config, exclude_layers: list[str]) -> Config:
+    def _set_exclude_layers_config(self, config: QConfig, exclude_layers: list[str]) -> QConfig:
         config.exclude.clear()
         for layer_name in exclude_layers:
             config.exclude.append(layer_name)

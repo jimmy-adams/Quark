@@ -238,41 +238,6 @@ def _mark_nodes_as_annotated(nodes: list[Node]) -> None:
             node.meta["quantization_annotation"]._annotated = True
 
 
-"""
-# will be deprecated later
-def _annotate_single_input_single_output(
-    source_partitions: Dict[Any, List[SourcePartition]],
-    quantization_config: Optional[QLayerConfig],
-    filter_fn: Optional[Callable[[Node], bool]] = None,
-) -> Optional[List[List[Node]]]:
-    partitions = list(itertools.chain(*source_partitions.values()))
-    annotated_partitions = []
-    for partition in partitions:
-        annotated_partitions.append(partition.nodes)
-        node = partition.output_nodes[0]
-        if _is_annotated([node]) or _is_skip_quant_node(node):
-            continue
-
-        input_act_qspec = get_input_act_qspec(quantization_config)
-        output_act_qspec = get_output_act_qspec(quantization_config)
-
-        input_qspec_map: Dict[Node, Optional[QTensorConfig]] = {}
-        input_act = node.args[0]
-        if isinstance(input_act, Node) and input_act_qspec:
-            if input_act.meta.get("quantization_annotation"):
-                qspec = input_act.meta.get("quantization_annotation").output_qspec
-                if qspec and qspec != input_act_qspec:
-                    input_act_qspec = qspec
-            assert input_act_qspec
-            input_qspec_map[input_act] = input_act_qspec
-
-        node.meta["quantization_annotation"] = QuantizationAnnotation(input_qspec_map=input_qspec_map,
-                                                                      output_qspec=output_act_qspec,
-                                                                      _annotated=True)
-    return annotated_partitions
-"""
-
-
 def _annotate_single_input_output_node(
     node: Node,
     quantization_config: QLayerConfig | None,

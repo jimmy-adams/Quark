@@ -314,7 +314,7 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         layer_config: dict[str, str] | None = None,
         layer_type_config: dict[type[nn.Module], str] | None = None,
         exclude_layers: list[str] | None = None,
-    ) -> Config:
+    ) -> QConfig:
         return template.get_config(
             scheme=scheme,
             algorithm=algorithm,
@@ -327,13 +327,9 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         )
 
     def __post_init__(self) -> None:
-        if self.__class__ is Config:
-            logger.warning(
-                f"quark.torch.config.config.{self.__class__.__name__} is deprecated and will be removed in a future release. Please use quark.torch.config.config.QConfig instead."
-            )
         if self.algo_config is not None:
             for algo_config in self.algo_config:
-                if algo_config.name in ["rotation", "quarot"]:
+                if algo_config.name == "rotation":
                     algo_config_cls_name = algo_config.__class__.__name__
                     if len(self.kv_cache_quant_config) > 0 and not algo_config.r3:  # type: ignore
                         logger.warning(
@@ -378,10 +374,6 @@ class QLayerConfig(BaseQLayerConfig):
     target_device: DeviceType | None = None
 
     def __post_init__(self) -> None:
-        if self.__class__ is QuantizationConfig:
-            logger.warning(
-                f"quark.torch.config.config.{self.__class__.__name__} is deprecated and will be removed in a future release. Please use quark.torch.config.config.QLayerConfig instead."
-            )
         for tensor_name, quantization_spec in [
             ("input_tensors", self.input_tensors),
             ("output_tensors", self.output_tensors),
@@ -1708,11 +1700,6 @@ class QTensorConfig(BaseQTensorConfig):
             Once user config a Config like above that contains any conflict, we need to \
                 throw an exception and tell the user what the conflict is.
         """
-        if self.__class__ is QuantizationSpec:
-            logger.warning(
-                f"quark.torch.config.config.{self.__class__.__name__} is deprecated and will be removed in a future release. Please use quark.torch.config.config.QTensorConfig instead."
-            )
-
         # NOTE: for developers, every time a new dtype is added, please add the corresponding check for the new dtype.
 
         if self.dtype in ONLY_DTYPE_CHANGE and self.observer_cls != PlaceholderObserver:
@@ -2049,6 +2036,33 @@ def load_quant_algo_config_from_file(file_path: str) -> AlgoConfig:
     return _load_quant_algo_config_from_dict(algo_config_info)
 
 
+def _migrate_deprecated_rotation_fields(config_dict: dict[str, Any]) -> None:
+    """Migrate deprecated rotation config fields for backward compatibility.
+
+    Handles two deprecated patterns:
+    1. ``random`` field -> ``random_r1`` and ``random_r2``
+    2. ``quarot`` name -> ``rotation`` with r1-r4 all True
+    """
+    if "random" in config_dict:
+        logger.warning(
+            "Config field 'random' is removed. Use 'random_r1' and 'random_r2' instead. "
+            "Auto-converting for backward compatibility."
+        )
+        random_val = config_dict.pop("random")
+        config_dict.setdefault("random_r1", random_val)
+        config_dict.setdefault("random_r2", random_val)
+
+    if config_dict.get("name") == "quarot":
+        logger.warning(
+            "Config name 'quarot' is deprecated. Use 'rotation' with r1=True, r2=True, "
+            "r3=True, r4=True instead. Auto-converting for backward compatibility."
+        )
+        for key in ("r1", "r2", "r3", "r4"):
+            config_dict.setdefault(key, True)
+        config_dict.pop("optimized_rotation_path", None)
+        config_dict["name"] = "rotation"
+
+
 def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: dict[str, Any]) -> PreQuantOptConfig:
     """
     Load pre-optimization configuration from a dictionary.
@@ -2063,10 +2077,11 @@ def _load_pre_optimization_config_from_dict(pre_optimization_config_dict: dict[s
     pre_optimization_config_dict.pop("num_attention_heads", None)
     pre_optimization_config_dict.pop("num_key_value_heads", None)
 
+    # Handle deprecated rotation fields (random, quarot)
+    _migrate_deprecated_rotation_fields(pre_optimization_config_dict)
+
     if pre_optimization_config_dict["name"] == "rotation":
         return cast(PreQuantOptConfig, RotationConfig.from_dict(pre_optimization_config_dict))
-    elif pre_optimization_config_dict["name"] == "quarot":
-        return cast(PreQuantOptConfig, QuaRotConfig.from_dict(pre_optimization_config_dict))
     elif pre_optimization_config_dict["name"] == "smooth":
         return cast(PreQuantOptConfig, SmoothQuantConfig.from_dict(pre_optimization_config_dict))
     else:
@@ -2087,10 +2102,11 @@ def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoC
     algo_config_dict.pop("num_attention_heads", None)
     algo_config_dict.pop("num_key_value_heads", None)
 
+    # Handle deprecated rotation fields (random, quarot)
+    _migrate_deprecated_rotation_fields(algo_config_dict)
+
     if algo_config_dict["name"] == "rotation":
         return cast(AlgoConfig, RotationConfig.from_dict(algo_config_dict))
-    elif algo_config_dict["name"] == "quarot":
-        return cast(AlgoConfig, QuaRotConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "smooth":
         return cast(AlgoConfig, SmoothQuantConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "awq":
@@ -2175,7 +2191,6 @@ class RotationConfig(AlgoConfig):
     :param bool r3: Whether to apply ``R3`` rotation. It is only useful when using KV cache quantization. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
     :param bool r4: Whether to apply ``R4`` rotation. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. Defaults to ``True``.
     :param Optional[int] rotation_size: The size of rotations to apply on activations/weights. By default, the activation last dimension (e.g. ``hidden_size``), or weight input/output channel dimension is used as rotation size. In case the parameter ``rotation_size`` is specified, smaller rotations of size ``(rotation_size, rotation_size)`` are applied per-block. Defaults to ``None``.
-    :param Optional[bool] random: Deprecated. Use ``random_r1`` and ``random_r2`` instead. Defaults to ``None``.
     :param bool random_r1: A boolean flag indicating whether ``R1`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``.
     :param bool random_r2: A boolean flag indicating whether ``R2`` should be a random Hadamard matrix. See `SpinQuant paper <https://arxiv.org/abs/2405.16406>`__ for details. This can be useful for data augmentation purposes where random rotations may be required. Default is ``False``. ``random_r1`` and ``random_r2`` are only relevant if we are using Hadamard rotations for ``R1`` and ``R2``.
     :param List[Dict[str, str]] scaling_layers: Specific settings for scaling layers, specifying the layer names where ``R1`` rotations must be applied if chosen, or where smoothing scales must be trained, if ``train_smooth=True``. It is a dictionary with keys ``"first_layer"``, ``"middle_layers"`` and ``"last_layer"``, which are dictionaries specifying:
@@ -2315,7 +2330,6 @@ class RotationConfig(AlgoConfig):
     r3: bool = False
     r4: bool = False
     rotation_size: int | None = None
-    random: bool | None = None  # TODO: deprecated, remove in 0.12
     random_r1: bool = False
     random_r2: bool = False
     backbone: str = "model"
@@ -2331,13 +2345,6 @@ class RotationConfig(AlgoConfig):
     smooth_positions: list[str] | None = None
 
     def __post_init__(self) -> None:
-        if self.random is not None:
-            logger.warning(
-                f"quark.torch.config.config.RotationConfig argument `random` is deprecated and will be removed in v0.12, please use `random_r1` and `random_r2` instead. Got `random={self.random}`. Setting `random_r1={self.random}` and `random_r2={self.random}`."
-            )
-            self.random_r1 = self.random
-            self.random_r2 = self.random
-
         if (self.random_r1 or self.random_r2) and self.rotation_size is not None:
             raise NotImplementedError(
                 f"random_r1=True or random_r2=True along with a custom rotation_size={self.rotation_size} is not supported at the moment in RotationConfig. Please open an issue."
@@ -2389,44 +2396,6 @@ class RotationConfig(AlgoConfig):
 class OnlineRotationConfig(BaseConfigImpl):
     shared_parallel: bool
     online_rotation_layers: list[str] | None = None
-
-
-@dataclass
-class QuaRotConfig(AlgoConfig):
-    # TODO: deprecated, remove in 0.12 release.
-
-    scaling_layers: dict[str, list[dict[str, Any]]]
-    name: str = "quarot"
-    r1: bool = True
-    r2: bool = True
-    r3: bool = True
-    r4: bool = True
-    rotation_size: int | None = None
-    random_r1: bool = False
-    random_r2: bool = False
-    optimized_rotation_path: str | None = None
-    backbone: str = "model"
-    model_decoder_layers: str = "model.layers"
-    v_proj: str = "self_attn.v_proj"
-    o_proj: str = "self_attn.o_proj"
-    self_attn: str = "self_attn"
-    mlp: str = "mlp"
-
-    def __post_init__(self) -> None:
-        if self.__class__ is QuaRotConfig:
-            logger.warning(
-                "quark.torch.config.config.QuaRotConfig is deprecated and will be removed in AMD Quark v0.12. Please use `quark.torch.quantization.config.config.RotationConfig` instead."
-            )
-
-        if (self.random_r1 or self.random_r2) and self.rotation_size is not None:
-            raise NotImplementedError(
-                f"random_r1=True or random_r2=True along with a custom rotation_size={self.rotation_size} is not supported at the moment in QuaRotConfig. Please open an issue."
-            )
-
-        if self.optimized_rotation_path is not None and self.rotation_size is not None:
-            raise NotImplementedError(
-                f"Using a preset optimized_rotation_path={self.optimized_rotation_path} along with a custom rotation_size={self.rotation_size} is not supported. Please open an issue."
-            )
 
 
 @dataclass
@@ -2675,18 +2644,3 @@ class QronosConfig(AlgoConfig):
 
         if self.block_size <= 0:
             raise ValueError(f"Number of blocks must be positive, got {self.block_size}.")
-
-
-@dataclass(eq=True)
-class QuantizationSpec(QTensorConfig):
-    pass
-
-
-@dataclass(eq=True)
-class QuantizationConfig(QLayerConfig):
-    pass
-
-
-@dataclass(eq=True)
-class Config(QConfig):
-    pass

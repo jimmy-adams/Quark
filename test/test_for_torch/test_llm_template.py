@@ -10,10 +10,10 @@ from quark.torch import LLMTemplate
 from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
     AWQConfig,
-    Config,
     GPTQConfig,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
+    QConfig,
     QLayerConfig,
     QronosConfig,
     RotationConfig,
@@ -73,7 +73,7 @@ def test_register_template_method():
 
     # Template should work normally
     config = retrieved_template.get_config("int4_wo_128")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
 
     # Clean up
     del LLMTemplate._templates["test_register_template"]
@@ -151,7 +151,7 @@ def test_supported_schemes():
     ]
     for scheme in working_schemes:
         config = template.get_config(scheme)
-        assert isinstance(config, Config)
+        assert isinstance(config, QConfig)
         assert config.global_quant_config.weight is not None
 
 
@@ -159,7 +159,7 @@ def test_int4_wo_32_scheme():
     """Test INT4 weight-only quantization scheme with group size 32"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_32")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.int4
     assert config.global_quant_config.weight.group_size == 32
@@ -170,7 +170,7 @@ def test_int4_wo_64_scheme():
     """Test INT4 weight-only quantization scheme with group size 64"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_64")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.int4
     assert config.global_quant_config.weight.group_size == 64
@@ -181,7 +181,7 @@ def test_int4_wo_128_scheme():
     """Test INT4 weight-only quantization scheme with group size 128"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_128")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.int4
     assert config.global_quant_config.weight.group_size == 128
@@ -192,7 +192,7 @@ def test_int4_wo_per_channel_scheme():
     """Test INT4 weight-only per-channel quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_per_channel")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.int4
     assert config.global_quant_config.weight.group_size is None
@@ -205,7 +205,7 @@ def test_uint4_wo_32_scheme():
     """Test UINT4 weight-only quantization scheme with group size 32"""
     template = LLMTemplate.get("llama")
     config = template.get_config("uint4_wo_32")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.uint4
     assert config.global_quant_config.weight.group_size == 32
@@ -216,7 +216,7 @@ def test_uint4_wo_64_scheme():
     """Test UINT4 weight-only quantization scheme with group size 64"""
     template = LLMTemplate.get("llama")
     config = template.get_config("uint4_wo_64")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.uint4
     assert config.global_quant_config.weight.group_size == 64
@@ -227,7 +227,7 @@ def test_uint4_wo_128_scheme():
     """Test UINT4 weight-only quantization scheme with group size 128"""
     template = LLMTemplate.get("llama")
     config = template.get_config("uint4_wo_128")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.uint4
     assert config.global_quant_config.weight.group_size == 128
@@ -238,7 +238,7 @@ def test_uint4_wo_per_channel_scheme():
     """Test UINT4 weight-only per-channel quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("uint4_wo_per_channel")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.weight.dtype == Dtype.uint4
     assert config.global_quant_config.weight.group_size is None
@@ -251,7 +251,7 @@ def test_fp8_scheme():
     """Test FP8 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("fp8")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
@@ -262,7 +262,7 @@ def test_ptpc_fp8_scheme():
     """Test PTPC FP8 quantization scheme (Per-Token Per-Channel)"""
     template = LLMTemplate.get("llama")
     config = template.get_config("ptpc_fp8")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     # Weight: FP8 Per-Channel Static
@@ -281,7 +281,7 @@ def test_mxfp4_scheme():
     """Test MXFP4 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("mxfp4")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.fp4
@@ -292,7 +292,7 @@ def test_mxfp6_e3m2_scheme():
     """Test MXFP6E3M2 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("mxfp6_e3m2")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.fp6_e3m2
@@ -302,7 +302,7 @@ def test_mxfp6_e2m3_scheme():
     """Test MXFP6E2M3 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("mxfp6_e2m3")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.fp6_e2m3
@@ -312,7 +312,7 @@ def test_int8_scheme():
     """Test INT8 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int8")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.int8
@@ -323,7 +323,7 @@ def test_mx6_scheme():
     """Test MX6 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("mx6")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.mx6
@@ -334,7 +334,7 @@ def test_bfp16_scheme():
     """Test BFP16 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("bfp16")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
     assert config.global_quant_config.weight.dtype == Dtype.bfp16
@@ -345,7 +345,7 @@ def test_fp4_block16_scale_e4m3_scheme():
     """Test FP4 Block16 Scale E4M3 quantization scheme"""
     template = LLMTemplate.get("llama")
     config = template.get_config("fp4_block16_scale_e4m3")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight is not None
     assert config.global_quant_config.input_tensors is not None
 
@@ -453,7 +453,7 @@ def test_awq_algorithm():
     """Test AWQ algorithm with custom configs"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_128", algorithm="awq")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], AWQConfig)
     assert config.algo_config[0].name == "awq"
@@ -463,7 +463,7 @@ def test_gptq_algorithm():
     """Test GPTQ algorithm with custom configs"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_128", algorithm="gptq")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], GPTQConfig)
     assert config.algo_config[0].name == "gptq"
@@ -473,7 +473,7 @@ def test_qronos_algorithm():
     """Test Qronos algorithm with custom configs"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_128", algorithm="qronos")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], QronosConfig)
 
@@ -487,7 +487,7 @@ def test_smoothquant_algorithm():
     """Test SmoothQuant algorithm with custom configs"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_32", algorithm="smoothquant")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], SmoothQuantConfig)
     assert config.algo_config[0].name == "smooth"
@@ -497,7 +497,7 @@ def test_autosmoothquant_algorithm():
     """Test AutoSmoothQuant algorithm with custom configs"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_32", algorithm="autosmoothquant")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], AutoSmoothQuantConfig)
 
@@ -506,7 +506,7 @@ def test_rotation_algorithm():
     """Test Rotation algorithm with custom configs"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_128", algorithm="rotation")
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.algo_config) > 0
     assert isinstance(config.algo_config[0], RotationConfig)
     assert config.algo_config[0].name == "rotation"
@@ -542,7 +542,7 @@ def test_fp8_kv_cache_scheme():
     template = LLMTemplate.get("llama")
     config = template.get_config("fp8", kv_cache_scheme="fp8")
 
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.layer_quant_config) > 0
     assert len(config.kv_cache_quant_config) > 0
 
@@ -558,7 +558,7 @@ def test_min_kv_scale():
     """Test min_kv_scale"""
     template = LLMTemplate.get("llama")
     config = template.get_config("fp8", kv_cache_scheme="fp8", min_kv_scale=1.0)
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.min_kv_scale == 1.0
 
 
@@ -567,7 +567,7 @@ def test_fp8_attention_scheme():
     template = LLMTemplate.get("llama")
     config = template.get_config("fp8", attention_scheme="fp8")
 
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.softmax_quant_spec is not None
     assert config.softmax_quant_spec.dtype == Dtype.fp8_e4m3
 
@@ -587,7 +587,7 @@ def test_layer_config_with_quantization_config():
 
     config = template.get_config("int4_wo_32", layer_config=per_layer_config)
 
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert "layer1" in config.layer_quant_config
     assert "layer2" in config.layer_quant_config
     assert config.layer_quant_config["layer1"].weight.group_size == 64
@@ -598,7 +598,7 @@ def test_layer_type_config():
     """Test layer type config"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_32", layer_type_config={nn.Linear: "int4_wo_64"})
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert len(config.layer_type_quant_config) > 0
     assert nn.Linear in config.layer_type_quant_config
     assert config.layer_type_quant_config[nn.Linear].weight.group_size == 64
@@ -608,7 +608,7 @@ def test_exclude_layers():
     """Test exclude layers"""
     template = LLMTemplate.get("llama")
     config = template.get_config("int4_wo_32", exclude_layers=["*.mlp.gate_proj"])
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert "*.mlp.gate_proj" in config.exclude
 
 
@@ -631,7 +631,7 @@ def test_full_feature_combination():
         exclude_layers=["*.mlp.gate_proj"],
     )
 
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
     assert len(config.algo_config) > 0
     assert config.softmax_quant_spec is not None
@@ -653,7 +653,7 @@ def test_with_llm_template_all_params():
 
     layer_type_config = {nn.Linear: "uint4_wo_128"}
 
-    config = Config.with_llm_template(
+    config = QConfig.with_llm_template(
         template=template,
         scheme="fp8",
         algorithm="awq",
@@ -665,7 +665,7 @@ def test_with_llm_template_all_params():
         exclude_layers=["*.mlp.gate_proj"],
     )
 
-    assert isinstance(config, Config)
+    assert isinstance(config, QConfig)
     assert config.global_quant_config.weight.dtype == Dtype.fp8_e4m3
     assert len(config.algo_config) > 0
     assert config.softmax_quant_spec is not None
@@ -732,7 +732,7 @@ def test_builtin_templates_create_valid_configs():
     for model_type in test_models:
         template = LLMTemplate.get(model_type)
         config = template.get_config("int4_wo_128")
-        assert isinstance(config, Config)
+        assert isinstance(config, QConfig)
         assert config.global_quant_config.weight is not None
 
 
@@ -835,7 +835,7 @@ def test_multiple_layers_kv_cache():
         exclude_layers_name=["lm_head"],
     )
 
-    config = Config(
+    config = QConfig(
         global_quant_config=QLayerConfig(
             weight=Int4PerGroupSpec(
                 ch_axis=-1, group_size=32, is_dynamic=False, scale_type="float"
