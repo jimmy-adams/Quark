@@ -9,7 +9,6 @@
 #include <iostream>
 #include <sstream>
 
-#include "castshader_bf16_fp16.h"
 #include "context.h"
 #include "gpu_utils.h"
 #include "gpuprofile.h"
@@ -242,7 +241,6 @@ class DMLOps {
   );
 
   const Context* getContext() const;
-  BF16ToFP16Shader* getCastShader() { return bf16_ptr.get(); }
   const DmlOperator* getDMLOperator(const std::string& opName) const {
     return m_OpLists.at(opName).get();
   }
@@ -382,8 +380,7 @@ class DMLOps {
       session_config = std::nullopt
   );
   std::shared_ptr<Context> m_Context;
-  // BF16ToFP16Shader* bf16_ptr;
-  std::unique_ptr<BF16ToFP16Shader> bf16_ptr;
+
   bool m_isGPURescMappedForCPU;
   bool m_IsCustomAllocatorUsed = false;
   std::unordered_map<std::string, std::shared_ptr<DmlOperator>>

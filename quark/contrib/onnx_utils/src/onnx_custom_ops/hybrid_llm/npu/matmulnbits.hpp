@@ -109,12 +109,6 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
     int past_n{0};
     int past_k{0};
     int past_grp_size{0};
-
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-    bool init_cast_op = true;
-    size_t vocab_size = 0;
-    std::future<void> async_cast_exe{};
-#endif
   };
 
   SessionState<State> ss_;
@@ -139,13 +133,6 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
 
   std::vector<int64_t> input_cast_indices_;
   std::vector<int64_t> output_cast_indices_;
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  // Async Cast initialization.
-  std::shared_ptr<DML_Ops::DMLOps> dml_instance_;
-  static constexpr bool gpu_cast_en_ = true;
-#else
-  static constexpr bool gpu_cast_en_ = false;
-#endif
 
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   std::vector<Duration> measurements_;

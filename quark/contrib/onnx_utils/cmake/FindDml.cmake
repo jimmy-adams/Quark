@@ -39,6 +39,6 @@ if(NOT TARGET dml)
 
   target_link_libraries(
     ${target}
-    INTERFACE "d3d12.lib" "dxgi.lib" "directml.lib" "D3DCompiler.lib"
+    INTERFACE "d3d12.lib" "dxgi.lib" "directml.lib"
   )
 endif()

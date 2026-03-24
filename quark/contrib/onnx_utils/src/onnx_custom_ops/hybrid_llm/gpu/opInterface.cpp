@@ -65,8 +65,6 @@ DMLOps::DMLOps(
   m_enable_chaining &= m_IsCustomAllocatorUsed;
 
   m_Context = std::make_shared<Context>(m_ContextInfo, d3d12Device);
-  bf16_ptr =
-    std::make_unique<BF16ToFP16Shader>(m_Context, m_IsCustomAllocatorUsed);
 
   // Jit weights loader
   const auto& external_data_file =
@@ -128,7 +126,6 @@ DMLOps::DMLOps(
 
 //=====================================================================================================
 DMLOps::~DMLOps() {
-  bf16_ptr.reset();
   m_Context.reset();
   m_JitWtsLoader.reset();
 }

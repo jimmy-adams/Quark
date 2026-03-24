@@ -6,12 +6,8 @@
 #include "lora.hpp"
 #include "npu_utils.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
-#include "profiling/profiling.hpp"
-
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-#include "../gpu/opInterface.h"
-#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 #include "ort.hpp"
+#include "profiling/profiling.hpp"
 
 /*
 GPU and NPU both defines Tensor class in different namespaces, GPU defines
@@ -22,6 +18,23 @@ discrepancies we are renaming NPU tensors type.
 using NPUTensor = ::Tensor;
 
 namespace ryzenai::onnx_utils {
+
+struct cast_payload {
+  std::uint16_t* src_base_ptr;
+  std::uint16_t* dst_base_ptr;
+  std::int64_t N;
+};
+
+static void cast_output_bfloat16_to_float16(void* payload, size_t index) {
+  const cast_payload* data = (cast_payload*)payload;
+
+  auto N = data->N;
+
+  auto src_ptr = &data->src_base_ptr[index * N];
+  auto dst_ptr = &data->dst_base_ptr[index * N];
+
+  ryzenai::bfloat16_buffer_to_float16(src_ptr, N, dst_ptr);
+}
 
 constexpr size_t kKernelBufferMinM = 128;
 constexpr size_t kKernelComputeMinM = 1;
@@ -416,15 +429,6 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     // cast output activations by default
     output_cast_indices_ = {0};
   }
-
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  if constexpr (gpu_cast_en_) {
-    dml_instance_ = DML_Ops::DMLOps::getInstance(session_configs);
-    if (!output_cast_indices_.empty()) {
-      ss_->vocab_size = m_N;
-    }
-  }
-#endif
 
   initializeDynamicDpm(session_configs);
 
@@ -823,17 +827,6 @@ void AMDMatMulNBitsKernel::Compute(
   // std::memcpy(input_bf16.GetTensorMutableRawData(), npu_input_buffer_.data(),
   //             input_count);
 
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  if constexpr (gpu_cast_en_) {
-    if (ss_->init_cast_op) {
-      ss_->init_cast_op = false;
-      size_t size = ss_->vocab_size * input_shape[1];
-      auto cast_shader = dml_instance_->getCastShader();
-      ss_->async_cast_exe =
-        std::async(&BF16ToFP16Shader::CreateBuffers, cast_shader, size);
-    }
-  }
-#endif
   // Create NPU output tensor
   auto input_count = input_tensor.GetTensorTypeAndShapeInfo().GetElementCount();
   // we know that matmulnbits only has one input so any value implies casting
@@ -887,6 +880,13 @@ void AMDMatMulNBitsKernel::Compute(
   if (prune_logits_) {
     out_shape[1] = 1;
   }
+
+  int64_t output_num_rows = 1;
+
+  for (unsigned i = 0; i < (out_shape.size() - 1); i++) {
+    output_num_rows *= out_shape[i];
+  }
+
   auto output_tensor = ctx.GetOutput(
     0, {out_shape.begin(), out_shape.end()}
   );  // Output activation
@@ -943,37 +943,14 @@ void AMDMatMulNBitsKernel::Compute(
   PROFILING_START(output_format)
   // we know that matmulnbits only has one output so any value implies casting
   if (!output_cast_indices_.empty()) {
-    auto casted = false;
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-    if (gpu_cast_en_ && RyzenMM::IsKnown(out_data_ptr)) {
-      RecordDuration(Metric::Casting, [&]() {
-        ss_->async_cast_exe.wait();
-        ss_->init_cast_op = true;
+    cast_payload payload = {out_data_ptr, out, m_N};
 
-        try {
-          const auto d3dres =
-            RyzenMM::Platform::DX::GetUnderlyingD3D12ResourceUnretained(
-              out_data_ptr
-            );
-          dml_instance_->getCastShader()->ConvertBF16ToFP16(
-            d3dres, out_data_ptr, output_count
-          );
-          casted = true;
-        } catch (...) {
-          // it might be NPU memory
-        }
-      });
-    }
-#endif
-
-    if (!casted) {
-      RecordDuration(Metric::Casting, [&]() {
-        ort_cast_bf16_to_fp16_.execute(
-          (Ort::Float16_t*)out, (Ort::BFloat16_t*)out_data_ptr, out_shape,
-          context
-        );
-      });
-    }
+    RecordDuration(Metric::Casting, [&]() {
+      ctx.ParallelFor(
+        cast_output_bfloat16_to_float16, static_cast<size_t>(output_num_rows),
+        0, &payload
+      );
+    });
   }
   PROFILING_END(output_format, false, name().c_str())
 
