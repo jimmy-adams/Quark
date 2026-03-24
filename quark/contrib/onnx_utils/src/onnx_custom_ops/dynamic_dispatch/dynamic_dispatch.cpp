@@ -2,6 +2,8 @@
 
 #include "dynamic_dispatch.hpp"
 
+#include <txn_container.hpp>
+
 #include "ort.hpp"
 #include "profiling/profiling.hpp"
 
@@ -400,6 +402,9 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     const auto op_dir = dd_cache + "/" + node_name_;
     const auto meta_json = op_dir + "_meta.json";
     meta_ = OpsFusion::load_meta_json(meta_json);
+
+    Transaction& txn = Transaction::getInstance();
+    txn.add_plugins(dd_cache);
 
     bool preemption_default =
       session_configs.at("hybrid_opt_enable_npu_preemption") == "1";

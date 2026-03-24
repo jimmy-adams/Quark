@@ -67,11 +67,12 @@ if(NOT DynamicDispatch_FOUND)
         ${DYNAMIC_DISPATCH_SRC}/include
         ${DYNAMIC_DISPATCH_SRC}/xclbin/include
         ${XRT_INCLUDE_DIRS}
+        ${DYNAMIC_DISPATCH_SRC}/transaction/include
   )
 
-  # DD uses VS props for static code analysis but this propagates these rules
-  # to Protobuf/Abseil if they're being compiled statically with the build.
-  # This option clears the DD static checks so they don't apply here
+  # DD uses VS props for static code analysis but this propagates these rules to
+  # Protobuf/Abseil if they're being compiled statically with the build. This
+  # option clears the DD static checks so they don't apply here
   set_target_properties(dyn_dispatch_core PROPERTIES VS_USER_PROPS "")
   # set(DYNAMIC_DISPATCH_LIBS dyn_dispatch_core)
   add_library(DynamicDispatch::dyn_dispatch_core ALIAS dyn_dispatch_core)
@@ -86,6 +87,7 @@ else()
         ${DYNAMIC_DISPATCH_SRC}/include
         ${DYNAMIC_DISPATCH_SRC}/xclbin/include
         ${XRT_INCLUDE_DIRS}
+        ${DYNAMIC_DISPATCH_SRC}/transaction/include
   )
   set_target_properties(
     DynamicDispatch::dyn_dispatch_core
