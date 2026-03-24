@@ -558,6 +558,186 @@ def _load_safetensor_with_recover(
     return load_file(safetensor_path, device=str(device))
 
 
+def _single_stage_quantize_weight(
+    tensor: torch.Tensor,
+    tensor_name: str,
+    layer_name: str,
+    weight_config: QTensorConfig,
+    quantized_tensors: dict[str, torch.Tensor],
+    output_weight_map: dict[str, str] | None,
+    safetensor_filename: str,
+) -> None:
+    """
+    Perform single-stage weight quantization and store the results.
+
+    This function quantizes a weight tensor using a single ``QTensorConfig``,
+    packs the quantized weight, and stores both the packed weight and its scale
+    into ``quantized_tensors``.
+
+    :param torch.Tensor tensor: The weight tensor to quantize.
+    :param str tensor_name: The full tensor name (e.g., ``"model.layers.0.self_attn.q_proj.weight"``).
+    :param str layer_name: The layer name (e.g., ``"model.layers.0.self_attn.q_proj"``).
+    :param QTensorConfig weight_config: Quantization configuration for the weight.
+    :param dict[str, torch.Tensor] quantized_tensors: Output dictionary to store quantized tensors (modified in-place).
+    :param dict[str, str] | None output_weight_map: Output weight map to update (modified in-place). Can be ``None``.
+    :param str safetensor_filename: The safetensor filename for weight map entries.
+
+    :return: None
+    """
+    dtype = weight_config.dtype
+    quantizer = FakeQuantizeBase.get_fake_quantize(weight_config)
+    quantizer.enable_observer()
+    quantizer.disable_fake_quant()
+    _ = quantizer(tensor)  # Initialize quantizer parameters
+    qscheme = weight_config.qscheme
+    round_method = weight_config.round_method
+    axis = weight_config.ch_axis
+    group_size = weight_config.group_size
+    assert qscheme is not None, f"qscheme for {layer_name} must not be None"
+    assert round_method is not None, f"round_method for {layer_name} must not be None"
+    quantized_weight = quark.torch.kernel.scaled_real_quantize(
+        dtype.value,
+        tensor,
+        quantizer.scale,
+        quantizer.zero_point,
+        axis,
+        group_size,
+        quantizer.quant_min,
+        quantizer.quant_max,
+        round_method.value,
+        qscheme.value,
+    )
+    pack_method = create_pack_method(qscheme=qscheme.value, dtype=dtype.value)
+    quantized_tensors[tensor_name] = pack_method.pack(quantized_weight, False)
+
+    if weight_config.scale_format == "e8m0":
+        # Convert scale to e8m0 format (MXFP4 standard)
+        scale_e8m0 = (torch.log2(quantizer.scale).round().to(torch.int16).clamp(-127, 127) + 127).to(torch.uint8)
+        quantized_tensors[tensor_name + "_scale"] = scale_e8m0.contiguous()
+    else:
+        quantized_tensors[tensor_name + "_scale"] = quantizer.scale.contiguous()
+
+    if output_weight_map is not None:
+        output_weight_map[tensor_name + "_scale"] = safetensor_filename
+
+
+def _progressive_quantize_weight(
+    tensor: torch.Tensor,
+    tensor_name: str,
+    layer_name: str,
+    weight_config_stages: list[QTensorConfig],
+    quantized_tensors: dict[str, torch.Tensor],
+    output_weight_map: dict[str, str] | None,
+    safetensor_filename: str,
+    device: str | torch.device,
+) -> None:
+    """
+    Perform progressive (two-step) weight quantization and store the results.
+
+    This function implements progressive quantization where the weight tensor is
+    quantized in two stages. For example:
+
+    1. First stage: quantize the original weight to FP8 using per-tensor quantization.
+    2. Second stage: quantize the FP8 result to INT4 using per-channel quantization.
+
+    The output tensors stored are:
+
+    - ``tensor_name``: packed weight from the second stage.
+    - ``tensor_name + "_scale"``: scale from the first stage (e.g., FP8 scale).
+    - ``tensor_name + "_scale_2"``: scale from the second stage (e.g., INT4 scale).
+
+    :param torch.Tensor tensor: The weight tensor to quantize.
+    :param str tensor_name: The full tensor name (e.g., ``"model.layers.0.self_attn.q_proj.weight"``).
+    :param str layer_name: The layer name (e.g., ``"model.layers.0.self_attn.q_proj"``).
+    :param list[QTensorConfig] weight_config_stages: List of exactly 2 ``QTensorConfig`` objects
+        from ``ProgressiveSpec.to_quantization_spec()``.
+    :param dict[str, torch.Tensor] quantized_tensors: Output dictionary to store quantized tensors (modified in-place).
+    :param dict[str, str] | None output_weight_map: Output weight map to update (modified in-place). Can be ``None``.
+    :param str safetensor_filename: The safetensor filename for weight map entries.
+    :param str | torch.device device: Device used for tensor operations, needed for cache cleanup.
+
+    :return: None
+    """
+    assert len(weight_config_stages) == 2, (
+        f"Progressive quantization for {layer_name} requires exactly 2 stages, got {len(weight_config_stages)}"
+    )
+    first_stage_config = weight_config_stages[0]
+    second_stage_config = weight_config_stages[1]
+    assert isinstance(first_stage_config, QTensorConfig), (
+        f"First stage weight config for {layer_name} must be QTensorConfig"
+    )
+    assert isinstance(second_stage_config, QTensorConfig), (
+        f"Second stage weight config for {layer_name} must be QTensorConfig"
+    )
+
+    # Stage 1: Quantize the original weight (e.g., FP16/BF16 -> FP8)
+    first_stage_quantizer = FakeQuantizeBase.get_fake_quantize(first_stage_config)
+    first_stage_quantizer.enable_observer()
+    first_stage_quantizer.disable_fake_quant()
+    _ = first_stage_quantizer(tensor)  # Initialize first stage quantizer parameters
+
+    assert first_stage_config.qscheme is not None, f"First stage qscheme for {layer_name} must not be None"
+    assert first_stage_config.round_method is not None, f"First stage round_method for {layer_name} must not be None"
+
+    first_stage_quantized_weight = quark.torch.kernel.scaled_real_quantize(
+        first_stage_config.dtype.value,
+        tensor,
+        first_stage_quantizer.scale,
+        first_stage_quantizer.zero_point,
+        first_stage_config.ch_axis,
+        first_stage_config.group_size,
+        first_stage_quantizer.quant_min,
+        first_stage_quantizer.quant_max,
+        first_stage_config.round_method.value,
+        first_stage_config.qscheme.value,
+    )
+    first_stage_scale = first_stage_quantizer.scale.contiguous()
+
+    # Stage 2: Quantize the first stage output (e.g., FP8 -> INT4)
+    # Convert to float for the second stage quantization
+    first_stage_weight_as_float = first_stage_quantized_weight.float()
+    second_stage_quantizer = FakeQuantizeBase.get_fake_quantize(second_stage_config)
+    second_stage_quantizer.enable_observer()
+    second_stage_quantizer.disable_fake_quant()
+    _ = second_stage_quantizer(first_stage_weight_as_float)  # Initialize second stage quantizer parameters
+
+    assert second_stage_config.qscheme is not None, f"Second stage qscheme for {layer_name} must not be None"
+    assert second_stage_config.round_method is not None, f"Second stage round_method for {layer_name} must not be None"
+
+    second_stage_quantized_weight = quark.torch.kernel.scaled_real_quantize(
+        second_stage_config.dtype.value,
+        first_stage_weight_as_float,
+        second_stage_quantizer.scale,
+        second_stage_quantizer.zero_point,
+        second_stage_config.ch_axis,
+        second_stage_config.group_size,
+        second_stage_quantizer.quant_min,
+        second_stage_quantizer.quant_max,
+        second_stage_config.round_method.value,
+        second_stage_config.qscheme.value,
+    )
+
+    # Pack the final quantized weight using second stage settings
+    pack_method = create_pack_method(
+        qscheme=second_stage_config.qscheme.value,
+        dtype=second_stage_config.dtype.value,
+    )
+    quantized_tensors[tensor_name] = pack_method.pack(second_stage_quantized_weight, True)
+    # Store first stage scale (e.g., FP8 scale)
+    quantized_tensors[tensor_name + "_scale"] = first_stage_scale
+    if output_weight_map is not None:
+        output_weight_map[tensor_name + "_scale"] = safetensor_filename
+
+    # Store second stage scale (e.g., INT4 scale)
+    quantized_tensors[tensor_name + "_scale_2"] = second_stage_quantizer.scale.contiguous()
+    if output_weight_map is not None:
+        output_weight_map[tensor_name + "_scale_2"] = safetensor_filename
+
+    # Free intermediate tensors
+    del first_stage_quantized_weight, first_stage_weight_as_float, second_stage_quantized_weight
+    _empty_cache_if_cuda(device)
+
+
 def _quantize_and_save_safetensor_shard(
     safetensor_path: str,
     export_path: str,
@@ -619,48 +799,34 @@ def _quantize_and_save_safetensor_shard(
 
         if layer_config is not None:
             weight_config = layer_config.weight
-            assert isinstance(weight_config, QTensorConfig), f"weight config for {layer_name} must be QTensorConfig"
 
-            dtype = weight_config.dtype
-            quantizer = FakeQuantizeBase.get_fake_quantize(weight_config)
-            quantizer.enable_observer()
-            quantizer.disable_fake_quant()
-            _ = quantizer(tensor)  # Initialize quantizer parameters
-            qscheme = weight_config.qscheme
-            round_method = weight_config.round_method
-            axis = weight_config.ch_axis
-            group_size = weight_config.group_size
-
-            assert qscheme is not None, f"qscheme for {layer_name} must not be None"
-            assert round_method is not None, f"round_method for {layer_name} must not be None"
-            quantized_weight = quark.torch.kernel.scaled_real_quantize(
-                dtype.value,
-                tensor,
-                quantizer.scale,
-                quantizer.zero_point,
-                axis,
-                group_size,
-                quantizer.quant_min,
-                quantizer.quant_max,
-                round_method.value,
-                qscheme.value,
-            )
-            pack_method = create_pack_method(qscheme=qscheme.value, dtype=dtype.value)
-            quantized_tensors[tensor_name] = pack_method.pack(quantized_weight, False)
-
-            if getattr(weight_config, "scale_format", None) == "e8m0":
-                # Convert scale to e8m0 format (MXFP4 standard)
-                scale_e8m0 = (torch.log2(quantizer.scale).round().to(torch.int16).clamp(-127, 127) + 127).to(
-                    torch.uint8
+            if isinstance(weight_config, list):
+                # Progressive quantization (e.g., FP8 -> INT4 two-step quantization)
+                # weight_config is a list[QTensorConfig] from ProgressiveSpec.to_quantization_spec()
+                _progressive_quantize_weight(
+                    tensor=tensor,
+                    tensor_name=tensor_name,
+                    layer_name=layer_name,
+                    weight_config_stages=weight_config,
+                    quantized_tensors=quantized_tensors,
+                    output_weight_map=output_weight_map,
+                    safetensor_filename=safetensor_filename,
+                    device=device,
                 )
-                quantized_tensors[tensor_name + "_scale"] = scale_e8m0.contiguous()
             else:
-                quantized_tensors[tensor_name + "_scale"] = quantizer.scale.contiguous()
+                # Single-stage quantization
+                assert isinstance(weight_config, QTensorConfig), f"weight config for {layer_name} must be QTensorConfig"
+                _single_stage_quantize_weight(
+                    tensor=tensor,
+                    tensor_name=tensor_name,
+                    layer_name=layer_name,
+                    weight_config=weight_config,
+                    quantized_tensors=quantized_tensors,
+                    output_weight_map=output_weight_map,
+                    safetensor_filename=safetensor_filename,
+                )
 
-            if output_weight_map is not None:
-                output_weight_map[tensor_name + "_scale"] = safetensor_filename
-
-            # Export input scale if provided
+            # Export input scale if provided (common for both progressive and single-stage)
             if input_scale_dict is not None:
                 if layer_name in input_scale_dict:
                     input_scale = input_scale_dict[layer_name]
@@ -716,6 +882,7 @@ def quantize_model_per_safetensor(
     hf_model_config = _get_hf_model_config(pretrained_model_path)
 
     # Set the default dtype for the model
+    original_default_dtype = torch.get_default_dtype()
     if "torch_dtype" in hf_model_config:
         torch.set_default_dtype(Dtype.from_str(hf_model_config["torch_dtype"]).to_torch_packed_dtype())
 
@@ -767,6 +934,9 @@ def quantize_model_per_safetensor(
         hf_model_config,
         excluded_layer_names=excluded_layer_names,
     )
+
+    # Restore the original default dtype to avoid polluting global state
+    torch.set_default_dtype(original_default_dtype)
 
 
 def _copy_json_and_py_files(src_dir: str, dst_dir: str) -> None:
