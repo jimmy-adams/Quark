@@ -329,11 +329,10 @@ def replacement(
     candidates = get_dynamic_shape_candidate([input_shape, weight_shape, output_shape], params.attributes)
 
     for shape_group in candidates:
-        input_shape, weight_shape, output_shape = shape_group
-        if in_conv_black_list(op_namespace, input_shape, weight_shape, output_shape) or (
-            input_shape[-1] % 8 != 0 and input_shape[-1] != 4
+        if in_conv_black_list(op_namespace, shape_group[0], shape_group[1], shape_group[2]) or (
+            shape_group[0][-1] % 8 != 0 and shape_group[0][-1] != 4
         ):
-            _logger.debug(f"in_conv_black_list: {input_shape}, {weight_shape}, {output_shape}")
+            _logger.debug(f"in_conv_black_list: {shape_group[0]}, {shape_group[1]}, {shape_group[2]}")
             return subgraph, [], None
 
     tvis = []
