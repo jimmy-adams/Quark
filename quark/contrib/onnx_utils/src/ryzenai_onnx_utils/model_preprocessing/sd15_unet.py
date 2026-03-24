@@ -90,7 +90,7 @@ def optimize(
     # conv
     # optimization_options.enable_nhwc_conv = False
     # MHA
-    # optimization_options.enable_attention = False
+    optimization_options.enable_attention = False
     optimization_options.use_multi_head_attention = True
     optimization_options.enable_packed_qkv = False
     optimization_options.enable_packed_kv = False
