@@ -1,0 +1,53 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: PR Metrics
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  pr-metrics:
+    runs-on:
+        group: enterpriseRunnerGroupAllOrgs
+        labels: [xco,Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - uses: actions-ext/microsoft-PR-Metrics@v1.7.12
+        name: PR Metrics by Microsoft's PR Metrics Github Actions
+        env:
+          PR_METRICS_ACCESS_TOKEN: ${{ github.token }}
+        continue-on-error: true
+      - uses: actions-ext/codelytv-pr-size-labeler@v1
+        name: PR Metrics by CodelyTV's PR Size Labeler Github Actions
+        with:
+          xs_label: 'size/xs'
+          xs_max_size: '10'
+          s_label: 'size/s'
+          s_max_size: '100'
+          m_label: 'size/m'
+          m_max_size: '500'
+          l_label: 'size/l'
+          l_max_size: '1000'
+          xl_label: 'size/xl'
+          fail_if_xl: 'false'
+          message_if_xl: >
+            This PR exceeds the recommended size of 1000 lines.
+            Please make sure you are NOT addressing multiple issues with one PR.
+            Note this PR might be rejected due to its size.
+          github_api_url: 'https://gitenterprise.xilinx.com/api/v3/'
+          files_to_ignore: |
+            "*.json"
