@@ -91,5 +91,5 @@ date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 
 (
 set -o pipefail
-python analysis_split.py ${log_file} 2>&1 | ${analyze_log_file}
+python analysis_split.py ${log_file} 2>&1 | tee ${analyze_log_file}
 )
