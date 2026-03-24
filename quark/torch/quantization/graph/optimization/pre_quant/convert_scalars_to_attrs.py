@@ -40,7 +40,7 @@ def convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModul
         tensor_device = [n.meta["val"].device for n in nodes]
         if len(set(tensor_device)) >= 2 or (len(tensor_device) >= 1 and tensor_device[0] != model_device):
             logger.warning(
-                f"In Node: {n.name}'s args, contaion multi/diff (with model) devices:{tensor_device}, skip convert to attrs"
+                f"In Node: {n.name}'s args, contain multi/diff (with model) devices:{tensor_device}, skip convert to attrs"
             )
             continue
 

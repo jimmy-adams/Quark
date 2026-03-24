@@ -468,7 +468,7 @@ class QuantizerStatsHelper:
         summary[quantizer_type] = {}
         self.summary = summary[quantizer_type]
         self.quantizer_type = quantizer_type
-        self.moudule_name = module_name
+        self.module_name = module_name
 
     def get_scale_min_max(self) -> tuple[Any, Any]:
         return self.quantizer.scale.min().item(), self.quantizer.scale.max().item()
@@ -482,7 +482,7 @@ class QuantizerStatsHelper:
         is_zero = min_max[0] == 0.0
         if is_zero:
             logger.warning(
-                f"{self.moudule_name + '.' + self.quantizer_type} has zero scale. This may lead to incorrect quantization."
+                f"{self.module_name + '.' + self.quantizer_type} has zero scale. This may lead to incorrect quantization."
             )
         self.summary["has_zero_scale"] = is_zero
 

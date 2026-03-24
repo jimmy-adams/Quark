@@ -108,7 +108,7 @@ class QuantizationSpec:
     - `symmetric`: If true, the zero point is in the middle of the range of representable numbers, if false the quantized value will be mapped to between the minimum and maximum observed values. Asymmetric quantization is more expensive but may be better for ranges that aren't expected to be negative.
     - `scale_type`: Whether the scales use floating point or power of two values. Power of two allows lower bit widths and may be required by some embedded devices.
     - `quant_type`: The type of quantization we want: integer or floating point. If float, we also need to specify the exponent and mantissa bit widths.
-    - `param_type`: Method for determing scale and zero point.
+    - `param_type`: Method for determining scale and zero point.
     - `bit_width`: Level of precision we want the quantization to be.
     - `exponent_bit_width`: The level of precision we want for the exponent when using the float quant_type.
     - `mantissa_bit_width`: The level of precision we want for the mantissa when using the float quant_type.

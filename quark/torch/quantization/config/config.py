@@ -1834,7 +1834,7 @@ class QTensorConfig(BaseQTensorConfig):
 
         if self.qscheme == QSchemeType.per_tensor:
             assert self.observer_cls in PER_TENSOR_OBSERVERS, (
-                f"You select Tensor wise quant, the observer_cls you select is {self.observer_cls} not support tesnor wise quant."
+                f"You select Tensor wise quant, the observer_cls you select is {self.observer_cls} not support tensor wise quant."
             )
 
         elif self.qscheme == QSchemeType.per_channel:

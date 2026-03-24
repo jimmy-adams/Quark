@@ -96,7 +96,7 @@ def apply_pre_hw_constrain_passes(model: torch.fx.GraphModule) -> torch.fx.Graph
     # 2. transfer single bn to conv2d layer
     pass_manager.add_pass(opt_pre_qt_pass.ConvertBn2D2ConvQOPass())
 
-    # 3. transfer mean bn to globalavgpooling(adaptive_avg_pool2d) layer if appliable
+    # 3. transfer mean bn to globalavgpooling(adaptive_avg_pool2d) layer if applicable
     pass_manager.add_pass(opt_pre_qt_pass.ConvertReduceMean2GapQOPass())
     # 4. split large global average pooling to smaler two pooling layer
     pass_manager.add_pass(opt_pre_qt_pass.SplitLargeKernelPoolQOPass())

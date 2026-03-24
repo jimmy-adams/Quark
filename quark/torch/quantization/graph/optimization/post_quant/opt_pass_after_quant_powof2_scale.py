@@ -64,11 +64,11 @@ def _is_has_one_user_and_followed_quantizer(m: GraphModule, n: Node) -> bool:
 
 
 def _get_out_quantizer_node(
-    graph_module: GraphModule, node: Node, start_depth: int, threthold_depth: int = 2
+    graph_module: GraphModule, node: Node, start_depth: int, threshold_depth: int = 2
 ) -> Node | None:
-    if start_depth > threthold_depth:
+    if start_depth > threshold_depth:
         return None
-    if start_depth <= threthold_depth and is_quantizer_node(graph_module, node):
+    if start_depth <= threshold_depth and is_quantizer_node(graph_module, node):
         return node
     start_depth += 1
     if len(node.users) > 1:
@@ -77,7 +77,7 @@ def _get_out_quantizer_node(
     if len(node.users) == 0:
         return None
     next_user = next(iter(node.users))
-    return _get_out_quantizer_node(graph_module, next_user, start_depth, threthold_depth)
+    return _get_out_quantizer_node(graph_module, next_user, start_depth, threshold_depth)
 
 
 class ConvertClip2ReLUQOPass(OptPassBase):
@@ -550,7 +550,7 @@ class AdjustShiftCutQOPass(AdjustShiftBase):
             ):
                 logger.warning(
                     "AdjustShiftCut as input/weight/output quantizer scale is not single scale, \
-                                not appliable for NPU deploy, skip"
+                                not applicable for NPU deploy, skip"
                 )
                 continue
             # get pos
@@ -616,7 +616,7 @@ class AdjustShiftBiasQOPass(AdjustShiftBase):
             ):
                 logger.warning(
                     "AdjustShiftBiasQOPass as input/weight/output/bias quantizer scale is not single scale, \
-                                not appliable for NPU deploy, skip"
+                                not applicable for NPU deploy, skip"
                 )
                 continue
 

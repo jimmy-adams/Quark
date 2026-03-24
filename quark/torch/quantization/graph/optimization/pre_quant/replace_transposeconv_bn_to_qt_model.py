@@ -77,7 +77,7 @@ def replace_transposeconv2dbn_quantconv_module(m: GraphModule) -> GraphModule:
             )
         ) or (not is_all_nodes_save_parameters(m, need_check_node)):
             logger.warning(
-                f"Skip replace node: {transposeconv.name} and {bn_node.name} to QuantizedConvBatchNorm2d, bacause not all args (Nodes): {need_check_node} save Parameters."
+                f"Skip replace node: {transposeconv.name} and {bn_node.name} to QuantizedConvBatchNorm2d, because not all args (Nodes): {need_check_node} save Parameters."
             )
 
             recognized_but_not_optimized += 1

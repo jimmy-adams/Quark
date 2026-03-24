@@ -163,7 +163,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             )  # w & b: per_channel, a: per_tensor
             if (not cond_1) and (not cond_2):
                 logger.warning(
-                    "AdjustBiasScale: Bias: int32 quant format, scale_bias = scale_w * scale_a, the dimension mismatch. pleach check Quantconfig"
+                    "AdjustBiasScale: Bias: int32 quant format, scale_bias = scale_w * scale_a, the dimension mismatch. please check QuantConfig"
                 )
                 continue
 
