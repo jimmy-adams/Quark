@@ -15,6 +15,7 @@ import ryzenai_onnx_utils.postprocess as postprocesser
 import ryzenai_onnx_utils.preprocess as preprocesser
 import ryzenai_onnx_utils.strategy_builder as strategy_builder
 import ryzenai_onnx_utils.strategy_builder.llm as llm_strategy_builder
+import ryzenai_onnx_utils.strategy_builder.sd as sd_strategy_builder
 import ryzenai_onnx_utils.strategy_builder.vit as vit_strategy_builder
 import ryzenai_onnx_utils.utils
 
@@ -112,6 +113,26 @@ class LlmArgs(OptimizeArgs):
             f"LlmArgs(input_model={self.input_model}, output_model={self.output_model}, "
             f"prefill={self.prefill}, token={self.token}, priority={self.priority}, "
             f"jit={self.jit}, lora={self.lora})"
+        )
+
+
+class SdArgs(OptimizeArgs):
+    def __init__(self, args: argparse.Namespace):
+        super().__init__(args)
+        self.optimize_subparser: str = getattr(args, "optimize_subparser", "")
+        self.model_type: sd_strategy_builder.SDModel = getattr(args, "model_type", sd_strategy_builder.SDModel.AUTO)
+        self.partition_strategy: str | None = getattr(args, "partition_strategy", None)
+        self.attributes: list[str] = args.attributes or []
+        self.fixed_shapes: list[str] = args.fixed_shapes or []
+        self.resolutions: str | None = getattr(args, "resolutions", None)
+        self.turbo: bool = args.turbo
+
+    def __str__(self):
+        return (
+            f"SdArgs(input_model={self.input_model}, output_model={self.output_model}, "
+            f"model_type={self.model_type}, partition_strategy={self.partition_strategy}, "
+            f"attributes={self.attributes}, fixed_shapes={self.fixed_shapes}, "
+            f"resolutions={self.resolutions}, turbo={self.turbo})"
         )
 
 
@@ -338,10 +359,61 @@ def configure_parser(subparser: argparse._SubParsersAction):
     vit_parser.add_argument("--height", type=int, required=True, help="Image height for fixed-shape preprocess")
     vit_parser.add_argument("--width", type=int, required=True, help="Image width for fixed-shape preprocess")
 
+    sd_parser = optimize_subparsers.add_parser("sd", help="Stable Diffusion model optimization")
+    sd_parser.add_argument(
+        "--model-type",
+        help="Stable Diffusion model type (default: infer from path)",
+        type=sd_strategy_builder.SDModel,
+        default=sd_strategy_builder.SDModel.AUTO,
+        choices=sd_strategy_builder.SUPPORTED_SD_MODELS,
+    )
+    sd_parser.add_argument(
+        "--partition-strategy",
+        type=str,
+        default=None,
+        help="Override partition strategy yaml (e.g. sd15_unet_bfp.yaml)",
+    )
+    sd_parser.add_argument(
+        "--attributes",
+        help=(
+            "Forward partition attribute overrides to internal partition step, "
+            "in key=value format (e.g. dynamic_shape_list='[{\"x\":64}]')"
+        ),
+        action="extend",
+        nargs="+",
+        type=str,
+    )
+    sd_parser.add_argument(
+        "--fixed-shapes",
+        metavar="KEY=VALUE",
+        nargs="+",
+        default=[],
+        help=(
+            "Pass fixed-shape overrides through to preprocess to avoid interactive prompts, "
+            "e.g. --fixed-shapes graphs=1 batch=1 channels=4 height=64 width=64"
+        ),
+    )
+    # The following are sugar for dynamic_shape_list injection, if
+    sd_parser.add_argument(
+        "--resolutions",
+        type=str,
+        help=(
+            "Resolution buckets for SD dynamic shape generation. Supports presets: 5x, 8x, 20; "
+            'or a custom list like "[512x512,1024x1024]"'
+        ),
+    )
+    sd_parser.add_argument(
+        "--turbo",
+        action="store_true",
+        help=(
+            "Use batch=1 preset for SD UNet/DiT/Flux partition attributes. Default is batch=2. VAE always uses batch=1."
+        ),
+    )
+
     return optimize_parser
 
 
-def _check_output(args: LlmArgs, path: Path, prompt: str, force_default: str) -> bool:
+def _check_output(args: OptimizeArgs, path: Path, prompt: str, force_default: str) -> bool:
     if not path.exists():
         return False
 
@@ -369,12 +441,12 @@ def _check_output(args: LlmArgs, path: Path, prompt: str, force_default: str) ->
     return True
 
 
-def check_output_cache(args: LlmArgs, cache_path: Path, force_default: str = "y") -> bool:
+def check_output_cache(args: OptimizeArgs, cache_path: Path, force_default: str = "y") -> bool:
     prompt = f"Output cache {cache_path} already exists"
     return _check_output(args, cache_path, prompt, force_default)
 
 
-def check_output_model(args: LlmArgs, model_path: Path, force_default: str = "y") -> None:
+def check_output_model(args: OptimizeArgs, model_path: Path, force_default: str = "y") -> None:
     prompt = f"Output model {model_path} already exists"
     return _check_output(args, model_path, prompt, force_default)
 
@@ -382,7 +454,7 @@ def check_output_model(args: LlmArgs, model_path: Path, force_default: str = "y"
 DEFAULT_DD_CACHE_PREFIX = "cache"
 
 
-def partition(args: LlmArgs, strategy: str):
+def partition(args: OptimizeArgs, strategy: str):
     if check_output_model(args, args.output_model):
         return
 
@@ -400,6 +472,9 @@ def partition(args: LlmArgs, strategy: str):
     ]
     if args.force:
         cmd.append("--force")
+    partition_attributes = getattr(args, "attributes", None)
+    if isinstance(partition_attributes, list) and partition_attributes:
+        cmd.extend(["--attributes", *partition_attributes])
     if output_model_name.startswith("tmp_"):
         cmd.extend(["--dd-files-path", f"{DEFAULT_DD_CACHE_PREFIX}_{output_model_name}"])
     if args.dry_run:
@@ -488,6 +563,28 @@ def llm_preprocess_optimize(args: LlmArgs, output_model: Path):
         "--optimize",
         "llm",
     ]
+
+    preprocess(cmd, args.dry_run)
+
+
+def sd_preprocess_optimize(args: SdArgs, output_model: Path, model_type: sd_strategy_builder.SDModel):
+    if check_output_model(args, output_model, "c"):
+        return
+    _logger.info("Preprocessing SD model %s", args.input_model)
+    optimize_type, save_as_external = sd_strategy_builder.preprocess_options(model_type)
+    cmd = [
+        "preprocess",
+        args.input_model.as_posix(),
+        output_model.as_posix(),
+        "--optimize",
+        optimize_type,
+    ]
+    if args.fixed_shapes:
+        cmd.extend(["--fixed-shapes"])
+        for key, value in args.fixed_shapes.items():
+            cmd.extend([f"{key}={value}"])
+    if save_as_external:
+        cmd.append("--save-as-external")
 
     preprocess(cmd, args.dry_run)
 
@@ -1004,6 +1101,45 @@ def vit_optimize(args: VitArgs):
     _logger.info("Optimized VIT model saved to %s", global_output_model)
 
 
+def sd_optimize(args: SdArgs):
+    global_output_model = args.output_model
+    if global_output_model.parent == Path.cwd():
+        _logger.error("Output model cannot be in the current working directory")
+        sys.exit(-1)
+
+    if check_output_model(args, global_output_model):
+        return
+
+    if check_output_cache(args, global_output_model.parent / DEFAULT_DD_CACHE_PREFIX):
+        return
+
+    model_type = (
+        args.model_type
+        if args.model_type != sd_strategy_builder.SDModel.AUTO
+        else sd_strategy_builder.infer_model_type(args.input_model)
+    )
+    sd_strategy_builder.apply_shape_presets(args, model_type)
+    strategy = args.partition_strategy or sd_strategy_builder.default_partition_strategy(model_type)
+    if args.partition_strategy is None and model_type in {
+        sd_strategy_builder.SDModel.SD15_VAE_ENCODER,
+        sd_strategy_builder.SDModel.SD15_VAE_DECODER,
+        sd_strategy_builder.SDModel.SD3_VAE_ENCODER,
+        sd_strategy_builder.SDModel.SD3_VAE_DECODER,
+    }:
+        _logger.info("Auto-selected VAE strategy: %s", strategy)
+
+    output_dir = global_output_model.parent
+    tmp_preprocess_model = output_dir / "optimized.onnx"
+    sd_preprocess_optimize(args, tmp_preprocess_model, model_type)
+
+    args.input_model = tmp_preprocess_model
+    args.output_model = global_output_model
+    partition(args, strategy)
+
+    _clean_output_dir(args, tmp_preprocess_model, global_output_model)
+    _logger.info("Optimized SD model saved to %s", global_output_model)
+
+
 def main(args):
     args.input_model = Path(args.input_model).resolve()
     args.output_model = Path(args.output_model).resolve()
@@ -1014,5 +1150,8 @@ def main(args):
     elif args.optimize_subparser == "vit":
         vit_args = VitArgs(args)
         vit_optimize(vit_args)
+    elif args.optimize_subparser == "sd":
+        sd_args = SdArgs(args)
+        sd_optimize(sd_args)
     else:
         raise ValueError(f"Unexpected optimize subparser {args.optimize_subparser} passed")
