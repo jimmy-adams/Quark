@@ -84,9 +84,11 @@ ZERO_POINT_TYPE_MAP = {"int32": ZeroPointType.int32, "float32": ZeroPointType.fl
 
 def get_per_tensor_observer(observer_method: str | None = None) -> type[ObserverBase] | None:
     if observer_method:
-        assert observer_method in PER_TENSOR_OBSERVER_METHOD_MAP, (
-            f"Invalid observer method. Valid observer methods are {list(PER_TENSOR_OBSERVER_METHOD_MAP.keys())}"
-        )
+        if observer_method not in PER_TENSOR_OBSERVER_METHOD_MAP:
+            raise ValueError(
+                f"Invalid observer_method '{observer_method}'. "
+                f"Valid options: {list(PER_TENSOR_OBSERVER_METHOD_MAP.keys())}"
+            )
         observer_cls = PER_TENSOR_OBSERVER_METHOD_MAP[observer_method]
     else:
         observer_cls = None
@@ -95,7 +97,8 @@ def get_per_tensor_observer(observer_method: str | None = None) -> type[Observer
 
 def get_scale_type(scale_type: str | None = None) -> ScaleType | None:
     if scale_type:
-        assert scale_type in SCALE_TYPE_MAP, f"Invalid scale type. Valid scale types are {list(SCALE_TYPE_MAP.keys())}"
+        if scale_type not in SCALE_TYPE_MAP:
+            raise ValueError(f"Invalid scale_type '{scale_type}'. Valid options: {list(SCALE_TYPE_MAP.keys())}")
         ret = SCALE_TYPE_MAP[scale_type]
     else:
         ret = None
@@ -104,9 +107,8 @@ def get_scale_type(scale_type: str | None = None) -> ScaleType | None:
 
 def get_round_method(round_method: str | None = None) -> RoundType | None:
     if round_method:
-        assert round_method in ROUND_METHOD_MAP, (
-            f"Invalid round method. Valid round methods are {list(ROUND_METHOD_MAP.keys())}"
-        )
+        if round_method not in ROUND_METHOD_MAP:
+            raise ValueError(f"Invalid round_method '{round_method}'. Valid options: {list(ROUND_METHOD_MAP.keys())}")
         ret = ROUND_METHOD_MAP[round_method]
     else:
         ret = None
@@ -115,9 +117,10 @@ def get_round_method(round_method: str | None = None) -> RoundType | None:
 
 def get_zero_point_type(zero_point_type: str | None = None) -> ZeroPointType | None:
     if zero_point_type:
-        assert zero_point_type in ZERO_POINT_TYPE_MAP, (
-            f"Invalid zero point type, Valid zero point type method are {list(ZERO_POINT_TYPE_MAP.keys())}"
-        )
+        if zero_point_type not in ZERO_POINT_TYPE_MAP:
+            raise ValueError(
+                f"Invalid zero_point_type '{zero_point_type}'. Valid options: {list(ZERO_POINT_TYPE_MAP.keys())}"
+            )
         ret = ZERO_POINT_TYPE_MAP[zero_point_type]
     else:
         ret = None
@@ -386,7 +389,11 @@ class QLayerConfig(BaseQLayerConfig):
             if quantization_spec is not None:
                 if isinstance(quantization_spec, QTensorConfig):
                     quantization_spec = [quantization_spec]
-                assert isinstance(quantization_spec, list), "quantization_spec must a list"
+                if not isinstance(quantization_spec, list):
+                    raise TypeError(
+                        f"quantization_spec for '{tensor_name}' must be a QTensorConfig or list of QTensorConfig, "
+                        f"got {type(quantization_spec).__name__}."
+                    )
                 for quant_spec in quantization_spec:
                     if quant_spec.qscheme == QSchemeType.per_group and not quant_spec.is_dynamic:
                         raise ValueError(
@@ -421,7 +428,11 @@ class QLayerConfig(BaseQLayerConfig):
                 return None
             elif isinstance(config, list):
                 specs = [QTensorConfig.from_dict(c) for c in config]
-                assert all(spec is not None for spec in specs), "all quantization specs must be valid (not None)"
+                if not all(spec is not None for spec in specs):
+                    raise ValueError(
+                        "All quantization specs in the config must be valid (not None). "
+                        "Check that the config dict contains valid QTensorConfig data."
+                    )
                 # After verification, all items are guaranteed to be QTensorConfig
                 return specs  # type: ignore[return-value]
             else:
@@ -1829,13 +1840,23 @@ class QTensorConfig(BaseQTensorConfig):
         #    2. fake_quantize_fp8_e4m3: qscheme, axis (if channel/group), group_size
         #    3. fake_quantize_fp8_e5m2: qscheme, axis (if channel/group), group_size
         #    4. fake_quantize_fp4_fp6:  qscheme, axis (if channel/group), group_size, quant_dtype(channel/group)
-        assert self.observer_cls is not None, "Supplied QTensorConfig's observer_cls is None"
-        assert self.qscheme is not None, "Supplied QTensorConfig's qscheme is None"
+        if self.observer_cls is None:
+            raise ValueError(
+                "QTensorConfig requires observer_cls to be specified. "
+                "Please provide an observer class (e.g., PerTensorMinMaxObserver)."
+            )
+        if self.qscheme is None:
+            raise ValueError(
+                "QTensorConfig requires qscheme to be specified. "
+                "Please provide a QSchemeType (e.g., QSchemeType.per_tensor)."
+            )
 
         if self.qscheme == QSchemeType.per_tensor:
-            assert self.observer_cls in PER_TENSOR_OBSERVERS, (
-                f"You select Tensor wise quant, the observer_cls you select is {self.observer_cls} not support tensor wise quant."
-            )
+            if self.observer_cls not in PER_TENSOR_OBSERVERS:
+                raise ValueError(
+                    f"Observer {self.observer_cls} does not support per-tensor quantization. "
+                    f"Supported observers: {PER_TENSOR_OBSERVERS}"
+                )
 
         elif self.qscheme == QSchemeType.per_channel:
             if self.observer_cls not in PER_CHANNEL_OBSERVERS:
@@ -1874,9 +1895,13 @@ class QTensorConfig(BaseQTensorConfig):
             )
 
     def set_group_size(self, group_size: int) -> None:
-        assert isinstance(group_size, int) and (group_size > 0 or group_size == -1), (
-            "Group size must be a positive integer or -1 (which means group size equals to dimension size)."
-        )
+        if not isinstance(group_size, int):
+            raise TypeError(f"group_size must be an integer, got {type(group_size).__name__}.")
+        if not (group_size > 0 or group_size == -1):
+            raise ValueError(
+                "group_size must be a positive integer or -1 "
+                f"(which means group size equals to dimension size), got {group_size}."
+            )
         self.group_size = group_size
 
     def to_dict(self) -> dict[str, Any]:

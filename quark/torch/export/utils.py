@@ -190,7 +190,10 @@ def _build_quantized_model(
         return model
 
     custom_mode = model_config.quantization_config["quant_method"]
-    assert custom_mode in ["fp8", "awq", "quark"], f"Unsupported quantization method: {custom_mode}"
+    if custom_mode not in ["fp8", "awq", "quark"]:
+        raise ValueError(
+            f"Unsupported quantization method: '{custom_mode}'. Supported methods: ['fp8', 'awq', 'quark']."
+        )
 
     is_kv_cache = False
     model_state_dict, is_kv_cache, kv_layers_name = preprocess_import_info(
@@ -353,7 +356,10 @@ def _convert_quantized_model(model: nn.Module, model_config: "PretrainedConfig")
         return model
 
     custom_mode = model_config.quantization_config["quant_method"]
-    assert custom_mode in ["fp8", "awq", "quark"], f"Unsupported quantization method: {custom_mode}"
+    if custom_mode not in ["fp8", "awq", "quark"]:
+        raise ValueError(
+            f"Unsupported quantization method: '{custom_mode}'. Supported methods: ['fp8', 'awq', 'quark']."
+        )
 
     is_real_quantized_mode = model_config.weight_format != "fake_quantized"
     if custom_mode == "fp8" and is_real_quantized_mode and torch.version.hip is not None:

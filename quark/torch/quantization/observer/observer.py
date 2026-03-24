@@ -362,9 +362,10 @@ class PerTensorMinMaxObserver(UniformScalingObserver):
 class PerTensorPowOf2MinMaxObserver(PerTensorMinMaxObserver):
     def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
-        assert qspec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int32], (
-            "Currently PerTensorPowOf2Observer only support int8, uint8 and int32 Dtype"
-        )
+        if qspec.dtype not in [Dtype.int8, Dtype.uint8, Dtype.int32]:
+            raise ValueError(
+                f"PerTensorPowOf2MinMaxObserver only supports int8, uint8, and int32 dtypes, got {qspec.dtype}."
+            )
 
         self.record_scale: list[float] = []
         self.record_zp: list[float] = []
@@ -578,9 +579,10 @@ class PerChannelMinMaxObserver(UniformScalingObserver):
 class PerChannelPowOf2MinMaxObserver(PerChannelMinMaxObserver):
     def __init__(self, qspec: QTensorConfig, device: torch.device | None = None) -> None:
         super().__init__(qspec, device)
-        assert qspec.dtype in [Dtype.int8, Dtype.uint8, Dtype.int32], (
-            "Currently PerChannelPowOf2MinMaxObserver only support int8, uint8 and int32 Dtype"
-        )
+        if qspec.dtype not in [Dtype.int8, Dtype.uint8, Dtype.int32]:
+            raise ValueError(
+                f"PerChannelPowOf2MinMaxObserver only supports int8, uint8, and int32 dtypes, got {qspec.dtype}."
+            )
 
         self.record_scale_zp: list[torch.Tensor] = []
         self.compute_device = "cpu"

@@ -440,7 +440,10 @@ class ModelQuantizer:
         A helper function that warns when a MoE module
         received 0 token throughout the calibration process.
         """
-        assert 0.0 <= TOKEN_DISTRIBUTION_THRESHOLD <= 1.0, "threshold should be in [0.0, 1.0]"
+        if not (0.0 <= TOKEN_DISTRIBUTION_THRESHOLD <= 1.0):
+            raise ValueError(
+                f"QUARK_TOKEN_DISTRIBUTION_THRESHOLD must be in [0.0, 1.0], got {TOKEN_DISTRIBUTION_THRESHOLD}."
+            )
         total_token_count = count_calibration_tokens(dataloader)
         if total_token_count == 0:
             logger.warning("No tokens found in calibration dataset. Skipping token distribution check.")
@@ -744,9 +747,19 @@ def from_float_and_dict(
         weight_scale = param_dict[layer_name + ".weight_scale"]
         weight_zero_point = param_dict[layer_name + ".weight_zero_point"]
         if compressed:
-            assert isinstance(weight_qspec, QTensorConfig), "weight_qspec must be QTensorConfig instance"
-            assert isinstance(weight_qspec.qscheme, QSchemeType), "weight_qspec.qscheme must be QSchemeType instance"
-            assert isinstance(weight_qspec.dtype, Dtype), "weight_qspec.dtype must be Dtype instance"
+            if not isinstance(weight_qspec, QTensorConfig):
+                raise TypeError(
+                    f"weight_qspec must be a QTensorConfig instance, got {type(weight_qspec).__name__}. "
+                    "The quantization config JSON may be corrupted."
+                )
+            if not isinstance(weight_qspec.qscheme, QSchemeType):
+                raise TypeError(
+                    f"weight_qspec.qscheme must be a QSchemeType instance, got {type(weight_qspec.qscheme).__name__}."
+                )
+            if not isinstance(weight_qspec.dtype, Dtype):
+                raise TypeError(
+                    f"weight_qspec.dtype must be a Dtype instance, got {type(weight_qspec.dtype).__name__}."
+                )
             pack_method = create_pack_method(qscheme=weight_qspec.qscheme.value, dtype=weight_qspec.dtype.value)
             weight_tensor = pack_method.unpack(
                 weight_tensor,
