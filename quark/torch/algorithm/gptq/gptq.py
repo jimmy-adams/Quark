@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import math
-import os
 import time
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -26,7 +25,7 @@ from quark.torch.algorithm.common import BaseHessianAlgorithm, BaseHessianProces
 from quark.torch.algorithm.utils.module import get_device
 from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.tensor_quantize import ScaledFakeQuantize
-from quark.torch.utils import QUARK_DISABLE_CUDA_GRAPH
+from quark.torch.utils import QUARK_DISABLE_CUDA_GRAPH, QUARK_GPTQ_DEBUG
 
 logger = ScreenLogger(__name__)
 
@@ -373,7 +372,7 @@ class GPTQ(BaseHessianAlgorithm):
 
     def add_batch_quantized(self, inp: torch.Tensor, out: torch.Tensor, name: str) -> None:
         assert self.H is not None
-        if os.environ.get("DEBUG"):
+        if QUARK_GPTQ_DEBUG:
             self.inp1 = inp
             self.out1 = out
         if len(inp.shape) == 2:

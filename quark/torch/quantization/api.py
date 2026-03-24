@@ -52,7 +52,9 @@ from quark.torch.quantization.tensor_quantize import (
 )
 from quark.torch.quantization.utils import count_calibration_tokens, deep_compare
 from quark.torch.utils import (
+    QUARK_CHECK_SCALE,
     QUARK_COUNT_OBSERVED_SAMPLES,
+    QUARK_DEBUG,
     QUARK_TOKENS_DISTRIBUTION_PATH,
     TOKEN_DISTRIBUTION_THRESHOLD,
     create_pack_method,
@@ -202,8 +204,8 @@ class ModelQuantizer:
             self._check_token_distribution(model, dataloader)
 
         # Optionally, collect statistics on the quantization errors over the network weights/activations.
-        if os.environ.get("QUARK_DEBUG", None) is not None:
-            log_dir = Path(os.environ["QUARK_DEBUG"])
+        if QUARK_DEBUG is not None:
+            log_dir = Path(QUARK_DEBUG)
             log_dir.mkdir(parents=True, exist_ok=True)
 
             stats: dict[str, Any] = {}
@@ -213,7 +215,7 @@ class ModelQuantizer:
                 collect_quantization_statistics(model, dataloader, stats, log_dir)
 
         # Check the scale of the quantized model.
-        if os.getenv("QUARK_CHECK_SCALE") == "1":
+        if QUARK_CHECK_SCALE:
             check_scale_stats(model, self.config)
 
         # Add quant_config to attribute of the quantized model, so that it can be used for export

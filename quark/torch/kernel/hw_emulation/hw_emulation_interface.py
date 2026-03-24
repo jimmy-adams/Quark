@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 from functools import partial
 from typing import Any
 
@@ -30,7 +29,7 @@ from quark.torch.quantization.utils import (
     reshape_to_blocks,
     t_exponent,
 )
-from quark.torch.utils import TRITON_GPU_SUPPORTS_FP8, assert_no_nan
+from quark.torch.utils import QUARK_AWQ_MEMORY_OPTIMIZATION, TRITON_GPU_SUPPORTS_FP8, assert_no_nan
 
 # impl_abstract renamed to register_fake in PyTorch 2.4
 # TODO: Remove this once we drop pytorch<=2.4 support.
@@ -566,7 +565,10 @@ def fake_quantize_fp4_fp6(
 
 
 def fake_quantize_fp4_per_tensor_with_scale(inputs: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    pass  # TODO
+    raise NotImplementedError(
+        "FP4 per-tensor fake quantization is not yet implemented. "
+        "Use per-group quantization (QSchemeType.per_group) instead."
+    )
 
 
 def fake_quantize_fp4_fp6_per_channel_with_scale(
@@ -832,7 +834,6 @@ def fake_quantize_per_channel_affine(
 
     The function ``torch.fake_quantize_per_channel_affine`` does not support CUDA Graph, but this one does.
     """
-    QUARK_AWQ_MEMORY_OPTIMIZATION = os.environ.get("QUARK_AWQ_MEMORY_OPTIMIZATION", None) == "1"
     # Currently torch.fake_quantize_per_channel_affine saves more gpu memory
     if QUARK_AWQ_MEMORY_OPTIMIZATION:
         return torch.fake_quantize_per_channel_affine(input, scale, zero_point, axis, quant_min, quant_max)

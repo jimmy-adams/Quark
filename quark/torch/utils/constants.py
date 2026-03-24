@@ -56,6 +56,48 @@ if QUARK_TORCH_COMPILE_MODE != "max-autotune-no-cudagraphs":
 
 QUARK_ALGO_DEBUG = os.environ.get("QUARK_ALGO_DEBUG", "0") == "1"
 
+# --- Debug/Diagnostic ---
+
+# Enable activation histogram saving during quantization debug
+# Usage: QUARK_DEBUG_ACT_HIST=1
+QUARK_DEBUG_ACT_HIST = os.environ.get("QUARK_DEBUG_ACT_HIST", "0") == "1"
+
+# Path to pickled input tensor for debug activation collection
+# Usage: QUARK_DEBUG_INPUT_PICKLE=/path/to/input.pkl
+QUARK_DEBUG_INPUT_PICKLE = os.environ.get("QUARK_DEBUG_INPUT_PICKLE", None)
+
+# Debug output directory for quantization statistics and plots
+# Usage: QUARK_DEBUG=/path/to/debug/output
+QUARK_DEBUG = os.environ.get("QUARK_DEBUG", None)
+
+# --- AWQ Algorithm ---
+
+# Enable GPU memory optimization during AWQ (forces SDPA attention)
+# Usage: QUARK_AWQ_MEMORY_OPTIMIZATION=1
+QUARK_AWQ_MEMORY_OPTIMIZATION = os.environ.get("QUARK_AWQ_MEMORY_OPTIMIZATION", "0") == "1"
+
+if QUARK_AWQ_MEMORY_OPTIMIZATION:
+    logger.info("Enabling AWQ memory optimization in AMD Quark as QUARK_AWQ_MEMORY_OPTIMIZATION=1.")
+
+# Save AWQ activation scales to file
+# Usage: QUARK_SAVE_ACTIVATION_SCALES=true  (note: uses "true", not "1")
+QUARK_SAVE_ACTIVATION_SCALES = os.environ.get("QUARK_SAVE_ACTIVATION_SCALES", None) == "true"
+
+# Filename for saved activation scales
+QUARK_ACTIVATION_SCALES_FILENAME = os.environ.get("QUARK_ACTIVATION_SCALES_FILENAME", "activation_scales_awq.pt")
+
+# --- GPTQ Algorithm ---
+
+# Store input/output tensors on GPTQ instance for manual debugging
+# Usage: QUARK_GPTQ_DEBUG=1  (renamed from generic "DEBUG")
+QUARK_GPTQ_DEBUG = os.environ.get("QUARK_GPTQ_DEBUG", "0") == "1"
+
+# --- Validation ---
+
+# Enable scale validation after quantization
+# Usage: QUARK_CHECK_SCALE=1
+QUARK_CHECK_SCALE = os.environ.get("QUARK_CHECK_SCALE", "0") == "1"
+
 
 GFX_SUPPORT_FP8 = {"gfx942", "gfx950"}
 if torch.version.cuda is not None or (
