@@ -192,7 +192,6 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
               model_name: chatglm3-6b
               model_path_suffix: zai-org/chatglm3-6b
@@ -274,7 +273,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_gptq"
               model_name: chatglm3-6b
               model_path_suffix: zai-org/chatglm3-6b
@@ -356,7 +354,6 @@ jobs:
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_group_asym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: zai-org/chatglm3-6b
@@ -591,7 +588,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_uint4_per_channel_asym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: zai-org/chatglm3-6b
@@ -714,7 +710,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_int4_per_group_sym_with_awq"
               model_name: chatglm3-6b
               model_path_suffix: zai-org/chatglm3-6b
@@ -878,7 +873,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_mxfp4_awq"
               model_name: chatglm3-6b
               model_path_suffix: zai-org/chatglm3-6b
