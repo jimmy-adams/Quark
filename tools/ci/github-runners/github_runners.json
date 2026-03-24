@@ -92,5 +92,41 @@
       "account": "z1aieinfra",
       "runner_path": "/scratch/actions-runner-8"
     }
+  },
+  "smc300x-ccs-aus-e02-19.prov.aus.ccs.cpe.ice.amd.com": {
+    "smc300x-ccs-aus-e02-19-5": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-5"
+    },
+    "smc300x-ccs-aus-e02-19-6": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-6"
+    },
+    "smc300x-ccs-aus-e02-19-7": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-7"
+    },
+    "smc300x-ccs-aus-e02-19-8": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-8"
+    }
+  },
+  "smch200x-ccs-aus-e02-40.prov.aus.ccs.cpe.ice.amd.com": {
+    "smch200x-ccs-aus-e02-40-5": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-5"
+    },
+    "smch200x-ccs-aus-e02-40-6": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-6"
+    },
+    "smch200x-ccs-aus-e02-40-7": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-7"
+    },
+    "smch200x-ccs-aus-e02-40-8": {
+      "account": "z1aieinfra",
+      "runner_path": "/scratch/actions-runner-8"
+    }
   }
 }
