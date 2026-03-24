@@ -264,8 +264,8 @@ class ScaledFakeQuantize(FakeQuantizeBase):
                     self.qscheme_str_name,
                     mx_element_dtype_value,
                 )
-            except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
-                raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE + f" Error: {e}")
+            except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:  # pragma: no cover
+                raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE) from e
 
         return X
 
@@ -582,8 +582,8 @@ class FrozenScaledFakeQuantize(nn.Module):
                 self.qscheme_str_name,
                 mx_element_dtype_value,
             )
-        except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
-            raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE + f" Error: {e}")
+        except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:  # pragma: no cover
+            raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE) from e
 
         assert isinstance(X, torch.Tensor)
 
@@ -874,8 +874,8 @@ class SequentialQuantize(nn.Sequential):
                 scale_module.qscheme_str_name,
                 None,
             )
-        except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:
-            raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE + f" Error: {e}")
+        except PYTORCH_DYNAMO_RECOMPILE_EXCEPTION as e:  # pragma: no cover
+            raise PYTORCH_DYNAMO_RECOMPILE_EXCEPTION(PYTORCH_DYNAMO_RECOMPILE_MESSAGE) from e
 
         assert isinstance(result, torch.Tensor)  # Runtime check to ensure correct type
         return result

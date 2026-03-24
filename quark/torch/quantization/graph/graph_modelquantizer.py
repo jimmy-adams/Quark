@@ -80,7 +80,7 @@ class FxGraphQuantizer(ModelQuantizer):
     # Step 2 precheck
     def _pre_check_before_quant(self, model: GraphModule) -> None:
         """
-        TODO check whether the GraphModule satisfied enquirements
+        TODO check whether the GraphModule satisfied requirements
         All check should be packaged here
         """
         pre_quant_model_and_config_checks(model, self.config)
