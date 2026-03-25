@@ -1967,3 +1967,128 @@ def test_prequantized_export_import(model_id: str, expected_layer_type: str, wei
         Import Format:            Json-safetensors
     """
     _run_prequantized_export_import_test(model_id, expected_layer_type, weight_format)
+
+
+MOE_TEST_MODELS = [
+    pytest.param(
+        "optimum-intel-internal-testing/tiny-random-llama4",
+        "AutoModelForImageTextToText",
+        id="llama4",
+    ),
+    pytest.param(
+        "amd-quark/tiny-random-qwen3_moe",
+        "AutoModelForCausalLM",
+        id="qwen3_moe",
+    ),
+    pytest.param(
+        "optimum-intel-internal-testing/tiny-random-granitemoehybrid",
+        "AutoModelForCausalLM",
+        id="granitemoehybrid",
+    ),
+    pytest.param(
+        "optimum-intel-internal-testing/tiny-random-gpt-oss-mxfp4",
+        "AutoModelForCausalLM",
+        id="gpt_oss",
+    ),
+]
+
+
+@pytest.mark.parametrize("model_id, auto_cls_name", MOE_TEST_MODELS)
+@pytest.mark.parametrize("weight_format", ["real_quantized"])
+def test_moe_reload_with_prepare_for_moe_quant(model_id: str, auto_cls_name: str, weight_format: str):
+    """
+    Test that prepare_for_moe_quant preserves model outputs and that MoE models
+    can be correctly reloaded using prepare_for_moe_quant(reload=True).
+
+    The test verifies:
+    1. prepare_for_moe_quant does not change model outputs (module replacement is numerically equivalent)
+    2. Full reload flow: quantize -> export -> skeleton from_config -> import -> verify outputs
+
+    Test Features:
+        Models:                   llama4, qwen3_moe, granitemoehybrid, gpt_oss
+        MoE Preparation:          prepare_for_moe_quant / prepare_for_moe_quant(reload=True)
+        Import Format:            Json-safetensors
+        Quantization Method:      INT8 per-tensor
+    """
+    import transformers
+
+    auto_cls = getattr(transformers, auto_cls_name)
+
+    # 1. Verify prepare_for_moe_quant does not change model outputs
+    original_model = auto_cls.from_pretrained(model_id, trust_remote_code=True, attn_implementation="eager")
+    original_model.eval()
+    original_model = original_model.to(torch_device)
+
+    with torch.no_grad():
+        pre_patch_outputs = original_model(INPUT_IDS).to_tuple()
+
+    prepare_for_moe_quant(original_model)
+
+    with torch.no_grad():
+        post_patch_outputs = original_model(INPUT_IDS).to_tuple()
+
+    for pre, post in zip(pre_patch_outputs[0], post_patch_outputs[0], strict=False):
+        assert torch.allclose(pre, post, atol=1e-3), "prepare_for_moe_quant should not change model outputs"
+
+    del original_model
+    gc.collect()
+
+    # 2. Full reload flow: quantize -> export -> reload with prepare_for_moe_quant(reload=True)
+    INT8_SPEC = QTensorConfig(
+        dtype=Dtype.int8,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        is_dynamic=False,
+    )
+
+    EXCLUDE_LAYERS = ["lm_head"]
+    quant_config = QConfig(global_quant_config=QLayerConfig(weight=INT8_SPEC), exclude=EXCLUDE_LAYERS)
+
+    with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
+        model = auto_cls.from_pretrained(model_id, trust_remote_code=True, attn_implementation="eager")
+        model.eval()
+        model = model.to(torch_device)
+        prepare_for_moe_quant(model)
+
+        try:
+            calib_dataloader = get_dataloader(model_id, model.device)
+        except Exception:
+            calib_dataloader = DataLoader(INPUT_IDS.to(model.device))
+
+        quantizer = ModelQuantizer(quant_config)
+        quant_model = quantizer.quantize_model(model, calib_dataloader)
+        for i in calib_dataloader:
+            quant_model(i)
+        quant_model = quantizer.freeze(quant_model)
+
+        export_safetensors(model=quant_model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
+
+        with torch.no_grad():
+            ref_outputs = quant_model(INPUT_IDS).to_tuple()
+
+        del quant_model
+        gc.collect()
+
+        q_model = import_model_from_safetensors(
+            None,
+            model_dir=tmpdir,
+            device=torch_device.type,
+            attn_implementation="eager",
+        )
+
+        for _, param in q_model.named_parameters():
+            assert param.device != torch.device("meta"), "All parameters should be materialized"
+        for _, buf in q_model.named_buffers():
+            assert buf.device != torch.device("meta"), "All buffers should be materialized"
+
+        with torch.no_grad():
+            outputs = q_model(INPUT_IDS).to_tuple()
+
+        for ref_output, output in zip(ref_outputs[0], outputs[0], strict=False):
+            if torch_device.type == "cpu":
+                assert torch.equal(ref_output, output)
+            else:
+                assert torch.allclose(output, ref_output, atol=1e-4)

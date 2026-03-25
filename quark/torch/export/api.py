@@ -61,12 +61,25 @@ from quark.torch.utils import getattr_recursive, setattr_recursive
 if is_gguf_available_and_version_0_6_0():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
 if is_transformers_available():
-    from transformers import PreTrainedModel
+    from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, PreTrainedModel
     from transformers.modeling_utils import _get_tied_weight_keys
+    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+    from transformers import AutoModelForImageTextToText
+    from transformers.models.auto.modeling_auto import MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0"):
+    from transformers.initialization import no_init_weights
+elif is_transformers_available():  # pragma: no cover
+    from transformers.modeling_utils import no_init_weights  # type: ignore[attr-defined, no-redef]
 if is_accelerate_available():
+    from accelerate import dispatch_model, init_empty_weights
     from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+    from accelerate.utils import infer_auto_device_map
 if is_safetensors_available():
     from safetensors.torch import save_file
+
+from quark.torch.utils.llm.device_mapping import create_auto_adjusted_device_map
+from quark.torch.utils.llm.model_preparation import get_device_max_memory
 
 __all__ = [
     "export_safetensors",
@@ -876,20 +889,112 @@ class SafetensorsImporter(BaseImporter):
         return model
 
 
-def import_model_from_safetensors(
-    model: torch.nn.Module, model_dir: str, multi_device: bool = False
+def _create_model_skeleton(
+    model_dir: str,
+    trust_remote_code: bool = False,
+    attn_implementation: str = "eager",
 ) -> torch.nn.Module:
     """
-    Imports a quantized model from the local directory ``model_dir`` into a non-quantized model ``model``.
+    Create an empty model skeleton from the config of the Transformers model in ``model_dir``.
 
-    :param torch.nn.Module model: The non-quantized model, that will be transformed in place to a quantized model using the ``"quantization_config"`` in the ``config.json`` file retrieved in the local directory ``model_dir``, and in which quantized weights will be loaded into.
+    Parameters are placed on meta device (zero memory), while buffers (e.g. rotary
+    embeddings) are correctly computed on CPU via ``init_empty_weights(include_buffers=False)`` default.
+
+    :param str model_dir: Directory containing ``config.json``.
+    :param bool trust_remote_code: Whether to trust remote code for custom models.
+    :param str attn_implementation: Attention implementation to use (e.g. ``"eager"``, ``"sdpa"``).
+    :return: A model on meta device with no weights loaded.
+    """
+    config = AutoConfig.from_pretrained(
+        model_dir,
+        trust_remote_code=trust_remote_code,
+        attn_implementation=attn_implementation,
+    )
+    architectures = getattr(config, "architectures", None) or []
+    architecture = architectures[0] if architectures else None
+    auto_map = getattr(config, "auto_map", {})
+
+    model_class: type[AutoModelForCausalLM] | type[AutoModelForImageTextToText] | type[AutoModel]
+    if (
+        architecture and architecture in MODEL_FOR_CAUSAL_LM_MAPPING_NAMES.values()
+    ) or "AutoModelForCausalLM" in auto_map:
+        model_class = AutoModelForCausalLM
+    elif is_transformers_version_higher_or_equal("4.51.0") and (
+        (architecture and architecture in MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES.values())
+        or "AutoModelForImageTextToText" in auto_map
+    ):
+        model_class = AutoModelForImageTextToText
+    elif "AutoModel" in auto_map:  # pragma: no cover
+        model_class = AutoModel
+    else:
+        raise ValueError(
+            f"Cannot determine model class: architectures={architectures}, auto_map={auto_map}. "
+            f"Expected a CausalLM, ImageTextToText, or custom model with auto_map."
+        )
+    logger.info(f"Using {model_class.__name__} for {architecture}")
+
+    with no_init_weights(), init_empty_weights():
+        model = model_class.from_config(config, trust_remote_code=trust_remote_code)  # type: ignore[no-untyped-call]
+
+    return model
+
+
+def import_model_from_safetensors(
+    model: torch.nn.Module | None,
+    model_dir: str,
+    multi_device: bool = False,
+    trust_remote_code: bool = False,
+    attn_implementation: str = "eager",
+    device: str = "cuda",
+    multi_gpu: str | bool | None = False,
+) -> torch.nn.Module:
+    """
+    Imports a quantized model from the local directory ``model_dir``.
+
+    When ``model`` (a non-quantized ``nn.Module``) is provided, quantized weights are loaded into it and returned as-is.
+
+    The option ``model=None`` is only supported for Transformers (https://github.com/huggingface/transformers) models, not arbitrary ``nn.Module``. In this case, a model skeleton is automatically created from the config
+    in ``model_dir`` on meta device (zero memory), quantized weights are loaded, and the
+    model is dispatched to the target device(s) before returning.
+
+    :param model: The model to load weights into, or ``None`` to create a skeleton automatically.
     :param str model_dir: Directory containing the model files (``config.json`` and ``model.safetensors``)
     :param bool multi_device: Whether to use multi-device loading using Accelerate library. Defaults to ``False``.
+    :param bool trust_remote_code: Whether to trust remote code for custom models. Only used when ``model`` is ``None``. Defaults to ``False``.
+    :param str attn_implementation: Attention implementation to use. Only used when ``model`` is ``None``. Defaults to ``"eager"``.
+    :param str device: Target device when not using multi-GPU. Only used when ``model`` is ``None``. Defaults to ``"cuda"``.
+    :param multi_gpu: Multi-GPU strategy. Only used when ``model`` is ``None``. Defaults to ``False``.
 
     :return: The model with loaded weights and proper quantization modules.
     """
     importer = SafetensorsImporter()
-    return importer._import(model=model, model_dir=model_dir, multi_device=multi_device)
+
+    # model is not None → load weights into existing model, return as-is.
+    if model is not None:
+        return importer._import(model=model, model_dir=model_dir, multi_device=multi_device)
+
+    # model is None → create skeleton, load weights, then dispatch to device below.
+    model = _create_model_skeleton(
+        model_dir=model_dir,
+        trust_remote_code=trust_remote_code,
+        attn_implementation=attn_implementation,
+    )
+    model = importer._import(model=model, model_dir=model_dir, multi_device=multi_device)
+
+    if multi_gpu or multi_device:  # pragma: no cover
+        max_memory = get_device_max_memory() if multi_device else None
+        device_map = create_auto_adjusted_device_map(model.config, max_memory=max_memory)
+        if isinstance(device_map, str):
+            logger.warning(
+                "create_auto_adjusted_device_map returned '%s', falling back to infer_auto_device_map", device_map
+            )
+            device_map = infer_auto_device_map(model, max_memory=max_memory)
+        model = dispatch_model(model, device_map)
+    else:
+        model = model.to(device)
+
+    model.eval()
+    return model
 
 
 def save_params(

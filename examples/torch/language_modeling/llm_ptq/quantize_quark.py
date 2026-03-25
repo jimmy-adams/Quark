@@ -14,6 +14,7 @@ import torch
 from transformers import AutoProcessor
 
 from quark.common.profiler import GlobalProfiler, ProfileStep
+from quark.common.utils.log import ScreenLogger
 from quark.torch import (
     LLMTemplate,
     ModelQuantizer,
@@ -39,6 +40,8 @@ from quark.torch.utils.llm import (
     get_tokenizer,
     prepare_for_moe_quant,
 )
+
+logger = ScreenLogger(__name__)
 
 # set env variable for profiling
 os.environ["QUARK_PROFILING"] = "1"
@@ -155,32 +158,59 @@ def main(args: argparse.Namespace) -> None:
         return
 
     # 1. Define original model
-    print("\n[INFO]: Loading model ...")
+    model = None
+    # Load the pretrained model for quantization or for reload later (the old way).
+    if not (args.model_reload and args.import_model_dir):
+        print("\n[INFO]: Loading model ...")
 
-    # We currently use CPU memory to load large models because GPU memory is typically smaller.
-    # The model will be dispatched to different GPUs based on the total number of GPUs specified by torchrun --nproc-per-node.
-    # TODO:
-    # The current method results in high CPU memory consumption due to multiple copies of the same model.
-    # We plan to address this in the future by implementing a more efficient way to dispatch the model to devices.
-    if args.use_tp:
-        device = "cpu"
-    else:
-        device = args.device
+        # We currently use CPU memory to load large models because GPU memory is typically smaller.
+        # The model will be dispatched to different GPUs based on the total number of GPUs specified by torchrun --nproc-per-node.
+        # TODO:
+        # The current method results in high CPU memory consumption due to multiple copies of the same model.
+        # We plan to address this in the future by implementing a more efficient way to dispatch the model to devices.
+        if args.use_tp:
+            device = "cpu"
+        else:
+            device = args.device
 
-    with profiler.scope(ProfileStep.MODEL_LOADING):
-        model, model_dtype = get_model(
-            args.model_dir,
-            args.data_type,
-            device,
-            args.multi_gpu,
-            args.multi_device,
-            args.model_attn_implementation,
-            trust_remote_code=args.trust_remote_code,
-        )
+        with profiler.scope(ProfileStep.MODEL_LOADING):
+            model, model_dtype = get_model(
+                args.model_dir,
+                args.data_type,
+                device,
+                args.multi_gpu,
+                args.multi_device,
+                args.model_attn_implementation,
+                trust_remote_code=args.trust_remote_code,
+            )
 
     # Check model compatibility with current Transformers version
-    print("\n[INFO]: Checking model compatibility ...")
-    check_compatibility_before_quantization(model, raise_on_error=False)
+    if not args.model_reload:
+        print("\n[INFO]: Checking model compatibility ...")
+        check_compatibility_before_quantization(model, raise_on_error=False)
+
+    if args.use_tp:
+        TPDeviceManager.tp_mesh_init()
+
+    # 2. (Optional) Reload quantized model
+    if args.params_load:
+        print("\nRestore quantized model from json and safetensors file ...")
+        model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
+        args.skip_quantization = True
+    elif args.model_reload:
+        # Use import_model_dir if provided (separate quantized checkpoint), otherwise model_dir is the checkpoint itself.
+        reload_dir = args.import_model_dir or args.model_dir
+        print("\nRestore quantized model from hf_format safetensors file ...")
+        model = import_model_from_safetensors(
+            model=model,
+            model_dir=reload_dir,
+            multi_device=args.multi_device,
+            trust_remote_code=args.trust_remote_code,
+            attn_implementation=args.model_attn_implementation,
+            device="cpu" if args.use_tp else args.device,
+            multi_gpu=args.multi_gpu,
+        )
+        args.skip_quantization = True
 
     model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
     tokenizer = get_tokenizer(
@@ -194,20 +224,6 @@ def main(args: argparse.Namespace) -> None:
             export_dir = Path(args.output_dir)
             export_dir.mkdir(parents=True, exist_ok=True)
             processor.save_pretrained(args.output_dir)
-
-    if args.use_tp:
-        TPDeviceManager.tp_mesh_init()
-
-    # 2. (Optional) Reload quantized model
-    if args.params_load:
-        print("\nRestore quantized model from json and safetensors file ...")
-        model = load_params(model, json_path=args.json_path, safetensors_path=args.safetensors_path)
-        args.skip_quantization = True
-    elif args.model_reload:
-        print("\nRestore quantized model from hf_format safetensors file ...")
-
-        model = import_model_from_safetensors(model, model_dir=args.import_model_dir, multi_device=args.multi_device)
-        args.skip_quantization = True
 
     if args.use_tp:
         if TPDeviceManager._tp_mesh is not None:
@@ -459,7 +475,10 @@ if __name__ == "__main__":
 
     # Argument for reloading
     parser.add_argument("--model_reload", help="safetensors or pth model reload", action="store_true")
-    parser.add_argument("--import_model_dir", help="directory of hf or quark model")
+    parser.add_argument(
+        "--import_model_dir",
+        help="[Deprecated: use --model_dir instead] directory of hf or quark model, override model directory for reload, if not provided, --model_dir is used.",
+    )
     parser.add_argument("--params_load", help="Model parameters load", action="store_true")
     parser.add_argument("--json_path", help="Specify the path of saved json file")
     parser.add_argument("--safetensors_path", help="Specify the path of saved safetensors file")

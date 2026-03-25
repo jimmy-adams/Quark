@@ -56,7 +56,9 @@ logger = ScreenLogger(__name__)
 
 
 @torch.no_grad()
-def replace_llama4_experts_with_sequential(moe_model: "Llama4TextMoe", config: "Llama4TextConfig") -> None:
+def replace_llama4_experts_with_sequential(
+    moe_model: "Llama4TextMoe", config: "Llama4TextConfig", reload: bool = False
+) -> None:
     """
     Replaces the Llama4TextExperts module in a Llama4TextMoe model instance
     with a SequentialLlama4TextExperts instance, transferring weights.
@@ -64,6 +66,8 @@ def replace_llama4_experts_with_sequential(moe_model: "Llama4TextMoe", config: "
     Args:
         moe_model: An instance of Llama4TextMoe containing Llama4TextExperts.
         config: The configuration object used to initialize the models.
+        reload: If True, only replace the module structure without transferring weights
+                (weights will be loaded from safetensors later).
 
     Returns:
         The modified moe_model instance with SequentialLlama4TextExperts.
@@ -76,12 +80,17 @@ def replace_llama4_experts_with_sequential(moe_model: "Llama4TextMoe", config: "
     if not isinstance(moe_model.experts, Llama4TextExperts):
         raise TypeError(f"Expected moe_model.experts to be Llama4TextExperts, but got {type(moe_model.experts)}")
 
-    num_experts = config.num_local_experts
-    intermediate_size = config.intermediate_size
-
     logger.info("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
     with init_empty_weights():
         new_experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
+
+    if reload:
+        moe_model.experts = new_experts
+        logger.info("Successfully replaced experts in the model with SequentialLlama4TextExperts.")
+        return
+
+    num_experts = config.num_local_experts
+    intermediate_size = config.intermediate_size
 
     old_experts = moe_model.experts
     device = old_experts.gate_up_proj.device
@@ -317,7 +326,7 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", reload: 
     original_dtype = experts_module.gate_up_proj.dtype
     is_meta: bool = getattr(experts_module.gate_up_proj, "is_meta", False) or original_device == torch.device("meta")
 
-    if is_meta:
+    if is_meta and not reload:
         experts_module._fused_gate_up = experts_module.gate_up_proj
         experts_module._fused_gate_up_bias = experts_module.gate_up_proj_bias
         experts_module._fused_down = experts_module.down_proj
@@ -341,6 +350,7 @@ def replace_gptoss_experts_with_linear(experts_module: "GptOssExperts", reload: 
 
     if weights_synced or reload:
         _moe_experts_cleanup_fused(experts_module)
+        experts_module._weights_synced = True
 
 
 @torch.no_grad()
@@ -541,9 +551,6 @@ def replace_granite_moe_experts_with_linear(moe_module: Any) -> None:
     if not is_meta:
         moe_module._original_input_weights = moe_module.input_linear.weight.data.clone()
         moe_module._original_output_weights = moe_module.output_linear.weight.data.clone()
-    else:
-        moe_module._original_input_weights = moe_module.input_linear.weight
-        moe_module._original_output_weights = moe_module.output_linear.weight
 
     # Create separate linear layers for each expert
     target_device = device if not is_meta else torch.device("meta")
@@ -616,16 +623,19 @@ def replace_granite_moe_experts_with_linear(moe_module: Any) -> None:
     # Add custom forward propagation method
     moe_module.forward = MethodType(_granite_moe_forward, moe_module)
 
-    # Delete original fused parameters to save memory (on non-meta devices)
-    if not is_meta:
-        delattr(moe_module, "input_linear")
-        delattr(moe_module, "output_linear")
+    # Delete original fused parameters to save memory
+
+    delattr(moe_module, "input_linear")
+    delattr(moe_module, "output_linear")
 
     logger.info(f"Successfully replaced {num_experts} experts with separate linear layers")
 
 
 @torch.no_grad()
-def _granite_moe_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def _granite_moe_forward(
+    self: Any,
+    hidden_states: torch.Tensor,
+) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
     """
     Custom forward propagation function using separated expert linear layers for computation
 
@@ -633,8 +643,8 @@ def _granite_moe_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.
         hidden_states: Input hidden states [batch_size, sequence_length, hidden_size]
 
     Returns:
-        Output tensor [batch_size, sequence_length, hidden_size]
-        Router logits [batch_size, sequence_length, num_experts]
+        - transformers >= 5.0: Output tensor [batch_size, sequence_length, hidden_size]
+        - transformers < 5.0: (Output tensor, Router logits [batch_size, sequence_length, num_experts])
     """
     batch_size, sequence_length, input_dim = hidden_states.shape
     num_experts = len(self.experts)
@@ -712,6 +722,8 @@ def _granite_moe_forward(self: Any, hidden_states: torch.Tensor) -> tuple[torch.
     # Restore original shape
     output_hidden_states = final_hidden_states.view(batch_size, sequence_length, input_dim)
 
+    if is_transformers_version_higher_or_equal("5.0.0"):
+        return output_hidden_states
     return output_hidden_states, router_logits
 
 

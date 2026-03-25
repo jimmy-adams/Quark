@@ -109,7 +109,7 @@ def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
                 setattr_recursive(model, name, new_experts)
                 logger.info(f"Module replaced for quantization: {name} ({type(module)} -> {type(new_experts)})")
             elif isinstance(module, Llama4TextMoe):
-                replace_llama4_experts_with_sequential(module, model.config.text_config)
+                replace_llama4_experts_with_sequential(module, model.config.text_config, reload=reload)
     elif model.config.model_type == "gpt_oss":
         for name, module in tqdm(
             model.named_modules(remove_duplicate=False),
