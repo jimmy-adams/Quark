@@ -229,6 +229,7 @@ class ModelQuantizer:
         self,
         pretrained_model_path: str,
         save_path: str,
+        keep_excluded_layers_as_original_model_state: bool = False,
         device: str | torch.device = "cuda",
     ) -> None:
         """
@@ -270,6 +271,7 @@ class ModelQuantizer:
             quant_config=self.config,
             save_path=save_path,
             device=device,
+            keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
         )
         logger.info(f"File-to-file quantization completed. Output saved to {save_path}")
 

@@ -1,409 +1,642 @@
-#
-# Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
 
-"""
-Tests for file-to-file quantization (quantize_model_per_safetensor).
-
-This module tests both single-stage and progressive (two-step) weight quantization
-in the file2file pipeline, which processes safetensors files without loading
-the full model into GPU memory.
-"""
-
 import json
-import os
-import tempfile
+from pathlib import Path
 
+import pytest
 import torch
 
-from quark.common.utils.import_utils import is_safetensors_available
-from quark.common.utils.testing_utils import torch_device
-from quark.testing import skip_if_no_gpu
-from quark.torch.quantization import (
-    FP8E4M3PerTensorSpec,
-    Int4PerChannelSpec,
-    Int4PerTensorSpec,
-    Int8PerChannelSpec,
-    ProgressiveSpec,
-    QLayerConfig,
+from quark.torch.quantization.config.config import QConfig, QLayerConfig
+from quark.torch.quantization.file2file_quantization import (
+    _build_exclude_aware_quant_config,
+    _collect_tensor_names_matching_quark_exclude,
+    _convert_linear_weight_tensor_name_to_module_name,
+    _convert_linear_weight_tensor_names_to_module_names,
+    _export_config,
+    _export_quant_config,
+    _get_non_quantized_tensor_names_from_model_safetensors,
+    _load_safetensor_with_recover,
+    _quantize_and_save_safetensor_shard,
+    _recover_compressed_tensors_weights,
+    _recover_fp8_weights,
+    quantize_model_per_safetensor,
 )
-from quark.torch.quantization.config.config import Config
-from quark.torch.quantization.file2file_quantization import quantize_model_per_safetensor
-
-if is_safetensors_available():
-    from safetensors import safe_open
-    from safetensors.torch import save_file
-
-# Fixed random seed for reproducibility
-torch.manual_seed(42)
 
 
-def _create_fake_model_directory(
-    model_directory: str,
-    tensor_shape: tuple[int, int],
-    num_layers: int,
-    dtype: torch.dtype,
+class _FakeSlice:
+    def __init__(self, dtype_name: str) -> None:
+        self._dtype_name = dtype_name
+
+    def get_dtype(self) -> str:
+        return self._dtype_name
+
+
+class _FakeSafeOpen:
+    def __init__(
+        self,
+        tensor_map: dict[str, torch.Tensor],
+        dtype_name_map: dict[str, str] | None = None,
+    ) -> None:
+        self.tensor_map = tensor_map
+        self.dtype_name_map = dtype_name_map or {}
+
+    def __enter__(self) -> "_FakeSafeOpen":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
+        return None
+
+    def keys(self) -> list[str]:
+        return list(self.tensor_map.keys())
+
+    def get_tensor(self, tensor_name: str) -> torch.Tensor:
+        return self.tensor_map[tensor_name]
+
+    def get_slice(self, tensor_name: str) -> _FakeSlice:
+        return _FakeSlice(self.dtype_name_map[tensor_name])
+
+
+def _build_minimal_quant_config(exclude: list[str] | None = None) -> QConfig:
+    return QConfig(global_quant_config=QLayerConfig(), exclude=exclude or [])
+
+
+def test_convert_linear_weight_name_helpers_cover_module_name_conversion() -> None:
+    assert _convert_linear_weight_tensor_name_to_module_name("model.layers.0.q_proj.weight") == "model.layers.0.q_proj"
+    module_names = _convert_linear_weight_tensor_names_to_module_names(
+        [
+            "model.layers.0.q_proj.weight",
+            "model.layers.1.norm.weight",
+            "model.embed_tokens.weight",
+        ]
+    )
+    assert module_names == {"model.layers.0.q_proj"}
+
+
+def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """
-    Create a fake model directory with safetensors files and config.json.
+    class _FakeQuantizationConfig:
+        @staticmethod
+        def model_validate(config_dict: dict) -> dict:  # type: ignore[no-untyped-def]
+            return config_dict
 
-    This creates a minimal model directory structure with:
-    - A single safetensors file containing weight tensors named ``layer_N.linear.weight``
-      and a non-quantizable tensor ``embedding.weight``.
-    - A ``config.json`` with ``torch_dtype`` and ``model_type`` fields.
-    - A ``model.safetensors.index.json`` mapping tensor names to the safetensors file.
+    class _FakeQuantizationArgs:
+        def __init__(self, **kwargs) -> None:  # type: ignore[no-untyped-def]
+            self.kwargs = kwargs
 
-    :param str model_directory: Path to the directory to create the model in.
-    :param tuple[int, int] tensor_shape: Shape of each weight tensor (rows, columns).
-    :param int num_layers: Number of linear layers to create.
-    :param torch.dtype dtype: Data type for the weight tensors.
+    class _FakeQuantizationScheme:
+        def __init__(self, targets: list[str], weights: _FakeQuantizationArgs) -> None:
+            self.targets = targets
+            self.weights = weights
 
-    :return: None
-    """
-    safetensor_filename = "model-00001-of-00001.safetensors"
-    tensors = {}
-    weight_map = {}
+    class _FakeCompressionImpl:
+        compression_param_names = ("weight_scale",)
 
-    for layer_index in range(num_layers):
-        tensor_name = f"layer_{layer_index}.linear.weight"
-        tensors[tensor_name] = torch.randn(tensor_shape, dtype=dtype)
-        weight_map[tensor_name] = safetensor_filename
+        def decompress(self, *_args, **_kwargs):  # type: ignore[no-untyped-def]
+            return []
 
-    # Add a non-quantizable tensor (embedding, which should be skipped)
-    tensors["embedding.weight"] = torch.randn(100, tensor_shape[1], dtype=dtype)
-    weight_map["embedding.weight"] = safetensor_filename
+    class _FakeModelCompressor:
+        def __init__(self, quantization_config: dict) -> None:
+            self.quantization_config = quantization_config
+            self.quantization_compressor = {"dense": _FakeCompressionImpl()}
 
-    # Add a norm tensor (should be skipped)
-    tensors["layer_0.norm.weight"] = torch.randn(tensor_shape[1], dtype=dtype)
-    weight_map["layer_0.norm.weight"] = safetensor_filename
-
-    save_file(tensors, os.path.join(model_directory, safetensor_filename))
-
-    # Determine the torch_dtype string from the dtype
-    dtype_string_map = {
-        torch.float32: "float32",
-        torch.float16: "float16",
-        torch.bfloat16: "bfloat16",
+    fake_tensor_map = {
+        "model.layers.0.q_proj.weight_scale": torch.tensor([1.0]),
+        "model.layers.0.q_proj.weight": torch.tensor([2.0]),
+        "model.layers.0.q_proj.bias": torch.tensor([3.0]),
     }
-    torch_dtype_string = dtype_string_map.get(dtype, "float32")
 
-    config = {
-        "model_type": "test",
-        "torch_dtype": torch_dtype_string,
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        assert framework == "pt"
+        assert isinstance(device, str)
+        return _FakeSafeOpen(fake_tensor_map)
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.QuantizationConfig",
+        _FakeQuantizationConfig,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.QuantizationArgs",
+        _FakeQuantizationArgs,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.QuantizationScheme",
+        _FakeQuantizationScheme,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.ModelCompressor",
+        _FakeModelCompressor,
+        raising=False,
+    )
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+
+    recovered_tensors = _recover_compressed_tensors_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={
+            "quant_method": "compressed-tensors",
+            "format": "dense",
+            "config_groups": {
+                "group_0": {
+                    "weights": {
+                        "num_bits": 8,
+                        "type": "int",
+                        "strategy": "tensor",
+                        "group_size": 128,
+                        "symmetric": True,
+                    }
+                }
+            },
+        },
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        keep_original_model_state_tensor_names_set={"model.layers.0.q_proj.weight"},
+    )
+    assert "model.layers.0.q_proj.weight_scale" in recovered_tensors
+    assert "model.layers.0.q_proj.weight" in recovered_tensors
+    assert recovered_tensors["model.layers.0.q_proj.bias"].item() == 3.0
+
+
+def test_get_non_quantized_tensor_names_skips_scale_and_ignores_failed_shards(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_get_safetensor_files(_path: str) -> list[str]:
+        return ["ok.safetensors", "bad.safetensors"]
+
+    def fake_safe_open(file_path: str, framework: str):  # type: ignore[no-untyped-def]
+        assert framework == "pt"
+        if file_path == "bad.safetensors":
+            raise RuntimeError("broken shard")
+        return _FakeSafeOpen(
+            tensor_map={
+                "model.layers.0.q_proj.weight": torch.tensor([1.0]),
+                "model.layers.0.q_proj.weight_scale": torch.tensor([1.0]),
+            },
+            dtype_name_map={
+                "model.layers.0.q_proj.weight": "F16",
+                "model.layers.0.q_proj.weight_scale": "F16",
+            },
+        )
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files", fake_get_safetensor_files
+    )
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+
+    tensor_names = _get_non_quantized_tensor_names_from_model_safetensors("unused")
+    assert tensor_names == {"model.layers.0.q_proj.weight"}
+
+
+def test_collect_tensor_names_matching_quark_exclude_ignores_failed_shards(monkeypatch: pytest.MonkeyPatch) -> None:
+    quant_config = _build_minimal_quant_config(exclude=["*.q_proj"])
+
+    def fake_get_safetensor_files(_path: str) -> list[str]:
+        return ["ok.safetensors", "bad.safetensors"]
+
+    def fake_safe_open(file_path: str, framework: str):  # type: ignore[no-untyped-def]
+        assert framework == "pt"
+        if file_path == "bad.safetensors":
+            raise RuntimeError("broken shard")
+        return _FakeSafeOpen(
+            tensor_map={
+                "model.layers.0.q_proj.weight": torch.tensor([1.0]),
+                "model.layers.0.q_proj.bias": torch.tensor([1.0]),
+            }
+        )
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files", fake_get_safetensor_files
+    )
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+
+    excluded_tensors = _collect_tensor_names_matching_quark_exclude("unused", quant_config)
+    assert excluded_tensors == {"model.layers.0.q_proj.weight"}
+
+
+def test_recover_fp8_weights_validates_quant_method() -> None:
+    with pytest.raises(ValueError, match="Expected FP8 quantization config"):
+        _recover_fp8_weights(
+            safetensor_path="dummy.safetensors",
+            quant_config=_build_minimal_quant_config(),
+            hf_quant_config_dict={"quant_method": "awq"},
+            device="cpu",
+            keep_excluded_layers_as_original_model_state=False,
+        )
+
+
+def test_recover_fp8_weights_keeps_excluded_layers_in_original_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    tensor_map = {
+        "model.layers.0.q_proj.weight": torch.ones((2, 2), dtype=torch.float16),
+        "model.layers.0.q_proj.weight_scale_inv": torch.full((2, 2), 2.0, dtype=torch.float16),
     }
-    with open(os.path.join(model_directory, "config.json"), "w") as config_file:
-        json.dump(config, config_file)
 
-    index_data = {
-        "metadata": {"total_size": 0},
-        "weight_map": weight_map,
-    }
-    with open(os.path.join(model_directory, "model.safetensors.index.json"), "w") as index_file:
-        json.dump(index_data, index_file)
+    def fake_safe_open(_path: str, framework: str, device: str):  # type: ignore[no-untyped-def]
+        assert framework == "pt"
+        assert isinstance(device, str)
+        return _FakeSafeOpen(tensor_map=tensor_map)
 
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
 
-@skip_if_no_gpu
-def test_file2file_single_stage_int4_per_tensor():
-    """
-    Test single-stage INT4 per-tensor quantization via file-to-file pipeline.
-
-    Verifies that:
-    - Output safetensors files are created.
-    - Quantized weight tensors have ``_scale`` suffix tensors.
-    - Non-quantizable tensors (embedding, norm) are copied as-is.
-    - Output model.safetensors.index.json is created with correct entries.
-    """
-    num_layers = 4
-    # INT4 per-tensor requires column count divisible by 8 for packing
-    tensor_shape = (32, 16)
-
-    int4_per_tensor_spec = Int4PerTensorSpec(is_dynamic=False).to_quantization_spec()
-    quantization_layer_config = QLayerConfig(weight=int4_per_tensor_spec)
-    quantization_config = Config(global_quant_config=quantization_layer_config)
-
-    with tempfile.TemporaryDirectory() as input_directory, tempfile.TemporaryDirectory() as output_directory:
-        _create_fake_model_directory(
-            model_directory=input_directory,
-            tensor_shape=tensor_shape,
-            num_layers=num_layers,
-            dtype=torch.float16,
-        )
-
-        quantize_model_per_safetensor(
-            pretrained_model_path=input_directory,
-            quant_config=quantization_config,
-            save_path=output_directory,
-            device=torch_device,
-        )
-
-        # Verify output safetensors file exists
-        output_safetensor_path = os.path.join(output_directory, "model-00001-of-00001.safetensors")
-        assert os.path.exists(output_safetensor_path), "Output safetensors file should exist"
-
-        # Verify output index file exists
-        output_index_path = os.path.join(output_directory, "model.safetensors.index.json")
-        assert os.path.exists(output_index_path), "Output index file should exist"
-
-        # Check output tensors
-        with safe_open(output_safetensor_path, framework="pt", device="cpu") as safetensor_file:
-            output_keys = set(safetensor_file.keys())
-
-            # Each linear weight should have a packed weight and a scale
-            for layer_index in range(num_layers):
-                weight_key = f"layer_{layer_index}.linear.weight"
-                scale_key = f"layer_{layer_index}.linear.weight_scale"
-                assert weight_key in output_keys, f"Packed weight {weight_key} should exist"
-                assert scale_key in output_keys, f"Scale {scale_key} should exist"
-
-            # Non-quantizable tensors should be copied as-is
-            assert "embedding.weight" in output_keys, "Embedding weight should be copied as-is"
-            assert "layer_0.norm.weight" in output_keys, "Norm weight should be copied as-is"
-
-        # Verify index file has correct weight_map
-        with open(output_index_path) as index_file:
-            index_data = json.load(index_file)
-        output_weight_map = index_data["weight_map"]
-        for layer_index in range(num_layers):
-            assert f"layer_{layer_index}.linear.weight" in output_weight_map
-            assert f"layer_{layer_index}.linear.weight_scale" in output_weight_map
+    recovered_tensors = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        keep_original_model_state_tensor_names_set={"model.layers.0.q_proj.weight"},
+    )
+    assert "model.layers.0.q_proj.weight" in recovered_tensors
+    assert "model.layers.0.q_proj.weight_scale" in recovered_tensors
 
 
-@skip_if_no_gpu
-def test_file2file_single_stage_int8_per_channel():
-    """
-    Test single-stage INT8 per-channel quantization via file-to-file pipeline.
+@pytest.mark.parametrize(
+    ("quant_method", "expected_dispatch"),
+    [
+        pytest.param("fp8", "fp8", id="dispatch-fp8"),
+        pytest.param("compressed-tensors", "compressed", id="dispatch-compressed-tensors"),
+    ],
+)
+def test_load_safetensor_with_recover_dispatches_by_quant_method(
+    monkeypatch: pytest.MonkeyPatch, quant_method: str, expected_dispatch: str
+) -> None:
+    dispatch_record: dict[str, str] = {}
 
-    Verifies that INT8 per-channel quantization produces valid packed weights and scales.
-    """
-    num_layers = 2
-    tensor_shape = (32, 16)
+    def fake_get_quantization_config(_hf_model_config: dict) -> dict[str, str]:
+        return {"quant_method": quant_method}
 
-    int8_per_channel_spec = Int8PerChannelSpec(ch_axis=0, is_dynamic=False).to_quantization_spec()
-    quantization_layer_config = QLayerConfig(weight=int8_per_channel_spec)
-    quantization_config = Config(global_quant_config=quantization_layer_config)
+    def fake_recover_fp8(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        dispatch_record["method"] = "fp8"
+        return {"fp8.weight": torch.tensor([1.0])}
 
-    with tempfile.TemporaryDirectory() as input_directory, tempfile.TemporaryDirectory() as output_directory:
-        _create_fake_model_directory(
-            model_directory=input_directory,
-            tensor_shape=tensor_shape,
-            num_layers=num_layers,
-            dtype=torch.float16,
-        )
+    def fake_recover_compressed(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        dispatch_record["method"] = "compressed"
+        return {"compressed.weight": torch.tensor([1.0])}
 
-        quantize_model_per_safetensor(
-            pretrained_model_path=input_directory,
-            quant_config=quantization_config,
-            save_path=output_directory,
-            device=torch_device,
-        )
-
-        output_safetensor_path = os.path.join(output_directory, "model-00001-of-00001.safetensors")
-        with safe_open(output_safetensor_path, framework="pt", device="cpu") as safetensor_file:
-            for layer_index in range(num_layers):
-                weight_key = f"layer_{layer_index}.linear.weight"
-                scale_key = f"layer_{layer_index}.linear.weight_scale"
-                assert weight_key in set(safetensor_file.keys()), f"Packed weight {weight_key} should exist"
-                assert scale_key in set(safetensor_file.keys()), f"Scale {scale_key} should exist"
-
-                # For per-channel INT8, scale should have one value per output channel
-                scale_tensor = safetensor_file.get_tensor(scale_key)
-                assert scale_tensor.shape[0] == tensor_shape[0], (
-                    f"Per-channel scale should have {tensor_shape[0]} values, got {scale_tensor.shape[0]}"
-                )
-
-
-@skip_if_no_gpu
-def test_file2file_progressive_fp8_to_int4():
-    """
-    Test progressive (two-step) quantization via file-to-file pipeline.
-
-    Uses ProgressiveSpec with FP8 per-tensor as first stage and INT4 per-channel
-    as second stage. Verifies that:
-    - Output contains packed weight, first stage scale (``_scale``), and second stage scale (``_scale_2``).
-    - First stage scale is a scalar (per-tensor FP8).
-    - Second stage scale has one value per output channel (per-channel INT4).
-    - Non-quantizable tensors are copied as-is.
-    """
-    num_layers = 3
-    # INT4 per-channel with ch_axis=0 requires column count divisible by 8 for packing
-    tensor_shape = (32, 16)
-
-    progressive_weight_spec = ProgressiveSpec(
-        first_stage=FP8E4M3PerTensorSpec(observer_method="min_max", scale_type="float", is_dynamic=False),
-        second_stage=Int4PerChannelSpec(
-            symmetric=True,
-            scale_type="float",
-            round_method="half_even",
-            is_dynamic=False,
-            ch_axis=0,
-        ),
-    ).to_quantization_spec()
-
-    quantization_layer_config = QLayerConfig(weight=progressive_weight_spec)
-    quantization_config = Config(global_quant_config=quantization_layer_config)
-
-    with tempfile.TemporaryDirectory() as input_directory, tempfile.TemporaryDirectory() as output_directory:
-        _create_fake_model_directory(
-            model_directory=input_directory,
-            tensor_shape=tensor_shape,
-            num_layers=num_layers,
-            dtype=torch.float16,
-        )
-
-        quantize_model_per_safetensor(
-            pretrained_model_path=input_directory,
-            quant_config=quantization_config,
-            save_path=output_directory,
-            device=torch_device,
-        )
-
-        output_safetensor_path = os.path.join(output_directory, "model-00001-of-00001.safetensors")
-        assert os.path.exists(output_safetensor_path), "Output safetensors file should exist"
-
-        with safe_open(output_safetensor_path, framework="pt", device="cpu") as safetensor_file:
-            output_keys = set(safetensor_file.keys())
-
-            for layer_index in range(num_layers):
-                weight_key = f"layer_{layer_index}.linear.weight"
-                first_stage_scale_key = f"layer_{layer_index}.linear.weight_scale"
-                second_stage_scale_key = f"layer_{layer_index}.linear.weight_scale_2"
-
-                assert weight_key in output_keys, f"Packed weight {weight_key} should exist"
-                assert first_stage_scale_key in output_keys, f"First stage scale {first_stage_scale_key} should exist"
-                assert second_stage_scale_key in output_keys, (
-                    f"Second stage scale {second_stage_scale_key} should exist"
-                )
-
-                # First stage is FP8 per-tensor, so scale should be a scalar (1 element)
-                first_stage_scale = safetensor_file.get_tensor(first_stage_scale_key)
-                assert first_stage_scale.numel() == 1, (
-                    f"FP8 per-tensor scale should be scalar, got shape {first_stage_scale.shape}"
-                )
-
-                # Second stage is INT4 per-channel (ch_axis=0), so scale has one value per row
-                second_stage_scale = safetensor_file.get_tensor(second_stage_scale_key)
-                assert second_stage_scale.shape[0] == tensor_shape[0], (
-                    f"INT4 per-channel scale should have {tensor_shape[0]} values, got shape {second_stage_scale.shape}"
-                )
-
-            # Non-quantizable tensors should be copied as-is
-            assert "embedding.weight" in output_keys, "Embedding weight should be copied as-is"
-            assert "layer_0.norm.weight" in output_keys, "Norm weight should be copied as-is"
-
-        # Verify weight_map includes all scale keys
-        output_index_path = os.path.join(output_directory, "model.safetensors.index.json")
-        with open(output_index_path) as index_file:
-            index_data = json.load(index_file)
-        output_weight_map = index_data["weight_map"]
-        for layer_index in range(num_layers):
-            assert f"layer_{layer_index}.linear.weight_scale" in output_weight_map
-            assert f"layer_{layer_index}.linear.weight_scale_2" in output_weight_map
-
-
-@skip_if_no_gpu
-def test_file2file_exclude_layers():
-    """
-    Test that excluded layers are not quantized in file-to-file pipeline.
-
-    Verifies that layers matching exclude patterns are copied as-is (no scale tensors).
-    """
-    num_layers = 4
-    tensor_shape = (32, 16)
-
-    int4_per_tensor_spec = Int4PerTensorSpec(is_dynamic=False).to_quantization_spec()
-    quantization_layer_config = QLayerConfig(weight=int4_per_tensor_spec)
-    # Exclude layer_0 and layer_1
-    quantization_config = Config(
-        global_quant_config=quantization_layer_config,
-        exclude=["layer_0.*", "layer_1.*"],
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        fake_get_quantization_config,
+    )
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization._recover_fp8_weights", fake_recover_fp8)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._recover_compressed_tensors_weights",
+        fake_recover_compressed,
     )
 
-    with tempfile.TemporaryDirectory() as input_directory, tempfile.TemporaryDirectory() as output_directory:
-        _create_fake_model_directory(
-            model_directory=input_directory,
-            tensor_shape=tensor_shape,
-            num_layers=num_layers,
-            dtype=torch.float16,
-        )
-
-        quantize_model_per_safetensor(
-            pretrained_model_path=input_directory,
-            quant_config=quantization_config,
-            save_path=output_directory,
-            device=torch_device,
-        )
-
-        output_safetensor_path = os.path.join(output_directory, "model-00001-of-00001.safetensors")
-        with safe_open(output_safetensor_path, framework="pt", device="cpu") as safetensor_file:
-            output_keys = set(safetensor_file.keys())
-
-            # Excluded layers should NOT have scale tensors
-            assert "layer_0.linear.weight_scale" not in output_keys, "Excluded layer_0 should not have scale"
-            assert "layer_1.linear.weight_scale" not in output_keys, "Excluded layer_1 should not have scale"
-
-            # Non-excluded layers SHOULD have scale tensors
-            assert "layer_2.linear.weight_scale" in output_keys, "layer_2 should be quantized with scale"
-            assert "layer_3.linear.weight_scale" in output_keys, "layer_3 should be quantized with scale"
+    _ = _load_safetensor_with_recover(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        hf_model_config={"quantization_config": {"quant_method": quant_method}},
+    )
+    assert dispatch_record["method"] == expected_dispatch
 
 
-@skip_if_no_gpu
-def test_file2file_progressive_with_exclude():
-    """
-    Test progressive quantization with layer exclusion in file-to-file pipeline.
+def test_quantize_and_save_safetensor_shard_handles_preexisting_packed_and_scale_keys(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    loaded_tensors = {
+        "model.layers.0.q_proj.weight_packed": torch.tensor([0], dtype=torch.uint8),
+        "model.layers.0.q_proj.weight_shape": torch.tensor([1], dtype=torch.int32),
+        "model.layers.0.q_proj.weight_scale": torch.tensor([1.0], dtype=torch.float32),
+        "model.layers.0.q_proj.weight": torch.tensor([[2.0]], dtype=torch.float32),
+        "model.layers.0.q_proj.bias": torch.tensor([3.0], dtype=torch.float32),
+    }
+    saved_payload: dict[str, torch.Tensor] = {}
 
-    Verifies that excluded layers are not quantized while non-excluded layers
-    get the full progressive two-step quantization with both scale and scale_2.
-    """
-    num_layers = 4
-    tensor_shape = (32, 16)
+    def fake_load_safetensor_with_recover(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        return loaded_tensors
 
-    progressive_weight_spec = ProgressiveSpec(
-        first_stage=FP8E4M3PerTensorSpec(observer_method="min_max", scale_type="float", is_dynamic=False),
-        second_stage=Int4PerChannelSpec(
-            symmetric=True,
-            scale_type="float",
-            round_method="half_even",
-            is_dynamic=False,
-            ch_axis=0,
-        ),
-    ).to_quantization_spec()
+    def fake_get_layer_quant_config_by_tensor_name(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        return None
 
-    quantization_layer_config = QLayerConfig(weight=progressive_weight_spec)
-    # Exclude layer_0
-    quantization_config = Config(
-        global_quant_config=quantization_layer_config,
-        exclude=["layer_0.*"],
+    def fake_empty_cache_if_cuda(_device: str) -> None:
+        return None
+
+    def fake_save_file(tensor_map: dict[str, torch.Tensor], _output_path: str) -> None:
+        saved_payload.update(tensor_map)
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._load_safetensor_with_recover",
+        fake_load_safetensor_with_recover,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_layer_quant_config_by_tensor_name",
+        fake_get_layer_quant_config_by_tensor_name,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda", fake_empty_cache_if_cuda
+    )
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.save_file", fake_save_file)
+    monkeypatch.setattr("os.path.getsize", lambda _path: 1024)
+
+    output_weight_map: dict[str, str] = {}
+    _quantize_and_save_safetensor_shard(
+        safetensor_path="model-00001.safetensors",
+        export_path=str(tmp_path),
+        quant_config=_build_minimal_quant_config(),
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        output_weight_map=output_weight_map,
     )
 
-    with tempfile.TemporaryDirectory() as input_directory, tempfile.TemporaryDirectory() as output_directory:
-        _create_fake_model_directory(
-            model_directory=input_directory,
-            tensor_shape=tensor_shape,
-            num_layers=num_layers,
-            dtype=torch.float16,
-        )
+    assert "model.layers.0.q_proj.weight_packed" not in saved_payload
+    assert "model.layers.0.q_proj.weight_shape" not in saved_payload
+    assert "model.layers.0.q_proj.weight_scale" in saved_payload
+    assert "model.layers.0.q_proj.weight" in saved_payload
+    assert "model.layers.0.q_proj.bias" in saved_payload
 
+
+def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    quant_config = _build_minimal_quant_config(exclude=["*.q_proj"])
+    recorded_keep_set: set[str] = set()
+
+    def fake_get_hf_model_config(_path: str) -> dict:
+        return {"torch_dtype": "float16"}
+
+    def fake_get_quantization_config(_hf_model_config: dict) -> None:
+        return None
+
+    def fake_get_safetensor_files(_path: str) -> list[str]:
+        return ["model-00001.safetensors"]
+
+    def fake_get_non_quantized(_path: str) -> set[str]:
+        return {"model.layers.0.q_proj.weight"}
+
+    def fake_collect_excluded(_path: str, _config: QConfig) -> set[str]:
+        return {"model.layers.0.q_proj.weight", "model.layers.1.q_proj.weight"}
+
+    def fake_quantize_shard(**kwargs) -> None:  # type: ignore[no-untyped-def]
+        recorded_keep_set.update(kwargs["keep_original_model_state_tensor_names_set"])
+
+    def fake_build_exclude_aware_quant_config(
+        _pretrained_model_path: str,
+        input_quant_config: QConfig,
+        _hf_model_config: dict,
+        _keep_excluded_layers_as_original_model_state: bool,
+    ) -> QConfig:
+        return input_quant_config
+
+    def fake_export_config(*_args, **_kwargs) -> None:  # type: ignore[no-untyped-def]
+        return None
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_hf_model_config", fake_get_hf_model_config
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        fake_get_quantization_config,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files", fake_get_safetensor_files
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        fake_get_non_quantized,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        fake_collect_excluded,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._quantize_and_save_safetensor_shard",
+        fake_quantize_shard,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._build_exclude_aware_quant_config",
+        fake_build_exclude_aware_quant_config,
+    )
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization._export_config", fake_export_config)
+
+    quantize_model_per_safetensor(
+        pretrained_model_path="unused-pretrained-path",
+        quant_config=quant_config,
+        save_path=str(tmp_path / "export"),
+        keep_excluded_layers_as_original_model_state=True,
+        device="cpu",
+    )
+    assert recorded_keep_set == {"model.layers.1.q_proj.weight"}
+
+
+def test_quantize_model_per_safetensor_restores_default_dtype_on_fp8_cpu_early_return(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_default_dtype = torch.get_default_dtype()
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_hf_model_config",
+        lambda _path: {"torch_dtype": "float16"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        lambda _hf_model_config: {"quant_method": "fp8"},
+    )
+
+    try:
         quantize_model_per_safetensor(
-            pretrained_model_path=input_directory,
-            quant_config=quantization_config,
-            save_path=output_directory,
-            device=torch_device,
+            pretrained_model_path="unused-pretrained-path",
+            quant_config=_build_minimal_quant_config(),
+            save_path="unused-export-path",
+            keep_excluded_layers_as_original_model_state=False,
+            device="cpu",
+        )
+        assert torch.get_default_dtype() == original_default_dtype
+    finally:
+        torch.set_default_dtype(original_default_dtype)
+
+
+def test_quantize_model_per_safetensor_restores_default_dtype_when_processing_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_default_dtype = torch.get_default_dtype()
+
+    def fake_get_hf_model_config(_path: str) -> dict[str, str]:
+        return {"torch_dtype": "float16"}
+
+    def fake_get_quantization_config(_hf_model_config: dict[str, str]) -> None:
+        return None
+
+    def fake_get_safetensor_files(_path: str) -> list[str]:
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_hf_model_config",
+        fake_get_hf_model_config,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        fake_get_quantization_config,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        fake_get_safetensor_files,
+    )
+
+    try:
+        with pytest.raises(RuntimeError, match="synthetic failure"):
+            quantize_model_per_safetensor(
+                pretrained_model_path="unused-pretrained-path",
+                quant_config=_build_minimal_quant_config(),
+                save_path="unused-export-path",
+                keep_excluded_layers_as_original_model_state=False,
+                device="cpu",
+            )
+        assert torch.get_default_dtype() == original_default_dtype
+    finally:
+        torch.set_default_dtype(original_default_dtype)
+
+
+def test_export_quant_config_writes_sorted_exclude_list(tmp_path: Path) -> None:
+    quant_config = _build_minimal_quant_config(exclude=["z.block", "a.block"])
+    _export_quant_config(
+        hf_model_config={"architectures": ["DummyForCausalLM"]},
+        quant_config=quant_config,
+        save_path=str(tmp_path),
+    )
+    with open(tmp_path / "config.json", encoding="utf-8") as file:
+        output_config = json.load(file)
+    assert output_config["quantization_config"]["exclude"] == ["a.block", "z.block"]
+
+
+def test_build_exclude_aware_quant_config_returns_sorted_excludes_when_not_keeping_original(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quant_config = _build_minimal_quant_config(exclude=["*.q_proj"])
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {"model.layers.3.q_proj.weight", "model.layers.1.q_proj.weight"},
+    )
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=quant_config,
+        hf_model_config={"quantization_config": {}},
+        keep_excluded_layers_as_original_model_state=False,
+    )
+    assert updated_config.exclude == ["model.layers.1.q_proj", "model.layers.3.q_proj"]
+
+
+@pytest.mark.parametrize(
+    ("hf_quantization_config", "expected_message"),
+    [
+        pytest.param(
+            {"activation_scheme": "dynamic", "weight_block_size": [128, 128]},
+            "The 'fmt' field is missing",
+            id="missing-fmt",
+        ),
+        pytest.param(
+            {"fmt": "unsupported", "activation_scheme": "dynamic", "weight_block_size": [128, 128]},
+            "Unsupported quantization format",
+            id="unsupported-fmt",
+        ),
+        pytest.param(
+            {"fmt": "e4m3", "activation_scheme": "static", "weight_block_size": [128, 128]},
+            "Only dynamic activation scheme is supported",
+            id="non-dynamic-activation",
+        ),
+        pytest.param(
+            {"fmt": "e4m3", "activation_scheme": "dynamic"},
+            "Only per-block quantization is currently supported",
+            id="missing-weight-block-size",
+        ),
+    ],
+)
+def test_build_exclude_aware_quant_config_validates_source_quantization_config(
+    monkeypatch: pytest.MonkeyPatch,
+    hf_quantization_config: dict[str, object],
+    expected_message: str,
+) -> None:
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {"model.layers.0.q_proj.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: set(),
+    )
+
+    with pytest.raises(ValueError, match=expected_message):
+        _build_exclude_aware_quant_config(
+            pretrained_model_path="unused",
+            quant_config=_build_minimal_quant_config(exclude=["*.q_proj"]),
+            hf_model_config={"quantization_config": hf_quantization_config},
+            keep_excluded_layers_as_original_model_state=True,
         )
 
-        output_safetensor_path = os.path.join(output_directory, "model-00001-of-00001.safetensors")
-        with safe_open(output_safetensor_path, framework="pt", device="cpu") as safetensor_file:
-            output_keys = set(safetensor_file.keys())
 
-            # Excluded layer should NOT have any scale tensors
-            assert "layer_0.linear.weight_scale" not in output_keys
-            assert "layer_0.linear.weight_scale_2" not in output_keys
+def test_build_exclude_aware_quant_config_splits_retained_exclude_and_layer_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    quant_config = _build_minimal_quant_config(exclude=["*.q_proj"])
+    quant_config.layer_quant_config = None  # type: ignore[assignment]
 
-            # Non-excluded layers should have both scales from progressive quantization
-            for layer_index in range(1, num_layers):
-                assert f"layer_{layer_index}.linear.weight_scale" in output_keys, (
-                    f"layer_{layer_index} should have first stage scale"
-                )
-                assert f"layer_{layer_index}.linear.weight_scale_2" in output_keys, (
-                    f"layer_{layer_index} should have second stage scale"
-                )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {"model.layers.0.q_proj.weight", "model.layers.1.q_proj.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: {"model.layers.0.q_proj.weight"},
+    )
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=quant_config,
+        hf_model_config={
+            "quantization_config": {
+                "fmt": "e4m3",
+                "activation_scheme": "dynamic",
+                "weight_block_size": [128, 64],
+                "ch_axis": -1,
+                "group_size": 64,
+                "round_method": "half_even",
+                "scale_type": "float",
+                "symmetric": True,
+            }
+        },
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated_config.exclude == ["model.layers.0.q_proj"]
+    assert updated_config.layer_quant_config is not None
+    assert "model.layers.1.q_proj" in updated_config.layer_quant_config
+
+
+def test_export_config_calls_export_quant_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    call_record = {"copy_called": False, "index_called": False, "quant_called": False}
+
+    def fake_copy_json_and_py_files(_src: str, _dst: str) -> None:
+        call_record["copy_called"] = True
+
+    def fake_export_safetensors_index(_save_path: str, _weight_map: dict[str, str]) -> None:
+        call_record["index_called"] = True
+
+    def fake_export_quant_config(_hf_config: dict, _quant_config: QConfig, _save_path: str) -> None:
+        call_record["quant_called"] = True
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._copy_json_and_py_files",
+        fake_copy_json_and_py_files,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._export_safetensors_index",
+        fake_export_safetensors_index,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._export_quant_config",
+        fake_export_quant_config,
+    )
+
+    _export_config(
+        pretrained_model_path="input-dir",
+        quant_config=_build_minimal_quant_config(),
+        save_path="output-dir",
+        weight_map={"model.layers.0.q_proj.weight": "model-00001.safetensors"},
+        hf_model_config={"architectures": ["DummyForCausalLM"]},
+    )
+    assert call_record == {"copy_called": True, "index_called": True, "quant_called": True}

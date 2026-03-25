@@ -990,6 +990,16 @@ class PerGroupMinMaxObserver(UniformScalingObserver):
         return _scale, _zero_point
 
 
+class PerBlock2DMinMAXObserver(UniformScalingObserver):
+    """
+    Compatibility observer for 2D block-style min/max quantization configs.
+
+    This observer reuses ``UniformScalingObserver`` behavior so legacy or
+    external configs using ``"PerBlock2DMinMAXObserver"`` can be loaded
+    without falling back to ``PlaceholderObserver``.
+    """
+
+
 class PerTensorHistogramObserver(UniformScalingObserver):
     calib_bin_edges: torch.Tensor
     calib_hist: torch.Tensor

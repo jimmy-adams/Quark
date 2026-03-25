@@ -1899,6 +1899,7 @@ class QTensorConfig(BaseQTensorConfig):
             "qscheme": self.qscheme.name if self.qscheme is not None else None,
             "ch_axis": self.ch_axis,
             "group_size": self.group_size,
+            "block_size": self.block_size,
             "symmetric": self.symmetric,
             "round_method": self.round_method.name if self.round_method is not None else None,
             "scale_type": self.scale_type.name if self.scale_type is not None else None,
@@ -1949,6 +1950,7 @@ class QTensorConfig(BaseQTensorConfig):
         ch_axis = config_dict["ch_axis"] if "ch_axis" in config_dict else config_dict["axis"]
 
         group_size = config_dict["group_size"]
+        block_size = config_dict.get("block_size")
         symmetric = config_dict["symmetric"]
 
         if "observer_cls" in config_dict:
@@ -1971,6 +1973,7 @@ class QTensorConfig(BaseQTensorConfig):
             qscheme=qscheme,
             ch_axis=ch_axis,
             group_size=group_size,
+            block_size=block_size,
             symmetric=symmetric,
             round_method=round_method,
             scale_type=scale_type,

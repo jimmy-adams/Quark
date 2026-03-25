@@ -6,6 +6,7 @@
 from .lsq_observer import LSQObserver
 from .observer import (
     ObserverBase,
+    PerBlock2DMinMAXObserver,
     PerBlockBFPObserver,
     PerBlockMXDiffsObserver,
     PerBlockMXObserver,
@@ -41,6 +42,7 @@ __all__ = [
     "PerBlockMXObserver",
     "PerBlockMXDiffsObserver",
     "PerBlockBFPObserver",
+    "PerBlock2DMinMAXObserver",
     "PerGroupMinMaxObserver",
     "UniformScalingObserver",
     "ObserverBase",
@@ -66,7 +68,13 @@ PER_TENSOR_OBSERVERS = {
     LSQObserver,
 }
 
-PER_GROUP_OBSERVERS = {PerBlockMXObserver, PerBlockMXDiffsObserver, PerBlockBFPObserver, PerGroupMinMaxObserver}
+PER_GROUP_OBSERVERS = {
+    PerBlockMXObserver,
+    PerBlockMXDiffsObserver,
+    PerBlockBFPObserver,
+    PerBlock2DMinMAXObserver,
+    PerGroupMinMaxObserver,
+}
 
 OBSERVER_CLASSES = (
     PLACEHOLDER_OBSERVERS

@@ -39,7 +39,7 @@ import json
 import os
 import shutil
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Iterable
 
 import torch
 
@@ -52,7 +52,7 @@ from quark.common.utils.import_utils import (
     is_triton_available,
 )
 from quark.common.utils.log import ScreenLogger
-from quark.torch.quantization.config.config import QConfig, QTensorConfig
+from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils.pack import create_pack_method
@@ -126,11 +126,35 @@ def _is_linear_weight_tensor(tensor_name: str) -> bool:
     return param_name == "weight" and not module_name.endswith("norm") and "embed" not in module_name
 
 
-def _get_layer_quant_config_by_tensor_name(
-    tensor_name: str,
-    quant_config: QConfig,
-    excluded_layer_names: set[str] | None = None,
-) -> BaseQLayerConfig | None:
+def _convert_linear_weight_tensor_name_to_module_name(weight_tensor_name: str) -> str:
+    """
+    Convert a linear weight tensor name to module name.
+
+    :param str weight_tensor_name: Tensor name ending with ``.weight``.
+
+    :return: Module name without ``.weight`` suffix.
+    :rtype: str
+    """
+    return weight_tensor_name.removesuffix(".weight")
+
+
+def _convert_linear_weight_tensor_names_to_module_names(weight_tensor_names: Iterable[str]) -> set[str]:
+    """
+    Convert linear weight tensor names to module names.
+
+    :param Iterable[str] weight_tensor_names: Iterable of tensor names.
+
+    :return: Set of module names for tensors identified as linear weights.
+    :rtype: set[str]
+    """
+    module_names: set[str] = set()
+    for tensor_name in weight_tensor_names:
+        if _is_linear_weight_tensor(tensor_name):
+            module_names.add(_convert_linear_weight_tensor_name_to_module_name(tensor_name))
+    return module_names
+
+
+def _get_layer_quant_config_by_tensor_name(tensor_name: str, quant_config: QConfig) -> BaseQLayerConfig | None:
     """
     Get quantization configuration for a specific tensor by name.
 
@@ -149,11 +173,9 @@ def _get_layer_quant_config_by_tensor_name(
     if not _is_linear_weight_tensor(tensor_name):
         return None
 
-    module_name = tensor_name.rsplit(".", 1)[0]
+    module_name = _convert_linear_weight_tensor_name_to_module_name(tensor_name)
 
     if any(fnmatch.fnmatch(module_name, pattern) for pattern in quant_config.exclude):
-        if excluded_layer_names is not None:
-            excluded_layer_names.add(module_name)
         return None  # excluded
 
     # Try layer-specific config first
@@ -252,8 +274,11 @@ def _get_quantization_config(hf_model_config: dict[str, Any] | None) -> dict[str
 
 def _recover_compressed_tensors_weights(
     safetensor_path: str,
-    quant_config_dict: dict[str, Any],
+    quant_config: QConfig,
+    hf_quant_config_dict: dict[str, Any],
     device: str | torch.device,
+    keep_excluded_layers_as_original_model_state: bool,
+    keep_original_model_state_tensor_names_set: set[str] | None = None,
 ) -> dict[str, torch.Tensor]:
     """
     Recover weights from compressed_tensors format.
@@ -271,17 +296,25 @@ def _recover_compressed_tensors_weights(
     All tensors not belonging to a quantized module are copied as-is.
 
     :param str safetensor_path: Path to the safetensor file.
-    :param dict quant_config_dict: Quantization configuration dictionary with
+    :param QConfig quant_config: Quark quantization configuration used for layer-level
+        include/exclude policy during recovery.
+    :param dict hf_quant_config_dict: Source model quantization configuration dictionary with
         ``quant_method: "compressed-tensors"``.
+    :param str | torch.device device: Device to load tensors onto (e.g., ``"cuda"``, ``"cuda:0"``, ``"cpu"``).
+    :param bool keep_excluded_layers_as_original_model_state: If ``True``, excluded layers retain their original
+        (pre-quantized) weights during recovery instead of being skipped or zeroed out.
+        Defaults to ``True``.
+    :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that should
+        keep source model format and bypass decompression. Defaults to ``None``.
 
     :return: Dictionary of tensor name to tensor with decompressed weights.
     :rtype: dict[str, torch.Tensor]
     """
-    quant_config = QuantizationConfig.model_validate(quant_config_dict)
-    compressor = ModelCompressor(quantization_config=quant_config)
+    compressed_quantization_config = QuantizationConfig.model_validate(hf_quant_config_dict)
+    compressor = ModelCompressor(quantization_config=compressed_quantization_config)
 
     # Determine compression format from config (e.g., "pack-quantized", "float-quantized")
-    compression_format = quant_config_dict.get("format", "dense")
+    compression_format = hf_quant_config_dict.get("format", "dense")
     if compression_format not in compressor.quantization_compressor:
         raise ValueError(
             f"Unsupported compression format: '{compression_format}'. "
@@ -291,7 +324,7 @@ def _recover_compressed_tensors_weights(
     compression_param_suffixes = set(quantization_compressor.compression_param_names)
 
     # Build QuantizationArgs from config
-    weights_config = quant_config_dict["config_groups"]["group_0"]["weights"]
+    weights_config = hf_quant_config_dict["config_groups"]["group_0"]["weights"]
     quant_args = QuantizationArgs(
         num_bits=weights_config["num_bits"],
         type=weights_config["type"],
@@ -303,6 +336,7 @@ def _recover_compressed_tensors_weights(
     # Scan file to identify quantized modules and collect non-quantized tensors
     names_to_scheme: dict[str, QuantizationScheme] = {}
     recovered_tensors: dict[str, torch.Tensor] = {}
+    keep_input_model_format_tensor_name_set = keep_original_model_state_tensor_names_set or set()
 
     device_str = str(device)
     with safe_open(safetensor_path, framework="pt", device=device_str) as f:  # type: ignore[no-untyped-call]
@@ -313,6 +347,12 @@ def _recover_compressed_tensors_weights(
         for key in all_keys:
             if key.endswith(".weight_scale"):
                 module_path = key.rsplit(".weight_scale", 1)[0]
+                tensor_name = f"{module_path}.weight"
+                if (
+                    keep_excluded_layers_as_original_model_state
+                    and tensor_name in keep_input_model_format_tensor_name_set
+                ):
+                    continue
                 quantized_module_paths.add(module_path)
                 names_to_scheme[module_path] = QuantizationScheme(
                     targets=["Linear"],
@@ -422,11 +462,125 @@ def _build_cross_file_scale_inv_cache(
     return scale_inv_cache
 
 
+def _get_non_quantized_tensor_names_from_model_safetensors(
+    pretrained_model_path: str,
+) -> set[str]:
+    """
+    Collect non-quantized (floating-point) tensor names from all safetensor files in a model directory.
+
+    Scans each ``.safetensors`` file and returns tensor names whose dtype
+    is one of ``torch.float16``, ``torch.bfloat16``, or ``torch.float32``, excluding any
+    tensor whose name contains ``"scale"``.
+
+    :param str pretrained_model_path: Path to the pretrained model directory.
+
+    :return: A set of non-quantized tensor names across all safetensor shards.
+    :rtype: set[str]
+    """
+
+    def _get_non_quantized_tensors_from_safetensor(file_path: str) -> list[str] | None:
+        """
+        Retrieve the names of non-quantized (floating-point) tensors from a safetensor file.
+
+        Iterates over all tensors in the file and returns those whose dtype is one of
+        ``torch.float16``, ``torch.bfloat16``, or ``torch.float32``, excluding any
+        tensor whose name contains ``"scale"``.
+
+        :param str file_path: Path to the ``.safetensors`` file.
+
+        :return: A list of tensor names that are not quantized, or ``None`` if the file
+            could not be read.
+        """
+        floating_point_dtypes = {"F16", "BF16", "F32"}
+        non_quantized_tensors = []
+        try:
+            with safe_open(file_path, framework="pt") as f:  # type: ignore[no-untyped-call]
+                all_tensor_names = f.keys()  # noqa: SIM118 - SafeOpen requires .keys()
+                for tensor_name in all_tensor_names:
+                    tensor_dtype = f.get_slice(tensor_name).get_dtype()
+                    if "scale" not in tensor_name and tensor_dtype in floating_point_dtypes:
+                        non_quantized_tensors.append(tensor_name)
+        except Exception as e:
+            logger.error(f"Error reading safetensor: {e}")
+            return None
+        return non_quantized_tensors
+
+    safetensor_files = _get_safetensor_files(pretrained_model_path)
+    non_quantized_tensor_names: set[str] = set()
+    for safetensor_path in safetensor_files:
+        shard_result = _get_non_quantized_tensors_from_safetensor(safetensor_path)
+        if shard_result is not None:
+            non_quantized_tensor_names.update(shard_result)
+    return non_quantized_tensor_names
+
+
+def _collect_tensor_names_matching_quark_exclude(
+    pretrained_model_path: str,
+    quant_config: QConfig,
+) -> set[str]:
+    """
+    Collect tensor names matching ``quant_config.exclude`` patterns from all safetensor files.
+
+    Scans each ``.safetensors`` file in the model directory and filters Linear
+    weight tensor names that match any exclusion pattern specified in the
+    quantization configuration.
+
+    :param str pretrained_model_path: Path to the pretrained model directory.
+    :param QConfig quant_config: Quantization configuration containing ``exclude`` patterns.
+
+    :return: Tensor names that match the exclusion patterns.
+    :rtype: set[str]
+    """
+
+    def _get_safetensor_excluded_module_names(
+        safetensor_path: str,
+        quant_config: QConfig,
+    ) -> list[str] | None:
+        """
+        Get excluded tensor names from a single safetensor file.
+
+        Iterates over all tensors in the file and returns tensor names of Linear
+        weight tensors that match any pattern in ``quant_config.exclude``.
+
+        :param str safetensor_path: Path to the ``.safetensors`` file.
+        :param QConfig quant_config: Quantization configuration containing ``exclude`` patterns.
+
+        :return: A list of excluded tensor names, or ``None`` if the file could not be read.
+        :rtype: list[str] | None
+        """
+        excluded_tensor_names = []
+        try:
+            with safe_open(safetensor_path, framework="pt") as f:  # type: ignore[no-untyped-call]
+                all_tensor_names = f.keys()  # noqa: SIM118 - SafeOpen requires .keys()
+                for tensor_name in all_tensor_names:
+                    if not _is_linear_weight_tensor(tensor_name):
+                        continue
+                    module_name = _convert_linear_weight_tensor_name_to_module_name(tensor_name)
+                    if any(fnmatch.fnmatch(module_name, pattern) for pattern in quant_config.exclude):
+                        excluded_tensor_names.append(tensor_name)
+        except Exception as e:
+            logger.error(f"Error reading safetensor: {e}")
+            return None
+        return excluded_tensor_names
+
+    safetensor_files = _get_safetensor_files(pretrained_model_path)
+    excluded_tensor_names: set[str] = set()
+    for safetensor_path in safetensor_files:
+        shard_excluded = _get_safetensor_excluded_module_names(safetensor_path, quant_config)
+        if shard_excluded is not None:
+            excluded_tensor_names.update(shard_excluded)
+    return excluded_tensor_names
+
+
 def _recover_fp8_weights(
     safetensor_path: str,
+    quant_config: QConfig,
+    hf_quant_config_dict: dict[str, Any],
     device: str | torch.device,
+    keep_excluded_layers_as_original_model_state: bool,
     weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
+    keep_original_model_state_tensor_names_set: set[str] | None = None,
 ) -> dict[str, torch.Tensor]:
     """
     Recover weights from FP8 quantized format.
@@ -442,19 +596,33 @@ def _recover_fp8_weights(
     avoiding loading the entire file into GPU memory at once.
 
     :param str safetensor_path: Path to the safetensor file.
+    :param QConfig quant_config: Quark quantization configuration used for layer-level
+        include/exclude policy during recovery.
+    :param dict hf_quant_config_dict: Source model quantization configuration dictionary.
+        Present for API consistency with other recovery methods.
     :param dict[str, str] | None weight_map: Dictionary mapping tensor names to safetensor
         filenames. Used to determine if a weight has a corresponding scale_inv tensor.
         Defaults to ``None``.
     :param dict[str, torch.Tensor] | None scale_inv_cache: Pre-loaded cache of scale_inv
         tensors that are stored in different files from their weights. Defaults to ``None``.
     :param str | torch.device device: Device to load tensors onto (e.g., ``"cuda"``, ``"cuda:0"``, ``"cpu"``).
+    :param bool keep_excluded_layers_as_original_model_state: If ``True``, excluded layers retain their original
+        (pre-quantized) weights during recovery instead of being skipped or zeroed out.
+    :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must bypass FP8
+        dequantization and keep source tensors unchanged. Defaults to ``None``.
 
     :return: Dictionary of tensor name to tensor with dequantized weights.
     :rtype: dict[str, torch.Tensor]
     """
+    if hf_quant_config_dict.get("quant_method") != "fp8":
+        raise ValueError(
+            f"Expected FP8 quantization config, but got quant_method='{hf_quant_config_dict.get('quant_method')}'."
+        )
+
     recovered_tensors: dict[str, torch.Tensor] = {}
     fp8_weight_count = 0
     device_str = str(device)
+    keep_input_model_format_tensor_name_set = keep_original_model_state_tensor_names_set or set()
 
     with safe_open(safetensor_path, framework="pt", device=device_str) as f:  # type: ignore[no-untyped-call]
         all_keys = set(f.keys())
@@ -464,8 +632,15 @@ def _recover_fp8_weights(
             if weight_name.endswith("_scale_inv"):
                 continue
 
-            # Check if this is an FP8 Linear weight with corresponding scale_inv
             scale_inv_name = f"{weight_name}_scale_inv"
+            # Keep excluded layers in original model format (e.g., FP8 weight + scale_inv)
+            if keep_excluded_layers_as_original_model_state and weight_name in keep_input_model_format_tensor_name_set:
+                recovered_tensors[weight_name] = f.get_tensor(weight_name)
+                if scale_inv_name in all_keys:
+                    quark_scale_name = f"{weight_name}_scale"
+                    recovered_tensors[quark_scale_name] = f.get_tensor(scale_inv_name)
+                continue
+
             if _is_linear_weight_tensor(weight_name):
                 if scale_inv_name in all_keys:
                     # Load weight and scale_inv from current file, dequantize
@@ -507,10 +682,13 @@ def _recover_fp8_weights(
 
 def _load_safetensor_with_recover(
     safetensor_path: str,
+    quant_config: QConfig,
     device: str | torch.device,
+    keep_excluded_layers_as_original_model_state: bool,
     hf_model_config: dict[str, Any] | None = None,
     weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
+    keep_original_model_state_tensor_names_set: set[str] | None = None,
 ) -> dict[str, torch.Tensor]:
     """
     Load tensors from a safetensor file, automatically recovering quantized weights if needed.
@@ -536,23 +714,44 @@ def _load_safetensor_with_recover(
         tensors that are stored in different files from their weights. Used for FP8 format
         when weight and scale_inv are in different safetensor files. Defaults to ``None``.
     :param str | torch.device device: Device to load tensors onto (e.g., ``"cuda"``, ``"cuda:0"``, ``"cpu"``).
+    :param bool keep_excluded_layers_as_original_model_state: If ``True``, excluded layers retain their original
+        (pre-quantized) weights during recovery instead of being skipped or zeroed out.
+        Defaults to ``True``.
+    :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must keep original
+        source data and bypass recovery logic. Defaults to ``None``.
 
     :return: Dictionary of tensor name to tensor with decompressed/dequantized weights.
     :rtype: dict[str, torch.Tensor]
     """
     # Try to determine quantization method from hf_model_config
-    quant_config_dict = _get_quantization_config(hf_model_config)
+    hf_quant_config_dict = _get_quantization_config(hf_model_config)
 
-    if quant_config_dict is not None:
-        quant_method = quant_config_dict.get("quant_method")
+    if hf_quant_config_dict is not None:
+        hf_quant_method = hf_quant_config_dict.get("quant_method")
 
-        if quant_method == "fp8":
+        if hf_quant_method == "fp8":
             # FP8 format: quant_method == "fp8"
-            return _recover_fp8_weights(safetensor_path, device, weight_map, scale_inv_cache)
+            return _recover_fp8_weights(
+                safetensor_path,
+                quant_config,
+                hf_quant_config_dict,
+                device,
+                keep_excluded_layers_as_original_model_state,
+                weight_map,
+                scale_inv_cache,
+                keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+            )
 
-        elif quant_method == "compressed-tensors":
+        elif hf_quant_method == "compressed-tensors":
             # compressed_tensors format: quant_method == "compressed-tensors"
-            return _recover_compressed_tensors_weights(safetensor_path, quant_config_dict, device=device)
+            return _recover_compressed_tensors_weights(
+                safetensor_path,
+                quant_config,
+                hf_quant_config_dict,
+                device=device,
+                keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
+                keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+            )
 
     # No quantization config or unknown quant_method, load normally
     return load_file(safetensor_path, device=str(device))
@@ -743,8 +942,9 @@ def _quantize_and_save_safetensor_shard(
     export_path: str,
     quant_config: QConfig,
     device: str | torch.device,
+    keep_excluded_layers_as_original_model_state: bool,
+    keep_original_model_state_tensor_names_set: set[str] | None = None,
     output_weight_map: dict[str, str] | None = None,
-    excluded_layer_names: set[str] | None = None,
     input_scale_dict: dict[str, torch.Tensor] | None = None,
     hf_model_config: dict[str, Any] | None = None,  # Optional HuggingFace model config for metadata
     source_weight_map: dict[str, str] | None = None,  # Weight map for cross-file scale_inv lookup
@@ -773,19 +973,33 @@ def _quantize_and_save_safetensor_shard(
         Defaults to ``None``.
     :param dict[str, torch.Tensor] | None scale_inv_cache: Pre-loaded cache of scale_inv
         tensors that are stored in different files from their weights. Defaults to ``None``.
+    :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must keep original
+        source data and bypass recovery logic. Defaults to ``None``.
     This function writes the quantized shard to disk. If ``output_weight_map`` is provided,
     it will be updated in-place.
     """
     safetensor_filename = os.path.basename(safetensor_path)
     logger.info(f"Loading {safetensor_filename}...")
     tensors = _load_safetensor_with_recover(
-        safetensor_path, device, hf_model_config, source_weight_map, scale_inv_cache
+        safetensor_path,
+        quant_config,
+        device,
+        keep_excluded_layers_as_original_model_state,
+        hf_model_config,
+        source_weight_map,
+        scale_inv_cache,
+        keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
     )
     quantized_tensors: dict[str, torch.Tensor] = {}
 
     for tensor_name, tensor in tensors.items():
-        if tensor_name.endswith((".weight_packed", ".weight_scale", ".weight_shape")):
+        if tensor_name.endswith((".weight_packed", ".weight_shape")):
             continue
+        if tensor_name.endswith((".weight_scale",)):
+            # Force convert to quark format, no need to quantize
+            quantized_tensors[tensor_name] = tensor
+            weight_tensor_name = tensor_name[: -len("_scale")]
+            quantized_tensors[weight_tensor_name] = tensors[weight_tensor_name]
 
         if output_weight_map is not None:
             output_weight_map[tensor_name] = safetensor_filename
@@ -794,7 +1008,6 @@ def _quantize_and_save_safetensor_shard(
         layer_config = _get_layer_quant_config_by_tensor_name(
             tensor_name=tensor_name,
             quant_config=quant_config,
-            excluded_layer_names=excluded_layer_names,
         )
 
         if layer_config is not None:
@@ -855,6 +1068,7 @@ def quantize_model_per_safetensor(
     pretrained_model_path: str,
     quant_config: QConfig,
     save_path: str,
+    keep_excluded_layers_as_original_model_state: bool,
     device: str | torch.device = "cuda",
 ) -> None:
     """
@@ -883,60 +1097,79 @@ def quantize_model_per_safetensor(
 
     # Set the default dtype for the model
     original_default_dtype = torch.get_default_dtype()
-    if "torch_dtype" in hf_model_config:
-        torch.set_default_dtype(Dtype.from_str(hf_model_config["torch_dtype"]).to_torch_packed_dtype())
+    try:
+        if "torch_dtype" in hf_model_config:
+            torch.set_default_dtype(Dtype.from_str(hf_model_config["torch_dtype"]).to_torch_packed_dtype())
 
-    quant_config_dict = _get_quantization_config(hf_model_config)
-    is_fp8_model = quant_config_dict is not None and quant_config_dict.get("quant_method") == "fp8"
+        quant_config_dict = _get_quantization_config(hf_model_config)
+        is_fp8_model = quant_config_dict is not None and quant_config_dict.get("quant_method") == "fp8"
 
-    if is_fp8_model and not str(device).startswith("cuda"):
-        logger.error(
-            "FP8 model dequantization requires a CUDA device (Triton kernel), "
-            f"but got device='{device}'. Please use device='cuda' or 'cuda:<id>'."
+        if is_fp8_model and not str(device).startswith("cuda"):
+            logger.error(
+                "FP8 model dequantization requires a CUDA device (Triton kernel), "
+                f"but got device='{device}'. Please use device='cuda' or 'cuda:<id>'."
+            )
+            return
+
+        if is_fp8_model:
+            source_weight_map = _load_weight_map(pretrained_model_path)
+            if source_weight_map is not None:
+                logger.info(
+                    f"Loaded weight_map with {len(source_weight_map)} entries from model.safetensors.index.json"
+                )
+                scale_inv_cache = _build_cross_file_scale_inv_cache(
+                    pretrained_model_path, source_weight_map, device=device
+                )
+
+        output_weight_map: dict[str, str] = {}
+        safetensor_files = _get_safetensor_files(pretrained_model_path)
+        logger.info(f"Found {len(safetensor_files)} safetensors files to process")
+        os.makedirs(save_path, exist_ok=True)
+
+        keep_original_model_state_tensor_names_set: set[str] = set()
+        if keep_excluded_layers_as_original_model_state:
+            # Find tensors that are already quantized in the HF model but excluded from Quark quantization,
+            # these must be kept as-is from the original model state.
+            non_quantized_tensor_names = _get_non_quantized_tensor_names_from_model_safetensors(pretrained_model_path)
+            excluded_tensor_names = _collect_tensor_names_matching_quark_exclude(pretrained_model_path, quant_config)
+            for excluded_tensor_name in excluded_tensor_names:
+                if excluded_tensor_name not in non_quantized_tensor_names:
+                    keep_original_model_state_tensor_names_set.add(excluded_tensor_name)
+
+        for index, safetensor_path in enumerate(safetensor_files):
+            logger.info(f"Processing {index + 1}/{len(safetensor_files)}: {os.path.basename(safetensor_path)}")
+            _quantize_and_save_safetensor_shard(
+                safetensor_path=safetensor_path,
+                export_path=save_path,
+                quant_config=quant_config,
+                output_weight_map=output_weight_map,
+                hf_model_config=hf_model_config,
+                source_weight_map=source_weight_map,
+                scale_inv_cache=scale_inv_cache,
+                keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
+                keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+                device=device,
+            )
+
+        # Free the cache after processing
+        if scale_inv_cache is not None:
+            del scale_inv_cache
+            _empty_cache_if_cuda(device)
+
+        quant_config = _build_exclude_aware_quant_config(
+            pretrained_model_path, quant_config, hf_model_config, keep_excluded_layers_as_original_model_state
         )
-        return
 
-    if is_fp8_model:
-        source_weight_map = _load_weight_map(pretrained_model_path)
-        if source_weight_map is not None:
-            logger.info(f"Loaded weight_map with {len(source_weight_map)} entries from model.safetensors.index.json")
-            scale_inv_cache = _build_cross_file_scale_inv_cache(pretrained_model_path, source_weight_map, device=device)
-
-    output_weight_map: dict[str, str] = {}
-    excluded_layer_names: set[str] = set()
-    safetensor_files = _get_safetensor_files(pretrained_model_path)
-    logger.info(f"Found {len(safetensor_files)} safetensors files to process")
-    os.makedirs(save_path, exist_ok=True)
-    for index, safetensor_path in enumerate(safetensor_files):
-        logger.info(f"Processing {index + 1}/{len(safetensor_files)}: {os.path.basename(safetensor_path)}")
-        _quantize_and_save_safetensor_shard(
-            safetensor_path=safetensor_path,
-            export_path=save_path,
-            quant_config=quant_config,
-            output_weight_map=output_weight_map,
-            excluded_layer_names=excluded_layer_names,
-            hf_model_config=hf_model_config,
-            source_weight_map=source_weight_map,
-            scale_inv_cache=scale_inv_cache,
-            device=device,
+        _export_config(
+            pretrained_model_path,
+            quant_config,
+            save_path,
+            output_weight_map,
+            hf_model_config,
         )
-
-    # Free the cache after processing
-    if scale_inv_cache is not None:
-        del scale_inv_cache
-        _empty_cache_if_cuda(device)
-
-    _export_config(
-        pretrained_model_path,
-        quant_config,
-        save_path,
-        output_weight_map,
-        hf_model_config,
-        excluded_layer_names=excluded_layer_names,
-    )
-
-    # Restore the original default dtype to avoid polluting global state
-    torch.set_default_dtype(original_default_dtype)
+    finally:
+        # Restore the original default dtype to avoid polluting global state.
+        torch.set_default_dtype(original_default_dtype)
 
 
 def _copy_json_and_py_files(src_dir: str, dst_dir: str) -> None:
@@ -1018,7 +1251,6 @@ def _export_quant_config(
     hf_model_config: dict[str, Any],
     quant_config: QConfig,
     save_path: str,
-    excluded_layer_names: set[str] | None = None,
 ) -> None:
     """
     Export the model configuration with quantization settings.
@@ -1033,7 +1265,6 @@ def _export_quant_config(
     :return: None
     """
     hf_model_config = copy.deepcopy(dict(hf_model_config))
-    # Remove any existing quantization configs (compressed-tensors, deepseek-style fp8, etc.)
     _remove_quantization_config(hf_model_config)
 
     hf_model_config["quantization_config"] = quant_config.to_dict()
@@ -1045,12 +1276,149 @@ def _export_quant_config(
         "weight_merge_groups": None,
     }
 
-    # Downstream platforms may not support regex/wildcard patterns.
-    # If we resolved full excluded layer names during quantization, export exact names.
-    hf_model_config["quantization_config"]["exclude"] = sorted(excluded_layer_names)
+    # Resolve exclude to exact module names for downstream platforms
+    # that may not support regex/wildcard patterns.
+    hf_model_config["quantization_config"]["exclude"] = sorted(quant_config.exclude)
 
     with open(os.path.join(save_path, "config.json"), "w", encoding="utf-8") as f:
         json.dump(hf_model_config, f, ensure_ascii=False, indent=4)
+
+
+def _build_exclude_aware_quant_config(
+    pretrained_model_path: str,
+    quant_config: QConfig,
+    hf_model_config: dict[str, Any],
+    keep_excluded_layers_as_original_model_state: bool,
+) -> QConfig:
+    """
+    Refine ``quant_config`` by resolving exclude patterns to exact module names and
+    optionally splitting already-quantized excluded layers into ``layer_quant_config``.
+
+    For layers listed in ``quant_config.exclude``, this function first resolves
+    regex/wildcard patterns to exact module names. Then, depending on
+    ``keep_excluded_layers_as_original_model_state``:
+
+    - If ``True``: already-quantized layers (fp8/int8/etc.) are moved from
+      ``quant_config.exclude`` into ``quant_config.layer_quant_config`` so they are
+      described with a configuration derived from the model's existing
+      ``quantization_config``. Non-quantized layers (fp16/bf16/fp32) remain in
+      ``quant_config.exclude``.
+    - If ``False``: all excluded layers have been dequantized to fp16/bf16, so they
+      all remain in ``quant_config.exclude`` with resolved exact names.
+
+    :param str pretrained_model_path: Path to the pretrained model directory containing
+        ``.safetensors`` files and ``config.json``.
+    :param QConfig quant_config: The base quantization configuration. A deep copy is made
+        internally so the original object is not modified.
+    :param dict[str, Any] hf_model_config: HuggingFace model config dictionary (from
+        ``config.json``), expected to contain a ``"quantization_config"`` key.
+    :param bool keep_excluded_layers_as_original_model_state: If ``True``, already-quantized
+        excluded layers are kept in their original format and moved to
+        ``layer_quant_config``. If ``False``, all excluded layers stay in ``exclude``.
+
+    :return: A new ``QConfig`` with resolved ``exclude`` and optionally updated
+        ``layer_quant_config``.
+    :rtype: QConfig
+    """
+    quant_config = copy.deepcopy(quant_config)
+
+    excluded_tensor_names = _collect_tensor_names_matching_quark_exclude(pretrained_model_path, quant_config)
+    excluded_module_names = _convert_linear_weight_tensor_names_to_module_names(excluded_tensor_names)
+
+    if not keep_excluded_layers_as_original_model_state:
+        quant_config.exclude = sorted(excluded_module_names)
+        return quant_config
+
+    # Currently only FP8 formats with dynamic input quantization are supported
+    # for reconstructing per-layer quant configs from the source model.
+    source_quantization_config = hf_model_config.get("quantization_config", {})
+
+    SUPPORTED_FMT_TO_DTYPE = {
+        "e4m3": "fp8_e4m3",
+        "e5m2": "fp8_e5m2",
+    }
+    source_fmt = source_quantization_config.get("fmt")
+    if source_fmt is None:
+        raise ValueError(
+            "The 'fmt' field is missing in the model's quantization_config. "
+            "Cannot determine the quantization dtype for excluded layers."
+        )
+    dtype_str = SUPPORTED_FMT_TO_DTYPE.get(source_fmt)
+    if dtype_str is None:
+        raise ValueError(
+            f"Unsupported quantization format 'fmt={source_fmt}' in the model's quantization_config. "
+            f"Currently supported formats: {sorted(SUPPORTED_FMT_TO_DTYPE.keys())}."
+        )
+
+    if source_quantization_config.get("activation_scheme") != "dynamic":
+        raise ValueError(
+            "Only dynamic activation scheme is supported for exclude-aware config, "
+            f"but got activation_scheme='{source_quantization_config.get('activation_scheme')}' "
+            "in the model's quantization_config."
+        )
+
+    weight_block_size = source_quantization_config.get("weight_block_size", None)
+    if weight_block_size is None:
+        raise ValueError(
+            "Only per-block quantization is currently supported for exclude-aware config, "
+            "but 'weight_block_size' is not set in the model's quantization_config."
+        )
+
+    weight_tensor_quant_config = {
+        "ch_axis": source_quantization_config.get("ch_axis", None),
+        "dtype": dtype_str,
+        "group_size": source_quantization_config.get("group_size", None),
+        "block_size": weight_block_size,
+        "is_dynamic": False,
+        "observer_cls": "PerBlock2DMinMAXObserver",
+        "qscheme": "per_block",
+        "round_method": source_quantization_config.get("round_method", "half_even"),
+        "scale_type": source_quantization_config.get("scale_type", None),
+        "symmetric": source_quantization_config.get("symmetric", True),
+    }
+
+    is_input_dynamic = source_quantization_config.get("activation_scheme") == "dynamic"
+    input_tensor_quant_config = {
+        "ch_axis": -1,
+        "dtype": dtype_str,
+        "group_size": weight_block_size[1],
+        "block_size": None,
+        "is_dynamic": is_input_dynamic,
+        "observer_cls": "PerGroupMinMaxObserver",
+        "qscheme": "per_group",
+        "round_method": source_quantization_config.get("round_method", "half_even"),
+        "scale_type": source_quantization_config.get("scale_type", None),
+        "symmetric": source_quantization_config.get("symmetric", True),
+    }
+
+    non_quantized_tensor_names = _get_non_quantized_tensor_names_from_model_safetensors(pretrained_model_path)
+    non_quantized_module_names = _convert_linear_weight_tensor_names_to_module_names(non_quantized_tensor_names)
+
+    # Split excluded modules into two groups:
+    # - retained_exclude_names: not quantized in HF model and excluded by Quark, keep as exclude.
+    # - layer_quant_config: already quantized in HF model but excluded by Quark,
+    #   need a per-layer quant config to re-quantize with the source model's scheme.
+    retained_exclude_names = []
+    layer_quant_config = {}
+    for module_name in excluded_module_names:
+        if module_name in non_quantized_module_names:
+            retained_exclude_names.append(module_name)
+        else:
+            layer_quant_config[module_name] = QLayerConfig.from_dict(
+                {
+                    "input_tensors": input_tensor_quant_config,
+                    "output_tensors": None,
+                    "weight": weight_tensor_quant_config,
+                    "bias": None,
+                    "target_device": None,
+                }
+            )
+
+    quant_config.exclude = retained_exclude_names
+    if quant_config.layer_quant_config is None:
+        quant_config.layer_quant_config = {}
+    quant_config.layer_quant_config.update(layer_quant_config)
+    return quant_config
 
 
 def _export_config(
@@ -1059,7 +1427,6 @@ def _export_config(
     save_path: str,
     weight_map: dict[str, str],
     hf_model_config: dict[str, Any],
-    excluded_layer_names: set[str] | None = None,
 ) -> None:
     """
     Export all configuration files required for the quantized model.
@@ -1078,7 +1445,7 @@ def _export_config(
     """
     _copy_json_and_py_files(pretrained_model_path, save_path)
     _export_safetensors_index(save_path, weight_map)
-    _export_quant_config(hf_model_config, quant_config, save_path, excluded_layer_names=excluded_layer_names)
+    _export_quant_config(hf_model_config, quant_config, save_path)
 
 
 __all__ = [
