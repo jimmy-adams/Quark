@@ -210,6 +210,12 @@ void AMDMatMulNBitsKernel::execute(
       std::vector<size_t> chunk_a = {
         static_cast<size_t>(chunk_M), static_cast<size_t>(npu_k)
       };
+      const size_t chunk_input_bytes = static_cast<size_t>(chunk_M) *
+                                       static_cast<size_t>(wts_shape[0]) *
+                                       sizeof(std::uint16_t);
+      const size_t chunk_output_bytes = static_cast<size_t>(chunk_M) *
+                                        static_cast<size_t>(wts_shape[1]) *
+                                        sizeof(std::uint16_t);
       ss_->gemm->set_shape(chunk_a, wts_shape_dd, grp_size);
 
       std::vector<xrt::bo> input_bos = {ss_->gemm_input};
@@ -217,7 +223,7 @@ void AMDMatMulNBitsKernel::execute(
       uint16_t* mm_in = input_bos[0].map<uint16_t*>();
 
       if (npu_k != m_K) {
-        memset(mm_in, 0, chunk_M * wts_shape[0] * sizeof(std::uint16_t));
+        memset(mm_in, 0, chunk_input_bytes);
         for (int idx = 0; idx < chunk_M; idx++) {
           MemCpy(
             mm_in + idx * wts_shape[0], input_data + (row_off + idx) * m_K,
@@ -225,17 +231,11 @@ void AMDMatMulNBitsKernel::execute(
           );
         }
       } else {
-        MemCpy(
-          mm_in, input_data + row_off * wts_shape[0],
-          chunk_M * wts_shape[0] * sizeof(std::uint16_t)
-        );
+        MemCpy(mm_in, input_data + row_off * wts_shape[0], chunk_input_bytes);
       }
 
       RecordDuration(Metric::XRTBOSync, [&]() {
-        input_bos[0].sync(
-          XCL_BO_SYNC_BO_TO_DEVICE,
-          chunk_M * wts_shape[0] * sizeof(std::uint16_t), 0
-        );
+        input_bos[0].sync(XCL_BO_SYNC_BO_TO_DEVICE, chunk_input_bytes, 0);
       });
 
       if (shared_weights_.ready()) {
@@ -261,10 +261,7 @@ void AMDMatMulNBitsKernel::execute(
       }
 
       RecordDuration(Metric::XRTBOSync, [&]() {
-        output_bos[0].sync(
-          XCL_BO_SYNC_BO_FROM_DEVICE,
-          chunk_M * wts_shape[1] * sizeof(std::uint16_t), 0
-        );
+        output_bos[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE, chunk_output_bytes, 0);
       });
 
       uint16_t* mm_out = output_bos[0].map<uint16_t*>();
@@ -277,8 +274,7 @@ void AMDMatMulNBitsKernel::execute(
         }
       } else {
         MemCpy(
-          output_data + row_off * wts_shape[1], mm_out,
-          chunk_M * wts_shape[1] * sizeof(std::uint16_t)
+          output_data + row_off * wts_shape[1], mm_out, chunk_output_bytes
         );
       }
     }
@@ -292,14 +288,19 @@ void AMDMatMulNBitsKernel::execute(
   // row.
   const int output_M =
     (dst_row_index == 0) ? M : static_cast<int>(output_shape[1]);
+  const size_t input_bo_size = static_cast<size_t>(output_M) *
+                               static_cast<size_t>(wts_shape[0]) *
+                               sizeof(std::uint16_t);
+  const size_t output_bo_size = static_cast<size_t>(output_M) *
+                                static_cast<size_t>(wts_shape[1]) *
+                                sizeof(std::uint16_t);
   const size_t offset =
-    (dst_row_index == 0) ? 0 : (M - output_M) * wts_shape[1];
+    (dst_row_index == 0)
+      ? 0
+      : static_cast<size_t>(M - output_M) * static_cast<size_t>(wts_shape[1]);
   {
     if (npu_k != m_K) {
-      memset(
-        mm_in + dst_row_index * wts_shape[0], 0,
-        output_M * wts_shape[0] * sizeof(std::uint16_t)
-      );
+      memset(mm_in + dst_row_index * wts_shape[0], 0, input_bo_size);
       for (size_t idx = 0; idx < static_cast<size_t>(output_M); idx++) {
         MemCpy(
           mm_in + dst_row_index * wts_shape[0] + idx * wts_shape[0],
@@ -307,13 +308,10 @@ void AMDMatMulNBitsKernel::execute(
         );
       }
     } else {
-      MemCpy(
-        mm_in + dst_row_index * wts_shape[0], input_data,
-        output_M * wts_shape[0] * sizeof(std::uint16_t)
-      );
+      MemCpy(mm_in + dst_row_index * wts_shape[0], input_data, input_bo_size);
     }
 
-    const size_t in_bo_size = output_M * wts_shape[0] * sizeof(std::uint16_t);
+    const size_t in_bo_size = input_bo_size;
     const size_t in_bo_offset = static_cast<size_t>(dst_row_index) *
                                 static_cast<size_t>(wts_shape[0]) *
                                 sizeof(std::uint16_t);
@@ -342,7 +340,7 @@ void AMDMatMulNBitsKernel::execute(
       });
     }
 
-    const size_t out_bo_size = output_M * wts_shape[1] * sizeof(std::uint16_t);
+    const size_t out_bo_size = output_bo_size;
     const size_t out_bo_offset = offset * sizeof(std::uint16_t);
 
     RecordDuration(Metric::XRTBOSync, [&]() {
@@ -360,10 +358,7 @@ void AMDMatMulNBitsKernel::execute(
         );
       }
     } else {
-      MemCpy(
-        output_data, mm_out + offset,
-        output_M * wts_shape[1] * sizeof(std::uint16_t)
-      );
+      MemCpy(output_data, mm_out + offset, output_bo_size);
     }
   }
 }
