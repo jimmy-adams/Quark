@@ -25,19 +25,19 @@ HybridKernel::HybridKernel(
   setDisableNpuOps(session_configs);
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  // This minimal initialization must be kept at least for matmul that might
-  // perform CAST operation on GPU
-  try {
-    CComPtr<ID3D12Device3> d3d_device;
+  if (usingGpu()) {
+    try {
+      CComPtr<ID3D12Device3> d3d_device;
 
-    // since it's always built with RMM why don't we use main d3d device from
-    // RMM uncoditionally
-    d3d_device.Attach(RyzenMM::Platform::DX::GetCurrentD3D12Device3());
+      // since it's always built with RMM why don't we use main d3d device from
+      // RMM uncoditionally
+      d3d_device.Attach(RyzenMM::Platform::DX::GetCurrentD3D12Device3());
 
-    dml_instance_ = DML_Ops::DMLOps::getInstance(session_configs, d3d_device);
-  } catch (const std::exception& e) {
-    std::cerr << "Exception caught in DML Instance constructor: " << e.what()
-              << std::endl;
+      dml_instance_ = DML_Ops::DMLOps::getInstance(session_configs, d3d_device);
+    } catch (const std::exception& e) {
+      std::cerr << "Exception caught in DML Instance constructor: " << e.what()
+                << std::endl;
+    }
   }
 #endif
 }
@@ -332,8 +332,10 @@ Backend HybridKernel::getBackend(const Ort::KernelContext& ctx) {
 void HybridKernel::releaseGpuJitWeights() {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-  if (node_name_ == dml_instance_->GetFirstNodeForJit()) {
-    dml_instance_->ReleaseWeightsForJit();
+  if (usingGpu()) {
+    if (node_name_ == dml_instance_->GetFirstNodeForJit()) {
+      dml_instance_->ReleaseWeightsForJit();
+    }
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU

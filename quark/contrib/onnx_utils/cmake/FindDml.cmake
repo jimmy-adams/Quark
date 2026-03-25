@@ -39,6 +39,14 @@ if(NOT TARGET dml)
 
   target_link_libraries(
     ${target}
-    INTERFACE "d3d12.lib" "dxgi.lib" "directml.lib"
+    INTERFACE "d3d12.lib" "dxgi.lib" "directml.lib" "delayimp.lib"
+  )
+
+  target_link_options(
+    ${target}
+    INTERFACE
+      "/DELAYLOAD:d3d12.dll"
+      "/DELAYLOAD:dxgi.dll"
+      "/DELAYLOAD:directml.dll"
   )
 endif()

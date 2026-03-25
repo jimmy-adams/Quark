@@ -3,7 +3,9 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <dxgi.h>
 #include <windows.h>
+#include <wrl/client.h>
 #endif
 
 #include <ryzenai/ryzen_mm.h>
@@ -51,6 +53,28 @@ static constexpr auto token_backend_key_ = "hybrid_opt_token_backend";
 static constexpr auto vendor_name_ = "AMD";
 static constexpr auto vendor_id_amd_ = 0x1002;
 static constexpr auto vendor_id_amd_xilinx_ = 0x1022;
+
+static bool has_amd_gpu() {
+#ifdef _WIN32
+  Microsoft::WRL::ComPtr<IDXGIFactory> factory;
+  CreateDXGIFactory(__uuidof(IDXGIFactory), (void**)&factory);
+
+  Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+  for (UINT i = 0; factory->EnumAdapters(i, &adapter) != DXGI_ERROR_NOT_FOUND;
+       ++i) {
+    DXGI_ADAPTER_DESC desc;
+    adapter->GetDesc(&desc);
+
+    // AMD vendor ID = 0x1002
+    if (desc.VendorId == vendor_id_amd_) {
+      return true;
+    }
+  }
+  return false;
+#else
+  return false;
+#endif
+}
 
 static const OrtApi* api_ = nullptr;
 
@@ -341,7 +365,7 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
 #endif
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
-    bool gpu_token = true;
+    bool gpu_token = has_amd_gpu();
 
     if (const auto val = GetSessionOptionValue(token_backend_key_)) {
       if ("npu" == val.value()) gpu_token = false;
