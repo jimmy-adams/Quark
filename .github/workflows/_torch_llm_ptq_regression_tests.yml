@@ -44,6 +44,11 @@ on:
         type: string
         default: "ubuntu-22.04"
         description: OS version for the test environment
+      max_parallel:
+        required: false
+        type: number
+        default: 20
+        description: Max parallel matrix jobs.
 
 permissions:
   contents: read
@@ -71,7 +76,7 @@ jobs:
     needs: convert-matrix
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: ${{ inputs.max_parallel }}
       matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
     timeout-minutes: 720  # default is 360
     steps:

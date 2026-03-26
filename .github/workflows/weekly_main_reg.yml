@@ -4,6 +4,9 @@
 name: Weekly Regression test
 
 on:
+  schedule:
+    # GitHub Actions cron uses UTC. 02:00 UTC Saturday = 10:00 China Standard Time Saturday.
+    - cron: '0 2 * * 6'
   workflow_dispatch:
     inputs:
       jobs-to-run:
@@ -13,7 +16,6 @@ on:
         type: choice
         options:
           - all
-          - vllm_test
           - timm_examples
           - llm_ptq
           - llm_awq_memory
@@ -34,125 +36,8 @@ env:
   OS_VERSION: ubuntu-22.04
 
 jobs:
-  vllm_test:
-    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'vllm_test' }}
-    runs-on: [MI325]
-    steps:
-    - name: Check out source code
-      uses: actions/checkout@v4
-      with:
-        ref: ${{ github.ref_name }}
-    - name: Print Runner Environment
-      uses: ./.github/actions/print_runner_environment
-    - name: Set python
-      uses: actions/setup-python@v4
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
-        check-latest: true
-        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Install PyYAML
-      run: |
-        python -m pip install --upgrade pip pyyaml
-    - name: Select Docker image
-      id: select-docker-image
-      run: |
-        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
-          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
-          --os-version ${{ env.OS_VERSION }} \
-          --python-version ${{ env.PYTHON_VERSION }} \
-          --pytorch-version ${{ env.PYTORCH_VERSION }} \
-          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
-          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
-    - name: Configure Docker login (when needed) and pull image
-      id: docker-pull
-      uses: ./.github/actions/docker_login_and_pull
-      with:
-        registry: ${{ steps.select-docker-image.outputs.registry }}
-        image: ${{ steps.select-docker-image.outputs.image }}
-        tag: ${{ steps.select-docker-image.outputs.tag }}
-        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
-        is-public: ${{ steps.select-docker-image.outputs.is_public }}
-        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
-        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
-        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
-    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
-      id: select_gpus
-      uses: ./.github/actions/select_gpus
-      with:
-        required-gpus: 1
-    - name: Run Quantize And Export Tests
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
-      run: |
-        echo "Running Quantize tests on MI325 GPU..."
-        echo "Branch:${{ github.ref_name }}"
-        echo "Start quantizing......"
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
-    - name: Run VLLM Loading Tests
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
-      run: |
-        echo "Running VLLM Loading tests on MI300 GPU..."
-        echo "Branch:${{ github.ref_name }}"
-        echo "Start loading......"
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        rocm/vllm:rocm6.4.1_vllm_0.10.1_20250909 \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/run_vllm_loading.sh ${GITHUB_WORKSPACE}"
-    - name: Upload logs
-      uses: actions/upload-artifact@v3
-      with:
-        name: weekly_regression_logs_vllm
-        path: ${{ github.workspace }}/logs_regression_test/*
   timm_examples:
-    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'timm_examples' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'timm_examples' }}
     runs-on: [ROCm]
     timeout-minutes: 1440  # default is 360
     steps:
@@ -236,7 +121,7 @@ jobs:
         name: weekly_regression_logs_timm
         path: ${{ github.workspace }}/logs_regression_test/*
   Prepare-ptq-matrix:
-    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_ptq' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_ptq' }}
     runs-on: [Ubuntu]
     outputs:
       matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
@@ -406,7 +291,6 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
-              transformers_version: 4.57.6
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
@@ -585,7 +469,7 @@ jobs:
       os_version: ubuntu-22.04
     secrets: inherit
   llm_awq_memory:
-    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_awq_memory' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_awq_memory' }}
     runs-on: [ROCm]
     steps:
       - name: Check out source code
@@ -669,7 +553,7 @@ jobs:
           name: weekly_regression_logs_awq
           path: ${{ github.workspace }}/logs_regression_test/*
   llm_eval:
-    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_eval' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_eval' }}
     runs-on: [ROCm]
     timeout-minutes: 2880  # default is 360
     steps:
@@ -755,7 +639,7 @@ jobs:
         name: weekly_regression_logs_eval
         path: ${{ github.workspace }}/logs_regression_test/*
   llm_qat:
-    if: ${{ inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_qat' }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_qat' }}
     runs-on: [MI250, 4_gpu_count]
     steps:
     - name: Check out source code
@@ -844,7 +728,7 @@ jobs:
   #   with:
   #     branch: ${{ github.ref_name }}
   analyze_results:
-    needs: [vllm_test, timm_examples, llm_ptq, llm_eval, llm_qat]
+    needs: [timm_examples, llm_ptq, llm_eval, llm_qat]
     runs-on: [Ubuntu]
     steps:
     - name: Checkout repository

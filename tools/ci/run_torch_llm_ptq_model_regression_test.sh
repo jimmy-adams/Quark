@@ -68,6 +68,7 @@ verify_quark_import_with_kernel_build
 
 cd ${WORKSPACE_ROOT_DIR}
 pip install -r examples/torch/language_modeling/llm_ptq/requirements.txt
+pip install --no-build-isolation flash-attn
 pip install -r examples/contrib/llm_eval/requirements.txt
 cd tools/ci/
 
@@ -91,6 +92,10 @@ MULTI_GPU_MODELS=(
     "Meta-Llama-3.2-90B-Vision-Instruct"
     "c4ai-command-r-plus-08-2024"
     "Meta-Llama-3.3-70B-Instruct"
+    "Qwen3-235B-A22B-Instruct-2507"
+    "Qwen3-Coder-480B-A35B-Instruct"
+    "MiniMax-M2.1-bf16"
+    "GLM-4.7"
 )
 needs_multi_gpu() {
     local model="$1"
@@ -141,17 +146,21 @@ if [ "$EXPORT_FLAG" == "true" ]; then
     date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE"
 
     if [ "$EXPORT_FORMAT" == "hf_format" ]; then
-        # Run import/reload test
-        LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
-        IMPORT_CMD="python3 ../../examples/torch/language_modeling/llm_ptq/quantize_quark.py --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
-        if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [[ "$CFG_NAME" == *awq ]]; then
-            IMPORT_CMD="${IMPORT_CMD} --quant_algo awq"
+        if [ "${SKIP_QUARK_RELOAD:-false}" == "true" ]; then
+            echo ">>> SKIP_QUARK_RELOAD=true, skip Quark import/reload for vLLM-evaluated case."
+        else
+            # Run import/reload test
+            LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
+            IMPORT_CMD="python3 ../../examples/torch/language_modeling/llm_ptq/quantize_quark.py --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
+            if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [[ "$CFG_NAME" == *awq ]]; then
+                IMPORT_CMD="${IMPORT_CMD} --quant_algo awq"
+            fi
+            echo ">>> Running Import: ${IMPORT_CMD}"
+            SECONDS=0
+            eval "${IMPORT_CMD}" 2>&1 | tee -a "$LOG_FILE_IMPORT"
+            duration=$SECONDS
+            date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE_IMPORT"
         fi
-        echo ">>> Running Import: ${IMPORT_CMD}"
-        SECONDS=0
-        eval "${IMPORT_CMD}" 2>&1 | tee -a "$LOG_FILE_IMPORT"
-        duration=$SECONDS
-        date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "$LOG_FILE_IMPORT"
     fi
 else
     # Run quantization
@@ -160,11 +169,9 @@ else
     fi
     if needs_multi_gpu "$MODEL_NAME"; then
         EXTRA_PARAMS="$EXTRA_PARAMS --multi_gpu"
-        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_gpu"
     fi
     if needs_multi_device "$MODEL_NAME"; then
         EXTRA_PARAMS="$EXTRA_PARAMS --multi_device"
-        IMPORT_EXTRA_PARAMS="$IMPORT_EXTRA_PARAMS --multi_device"
     fi
     CMD="python3 ../../.github/scripts/_torch_llm_ptq_regression_tests/run_torch_quant.py --model_dir ${MODEL_PATH} ${BASE_PARAMS} --output_dir ${OUTPUT_DIR} $EXTRA_PARAMS"
     echo ">>> Running Quantization: ${CMD}"
@@ -175,5 +182,9 @@ else
 fi
 
 echo "Test finished."
-[ -d "$OUTPUT_DIR" ] && rm -rf "$OUTPUT_DIR"
-echo "Cleaned up ${OUTPUT_DIR}"
+if [ "${SKIP_CLEANUP}" != "true" ]; then
+    [ -d "$OUTPUT_DIR" ] && rm -rf "$OUTPUT_DIR"
+    echo "Cleaned up ${OUTPUT_DIR}"
+else
+    echo "SKIP_CLEANUP=true, keeping output at: $(pwd)/${OUTPUT_DIR}"
+fi
