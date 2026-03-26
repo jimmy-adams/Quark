@@ -16,7 +16,7 @@ from quark.experimental.cli.main import main as cli
 
 class DoubleConvModel(nn.Module):
     def __init__(self):
-        super(DoubleConvModel, self).__init__()
+        super().__init__()
         self.conv1 = nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=1, padding=1)
         self.relu = nn.ReLU()
         self.conv2 = nn.Conv2d(in_channels=16, out_channels=16, kernel_size=3, stride=1, padding=1)
@@ -89,11 +89,7 @@ def check_shared_init(onnx_optimized_model_path):
             if input_name in initializer_usage_count:
                 initializer_usage_count[input_name] += 1
 
-    for count in initializer_usage_count.values():
-        if count > 1:
-            return False
-
-    return True
+    return all(count <= 1 for count in initializer_usage_count.values())
 
 
 class TestTensorQuantize(unittest.TestCase):

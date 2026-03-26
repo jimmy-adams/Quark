@@ -53,7 +53,7 @@ num_key_value_heads = 4
 
 class SimpleLMAttention(nn.Module):
     def __init__(self):
-        super(SimpleLMAttention, self).__init__()
+        super().__init__()
         self.head_dim = hidden_size // num_attention_heads
         self.num_key_value_groups = num_attention_heads // num_key_value_heads
         self.v_proj = nn.Linear(hidden_size, num_key_value_heads * self.head_dim, bias=False)

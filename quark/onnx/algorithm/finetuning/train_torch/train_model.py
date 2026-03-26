@@ -410,7 +410,7 @@ class ModelOptimizer:
             params.batch_size = 1
 
         if (
-            isinstance(params.lr_adjust, (tuple, list))
+            isinstance(params.lr_adjust, tuple | list)
             and len(params.lr_adjust) == 2
             and recons_err > params.lr_adjust[0]
         ):

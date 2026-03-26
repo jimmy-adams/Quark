@@ -98,7 +98,7 @@ def _patched_invoke_fused_moe_triton_kernel(
     except LookupError:
         data = None
     if data is not None:
-        a2_quantizer = data[0] if isinstance(data, (tuple, list)) else data
+        a2_quantizer = data[0] if isinstance(data, tuple | list) else data
         if top_k == 1 and a2_quantizer is not None:
             A = a2_quantizer(A)
     return _orig_invoke_fused_moe_triton_kernel(

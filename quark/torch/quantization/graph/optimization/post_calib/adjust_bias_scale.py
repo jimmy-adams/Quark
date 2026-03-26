@@ -76,7 +76,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             may_quantizer_module = getattr(m, may_activation_quant_node.target)
             return (
                 may_quantizer_module
-                if isinstance(may_quantizer_module, (ScaledFakeQuantize, FrozenScaledFakeQuantize))
+                if isinstance(may_quantizer_module, ScaledFakeQuantize | FrozenScaledFakeQuantize)
                 else None
             )
         else:
@@ -98,7 +98,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             if isinstance(may_weight_quant_node, Node) and isinstance(may_weight_quant_node.target, str):
                 may_quantizer = getattr(m, may_weight_quant_node.target)
                 return (
-                    may_quantizer if isinstance(may_quantizer, (FrozenScaledFakeQuantize, ScaledFakeQuantize)) else None
+                    may_quantizer if isinstance(may_quantizer, FrozenScaledFakeQuantize | ScaledFakeQuantize) else None
                 )
             return None
         elif is_call_module_node(conv_node):
@@ -125,7 +125,7 @@ class AdjustBiasScaleQOPass(OptPassBase):
             if isinstance(may_bias_quat_node, Node) and isinstance(may_bias_quat_node.target, str):
                 may_quantizer = getattr(m, may_bias_quat_node.target)
                 return (
-                    may_quantizer if isinstance(may_quantizer, (FrozenScaledFakeQuantize, ScaledFakeQuantize)) else None
+                    may_quantizer if isinstance(may_quantizer, FrozenScaledFakeQuantize | ScaledFakeQuantize) else None
                 )
             return None
         elif is_call_module_node(conv_node):

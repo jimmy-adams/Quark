@@ -48,7 +48,7 @@ def apply_scale(
     module: nn.Module,
     scales_list: list[tuple[str, tuple[str, ...], torch.Tensor]],
     input_feat_dict: dict[str, torch.Tensor] | None = None,
-    device: torch.device | None = torch.device("cuda"),
+    device: torch.device | None = torch.device("cuda"),  # noqa: B008
     num_attention_heads: int = 1,
     num_key_value_heads: int = 1,
 ) -> None:

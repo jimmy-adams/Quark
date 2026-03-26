@@ -5,8 +5,9 @@
 """Quark FX model Quantization API for PyTorch."""
 
 import types
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import torch
 import torch.fx

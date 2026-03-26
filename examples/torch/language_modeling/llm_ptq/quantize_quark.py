@@ -236,7 +236,9 @@ def main(args: argparse.Namespace) -> None:
             model.to(device)
         else:
             warnings.warn(
-                "Quark tensor parallelism is not initialized properly. Please check the torchrun settings.", UserWarning
+                "Quark tensor parallelism is not initialized properly. Please check the torchrun settings.",
+                UserWarning,
+                stacklevel=2,
             )
             return
 
@@ -274,6 +276,7 @@ def main(args: argparse.Namespace) -> None:
                 warnings.warn(
                     "--kv_cache_post_rope specified but quant_config has no 'kv_cache_post_rope' field; flag ignored.",
                     RuntimeWarning,
+                    stacklevel=2,
                 )
 
         # In-place replacement of model modules with quantized versions

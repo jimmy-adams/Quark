@@ -935,7 +935,7 @@ def func_test_trained_rotation_correctness(
             assert train_loss.item() < notrain_loss.item()
 
     # Make sure the original weights were not modified during training (e.g. quantized)
-    trained_params = {name: param for name, param in model.named_parameters()}
+    trained_params = dict(model.named_parameters())
 
     # Make sure the learned rotation is identical for all layers.
     for name, param in model.named_parameters():

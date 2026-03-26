@@ -252,8 +252,8 @@ def test_gptq_cuda_graph_global_correctness(act_order: bool, dtype: str, qscheme
             quantizer = ModelQuantizer(config, multi_device=False)
             model_no_graph = quantizer.quantize_model(model_no_graph, calib_dataloader)
 
-        model_params_no_graph = {name: param for name, param in model_no_graph.named_parameters()}
-        model_params_no_graph = model_params_no_graph | {name: param for name, param in model_no_graph.named_buffers()}
+        model_params_no_graph = dict(model_no_graph.named_parameters())
+        model_params_no_graph = model_params_no_graph | dict(model_no_graph.named_buffers())
 
         for name, param in model_graph.named_parameters():
             absdiff = (param - model_params_no_graph[name]).abs()

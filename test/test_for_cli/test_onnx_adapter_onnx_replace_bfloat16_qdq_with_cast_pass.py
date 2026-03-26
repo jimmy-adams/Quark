@@ -86,7 +86,7 @@ class Model(nn.Module):
     """
 
     def __init__(self):
-        super(Model, self).__init__()
+        super().__init__()
         self.conv_relu = nn.Sequential(nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1), nn.ReLU())
 
     def forward(self, x):

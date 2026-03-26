@@ -47,13 +47,11 @@ def prepare_model(output_dir):
         prev = out
 
     combin_outputs = []
-    add_count = 0
     for i, cname in enumerate(const_names):
         add_out = f"add_out_{i}"
         add_node = helper.make_node("Add", inputs=[prev, cname], outputs=[add_out], name=f"Add_with_const_{i}")
         nodes.append(add_node)
         combin_outputs.append(add_out)
-        add_count += 1
 
     final_outputs = []
     for i, name_in in enumerate(combin_outputs):

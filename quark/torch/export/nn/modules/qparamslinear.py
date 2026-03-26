@@ -64,7 +64,7 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
         algo_config: list[AlgoConfig] | None = None,
     ):
         bias = True if linear.bias is not None else False
-        super(QParamsLinear, self).__init__(linear.in_features, linear.out_features, bias)
+        super().__init__(linear.in_features, linear.out_features, bias)
 
         reorder = True if pack_method == "reorder" else False
         self._custom_mode: str = custom_mode

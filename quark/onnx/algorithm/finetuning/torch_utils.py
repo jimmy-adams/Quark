@@ -4,7 +4,8 @@
 #
 
 import random
-from typing import Any, Iterator
+from collections.abc import Iterator
+from typing import Any
 
 import numpy
 import onnx
@@ -202,11 +203,10 @@ def build_nv_gds_dataloader(
         :param files: A list of file paths to write to the temporary file
         :return: The path to the created temporary file
         """
-        tmp = NamedTemporaryFile(mode="w+", delete=False)
-        for f in files:
-            tmp.write(f + "\n")
-        tmp.flush()
-        tmp.close()
+        with NamedTemporaryFile(mode="w+", delete=False) as tmp:  # pragma: no cover
+            for f in files:
+                tmp.write(f + "\n")
+            tmp.flush()
         return tmp.name
 
     quant_list_txt = create_file_list_txt(inp_data_quant)

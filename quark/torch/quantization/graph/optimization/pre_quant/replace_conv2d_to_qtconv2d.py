@@ -31,7 +31,7 @@ def replace_conv2d_qtconv2d(m: GraphModule) -> GraphModule:
     count_replace_num = 0
     recognized_but_not_optimized = 0
     quant_module_id_2_name: dict[str, str] = {}
-    device = [module for module in m.parameters()][0].device  # cpu/gpu
+    device = list(m.parameters())[0].device  # cpu/gpu
     need_to_delete_node: list[Node] = []
     for n in m.graph.nodes:
         if not is_conv2d_node(n):

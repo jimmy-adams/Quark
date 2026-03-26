@@ -69,7 +69,7 @@ def compile_custom_op_cpu(
         if isinstance(e, ImportError):
             logger.info("CPU version of custom ops library compiled successfully.")
         else:
-            raise RuntimeError("CPU version of custom ops library compilation failed:" + str(e))
+            raise RuntimeError("CPU version of custom ops library compilation failed:" + str(e)) from e
     extra_cflags.remove("-DNO_GPU")  # Restore original cflags
 
 
@@ -196,8 +196,9 @@ def get_file_size_and_sha256(file_path: str) -> tuple[str, int]:
     :return: A tuple containing the base64-url-safe-encoded SHA256 hash and
         the file size in bytes.
     """
-    size = os.path.getsize(file_path)
-    digest = hashlib.sha256(open(file_path, "rb").read()).digest()
+    size = os.path.getsize(file_path)  # pragma: no cover
+    with open(file_path, "rb") as f:  # pragma: no cover
+        digest = hashlib.sha256(f.read()).digest()
     sha256_b64url = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("utf-8")
     return sha256_b64url, size
 

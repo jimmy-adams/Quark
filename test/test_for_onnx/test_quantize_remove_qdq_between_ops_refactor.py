@@ -80,7 +80,7 @@ class DataReader(CalibrationDataReader):
 
 class RemoveQDQBetweenOpsModel(nn.Module):
     def __init__(self):
-        super(RemoveQDQBetweenOpsModel, self).__init__()
+        super().__init__()
         self.conv_relu = nn.Sequential(nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1), nn.ReLU())
         self.conv_leaky_relu = nn.Sequential(
             nn.Conv2d(8, 8, kernel_size=3, stride=1, padding=1), nn.LeakyReLU(negative_slope=0.01)

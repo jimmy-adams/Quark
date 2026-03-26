@@ -4,7 +4,6 @@
 #
 """Quark Quantization Base Data Type Classes"""
 
-from abc import ABC
 from enum import Enum
 
 
@@ -28,7 +27,7 @@ class BaseZeroPointType(Enum):
     pass
 
 
-class BaseObserverBase(ABC):
+class BaseObserverBase:
     pass
 
 

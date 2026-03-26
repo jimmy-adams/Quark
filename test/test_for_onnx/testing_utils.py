@@ -10,7 +10,7 @@ import torch.nn as nn
 
 class SimpleConvModel(nn.Module):
     def __init__(self):
-        super(SimpleConvModel, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
 
     def forward(self, x):
@@ -43,7 +43,7 @@ def prepare_model(output_dir):
 
 class TransformerBlock(nn.Module):
     def __init__(self, emb_size, num_heads, mlp_dim, dropout=0.1):
-        super(TransformerBlock, self).__init__()
+        super().__init__()
         self.norm1 = nn.LayerNorm(emb_size)
         self.attn = nn.MultiheadAttention(emb_size, num_heads, dropout=dropout)
         self.norm2 = nn.LayerNorm(emb_size)
@@ -59,7 +59,7 @@ class TransformerBlock(nn.Module):
 
 class PatchEmbedding(nn.Module):
     def __init__(self, in_channels, patch_size, emb_size):
-        super(PatchEmbedding, self).__init__()
+        super().__init__()
         self.patch_size = patch_size
         self.projection = nn.Conv2d(in_channels, emb_size, kernel_size=patch_size, stride=patch_size)
 
@@ -72,7 +72,7 @@ class PatchEmbedding(nn.Module):
 
 class ViT(nn.Module):
     def __init__(self, img_size=4, patch_size=2, in_channels=3, emb_size=64, num_heads=4, mlp_dim=128, num_classes=10):
-        super(ViT, self).__init__()
+        super().__init__()
         self.patch_embedding = PatchEmbedding(in_channels, patch_size, emb_size)
         self.cls_token = nn.Parameter(torch.zeros(1, 1, emb_size))
         self.pos_embedding = nn.Parameter(torch.zeros(1, (img_size // patch_size) ** 2 + 1, emb_size))

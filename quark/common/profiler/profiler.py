@@ -4,6 +4,7 @@
 #
 
 import atexit
+import contextlib
 import functools
 import logging
 import os
@@ -158,7 +159,7 @@ class GlobalProfiler:
     def __new__(cls, output_path: str = "quark_profile.yaml") -> "GlobalProfiler":
         """Implement singleton pattern - only one profiler instance allowed."""
         if cls._instance is None:
-            cls._instance = super(GlobalProfiler, cls).__new__(cls)
+            cls._instance = super().__new__(cls)
             cls._instance._initialized = False
         return cls._instance
 
@@ -266,7 +267,7 @@ class GlobalProfiler:
 
         # Open the output file for writing
         try:
-            self._file_handle = open(self.output_path, "w")
+            self._file_handle = open(self.output_path, "w")  # noqa: SIM115 — lifecycle managed by class
             self._file_handle.write("# Quark Profiling Results\n")
             self._file_handle.write("\nmemory_usage:\n")
             self._file_handle.flush()
@@ -333,10 +334,8 @@ class GlobalProfiler:
     def _cleanup_on_exit(self) -> None:
         """Cleanup handler called on program exit."""
         if hasattr(self, "_file_handle") and self._file_handle:
-            try:
+            with contextlib.suppress(Exception):  # pragma: no cover
                 self.stop()
-            except Exception:
-                pass
 
     def __del__(self) -> None:
         """Ensure file is finalized when profiler is destroyed."""

@@ -115,13 +115,13 @@ def config_to_dict(obj: Any) -> Any:
     :param Any obj: Configuration object to be converted.
     :return: Serialized representation of the object.
     """
-    if isinstance(obj, (int, float, str, bool)) or obj is None:
+    if isinstance(obj, int | float | str | bool) or obj is None:
         return obj
 
     if isinstance(obj, Enum):
         return dump_enum(obj)
 
-    if isinstance(obj, (list, tuple)):
+    if isinstance(obj, list | tuple):
         return [config_to_dict(x) for x in obj]
 
     if isinstance(obj, dict):

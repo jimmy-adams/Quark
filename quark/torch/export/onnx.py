@@ -184,7 +184,7 @@ def fold_quantizers_for_bias(model_path: str) -> None:
     target_bias_quant_node = []
     for node in model.graph.node:
         # if is a single QuantizeLinear, and input is a param
-        if (not node.op_type == "QuantizeLinear") or (node.input[0] not in name_to_initializer):
+        if (node.op_type != "QuantizeLinear") or (node.input[0] not in name_to_initializer):
             continue
         quant_node = node
         y_zero_point_name = quant_node.input[2]
@@ -198,7 +198,7 @@ def fold_quantizers_for_bias(model_path: str) -> None:
         # if followed by Dequantizer node
         output_node_name = quant_node.output[0]
         if (output_node_name not in input_0_to_dequnt_node) or (
-            not input_0_to_dequnt_node[output_node_name].op_type == "DequantizeLinear"
+            input_0_to_dequnt_node[output_node_name].op_type != "DequantizeLinear"
         ):
             continue
         dequant_outnode = input_0_to_dequnt_node[output_node_name]

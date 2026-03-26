@@ -106,7 +106,7 @@ class ModelQuantizer:
             _check_q_config(self.config)
             algorithms = self.config.algo_config
 
-        if isinstance(model_input, (str, Path)) and not os.path.exists(model_input):
+        if isinstance(model_input, str | Path) and not os.path.exists(model_input):
             raise FileNotFoundError(f"Input model file {model_input} does not exist.")
 
         if not (isinstance(self.config, QuantizationConfig) and self.config.use_dynamic_quant):

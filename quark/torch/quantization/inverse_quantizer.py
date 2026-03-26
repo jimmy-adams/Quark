@@ -222,7 +222,7 @@ class FP8LinearInverseQuantizer(InverseWeightQuantizer):
         self.group_size: int | None = None
         self.ch_axis: int | None = None
 
-        if block_size_raw is not None and isinstance(block_size_raw, (list, tuple)) and len(block_size_raw) == 2:
+        if block_size_raw is not None and isinstance(block_size_raw, list | tuple) and len(block_size_raw) == 2:
             self.qscheme = QSchemeType.per_block
             self.block_size: tuple[int, int] | None = tuple(block_size_raw)
         else:

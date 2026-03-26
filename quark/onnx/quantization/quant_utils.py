@@ -10,7 +10,7 @@ import re
 import types
 from enum import Enum
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -228,8 +228,8 @@ class ExtendedQuantType(Enum):
     def from_string(t: str) -> Any:
         try:
             return ExtendedQuantType[t]
-        except KeyError:
-            raise ValueError()
+        except KeyError as e:  # pragma: no cover
+            raise ValueError() from e
 
     @property
     def tensor_type(self) -> Any:
@@ -276,8 +276,8 @@ class VitisQuantType(Enum):
     def from_string(t: str) -> Any:
         try:
             return VitisQuantType[t]
-        except KeyError:
-            raise ValueError()
+        except KeyError as e:  # pragma: no cover
+            raise ValueError() from e
 
 
 class ExtendedQuantFormat(Enum):
@@ -291,8 +291,8 @@ class ExtendedQuantFormat(Enum):
     def from_string(f: str) -> Any:
         try:
             return ExtendedQuantFormat[f]
-        except KeyError:
-            raise ValueError()
+        except KeyError as e:  # pragma: no cover
+            raise ValueError() from e
 
 
 # This is a deprecated class
@@ -309,21 +309,21 @@ class VitisQuantFormat(Enum):
     def from_string(f: str) -> Any:
         try:
             return VitisQuantFormat[f]
-        except KeyError:
-            raise ValueError()
+        except KeyError as e:  # pragma: no cover
+            raise ValueError() from e
 
 
-DType = Union[
-    np.dtype[np.int8],
-    np.dtype[np.uint8],
-    np.dtype[np.int16],
-    np.dtype[np.uint16],
-    np.dtype[np.int32],
-    np.dtype[np.uint32],
-    np.dtype[np.float16],
-    None,
-    Any,
-]
+DType = (
+    np.dtype[np.int8]
+    | np.dtype[np.uint8]
+    | np.dtype[np.int16]
+    | np.dtype[np.uint16]
+    | np.dtype[np.int32]
+    | np.dtype[np.uint32]
+    | np.dtype[np.float16]
+    | None
+    | Any
+)
 ONNX_TYPE_TO_NP_TYPE: dict[int, DType | None] = {
     onnx_proto.TensorProto.INT8: np.dtype("int8"),
     onnx_proto.TensorProto.UINT8: np.dtype("uint8"),

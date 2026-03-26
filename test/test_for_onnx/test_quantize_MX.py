@@ -413,7 +413,7 @@ class DataReader(CalibrationDataReader):
 
 class SimpleConvModel(nn.Module):
     def __init__(self):
-        super(SimpleConvModel, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(in_channels=3, out_channels=1, kernel_size=3, stride=1, padding=1)
 
     def forward(self, x):
@@ -423,7 +423,7 @@ class SimpleConvModel(nn.Module):
 
 class SimpleMatMulModel(nn.Module):
     def __init__(self):
-        super(SimpleMatMulModel, self).__init__()
+        super().__init__()
         self.weight = nn.Parameter(torch.randn(4, 4))
         self.fc = nn.Linear(4, 1)
 

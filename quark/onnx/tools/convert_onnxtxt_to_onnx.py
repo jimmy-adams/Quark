@@ -27,7 +27,8 @@ def run_main() -> None:
         )
         exit()
 
-    onnxtxt_str = open(FLAGS.input_model, "rb").read()
+    with open(FLAGS.input_model, "rb") as f:
+        onnxtxt_str = f.read()
     onnx_model = onnx.ModelProto()
     text_format.Parse(onnxtxt_str, onnx_model)
     onnx.save_model(onnx_model, FLAGS.output_model)

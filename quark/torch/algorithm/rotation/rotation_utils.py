@@ -17,7 +17,8 @@
 # limitations under the License.
 #
 import math
-from typing import Any, Callable, Iterable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 import torch
 import torch.nn as nn

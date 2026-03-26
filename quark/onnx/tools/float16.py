@@ -7,6 +7,7 @@
 # license information.
 ###########################################################################
 
+import contextlib
 import itertools
 import warnings
 from collections import deque
@@ -57,20 +58,20 @@ def convert_np_to_float16(
         pos_min = np_array[np.where(np_array > 0)].min()
 
         if pos_max >= max_finite_val:
-            warnings.warn(f"the float32 number {pos_max} will be truncated to {max_finite_val}")
+            warnings.warn(f"the float32 number {pos_max} will be truncated to {max_finite_val}", stacklevel=2)
 
         if pos_min <= min_positive_val:
-            warnings.warn(f"the float32 number {pos_min} will be truncated to {min_positive_val}")
+            warnings.warn(f"the float32 number {pos_min} will be truncated to {min_positive_val}", stacklevel=2)
 
     if np_array[np.where(np_array < 0)].shape[0] > 0:
         neg_max = np_array[np.where(np_array < 0)].max()
         neg_min = np_array[np.where(np_array < 0)].min()
 
         if neg_min <= -max_finite_val:
-            warnings.warn(f"the float32 number {neg_min} will be truncated to {-max_finite_val}")
+            warnings.warn(f"the float32 number {neg_min} will be truncated to {-max_finite_val}", stacklevel=2)
 
         if neg_max >= -min_positive_val:
-            warnings.warn(f"the float32 number {neg_max} will be truncated to {-min_positive_val}")
+            warnings.warn(f"the float32 number {neg_max} will be truncated to {-min_positive_val}", stacklevel=2)
 
     np_array = np.where(between(0, np_array, min_positive_val), min_positive_val, np_array)
     np_array = np.where(between(-min_positive_val, np_array, 0), -min_positive_val, np_array)
@@ -97,7 +98,7 @@ def convert_tensor_float_to_float16(
 
     """
     if not isinstance(tensor, onnx_proto.TensorProto):
-        raise ValueError("Expected input type is an ONNX TensorProto but got %s" % type(tensor))
+        raise ValueError(f"Expected input type is an ONNX TensorProto but got {type(tensor)}")
 
     if tensor.data_type == onnx_proto.TensorProto.FLOAT:
         tensor.data_type = onnx_proto.TensorProto.FLOAT16
@@ -234,7 +235,7 @@ def convert_tensor_float16_to_float(tensor: onnx_proto.TensorProto) -> onnx_prot
 
     """
     if not isinstance(tensor, onnx_proto.TensorProto):
-        raise ValueError("Expected input type is an ONNX TensorProto but got %s" % type(tensor))
+        raise ValueError(f"Expected input type is an ONNX TensorProto but got {type(tensor)}")
 
     if tensor.data_type == onnx_proto.TensorProto.FLOAT16:
         tensor.data_type = onnx_proto.TensorProto.FLOAT
@@ -455,10 +456,8 @@ def _convert_subgraph_float16_to_float(
         vi_lookup[vi.name] = vi
     for init in graph.initializer:
         if init.name not in vi_lookup:
-            try:
+            with contextlib.suppress(Exception):
                 vi_lookup[init.name] = make_value_info_from_tensor(init)
-            except Exception:
-                pass
 
     # Handle DequantizeLinear nodes with integer quantized input and FP16 scale.
     # Convert scale to FP32 so the DQ output is naturally FP32 — no boundary Cast needed.
@@ -649,7 +648,7 @@ def convert_float16_to_float(
             pass
 
     if not isinstance(model, onnx_proto.ModelProto):
-        raise ValueError("Expected model type is an ONNX ModelProto but got %s" % type(model))
+        raise ValueError(f"Expected model type is an ONNX ModelProto but got {type(model)}")
 
     if subgraphs_to_include is not None and len(subgraphs_to_include) > 0:
         all_names = {n.name for n in model.graph.node if n.name}
@@ -674,7 +673,7 @@ def convert_float16_to_float(
                 end_node_names if end_node_names else None,
             )
         if not subgraph_names:
-            warnings.warn("No nodes found in the subgraphs defined by subgraphs_to_include.")
+            warnings.warn("No nodes found in the subgraphs defined by subgraphs_to_include.", stacklevel=2)
             return model
 
         unnamed_nodes = [n for n in model.graph.node if not n.name]
@@ -682,7 +681,8 @@ def convert_float16_to_float(
             warnings.warn(
                 f"Found {len(unnamed_nodes)} unnamed node(s) in the graph. "
                 "Unnamed nodes cannot be excluded from conversion via subgraph selection. "
-                "Consider assigning names to all nodes for precise control."
+                "Consider assigning names to all nodes for precise control.",
+                stacklevel=2,
             )
 
         _op_block_list = set(op_block_list if op_block_list is not None else DEFAULT_OP_BLOCK_LIST_FP32)

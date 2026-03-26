@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import contextlib
 import itertools
 from collections import deque
 
@@ -510,10 +511,8 @@ class ONNXConvertFP16ToFP32Pass(ONNXAdapterPass):
             vi_lookup[vi.name] = vi
         for init in graph.initializer:
             if init.name not in vi_lookup:
-                try:
+                with contextlib.suppress(Exception):
                     vi_lookup[init.name] = self._make_value_info_from_tensor(init)
-                except Exception:
-                    pass
 
         # Handle DequantizeLinear nodes with integer quantized input and FP16 scale.
         # Convert scale to FP32 so the DQ output is naturally FP32 — no boundary Cast needed.

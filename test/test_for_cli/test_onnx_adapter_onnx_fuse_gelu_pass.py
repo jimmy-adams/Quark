@@ -18,7 +18,7 @@ from quark.experimental.cli.main import main as cli
 
 class GeluModel(nn.Module):
     def __init__(self):
-        super(GeluModel, self).__init__()
+        super().__init__()
         self.fc = nn.Linear(1, 1)
         self.gelu = nn.GELU()
 

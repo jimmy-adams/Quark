@@ -15,7 +15,7 @@ try:
 except ModuleNotFoundError:
     raise ImportError(
         "Quark depends on ONNXRuntime. Please install ONNXRuntime by following the instructions at: https://onnxruntime.ai/docs/install/"
-    )
+    ) from None
 
 from quark.onnx.calibration import (
     CachedDataReader,

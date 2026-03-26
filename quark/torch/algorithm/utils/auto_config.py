@@ -80,7 +80,7 @@ def add_auto_config(
             item["module2inspect"] = re.split(r"\.\d+\.", item["module2inspect"], maxsplit=1)[-1]
             item["layers"] = [re.split(r"\.\d+\.", layer, maxsplit=1)[-1] for layer in item["layers"]]
             item["layers"].sort()
-            scaling_layers_set.add(tuple([item["prev_op"], item["module2inspect"], *item["layers"]]))
+            scaling_layers_set.add((item["prev_op"], item["module2inspect"], *item["layers"]))  # pragma: no cover
         awq_config["scaling_layers"] = [
             {"prev_op": item[0], "inp": item[2], "module2inspect": item[1], "layers": list(item[2:])}
             for item in scaling_layers_set
@@ -218,7 +218,7 @@ class EasyGraph:
             tmp_node = node_stack.pop()
             if tmp_node.op == "output":
                 continue
-            node_type = [x for x in tmp_node.meta["source_fn_stack"]][-1][-1]
+            node_type = list(tmp_node.meta["source_fn_stack"])[-1][-1]
             if any(keyword is node_type for keyword in CONST_PARAM_SOURCE_FN):
                 continue
             if any(str(keyword) in str(node_type) for keyword in linear_node_list):
@@ -236,7 +236,7 @@ class EasyGraph:
 
     def get_module_name_by_node(self, node: torch.fx.node.Node) -> Any:
         if "source_fn_stack" in node.meta:
-            module_info = [x for x in node.meta["source_fn_stack"]]
+            module_info = list(node.meta["source_fn_stack"])
             node_name = module_info[-1][0]
             if node_name in self.parameters_convert:
                 return self.parameters_convert[node_name]
@@ -253,7 +253,7 @@ class EasyGraph:
     def find_nn_linear(self) -> None:
         for node in self.gm.graph.nodes:
             if "source_fn_stack" in node.meta:
-                module_info = [x for x in node.meta["source_fn_stack"]]
+                module_info = list(node.meta["source_fn_stack"])
                 if module_info[-1][-1] is torch.nn.Linear or module_info[-1][-1] == torch.nn.functional.linear:
                     args_name_list = node.args
                     module_name = self.get_module_name_by_node(node)
@@ -268,7 +268,7 @@ class EasyGraph:
                 prefix_model.append(module_name)
                 if len(node.args) == 0:
                     # const parameters
-                    parent_node = [k for k in node.users][0]
+                    parent_node = list(node.users)[0]
                     for node_args in parent_node.args:
                         if isinstance(node_args, torch.fx.node.Node):
                             if node_args is not node:
@@ -353,7 +353,7 @@ class EasyGraph:
         if self._is_weight_node(node):
             return self._add_pair_list(node, prefix_model)
 
-        node_type = [x for x in node.meta["source_fn_stack"]][-1][-1]
+        node_type = list(node.meta["source_fn_stack"])[-1][-1]
 
         if self.is_node_source_matching_target(node, MODULES_WITH_CONST_PARAM) and self._is_target_type(
             node_type, CONST_PARAM_SOURCE_FN

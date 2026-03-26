@@ -570,7 +570,7 @@ class LSQQuantize(Function):
             dims = [i for i in range(x.dim()) if i != ch_axis]
         else:
             scaled_x = x / scale + zero_point
-            dims = [i for i in range(x.dim())]
+            dims = list(range(x.dim()))
 
         rounded_scaled_x = torch.round(scaled_x)
         is_lt_min = (rounded_scaled_x < quant_min).float()

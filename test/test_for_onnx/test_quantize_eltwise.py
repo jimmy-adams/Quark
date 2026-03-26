@@ -39,7 +39,7 @@ class DataReader(CalibrationDataReader):
 
 class SimpleMulModel(nn.Module):
     def __init__(self):
-        super(SimpleMulModel, self).__init__()
+        super().__init__()
         self.weight = nn.Parameter(torch.tensor([2.0]))
 
     def forward(self, x):

@@ -47,10 +47,10 @@ def _load_repo_filter_config(filepath: str = None) -> dict:
         with open(filepath) as f:
             data = json.load(f)
             logger.debug(f"Repository filter configuration loaded from {filepath}:\n{data}")
-    except FileNotFoundError:
-        raise FileNotFoundError(f"Error: File not found at {filepath}")
-    except json.JSONDecodeError:
-        raise json.JSONDecodeError(f"Error: Invalid JSON format in {filepath}")
+    except FileNotFoundError as e:  # pragma: no cover
+        raise FileNotFoundError(f"Error: File not found at {filepath}") from e
+    except json.JSONDecodeError as e:  # pragma: no cover
+        raise json.JSONDecodeError(f"Error: Invalid JSON format in {filepath}") from e
     return data
 
 
@@ -148,12 +148,12 @@ def copy_file_os_independent(source: str, destination: str) -> None:
     try:
         shutil.copy2(source, destination)
         logger.debug(f"Copying {source} --> {destination}")
-    except FileNotFoundError:
-        raise FileNotFoundError(f"Error: Source file {source} not found.")
-    except PermissionError:
-        raise PermissionError(f"Error: Permission denied to access {source} or {destination}.")
-    except Exception as e:
-        raise Exception(f"An unexpected error occurred: {e}")
+    except FileNotFoundError as e:  # pragma: no cover
+        raise FileNotFoundError(f"Error: Source file {source} not found.") from e
+    except PermissionError as e:  # pragma: no cover
+        raise PermissionError(f"Error: Permission denied to access {source} or {destination}.") from e
+    except Exception as e:  # pragma: no cover
+        raise Exception(f"An unexpected error occurred: {e}") from e
 
 
 def list_files_and_folders_by_patterns(

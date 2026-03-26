@@ -184,7 +184,7 @@ def test_config_structure_validation():
 
     # Test SQ config structure
     sq_config = SQ_MAP["llama"]
-    assert isinstance(sq_config.alpha, (int, float))
+    assert isinstance(sq_config.alpha, int | float)
     assert sq_config.alpha > 0
     assert isinstance(sq_config.scale_clamp_min, float)
     assert sq_config.scale_clamp_min > 0

@@ -6,9 +6,10 @@
 import fnmatch
 import functools
 from collections import OrderedDict
+from collections.abc import Callable
 from functools import partial
 from types import MethodType
-from typing import Any, Callable
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -57,7 +58,7 @@ def build_shared_layer_mapping(
         return shared_mapping
 
     def _traverse(module: nn.Module, prefix: str = "") -> None:
-        child_names = {name: child for name, child in module.named_children()}
+        child_names = dict(module.named_children())
         for group in shared_scale_groups:
             matching: list[str] = []
             for suffix in group:
@@ -454,7 +455,7 @@ def prepare_for_attention_quant(
             for name, module in model.named_modules():
                 if name.endswith("attn") or name.endswith("attention"):
                     module.prob_quantizer = get_quantize(config.softmax_quant_spec)
-                    assert isinstance(module.prob_quantizer, (FakeQuantizeBase, RealQuantizerBase)), (
+                    assert isinstance(module.prob_quantizer, FakeQuantizeBase | RealQuantizerBase), (
                         "module.prob_quantizer only supports FakeQuantizeBase or RealQuantizerBase instance currently"
                     )
 
@@ -466,13 +467,18 @@ def prepare_for_attention_quant(
                         dim: int | None = None,
                         _stacklevel: int = 3,
                         dtype: DType | None = None,
+                        _orig_softmax: Any = original_softmax,
                     ) -> Any:
-                        output = original_softmax(input, dim=dim, _stacklevel=_stacklevel, dtype=dtype).to(input.dtype)
+                        output = _orig_softmax(input, dim=dim, _stacklevel=_stacklevel, dtype=dtype).to(input.dtype)
                         if prob_quantizer is not None:
                             output = prob_quantizer(output)
                         return output
 
-                    def patch_softmax(module: nn.Module, prob_quantizer: FakeQuantizeBase | RealQuantizerBase) -> None:
+                    def patch_softmax(
+                        module: nn.Module,
+                        prob_quantizer: FakeQuantizeBase | RealQuantizerBase,
+                        _orig_softmax: Any = original_softmax,
+                    ) -> None:
                         original_forward = module.forward
 
                         @functools.wraps(original_forward)
@@ -481,7 +487,7 @@ def prepare_for_attention_quant(
                             try:
                                 return original_forward(*args, **kwargs)
                             finally:
-                                nn.functional.softmax = original_softmax
+                                nn.functional.softmax = _orig_softmax
 
                         def q_softmax_state_dict(
                             self: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False

@@ -5,9 +5,10 @@
 
 import logging
 import os
+from collections.abc import Callable
 from functools import wraps
 from logging import LogRecord
-from typing import Any, Callable, TypeVar, cast
+from typing import Any, TypeVar, cast
 
 _C = TypeVar("_C", bound=Callable[..., Any])  # pragma: no cover
 
@@ -99,7 +100,7 @@ class ScreenLogger:
             allow_duplicate = kwargs["allow_duplicate"]
             kwargs.pop("allow_duplicate")
 
-        self.logger.info(msg, extra={"allow_duplicate": allow_duplicate}, *args, **kwargs)
+        self.logger.info(msg, *args, extra={"allow_duplicate": allow_duplicate}, **kwargs)
 
     def warning(self, msg: str, *args: Any, **kwargs: Any) -> None:
         allow_duplicate = True
@@ -107,7 +108,7 @@ class ScreenLogger:
             allow_duplicate = kwargs["allow_duplicate"]
             kwargs.pop("allow_duplicate")
 
-        self.logger.warning(msg, extra={"allow_duplicate": allow_duplicate}, *args, **kwargs)
+        self.logger.warning(msg, *args, extra={"allow_duplicate": allow_duplicate}, **kwargs)
 
     def error(self, msg: str, *args: Any, **kwargs: Any) -> None:
         allow_duplicate = True
@@ -121,7 +122,7 @@ class ScreenLogger:
             kwargs.pop("error_code")
         if error_code is not None:
             msg = f"[Error Code: {error_code}] {msg}"
-        self.logger.error(msg, extra={"allow_duplicate": allow_duplicate}, *args, **kwargs)
+        self.logger.error(msg, *args, extra={"allow_duplicate": allow_duplicate}, **kwargs)
 
     def debug(self, msg: str, *args: Any, **kwargs: Any) -> None:
         self.logger.debug(msg, *args, **kwargs)

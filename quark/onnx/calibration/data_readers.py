@@ -4,8 +4,9 @@
 #
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import numpy as np
 import onnx
@@ -149,7 +150,7 @@ class RandomDataReader(CalibrationDataReader):  # type: ignore
         """
 
         def _deal_shape_value(list_or_tuple_shape: int | list[int] | Any) -> Any:
-            if not isinstance(list_or_tuple_shape, (list, tuple)):
+            if not isinstance(list_or_tuple_shape, list | tuple):
                 logger.warning(f"Invalid input shape {list_or_tuple_shape}")
                 return []
 
@@ -344,7 +345,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         def _deal_shape_value(
             list_or_tuple_shape: list[int] | tuple[int] | list[list[int]] | list[Any] | Any,
         ) -> Any:
-            if not isinstance(list_or_tuple_shape, (list, tuple)):
+            if not isinstance(list_or_tuple_shape, list | tuple):
                 logger.warning(f"Invalid input shape {list_or_tuple_shape}")
                 return []
 
@@ -363,7 +364,7 @@ class PathDataReader(CalibrationDataReader):  # type: ignore
         if isinstance(self._input_shape, dict):
             if input_name in self._input_shape:
                 return _deal_shape_value(self._input_shape[input_name])
-        elif all(isinstance(n, (list, tuple)) for n in self._input_shape):
+        elif all(isinstance(n, list | tuple) for n in self._input_shape):
             if input_index < len(self._input_shape):
                 return _deal_shape_value(self._input_shape[input_index])
         else:

@@ -126,7 +126,7 @@ def save_model_layers_to_finetune(save_and_restore: str, idx: int, sg: Any, use_
     temp_model_output = "model_to_finetune.onnx"
     if save_and_restore.endswith(".json"):
         temp_model_output = save_and_restore.replace(".json", ".onnx")
-    temp_layers_index = [item for item in range(idx, len(sg.subgraph_qmodel_list))]
+    temp_layers_index = list(range(idx, len(sg.subgraph_qmodel_list)))
     save_and_restore_func(save_and_restore, "save", save_content=temp_model_output, stage_name="model_to_finetune")
     save_and_restore_func(save_and_restore, "save", save_content=temp_layers_index, stage_name="layers_to_finetune")
     temp_quant_model = sg.convert_qmodel_batch_size() if sg.dynamic_batch else sg.qmodel

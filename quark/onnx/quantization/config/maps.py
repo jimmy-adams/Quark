@@ -264,31 +264,31 @@ def _check_qlayer_config(qlayer_config: QLayerConfig) -> None:
 def _map_mx_config(
     input_tensors_instance: QTensorConfig, weight_instance: QTensorConfig, extra_options: dict[str, Any]
 ) -> dict[str, Any]:
-    if type(input_tensors_instance) == MX4Spec and type(weight_instance) == MX4Spec:
+    if type(input_tensors_instance) is MX4Spec and type(weight_instance) is MX4Spec:
         if "BFPAttributes" not in extra_options:
             extra_options["BFPAttributes"] = {**DEFAULT_MICROEXPONENTS_PARAMS, "bit_width": 11}
-    if type(input_tensors_instance) == MX6Spec and type(weight_instance) == MX6Spec:
+    if type(input_tensors_instance) is MX6Spec and type(weight_instance) is MX6Spec:
         if "BFPAttributes" not in extra_options:
             extra_options["BFPAttributes"] = {**DEFAULT_MICROEXPONENTS_PARAMS, "bit_width": 13}
-    if type(input_tensors_instance) == MX9Spec and type(weight_instance) == MX9Spec:
+    if type(input_tensors_instance) is MX9Spec and type(weight_instance) is MX9Spec:
         if "BFPAttributes" not in extra_options:
             extra_options["BFPAttributes"] = {**DEFAULT_MICROEXPONENTS_PARAMS, "bit_width": 16}
-    if type(input_tensors_instance) == MXFP4E2M1Spec and type(weight_instance) == MXFP4E2M1Spec:
+    if type(input_tensors_instance) is MXFP4E2M1Spec and type(weight_instance) is MXFP4E2M1Spec:
         if "MXAttributes" not in extra_options:
             extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp4_e2m1"}
-    if type(input_tensors_instance) == MXFP6E3M2Spec and type(weight_instance) == MXFP6E3M2Spec:
+    if type(input_tensors_instance) is MXFP6E3M2Spec and type(weight_instance) is MXFP6E3M2Spec:
         if "MXAttributes" not in extra_options:
             extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp6_e3m2"}
-    if type(input_tensors_instance) == MXFP6E2M3Spec and type(weight_instance) == MXFP6E2M3Spec:
+    if type(input_tensors_instance) is MXFP6E2M3Spec and type(weight_instance) is MXFP6E2M3Spec:
         if "MXAttributes" not in extra_options:
             extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp6_e2m3"}
-    if type(input_tensors_instance) == MXFP8E5M2Spec and type(weight_instance) == MXFP8E5M2Spec:
+    if type(input_tensors_instance) is MXFP8E5M2Spec and type(weight_instance) is MXFP8E5M2Spec:
         if "MXAttributes" not in extra_options:
             extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp8_e5m2"}
-    if type(input_tensors_instance) == MXFP8E4M3Spec and type(weight_instance) == MXFP8E4M3Spec:
+    if type(input_tensors_instance) is MXFP8E4M3Spec and type(weight_instance) is MXFP8E4M3Spec:
         if "MXAttributes" not in extra_options:
             extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "fp8_e4m3"}
-    if type(input_tensors_instance) == MXInt8Spec and type(weight_instance) == MXInt8Spec:
+    if type(input_tensors_instance) is MXInt8Spec and type(weight_instance) is MXInt8Spec:
         if "MXAttributes" not in extra_options:
             extra_options["MXAttributes"] = {**DEFAULT_MICROSCALING_PARAMS, "element_dtype": "int8"}
     return extra_options

@@ -175,7 +175,7 @@ def ppl_eval(model: nn.Module, testenc: AutoTokenizer, dev: str, file_format: st
         except ModuleNotFoundError:
             raise ImportError(
                 "Quark depends on ONNX Runtime GenAI. Please install ONNX Runtime GenAI by following the instructions at: https://onnxruntime.ai/docs/genai/howto/install"
-            )
+            ) from None
 
         params = og.GeneratorParams(model)
         params.try_graph_capture_with_max_batch_size(1)
@@ -312,7 +312,7 @@ class TestTensorParallel(TestCasePlus):
                 result = subprocess.run(cmd, capture_output=True, env=self.get_env(), text=True, check=True)
                 logger.info(f"\n[TP-INFO]: Evaluating done: \n{result}")
             except subprocess.CalledProcessError as e:
-                raise Exception(f"The following error was captured: {e.stderr}")
+                raise Exception(f"The following error was captured: {e.stderr}") from e
 
         """
         # successful return here == success - any errors would have caused an error in the sub-call

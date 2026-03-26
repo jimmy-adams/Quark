@@ -599,7 +599,7 @@ def run_onnx_model(model_input: str | Path | onnx.ModelProto, data_reader: Any) 
     except Exception as e:
         raise ValueError(
             f"Fail to run inference. Exception: {e}. Please check the input model and the 'calibration_data_reader'."
-        )
+        ) from e
 
 
 @log_errors
@@ -613,7 +613,7 @@ def check_onnx_model(model_input: str | Path | onnx.ModelProto) -> None:
         logger.info("The input ONNX model can create InferenceSession successfully")
 
     except Exception as e:
-        raise ValueError(f"Fail to create InferenceSession. Exception: {e}. Please check the model.")
+        raise ValueError(f"Fail to create InferenceSession. Exception: {e}. Please check the model.") from e
 
 
 def encrypt_data(unencrypted_data: bytes, iv: bytes, key: bytes) -> Any:
@@ -700,8 +700,8 @@ def onnx_load_model_with_decryption(path: str | Path, secret_key: bytes) -> Mode
     if encrypted_data[:16] != secret_key[:16]:  # Was not encrypted
         try:
             return onnx.load(path)
-        except Exception:
-            raise ValueError(f"Failed to load an unknown model file {path}")
+        except Exception as e:  # pragma: no cover
+            raise ValueError(f"Failed to load an unknown model file {path}") from e
 
     assert isinstance(secret_key, bytes)
     decrypted_data = decrypt_data(encrypted_data, secret_key[:16], secret_key[16:])
@@ -812,9 +812,9 @@ def create_infer_session_for_onnx_model(
                 model, sess_options=sess_options, providers=providers, provider_options=provider_options, **kwargs
             )
         except onnxruntime.capi.onnxruntime_pybind11_state.RuntimeException as e:
-            raise RuntimeError(f"Failed to create inference session, likely cannot allocate memory: {e}")
+            raise RuntimeError(f"Failed to create inference session, likely cannot allocate memory: {e}") from e
         except Exception as e:
-            raise RuntimeError(f"Failed to create inference session, due to an unexpected error: {e}")
+            raise RuntimeError(f"Failed to create inference session, due to an unexpected error: {e}") from e
 
     if isinstance(model_input, onnx.ModelProto) and (
         use_external_data_format or model_input.ByteSize() > onnx.checker.MAXIMUM_PROTOBUF

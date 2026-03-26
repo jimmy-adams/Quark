@@ -77,7 +77,7 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
         reorder: bool,
         real_quantized: bool,
         float_dtype: torch.dtype,
-        device: torch.device | None = torch.device("cuda"),
+        device: torch.device | None = torch.device("cuda"),  # noqa: B008
         scale_shape: tuple[int, ...] | None = None,
         zero_point_shape: tuple[int, ...] | None = None,
     ) -> None:
@@ -160,7 +160,7 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
         reorder: bool,
         real_quantized: bool,
         float_dtype: torch.dtype,
-        device: torch.device | None = torch.device("cuda"),
+        device: torch.device | None = torch.device("cuda"),  # noqa: B008
         scale_shape: tuple[int, ...] | None = None,
         zero_point_shape: tuple[int, ...] | None = None,
     ) -> None:
@@ -330,7 +330,7 @@ class StaticNonScaledRealQuantizer(StaticRealQuantizer):
         reorder: bool,
         real_quantized: bool,
         float_dtype: torch.dtype,
-        device: torch.device | None = torch.device("cuda"),
+        device: torch.device | None = torch.device("cuda"),  # noqa: B008
         scale_shape: tuple[int, ...] | None = None,
         zero_point_shape: tuple[int, ...] | None = None,
     ) -> None:
@@ -366,7 +366,7 @@ class DynamicScaledQuantizer(RealQuantizerBase):
         self,
         qspec: QTensorConfig,
         quantizer: FakeQuantizeBase | None = None,
-        device: torch.device | None = torch.device("cuda"),
+        device: torch.device | None = torch.device("cuda"),  # noqa: B008
         float_dtype: torch.dtype | None = None,
         scale_shape: tuple[int, ...] | None = None,
         zero_point_shape: tuple[int, ...] | None = None,
@@ -473,7 +473,7 @@ class DynamicScaledQuantizer(RealQuantizerBase):
     def update_dynamic_params(self, X: torch.Tensor) -> None:
         if not self.has_static_scale():
             observer = self.create_observer(self.qspec, self.device)
-            assert not isinstance(observer, (TQTObserver, LSQObserver)), "Not supported for TQT and LSQ observer!"
+            assert not isinstance(observer, TQTObserver | LSQObserver), "Not supported for TQT and LSQ observer!"
 
             # Do observation
             observer(X.detach())
@@ -680,7 +680,7 @@ def get_real_quantizer(
     reorder: bool | None = None,
     real_quantized: bool | None = None,
     float_dtype: torch.dtype | None = None,
-    device: torch.device | None = torch.device("cuda"),
+    device: torch.device | None = torch.device("cuda"),  # noqa: B008
     scale_shape: tuple[int, ...] | list[tuple[int, ...]] | None = None,
     zero_point_shape: tuple[int, ...] | list[tuple[int, ...]] | None = None,
 ) -> RealQuantizerBase | SequentialRealQuantizer:

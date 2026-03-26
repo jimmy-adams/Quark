@@ -78,7 +78,7 @@ class BiasCorrection:
         model = self.quant_model
 
         tensors_to_calibrate, value_infos = self.select_tensors_to_calibrate(model)
-        model_original_outputs = set(output.name for output in model.graph.output)
+        model_original_outputs = {output.name for output in model.graph.output}
         linear_and_quant_node_type = ["Relu", "Clip", "QuantizeLinear", "DequantizeLinear"]
         all_sub_model_in_out = []
         for node in model.graph.node:
@@ -151,7 +151,7 @@ class BiasCorrection:
             for k, v in d.items():
                 merged_dict.setdefault(k, []).append(v)
 
-        clean_merged_dict = dict((i, merged_dict[i]) for i in merged_dict)
+        clean_merged_dict = {i: merged_dict[i] for i in merged_dict}
         #                         if i in tensors_to_bc)
         return clean_merged_dict, intermediate_outputs
 

@@ -102,7 +102,7 @@ def fold_bn_after_concat(m: GraphModule) -> GraphModule:
             |
             |
     """
-    device = [module for module in m.parameters()][0].device
+    device = list(m.parameters())[0].device
     count_replace_num = 0  # used for track
     quant_module_id_2_name: dict[str, str] = {}
     to_delete_node: list[Node] = []

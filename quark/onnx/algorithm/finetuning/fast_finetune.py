@@ -75,7 +75,7 @@ def fast_finetune(
     )
 
     # Memory profiling to find the estimated peak memory layer
-    selected_fastft_layers = [i for i in range(len(sg.subgraph_qmodel_list))]
+    selected_fastft_layers = list(range(len(sg.subgraph_qmodel_list)))
     if extra_options.get("FastFinetune", {}).get("SelectMaxMemLayer", False):
         selected_fastft_layers = estimate_largest_mem_layer(sg)
         logger.info(f"The largest estimated memory usage layer index is: {selected_fastft_layers}")

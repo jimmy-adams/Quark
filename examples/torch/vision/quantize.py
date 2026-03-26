@@ -249,13 +249,13 @@ def save_checkpoint(state, is_best, directory):
     if directory and (not os.path.isdir(directory)):
         os.makedirs(directory)
     if not os.path.isdir(directory):
-        raise RuntimeError("Failed to create dir %r" % directory)
+        raise RuntimeError(f"Failed to create dir {directory!r}")
 
     filepath = os.path.join(directory, "model.pth")
     torch.save(state, filepath)
     if is_best:
         best_acc1 = state["best_acc1"].item()
-        best_filepath = os.path.join(directory, "model_best_%5.3f.pth" % best_acc1)
+        best_filepath = os.path.join(directory, f"model_best_{best_acc1:5.3f}.pth")
         shutil.copyfile(filepath, best_filepath)
         print(f"Saving best ckpt to {best_filepath}, acc1: {best_acc1}")
     return best_filepath if is_best else filepath
@@ -307,7 +307,7 @@ def quantizer_parameters(model):
 
 def non_quantizer_parameters(model):
     params = []
-    quantizer_parameters_ids = set([id(x) for x in quantizer_parameters(model)])
+    quantizer_parameters_ids = {id(x) for x in quantizer_parameters(model)}
     for param in model.parameters():
         if id(param) not in quantizer_parameters_ids:
             params.append(param)

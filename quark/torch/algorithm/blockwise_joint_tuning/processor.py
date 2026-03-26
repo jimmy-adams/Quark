@@ -109,7 +109,7 @@ class BlockwiseJointTuningProcessor(BaseAlgoProcessor):
         self.trainable_modules = algo_config.trainable_modules
         self.quant_trainable_modules = algo_config.quant_trainable_modules
 
-        if isinstance(data_loader, (tuple, list)) and len(data_loader) >= 2:
+        if isinstance(data_loader, tuple | list) and len(data_loader) >= 2:
             self.traindata_loader = data_loader[0]
             self.valdata_loader = data_loader[1]
         else:
@@ -141,11 +141,11 @@ class BlockwiseJointTuningProcessor(BaseAlgoProcessor):
 
         layer_train_inputs = [inp.detach().requires_grad_(False) for inp in self.train_inputs]
         layer_train_outputs: list[torch.Tensor] = []
-        fp_layer_train_inputs = [inputs for inputs in layer_train_inputs]
+        fp_layer_train_inputs = list(layer_train_inputs)
         fp_layer_train_outputs: list[torch.Tensor] = []
 
         layer_val_inputs = [inp.detach().requires_grad_(False) for inp in self.val_inputs]
-        fp_layer_val_inputs = [inputs for inputs in layer_val_inputs]
+        fp_layer_val_inputs = list(layer_val_inputs)
         fp_layer_val_outputs: list[torch.Tensor] = []
 
         forward_pass_use_cache = self.model.config.use_cache

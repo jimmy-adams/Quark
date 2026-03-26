@@ -186,7 +186,7 @@ MXQOperator_custom_mp_output_tensor = np.array(
 
 class ConvsModel(torch.nn.Module):
     def __init__(self):
-        super(ConvsModel, self).__init__()
+        super().__init__()
         self.conv1 = torch.nn.Conv2d(in_channels=3, out_channels=16, kernel_size=3, stride=1, padding=1)
         self.relu = torch.nn.ReLU()
         self.conv21 = torch.nn.Conv2d(in_channels=16, out_channels=1, kernel_size=3, stride=1, padding=1)

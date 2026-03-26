@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from torch.fx import GraphModule, Node
 

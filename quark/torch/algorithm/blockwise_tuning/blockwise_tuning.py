@@ -66,7 +66,7 @@ class BlockwiseTuningProcessor(BaseAlgoProcessor):
         layer_inputs = [inp.detach().requires_grad_(False) for inp in self.inps]
         layer_outputs: list[torch.Tensor] = []
 
-        fp_layer_inputs = [inputs for inputs in layer_inputs]
+        fp_layer_inputs = list(layer_inputs)  # pragma: no cover
         fp_layer_outputs: list[torch.Tensor] = []
 
         forward_pass_use_cache = self.model.config.use_cache

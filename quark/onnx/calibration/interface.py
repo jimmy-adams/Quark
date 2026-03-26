@@ -4,8 +4,9 @@
 #
 
 import time
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 import onnx
@@ -258,7 +259,7 @@ def fake_calibration(model_input: str | Path | onnx.ModelProto) -> TensorsData:
     """
 
     def _get_fake_tensor_range(model: onnx.ModelProto) -> dict[str, tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]]:
-        initializer_names = set(init.name for init in model.graph.initializer)
+        initializer_names = {init.name for init in model.graph.initializer}
 
         fake_tensor_range = {}
         for node in model.graph.node:

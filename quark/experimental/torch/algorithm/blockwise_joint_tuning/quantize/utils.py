@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from typing import Iterator
+from collections.abc import Iterator
 
 import torch
 from torch import nn

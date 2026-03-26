@@ -172,7 +172,7 @@ def train_model(model):
 
 class ModifiedModel(torch.nn.Module):
     def __init__(self, original_model):
-        super(ModifiedModel, self).__init__()
+        super().__init__()
         self.original_model = original_model
 
     def forward(self, x):

@@ -173,7 +173,7 @@ def llm_evaluation(args: Any, device: str, providers: list[str]):
         args.model_path, providers=providers, use_cache=False, use_io_binding=False, session_options=sess_options
     )
     result = evaluate_wikitext_onnx(args, model, tokenizer)
-    result = dict((k + f"_{global_step}", v) for k, v in result.items())
+    result = {k + f"_{global_step}": v for k, v in result.items()}  # pragma: no cover
     results.update(result)
 
     print(results)

@@ -27,7 +27,7 @@ def convert_scalars_to_attrs(model: torch.fx.GraphModule) -> torch.fx.GraphModul
         In this case, we will skip convert if one operation's Tensor device diff with model.
         ref: torch/ao/quantization/quantizer/xnnpack_quantizer_utils.py: _convert_scalars_to_attrs
     """
-    model_device = [module for module in model.parameters()][0].device  # cpu/gpu
+    model_device = list(model.parameters())[0].device  # cpu/gpu
     for n in model.graph.nodes:
         if not is_math_arithmetic_node(n):
             continue

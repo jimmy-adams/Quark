@@ -12,8 +12,9 @@ A tool for showing the activation distribution of a model.
 import argparse
 import os
 import pathlib
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np

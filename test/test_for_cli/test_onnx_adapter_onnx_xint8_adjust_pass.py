@@ -14,6 +14,7 @@ This module tests the XINT8 quantize-position adjustment pass by:
   model validity (with fallback to loadable model + expected ops when the ONNX checker fails).
 """
 
+import contextlib
 import unittest
 from pathlib import Path
 
@@ -213,10 +214,8 @@ def quantize_model_xint8(
 def ensure_model_valid_with_shape_inference(model_path: str, output_path: str | None = None) -> str:
     """Run shape inference on the model and save. Returns path to the saved model (output_path or model_path)."""
     model = onnx.load(model_path)
-    try:
+    with contextlib.suppress(Exception):
         model = onnx.shape_inference.infer_shapes(model)
-    except Exception:
-        pass
     out = output_path or model_path
     onnx.save(model, out)
     return out

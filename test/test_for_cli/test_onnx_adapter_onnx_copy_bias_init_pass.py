@@ -75,11 +75,7 @@ def check_shared_bias_init(onnx_optimized_model_path):
             bias_name = node.input[2]
             bias_usage_count[bias_name] = bias_usage_count.get(bias_name, 0) + 1
 
-    for name, count in bias_usage_count.items():
-        if count > 1:
-            return False
-
-    return True
+    return all(count <= 1 for name, count in bias_usage_count.items())
 
 
 class TestTensorQuantize(unittest.TestCase):

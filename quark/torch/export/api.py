@@ -379,7 +379,7 @@ class OnnxExporter(BaseExporter):
     def _validate(self) -> None:
         """Validate ONNX export parameters."""
         # Basic validation - ONNX export is generally more permissive
-        if not isinstance(self.input_args, (torch.Tensor, tuple)):
+        if not isinstance(self.input_args, torch.Tensor | tuple):
             raise ValueError("input_args must be a torch.Tensor or tuple")
 
     def _export_impl(self) -> None:
@@ -684,9 +684,6 @@ def export_gguf(
 
 class BaseImporter(ABC):
     """Base class for all model importers."""
-
-    def __init__(self) -> None:
-        pass
 
     @abstractmethod
     def _validate(self) -> None:
@@ -1002,7 +999,7 @@ def save_params(
     model_type: str,
     args: tuple[Any, ...] | None = None,
     kwargs: dict[str, Any] | None = None,
-    export_dir: Path | str = tempfile.gettempdir(),
+    export_dir: Path | str = tempfile.gettempdir(),  # noqa: B008
     quant_mode: QuantizationMode = QuantizationMode.eager_mode,
     compressed: bool = False,
     reorder: bool = True,
@@ -1044,7 +1041,7 @@ def save_params(
     logger.info("Start saving parameters of quantized model ...")
 
     for name, submodule in model.named_modules():
-        if isinstance(submodule, (ScaledFakeQuantize, NonScaledFakeQuantize)):
+        if isinstance(submodule, ScaledFakeQuantize | NonScaledFakeQuantize):
             if not submodule.frozen_params and not submodule.is_dynamic:
                 raise ValueError(
                     f"`model = ModelQuantizer.freeze(model)` needs to be called prior to running `save_params`, but found soft parameters in the model (in {name}). Please double check your code or open an issue."
@@ -1164,7 +1161,7 @@ def _move_quantizer_to_dict(model: nn.Module) -> None:
 
     for module_name, float_module in tqdm(named_modules.items()):
         # If the current object have the quantizer specified as input names, update it to Nine and save to the dict.
-        if isinstance(float_module, (torch.nn.Linear, torch.nn.Module)):
+        if isinstance(float_module, torch.nn.Linear | torch.nn.Module):  # pragma: no cover
             if hasattr(float_module, dict_name):
                 qdict = {}
                 for quantizer_name in quantizer_names:

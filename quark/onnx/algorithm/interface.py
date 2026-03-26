@@ -133,7 +133,7 @@ def apply_QuaRot(
 
         r1_matrix = get_rotation_matrix(num_channels=hidden_size, random=random_had, device="cpu")
     except Exception as e:
-        raise AssertionError(f"Error! The dim of the target R1 matrix is not support due to {e}.")
+        raise AssertionError(f"Error! The dim of the target R1 matrix is not support due to {e}.") from e
     r_mat = {"R1": r1_matrix.numpy()}
 
     return rotation_transforms(

@@ -156,7 +156,7 @@ def get_calib_dataloader_to_dict(
         raise NotImplementedError
 
     dataset = dataset.select(
-        indices=[i for i in range(min(len(dataset), num_calib_data))],
+        indices=list(range(min(len(dataset), num_calib_data))),
         keep_in_memory=True,
     )
     tokenized_datasets = dataset.map(

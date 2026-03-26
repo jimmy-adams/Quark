@@ -17,7 +17,7 @@ import torch.nn as nn
 
 class IOUloss(nn.Module):
     def __init__(self, reduction="none", loss_type="iou"):
-        super(IOUloss, self).__init__()
+        super().__init__()
         self.reduction = reduction
         self.loss_type = loss_type
 

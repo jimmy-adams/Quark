@@ -58,7 +58,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         quant_config: QLayerConfig,
         **kwargs: Any,
     ) -> None:
-        super(QuantLinear, self).__init__(in_features, out_features, bias)
+        super().__init__(in_features, out_features, bias)
         if not bias:
             quant_config.bias = None
         self.init_quantizer(quant_config, device, **kwargs)
@@ -177,7 +177,7 @@ class QuantLinear(nn.Linear, QuantMixin):
             if buffer_device == torch.device("meta"):
                 buffer_device = float_module._hf_hook.execution_device
 
-        bias = False if (float_module.bias is None) and (reload is False or bias_tensor is None) else True
+        bias = not (float_module.bias is None and (reload is False or bias_tensor is None))
         quant_linear = cls(
             float_module.in_features, float_module.out_features, buffer_device, bias, layer_quant_config, reload=reload
         )
@@ -319,7 +319,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         # In export or import flow, we need to modify the scale and zero_point to the right format, such as "_weight_quantizer.scale" -> "weight_scale",
         # "_weight_quantizer.zero_point" -> "weight_zero_point". However, in quantization flow, we need to get the state_dict as the original format, so we
         # add the "exported_enabled" flag to control whether we need to modify the state_dict format.
-        if not hasattr(self, "export_enabled") or not self.export_enabled.item() == 1:
+        if not hasattr(self, "export_enabled") or self.export_enabled.item() != 1:
             return super().state_dict(*args, destination=destination, prefix=prefix, keep_vars=keep_vars)
         destination = super().state_dict(*args, destination=destination, prefix=prefix, keep_vars=keep_vars)
         params_names = [
@@ -437,7 +437,7 @@ class QLoRaQuantLinear(QuantLinear):
         quant_config: QLayerConfig,
         **kwargs: Any,
     ) -> None:
-        super(QLoRaQuantLinear, self).__init__(
+        super().__init__(
             in_features=in_features,
             out_features=out_features,
             device=device,

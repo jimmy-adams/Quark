@@ -90,7 +90,7 @@ def list_collate(batch):
     items = list(zip(*batch, strict=False))
 
     for i in range(len(items)):
-        if isinstance(items[i][0], (list, tuple)):
+        if isinstance(items[i][0], list | tuple):
             items[i] = list(items[i])
         else:
             items[i] = default_collate(items[i])

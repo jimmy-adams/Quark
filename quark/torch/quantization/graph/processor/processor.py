@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 import types
-from typing import Callable
+from collections.abc import Callable
 
 import torch.fx
 from torch.fx import Node

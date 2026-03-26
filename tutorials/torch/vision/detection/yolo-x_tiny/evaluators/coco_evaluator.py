@@ -250,7 +250,8 @@ class COCOEvaluator:
         if len(data_dict) > 0:
             cocoGt = self.dataloader.dataset.coco
             _, tmp = tempfile.mkstemp()
-            json.dump(data_dict, open(tmp, "w"))
+            with open(tmp, "w") as f:
+                json.dump(data_dict, f)
             cocoDt = cocoGt.loadRes(tmp)
 
             cocoEval = COCOeval(cocoGt, cocoDt, annType[1])

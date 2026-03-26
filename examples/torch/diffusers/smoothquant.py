@@ -10,7 +10,7 @@ import torch
 
 class SmoothQuantLinearLike(torch.nn.Module):
     def __init__(self, op, scales):
-        super(SmoothQuantLinearLike, self).__init__()
+        super().__init__()
         self.op = op
         if self.op.weight.dim() != scales.dim():
             scales = scales.squeeze(0)
@@ -36,7 +36,7 @@ class SmoothQuantLinearLike(torch.nn.Module):
 
 
 def is_linear_like(op):
-    return isinstance(op, torch.nn.Linear) or isinstance(op, torch.nn.Conv2d)
+    return isinstance(op, torch.nn.Linear | torch.nn.Conv2d)
 
 
 def compute_smoothquant_max_value(op, tensor):
@@ -106,10 +106,7 @@ def apply_smoothquant_to_linear_like(model, op, activation_max, alpha=0.9):
 @torch.no_grad()
 def apply_smoothquant(model, cache_activation_max=None, exclude_layers={}, alpha=0.9):
     def filter_by_name(test_module_name):
-        for name_pattern in exclude_layers:
-            if fnmatch.fnmatch(test_module_name, name_pattern):
-                return True
-        return False
+        return any(fnmatch.fnmatch(test_module_name, name_pattern) for name_pattern in exclude_layers)
 
     for name, module in model.named_modules():
         module.module_name = name

@@ -73,7 +73,7 @@ class DataReader(CalibrationDataReader):
 
 class SimpleConvModel(nn.Module):
     def __init__(self):
-        super(SimpleConvModel, self).__init__()
+        super().__init__()
         self.weight = nn.Parameter(torch.randn(4, 4))
         self.fc = nn.Linear(4, 1)
 

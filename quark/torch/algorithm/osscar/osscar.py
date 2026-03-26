@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Callable
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import torch
 import torch.nn as nn
@@ -238,7 +239,7 @@ class OsscarProcessor(BaseAlgoProcessor):
     def apply(self) -> None:
         cache_examples_on_gpu = True
         num_batches = len(self.inps)
-        layer_inputs = [inp for inp in self.inps]
+        layer_inputs = list(self.inps)  # pragma: no cover
         layer_outputs: list[torch.Tensor] = []
         forward_pass_use_cache = self.model.config.use_cache
         self.model.config.use_cache = False

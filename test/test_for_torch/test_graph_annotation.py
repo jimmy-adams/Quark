@@ -277,7 +277,7 @@ def test_annotation_element_arithmetic(tmpdir: str):
         out_2 = quantized_model.eval()(*example_inputs)
         if each_quant_config == emp_quant_config:
             assert torch.allclose(fp_out, out_2)
-        assert len([x for x in quantized_model.graph.nodes]) in [61, 31]
+        assert len(list(quantized_model.graph.nodes)) in [61, 31]
         assert fx_contain_module_num(quantized_model, ScaledFakeQuantize) in [32, 0]
         opt_graph_module = quantizer.freeze(quantized_model.eval())
         out_onnx_path = tmpdir + "/max_pool_annotate.onnx"

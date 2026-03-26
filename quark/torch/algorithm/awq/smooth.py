@@ -129,7 +129,7 @@ class SmoothQuantProcessor(BaseAlgoProcessor):
     ) -> tuple[dict[str, list[torch.Tensor]], dict[str, torch.Tensor]]:
         act_scales: dict[str, torch.Tensor] = {}
         num_batches = len(self.inps)
-        layer_inputs = [inp for inp in self.inps]
+        layer_inputs = list(self.inps)
         cur_layer_device = get_device(layer)
         layer_outputs = []
         cache_examples_on_gpu = True

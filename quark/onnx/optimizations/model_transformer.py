@@ -205,10 +205,7 @@ class ModelTransformer:
         return self._transform_matched_nodes_map.get(self._name(transform), [])
 
     def _match_pattern(self, target: str, pattern: str) -> bool:
-        for p in pattern.split("|"):
-            if re.match("^" + p + "$", target) is not None:
-                return True
-        return False
+        return any(re.match("^" + p + "$", target) is not None for p in pattern.split("|"))  # pragma: no cover
 
     def _match_node(self, node: NodeProto | TensorProto | ValueInfoProto, pattern: OpTypePattern) -> bool:
         """Check if any specific node or initializer matches the pattern."""

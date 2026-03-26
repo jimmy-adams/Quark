@@ -21,7 +21,7 @@ T = TypeVar("T", bound="BaseConfigImpl")
 
 
 @dataclass(eq=True)
-class BaseConfigImpl(ABC):
+class BaseConfigImpl:
     name = ""
 
     @classmethod

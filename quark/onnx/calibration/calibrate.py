@@ -9,8 +9,9 @@
 # license information.
 # --------------------------------------------------------------------------
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import onnx
 from onnxruntime.quantization.calibrate import CalibrationDataReader, CalibrationMethod, TensorsData

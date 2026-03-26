@@ -39,10 +39,7 @@ def param_is_symmetric(params: list[Any]) -> bool:
     """
     assert len(params) // 2 == len(params) / 2, "Non even number of parameters."
     idx = len(params) // 2
-    for i in range(0, idx):
-        if params[i] != params[idx + i]:
-            return False
-    return True
+    return all(params[i] == params[idx + i] for i in range(0, idx))
 
 
 def extract_padding_params(params: list[Any]) -> Any:

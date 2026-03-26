@@ -11,8 +11,9 @@ from __future__ import annotations
 import functools
 import math
 from collections import defaultdict
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from typing import Any, Callable, Generator, cast
+from typing import Any, cast
 
 import torch
 import torch.nn as nn
@@ -448,7 +449,7 @@ class AwqProcessor(BaseAlgoProcessor):
         self, w: torch.Tensor, linear_layer: nn.Linear, get_scale_zp: bool = False
     ) -> torch.Tensor:
         for module in linear_layer.modules():
-            if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
+            if isinstance(module, ScaledFakeQuantize | NonScaledFakeQuantize):
                 module.enable_observer()
                 module.enable_fake_quant()
 
@@ -470,7 +471,7 @@ class AwqProcessor(BaseAlgoProcessor):
         if not self.using_accelerate:
             linear_layer._weight_quantizer.observer.to(self.device)
         for module in linear_layer.modules():
-            if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
+            if isinstance(module, ScaledFakeQuantize | NonScaledFakeQuantize):
                 module.disable_observer()
                 module.disable_fake_quant()
 

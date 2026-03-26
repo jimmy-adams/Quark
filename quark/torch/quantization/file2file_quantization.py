@@ -38,8 +38,9 @@ import fnmatch
 import json
 import os
 import shutil
+from collections.abc import Iterable
 from types import MappingProxyType
-from typing import Any, Iterable
+from typing import Any
 
 import torch
 
@@ -243,7 +244,8 @@ def _get_hf_model_config(pretrained_model_path: str) -> MappingProxyType[str, An
     Returns an immutable (read-only) view of the config to prevent accidental modification.
     Use ``copy.deepcopy(config)`` if a mutable copy is needed.
     """
-    config = json.load(open(os.path.join(pretrained_model_path, "config.json")))
+    with open(os.path.join(pretrained_model_path, "config.json")) as f:
+        config = json.load(f)
     return MappingProxyType(config)
 
 

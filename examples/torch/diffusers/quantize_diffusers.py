@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 #
 import argparse
+import contextlib
 import fnmatch
 import glob
 import json
@@ -91,10 +92,7 @@ def lora_forward(self, x, scale=None):
 
 def replace_lora_layers(module, exclude_layers, parent_name=""):
     def filter_by_name(test_module_name):
-        for name_pattern in exclude_layers:
-            if fnmatch.fnmatch(test_module_name, name_pattern):
-                return True
-        return False
+        return any(fnmatch.fnmatch(test_module_name, name_pattern) for name_pattern in exclude_layers)
 
     for name, child in module.named_children():
         full_name = parent_name + "." + name
@@ -142,7 +140,7 @@ def replace_lora_layers(module, exclude_layers, parent_name=""):
         replace_lora_layers(child, exclude_layers, full_name)
 
     for name, child in module._modules.items():
-        if isinstance(child, (nn.ModuleList, nn.ModuleDict)):
+        if isinstance(child, nn.ModuleList | nn.ModuleDict):
             for sub_name, sub_child in child.named_children():
                 full_name = parent_name + "." + name + "." + sub_name
                 if filter_by_name(full_name):
@@ -197,7 +195,7 @@ class CustomizedExit(Exception):
 
 class WrappingModelForDumpData(torch.nn.Module):
     def __init__(self, model, register_name):
-        super(WrappingModelForDumpData, self).__init__()
+        super().__init__()
         self.call_count = 0
         self.inner_model = model
         self.register_name = register_name
@@ -237,7 +235,7 @@ class WrappingModelForDumpData(torch.nn.Module):
 
 class WrappingModelForExtendInterface(torch.nn.Module):
     def __init__(self, model):
-        super(WrappingModelForExtendInterface, self).__init__()
+        super().__init__()
         self.inner_model = model
 
     def forward(self, data):
@@ -290,10 +288,8 @@ def dump_input_data(module_name, dump_pipe, prompts_for_calib, latents):
 
     for i in tqdm(range(len(prompts_for_calib)), desc=f"Dumping input data of {module_name}"):
         prompt = prompts_for_calib[i]
-        try:
+        with contextlib.suppress(CustomizedExit):
             get_image_by_prompt(prompt, dump_pipe, latents)
-        except CustomizedExit:
-            pass
 
     dump_pipe.__dict__[module_name] = org_module
     if module_name == "vae":

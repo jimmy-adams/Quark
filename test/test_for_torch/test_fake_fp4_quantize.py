@@ -23,7 +23,7 @@ from quark.torch.quantization.utils import calculate_qmin_qmax, get_dtype_params
 
 class ToyModel(nn.Module):
     def __init__(self, in_features, out_features):
-        super(ToyModel, self).__init__()
+        super().__init__()
         self.fc = nn.Linear(in_features=in_features, out_features=out_features)
 
     def forward(self, x):

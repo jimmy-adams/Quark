@@ -13,7 +13,7 @@ logger = ScreenLogger(__name__)
 
 class ActivateDropoutNode(GraphTransform):
     def __init__(self) -> None:
-        super(ActivateDropoutNode, self).__init__()
+        super().__init__()
         # NOTE: dropout may different under different device(cpu, cuda, rocm)
 
     def apply(self, graph_model: GraphModule, activate: bool = True) -> GraphModule:

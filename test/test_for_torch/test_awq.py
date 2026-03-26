@@ -16,7 +16,7 @@ from quark.torch.algorithm.awq.scale import apply_scale
 
 class SimpleNN(nn.Module):
     def __init__(self, input_size, output_size):
-        super(SimpleNN, self).__init__()
+        super().__init__()
         self.gelu = nn.GELU()
         self.fc1 = nn.Linear(input_size, output_size)
         self.fc2 = nn.Linear(2 * output_size, 2 * output_size)

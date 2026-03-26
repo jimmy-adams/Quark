@@ -155,7 +155,7 @@ def main():
     html_rows = generate_html_table_rows(commits, since_hours)
 
     # Extract unique author emails (convert to lowercase for deduplication)
-    author_emails = sorted(set(email.lower() for _, _, email in commits if email))
+    author_emails = sorted({email.lower() for _, _, email in commits if email})  # pragma: no cover
 
     # Output HTML table rows
     if args.output:

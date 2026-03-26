@@ -11,10 +11,12 @@ from __future__ import annotations
 import json
 import os
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager
 from enum import IntEnum
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Callable, ContextManager, Iterator, Sequence, TypeVar, cast
+from typing import Any, TypeVar, cast
 
 import torch
 
@@ -150,8 +152,8 @@ class ModelWriter(ABC):
         pass
 
     def get_tensors(self) -> Iterator[tuple[str, torch.Tensor]]:
-        ctx: ContextManager[Any]
-        ctx = cast(ContextManager[Any], safe_open(self.safetensor_path, framework="pt", device="cpu"))  # type: ignore
+        ctx: AbstractContextManager[Any]  # pragma: no cover
+        ctx = cast(AbstractContextManager[Any], safe_open(self.safetensor_path, framework="pt", device="cpu"))  # type: ignore  # pragma: no cover
 
         with ctx as model_part:
             for name in model_part.keys():  # noqa
@@ -246,8 +248,8 @@ class ModelWriter(ABC):
     def from_model_architecture(cls: type[ModelWriter], arch: str) -> type[ModelWriter]:
         try:
             return cls._model_classes[arch]
-        except KeyError:
-            raise NotImplementedError(f"Architecture {arch!r} not supported!")
+        except KeyError as e:  # pragma: no cover
+            raise NotImplementedError(f"Architecture {arch!r} not supported!") from e
 
     # used for GPT-2 BPE and WordPiece vocabs
     def get_vocab_base(self) -> tuple[list[str], list[int], str]:

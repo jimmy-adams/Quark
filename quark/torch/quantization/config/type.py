@@ -295,8 +295,8 @@ class Dtype(BaseDtype):
                 if self.value == k.__name__.lower():
                     return k.bitwidth
             raise ValueError(f"Unknown bitwidth for dtype: {self.value}")
-        except KeyError:
-            raise ValueError(f"Unknown bitwidth for dtype: {self.value}")
+        except KeyError as e:
+            raise ValueError(f"Unknown bitwidth for dtype: {self.value}") from e
 
     def to_torch_packed_dtype(self) -> torch.dtype:  # pragma: no cover
         if self.value in UNSUPPORTED_TYPES:
@@ -311,8 +311,8 @@ class Dtype(BaseDtype):
                         return k.torch_packed_dtype
                     else:
                         f"Unknown Dtype: {self.value}, missing attribute torch_packed_dtype in '{k}'"
-            except KeyError:
-                raise ValueError(f"Unknown Dtype: {self.value}")
+            except KeyError as e:
+                raise ValueError(f"Unknown Dtype: {self.value}") from e
 
 
 TORCH_TO_DTYPE_MAP: dict[torch.dtype, Dtype] = {

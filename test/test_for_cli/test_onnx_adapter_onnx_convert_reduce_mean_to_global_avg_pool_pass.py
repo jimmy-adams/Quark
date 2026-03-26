@@ -17,7 +17,7 @@ from quark.experimental.cli.main import main as cli
 
 class ReduceMeanModel(nn.Module):
     def __init__(self):
-        super(ReduceMeanModel, self).__init__()
+        super().__init__()
 
     def forward(self, x):
         x = torch.mean(x, dim=(2, 3), keepdim=True)

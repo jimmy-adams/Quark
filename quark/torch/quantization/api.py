@@ -6,7 +6,8 @@
 
 import json
 import time
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import torch
 import torch.fx
@@ -622,7 +623,7 @@ class ModelQuantizer:
             if isinstance(module, QuantMixin):
                 # Calibrate weight
                 if module._weight_quantizer is not None and isinstance(
-                    module._weight_quantizer, (ScaledFakeQuantize, SequentialQuantize)
+                    module._weight_quantizer, ScaledFakeQuantize | SequentialQuantize
                 ):
                     weight_quantizers: list[ScaledFakeQuantize] | SequentialQuantize = (
                         [module._weight_quantizer]
@@ -648,7 +649,7 @@ class ModelQuantizer:
 
                 # Calibrate bias
                 if module._bias_quantizer is not None and isinstance(
-                    module._bias_quantizer, (ScaledFakeQuantize, SequentialQuantize)
+                    module._bias_quantizer, ScaledFakeQuantize | SequentialQuantize
                 ):
                     bias_quantizers: list[ScaledFakeQuantize] | SequentialQuantize = (
                         [module._bias_quantizer]

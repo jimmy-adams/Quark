@@ -5,7 +5,7 @@
 """QAD Trainer module."""
 
 import sys
-from typing import Any, Union
+from typing import Any
 
 import torch
 from torch import nn
@@ -68,7 +68,7 @@ class QADTrainer(Trainer):
     def training_step(
         self,
         model: nn.Module,
-        inputs: dict[str, Union[torch.Tensor, Any]],
+        inputs: dict[str, torch.Tensor | Any],
         num_items_in_batch: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Perform a training step on a batch of inputs.
@@ -175,7 +175,7 @@ class QADSFTTrainer(SFTTrainer, QADTrainer):
     def training_step(
         self,
         model: nn.Module,
-        inputs: dict[str, Union[torch.Tensor, Any]],
+        inputs: dict[str, torch.Tensor | Any],
         num_items_in_batch: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Inherit from SFT trainer.

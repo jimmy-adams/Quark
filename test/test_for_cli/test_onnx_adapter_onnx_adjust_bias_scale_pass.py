@@ -108,7 +108,7 @@ class Model(nn.Module):
         Creates a Conv2d layer with 3 input channels, 8 output channels,
         a 3x3 kernel, stride of 1, and padding of 1.
         """
-        super(Model, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1)
 
     def forward(self, x):

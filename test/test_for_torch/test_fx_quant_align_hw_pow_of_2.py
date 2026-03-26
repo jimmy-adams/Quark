@@ -210,13 +210,11 @@ def test_use_over_once_module_optim():
         for module in graph_model.modules():
             if isinstance(
                 module,
-                (
-                    QuantizedConvBatchNorm2d,
-                    QuantConvTransposeBatchNorm2d,
-                    QuantConv2d,
-                    QuantConvTranspose2d,
-                    QuantLinear,
-                ),
+                QuantizedConvBatchNorm2d
+                | QuantConvTransposeBatchNorm2d
+                | QuantConv2d
+                | QuantConvTranspose2d
+                | QuantLinear,
             ):
                 module.freeze_bn_stats() if isinstance(module, QUANT_CONV_WITH_BN) else None
                 count_QuantizeModule += 1
@@ -235,13 +233,11 @@ def test_use_over_once_module_optim():
         for module in graph_model.modules():
             if isinstance(
                 module,
-                (
-                    QuantizedConvBatchNorm2d,
-                    QuantConvTransposeBatchNorm2d,
-                    QuantConv2d,
-                    QuantConvTranspose2d,
-                    QuantLinear,
-                ),
+                QuantizedConvBatchNorm2d
+                | QuantConvTransposeBatchNorm2d
+                | QuantConv2d
+                | QuantConvTranspose2d
+                | QuantLinear,
             ):
                 module.freeze_bn_stats() if isinstance(module, QUANT_CONV_WITH_BN) else None
                 count_QuantizeModule += 1
@@ -469,7 +465,7 @@ After quantization, conver a clip operation to Relu (with restriction, need to c
 
 class Tiny_Convert_Clip_To_Relu(nn.Module):
     def __init__(self):
-        super(Tiny_Convert_Clip_To_Relu, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1, bias=True)
         self.relu = nn.ReLU(inplace=True)
 
@@ -525,7 +521,7 @@ Before quantization, conver a mean to GAP (with restriction, need to check mean 
 
 class TinyMean2GAP(nn.Module):
     def __init__(self):
-        super(TinyMean2GAP, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(3, 8, 3, bias=True)
         self.pool1 = nn.AdaptiveAvgPool2d(1)
         self.pool2 = nn.AdaptiveAvgPool2d((2, 2))
@@ -626,7 +622,7 @@ convert split to slice:
 
 class TinyConvertSplit2Slice(nn.Module):
     def __init__(self):
-        super(TinyConvertSplit2Slice, self).__init__()
+        super().__init__()
         self.conv = nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1, bias=True)
 
     def forward(self, x):

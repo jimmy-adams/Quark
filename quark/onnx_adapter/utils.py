@@ -89,4 +89,4 @@ class LoadConfigFromFileOrDict:
             except yaml.YAMLError as e:
                 raise ValueError(
                     f"Unsupported input type: {type(self.data)}. Must be yaml, json or dict.\n\nDetails:\n{e}"
-                )
+                ) from e

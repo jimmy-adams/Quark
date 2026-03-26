@@ -511,7 +511,7 @@ class FrozenScaledFakeQuantize(nn.Module):
     zero_point: torch.Tensor
 
     def __init__(self, dtype: Dtype, quant_spec: QTensorConfig) -> None:
-        super(FrozenScaledFakeQuantize, self).__init__()
+        super().__init__()
 
         self.zero_point_type: ZeroPointType | None = quant_spec.zero_point_type
 
@@ -679,10 +679,10 @@ class SequentialQuantize(nn.Sequential):
         assert all(not isinstance(quantizer, NonScaledFakeQuantize) for quantizer in quantizers), (
             "NonScaledFakeQuantize is not supported in SequentialQuantize currently"
         )
-        assert all(not isinstance(quantizer.observer, (TQTObserver, LSQObserver)) for quantizer in quantizers), (
+        assert all(not isinstance(quantizer.observer, TQTObserver | LSQObserver) for quantizer in quantizers), (
             "TQTObserver and LSQObserver are not supported in SequentialQuantize currently"
         )
-        assert all((not quantizer.zero_point_type == ZeroPointType.float32) for quantizer in quantizers), (
+        assert all((quantizer.zero_point_type != ZeroPointType.float32) for quantizer in quantizers), (
             "Float32 zero point is not supported in SequentialQuantize currently"
         )
 

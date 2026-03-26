@@ -23,10 +23,10 @@ def _load_github_runners_json(filepath: str):
         with open(filepath) as f:
             data = json.load(f)
 
-    except FileNotFoundError:
-        raise FileNotFoundError(f"Error: File not found at {filepath}")
-    except json.JSONDecodeError:
-        raise json.JSONDecodeError(f"Error: Invalid JSON format in {filepath}")
+    except FileNotFoundError as e:
+        raise FileNotFoundError(f"Error: File not found at {filepath}") from e
+    except json.JSONDecodeError as e:
+        raise json.JSONDecodeError(f"Error: Invalid JSON format in {filepath}") from e
     return data
 
 

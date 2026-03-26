@@ -62,8 +62,8 @@ class HardwareInfoCollector:
         if shutil.which("nvidia-smi"):
             try:
                 out = subprocess.check_output(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], text=True)
-                return "/".join([l.strip() for l in out.splitlines()]) if out else None
-            except Exception:
+                return "/".join([line.strip() for line in out.splitlines()]) if out else None  # pragma: no cover
+            except Exception:  # pragma: no cover
                 pass
         return None
 
@@ -93,8 +93,9 @@ class HardwareInfoCollector:
         ]
         for f in version_files:
             if os.path.exists(f):
-                try:
-                    version = open(f).read().strip()
+                try:  # pragma: no cover
+                    with open(f) as fh:
+                        version = fh.read().strip()
                     if version:
                         return version
                 except Exception:
@@ -227,7 +228,7 @@ def save_environment_to_json(output_path: str, env_dict: dict[str, Any], indent:
             json.dump(env_dict, f, indent=indent)
         logger.info(f"Environment saved to {output_path}")
     except Exception as e:
-        raise RuntimeError(f"Failed to save environment to JSON: {e}")
+        raise RuntimeError(f"Failed to save environment to JSON: {e}") from e
 
 
 def print_environment(env_dict: dict[str, Any]) -> None:

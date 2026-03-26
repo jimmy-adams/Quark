@@ -4,8 +4,9 @@
 #
 """Quark Quantization Algorithm Config API for ONNX"""
 
-from abc import ABC
-from typing import Any, Callable
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+from typing import Any
 
 from quark.common.utils.log import ScreenLogger
 
@@ -15,6 +16,7 @@ logger = ScreenLogger(__name__)
 
 
 class AlgoConfig(ABC):
+    @abstractmethod
     def _get_config(self, extra_options: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError()
 
@@ -779,7 +781,7 @@ def _resolove_algo_conflict(algorithms: list[AlgoConfig]) -> list[AlgoConfig]:
     new_algorithms = set()
     ada_count = 0
     for algo in algorithms:
-        if isinstance(algo, AdaRoundConfig) or isinstance(algo, AdaQuantConfig):
+        if isinstance(algo, AdaRoundConfig | AdaQuantConfig):
             ada_count += 1
         if ada_count >= 2:
             logger.warning(f"Only one of the AdaRound and AdaQuant can be selected. {algo.name} has been removed.")  # type: ignore
@@ -833,4 +835,4 @@ def add_method_to_subclasses(base_cls: type[AlgoConfig], method_name: str, metho
         add_method_to_subclasses(cls, method_name, method)
 
 
-add_method_to_subclasses(AlgoConfig, "from_dict", from_dict)
+add_method_to_subclasses(AlgoConfig, "from_dict", from_dict)  # type: ignore[type-abstract]

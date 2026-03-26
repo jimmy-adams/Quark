@@ -8,8 +8,9 @@ import dataclasses
 import fnmatch
 import json
 import os
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Iterator, cast
+from typing import Any, cast
 
 import torch
 from transformers import AutoTokenizer

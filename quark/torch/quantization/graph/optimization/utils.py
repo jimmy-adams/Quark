@@ -70,7 +70,7 @@ def get_node_original_module_name(node: Node) -> str | None:
     # Use the last stack entry (key -> (name, class_path)) and return name.
     try:
         last_entry = next(reversed(stack.values()))
-        if isinstance(last_entry, (list, tuple)) and len(last_entry) >= 1:
+        if isinstance(last_entry, list | tuple) and len(last_entry) >= 1:
             name = last_entry[0]
             return name if name else None
     except (StopIteration, TypeError):
@@ -115,7 +115,7 @@ def is_quantizer_node(m: GraphModule, n: Node) -> bool:
         (not isinstance(n, Node))
         or (not is_call_module_node(n))
         or (not isinstance(n.target, str))
-        or (not isinstance(getattr(m, n.target), (FrozenScaledFakeQuantize, ScaledFakeQuantize)))
+        or (not isinstance(getattr(m, n.target), FrozenScaledFakeQuantize | ScaledFakeQuantize))
     ):
         return False
     return True
@@ -123,7 +123,7 @@ def is_quantizer_node(m: GraphModule, n: Node) -> bool:
 
 def is_quantizer(module: nn.Module) -> bool:
     """Return True iff module is a ScaledFakeQuantize or FrozenScaledFakeQuantize."""
-    return isinstance(module, (FrozenScaledFakeQuantize, ScaledFakeQuantize))
+    return isinstance(module, FrozenScaledFakeQuantize | ScaledFakeQuantize)
 
 
 def get_quantizer_scale_pos(quantizer: ScaledFakeQuantize | FrozenScaledFakeQuantize) -> float:
@@ -146,7 +146,7 @@ def get_quantizer_powof2_scale_pos(quantizer: ScaledFakeQuantize | FrozenScaledF
     Applicable to StaticScaledFakeQuantize and FrozenScaledFakeQuantize.
     Examples: scale 0.5 -> pos 1; scale 0.0625 -> pos 4.
     """
-    assert isinstance(quantizer, (StaticScaledFakeQuantize, FrozenScaledFakeQuantize))
+    assert isinstance(quantizer, StaticScaledFakeQuantize | FrozenScaledFakeQuantize)
     scale = quantizer.scale.detach().clone()
     pos = get_quantizer_scale_pos(quantizer)
     if pos % 1 != 0:

@@ -17,9 +17,8 @@ from quark.torch.quantization.config.config import (
 
 
 def create_temp_file(content: str):
-    temp_file = tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json")
-    temp_file.write(content)
-    temp_file.close()
+    with tempfile.NamedTemporaryFile(delete=False, mode="w", suffix=".json") as temp_file:
+        temp_file.write(content)
     return temp_file.name
 
 

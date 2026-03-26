@@ -39,7 +39,7 @@ def replace_transposeconv2dbn_quantconv_module(m: GraphModule) -> GraphModule:
         required: [input, weight]
         optional: [bias, running_mean, running_var, training]
     """
-    device = [module for module in m.parameters()][0].device  # cpu/gpu
+    device = list(m.parameters())[0].device  # cpu/gpu
     count_replace_num = 0  # used for track
     recognized_but_not_optimized = 0
     quant_module_id_2_name: dict[str, str] = {}

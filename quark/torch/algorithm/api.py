@@ -66,7 +66,7 @@ def apply_advanced_quant_algo(
     # apply algorithms sequentially
     if config.algo_config is not None and len(config.algo_config) > 0:
         for module in model.modules():
-            if isinstance(module, ScaledFakeQuantize) or isinstance(module, NonScaledFakeQuantize):
+            if isinstance(module, ScaledFakeQuantize | NonScaledFakeQuantize):
                 module.disable_fake_quant()
                 module.disable_observer()
 

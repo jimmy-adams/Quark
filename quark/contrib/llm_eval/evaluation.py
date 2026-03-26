@@ -210,7 +210,7 @@ def try_import_onnx_runtime_genai():  # type: ignore[no-untyped-def]
     except ModuleNotFoundError:
         raise ImportError(
             "Quark depends on ONNX Runtime GenAI. Please install ONNX Runtime GenAI by following the instructions at: https://onnxruntime.ai/docs/genai/howto/install"
-        )
+        ) from None
 
     return og
 
@@ -903,7 +903,6 @@ def mlperf_rouge_infer(
 
     # Start inference
     BS = int(batch_size)
-    bidx = 0
     model.eval()
 
     input_tokens = []
@@ -947,7 +946,6 @@ def mlperf_rouge_infer(
         # Detokenizer
         output_msgs = tokenizer.batch_decode(output_ids, skip_special_tokens=True)
         output_texts += output_msgs
-        bidx += 1
 
     # Assemble the output
     output_df = df[: len(output_tokens)].copy()

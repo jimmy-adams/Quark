@@ -14,8 +14,9 @@ import math
 import os
 import time
 import uuid
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 import onnx
@@ -233,8 +234,8 @@ class OverridedMinMaxCalibrater(OrtMinMaxCalibrater):  # type: ignore
         """
         try:
             data_size = len(data_reader)
-        except NotImplementedError:
-            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
+        except NotImplementedError as e:  # pragma: no cover
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.") from e
 
         for _ in tqdm(range(data_size)):
             inputs = data_reader.get_next()
@@ -412,8 +413,8 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
         try:
             data_size = len(data_reader)
-        except NotImplementedError:
-            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
+        except NotImplementedError as e:  # pragma: no cover
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.") from e
 
         cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
         cache_capacity = 0
@@ -740,9 +741,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         else:
             model_path = model_input.as_posix() if isinstance(model_input, Path) else model_input
 
-        super(PowOfTwoCalibrater, self).__init__(
-            model_path, op_types_to_calibrate, augmented_model_path, symmetric, use_external_data_format
-        )
+        super().__init__(model_path, op_types_to_calibrate, augmented_model_path, symmetric, use_external_data_format)
 
         if isinstance(model_input, onnx.ModelProto):
             # Replace the empty model with the real input model.
@@ -752,7 +751,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.intermediate_outputs: list[Any] = []
         self.calibrate_tensors_range = None
         self.num_model_outputs = len(self.model.graph.output)
-        self.model_original_outputs = set(output.name for output in self.model.graph.output)
+        self.model_original_outputs = {output.name for output in self.model.graph.output}
         self.collector: PowOfTwoCollector | None = None
         self.method = method
         self.symmetric = symmetric
@@ -809,8 +808,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
 
         try:
             data_size = len(data_reader)
-        except NotImplementedError:
-            raise ValueError("The data reader should implement the '__len__' method to provide the data size.")
+        except NotImplementedError as e:  # pragma: no cover
+            raise ValueError("The data reader should implement the '__len__' method to provide the data size.") from e
 
         cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
         cache_capacity = 0

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+import contextlib
 import logging
 import os
 import subprocess
@@ -52,10 +53,8 @@ def get_cpu_memory() -> int:
     total_rss = process.memory_info().rss
     children = process.children(recursive=True)
     for child in children:
-        try:
+        with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
             total_rss += child.memory_info().rss
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            pass
     return total_rss
 
 

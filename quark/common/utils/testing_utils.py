@@ -12,9 +12,10 @@ import shutil
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from io import StringIO
-from typing import Any, Callable, Iterator
+from typing import Any
 
 import pytest
 from packaging import version

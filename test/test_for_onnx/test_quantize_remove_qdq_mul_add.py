@@ -40,7 +40,7 @@ class DataReader(CalibrationDataReader):
 
 class MultiMulAddModel(nn.Module):
     def __init__(self):
-        super(MultiMulAddModel, self).__init__()
+        super().__init__()
         self.mul1 = nn.Linear(4, 4, bias=False)
         self.mul2 = nn.Linear(4, 4, bias=False)
         self.add = nn.Linear(4, 4, bias=False)

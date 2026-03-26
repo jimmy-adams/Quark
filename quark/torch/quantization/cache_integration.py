@@ -20,7 +20,7 @@ compatible with Quark's export system.
 """
 
 import inspect
-from typing import Any, Union
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -143,7 +143,7 @@ class QuarkQuantizedCache(Cache):
         max_cache_len: int = 4096,
         device: torch.device | None = None,
         dtype: torch.dtype = torch.float16,
-        layer_device_map: dict[int, Union[str, int, torch.device]] | None = None,
+        layer_device_map: dict[int, str | int | torch.device] | None = None,
         kv_quantizers: dict[str, dict[int, Any]] | None = None,
     ):
         """

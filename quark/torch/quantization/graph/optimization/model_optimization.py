@@ -2,7 +2,8 @@
 # Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-from typing import Callable, cast
+from collections.abc import Callable
+from typing import cast
 
 import torch.fx
 

@@ -10,7 +10,7 @@ or input Q/DQ to outputs for MaxPool/AveragePool/GlobalAveragePool/Slice) so tha
 compiler constraints are met. Supports both power-of-two and float scales.
 """
 
-from typing import Any, Union
+from typing import Any
 
 import numpy as np
 import onnx
@@ -51,7 +51,7 @@ class ONNXAlignScalePass(ONNXAdapterPass):
         """
         config = {
             "align_scale": PassConfigParam(
-                type_=Union[str, list[str]],
+                type_=str | list[str],
                 default_value="",
                 required=True,
                 description="Enable align scale; can be bool, op type name (e.g. Concat, MaxPool, AveragePool, GlobalAveragePool, Slice), or list of op type names.",

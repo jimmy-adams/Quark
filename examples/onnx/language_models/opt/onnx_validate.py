@@ -226,7 +226,7 @@ def main():
             args.model_name_or_path, provider=provider, use_cache=False, use_io_binding=False
         )
         result = evaluate_onnx(args, model, tokenizer, prefix=prefix)
-        result = dict((k + f"_{global_step}", v) for k, v in result.items())
+        result = {k + f"_{global_step}": v for k, v in result.items()}
         results.update(result)
 
 

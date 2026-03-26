@@ -1869,7 +1869,7 @@ class QTensorConfig(BaseQTensorConfig):
                 )
         elif self.qscheme == QSchemeType.per_block:
             if not (
-                isinstance(self.block_size, (tuple, list))
+                isinstance(self.block_size, tuple | list)
                 and len(self.block_size) == 2
                 and all(isinstance(x, int) for x in self.block_size)
             ):

@@ -82,7 +82,7 @@ if __name__ == "__main__":
     try:
         ort_session = create_infer_session_for_onnx_model(args.input_model_path, providers=["CPUExecutionProvider"])
     except Exception as e:
-        raise RuntimeError(f"Invalid input model got, please check the input model. ONNX Runtime Error: \n{e}")
+        raise RuntimeError(f"Invalid input model got, please check the input model. ONNX Runtime Error: \n{e}") from e
 
     input_model = onnx.load(args.input_model_path)
     output_model, flag = convert_bias_int32_to_int16(input_model)

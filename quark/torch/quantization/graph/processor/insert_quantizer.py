@@ -57,7 +57,7 @@ def _get_node_to_fakequantize_map(
 
 
 def _insert_quantizer_for_quantized_module(model: GraphModule) -> None:
-    model_device = [module for module in model.parameters()][0].device
+    model_device = list(model.parameters())[0].device
     for node in model.graph.nodes:
         if node.op != "call_module":
             continue
@@ -115,7 +115,7 @@ def _insert_fakequantize_on_model(
     """
     Because at present, all operations have one output, so we can simplify the insert logic.
     """
-    model_device = [module for module in model.parameters()][0].device
+    model_device = list(model.parameters())[0].device
     processed_obs_or_fkq_id = []
     for edge_or_node, group_id in edge_or_node_to_group_id.items():
         if group_id in processed_obs_or_fkq_id:

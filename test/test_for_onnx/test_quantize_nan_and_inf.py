@@ -58,7 +58,7 @@ class DataReader(CalibrationDataReader):
 
 class CnnModel(nn.Module):
     def __init__(self):
-        super(CnnModel, self).__init__()
+        super().__init__()
         self.mul = nn.Linear(5, 10)
 
     def forward(self, x):

@@ -103,7 +103,7 @@ class AutoSearchPro:
 
         self.search_space = self.config.get("search_space", DEFAULT_CONFIG["search_space"])
         if "search_space" in self.config:
-            QCONFIG_ALL_PARAMS_SEARCH = [item for item in QCONFIG_ALL_PARAMS] + [
+            QCONFIG_ALL_PARAMS_SEARCH = list(QCONFIG_ALL_PARAMS) + [
                 "weight",
                 "weight_params",
                 "activation",

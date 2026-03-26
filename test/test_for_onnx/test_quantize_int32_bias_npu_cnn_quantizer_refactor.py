@@ -96,7 +96,7 @@ class DataReader(CalibrationDataReader):
 
 class Int32BiasNpuCnnQuantizerModel(nn.Module):
     def __init__(self):
-        super(Int32BiasNpuCnnQuantizerModel, self).__init__()
+        super().__init__()
         self.conv1 = nn.Conv2d(3, 8, kernel_size=3, stride=1, padding=1)
         self.conv2 = nn.Conv2d(8, 16, kernel_size=3, stride=1, padding=1)
         self.conv3 = nn.Conv2d(16, 32, kernel_size=3, stride=1, padding=1)

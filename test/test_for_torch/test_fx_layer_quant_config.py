@@ -38,7 +38,7 @@ def _count_int8_quantizers(model: torch.nn.Module) -> int:
     """Count quantizer modules (ScaledFakeQuantize / FrozenScaledFakeQuantize) with dtype == int8."""
     count = 0
     for m in model.modules():
-        if isinstance(m, (ScaledFakeQuantize, FrozenScaledFakeQuantize)):
+        if isinstance(m, ScaledFakeQuantize | FrozenScaledFakeQuantize):
             if getattr(m, "dtype", None) == Dtype.int8:
                 count += 1
     return count
@@ -183,17 +183,17 @@ def test_layer_quant_config_e2e_quantize_forward():
         for n in quantized_model.graph.nodes
         if n.op == "call_module" and isinstance(getattr(quantized_model, n.target, None), QuantConv2d)
     )
-    assert conv_count == 3, "Graph should have 3 QuantConv2d modules, got %d" % conv_count
+    assert conv_count == 3, f"Graph should have 3 QuantConv2d modules, got {conv_count}"
 
     _ = quantized_model.eval()(*example_inputs)
 
     num_per_channel_before = _count_per_channel_quantizers(quantized_model)
     assert num_per_channel_before == 0, (
-        "Without layer_quant_config, model should have no per-channel quantizers, got %d" % num_per_channel_before
+        f"Without layer_quant_config, model should have no per-channel quantizers, got {num_per_channel_before}"
     )
     num_int8_before = _count_int8_quantizers(quantized_model)
     assert num_int8_before == 0, (
-        "Without layer_quant_config, model should have no int8 quantizers, got %d" % num_int8_before
+        f"Without layer_quant_config, model should have no int8 quantizers, got {num_int8_before}"
     )
 
     # ---- Step 2: layer_quant_config by original conv layer names only (no graph inspection) ----
@@ -231,16 +231,15 @@ def test_layer_quant_config_e2e_quantize_forward():
         insert_quantizer_logger.removeHandler(log_capture)
     warning_messages = [r.getMessage() for r in log_capture.buffer]
     assert any("did not match" in msg and _UNMATCHED_LAYER_NAME in msg for msg in warning_messages), (
-        "Expected a warning about unmatched layer name %r; got: %s" % (_UNMATCHED_LAYER_NAME, warning_messages)
+        f"Expected a warning about unmatched layer name {_UNMATCHED_LAYER_NAME!r}; got: {warning_messages}"
     )
 
     num_per_channel_after = _count_per_channel_quantizers(quantized_model)
     assert num_per_channel_after == 6, (
-        "After apply_layer_quant_config with per-channel layer config (3 conv: weight+bias each), expected 6 per-channel quantizers, got %d"
-        % num_per_channel_after
+        f"After apply_layer_quant_config with per-channel layer config (3 conv: weight+bias each), expected 6 per-channel quantizers, got {num_per_channel_after}"
     )
     num_int8_after = _count_int8_quantizers(quantized_model)
-    assert num_int8_after == 5, "After apply_layer_quant_config, expected 5 int8 quantizers, got %d" % num_int8_after
+    assert num_int8_after == 5, f"After apply_layer_quant_config, expected 5 int8 quantizers, got {num_int8_after}"
 
     out_after = quantized_model.eval()(*example_inputs)
     assert out_after.shape == out_fp.shape, "Output shape should still match after apply_layer_quant_config"

@@ -35,7 +35,7 @@ class DataReader(CalibrationDataReader):
 
 class Model(nn.Module):
     def __init__(self):
-        super(Model, self).__init__()
+        super().__init__()
         self.fc = nn.Linear(1, 1)
         self.gelu = nn.GELU()
 
