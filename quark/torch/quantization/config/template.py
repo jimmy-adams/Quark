@@ -451,11 +451,14 @@ class LLMTemplate:
         smoothquant_config: SmoothQuantConfig | None = None,
         autosmoothquant_config: AutoSmoothQuantConfig | None = None,
         rotation_config: RotationConfig | None = None,
+        gate_up_layers_name: list[str] | None = None,
     ):
         self.model_type = model_type
         self.kv_layers_name = kv_layers_name
         self.q_layer_name = q_layer_name
         self.exclude_layers_name = exclude_layers_name
+        # Model-specific gate/up projection layer names for shared scale groups.
+        self.gate_up_layers_name = gate_up_layers_name if gate_up_layers_name is not None else ["gate_proj", "up_proj"]
 
         # Algorithm-specific configuration fields
         self.algo_config: dict[str, AlgoConfig | None] = {}
@@ -731,7 +734,7 @@ class LLMTemplate:
         """
         if scheme != "fp4_block16_scale_e4m3":
             return []
-        return [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
+        return [["q_proj", "k_proj", "v_proj"], self.gate_up_layers_name]
 
     def _set_algorithm(
         self, config: QConfig, algorithm: str | list[str], algo_configs: dict[str, AlgoConfig] | None = None
@@ -863,6 +866,7 @@ DEFAULT_TEMPLATES = {
         "kv_layers_name": ["*Wqkv"],
         "q_layer_name": "*Wqkv",
         "exclude_layers_name": ["lm_head", "*router.layer"],
+        "gate_up_layers_name": ["w1", "v1"],
         "awq_config": "dbrx",
         "gptq_config": "dbrx",
         "gptaq_config": "dbrx",
@@ -1027,6 +1031,7 @@ DEFAULT_TEMPLATES = {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
+        "gate_up_layers_name": ["linear", "linear_v"],
         "awq_config": "grok-1",
         "gptq_config": "grok-1",
         "gptaq_config": "grok-1",
@@ -1102,6 +1107,7 @@ DEFAULT_TEMPLATES = {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*block_sparse_moe.gate*", "*self_attn*"],
+        "gate_up_layers_name": ["w1", "w3"],
         "awq_config": "minimax_m2",
         "gptq_config": "minimax_m2",
         "gptaq_config": "minimax_m2",
@@ -1305,6 +1311,7 @@ def _create_template_from_config(model_type: str, config: dict[str, Any]) -> LLM
         smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]),  # type: ignore
         autosmoothquant_config=get_algo_config("autosmoothquant", config["autosmoothquant_config"]),
         rotation_config=get_algo_config("rotation", config["rotation_config"]),
+        gate_up_layers_name=config.get("gate_up_layers_name"),
     )  # type: ignore
 
 
