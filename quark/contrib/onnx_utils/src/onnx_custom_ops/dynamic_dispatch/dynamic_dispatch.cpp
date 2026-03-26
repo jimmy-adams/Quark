@@ -494,10 +494,10 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     auto skip_ext_buf_copy = session_configs.at("fusion_opt_skip_ext_buf_copy");
     bool io_bind_kv_cache =
       session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
+    external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
     external_buffers_.construct(
       info, meta_, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_
     );
-    external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
   }
 }
 
@@ -689,17 +689,19 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
         });
         PROFILING_END(external_buffers_initialize, false, "fusionruntime")
 
-        // this should only happen once. DD pushes the tensors internally
         if (past_seq_len_ == 0) {
+          rt_->clear_external_bos();
           if (external_buffers_.getKvCacheBuffer()->isBound()) {
-            auto kv_cache_bo = external_buffers_.getKvCacheBuffer()->getBO();
-            rt_->setup_external_bos(kv_cache_bo);
             const bool include_kv_cache = false;
             auto external_bufs =
               external_buffers_.getExternalBuffers(include_kv_cache);
             if (!external_bufs.empty()) {
               rt_->setup_external_tensors(external_bufs);
             }
+            auto [kv_cache_bo, starting_index] =
+              external_buffers_.getKvCacheBuffer()->getBO();
+            rt_->setup_external_bos(kv_cache_bo, starting_index);
+
           } else {
             const bool include_kv_cache = true;
             auto external_bufs =

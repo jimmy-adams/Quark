@@ -57,7 +57,7 @@ class ExternalBufferInterface {
    * contents and it doesn't need to be synced on every iteration.
    */
   virtual bool isOwned() const;
-  virtual bool inExternalBuffer(size_t buffer_index) const;
+  bool inExternalBuffer(size_t buffer_index) const;
 
  protected:
   // Multiple external buffers: different tensors can use different buffers
@@ -85,7 +85,7 @@ class KvCacheExternalBuffer : public ExternalBufferInterface {
   friend class ExternalBuffers;
 
  public:
-  std::vector<xrt::bo> getBO() const;
+  std::pair<std::vector<xrt::bo>, int> getBO() const;
   void setBound(bool bound);
   bool isBound() const;
   /**
@@ -121,10 +121,8 @@ class KvCacheExternalBuffer : public ExternalBufferInterface {
   ) override;
 
   void setModelType(ModelType model_type) override;
-  bool inExternalBuffer(size_t buffer_index) const override;
 
   bool bound_ = false;
-  std::string base_tensor_name_;
   static constexpr const char* kv_cache_pattern_ =
     R"(^\w*past\w*\.\d+\.key$|^\w*past\w*\.\d+\.value$|^\w*present\w*\.\d+\.key$|^\w*present\w*\.\d+\.value$)";
   inline static std::regex matcher_{kv_cache_pattern_};
@@ -244,6 +242,10 @@ class ExternalBuffers {
   void addToInputMap(size_t index, const std::string& tensor_name);
   void addToOutputMap(size_t index, const std::string& tensor_name);
   void setModelType(ModelType model_type);
+  void initializeSkipCopy(
+    const std::vector<OpsFusion::Metadata::TensorInfo>& external_tensors,
+    const std::string& skip_ext_buf_copy
+  );
 };
 
 }  // namespace ryzenai::onnx_utils

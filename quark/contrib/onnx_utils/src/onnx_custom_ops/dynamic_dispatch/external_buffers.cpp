@@ -18,7 +18,7 @@ namespace {
  * @param meta the fusion metadata
  * @return a vector of TensorInfo for the external tensors
  */
-std::vector<OpsFusion::Metadata::TensorInfo> get_external_tensors(
+std::vector<OpsFusion::Metadata::TensorInfo> getExternalTensors(
   const OpsFusion::Metadata& meta
 ) {
   std::vector<OpsFusion::Metadata::TensorInfo> external_buffers;
@@ -39,18 +39,21 @@ std::vector<OpsFusion::Metadata::TensorInfo> get_external_tensors(
   return external_buffers;
 }
 
-void fillSkipExtBufCopy(
+bool fillSkipExtBufCopy(
   const std::string& session_option, std::vector<bool>& skip_ext_buf_copy
 ) {
   std::string token;
   std::istringstream tokenStream(session_option);
 
+  bool assigned = false;
   while (std::getline(tokenStream, token, ',')) {
     int value = std::stoi(token);
     if (value < skip_ext_buf_copy.size()) {
       skip_ext_buf_copy[value] = true;
+      assigned = true;
     }
   }
+  return assigned;
 }
 }  // namespace
 
@@ -144,9 +147,12 @@ void ExternalBufferInterface::initialize(
                 ) *
                 Utils::get_size_of_type(external_tensor.dtype);
     if (skip_copies_[buf_idx]) {
-      uintptr_t ptr_val;
-      std::memcpy(&ptr_val, external_tensor.data, sizeof(uintptr_t));
-      external_buffers_[buf_idx].first = reinterpret_cast<void*>(ptr_val);
+      // get the base address of the tensor data since that's the address
+      // allocated by RMM that's known.
+      if (offset == 0) {
+        external_buffers_[buf_idx].first =
+          static_cast<void*>(static_cast<std::byte*>(external_tensor.data));
+      }
     } else {
       std::memcpy(
         static_cast<std::byte*>(external_buffers_[buf_idx].first) + offset,
@@ -306,20 +312,12 @@ void KvCacheExternalBuffer::initialize(
         auto external_tensor =
           getOutputTensor(ctx, index, output_shapes.at(index));
         external_buffers_[buf_idx].first = external_tensor.data;
-        break;
       }
     }
   }
 }
 
-bool KvCacheExternalBuffer::inExternalBuffer(size_t buffer_index) const {
-  return std::find(
-           external_buffer_indices_.begin(), external_buffer_indices_.end(),
-           static_cast<int>(buffer_index)
-         ) != external_buffer_indices_.end();
-}
-
-std::vector<xrt::bo> KvCacheExternalBuffer::getBO() const {
+std::pair<std::vector<xrt::bo>, int> KvCacheExternalBuffer::getBO() const {
   std::vector<xrt::bo> external_bufs_bo;
   external_bufs_bo.reserve(external_buffers_.size());
   for (const auto& [ptr, size] : external_buffers_) {
@@ -331,7 +329,10 @@ std::vector<xrt::bo> KvCacheExternalBuffer::getBO() const {
       );
     }
   }
-  return external_bufs_bo;
+  auto starting_index = *std::min_element(
+    external_buffer_indices_.begin(), external_buffer_indices_.end()
+  );
+  return {external_bufs_bo, starting_index};
 }
 
 void KvCacheExternalBuffer::setBound(bool bound) { bound_ = bound; }
@@ -481,15 +482,42 @@ void ExternalBuffers::setModelType(ModelType model_type) {
   }
 }
 
+void ExternalBuffers::initializeSkipCopy(
+  const std::vector<OpsFusion::Metadata::TensorInfo>& external_tensors,
+  const std::string& skip_ext_buf_copy
+) {
+  skip_copy_.resize(external_tensors.size(), false);
+  auto assigned = fillSkipExtBufCopy(skip_ext_buf_copy, skip_copy_);
+  if (assigned) {
+    // if skip_ext_buf_copy is provided and parsed successfully, we let that
+    // override the automatic assignment below.
+    return;
+  }
+
+  auto* kv_cache = getKvCacheBuffer();
+  auto tensor_index = 0;
+  for (const auto& tensor_info : external_tensors) {
+    for (const auto& tensor_name : tensor_info.packed_tensors) {
+      // this assumes that KV cache tensors will not share external buffers with
+      // other data, so if any tensor in this external buffer is a KV cache
+      // tensor, we can skip copying it if it's bound.
+      if (kv_cache->isBound() and kv_cache->match(tensor_name)) {
+        skip_copy_[tensor_index] = true;
+        break;
+      }
+    }
+    tensor_index++;
+  }
+}
+
 void ExternalBuffers::construct(
   const Ort::ConstKernelInfo& info, const OpsFusion::Metadata& meta,
   ModelType model_type, const std::string& skip_ext_buf_copy,
   bool legacy_llm_prefill
 ) {
-  auto external_tensors = get_external_tensors(meta);
+  auto external_tensors = getExternalTensors(meta);
   setModelType(model_type);
-  skip_copy_.resize(external_tensors.size());
-  fillSkipExtBufCopy(skip_ext_buf_copy, skip_copy_);
+  initializeSkipCopy(external_tensors, skip_ext_buf_copy);
 
   auto tensor_index = 0;
   for (const auto& tensor_info : external_tensors) {
