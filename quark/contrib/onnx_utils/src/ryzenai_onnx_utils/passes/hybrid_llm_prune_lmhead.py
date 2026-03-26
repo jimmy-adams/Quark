@@ -27,12 +27,16 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    # The subgraph matched by the pattern is a single MatMul node.
+    # The subgraph matched by the pattern could be:
+    # - A single MatMul/MatMulNBits node, or
+    # - MatMul + Div + Tanh + Mul (Gemma2 softcap pattern)
     matmul = subgraph[0]
 
     matmul_input_name = matmul.input[0]  # usually: normalized hidden states
 
-    if not ryzenai_onnx_utils.matcher.is_output_edge_or_adjacent(matmul.output[0], extractor.graph):
+    # For softcap pattern, check if the last node (Mul) is adjacent to output
+    last_node = subgraph[-1]
+    if not ryzenai_onnx_utils.matcher.is_output_edge_or_adjacent(last_node.output[0], extractor.graph):
         return subgraph, [], None
 
     # only apply this to ops in the original domain
@@ -73,13 +77,31 @@ def replacement(
     # Rewire MatMul to consume Gather output instead of full sequence
     matmul.input[0] = gather_out_name
 
-    # Add patched MatMul to output node list
-    new_nodes.append(matmul)
+    # Add all nodes from subgraph to output (MatMul + softcap ops if present)
+    new_nodes.extend(subgraph)
 
     return new_nodes, [], new_tvis
 
 
 PATTERN = [
+    SubPass(
+        "MatMulSoftcap",
+        [
+            "MatMul([?,?,?,?,?], a1)",
+            "Div([a1,?], a2)",
+            "Tanh(a2, a3)",
+            "Mul([a3,?], ?)",
+        ],
+    ),
+    SubPass(
+        "MatMulNBitsSoftcap",
+        [
+            "MatMulNBits([?,?,?,?,?], a1)",
+            "Div([a1,?], a2)",
+            "Tanh(a2, a3)",
+            "Mul([a3,?], ?)",
+        ],
+    ),
     SubPass("MatMul", ["MatMul([?,?,?,?,?], [?])"]),
     SubPass("MatMulNBits", ["MatMulNBits([?,?,?,?,?], [?])"]),
 ]

@@ -53,14 +53,25 @@ def replacement(
     if not prune_logits:
         return subgraph, [], None
 
-    if ryzenai_onnx_utils.matcher.has_attribute(subgraph[-1], "prune_enable"):
+    # Find the lm_head node (last MatMulNBits/MatMul in subgraph)
+    lm_head_idx = None
+    for idx, node in enumerate(subgraph):
+        if node.op_type in ["MatMulNBits", "MatMul", "MatMulNBitsBf"]:
+            lm_head_idx = idx
+
+    if lm_head_idx is None:
         return subgraph, [], None
-    # make sure lm_head is the last node
+
+    # Check if lm_head already has prune_enable to avoid re-processing
+    if ryzenai_onnx_utils.matcher.has_attribute(subgraph[lm_head_idx], "prune_enable"):
+        return subgraph, [], None
+
+    # make sure the last node produces logits
     if not is_logits_node(subgraph[-1].output[0]):
         return subgraph, [], None
     # we're assuming that none of these nodes will remain in their original domain
     # this gets validated in hybrid_llm_prune_validate.py later
-    subgraph_to_prune = subgraph if prune_last_layer else [subgraph[-1]]
+    subgraph_to_prune = subgraph if prune_last_layer else [subgraph[lm_head_idx]]
 
     for node in subgraph_to_prune:
         ryzenai_onnx_utils.matcher.add_attribute(node, "prune_enable", 1)
@@ -78,20 +89,35 @@ def replacement(
         new_tvis.append(output_tvi)
 
         # in our current set of models, lmhead may be either directly connected
-        # to the output or to one other node. If it's directly connected, then
-        # updating the output tvi is sufficient. If not, we may need to create a
-        # new tvi for the downstream node as well.
-        if subgraph[-1].output[0] != output_tvi.name:
-            downstream_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(subgraph[-1].output[0], extractor.graph)
-            assert len(downstream_nodes) == 1, "Expected only one child node from lmhead"
+        # to the output or to one or more downstream nodes (e.g., softcap: Div -> Tanh -> Mul, or Cast).
+        # If it's directly connected, then updating the output tvi is sufficient.
+        # If not, we may need to create a new tvi for downstream nodes.
+        if subgraph[lm_head_idx].output[0] != output_tvi.name:
+            # This handles softcap pattern where all nodes (MatMulNBits, Div, Tanh, Mul) are in subgraph
+            for node in subgraph_to_prune:
+                # Only process the first output (most nodes have single output)
+                # Skip if this is the final graph output (already handled above)
+                if len(node.output) > 0 and node.output[0] != output_tvi.name:
+                    output_name = node.output[0]
 
-            # If the downstream node is a Slice, we don't need to create a new
-            # tvi because the slice is presumably handling the size conversion
-            # as a result of pruning.
-            if downstream_nodes[0].op_type != "Slice":
-                new_tvi = pruned_tvi(subgraph[-1].output[0], extractor)
+                    # Skip Slice nodes as they handle size conversion
+                    if node.op_type == "Slice":
+                        continue
+
+                    # Create pruned tensor value info for this node's output
+                    new_tvi = pruned_tvi(output_name, extractor)
+                    new_tvis.append(new_tvi)
+
+            # Also handle downstream nodes NOT in the subgraph (e.g., Cast after lm_head)
+            downstream_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(
+                subgraph[lm_head_idx].output[0], extractor.graph
+            )
+            # Filter to nodes that are NOT in the matched subgraph pattern
+            external_downstream = [n for n in downstream_nodes if n not in subgraph]
+            assert len(external_downstream) <= 1, "Unexpected multiple downstream nodes outside of subgraph"
+            if external_downstream and external_downstream[0].op_type != "Slice":
+                new_tvi = pruned_tvi(subgraph[lm_head_idx].output[0], extractor)
                 new_tvis.append(new_tvi)
-
         break
 
     return subgraph, [], new_tvis
@@ -127,6 +153,15 @@ PATTERN = [
             "SimplifiedLayerNormalization([a21,?],a23)",
             "SkipSimplifiedLayerNormalization([a7,a23,?],[a24])",
             "MatMulNBits([a24,?,?,?],?)",
+        ],
+    ),
+    SubPass(
+        "MatMulNBitsSoftcap",
+        [
+            "MatMulNBits([?,?,?],a1)",
+            "Div([a1,?],a2)",
+            "Tanh(a2,a3)",
+            "Mul([a3,?],?)",
         ],
     ),
     SubPass("MatMulNBits", ["MatMulNBits(?, ?)"]),
