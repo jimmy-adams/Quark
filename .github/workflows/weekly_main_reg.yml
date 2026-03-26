@@ -291,6 +291,7 @@ jobs:
               export_flag: false
               export_format: ""
               require_gpu_count: 1
+              transformers_version: 4.57.6
             - cfg_name: "w_int4_per_channel_sym"
               model_name: Phi-3-mini-128k-instruct
               model_path_suffix: microsoft/Phi-3-mini-128k-instruct
