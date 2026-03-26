@@ -53,27 +53,22 @@ def replacement(
         split_ext_buf = onnx.helper.get_node_attr_value(mha, "split_ext_buf")
     else:
         split_ext_buf = False
+    sin_cos_arg_index = 4 + ort_offset
+    past_k_arg_index = 1 + ort_offset
+    past_v_arg_index = 2 + ort_offset
+    present_k_arg_index = 6 + ort_offset + attention_mask_offset + window_offset_input + pos_offset
     if split_ext_buf:
         # if we're splitting the KV cache into separate buffers per layer, then
         # the buffer indices and aliases all change
-        external_buffers.extend([4 + ort_offset, window_offset_buffer, 0, 0])  # sin/cos cache
-        external_buffers.extend([1 + ort_offset, alias_offset + window_offset_buffer + 1, 0, 0])  # past k
-        external_buffers.extend([2 + ort_offset, alias_offset + window_offset_buffer + 2, 0, 0])  # past v
-        external_buffers.extend(
-            [6 + ort_offset + attention_mask_offset, alias_offset + window_offset_buffer + 1, 1, 0]
-        )  # present k
+        external_buffers.extend([sin_cos_arg_index, window_offset_buffer, 0, 0])  # sin/cos cache
+        external_buffers.extend([past_k_arg_index, alias_offset + window_offset_buffer + 1, 0, 0])  # past k
+        external_buffers.extend([past_v_arg_index, alias_offset + window_offset_buffer + 2, 0, 0])  # past v
+        external_buffers.extend([present_k_arg_index, alias_offset + window_offset_buffer + 1, 1, 0])  # present k
     else:
-        external_buffers.extend([4 + ort_offset, 1 + window_offset_buffer, 0, 0])  # sin/cos cache
-        external_buffers.extend([1 + ort_offset, 0, buffer_offset + 0, alias_offset + 0])  # past k
-        external_buffers.extend([2 + ort_offset, 0, buffer_offset + 1, alias_offset + 1])  # past v
-        external_buffers.extend(
-            [
-                6 + ort_offset + attention_mask_offset + window_offset_input + pos_offset,
-                0,
-                buffer_offset + 2,
-                alias_offset + 0,
-            ]
-        )  # present k
+        external_buffers.extend([sin_cos_arg_index, 1 + window_offset_buffer, 0, 0])  # sin/cos cache
+        external_buffers.extend([past_k_arg_index, 0, buffer_offset + 0, alias_offset + 0])  # past k
+        external_buffers.extend([past_v_arg_index, 0, buffer_offset + 1, alias_offset + 1])  # past v
+        external_buffers.extend([present_k_arg_index, 0, buffer_offset + 2, alias_offset + 0])  # present k
     ryzenai_onnx_utils.matcher.add_attribute(mha, "external_buffers", external_buffers)
     # [onnx_arg_index, state_table_idx, function, function_arg]
     # for LLMs, there's only one state table so set it to zero here
