@@ -70,7 +70,7 @@ def float_to_float16(
         output_name,
         shape,
         domain,
-        "Cast",
+        "CastAvx",
         onnx.TensorProto.FLOAT,
         onnx.TensorProto.FLOAT16,
     )
@@ -84,7 +84,7 @@ def float16_to_float(
         output_name,
         shape,
         domain,
-        "Cast",
+        "CastAvx",
         onnx.TensorProto.FLOAT16,
         onnx.TensorProto.FLOAT,
     )

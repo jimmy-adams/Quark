@@ -42,13 +42,13 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     cast_0 = subgraph[0]
-    if (cast_0.input[0] not in extractor.wmap and cast_0.input[0] not in extractor.vimap) or (
-        cast_0.output[0] not in extractor.wmap and cast_0.output[0] not in extractor.vimap
-    ):
-        return subgraph, [], None
 
-    input_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.input[0], extractor)
-    output_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.output[0], extractor)
+    try:
+        input_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.input[0], extractor)
+        output_0 = ryzenai_onnx_utils.matcher.get_dtype(cast_0.output[0], extractor)
+    except ValueError:
+        # for subgraphs, there may not be information about data types so skip
+        return subgraph, [], None
 
     if len(subgraph) == 1:
         return simplify_single_cast(extractor, subgraph, params)
