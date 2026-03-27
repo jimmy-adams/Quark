@@ -31,12 +31,12 @@ def add_casts(
     if before_cast_inputs[1] != "":
         pre_cast1, pre_tvi1 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[1], pass_id, domain, extractor)
         # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-        pre_cast1[0].name += ".hybrid_llm_1"
+        pre_cast1[0].name += ".hybrid_llm_0"
         new_nodes.extend(pre_cast1)
         new_tvis.extend(pre_tvi1)
         pre_cast2, pre_tvi2 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[2], pass_id, domain, extractor)
         # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-        pre_cast2[0].name += ".hybrid_llm_2"
+        pre_cast2[0].name += ".hybrid_llm_0"
         new_nodes.extend(pre_cast2)
         new_tvis.extend(pre_tvi2)
         new_inputs.extend([pre_cast1[0].output[0], pre_cast2[0].output[0]])

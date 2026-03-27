@@ -182,11 +182,7 @@ class LlmModelBase:
         self.pass_builder.add_post_step(self._common_path("simplify_casts"))
         self.pass_builder.add_post_step(self._path("cleanup"))
 
-        if (
-            self._priority_memory()
-            or _conditional_true(self.args.shared_weights, self._priority_memory())
-            or self.args.lora
-        ):
+        if self._priority_memory() or _conditional_true(self.args.shared_weights, False) or self.args.lora:
             self.pass_builder.add_post_step(self._path("postprocess"))
 
     def _prefill_fusion(self) -> None:
@@ -245,7 +241,7 @@ class LlmModelBase:
             if self.llm_mode == LlmMode.HYBRID:
                 operators.add("fuse_qkv_matmul_concat")
 
-            if _conditional_true(self.args.shared_weights, self._priority_memory()) or self.args.lora:
+            if _conditional_true(self.args.shared_weights, False) or self.args.lora:
                 operators.discard("fuse_qkv_matmul")
 
         operators = self._override_eager_operators(operators)
@@ -256,7 +252,7 @@ class LlmModelBase:
             self._set_attribute("offload_qmoe", True)
             self.keep_external_data = True
 
-        if _conditional_true(self.args.shared_weights, self._priority_memory()):
+        if _conditional_true(self.args.shared_weights, False):
             self._set_attribute("enable_model_hash", True)
         if self.args.lora:
             self._set_attribute("lora", True)
@@ -319,7 +315,7 @@ class LlmModelBase:
         if self.args.ctrl_pkt is None or self.args.ctrl_pkt:
             self.args.ctrl_pkt = True
 
-        if _conditional_true(self.args.shared_weights, self._priority_memory()):
+        if _conditional_true(self.args.shared_weights, False):
             # disable model_hash for full fusion: rely on DD const BO sharing instead
             if self.llm_mode != LlmMode.FULL_FUSION_TOKEN:
                 self._set_attribute("enable_model_hash", True)
@@ -339,9 +335,7 @@ class LlmModelBase:
         self._set_attribute("xclbins", "stx_llama2_mladf_2x4x4_v2_gemmbfp16_silu_mul_mha_rms_rope_unified")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
         # disable model_hash for full fusion: rely on DD const BO sharing instead
-        if _conditional_true(
-            self.args.shared_weights, self._priority_memory() and self.llm_mode != LlmMode.FULL_FUSION_PREFILL
-        ):
+        if _conditional_true(self.args.shared_weights, False):
             self._set_attribute("enable_model_hash", True)
         # attributes["fuse_qk_mha"] = False
         self._set_attribute("buffer_factor", 2)  # TODO(varunsh): could this be auto-set?
