@@ -12,7 +12,7 @@ passes: []
 cleanup:
     - hybrid_llm_gqa_rotary_dim
     - hybrid_llm_unabsorb_transformation_ops
-    - hybrid_llm_matmulnbits_fp16
+    - hybrid_llm_fp16_to_fp32
     - remove_parallel_casts
     - cast_to_castavx
     - simplify_casts
