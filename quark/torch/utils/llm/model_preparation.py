@@ -51,6 +51,9 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.57
     from transformers import Qwen3VLMoeForConditionalGeneration  # type: ignore[attr-defined]
     from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
 
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.2.0"):
+    from transformers import Qwen3_5MoeForConditionalGeneration
+
 if TYPE_CHECKING:
     from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
@@ -216,6 +219,15 @@ def get_model(
             model = Qwen3VLMoeForConditionalGeneration.from_pretrained(  # type: ignore[misc]
                 ckpt_path,
                 device_map=device_map,
+                torch_dtype=model_dtype,
+                max_memory=max_memory,
+                trust_remote_code=trust_remote_code,
+                attn_implementation=attn_implementation,
+            )  # type: ignore[no-untyped-call]
+        elif config.model_type == "qwen3_5_moe":
+            model = Qwen3_5MoeForConditionalGeneration.from_pretrained(  # type: ignore[misc]
+                ckpt_path,
+                device_map=device,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,

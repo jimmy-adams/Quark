@@ -1294,6 +1294,27 @@ DEFAULT_TEMPLATES = {
         "autosmoothquant_config": "qwen3_vl_moe",
         "rotation_config": "qwen3_vl_moe",
     },
+    "qwen3_5_moe": {
+        "kv_layers_name": ["*k_proj", "*v_proj"],
+        "q_layer_name": "*q_proj",
+        "exclude_layers_name": [
+            "lm_head",
+            "model.visual.*",
+            "mtp.*",
+            "*mlp.gate",
+            "*shared_expert_gate*",
+            "*.linear_attn.*",
+            "*.self_attn.*",
+            "*.shared_expert.*",
+        ],
+        "awq_config": "qwen3_5_moe",
+        "gptq_config": "qwen3_5_moe",
+        "gptaq_config": "qwen3_5_moe",
+        "qronos_config": "qwen3_5_moe",
+        "smoothquant_config": "qwen3_5_moe",
+        "autosmoothquant_config": "qwen3_5_moe",
+        "rotation_config": "qwen3_5_moe",
+    },
 }
 
 
