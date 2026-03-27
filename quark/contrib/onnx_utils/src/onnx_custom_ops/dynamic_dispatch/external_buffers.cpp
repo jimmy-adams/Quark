@@ -501,7 +501,7 @@ void ExternalBuffers::initializeSkipCopy(
       // this assumes that KV cache tensors will not share external buffers with
       // other data, so if any tensor in this external buffer is a KV cache
       // tensor, we can skip copying it if it's bound.
-      if (kv_cache->isBound() and kv_cache->match(tensor_name)) {
+      if (kv_cache->isBound() && kv_cache->match(tensor_name)) {
         skip_copy_[tensor_index] = true;
         break;
       }
