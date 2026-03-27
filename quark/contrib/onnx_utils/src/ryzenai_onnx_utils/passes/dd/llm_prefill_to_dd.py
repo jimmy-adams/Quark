@@ -33,6 +33,8 @@ def generate_pattern(
             "SILU",
             "ELWMUL",
             "FlatMLP",
+            "FLATMHAMDS",
+            "SSMLP",
         ]:
             hints["Llama"].append(node)
 
@@ -84,7 +86,8 @@ def replacement(
         ryzenai_onnx_utils.matcher.add_attribute(dd_node, "seq_len", len(dd_node.input) - 1)
         if "model_hash" in params.attributes:
             ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_hash", params.attributes["model_hash"])
-
+        if "mladf_version" in params.attributes:
+            ryzenai_onnx_utils.matcher.add_attribute(dd_node, "mladf_version", params.attributes["mladf_version"])
         # must match with ModelType enum for Llm_Prefill in dynamic_dispatch.hpp
         ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_PREFILL))
         new_nodes.append(dd_node)

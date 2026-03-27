@@ -63,7 +63,7 @@ def replacement(
     )
     prune_config(ssln_0, add, params)
 
-    op_version = str(MladfVersion.AIE2_V2)
+    op_version = MladfVersion(params.attributes["mladf_version"])
     ryzenai_onnx_utils.matcher.add_attribute(add, "op_version", op_version)
     new_nodes.append(add)
     pdi_id = int(params.attributes.get("pdi_id", 0))

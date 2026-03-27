@@ -21,6 +21,7 @@
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"
 #include "op_fuser/fusion_rt.hpp"
+#include "op_fuser/fusion_rt_aie4.hpp"
 #include "operator.hpp"
 #include "ops/ops_common/dtype_utils.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"

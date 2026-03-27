@@ -2,6 +2,8 @@
 
 import re
 
+import ryzenai_onnx_utils.strategy_builder as strategy_builder
+
 from .. import LlmModel, LlmModelBase
 from . import register_model
 
@@ -28,6 +30,18 @@ class Llama3_8B(LlmModelBase):
                 {"sequence_length_padded": 2048},
             ],
         )
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            self._set_attribute("split_dd_fusion", 1)
+            self._set_attribute(
+                "dynamic_shape_list",
+                [
+                    {"sequence_length_padded": 128},
+                    {"sequence_length_padded": 256},
+                    {"sequence_length_padded": 512},
+                    {"sequence_length_padded": 1024},
+                    {"sequence_length_padded": 2048},
+                ],
+            )
 
     def _override_token_fusion_attributes(self):
         if self.args.shared_weights:
@@ -35,6 +49,8 @@ class Llama3_8B(LlmModelBase):
             # way as prefill fusion to allow weight sharing between prefill
             # and token
             self._set_attribute("split_dd_fusion", 2)
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            self._set_attribute("split_dd_fusion", 1)
 
     @classmethod
     def matches(cls, input_path: str) -> bool:

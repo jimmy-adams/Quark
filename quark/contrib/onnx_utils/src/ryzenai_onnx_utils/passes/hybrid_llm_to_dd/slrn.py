@@ -17,7 +17,6 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     domain = params.get_domain("MLADFRMSNORM")
-
     ssln = subgraph[0]
 
     new_nodes = []

@@ -285,7 +285,8 @@ void DynamicDispatchKernelBase::setLlmAttentionMask(
 }
 
 std::pair<std::string, OpsFusion::DDConfig> getConfig(
-  ModelType model_type, bool preemption, const std::string& model_hash
+  ModelType model_type, bool preemption, const std::string& model_hash,
+  const std::string& mladf_version
 ) {
   std::string kernel_name;
   OpsFusion::DDConfig cfg = {};
@@ -328,6 +329,14 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.use_lazy_scratch_bo = false;
       cfg.en_dynamic_subgraph_lazy_loading = true;
       cfg.txn_opt = false;
+      // Enabled const wts sharing bo and optimization of scratch BO memory
+      // usage
+      if (mladf_version == "aie4_v1") {
+        cfg.optimize_scratch = true;
+        cfg.en_lazy_constbo = true;
+        cfg.en_dynamic_subgraph_lazy_loading = false;
+      }
+
       if (!model_hash.empty()) cfg.constbo_sharing_key = model_hash;
       break;
     case ModelType::Llm_Token:
@@ -336,6 +345,11 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.use_elf_flow = true;
       // cfg.eager_mode = true;
       cfg.enable_preemption = false;
+      // Enabled const wts sharing bo
+      if (mladf_version == "aie4_v1") {
+        cfg.en_dynamic_subgraph_lazy_loading = false;
+        cfg.en_lazy_constbo = true;
+      }
       if (!model_hash.empty()) cfg.const_iter_key = model_hash;
 
       break;
@@ -413,11 +427,10 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
     auto model_hash = getAttribute<std::string>(info, "model_hash", "");
     local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
     dyn_pos_ids_ = getAttribute<int64_t>(info, "dyn_pos_ids", -1);
+    auto mladf_version = getAttribute<std::string>(info, "mladf_version", "");
 
     auto [kernel_name, cfg] =
-      model_type_ == ModelType::Unknown
-        ? getConfig(model_type_, preemption, model_hash)
-        : getConfig(model_type_, preemption, model_hash);
+      getConfig(model_type_, preemption, model_hash, mladf_version);
     cfg.cache_dir = model_directory_.string();
 
     use_shared_memory_ = useSharedMemory(model_type_);
@@ -442,27 +455,32 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
           : OpsFusion::read_bin_file<char>(xclbin_path);
     }
 
-    if (use_shared_memory_) {
-      xrt_ctx_ = ryzenai::dynamic_dispatch::xrt_context::get_instance(
-        xclbin_path, 0, std::map<std::string, std::uint32_t>{}, xclbin_content
-      );
-
-      ctx_ = xrt_ctx_->get_context();
-      auto shared_mm = getSharedMemoryManager(ctx_);
-
-      // Create FusionRuntime with external context and shared memory manager
-      rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-        &ctx_, xclbin_content, kernel_name, shared_mm
-      );
+    if (mladf_version == "aie4_v1") {
+      rt_ = std::make_unique<OpsFusion::FusionRuntimeAIE4>();
     } else {
-      // Fallback to original behavior without buffer sharing
-      if (!xclbin_content.empty()) {
+      if (use_shared_memory_) {
+        xrt_ctx_ = ryzenai::dynamic_dispatch::xrt_context::get_instance(
+          xclbin_path, 0, std::map<std::string, std::uint32_t>{}, xclbin_content
+        );
+
+        ctx_ = xrt_ctx_->get_context();
+        auto shared_mm = getSharedMemoryManager(ctx_);
+
+        // Create FusionRuntime with external context and shared memory manager
         rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-          xclbin_path, xclbin_content, kernel_name
+          &ctx_, xclbin_content, kernel_name, shared_mm
         );
       } else {
-        rt_ =
-          std::make_unique<OpsFusion::FusionRuntime>(xclbin_path, kernel_name);
+        // Fallback to original behavior without buffer sharing
+        if (!xclbin_content.empty()) {
+          rt_ = std::make_unique<OpsFusion::FusionRuntime>(
+            xclbin_path, xclbin_content, kernel_name
+          );
+        } else {
+          rt_ = std::make_unique<OpsFusion::FusionRuntime>(
+            xclbin_path, kernel_name
+          );
+        }
       }
     }
 

@@ -78,6 +78,9 @@ class LlmModelBase:
         return self.genai_config
 
     def need_prefill_fusion_backup(self) -> tuple[bool, int]:
+        # TO DO: to make full fusion just work for 2k on AIE4
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            return False, 0
         if self.llm_mode != LlmMode.FULL_FUSION_PREFILL:
             return False, 0
         if not self.args.prefill_fusion_eager_fallback:
@@ -149,6 +152,8 @@ class LlmModelBase:
         self._set_attribute("xclbins", "")
         self._set_attribute("mladf_version", str(self.args.mladf_version))
         self._set_attribute("total_seq_len", self.args.max_seq_len)
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            self._set_attribute("fuse_ssmlp", True)
 
         self.genai_config.set_option("hybrid_opt_max_seq_length", str(self.args.max_seq_len))
 
@@ -168,8 +173,10 @@ class LlmModelBase:
 
         self.pass_builder.add_pass("hybrid_llm_pad_sin_cos_cache")
 
-        self.pass_builder.add_step(self._path("dd_token"))
-        self.pass_builder.add_step(self._common_path("simplify_casts"))
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            self.pass_builder.add_step(self._path("dd_token_aie4_v1"))
+        else:
+            self.pass_builder.add_step(self._path("dd_token"))
 
         self._override_token_fusion_fuse()
 
@@ -201,7 +208,11 @@ class LlmModelBase:
         if self.llm_mode == LlmMode.FULL_FUSION_PREFILL:
             self.pass_builder.add_pass("hybrid_llm_kv_cache_to_bf16")
 
-        self.pass_builder.add_step(self._path("dd_prefill"))
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            self.pass_builder.add_step(self._path("dd_prefill_aie4_v1"))
+        else:
+            self.pass_builder.add_step(self._path("dd_prefill"))
+
         self.pass_builder.add_step(self._common_path("simplify_casts"))
         self.pass_builder.add_step(self._path("fuse_prefill"))
         if self.args.lora:
@@ -263,7 +274,11 @@ class LlmModelBase:
         return operators
 
     def _set_token_fusion_attributes(self) -> None:
-        self._set_attribute("mladf_version", str(strategy_builder.MladfVersion.FLAT))
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            self._set_attribute("mladf_version", str(self.args.mladf_version))
+        else:
+            self._set_attribute("mladf_version", str(strategy_builder.MladfVersion.FLAT))
+
         self._set_attribute("is_llm", True)
         self._set_attribute("total_seq_len", self.args.max_seq_len)
 
@@ -312,8 +327,11 @@ class LlmModelBase:
                     dyn_list.append({"attention_mask_padded": self.args.max_seq_len})
                 self._set_attribute("dynamic_shape_list", dyn_list)
 
-        if self.args.ctrl_pkt is None or self.args.ctrl_pkt:
-            self.args.ctrl_pkt = True
+        if self.args.ctrl_pkt is None:
+            self.args.ctrl_pkt = self.args.mladf_version != strategy_builder.MladfVersion.AIE4_V1
+        if self.args.ctrl_pkt and self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+            _logger.warning("AIE4 does not support ctrl_pkts, disabling it")
+            self.args.ctrl_pkt = False
 
         if _conditional_true(self.args.shared_weights, False):
             # disable model_hash for full fusion: rely on DD const BO sharing instead
@@ -342,42 +360,54 @@ class LlmModelBase:
         self._set_attribute("is_ttft", True)
         self._set_attribute("total_seq_len", self.args.max_seq_len)
 
-        if self.args.lora:
-            self._set_attribute("lora", True)
-            self._set_attribute("skip_lm_head", True)
-            self._set_attribute(
-                # some shapes removed for memory
-                "dynamic_shape_list",
-                [
-                    # {"sequence_length_padded": 128},
-                    # {"sequence_length_padded": 256},
-                    {"sequence_length_padded": 512},
-                    # {"sequence_length_padded": 768},
-                    {"sequence_length_padded": 1024},
-                    # {"sequence_length_padded": 1792},
-                    {"sequence_length_padded": 2048},
-                    # {"sequence_length_padded": 2304},
-                    {"sequence_length_padded": 3072},
-                ],
-            )
-            self._set_attribute("pdi_id", 4)
-        else:
+        if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
             self._set_attribute(
                 "dynamic_shape_list",
                 [
                     {"sequence_length_padded": 128},
                     {"sequence_length_padded": 256},
                     {"sequence_length_padded": 512},
-                    {"sequence_length_padded": 768},
                     {"sequence_length_padded": 1024},
-                    {"sequence_length_padded": 1536},
-                    {"sequence_length_padded": 1792},
                     {"sequence_length_padded": 2048},
-                    {"sequence_length_padded": 2304},
-                    {"sequence_length_padded": 3072},
-                    {"sequence_length_padded": 4096},
                 ],
             )
+        else:
+            if self.args.lora:
+                self._set_attribute("lora", True)
+                self._set_attribute("skip_lm_head", True)
+                self._set_attribute(
+                    # some shapes removed for memory
+                    "dynamic_shape_list",
+                    [
+                        # {"sequence_length_padded": 128},
+                        # {"sequence_length_padded": 256},
+                        {"sequence_length_padded": 512},
+                        # {"sequence_length_padded": 768},
+                        {"sequence_length_padded": 1024},
+                        # {"sequence_length_padded": 1792},
+                        {"sequence_length_padded": 2048},
+                        # {"sequence_length_padded": 2304},
+                        {"sequence_length_padded": 3072},
+                    ],
+                )
+                self._set_attribute("pdi_id", 4)
+            else:
+                self._set_attribute(
+                    "dynamic_shape_list",
+                    [
+                        {"sequence_length_padded": 128},
+                        {"sequence_length_padded": 256},
+                        {"sequence_length_padded": 512},
+                        {"sequence_length_padded": 768},
+                        {"sequence_length_padded": 1024},
+                        {"sequence_length_padded": 1536},
+                        {"sequence_length_padded": 1792},
+                        {"sequence_length_padded": 2048},
+                        {"sequence_length_padded": 2304},
+                        {"sequence_length_padded": 3072},
+                        {"sequence_length_padded": 4096},
+                    ],
+                )
 
         self._override_prefill_fusion_attributes()
 

@@ -37,7 +37,7 @@ def replacement(
         domain=domain,
     )
     prune_config(sigmoid, silu, params)
-    op_version = MladfVersion.AIE2_V2
+    op_version = params.attributes["mladf_version"]
     lora = params.get_bool_attr("lora", False)
     ryzenai_onnx_utils.matcher.add_attribute(silu, "op_name", "gelu")
 

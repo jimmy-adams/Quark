@@ -170,6 +170,9 @@ void GqaKernelInfo::setVersion(const MladfVersion& version) {
     case MladfVersion::v2:
       supported_seqlen_ = kSupportedSeqLenV2;
       break;
+    case MladfVersion::aie4_v1:
+      supported_seqlen_ = kSupportedSeqLenV2;
+      break;
     default:
       throw std::invalid_argument(
         "Unsupported MLADF version: " + version.str()

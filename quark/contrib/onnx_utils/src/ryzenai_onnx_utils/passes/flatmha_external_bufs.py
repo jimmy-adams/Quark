@@ -4,7 +4,7 @@ import onnx
 import ryzenai_dynamic_dispatch.onnx_graph as og
 
 import ryzenai_onnx_utils.utils
-from ryzenai_onnx_utils.typing import PassOutputArgs
+from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
 def replacement(
@@ -19,7 +19,7 @@ def replacement(
     # TODO(varunsh): this is assuming the pass_id will be separated by underscores
     # get the count of how many passes have run and use that to offset the indices below
     # this is also assuming the order of the subpasses below
-    match_index = int(pass_id.split("_")[1])
+    match_index = int(pass_id.split("_")[-1])
     buffer_offset = match_index * 4
     alias_offset = match_index * 2
 
@@ -46,6 +46,16 @@ def replacement(
     if len(mha.input) > (6 + ort_offset + pos_offset):
         window_offset_input = 2
         window_offset_buffer = 1
+
+    if mha.op_type == "FLATMHAMDS":
+        past_k_id = 3
+        rope_size = 8
+        ort_offset = 0
+        attention_mask_offset = 1
+    else:
+        past_k_id = 1
+        rope_size = 2
+
     # first is the onnx arg index (inputs + outputs) and second is buffer index,
     # third is index in the buffer, fourth is an alias index
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(mha.output[1], extractor)
@@ -54,7 +64,7 @@ def replacement(
     else:
         split_ext_buf = False
     sin_cos_arg_index = 4 + ort_offset
-    past_k_arg_index = 1 + ort_offset
+    past_k_arg_index = past_k_id + ort_offset
     past_v_arg_index = 2 + ort_offset
     present_k_arg_index = 6 + ort_offset + attention_mask_offset + window_offset_input + pos_offset
     if split_ext_buf:
@@ -80,7 +90,7 @@ def replacement(
     # sin/cos
     sin_cos_shape = ryzenai_onnx_utils.matcher.get_shape(mha.input[4 + ort_offset], extractor)
     ryzenai_onnx_utils.matcher.add_attribute(
-        mha, "update_tensor_offsets", [4 + ort_offset, state_idx, mul_func, sin_cos_shape[-1] * 2]
+        mha, "update_tensor_offsets", [4 + ort_offset, state_idx, mul_func, sin_cos_shape[-1] * rope_size]
     )
     if window_offset_input > 0:
         # if op has window_size supported in NPU, we should update past k v state
@@ -105,5 +115,8 @@ def replacement(
     return subgraph, [], None
 
 
-PATTERN = ["FLATMHA([a0,?,?,?,?], [?,?])"]
-REPLACEMENT = replacement
+PATTERN = [
+    SubPass("FLATMHAMDS", ["FLATMHAMDS([a0,?,?,?,?], [?,?])"]),
+    SubPass("FLATMHA", ["FLATMHA([a0,?,?,?,?], [?,?])"]),
+]
+REPLACEMENT = [replacement] * 2

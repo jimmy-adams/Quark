@@ -15,6 +15,7 @@ import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils.strategy_builder as strategy_builder
 import ryzenai_onnx_utils.transform
 import ryzenai_onnx_utils.transform.reshape
 from ryzenai_onnx_utils.transform.cast import (
@@ -72,21 +73,32 @@ def replace_output_shape(graph: onnx.GraphProto, output_name: str, dtype: int, n
 
 
 def create_sin_cos_cache(
-    extractor: onnx.utils.Extractor, sin_name: str, cos_name: str
+    extractor: onnx.utils.Extractor, sin_name: str, cos_name: str, mladf_version
 ) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     new_nodes = []
     new_tvis = []
-    # gemma3-4B-text has no rope cache named "sin_cache_local" and "cos_cache_local"
+    # # gemma3-4B-text has no rope cache named "sin_cache_local" and "cos_cache_local"
     sin_cache = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(sin_name, extractor)
     cos_cache = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(cos_name, extractor)
     tensor_name = sin_name + "_" + cos_name
+
+    is_aie4 = mladf_version == strategy_builder.MladfVersion.AIE4_V1
+    if is_aie4:
+        sin_cache = np.expand_dims(sin_cache, axis=1)
+        cos_cache = np.expand_dims(cos_cache, axis=1)
     sin_cos_cache = np.concatenate((cos_cache, sin_cache), 1)
 
-    if sin_cos_cache.dtype != ml_dtypes.bfloat16:
-        sin_cos_cache = sin_cos_cache.astype(ml_dtypes.bfloat16)
+    if is_aie4:
+        sin_cos_cache = sin_cos_cache.astype(np.float32)
+        tensor_dtype = onnx.TensorProto.FLOAT
+    else:
+        if sin_cos_cache.dtype != ml_dtypes.bfloat16:
+            sin_cos_cache = sin_cos_cache.astype(ml_dtypes.bfloat16)
+        tensor_dtype = onnx.TensorProto.BFLOAT16
+
     sin_cos_cache_tensor = onnx.helper.make_tensor(
         tensor_name,
-        onnx.TensorProto.BFLOAT16,
+        tensor_dtype,
         sin_cos_cache.shape,
         sin_cos_cache.tobytes(),
         True,
@@ -99,9 +111,10 @@ def create_sin_cos_cache(
         value=sin_cos_cache_tensor,
         name="sin_cos_cache",
     )
+
     new_tvi = onnx.helper.make_tensor_value_info(
         tensor_name,
-        onnx.TensorProto.BFLOAT16,
+        tensor_dtype,
         sin_cos_cache.shape,
     )
     new_nodes.append(sin_cos_cache_node)
@@ -173,6 +186,7 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
+    mladf_version = params.attributes["mladf_version"]
     fuse_qk_mha = params.get_bool_attr("fuse_qk_mha", True)
     domain = params.get_domain("FLATMHA")
 
@@ -277,6 +291,14 @@ def replacement(
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.output[1], extractor)
     present_v_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.output[2], extractor)
 
+    if mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+        v_matmul.attribute.extend(
+            [
+                onnx.helper.make_attribute("head_num", present_v_shape[1]),
+                onnx.helper.make_attribute("use_gm", 1),
+            ]
+        )
+
     replace_output_shape(
         extractor.graph,
         gqa.output[1],
@@ -371,7 +393,9 @@ def replacement(
             # use name from hybrid_llm_pad_sin_cos_cache pass
             tensor_name = "sin_cos_cache_padded"
         else:
-            sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(extractor, sin_cache_name, cos_cache_name)
+            sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(
+                extractor, sin_cache_name, cos_cache_name, mladf_version
+            )
             new_nodes.extend(sin_cos_cache)
             new_tvis.extend(sin_cos_cache_tvi)
 
@@ -385,16 +409,28 @@ def replacement(
 
     new_inputs = [pre_cast_qk[0].output[0]] if fuse_qk_mha else [pre_cast_q[0].output[0], pre_cast_k[0].output[0]]
 
-    new_inputs.extend(
-        [
-            # past key and value
-            *kv_inputs,
-            # attn mask - this should be discovered by tracing back gqa.input[5] to the model input
-            "attention_mask_const_uint",
-            # sin cos cache
-            tensor_name,
-        ]
-    )
+    if mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+        new_inputs.extend(
+            [
+                # past value then past key
+                *kv_inputs[::-1],
+                # sin cos cache
+                tensor_name,
+                # attn mask - this should be discovered by tracing back gqa.input[5] to the model input
+                "attention_mask_const_uint",
+            ]
+        )
+    else:
+        new_inputs.extend(
+            [
+                # past key and value
+                *kv_inputs,
+                # attn mask - this should be discovered by tracing back gqa.input[5] to the model input
+                "attention_mask_const_uint",
+                # sin cos cache
+                tensor_name,
+            ]
+        )
     total_seq_len = past_k_shape[2]
     token_len = total_seq_len
     head_size = past_k_shape[3]
@@ -442,7 +478,8 @@ def replacement(
         and "attention_mask_padded" in params.attributes["dynamic_shape_list"][0]
         and window_size < 0
     ):
-        new_inputs.append("attention_mask_padded")
+        if mladf_version != strategy_builder.MladfVersion.AIE4_V1:
+            new_inputs.append("attention_mask_padded")
         mask_shape = ryzenai_onnx_utils.matcher.get_shape("attention_mask_padded", extractor)
         token_len = mask_shape[1]
         is_dyn = True
@@ -464,9 +501,9 @@ def replacement(
         kv_output = gqa.output[1]
 
     new_outputs = [post_cast_output[0].input[0], kv_output]
-
+    op_type = "FLATMHAMDS" if mladf_version == strategy_builder.MladfVersion.AIE4_V1 else "FLATMHA"
     new_node = onnx.helper.make_node(
-        "FLATMHA",
+        op_type,
         inputs=new_inputs,
         outputs=new_outputs,
         name=gqa.name,
@@ -491,14 +528,26 @@ def replacement(
         input_shapes = [kv_num_heads, num_heads, seq_len, total_seq_len, head_size]
     if ryzenai_onnx_utils.matcher.has_attribute(gqa, "rotary_embedding_dim"):
         rope_dim = onnx.helper.get_node_attr_value(gqa, "rotary_embedding_dim")
-        if rope_dim != 0:
+        if rope_dim != head_size:
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "rotary_embedding_dim", rope_dim)
-            input_shapes.append(rope_dim)
+            ryzenai_onnx_utils.matcher.add_attribute(new_node, "emb_dim", rope_dim)
+            if mladf_version != strategy_builder.MladfVersion.AIE4_V1:
+                input_shapes.append(rope_dim)
+    if mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+        input_shapes = [num_heads, kv_num_heads, 1, head_size, total_seq_len]
     ryzenai_onnx_utils.matcher.add_attribute(
         new_node,
         "input_shape",
         input_shapes,
     )
+
+    if mladf_version == strategy_builder.MladfVersion.AIE4_V1:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "token_phase", 1)
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "in_dtypes", ["uint16", "uint16"])
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "out_dtypes", ["uint16"])
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "op_version", "aie4_v1")
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "attention_mask_padded", token_len)
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "seq_pad", 2048)
 
     if not fuse_qk_mha:
         ryzenai_onnx_utils.matcher.add_attribute(new_node, "split_qk", 1)

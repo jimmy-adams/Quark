@@ -24,6 +24,7 @@ def generate_pattern(
         "FlatRMSAdd",
         "FLATMHA",
         "MLADFADD",
+        "SSMLP",
         "SILU",
         "ELWMUL",
         "MLADFRMSNORM",
@@ -82,7 +83,7 @@ def replacement(
             meta_name="Token_",
         )
         for node in subgraph:
-            if node.op_type == "FLATMHA":
+            if node.op_type == "FLATMHA" or node.op_type == "FLATMHAMDS":
                 mha = node
                 break
         local_window_size = ryzenai_onnx_utils.matcher.get_attribute(mha, "local_window_size", -1)
@@ -99,6 +100,8 @@ def replacement(
         ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_type", int(ModelType.LLM_TOKEN))
         if "model_hash" in params.attributes:
             ryzenai_onnx_utils.matcher.add_attribute(dd_node, "model_hash", params.attributes["model_hash"])
+        if "mladf_version" in params.attributes:
+            ryzenai_onnx_utils.matcher.add_attribute(dd_node, "mladf_version", params.attributes["mladf_version"])
         lora = params.get_bool_attr("lora", False)
         if lora:
             ryzenai_onnx_utils.matcher.add_attribute(dd_node, "input_num", len(dd_node.input))

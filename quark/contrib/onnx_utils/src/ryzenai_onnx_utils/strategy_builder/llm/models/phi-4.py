@@ -2,6 +2,8 @@
 
 import logging
 
+import ryzenai_onnx_utils.strategy_builder as strategy_builder
+
 from .. import LlmMode, LlmModel, LlmModelBase
 from . import register_model
 
@@ -14,7 +16,8 @@ class Phi4(LlmModelBase):
         self.genai_config.set_option("hybrid_opt_npu_pdi_name", "DPU_9")
 
     def _override_prefill_fusion_attributes(self):
-        self._set_attribute("pdi_id", 9)
+        if self.args.mladf_version != strategy_builder.MladfVersion.AIE4_V1:
+            self._set_attribute("pdi_id", 9)
 
     def _override_eager_operators(self, operators: set[str]) -> set[str]:
         # the conv in this graph transforms into NhwcConv which we don't support
