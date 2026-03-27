@@ -59,7 +59,7 @@ fi
 pip install -r ../../../contrib/llm_eval/requirements.txt
 pip install -r requirements.txt
 pip install pillow
-pip install transformers==4.57.6
+pip install transformers==5.2.0
 
 if [ -n "$HF_HOME" ]; then
     declare -A MODEL_DATAPATH=(
@@ -161,10 +161,5 @@ TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
 # cleaning dirs and files
 rm -fr ./finetune_checkpoint/ ./quantized_model/ ./THUDM_chatglm3_6b_*_quantized_eval_results/
-
-echo 'Recovery env for torch'
-pip uninstall -y torch
-pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
-conda list torch
 
 date -ud @${TOTAL_TIME} "+Time elapsed: %H:%M:%S" | tee -a ${log_dir}/llm_qat_${model_name}_total_time.log
