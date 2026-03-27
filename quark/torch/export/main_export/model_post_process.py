@@ -22,6 +22,32 @@ from quark.torch.utils import getattr_recursive, setattr_recursive
 
 logger = ScreenLogger(__name__)
 
+_MODEL_DTYPE_NAME_TO_TORCH_DTYPE = {
+    "float16": torch.float16,
+    "bfloat16": torch.bfloat16,
+    "float32": torch.float32,
+}
+_SUPPORTED_MODEL_DEFAULT_DTYPES = set(_MODEL_DTYPE_NAME_TO_TORCH_DTYPE.values())
+
+
+def _resolve_model_default_dtype(model: nn.Module) -> torch.dtype | None:
+    """Resolve the explicit model-level dtype for export fallback modules."""
+    for dtype_value in (
+        getattr(model, "dtype", None),
+        getattr(getattr(model, "config", None), "torch_dtype", None),
+        getattr(getattr(model, "config", None), "dtype", None),
+    ):
+        if isinstance(dtype_value, torch.dtype):
+            if dtype_value in _SUPPORTED_MODEL_DEFAULT_DTYPES:
+                return dtype_value
+            continue
+        if isinstance(dtype_value, str):
+            resolved_dtype = _MODEL_DTYPE_NAME_TO_TORCH_DTYPE.get(dtype_value.lower())
+            if resolved_dtype is not None:
+                return resolved_dtype
+
+    return None
+
 
 class ModelPostProcessor:
     def __init__(
@@ -67,7 +93,7 @@ class ModelPostProcessor:
         # First pass: handle pre-quantized linears that were NOT quantized by Quark
         # These need to be converted to nn.Linear for export compatibility
         prequant_converted_count = 0
-        model_dtype = getattr(getattr(self._model, "config", None), "torch_dtype", None)
+        model_dtype = _resolve_model_default_dtype(self._model)
         for name, module in tqdm(find_prequantized_linears(self._model), desc="Converting pre-quantized linears"):
             dequant_linear = dequantize_prequantized_to_linear(module, dtype=model_dtype)
             setattr_recursive(self._model, name, dequant_linear)

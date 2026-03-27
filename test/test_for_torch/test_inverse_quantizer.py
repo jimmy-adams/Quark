@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import gc
 from collections.abc import Iterator
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -177,6 +178,34 @@ class TestFP8LinearInverseQuantizer:
         _assert_valid_dequant(linear.weight, (module.out_features, module.in_features))
 
 
+class TestDequantizedLinearDType:
+    """Tests for dtype alignment when converting to nn.Linear."""
+
+    def test_to_linear_uses_bias_dtype(self) -> None:
+        class CompressedLinear(nn.Module):  # type: ignore[misc]
+            def __init__(self) -> None:
+                super().__init__()
+                self.in_features = 8
+                self.out_features = 4
+                self.weight = nn.Parameter(torch.ones((4, 8), dtype=torch.float32), requires_grad=False)
+                self.bias = nn.Parameter(torch.ones(4, dtype=torch.bfloat16), requires_grad=False)
+
+        class FakeInverseQuantizer(InverseWeightQuantizer):
+            def dequantize(self, quantized_weight: torch.Tensor) -> torch.Tensor:
+                return torch.ones_like(quantized_weight, dtype=torch.float32)
+
+        module = CompressedLinear()
+        with patch(
+            "quark.torch.quantization.inverse_quantizer.create_inverse_quantizer",
+            return_value=FakeInverseQuantizer(),
+        ):
+            linear = dequantize_prequantized_to_linear(module)
+
+        assert linear.weight.dtype == torch.bfloat16
+        assert linear.bias is not None
+        assert linear.bias.dtype == torch.bfloat16
+
+
 # =============================================================================
 # Error Handling
 # =============================================================================
@@ -195,7 +224,7 @@ class TestErrorHandling:
     def test_missing_scale_attributes(self) -> None:
         """Constructors raise when required scale attributes are missing."""
 
-        class FakeNoScale(nn.Module):
+        class FakeNoScale(nn.Module):  # type: ignore[misc]
             def __init__(self) -> None:
                 super().__init__()
                 self.in_features = self.out_features = 64

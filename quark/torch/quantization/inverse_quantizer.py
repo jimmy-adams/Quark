@@ -356,11 +356,14 @@ def dequantize_prequantized_to_linear(module: nn.Module, dtype: torch.dtype | No
     else:
         raise ValueError("Cannot find weight to dequantize")
 
-    # Determine the target dtype: explicit arg > bias dtype > dequant weight dtype
-    if dtype is None and module.bias is not None:
-        dtype = module.bias.dtype
-    if dtype is not None and dequant_weight.dtype != dtype:
-        dequant_weight = dequant_weight.to(dtype)
+    target_dtype = dtype
+    if target_dtype is None and module.bias is not None:
+        target_dtype = module.bias.dtype
+    if target_dtype is None:
+        target_dtype = dequant_weight.dtype
+
+    if dequant_weight.dtype != target_dtype:
+        dequant_weight = dequant_weight.to(target_dtype)
 
     # Create nn.Linear
     has_bias = module.bias is not None
@@ -369,7 +372,7 @@ def dequantize_prequantized_to_linear(module: nn.Module, dtype: torch.dtype | No
         module.out_features,
         bias=has_bias,
         device=dequant_weight.device,
-        dtype=dequant_weight.dtype,
+        dtype=target_dtype,
     )
 
     linear.weight = nn.Parameter(dequant_weight, requires_grad=False)
