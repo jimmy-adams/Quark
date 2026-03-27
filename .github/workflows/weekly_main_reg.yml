@@ -557,6 +557,8 @@ jobs:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.jobs-to-run == 'all' || inputs.jobs-to-run == 'llm_eval' }}
     runs-on: [ROCm]
     timeout-minutes: 2880  # default is 360
+    env:
+      TRANSFORMERS_VERSION: 4.57.6  # Pin for llm_eval compatibility
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
@@ -633,7 +635,7 @@ jobs:
         -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
         -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
         ${{ steps.docker-pull.outputs.image }} \
-        bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh"
+        bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

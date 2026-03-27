@@ -5,7 +5,18 @@
 #!/bin/bash
 # set -e
 
-pip install -e .
+PYTHON_VERSION="${1}"
+ONNXRUNTIME_VERSION="${2}"
+PYTORCH_VERSION="${3}"
+ACCELERATOR_VERSION="${4}"
+TRANSFORMERS_VERSION="${5}"
+
+source ${WORKSPACE_ROOT_DIR}/tools/ci/install_quark.sh ${PYTHON_VERSION} ${WORKSPACE_ROOT_DIR} ${ACCELERATOR_VERSION}
+conda_env_name="quark-env"
+
+set_conda ${PYTHON_VERSION} ${conda_env_name} ${WORKSPACE_ROOT_DIR} ${ONNXRUNTIME_VERSION} ${PYTORCH_VERSION} ${ACCELERATOR_VERSION} ${TRANSFORMERS_VERSION} "activate"
+cd $WORKSPACE_ROOT_DIR
+pip install .
 
 if [ -n "$WORKSPACE_ROOT_DIR" ]; then
     cd ${WORKSPACE_ROOT_DIR}/examples/contrib/llm_eval/
@@ -17,8 +28,6 @@ else
 fi
 mkdir -p $log_dir
 pip install -r requirements.txt
-pip install torch~=2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/rocm6.4
-
 # echo modelzoo repoinfo and version for check if updates need merged here
 
 if [ -n "$HF_HOME" ]; then
@@ -51,13 +60,13 @@ python quantize_quark.py --model_dir $MODEL_DIR \
         --dataset pileval_for_awq_benchmark \
         --seq_len 512 \
         --model_export hf_format \
+        --no_trust_remote_code \
         --skip_evaluation \
         --output_dir $QUANTIZED_MODEL_DIR_TORCH  2>&1 | tee "$log_file"
-ret_stat=$?
+ret_stat=${PIPESTATUS[0]}
 [ $ret_stat -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
-if [[ $ret_stat != 0 ]];then echo 'Not export OK, exit';exit 1;fi
 
 echo "--------------------------------------------"
 echo "TESTING LM EVAL IN STANDARD MODE"
@@ -73,8 +82,8 @@ python llm_eval.py \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
-    --device cuda > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cuda 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -89,8 +98,8 @@ python llm_eval.py \
     --trust_remote_code \
     --batch_size 1 \
     --num_eval_data 10 \
-    --device cpu > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cpu 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -102,8 +111,8 @@ python llm_eval.py \
     --model hf \
     --tasks mmlu_management\
     --batch_size 1 \
-    --device cuda > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cuda 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -118,8 +127,8 @@ python llm_eval.py \
     --ppl \
     --trust_remote_code \
     --batch_size 1 \
-    --device cuda > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cuda 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -137,8 +146,8 @@ python llm_eval.py \
     --trust_remote_code \
     --batch_size 1 \
     --num_eval_data 10 \
-    --device cuda > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cuda 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -153,8 +162,8 @@ python llm_eval.py \
     --model hf \
     --tasks mmlu_management \
     --batch_size 1 \
-    --device cuda > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cuda 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -170,8 +179,8 @@ python llm_eval.py \
     --retrieve_dataset \
     --tasks gsm8k \
     --limit 20 \
-    --num_fewshot 0 > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --num_fewshot 0 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -182,12 +191,12 @@ echo "2. Run Evaluation Scores on OGA Predictions"
 python llm_eval.py \
     --mode offline \
     --eval_mode \
-    --outputs_path "./gsm8k_references_limit-20.txt" \
+    --outputs_path "${WORKSPACE_ROOT_DIR}/examples/contrib/llm_eval/gsm8k_references_limit-20.txt" \
     --tasks gsm8k \
     --limit 20 \
     --num_fewshot 0 \
-    --eor "<EOR>"  > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>"  2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -199,7 +208,8 @@ python3 -m onnxruntime_genai.models.builder \
 	-i $MODEL_DIR \
 	-o ./export_onnx \
 	-p fp32 \
-	-e cpu > $log_file 2>&1
+	-e cpu \
+	--extra_options hf_remote=false 2>&1 | tee $log_file
 python llm_eval.py \
     --model_args pretrained=$MODEL_DIR \
     --import_file_format onnx_format \
@@ -207,8 +217,8 @@ python llm_eval.py \
     --model hf \
     --tasks mmlu_management \
     --batch_size 1 \
-    --device cpu >> $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --device cpu 2>&1 | tee -a $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -221,8 +231,8 @@ python llm_eval.py \
     --mode offline \
     --retrieve_dataset \
     --tasks tinyGSM8k \
-    --num_fewshot 0 > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --num_fewshot 0 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -234,8 +244,8 @@ python3 -m onnxruntime_genai.models.builder \
        -i $MODEL_DIR \
        -o ./export_onnx \
        -p fp32 \
-       -e cpu > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+       -e cpu 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -253,8 +263,8 @@ python llm_eval.py \
     --num_fewshot 0 \
     --case default \
     --model_name Phi3.5-mini-instruct-onnx \
-    --eor "<EOR>" > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>" 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -268,8 +278,8 @@ python llm_eval.py \
     --outputs_path "./Phi3.5-mini-instruct-onnx_tinyGSM8k_limit-None_default.txt" \
     --tasks tinyGSM8k \
     --num_fewshot 0 \
-    --eor "<EOR>" > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>" 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -283,8 +293,8 @@ python llm_eval.py \
     --outputs_path example_files/tinyGSM8k_references_limit-None.txt \
     --tasks tinyGSM8k \
     --num_fewshot 0 \
-    --eor "<EOR>" > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>" 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -299,8 +309,8 @@ python llm_eval.py \
     --outputs_path example_files/deepseek-qwen1.5B_tinyGSM8k_limit-None_default.txt \
     --tasks tinyGSM8k \
     --num_fewshot 0 \
-    --eor "<EOR>" > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>" 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -315,8 +325,8 @@ python llm_eval.py \
     --outputs_path example_files/deepseek-qwen1.5B_tinyGSM8k_limit-None_psu_prompt_eos_stop.txt \
     --tasks tinyGSM8k \
     --num_fewshot 0 \
-    --eor "<EOR>" > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>" 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
@@ -331,8 +341,8 @@ python llm_eval.py \
     --outputs_path example_files/deepseek-qwen1.5B_tinyGSM8k_limit-None_psu_prompt.txt \
     --tasks tinyGSM8k \
     --num_fewshot 0 \
-    --eor "<EOR>" > $log_file 2>&1
-[ $? -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
+    --eor "<EOR>" 2>&1 | tee $log_file
+[ ${PIPESTATUS[0]} -eq 0 ] && echo "TestResult: PASSED" |tee -a $log_file || echo "TestResult: FAILED" |tee -a $log_file
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 TOTAL_TIME=$((TOTAL_TIME+SECONDS))
 
