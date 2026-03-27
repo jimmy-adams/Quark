@@ -284,6 +284,8 @@ dia
 diag
 diffusers
 dir
+docker
+Docker
 DirectML
 DIRS
 DiT
@@ -314,6 +316,7 @@ dynamicdispatch
 DynamicDispatch
 DynamicDispatch's
 dynmaic
+E4M3
 EarlyStop
 EleutherAI
 elif
@@ -387,6 +390,12 @@ FoldBatchNorm
 FoldRelu
 ForceQuantizeNoInputCheck
 fp
+FP4
+fp4
+FP8
+fp8
+FP16
+fp16
 FPX
 frac
 fsdp
@@ -445,6 +454,7 @@ HasPredict
 HistCenter
 HOSTNAME
 hpcai
+HPS
 hqq
 HQQ
 hspace
@@ -467,6 +477,7 @@ ImageNet
 img
 imread
 InferDevice
+ImportError
 InferenceSession
 inferencing
 information
@@ -599,6 +610,7 @@ metric's
 MetricContext
 mha
 MHA
+MI355
 MicroeXponent
 MicroeXponent's
 microexponents
@@ -666,6 +678,8 @@ MXAttributes
 MXFixNeuron
 mxfp
 MXFP
+MXFP4
+mxfp4
 MXInt
 MXINT
 MXQuantizeDequantize
@@ -1100,6 +1114,7 @@ toolkits
 ToPILImage
 torchaudio
 TorchScript
+torchrun
 torchsummary
 torchvision
 ToTensor
@@ -1192,6 +1207,9 @@ xclbin
 XCLBIN
 xclbins
 xcoartifactory
+xDiT
+xdit
+xfuser
 xilinx
 xint
 Xint
