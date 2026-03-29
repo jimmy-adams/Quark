@@ -35,7 +35,6 @@ extra_options_keys_mapping = [
     ("Percentile", "percentile"),
     ("Scenario", "scenario"),
     ("LWPMetric", "lwp_metric"),
-    ("ActivationBitWidth", "activation_bitwidth"),
     ("PercentileCandidates", "percentile_candidates"),
     ("MinMSEModePof2Scale", "minmse_mode"),
     ("CalibOptimizeMem", "optimize_mem"),

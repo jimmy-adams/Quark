@@ -30,7 +30,7 @@ from onnxruntime.quantization.quant_utils import QuantType
 from tqdm import tqdm
 
 from quark.common.utils.log import ScreenLogger, log_errors
-from quark.onnx.quantization.quant_utils import ExtendedQuantType
+from quark.onnx.quantization.quant_utils import ExtendedQuantType, get_qmin_qmax_for_qType, get_tensor_type_from_qType
 from quark.onnx.utils.file_utils import save_quantized_info
 from quark.onnx.utils.model_utils import create_infer_session_for_onnx_model, sanitize_model_outputs
 
@@ -917,7 +917,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param float percentile: A float number between [0, 100]. Default 99.99.
     :param int worker_num: Number of workers to do the data collection. Default is 1.
     :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
-    :param int activation_bitwidth: Bitwidth for activations. Defaults to ``8``.
+    :param int activation_type: Bitwidth setting for activations.QuantType.QInt8.
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
     :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
     """
@@ -935,7 +935,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         optimize_mem: bool = True,
         worker_num: int = 1,
         lwp_metric: str = "mae",
-        activation_bitwidth: int = 8,
+        activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
         percentile_candidates: list[float] = [99.99, 99.999, 99.9999],
     ):
         super().__init__(
@@ -954,9 +954,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         self.minmax_dict: dict[str, float] = {}
         self.percentile_dict: dict[str, float] = {}
         self.lwp_metric = lwp_metric
-        self.activation_bitwidth = activation_bitwidth
-        self.q_min = 0
-        self.q_max = 2**self.activation_bitwidth - 1
+        self.activation_qType = get_tensor_type_from_qType(activation_type)
+        self.q_min, self.q_max = get_qmin_qmax_for_qType(self.activation_qType, reduce_range=False)
         self.percentile_candidates = percentile_candidates
 
     def collect_data(self, data_reader: CalibrationDataReader) -> None:
@@ -1161,6 +1160,7 @@ def create_calibrator_float_scale(
     model_input: str | Path | onnx.ModelProto,
     op_types_to_calibrate: Sequence[str] | None = None,
     augmented_model_path: str = "augmented_model.onnx",
+    activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
     calibrate_method: CalibrationMethod | LayerWiseMethod = CalibrationMethod.MinMax,
     use_external_data_format: bool = False,
     execution_providers: list[str] | None = ["CPUExecutionProvider"],
@@ -1257,7 +1257,6 @@ def create_calibrator_float_scale(
         optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         lwp_metric = "mae" if "lwp_metric" not in extra_options else extra_options["lwp_metric"]
-        activation_bitwidth = 8 if "activation_bitwidth" not in extra_options else extra_options["activation_bitwidth"]
         percentile_candidates = (
             [99.99, 99.999, 99.99999]
             if "percentile_candidates" not in extra_options
@@ -1275,7 +1274,7 @@ def create_calibrator_float_scale(
             optimize_mem=optimize_mem,
             worker_num=worker_num,
             lwp_metric=lwp_metric,
-            activation_bitwidth=activation_bitwidth,
+            activation_type=activation_type,
             percentile_candidates=percentile_candidates,
         )
 

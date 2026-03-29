@@ -5,7 +5,6 @@ acc
 AccTarget
 AccuracyLevel
 activaiton
-ActivationBitWidth
 activations
 ActivationScaled
 ActivationSymmetric

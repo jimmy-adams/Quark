@@ -117,7 +117,6 @@ def prepare_config_mse():
     config_copy = copy.deepcopy(U8S8_AAWS_CONFIG)
     config_copy.calibrate_method = LayerWiseMethod.LayerWisePercentile
     config_copy.extra_options["LWPMetric"] = "mse"
-    config_copy.extra_options["ActivationBitWidth"] = 8
     config_copy.extra_options["PercentileCandidates"] = [99.99, 99.9999]
     quant_config = Config(global_quant_config=config_copy)
     return quant_config

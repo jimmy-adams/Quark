@@ -72,6 +72,7 @@ def calibrate_model(
                 model_input,
                 op_types_to_calibrate,
                 augmented_model_path=Path(quant_tmp_dir).joinpath("augmented_model.onnx").as_posix(),
+                activation_type=activation_type,
                 calibrate_method=calibrate_method,
                 use_external_data_format=use_external_data_format,
                 execution_providers=execution_providers,

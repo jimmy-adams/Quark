@@ -964,7 +964,8 @@ class BaseExtendedQDQQuantizer(OrtQDQQuantizer):  # type: ignore
                 weight_data.flatten(),
                 qType,
                 quant_overrides.get("symmetric", self.is_weight_symmetric),
-                reduce_range=quant_overrides.get("reduce_range", self.reduce_range and reduce_range),
+                # reduce_range API is never called and kept False, so we just self.reduce_range to make it effective
+                reduce_range=quant_overrides.get("reduce_range", self.reduce_range),
                 min_real_range=self.min_real_range,
                 rmin_override=quant_overrides.get("rmin"),
                 rmax_override=quant_overrides.get("rmax"),

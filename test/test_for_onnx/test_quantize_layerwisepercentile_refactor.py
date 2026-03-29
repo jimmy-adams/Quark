@@ -119,7 +119,6 @@ def prepare_config_mse():
     quant_config = QConfig(
         global_config=QLayerConfig(activation=act_spec, weight=weight_spec),
         LWPMetric="mse",
-        ActivationBitWidth=8,
         PercentileCandidates=[99.99, 99.9999],
     )
     return quant_config
