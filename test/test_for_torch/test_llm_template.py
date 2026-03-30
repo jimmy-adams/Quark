@@ -19,6 +19,7 @@ from quark.torch.quantization.config.config import (
     RotationConfig,
     SmoothQuantConfig,
 )
+from quark.torch.quantization.config.config_verification import ConfigVerifier
 from quark.torch.quantization.config.type import Dtype, QSchemeType, ScaleType
 
 
@@ -370,7 +371,7 @@ def test_fp4_block16_scale_e4m3_scheme():
     assert weight_second_stage.is_dynamic is False
     assert weight_second_stage.is_scale_quant is True
 
-    # Activation: Two-stage quantization (FP4 per-group with FP8 E4M3 scale, dynamic)
+    # Activation: Two-stage quantization (FP4 per-group with FP8 E4M3 scale)
     assert isinstance(config.global_quant_config.input_tensors, list)
     assert len(config.global_quant_config.input_tensors) == 2
 
@@ -383,13 +384,16 @@ def test_fp4_block16_scale_e4m3_scheme():
     assert input_first_stage.ch_axis == -1
     assert input_first_stage.is_scale_quant is False
 
-    # Second stage: FP8 E4M3 scale quantization (dynamic)
+    # Second stage: FP8 E4M3 scale quantization
     input_second_stage = config.global_quant_config.input_tensors[1]
     assert input_second_stage.dtype == Dtype.fp8_e4m3
     assert input_second_stage.qscheme == QSchemeType.per_tensor
-    assert input_second_stage.is_dynamic is True
+    assert input_second_stage.is_dynamic is False
     assert input_second_stage.is_scale_quant is True
     assert input_second_stage.scale_type == ScaleType.float32
+
+    config_verifier = ConfigVerifier(config)
+    assert config_verifier.is_act_dynamic is True
 
 
 def test_fp4_block16_scale_e4m3_default_shared_scale_groups():

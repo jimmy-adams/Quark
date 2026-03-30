@@ -53,10 +53,6 @@ class RealQuantizerBase(ABC, nn.Module):
     def to_real_quantize_params(self, param: torch.Tensor) -> torch.Tensor:
         pass
 
-    @abstractmethod
-    def has_static_scale(self) -> bool:
-        pass
-
     def update_dynamic_params(self, X: torch.Tensor) -> None:
         pass
 
@@ -140,9 +136,6 @@ class StaticRealQuantizer(RealQuantizerBase, ABC):
             ).to(self.float_dtype)
 
         return scale, zero_point
-
-    def has_static_scale(self) -> bool:
-        return True
 
 
 class StaticScaledRealQuantizer(StaticRealQuantizer):
@@ -365,17 +358,12 @@ class DynamicScaledQuantizer(RealQuantizerBase):
     def __init__(
         self,
         qspec: QTensorConfig,
-        quantizer: FakeQuantizeBase | None = None,
         device: torch.device | None = torch.device("cuda"),  # noqa: B008
         float_dtype: torch.dtype | None = None,
-        scale_shape: tuple[int, ...] | None = None,
-        zero_point_shape: tuple[int, ...] | None = None,
     ) -> None:
         super().__init__(qspec)
         self.device = device
         self.float_dtype = float_dtype
-        self.scale_shape = scale_shape
-        self.zero_point_shape = zero_point_shape
         self.dtype = qspec.dtype
         self.mx_element_dtype = qspec.mx_element_dtype
         self.qscheme = qspec.qscheme
@@ -394,31 +382,10 @@ class DynamicScaledQuantizer(RealQuantizerBase):
         )
         assert self.zero_point_type == ZeroPointType.int32, "Only support int32 zero point!"
 
-        # For dynamic quantizer, when it is scale per tensor quantizer, the scale and zero point are not None
-        # and are registered as buffers. Otherwise, they are None and are not registered as buffers.
-        self.register_buffer("scale", None)
-        self.register_buffer("zero_point", None)
-        if quantizer is not None and self.has_static_scale():
-            self.register_buffer("scale", quantizer.scale)
-            if quantizer.zero_point is not None and self.qspec.dtype in INT_QUANT_DTYPES:
-                self.register_buffer("zero_point", quantizer.zero_point.to(torch.int))
-        else:
-            quant_torch_dtype = self.qspec.dtype.to_torch_packed_dtype()
-            if self.has_static_scale():
-                if self.scale_shape is not None:
-                    self.register_buffer(
-                        "scale", torch.empty(self.scale_shape, device=self.device, dtype=self.float_dtype)
-                    )
-                else:
-                    self.register_buffer("scale", torch.empty((), device=self.device, dtype=self.float_dtype))
-                if self.qspec.dtype in INT_QUANT_DTYPES:
-                    if self.zero_point_shape is not None:
-                        self.register_buffer(
-                            "zero_point",
-                            torch.empty(self.zero_point_shape, device=self.device, dtype=quant_torch_dtype),
-                        )
-                    else:
-                        self.register_buffer("zero_point", torch.empty((), device=self.device, dtype=quant_torch_dtype))
+        # Dynamic quantizers always compute qparams from the current input tensor.
+        # Keep buffers uninitialized and fill them during update_dynamic_params().
+        self.register_buffer("scale", None, persistent=False)
+        self.register_buffer("zero_point", None, persistent=False)
 
         self.quant_min, self.quant_max = calculate_qmin_qmax(self.dtype)
 
@@ -471,16 +438,12 @@ class DynamicScaledQuantizer(RealQuantizerBase):
         return X_quantized
 
     def update_dynamic_params(self, X: torch.Tensor) -> None:
-        if not self.has_static_scale():
-            observer = self.create_observer(self.qspec, self.device)
-            assert not isinstance(observer, TQTObserver | LSQObserver), "Not supported for TQT and LSQ observer!"
+        observer = self.create_observer(self.qspec, self.device)
+        assert not isinstance(observer, TQTObserver | LSQObserver), "Not supported for TQT and LSQ observer!"
 
-            # Do observation
-            observer(X.detach())
-            self.scale, self.zero_point = self.calculate_qparams(observer, X)
-
-    def has_static_scale(self) -> bool:
-        return self.qspec.is_scale_quant and self.qspec.qscheme == QSchemeType.per_tensor
+        # Do observation
+        observer(X.detach())
+        self.scale, self.zero_point = self.calculate_qparams(observer, X)
 
     def to_real_quantize_params(self, param: torch.Tensor) -> torch.Tensor:
         return param
@@ -522,11 +485,12 @@ class SequentialRealQuantizer(nn.Sequential):
             "StaticNonScaledRealQuantizer is not supported in SequentialRealQuantizer currently."
         )
 
-        # Verify all quantizers have consistent is_dynamic configuration
-        assert all(quantizer.is_dynamic == quantizers[0].is_dynamic for quantizer in quantizers), (
-            "The is_dynamic configuration of all quantizers should be the same"
-        )
-        self.is_dynamic = quantizers[0].is_dynamic
+        tensor_quantizers = [quantizer for quantizer in quantizers if quantizer.is_scale_quant is False]
+        assert len(tensor_quantizers) > 0, "SequentialRealQuantizer must contain at least one tensor quantizer"
+        assert all(
+            tensor_quantizer.is_dynamic == tensor_quantizers[0].is_dynamic for tensor_quantizer in tensor_quantizers
+        ), "Tensor quantizers in SequentialRealQuantizer must share the same is_dynamic configuration"
+        self.is_dynamic = tensor_quantizers[0].is_dynamic
 
         # Verify all quantizers have consistent real_quantized configuration
         assert all(quantizer.real_quantized == quantizers[0].real_quantized for quantizer in quantizers), (
@@ -583,21 +547,7 @@ class SequentialRealQuantizer(nn.Sequential):
                     if module_index < len(self) - 1:
                         next_module = self[module_index + 1]
                         if next_module.is_scale_quant:
-                            next_module.update_dynamic_params(scale)
-                            n_scale, n_zero_point = next_module.unpack_params()
-                            scale = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                                next_module.qspec.dtype.value,
-                                scale.to(next_module.float_dtype),
-                                n_scale,
-                                n_zero_point.to(torch.int) if n_zero_point is not None else None,
-                                next_module.qspec.ch_axis,
-                                next_module.qspec.group_size,
-                                next_module.quant_min,
-                                next_module.quant_max,
-                                next_module.round_method,
-                                next_module.qspec.qscheme.value,
-                                None,
-                            )
+                            scale = next_module(scale.to(next_module.float_dtype))
 
                     x = quark.torch.kernel.scaled_real_quantize(  # type: ignore[attr-defined]
                         module.qspec.dtype.value,
@@ -618,20 +568,7 @@ class SequentialRealQuantizer(nn.Sequential):
                     if module_index > 0:
                         previous_module = self[len(self) - module_index]
                         if previous_module.is_scale_quant:
-                            p_scale, p_zero_point = previous_module.unpack_params()
-                            scale = quark.torch.kernel.scaled_fake_quantize(  # type: ignore[attr-defined]
-                                previous_module.qspec.dtype.value,
-                                scale.to(previous_module.float_dtype),
-                                p_scale,
-                                p_zero_point.to(torch.int) if p_zero_point is not None else None,
-                                previous_module.qspec.ch_axis,
-                                previous_module.qspec.group_size,
-                                previous_module.quant_min,
-                                previous_module.quant_max,
-                                previous_module.round_method,
-                                previous_module.qspec.qscheme.value,
-                                None,
-                            )
+                            scale = previous_module(scale.to(previous_module.float_dtype))
 
                     x = quark.torch.kernel.dequantize(  # type: ignore[attr-defined]
                         module.qspec.dtype.value,
@@ -759,11 +696,8 @@ def get_real_quantizer(
             )
             return DynamicScaledQuantizer(
                 qspec=qspec,
-                quantizer=quantizer,
                 device=device,
                 float_dtype=float_dtype,
-                scale_shape=scale_shape,
-                zero_point_shape=zero_point_shape,
             )
 
         assert reorder is not None, "reorder must be provided for static real quantizer!"

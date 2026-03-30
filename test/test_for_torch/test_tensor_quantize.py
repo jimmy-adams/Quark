@@ -13,6 +13,7 @@ from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver, 
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.kernel import quant_fp8_e4m3, dequant_fp8_e4m3, quant_fp8_e5m2, dequant_fp8_e5m2
 from quark.common.utils.testing_utils import torch_device
+from quark.torch.quantization.config.config import FP4PerGroupSpec, FP8E4M3PerTensorSpec, ScaleQuantSpec
 
 input_tensor = torch.tensor(
     [
@@ -449,6 +450,49 @@ def test_int3_per_group_quantize():
     )
 
     assert torch.equal(output_tensor, golden_tensor)
+
+
+def test_sequential_quantize_mixed_dynamic():
+    mixed_dynamic_quantization_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=5, is_dynamic=True, scale_type="float32"),
+        second_stage=FP8E4M3PerTensorSpec(is_dynamic=False, scale_type="float32"),
+    ).to_quantization_spec()
+
+    fake_quantize = SequentialQuantize(mixed_dynamic_quantization_spec, torch_device)
+    assert fake_quantize.is_dynamic is True
+    assert fake_quantize[0].is_dynamic is True
+    assert fake_quantize[1].is_dynamic is False
+
+    fake_quantize.enable_observer()
+    mixed_dynamic_input_tensor = input_tensor.to(torch_device)
+    output_tensor = fake_quantize(mixed_dynamic_input_tensor)
+
+    assert output_tensor.shape == mixed_dynamic_input_tensor.shape
+    assert fake_quantize[1].scale.numel() > 0
+    state_dict_keys = set(fake_quantize.state_dict().keys())
+    assert "0.scale" not in state_dict_keys
+    assert "0.zero_point" not in state_dict_keys
+    assert "1.scale" in state_dict_keys
+    assert "1.zero_point" not in state_dict_keys
+
+
+def test_sequential_quantize_dynamic_scale_not_exported():
+    dynamic_quantization_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=5, is_dynamic=True, scale_type="float32"),
+        second_stage=FP8E4M3PerTensorSpec(is_dynamic=True, scale_type="float32"),
+    ).to_quantization_spec()
+
+    dynamic_sequential_quantize = SequentialQuantize(dynamic_quantization_spec, torch_device)
+    dynamic_sequential_quantize.enable_observer()
+    dynamic_input_tensor = input_tensor.to(torch_device)
+    output_tensor = dynamic_sequential_quantize(dynamic_input_tensor)
+
+    assert output_tensor.shape == dynamic_input_tensor.shape
+    state_dict_keys = set(dynamic_sequential_quantize.state_dict().keys())
+    assert "0.scale" not in state_dict_keys
+    assert "0.zero_point" not in state_dict_keys
+    assert "1.scale" not in state_dict_keys
+    assert "1.zero_point" not in state_dict_keys
 
 
 if __name__ == "__main__":

@@ -286,8 +286,9 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
         if sequential:
             self.is_dynamic = quant_spec.is_dynamic
 
-        is_scale_quant = quant_spec.is_scale_quant and quant_spec.qscheme == QSchemeType.per_tensor
-        self.persistent = not self.is_dynamic or is_scale_quant
+        # Dynamic quantizers should compute qparams from current tensors and must
+        # not persist/export scale or zero-point buffers.
+        self.persistent = not self.is_dynamic
 
         self.observer = self.create_observer(quant_spec, device)
 
@@ -358,6 +359,9 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
         # We cannot currently register scalar values as buffers, so need to manually
         # specify serialization here.
         super()._save_to_state_dict(destination, prefix, keep_vars)  # type: ignore
+        if not self.persistent:
+            return
+
         if self.dtype in [
             Dtype.int4,
             Dtype.uint4,
@@ -515,9 +519,7 @@ class FrozenScaledFakeQuantize(nn.Module):
 
         self.zero_point_type: ZeroPointType | None = quant_spec.zero_point_type
 
-        persistent = (not quant_spec.is_dynamic) or (
-            quant_spec.is_scale_quant and quant_spec.qscheme == QSchemeType.per_tensor
-        )
+        persistent = not quant_spec.is_dynamic
         self.register_buffer("scale", torch.tensor([1.0], dtype=torch.float), persistent=persistent)
 
         persistent = persistent and quant_spec.dtype in INT_QUANT_DTYPES
@@ -672,10 +674,6 @@ class SequentialQuantize(nn.Sequential):
         )
         self.frozen_params = quantizers[0].frozen_params  # type: ignore
 
-        # the is_dynamic configuration of all quantizers should be the same
-        assert all(quantizer.is_dynamic == quantizers[0].is_dynamic for quantizer in quantizers), (
-            "The is_dynamic configuration of all quantizers should be the same"
-        )
         assert all(not isinstance(quantizer, NonScaledFakeQuantize) for quantizer in quantizers), (
             "NonScaledFakeQuantize is not supported in SequentialQuantize currently"
         )
@@ -686,7 +684,13 @@ class SequentialQuantize(nn.Sequential):
             "Float32 zero point is not supported in SequentialQuantize currently"
         )
 
-        self.is_dynamic = quantizers[0].is_dynamic
+        tensor_quantizers = [quantizer for quantizer in quantizers if quantizer.is_scale_quant is False]
+        assert len(tensor_quantizers) > 0, "SequentialQuantize must contain at least one tensor quantizer"
+        assert all(
+            tensor_quantizer.is_dynamic == tensor_quantizers[0].is_dynamic for tensor_quantizer in tensor_quantizers
+        ), "Tensor quantizers in SequentialQuantize must share the same is_dynamic configuration"
+
+        self.is_dynamic = tensor_quantizers[0].is_dynamic
 
         # For FP8 scale quantizers following an amax-based quantizer, configure combined
         # division to avoid intermediate rounding precision loss. See forward() for details.
@@ -717,12 +721,6 @@ class SequentialQuantize(nn.Sequential):
     @property
     def is_fake_quant_enabled(self) -> bool:
         return any(isinstance(module, FrozenScaledFakeQuantize) or module.is_fake_quant_enabled for module in self)
-
-    # store the config of the is_observer_enabled status of each module
-    def get_observer_enabled_config(self) -> list[bool | None]:
-        return [
-            module.is_observer_enabled if not isinstance(module, FrozenScaledFakeQuantize) else None for module in self
-        ]
 
     # store the config of the is_fake_quant_enabled status of each module
     def get_fake_quant_enabled_config(self) -> list[bool | None]:

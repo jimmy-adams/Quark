@@ -11,7 +11,11 @@ import quark
 from quark.common.utils.testing_utils import torch_device
 from quark.testing import skip_if_no_gpu
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
-from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer, StaticScaledRealQuantizer
+from quark.torch.export.nn.modules.realquantizer import (
+    SequentialRealQuantizer,
+    StaticScaledRealQuantizer,
+    get_real_quantizer,
+)
 from quark.torch.quantization.config.config import (
     FP4PerGroupSpec,
     FP8E4M3PerTensorSpec,
@@ -21,9 +25,11 @@ from quark.torch.quantization.config.config import (
     QConfig,
     QLayerConfig,
     QTensorConfig,
+    ScaleQuantSpec,
 )
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerChannelMinMaxObserver, PerTensorMinMaxObserver
+from quark.torch.quantization.tensor_quantize import SequentialQuantize
 from quark.torch.utils import getattr_recursive
 
 
@@ -313,10 +319,6 @@ def test_freeze_export_reload():
 @skip_if_no_gpu
 def test_combined_division_real_quantize_export():
     """Test that two-stage FP4+FP8 real-quantized export uses combined division pre-computation."""
-    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
-    from quark.torch.quantization.config.config import ScaleQuantSpec
-    from quark.torch.quantization.tensor_quantize import SequentialQuantize
-
     device = torch.device("cuda")
     weight_spec = ScaleQuantSpec(
         first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
@@ -357,10 +359,6 @@ def test_combined_division_real_quantize_export():
 @skip_if_no_gpu
 def test_combined_division_zero_fill_after_fp8_cast():
     """Test that FP8 underflow zeros are correctly filled after dtype cast."""
-    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
-    from quark.torch.quantization.config.config import ScaleQuantSpec
-    from quark.torch.quantization.tensor_quantize import SequentialQuantize
-
     device = torch.device("cuda")
     weight_spec = ScaleQuantSpec(
         first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
@@ -392,10 +390,6 @@ def test_combined_division_zero_fill_after_fp8_cast():
 @skip_if_no_gpu
 def test_combined_division_skipped_for_fake_quantized():
     """Test that combined division pre-computation is skipped for fake_quantized mode."""
-    from quark.torch.export.nn.modules.realquantizer import get_real_quantizer
-    from quark.torch.quantization.config.config import ScaleQuantSpec
-    from quark.torch.quantization.tensor_quantize import SequentialQuantize
-
     device = torch.device("cuda")
     weight_spec = ScaleQuantSpec(
         first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=False),
@@ -426,9 +420,6 @@ def test_combined_division_skipped_for_fake_quantized():
 @skip_if_no_gpu
 def test_sequential_quantize_observer_standard_path():
     """Test that non-FP8 scale quantizers use the standard observer path."""
-    from quark.torch.quantization.config.config import ScaleQuantSpec
-    from quark.torch.quantization.tensor_quantize import SequentialQuantize
-
     device = torch.device("cuda")
     # Use a config where the second stage does NOT have quant_max_first_level
     # (e.g., FP4 with float32 scale, no FP8 second stage)
@@ -446,3 +437,77 @@ def test_sequential_quantize_observer_standard_path():
     assert not result.isnan().any(), "Observer mode produced NaN"
     # Verify the second-stage scale was computed
     assert sequential_quantize[1].scale.numel() > 0
+
+
+@skip_if_no_gpu
+def test_sequential_real_quantizer_mixed_dynamic():
+    device = torch.device("cuda")
+    activation_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True, scale_type="float32"),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False, scale_type="float32"),
+    ).to_quantization_spec()
+
+    sequential_quantize = SequentialQuantize(activation_spec, device)
+    sequential_quantize.enable_observer()
+    activation_tensor = torch.randn(32, 32, dtype=torch.bfloat16, device=device)
+    sequential_quantize(activation_tensor)
+
+    real_quantizer = get_real_quantizer(
+        qspec=activation_spec,
+        quantizer=sequential_quantize,
+        reorder=False,
+        real_quantized=False,
+        float_dtype=torch.float32,
+        device=device,
+    )
+
+    assert isinstance(real_quantizer, SequentialRealQuantizer)
+    assert real_quantizer.is_dynamic is True
+    assert real_quantizer[0].is_dynamic is True
+    assert real_quantizer[1].is_dynamic is False
+
+    output_tensor = real_quantizer(activation_tensor)
+    assert output_tensor.shape == activation_tensor.shape
+    assert not output_tensor.isnan().any(), "Mixed dynamic SequentialRealQuantizer produced NaN"
+    state_dict_keys = set(real_quantizer.state_dict().keys())
+    assert "0.scale" not in state_dict_keys
+    assert "0.zero_point" not in state_dict_keys
+    assert "1.scale" in state_dict_keys
+    assert "1.zero_point" not in state_dict_keys
+
+
+@skip_if_no_gpu
+def test_sequential_real_quantizer_dynamic_scale_stage():
+    device = torch.device("cuda")
+    activation_spec = ScaleQuantSpec(
+        first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True, scale_type="float32"),
+        second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True, scale_type="float32"),
+    ).to_quantization_spec()
+
+    sequential_quantize = SequentialQuantize(activation_spec, device)
+    sequential_quantize.enable_observer()
+    activation_tensor = torch.randn(32, 32, dtype=torch.bfloat16, device=device)
+    sequential_quantize(activation_tensor)
+
+    real_quantizer = get_real_quantizer(
+        qspec=activation_spec,
+        quantizer=sequential_quantize,
+        reorder=False,
+        real_quantized=False,
+        float_dtype=torch.float32,
+        device=device,
+    )
+
+    assert isinstance(real_quantizer, SequentialRealQuantizer)
+    assert real_quantizer.is_dynamic is True
+    assert real_quantizer[0].is_dynamic is True
+    assert real_quantizer[1].is_dynamic is True
+
+    output_tensor = real_quantizer(activation_tensor)
+    assert output_tensor.shape == activation_tensor.shape
+    assert not output_tensor.isnan().any(), "Dynamic scale SequentialRealQuantizer produced NaN"
+    state_dict_keys = set(real_quantizer.state_dict().keys())
+    assert "0.scale" not in state_dict_keys
+    assert "0.zero_point" not in state_dict_keys
+    assert "1.scale" not in state_dict_keys
+    assert "1.zero_point" not in state_dict_keys

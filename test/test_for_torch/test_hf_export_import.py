@@ -1633,14 +1633,15 @@ def test_fp4_per_group_fp8_per_tensor_scale_export_import(weight_format: str, mo
         second_stage=FP8E4M3PerTensorSpec(is_dynamic=False),
     ).to_quantization_spec()
 
-    FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC = ScaleQuantSpec(
+    FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_MIXED_DYNAMIC = ScaleQuantSpec(
         first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True),
-        second_stage=FP8E4M3PerTensorSpec(is_dynamic=True),
+        second_stage=FP8E4M3PerTensorSpec(is_dynamic=False),
     ).to_quantization_spec()
 
     EXCLUDE_LAYERS = ["lm_head"]
     W_FP4_A_FP4_SCALE_FP8_CONFIG = QLayerConfig(
-        input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC, weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC
+        input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_MIXED_DYNAMIC,
+        weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC,
     )
 
     quant_config = QConfig(global_quant_config=W_FP4_A_FP4_SCALE_FP8_CONFIG, exclude=EXCLUDE_LAYERS)

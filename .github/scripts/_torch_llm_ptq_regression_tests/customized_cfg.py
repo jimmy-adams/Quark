@@ -213,9 +213,9 @@ FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC = ScaleQuantSpec(
     second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
 ).to_quantization_spec()
 
-FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC = ScaleQuantSpec(
+FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_MIXED_DYNAMIC = ScaleQuantSpec(
     first_stage=FP4PerGroupSpec(ch_axis=-1, group_size=16, is_dynamic=True),
-    second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=True),
+    second_stage=FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False),
 ).to_quantization_spec()
 
 FP4_PER_GROUP_SYM_DYNAMIC_GS16_SPEC = FP4PerGroupSpec(
@@ -433,7 +433,8 @@ def register_w_bfp16_per_group_sym(params: dict):
 
 def register_w_fp4_a_fp4_scale_fp8(params: dict):
     w_fp4_a_fp4_scale_fp8 = QLayerConfig(
-        input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_DYNAMIC, weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC
+        input_tensors=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC_MIXED_DYNAMIC,
+        weight=FP4_PER_GROUP_FP8_PER_TENSOR_SCALE_SPEC,
     )
     LLMTemplate.register_scheme("w_fp4_a_fp4_scale_fp8", config=w_fp4_a_fp4_scale_fp8)
     print("[INFO]: Registered quantization scheme 'w_fp4_a_fp4_scale_fp8'")

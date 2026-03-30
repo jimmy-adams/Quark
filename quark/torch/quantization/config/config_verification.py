@@ -69,9 +69,11 @@ def _check_is_weight_only(config: QLayerConfig) -> bool:
 
 
 def _check_tensors_dynamic(tensors: QTensorConfig | list[Any] | None) -> bool:
-    """Check if all tensors are dynamic."""
+    """Check if tensor quantization stages are dynamic."""
     specs = _get_tensor_specs(tensors)
-    return all(spec.is_dynamic for spec in specs) if specs else True
+    tensor_specs = [spec for spec in specs if spec.is_scale_quant is False]
+    effective_specs = tensor_specs if tensor_specs else specs
+    return all(spec.is_dynamic for spec in effective_specs) if effective_specs else True
 
 
 def _check_tensors_has_per_tensor_scale(tensors: QTensorConfig | list[Any] | None) -> bool:
