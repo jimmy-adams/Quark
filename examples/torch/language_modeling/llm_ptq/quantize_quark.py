@@ -160,7 +160,7 @@ def main(args: argparse.Namespace) -> None:
     # 1. Define original model
     model = None
     # Load the pretrained model for quantization or for reload later (the old way).
-    if not (args.model_reload and args.import_model_dir):
+    if not args.model_reload or args.import_model_dir:
         print("\n[INFO]: Loading model ...")
 
         # We currently use CPU memory to load large models because GPU memory is typically smaller.
