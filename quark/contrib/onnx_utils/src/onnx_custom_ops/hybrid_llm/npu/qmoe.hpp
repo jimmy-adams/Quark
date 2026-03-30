@@ -106,6 +106,10 @@ struct AMDQMoEKernel : public NpuOp {
   HANDLE hMapping_ = INVALID_HANDLE_VALUE;
   DWORD gran_ = 0;
   std::map<std::pair<size_t, size_t>, LPVOID> pBufs_;
+#else
+  int fd_ = -1;
+  size_t gran_ = 0;
+  std::map<std::pair<size_t, size_t>, std::pair<void*, size_t>> pBufs_;
 #endif
 
   bool mapped_fc_ = false;

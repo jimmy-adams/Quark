@@ -6,6 +6,12 @@
 #include <cmath>
 #include <queue>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
+
 #include "common.hpp"
 #include "npu_utils.hpp"
 #include "ops/mladfmatmulbias/mladfmatmulbias.hpp"
@@ -90,6 +96,84 @@ static void unmap_experts(
 
     if (unmap) {
       UnmapViewOfFile(p_buf);
+      erase_indices.insert(fc_expert_idx);
+    }
+  }
+
+  for (const auto& fc_expert_index : erase_indices) {
+    pBufs.erase(fc_expert_index);
+    packed_fc_ptrs.erase(fc_expert_index);
+  }
+}
+#else
+static void map_experts(
+  const int64_t num_fc, const int64_t num_experts,
+  const std::unordered_set<size_t>& expert_ids,
+  const uint64_t base_tensor_offset, const int64_t packed_expert_sz_fc,
+  size_t gran, int fd, size_t fc_index,
+  std::map<std::pair<size_t, size_t>, std::pair<void*, size_t>>& pBufs,
+  std::map<std::pair<size_t, size_t>, const std::uint8_t*>& packed_fc_ptrs
+) {
+  for (size_t expert_idx = 0; expert_idx < num_experts; expert_idx++) {
+    auto fc_expert_idx = std::make_pair(fc_index, expert_idx);
+
+    bool map_expert = (expert_ids.end() != expert_ids.find(expert_idx)) &&
+                      (pBufs.end() == pBufs.find(fc_expert_idx));
+
+    if (!map_expert) {
+      continue;
+    }
+
+    const auto tensor_offset =
+      base_tensor_offset + expert_idx * packed_expert_sz_fc;
+
+    // Align offset down to page size (gran)
+    off_t viewOffset = (tensor_offset / gran) * gran;
+    size_t delta = tensor_offset - viewOffset;
+
+    // Total mapping size must include the delta
+    size_t map_size = packed_expert_sz_fc + delta;
+
+    void* mapped_ptr = mmap(
+      nullptr,      // Let kernel choose address
+      map_size,     // Length
+      PROT_READ,    // Read-only
+      MAP_PRIVATE,  // Same semantics as FILE_MAP_READ
+      fd,           // File descriptor
+      viewOffset    // Offset (must be page-aligned)
+    );
+
+    if (mapped_ptr == MAP_FAILED) {
+      close(fd);
+      throw std::runtime_error("Could not map view of file");
+    }
+
+    const std::uint8_t* packed_weights_ptr =
+      static_cast<const std::uint8_t*>(mapped_ptr) + delta;
+
+    pBufs[fc_expert_idx] = std::make_pair(mapped_ptr, map_size);
+    packed_fc_ptrs[fc_expert_idx] = packed_weights_ptr;
+  }
+}
+
+static void unmap_experts(
+  const std::unordered_set<size_t>& expert_ids,
+  std::map<std::pair<size_t, size_t>, std::pair<void*, size_t>>& pBufs,
+  std::map<std::pair<size_t, size_t>, const std::uint8_t*>& packed_fc_ptrs,
+  size_t fc_index
+) {
+  std::set<std::pair<size_t, size_t>> erase_indices;
+  for (auto& [fc_expert_idx, p_buf] : pBufs) {
+    if (fc_index != fc_expert_idx.first) {
+      continue;
+    }
+
+    auto expert_idx = fc_expert_idx.second;
+
+    bool unmap = expert_ids.end() == expert_ids.find(expert_idx);
+
+    if (unmap) {
+      munmap(p_buf.first, p_buf.second);
       erase_indices.insert(fc_expert_idx);
     }
   }
@@ -353,6 +437,28 @@ AMDQMoEKernel::AMDQMoEKernel(
     GetSystemInfo(&si);
 
     gran_ = si.dwAllocationGranularity;  // usually 65536
+#else
+    fd_ = open(external_data_path_.c_str(), O_RDONLY);
+
+    if (fd_ == -1) {
+      throw std::runtime_error("Could not open external data file");
+    }
+
+    off_t file_size = lseek64(fd_, 0, SEEK_END);
+    if (file_size == -1) {
+      close(fd_);
+      throw std::runtime_error("Could not determine file size");
+    }
+
+    // Get allocation granularity (page size on Linux)
+    long page_size = sysconf(_SC_PAGE_SIZE);
+    if (page_size == -1) {
+      close(fd_);
+      throw std::runtime_error("Could not query page size");
+    }
+
+    gran_ = static_cast<size_t>(page_size);  // typically 4096
+#endif
 
     // should be read from protobuf
     for (size_t fc_index = 0; fc_index < num_fc_; fc_index++) {
@@ -369,6 +475,7 @@ AMDQMoEKernel::AMDQMoEKernel(
       map_default_expert_ids.insert(expert_idx);
     }
 
+#ifdef _WIN32
     map_experts(
       num_fc_, num_experts_, map_default_expert_ids,
       external_fc_info_[kFC1Idx].first,
@@ -381,11 +488,23 @@ AMDQMoEKernel::AMDQMoEKernel(
       expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
       kFC2Idx, pBufs_, packed_fc_ptrs_
     );
+#else
+    map_experts(
+      num_fc_, num_experts_, map_default_expert_ids,
+      external_fc_info_[kFC1Idx].first,
+      expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, fd_, kFC1Idx,
+      pBufs_, packed_fc_ptrs_
+    );
+    map_experts(
+      num_fc_, num_experts_, map_default_expert_ids,
+      external_fc_info_[kFC2Idx].first,
+      expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, fd_, kFC2Idx,
+      pBufs_, packed_fc_ptrs_
+    );
+#endif
 
     mapped_fc_ = true;
-#else
-    abort();
-#endif
+
   } else {
     // read from ORT inputs
     for (size_t fc_index = 0; fc_index < num_fc_; fc_index++) {
@@ -1273,17 +1392,21 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   unbind_experts(num_experts_, load_expert_ids, gate_up_experts_);
   unbind_experts(num_experts_, load_expert_ids, down_experts_);
 
-#ifdef _WIN32
   unmap_experts(load_expert_ids, pBufs_, packed_fc_ptrs_, kFC1Idx);
   unmap_experts(load_expert_ids, pBufs_, packed_fc_ptrs_, kFC2Idx);
 
+#ifdef _WIN32
   map_experts(
     num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC1Idx].first,
     expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
     kFC1Idx, pBufs_, packed_fc_ptrs_
   );
 #else
-  abort();
+  map_experts(
+    num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC1Idx].first,
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, fd_, kFC1Idx,
+    pBufs_, packed_fc_ptrs_
+  );
 #endif
 
   execute_batched_matmul(
@@ -1301,9 +1424,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   if (1 < hybrid_opt_qmoe_dynamic_experts_) {
     constexpr bool kGateUp = true;
     clearExperts(kGateUp);
-#ifdef _WIN32
     unmap_experts({}, pBufs_, packed_fc_ptrs_, kFC1Idx);
-#endif
   }
 
   // step 6 - run general_activation function - plan for NPU offload
@@ -1332,6 +1453,12 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
     kFC2Idx, pBufs_, packed_fc_ptrs_
   );
+#else
+  map_experts(
+    num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC2Idx].first,
+    expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, fd_, kFC2Idx,
+    pBufs_, packed_fc_ptrs_
+  );
 #endif
 
   std::uint16_t* output_down_ptr = output_gate_up_ptr;
@@ -1356,9 +1483,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   if (1 < hybrid_opt_qmoe_dynamic_experts_) {
     constexpr bool kDown = false;
     clearExperts(kDown);
-#ifdef _WIN32
     unmap_experts({}, pBufs_, packed_fc_ptrs_, kFC2Idx);
-#endif
   }
 
   // step 8 - scatter outputs and do weighted sum
@@ -1399,18 +1524,23 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
 AMDQMoEKernel::~AMDQMoEKernel() {
   --ss_->instances_;
 
-#ifdef _WIN32
   if (mapped_fc_) {
+#ifdef _WIN32
     for (auto& [fc_expert_idx, p_buf] : pBufs_) {
       UnmapViewOfFile(p_buf);
     }
 
     CloseHandle(hMapping_);
     CloseHandle(hFile_);
+#else
+    for (auto& [fc_expert_idx, p_buf] : pBufs_) {
+      munmap(p_buf.first, p_buf.second);
+    }
 
+    close(fd_);
+#endif
     mapped_fc_ = false;
   }
-#endif  // _WIN32
 
 #ifdef NPU_QMOE_PROFILE_EN
   std::ostringstream os;
