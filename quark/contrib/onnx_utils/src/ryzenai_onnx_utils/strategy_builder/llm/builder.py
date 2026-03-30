@@ -177,6 +177,7 @@ class LlmModelBase:
             self.pass_builder.add_step(self._path("dd_token_aie4_v1"))
         else:
             self.pass_builder.add_step(self._path("dd_token"))
+        self.pass_builder.add_step(self._common_path("simplify_casts"))
 
         self._override_token_fusion_fuse()
 
