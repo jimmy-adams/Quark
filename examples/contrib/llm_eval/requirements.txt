@@ -12,6 +12,7 @@ onnx_ir
 onnxruntime
 onnxruntime_extensions
 onnxruntime_genai>=0.6.0
+optimum[onnxruntime]
 py7zr
 rouge_score
 transformers
