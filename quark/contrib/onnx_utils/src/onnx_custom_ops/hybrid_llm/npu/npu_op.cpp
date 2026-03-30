@@ -4,7 +4,10 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <mutex>
 #include <sstream>
+#include <txn_container.hpp>
 
 #include "../../custom_ops.hpp"
 #include "external_data.hpp"
@@ -16,6 +19,48 @@
 namespace fs = std::filesystem;
 
 namespace ryzenai::onnx_utils {
+
+// forward-declared , will be defined in dynamic_dispatch.hpp to reduce compile
+// time
+std::string getCacheDirectory(
+  const std::unordered_map<std::string, std::string>& session_configs
+);
+
+namespace {
+
+void loadCachePlugins(
+  const std::unordered_map<std::string, std::string>& session_configs
+) {
+  static std::once_flag flag;
+  std::call_once(flag, [&]() {
+    std::string cache_dir;
+    try {
+      cache_dir = getCacheDirectory(session_configs);
+    } catch (const std::runtime_error& e) {
+      // thrown if no valid cache directory is found. In this case, silently
+      // continue without loading plugins.
+    } catch (const std::exception& e) {
+      // but for unexpected errors, we may want to know what happened.
+      std::cerr << "loadCachePlugins: " << e.what() << std::endl;
+    } catch (...) {
+      std::cerr << "loadCachePlugins: unknown exception" << std::endl;
+    }
+
+    if (cache_dir.empty()) {
+      return;
+    }
+
+    try {
+      Transaction::getInstance().add_plugins(cache_dir);
+    } catch (const std::exception& e) {
+      std::cerr << "loadCachePlugins: " << e.what() << std::endl;
+    } catch (...) {
+      std::cerr << "loadCachePlugins: unknown exception" << std::endl;
+    }
+  });
+}
+
+}  // namespace
 
 NpuOp::NpuOp(
   const OrtKernelInfo* kernel_info,
@@ -34,6 +79,8 @@ std::shared_ptr<proto::Header> NpuOp::initializeNpuOp(
   const std::unordered_map<std::string, std::string>& session_configs,
   Ort::ConstKernelInfo& info
 ) {
+  loadCachePlugins(session_configs);
+
   shared_buffer_ = SharedBuffer::Client(op_type, session_id_, name());
 
   initializeDynamicDpm(session_configs);

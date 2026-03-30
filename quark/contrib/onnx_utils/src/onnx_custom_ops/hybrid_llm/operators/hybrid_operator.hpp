@@ -20,6 +20,7 @@ class HybridOperator : public Operator<Kernel, Name> {
     : Operator<Kernel, Name>(
         session_options, Merged(
                            {"custom_allocator",
+                            "dd_cache",
                             "external_data_file",
                             "hybrid_opt_free_after_prefill",
                             "hybrid_opt_gpu_jit",
