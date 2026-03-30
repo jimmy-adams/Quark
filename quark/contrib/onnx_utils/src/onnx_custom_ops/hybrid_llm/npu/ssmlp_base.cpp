@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "deferred_init_pool.hpp"
 #include "jit_node_impl.hpp"
 #include "lora.hpp"
 #include "profiling/profiling.hpp"
@@ -35,11 +36,10 @@ SSMLPBase<T>::SSMLPBase(
   : JitNode<T>(op_inter, session_configs),
     NpuOp(k_info, session_configs),
     is_ssgmlp_(is_ssgmlp),
-    ss_(session_configs) {
-#ifdef NPU_SS_MLP_PROFILE_EN
-  measurements_.resize(EventID::MAX_EVENTS);
-  const Clock::time_point config_start = Clock::now();
-#endif
+    ss_(session_configs),
+    init_(std::make_unique<InitState>()) {
+  init_->session_configs = session_configs;
+  op_type_ = is_ssgmlp_ ? ssgmlp_op_type_ : ssmlp_op_type_;
 
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
@@ -53,7 +53,7 @@ SSMLPBase<T>::SSMLPBase(
     op_type_ = is_ssgmlp_ ? ssgmlp_op_type_ : ssmlp_op_type_;
   }
 
-  auto header = initializeNpuOp(op_type_, session_configs, info);
+  init_->header = initializeNpuOp(op_type_, session_configs, info);
 
   auto up_wts_tensor = info.GetInputName(num_inputs - 2);
   gate_up_fused_ = up_wts_tensor == "";
@@ -84,10 +84,6 @@ SSMLPBase<T>::SSMLPBase(
   if (is_ssgmlp_) {
     ort_slrn_.construct(info);
   }
-
-  initializeKernels();
-
-  manageDynamicDpmState();
 
   int is_constant = 0;
   // SSMLPMul and SSGMLP: ssln1_wts at index 3, SSMLP at index 2
@@ -120,10 +116,6 @@ SSMLPBase<T>::SSMLPBase(
     );
   }
 
-  wts_ =
-    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
-  num_el_bo = wts_.size();
-
   is_constant = 0;
   // SSMLPMul and SSGMLP: ssln2_wts at index 14, SSMLP at index 12
   int ssln2_wts_idx = (is_ssgmlp_ || has_mul_scales_) ? 14 : 12;
@@ -153,10 +145,6 @@ SSMLPBase<T>::SSMLPBase(
       std::to_string(ssln2_wts_idx) + ", dtype: " + std::to_string(dtype)
     );
   }
-
-  wts2_ =
-    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts2_data_, allocator_);
-  num_el_bo2 = wts2_.size();
 
   if (is_ssgmlp_) {
     // ssgmlp gemma ssmlp first additional simplified layer norm
@@ -189,9 +177,6 @@ SSMLPBase<T>::SSMLPBase(
       );
     }
 
-    wts3_ =
-      init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts3_data_, allocator_);
-    num_el_bo3 = wts3_.size();
     // ssgmlp gemma ssmlp second additional simplified layer norm
     is_constant = 0;
     m4_weights = info.GetTensorConstantInput(13, &is_constant);
@@ -220,10 +205,6 @@ SSMLPBase<T>::SSMLPBase(
         std::to_string(dtype)
       );
     }
-
-    wts4_ =
-      init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts4_data_, allocator_);
-    num_el_bo4 = wts4_.size();
   }
   // MY_LOG(2) << "initialization for SSLRN done." << std::endl;
 
@@ -273,10 +254,6 @@ SSMLPBase<T>::SSMLPBase(
       "bfloat16", "int4", "bfloat16", true, attr_gate
     );
   }
-  auto gp_ptr =
-    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      ss_->gate_proj_.get();
-
   if (ss_->instances__ == 0) {
     // Create qlinear-2 handle
     ss_->up_proj_ = std::make_shared<
@@ -284,10 +261,6 @@ SSMLPBase<T>::SSMLPBase(
       "bfloat16", "int4", "bfloat16", true, attrs
     );
   }
-  auto up_ptr =
-    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      ss_->up_proj_.get();
-
   if (ss_->instances__ == 0) {
     // Create qlinear-2 handle
     ss_->down_proj_ = std::make_shared<
@@ -295,10 +268,6 @@ SSMLPBase<T>::SSMLPBase(
       "bfloat16", "int4", "bfloat16", true, attrs
     );
   }
-  auto dp_ptr =
-    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
-      ss_->down_proj_.get();
-
   int total_input_num = info.GetInputCount();
   // SSMLPMul and SSGMLP: 18 inputs, SSMLP: 16 inputs
   auto expected_packed_input_num = (is_ssgmlp_ || has_mul_scales_) ? 18 : 16;
@@ -419,87 +388,37 @@ SSMLPBase<T>::SSMLPBase(
       extractZeroPoints(dp_zps, dp_zpoints, dp_n, dp_kblks_pad, wts_type_off);
     }
 
-    initializeProjection(
-      gp_ptr, gp_weights, gp_scales, gp_zpoints, gp_bias, gp_k, gp_n,
-      gp_block_size, true, true
-    );
+    init_->gp_bias = std::move(gp_bias);
+    init_->gp_scales = std::move(gp_scales);
+    init_->gp_weights = std::move(gp_weights);
+    init_->gp_zpoints = std::move(gp_zpoints);
 
-    initializeProjection(
-      up_ptr, up_weights, up_scales, up_zpoints, up_bias, up_k, up_n,
-      up_block_size, true, true
-    );
+    init_->up_bias = std::move(up_bias);
+    init_->up_scales = std::move(up_scales);
+    init_->up_weights = std::move(up_weights);
+    init_->up_zpoints = std::move(up_zpoints);
 
-    initializeProjection(
-      dp_ptr, dp_weights, dp_scales, dp_zpoints, dp_bias, dp_k, dp_n,
-      dp_block_size, true, true
-    );
+    init_->dp_bias = std::move(dp_bias);
+    init_->dp_scales = std::move(dp_scales);
+    init_->dp_weights = std::move(dp_weights);
+    init_->dp_zpoints = std::move(dp_zpoints);
   } else {
-    // packed_consts = true
+    // packed const tensors are captured here and consumed in initHeavyPhase()
+    init_->packed_consts = true;
+
     is_constant = 0;
-    int tensor_offset = gate_up_fused_ ? -2 : -3;
-    Ort::ConstValue gp_packed_consts =
+    init_->gp_packed_consts =
       info.GetTensorConstantInput(total_input_num - 3, &is_constant);
-    if (is_constant) {
-      if (gp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() > 1) {
-        const uint8_t* value = gp_packed_consts.GetTensorData<uint8_t>();
-        initialize(
-          value, gp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-          gp_block_size, gp_ptr, gp_k, gp_n, 0, true
-        );
-      } else {
-        if (!shared_weights_.ready()) {
-          jit_tensor_gate_ =
-            getExternalTensorInfo(header.get(), name(), tensor_offset);
-          ss_->jit_max_bo_size_gate_ =
-            proto::getNpuMaxSize(header.get(), op_type_);
-        }
-      }
-    }
 
     if (!gate_up_fused_) {
       is_constant = 0;
-      Ort::ConstValue up_packed_consts =
+      init_->up_packed_consts =
         info.GetTensorConstantInput(total_input_num - 2, &is_constant);
-      if (is_constant) {
-        if (up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() >
-            1) {
-          const uint8_t* value = up_packed_consts.GetTensorData<uint8_t>();
-          initialize(
-            value,
-            up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-            up_block_size, up_ptr, up_k, up_n, 0, true
-          );
-        } else {
-          if (!shared_weights_.ready()) {
-            jit_tensor_up_ = getExternalTensorInfo(header.get(), name(), -2);
-            ss_->jit_max_bo_size_up_ =
-              proto::getNpuMaxSize(header.get(), op_type_);
-          }
-        }
-      }
     }
+
     is_constant = 0;
-    Ort::ConstValue dp_packed_consts =
+    init_->dp_packed_consts =
       info.GetTensorConstantInput(total_input_num - 1, &is_constant);
-    if (is_constant) {
-      if (dp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() > 1) {
-        const uint8_t* value = dp_packed_consts.GetTensorData<uint8_t>();
-        initialize(
-          value, dp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
-          dp_block_size, dp_ptr, dp_k, dp_n, 0, true
-        );
-      } else {
-        if (!shared_weights_.ready()) {
-          jit_tensor_down_ = getExternalTensorInfo(header.get(), name(), -1);
-
-          ss_->jit_max_bo_size_down_ =
-            proto::getNpuMaxSize(header.get(), op_type_);
-
-          // load weights after all BO sizes set
-          this->loadFirstData();
-        }
-      }
-    }
   }
 
   if (ss_->instances__ == 0) {
@@ -534,17 +453,130 @@ SSMLPBase<T>::SSMLPBase(
       silu->initialize_const_params(const_params, attr);
     }
   }
-  UpdateSharedBuffer(
-    getNPUKernelGranularity(getInitPromptSize(session_configs))
-  );
+  cnt_ = ss_->instances__++;
+  // INFO phase complete -- initHeavyPhase() can now run on any thread
+}
 
+template <typename T>
+void SSMLPBase<T>::initHeavyPhase() {
+#ifdef NPU_SS_MLP_PROFILE_EN
+  measurements_.resize(EventID::MAX_EVENTS);
+  const Clock::time_point config_start = Clock::now();
+#endif
+
+  initializeKernels();
+  manageDynamicDpmState();
+
+  wts_ =
+    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
+  num_el_bo = wts_.size();
+
+  wts2_ =
+    init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts2_data_, allocator_);
+  num_el_bo2 = wts2_.size();
+
+  if (is_ssgmlp_) {
+    wts3_ =
+      init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts3_data_, allocator_);
+    num_el_bo3 = wts3_.size();
+    wts4_ =
+      init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts4_data_, allocator_);
+    num_el_bo4 = wts4_.size();
+  }
+
+  auto gp_ptr =
+    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
+      ss_->gate_proj_.get();
+  auto up_ptr =
+    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
+      ss_->up_proj_.get();
+  auto dp_ptr =
+    (ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>*)
+      ss_->down_proj_.get();
+
+  if (!init_->packed_consts) {
+    initializeProjection(
+      gp_ptr, init_->gp_weights, init_->gp_scales, init_->gp_zpoints,
+      init_->gp_bias, gp_k, gp_n, gp_block_size, true, true
+    );
+    initializeProjection(
+      up_ptr, init_->up_weights, init_->up_scales, init_->up_zpoints,
+      init_->up_bias, up_k, up_n, up_block_size, true, true
+    );
+    initializeProjection(
+      dp_ptr, init_->dp_weights, init_->dp_scales, init_->dp_zpoints,
+      init_->dp_bias, dp_k, dp_n, dp_block_size, true, true
+    );
+  } else {
+    bool need_load_first_data = false;
+    const int tensor_offset = gate_up_fused_ ? -2 : -3;
+
+    if (init_->gp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() >
+        1) {
+      const uint8_t* value =
+        init_->gp_packed_consts.template GetTensorData<uint8_t>();
+      initialize(
+        value,
+        init_->gp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
+        gp_block_size, gp_ptr, gp_k, gp_n, 0, true
+      );
+    } else if (!shared_weights_.ready()) {
+      jit_tensor_gate_ =
+        getExternalTensorInfo(init_->header.get(), name(), tensor_offset);
+      ss_->jit_max_bo_size_gate_ =
+        proto::getNpuMaxSize(init_->header.get(), op_type_);
+      need_load_first_data = true;
+    }
+
+    if (!gate_up_fused_) {
+      if (init_->up_packed_consts.GetTensorTypeAndShapeInfo()
+            .GetElementCount() > 1) {
+        const uint8_t* value =
+          init_->up_packed_consts.template GetTensorData<uint8_t>();
+        initialize(
+          value,
+          init_->up_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
+          up_block_size, up_ptr, up_k, up_n, 0, true
+        );
+      } else if (!shared_weights_.ready()) {
+        jit_tensor_up_ = getExternalTensorInfo(init_->header.get(), name(), -2);
+        ss_->jit_max_bo_size_up_ =
+          proto::getNpuMaxSize(init_->header.get(), op_type_);
+        need_load_first_data = true;
+      }
+    }
+
+    if (init_->dp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() >
+        1) {
+      const uint8_t* value =
+        init_->dp_packed_consts.template GetTensorData<uint8_t>();
+      initialize(
+        value,
+        init_->dp_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount(),
+        dp_block_size, dp_ptr, dp_k, dp_n, 0, true
+      );
+    } else if (!shared_weights_.ready()) {
+      jit_tensor_down_ = getExternalTensorInfo(init_->header.get(), name(), -1);
+      ss_->jit_max_bo_size_down_ =
+        proto::getNpuMaxSize(init_->header.get(), op_type_);
+      need_load_first_data = true;
+    }
+
+    if (need_load_first_data) {
+      this->loadFirstData();
+    }
+  }
+
+  UpdateSharedBuffer(
+    getNPUKernelGranularity(getInitPromptSize(init_->session_configs))
+  );
   initializeLora();
 
   // Register for LoRA loading via LoraCompute/LoraComputeFromBuffer
   Lora::addLoraOp(this);
 
-  cnt_ = ss_->instances__++;
-  // MY_LOG(2) << "SSMLP- Init MLP done";
+  init_.reset();
+
 #ifdef NPU_SS_MLP_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
   const Duration config_duration = config_end - config_start;
@@ -1346,8 +1378,7 @@ void SSMLPBase<T>::activation_execute(
 
 template <typename T>
 void SSMLPBase<T>::Compute(OrtKernelContext* context) {
-  // to dump to file
-  // MY_LOG(2) << "\n\n- AMD SSLRN compute start ...\n";
+  DeferredInitPool::instance().ensureInitComplete();
   PROFILING_START(Compute)
   PROFILING_START(setup)
 #ifdef NPU_SS_MLP_PROFILE_EN

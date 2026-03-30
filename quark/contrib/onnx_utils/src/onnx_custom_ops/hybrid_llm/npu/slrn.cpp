@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "deferred_init_pool.hpp"
 #include "external_data.hpp"
 #include "jit_node_impl.hpp"
 
@@ -83,20 +84,16 @@ AMDSLRNKernel::AMDSLRNKernel(
   : JitNode(this, session_configs),
     NpuOp(k_info, session_configs),
     ss_(session_configs) {
-#ifdef NPU_SLRN_PROFILE_EN
-  measurements_.resize(EventID::MAX_EVENTS);
-  const Clock::time_point config_start = Clock::now();
-#endif
+  // --- INFO phase: all OrtKernelInfo access (must run on main thread) ---
 
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
 
-  auto header = initializeNpuOp(op_type_, session_configs, info);
+  initializeNpuOp(op_type_, session_configs, info);
 
   // Get Logger
   logger_ = info.GetLogger();
-
-  // shape_in_ = info.GetAttributes<int64_t>("shape_in");
+  shape_in_ = info.GetAttributes<int64_t>("shape_in");
 
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_fp16_to_bf16_.construct(info);
@@ -106,8 +103,6 @@ AMDSLRNKernel::AMDSLRNKernel(
   axis_ = info.GetAttribute<int64_t>("axis");
   stash_type_ = info.GetAttribute<int64_t>("stash_type");
   setMladfVersion(info);
-
-  initializeKernels();
 
   try {
     input_cast_indices_ = info.GetAttributes<int64_t>("hybrid_llm_cast_input");
@@ -126,8 +121,6 @@ AMDSLRNKernel::AMDSLRNKernel(
 
   ort_slrn_.construct(info);
 
-  manageDynamicDpmState();
-
   int is_constant = 0;
   m_weights = info.GetTensorConstantInput(1, &is_constant);
 
@@ -140,17 +133,26 @@ AMDSLRNKernel::AMDSLRNKernel(
 
   auto wts_buffer = tensorToFloatBuffer(m_weights, allocator_);
   wts_data_.assign(wts_buffer.Data<float>(), wts_buffer.Data<float>() + num_el);
+
+  // INFO phase complete -- initHeavyPhase() can now run on any thread
+}
+
+void AMDSLRNKernel::initHeavyPhase() {
+  // --- XRT phase: DD operator creation + BO allocation (no ORT info access)
+  // ---
+
+#ifdef NPU_SLRN_PROFILE_EN
+  measurements_.resize(EventID::MAX_EVENTS);
+  const Clock::time_point config_start = Clock::now();
+#endif
+
+  initializeKernels();
+  manageDynamicDpmState();
+
   wts_ =
     init_rmsnorm_wts(ss_->rms_norm_.get(), epsilon_, wts_data_, allocator_);
   num_el_bo = wts_.size();
 
-  //  packed_consts=true load weights after all BO sizes set
-  // loadFirstData();
-
-  // get_buffer_size(getNPUKernelGranularity(getInitPromptSize(session_configs)));
-  // inter_buffer_update();
-
-  // MY_LOG(2) << "SLRN- Init MLP done";
 #ifdef NPU_SLRN_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
   const Duration config_duration = config_end - config_start;
@@ -226,6 +228,7 @@ static void rmsnorm_cpu(
 }
 
 void AMDSLRNKernel::Compute(OrtKernelContext* context) {
+  DeferredInitPool::instance().ensureInitComplete();
 #ifdef NPU_SLRN_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif

@@ -5,6 +5,7 @@
 #include <mutex>
 #include <utility>
 
+#include "init_profiler.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
@@ -43,45 +44,59 @@ RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
   if (auto func = ryzenai::RegisterCustomOpsOverride.load())
     return func(options, api);
 
-  // Manually initialize the OrtApi to enable C++ API classes and functions.
-  Ort::InitApi(api->GetApi(ORT_API_VERSION));
-
-  Ort::ConstSessionOptions options_obj{options};
-
-  Ort::CustomOpDomain domain{"com.ryzenai"};
-
-#ifdef ONNX_UTILS_ENABLE_PROJECT_DD
-  auto dynamic_dispatch_ops =
-    ryzenai::onnx_utils::create_dynamic_dispatch_ops(options_obj);
-  for (const auto* op : dynamic_dispatch_ops) {
-    domain.Add(op);
-  }
-#endif  // ONNX_UTILS_ENABLE_PROJECT_DD
-
-#ifdef ONNX_UTILS_ENABLE_CORELIB
-  auto corelib_ops = ryzenai::onnx_utils::create_corelib_ops(options_obj);
-  for (const auto* op : corelib_ops) {
-    domain.Add(op);
-  }
-#endif  // ONNX_UTILS_ENABLE_CORELIB
-
-#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
-  auto hybrid_llm_ops = ryzenai::onnx_utils::create_hybrid_llm_ops(options_obj);
-  for (const auto* op : hybrid_llm_ops) {
-    domain.Add(op);
-  }
-#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
+  using ryzenai::onnx_utils::RecordInitDuration;
 
   OrtStatus* result = nullptr;
 
-  try {
-    Ort::UnownedSessionOptions session_options(options);
-    session_options.Add(domain);
-    AddOrtCustomOpDomainToContainer(std::move(domain));
-  } catch (const std::exception& e) {
-    Ort::Status status{e};
-    result = status.release();
-  }
+  RecordInitDuration(0, "RegisterCustomOps", "", "TOTAL", [&]() {
+    // Manually initialize the OrtApi to enable C++ API classes and functions.
+    Ort::InitApi(api->GetApi(ORT_API_VERSION));
+
+    Ort::ConstSessionOptions options_obj{options};
+
+    Ort::CustomOpDomain domain{"com.ryzenai"};
+
+#ifdef ONNX_UTILS_ENABLE_PROJECT_DD
+    RecordInitDuration(0, "RegisterCustomOps", "", "create_dd_ops", [&]() {
+      auto dynamic_dispatch_ops =
+        ryzenai::onnx_utils::create_dynamic_dispatch_ops(options_obj);
+      for (const auto* op : dynamic_dispatch_ops) {
+        domain.Add(op);
+      }
+    });
+#endif  // ONNX_UTILS_ENABLE_PROJECT_DD
+
+#ifdef ONNX_UTILS_ENABLE_CORELIB
+    RecordInitDuration(0, "RegisterCustomOps", "", "create_corelib_ops", [&]() {
+      auto corelib_ops = ryzenai::onnx_utils::create_corelib_ops(options_obj);
+      for (const auto* op : corelib_ops) {
+        domain.Add(op);
+      }
+    });
+#endif  // ONNX_UTILS_ENABLE_CORELIB
+
+#ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
+    RecordInitDuration(
+      0, "RegisterCustomOps", "", "create_hybrid_llm_ops", [&]() {
+        auto hybrid_llm_ops =
+          ryzenai::onnx_utils::create_hybrid_llm_ops(options_obj);
+        for (const auto* op : hybrid_llm_ops) {
+          domain.Add(op);
+        }
+      }
+    );
+#endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
+
+    try {
+      Ort::UnownedSessionOptions session_options(options);
+      session_options.Add(domain);
+      AddOrtCustomOpDomainToContainer(std::move(domain));
+    } catch (const std::exception& e) {
+      Ort::Status status{e};
+      result = status.release();
+    }
+  });
+
   return result;
 }
 

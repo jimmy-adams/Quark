@@ -129,6 +129,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const OrtKernelInfo* info, const OrtApi& api,
     const std::unordered_map<std::string, std::string>& session_configs
   );
+  void initHeavyPhase();
   void set_kv_cache(void* shared_k_cache, void* shared_v_cache);
   void set_params_bmm(size_t index);
   void rebind_bmm_params();
@@ -464,6 +465,18 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   };
 
   SessionState<State> ss_;
+
+  struct InitState {
+    std::shared_ptr<proto::Header> header;
+    std::unordered_map<std::string, std::string> session_configs;
+    bool packed_consts = false;
+
+    std::vector<int8_t> weights;
+    std::vector<int8_t> zeros;
+    std::vector<float> scales;
+    std::vector<float> bias;
+  };
+  std::unique_ptr<InitState> init_;
 };
 
 extern template class JitNode<AMDGQOKernel>;

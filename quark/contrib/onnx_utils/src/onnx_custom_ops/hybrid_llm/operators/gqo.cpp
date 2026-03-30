@@ -11,6 +11,7 @@
 #include <memory>
 #include <type_traits>
 
+#include "deferred_init_pool.hpp"
 #include "onnxruntime_c_api.h"
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"
@@ -93,6 +94,13 @@ GQOKernel::GQOKernel(
   if (!disableNpuOps()) {
     npu_instance_ =
       std::make_unique<AMDGQOKernel>(info, ort_api, session_configs);
+    if (DeferredInitPool::instance().asyncEnabled()) {
+      DeferredInitPool::instance().submit("GQO", [p = npu_instance_.get()]() {
+        p->initHeavyPhase();
+      });
+    } else {
+      npu_instance_->initHeavyPhase();
+    }
   }
   // npu_instance_->initialize_shared_data(cpuInputMappedMemory,
   //                                       cpuOutputMappedMemory);

@@ -240,7 +240,7 @@ void NpuOp::manageDynamicDpmState() {
     ss_->performance_mode_set = true;
   } else if (lastNode(node_name_)) {
     runCommandSilently(
-      "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode balanced",
+      "C:\\Windows\\System32\\AMD\\xrt-smi configure --pmode default",
       this->logger_
     );
     ss_->performance_mode_set = false;

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "deferred_init_pool.hpp"
 #include "external_data.hpp"
 #include "jit_node_impl.hpp"
 #include "lora.hpp"
@@ -861,7 +862,10 @@ void AMDGQOKernel::parseUnpackedWeights(const Ort::ConstKernelInfo& info) {
   //   MemCpy(bias.data(), m_bias_ptr, sizeof(float) * n);
   // }
 
-  initializeMatMulNBits(b, zeros, scales, bias);
+  init_->weights = std::move(b);
+  init_->zeros = std::move(zeros);
+  init_->scales = std::move(scales);
+  init_->bias = std::move(bias);
 }
 
 void AMDGQOKernel::initializeMatMulNBits(
@@ -907,21 +911,22 @@ const std::vector<size_t>& AMDGQOKernel::setFlashMhaGranularity() const {
   }
 }
 
+// Ctor -- INFO phase only: reads all data from OrtKernelInfo on main thread.
+// Call initHeavyPhase() afterwards for XRT/NPU work.
 AMDGQOKernel::AMDGQOKernel(
   const OrtKernelInfo* k_info, const OrtApi& api,
   const std::unordered_map<std::string, std::string>& session_configs
 )
   : JitNode(this, session_configs),
     NpuOp(k_info, session_configs),
-    ss_(session_configs) {
-#ifdef NPU_GQO_PROFILE_EN
-  measurements_.resize(EventID::MAX_EVENTS);
-  const Clock::time_point config_start = Clock::now();
-#endif
+    ss_(session_configs),
+    init_(std::make_unique<InitState>()) {
+  init_->session_configs = session_configs;
   // Get constant info for the node
   Ort::ConstKernelInfo info{k_info};
   auto num_inputs = info.GetInputCount();
-  auto header = initializeNpuOp(op_type_, session_configs, info);
+  init_->header = initializeNpuOp(op_type_, session_configs, info);
+
   // Get attrs
   do_rotary_ = getAttribute<int64_t>(info, "do_rotary");
   kv_num_heads_ = getAttribute<int64_t>(info, "kv_num_heads");
@@ -965,37 +970,17 @@ AMDGQOKernel::AMDGQOKernel(
   setEnableContextChunk(session_configs);
   setContextChunkSize(session_configs);
 
-  initializeSharedBuffers(ss_->bo_data_);
-
   // optional input head_sink
   has_head_sink_ = (kHeadSinkIdx < num_inputs);
-
   if (has_head_sink_) {
     int is_head_sink_const = 0;
     auto head_sink_tensor =
       info.GetTensorConstantInput(kHeadSinkIdx, &is_head_sink_const);
-
     if (is_head_sink_const) {
       getHeadSink(head_sink_, head_sink_tensor);
     } else {
       head_sink_.assign(num_heads_, 0.0f);
       has_head_sink_ = false;
-    }
-    if (local_window_size_ > 0) {
-      sink_data_ = allocator_.AllocateBuffer(num_heads_ * sizeof(uint16_t));
-      if (has_head_sink_) {
-        ryzenai::float_buffer_to_bfloat16(
-          head_sink_.data(), num_heads_, (uint16_t*)sink_data_.Data()
-        );
-
-      } else {
-        // if op doesn't has sink, NPU flatmha needs 0xFF7F for const buffer
-        // initialization
-        std::fill(
-          (uint16_t*)sink_data_.Data(),
-          ((uint16_t*)sink_data_.Data()) + num_heads_, uint16_t(0xFF7F)
-        );
-      }
     }
   }
 
@@ -1011,16 +996,62 @@ AMDGQOKernel::AMDGQOKernel(
   ort_rope_q_.construct(
     info, scale_, rotary_interleaved_, num_heads_, rotary_embedding_dim_
   );
-
   ort_rope_k_.construct(
     info, scale_, rotary_interleaved_, kv_num_heads_, rotary_embedding_dim_
   );
-
   const int64_t do_rotary = const_sin_cos_cache_ ? do_rotary_ : 0;
   ort_gqa_.construct(
     info, do_rotary, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
     rotary_embedding_dim_, softcap, local_window_size_, has_head_sink_
   );
+
+  //  Extracting the attributes for MatMul Nbits
+  matmulnbits_attrs_.n = info.GetAttribute<int64_t>("o_proj_N");
+  matmulnbits_attrs_.k = info.GetAttribute<int64_t>("o_proj_K");
+  matmulnbits_attrs_.bits = info.GetAttribute<int64_t>("o_proj_bits");
+  matmulnbits_attrs_.block_size =
+    info.GetAttribute<int64_t>("o_proj_block_size");
+
+  const auto last_input_name = info.GetInputName(info.GetInputCount() - 1);
+  init_->packed_consts = endsWith(last_input_name, "packed");
+
+  if (!init_->packed_consts) {
+    parseUnpackedWeights(info);
+  } else {
+    int is_constant = 0;
+    m_packed_consts_ =
+      info.GetTensorConstantInput(info.GetInputCount() - 1, &is_constant);
+  }
+
+  // INFO phase complete -- initHeavyPhase() can now run on any thread
+}
+
+void AMDGQOKernel::initHeavyPhase() {
+  // --- XRT phase: DD operator creation, BO allocation (no ORT info access) ---
+
+#ifdef NPU_GQO_PROFILE_EN
+  measurements_.resize(EventID::MAX_EVENTS);
+  const Clock::time_point config_start = Clock::now();
+#endif
+
+  initializeSharedBuffers(ss_->bo_data_);
+
+  if (has_head_sink_ && local_window_size_ > 0) {
+    sink_data_ = allocator_.AllocateBuffer(num_heads_ * sizeof(uint16_t));
+    if (!head_sink_.empty() &&
+        std::any_of(head_sink_.begin(), head_sink_.end(), [](float v) {
+          return v != 0.0f;
+        })) {
+      ryzenai::float_buffer_to_bfloat16(
+        head_sink_.data(), num_heads_, (uint16_t*)sink_data_.Data()
+      );
+    } else {
+      std::fill(
+        (uint16_t*)sink_data_.Data(),
+        ((uint16_t*)sink_data_.Data()) + num_heads_, uint16_t(0xFF7F)
+      );
+    }
+  }
 
   initializeKernels();
 
@@ -1038,27 +1069,11 @@ AMDGQOKernel::AMDGQOKernel(
       );
   }
 
-  //  Get weights
-  // int is_constant = 0;
-
-  //  Extracting the attributes for MatMul Nbits
-  matmulnbits_attrs_.n = info.GetAttribute<int64_t>("o_proj_N");
-  matmulnbits_attrs_.k = info.GetAttribute<int64_t>("o_proj_K");
-  matmulnbits_attrs_.bits = info.GetAttribute<int64_t>("o_proj_bits");
-  matmulnbits_attrs_.block_size =
-    info.GetAttribute<int64_t>("o_proj_block_size");
-
-  const auto last_input_name = info.GetInputName(info.GetInputCount() - 1);
-  const bool packed_consts = endsWith(last_input_name, "packed");
-
-  if (!packed_consts) {
-    parseUnpackedWeights(info);
+  if (!init_->packed_consts) {
+    initializeMatMulNBits(
+      init_->weights, init_->zeros, init_->scales, init_->bias
+    );
   } else {
-    int is_constant = 0;
-    m_packed_consts_ =
-      info.GetTensorConstantInput(info.GetInputCount() - 1, &is_constant);
-
-    // no JIT
     if (m_packed_consts_.GetTensorTypeAndShapeInfo().GetElementCount() > 1) {
       const uint8_t* value = m_packed_consts_.GetTensorData<uint8_t>();
       initializeMatMulNBits(
@@ -1067,14 +1082,16 @@ AMDGQOKernel::AMDGQOKernel(
     } else {  // with JIT
       initializeMatMulNBitsKernel();
       if (!shared_weights_.isEnabled()) {
-        jit_tensor_info_ = getExternalTensorInfo(header.get(), name(), -1);
-        ss_->jit_max_bo_size_ = proto::getNpuMaxSize(header.get(), op_type_);
+        jit_tensor_info_ =
+          getExternalTensorInfo(init_->header.get(), name(), -1);
+        ss_->jit_max_bo_size_ =
+          proto::getNpuMaxSize(init_->header.get(), op_type_);
         loadFirstData();
       }
     }
     const auto& flash_mha_granularity = setFlashMhaGranularity();
     q_seq_len_ = getNPUKernelGranularity(
-      getInitPromptSize(session_configs),
+      getInitPromptSize(init_->session_configs),
       use_flash_mha_ ? flash_mha_granularity
                      : std::vector<size_t>{1024, 2048, 3072, 4096}
     );
@@ -1088,6 +1105,8 @@ AMDGQOKernel::AMDGQOKernel(
   Lora::addLoraOp(this);
 
   cnt_ = ss_->instances_++;
+
+  init_.reset();
 
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
@@ -4261,6 +4280,7 @@ void AMDGQOKernel::updateKvCache(
 void AMDGQOKernel::Compute(
   OrtKernelContext* context, bool with_custom_allocator
 ) {
+  DeferredInitPool::instance().ensureInitComplete();
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif

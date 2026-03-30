@@ -2,8 +2,8 @@
 
 #include "dynamic_dispatch.hpp"
 
-#include <txn_container.hpp>
-
+#include "deferred_init_pool.hpp"
+#include "init_profiler.hpp"
 #include "ort.hpp"
 #include "profiling/profiling.hpp"
 
@@ -410,112 +410,135 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
   if (rt_ == nullptr) {
-    // Resolve actual cache directory: <base>/cache or <base>/.cache
-    auto dd_cache = getCacheDirectory(session_configs);
+    const auto* node = node_name_.c_str();
 
-    const auto op_dir = dd_cache + "/" + node_name_;
-    const auto meta_json = op_dir + "_meta.json";
-    meta_ = OpsFusion::load_meta_json(meta_json);
+    RecordInitDuration(2, "DD_init", node, "TOTAL", [&]() {
+      RecordInitDuration(2, "DD_init", node, "load_meta_json", [&]() {
+        // Resolve actual cache directory: <base>/cache or <base>/.cache
+        auto dd_cache = getCacheDirectory(session_configs);
+        const auto op_dir = dd_cache + "/" + node_name_;
+        const auto meta_json = op_dir + "_meta.json";
+        meta_ = OpsFusion::load_meta_json(meta_json);
+      });
 
-    Transaction& txn = Transaction::getInstance();
-    txn.add_plugins(dd_cache);
+      bool preemption_default =
+        session_configs.at("hybrid_opt_enable_npu_preemption") == "1";
+      bool preemption =
+        getAttribute<int64_t>(info, "preemption", preemption_default) == 1;
+      auto model_hash = getAttribute<std::string>(info, "model_hash", "");
+      local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
+      dyn_pos_ids_ = getAttribute<int64_t>(info, "dyn_pos_ids", -1);
+      auto mladf_version = getAttribute<std::string>(info, "mladf_version", "");
 
-    bool preemption_default =
-      session_configs.at("hybrid_opt_enable_npu_preemption") == "1";
-    bool preemption =
-      getAttribute<int64_t>(info, "preemption", preemption_default) == 1;
-    auto model_hash = getAttribute<std::string>(info, "model_hash", "");
-    local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
-    dyn_pos_ids_ = getAttribute<int64_t>(info, "dyn_pos_ids", -1);
-    auto mladf_version = getAttribute<std::string>(info, "mladf_version", "");
+      auto [kernel_name, cfg] =
+        getConfig(model_type_, preemption, model_hash, mladf_version);
+      cfg.cache_dir = model_directory_.string();
 
-    auto [kernel_name, cfg] =
-      getConfig(model_type_, preemption, model_hash, mladf_version);
-    cfg.cache_dir = model_directory_.string();
+      use_shared_memory_ = useSharedMemory(model_type_);
 
-    use_shared_memory_ = useSharedMemory(model_type_);
+      std::string xclbin_path;
+      std::vector<char> xclbin_content;
 
-    std::string xclbin_path;
-    std::vector<char> xclbin_content;
+      RecordInitDuration(2, "DD_init", node, "load_xclbin", [&]() {
+        if (xclbin_[0] == '/' && fs::exists(fs::path(dd_root_ + xclbin_))) {
+          // legacy name and external xclbin file exists
+          xclbin_path = dd_root_ + xclbin_;
+          xclbin_content = OpsFusion::read_bin_file<char>(xclbin_path);
+        } else {
+          if (xclbin_[0] == '/') {
+            // legacy name but no external xclbin file exists so assume it's in
+            // the shared library
+            xclbin_ = "stx_" + fs::path(xclbin_).stem().string();
+          }
+          xclbin_path = xclbin_;
+          xclbin_content =
+            XclbinContainer::getInstance().has_xclbin_content(xclbin_path)
+              ? XclbinContainer::getInstance().get_xclbin_content(xclbin_path)
+              : OpsFusion::read_bin_file<char>(xclbin_path);
+        }
+      });
 
-    if (xclbin_[0] == '/' && fs::exists(fs::path(dd_root_ + xclbin_))) {
-      // legacy name and external xclbin file exists
-      xclbin_path = dd_root_ + xclbin_;
-      xclbin_content = OpsFusion::read_bin_file<char>(xclbin_path);
-    } else {
-      if (xclbin_[0] == '/') {
-        // legacy name but no external xclbin file exists so assume it's in
-        // the shared library
-        xclbin_ = "stx_" + fs::path(xclbin_).stem().string();
-      }
-      xclbin_path = xclbin_;
-      xclbin_content =
-        XclbinContainer::getInstance().has_xclbin_content(xclbin_path)
-          ? XclbinContainer::getInstance().get_xclbin_content(xclbin_path)
-          : OpsFusion::read_bin_file<char>(xclbin_path);
-    }
+      RecordInitDuration(2, "DD_init", node, "FusionRuntime_ctor", [&]() {
+        if (mladf_version == "aie4_v1") {
+          rt_ = std::make_unique<OpsFusion::FusionRuntimeAIE4>();
+        } else if (use_shared_memory_) {
+          xrt_ctx_ = ryzenai::dynamic_dispatch::xrt_context::get_instance(
+            xclbin_path, 0, std::map<std::string, std::uint32_t>{},
+            xclbin_content
+          );
 
-    if (mladf_version == "aie4_v1") {
-      rt_ = std::make_unique<OpsFusion::FusionRuntimeAIE4>();
-    } else {
-      if (use_shared_memory_) {
-        xrt_ctx_ = ryzenai::dynamic_dispatch::xrt_context::get_instance(
-          xclbin_path, 0, std::map<std::string, std::uint32_t>{}, xclbin_content
-        );
+          ctx_ = xrt_ctx_->get_context();
+          auto shared_mm = getSharedMemoryManager(ctx_);
 
-        ctx_ = xrt_ctx_->get_context();
-        auto shared_mm = getSharedMemoryManager(ctx_);
-
-        // Create FusionRuntime with external context and shared memory manager
-        rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-          &ctx_, xclbin_content, kernel_name, shared_mm
-        );
-      } else {
-        // Fallback to original behavior without buffer sharing
-        if (!xclbin_content.empty()) {
+          // Create FusionRuntime with external context and shared memory
+          // manager
           rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-            xclbin_path, xclbin_content, kernel_name
+            &ctx_, xclbin_content, kernel_name, shared_mm
           );
         } else {
-          rt_ = std::make_unique<OpsFusion::FusionRuntime>(
-            xclbin_path, kernel_name
+          // Fallback to original behavior without buffer sharing
+          if (!xclbin_content.empty()) {
+            rt_ = std::make_unique<OpsFusion::FusionRuntime>(
+              xclbin_path, xclbin_content, kernel_name
+            );
+          } else {
+            rt_ = std::make_unique<OpsFusion::FusionRuntime>(
+              xclbin_path, kernel_name
+            );
+          }
+        }
+      });
+
+      cfg.instr_xrt_bo_stack_size_mb =
+        getStackSize(model_type_, session_configs, preemption);
+
+      // TODO(varunsh): once model_name_ is removed, it can be deleted here
+      const auto metastate_filename = "dd_metastate_" +
+                                      ModelTypeToString(model_type_) + "_" +
+                                      node_name_ + ".state";
+      const auto metastate_filepath = model_directory_ / metastate_filename;
+      bool force_compile =
+        !compile_fusion_rt_.empty() && compile_fusion_rt_ == "1";
+      if (force_compile || !fs::exists(metastate_filepath)) {
+        RecordInitDuration(2, "DD_init", node, "compile", [&]() {
+          rt_->compile(meta_, "", cfg);
+        });
+        RecordInitDuration(2, "DD_init", node, "save_state", [&]() {
+          rt_->save_state(metastate_filename);
+        });
+      }
+
+      RecordInitDuration(2, "DD_init", node, "load_state", [&]() {
+        rt_->load_state(
+          metastate_filepath.string(),
+          OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(), dd_const_key_, cfg
+        );
+      });
+
+      RecordInitDuration(2, "DD_init", node, "rt_init", [&]() {
+        rt_->init(meta_, "", cfg);
+      });
+
+      if (meta_.dynamic_shape_subgraph) {
+        dynamic_dim_maps_ = meta_.dynamic_shape_list;
+      }
+
+      auto skip_ext_buf_copy =
+        session_configs.at("fusion_opt_skip_ext_buf_copy");
+      bool io_bind_kv_cache =
+        session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
+
+      RecordInitDuration(
+        2, "DD_init", node, "external_buffers_construct", [&]() {
+          external_buffers_.construct(
+            info, meta_, model_type_, skip_ext_buf_copy,
+            legacy_llm_prefill_model_
           );
         }
-      }
-    }
+      );
 
-    cfg.instr_xrt_bo_stack_size_mb =
-      getStackSize(model_type_, session_configs, preemption);
-
-    // TODO(varunsh): once model_name_ is removed, it can be deleted here
-    const auto metastate_filename = "dd_metastate_" +
-                                    ModelTypeToString(model_type_) + "_" +
-                                    node_name_ + ".state";
-    const auto metastate_filepath = model_directory_ / metastate_filename;
-    bool force_compile =
-      !compile_fusion_rt_.empty() && compile_fusion_rt_ == "1";
-    if (force_compile || !fs::exists(metastate_filepath)) {
-      rt_->compile(meta_, "", cfg);
-      rt_->save_state(metastate_filename);
-    }
-    rt_->load_state(
-      metastate_filepath.string(),
-      OpsFusion::empty_uniq<OpsFusion::MetaIOAPI>(), dd_const_key_, cfg
-    );
-
-    rt_->init(meta_, "", cfg);
-
-    if (meta_.dynamic_shape_subgraph) {
-      dynamic_dim_maps_ = meta_.dynamic_shape_list;
-    }
-
-    auto skip_ext_buf_copy = session_configs.at("fusion_opt_skip_ext_buf_copy");
-    bool io_bind_kv_cache =
-      session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
-    external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
-    external_buffers_.construct(
-      info, meta_, model_type_, skip_ext_buf_copy, legacy_llm_prefill_model_
-    );
+      external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
+    });
   }
 }
 
@@ -677,6 +700,7 @@ void DynamicDispatchKernelBase::LoadLora() {
 }
 
 void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
+  DeferredInitPool::instance().ensureInitComplete();
   PROFILING_START(Compute)
   Ort::KernelContext ctx(context);
 

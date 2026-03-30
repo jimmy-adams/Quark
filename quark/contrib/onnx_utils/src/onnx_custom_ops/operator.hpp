@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "execution_provider.hpp"
+#include "init_profiler.hpp"
 #include "onnxruntime_lite_custom_op.h"
 
 namespace ryzenai::onnx_utils {
@@ -29,7 +30,33 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
   Operator& operator=(const Operator&) = delete;
 
   void* CreateKernel(const OrtApi& api, const OrtKernelInfo* info) const {
-    return new Kernel(api, info, buildSessionConfigs());
+    if (!ddProfileInit()) {
+      return new Kernel(api, info, buildSessionConfigs());
+    }
+
+    printInitProfileHeader();
+
+    const auto start = std::chrono::steady_clock::now();
+    auto* kernel = new Kernel(api, info, buildSessionConfigs());
+    const auto elapsed_ms = std::chrono::duration<double, std::milli>(
+                              std::chrono::steady_clock::now() - start
+    )
+                              .count();
+
+    auto node_name = Ort::ConstKernelInfo{info}.GetNodeName();
+
+    static std::mutex log_mtx;
+    static double total_ms = 0.0;
+    {
+      std::lock_guard lock(log_mtx);
+      total_ms += elapsed_ms;
+      std::fprintf(
+        stderr, "1,CreateKernel,%s,%s,%.3f,%.3f\n", node_name.c_str(), Name,
+        elapsed_ms, total_ms
+      );
+    }
+
+    return kernel;
   };
 
   constexpr const char* GetName() const noexcept { return Name; }

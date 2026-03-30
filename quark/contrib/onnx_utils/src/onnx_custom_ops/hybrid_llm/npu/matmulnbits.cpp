@@ -2,6 +2,7 @@
 
 #include "matmulnbits.hpp"
 
+#include "deferred_init_pool.hpp"
 #include "jit_node_impl.hpp"
 #include "lora.hpp"
 #include "npu_utils.hpp"
@@ -363,31 +364,27 @@ void AMDMatMulNBitsKernel::execute(
   }
 }
 
-// Ctor
+// Ctor -- INFO phase only: reads all data from OrtKernelInfo on main thread.
+// Call initHeavyPhase() afterwards for XRT/NPU work.
 AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   const OrtKernelInfo* k_info,
   const std::unordered_map<std::string, std::string>& session_configs
 )
   : JitNode(this, session_configs),
     NpuOp(k_info, session_configs),
-    ss_(session_configs) {
-#ifdef NPU_MATMULNBITS_PROFILE_EN
-  measurements_.resize(EventID::MAX_EVENTS);
-  const Clock::time_point config_start = Clock::now();
-#endif
-  std::string node_name;
-  // Get constant info for the node
+    ss_(session_configs),
+    init_(std::make_unique<InitState>()) {
+  init_->session_configs = session_configs;
   Ort::ConstKernelInfo info{k_info};
 
-  auto op_type = "MatMulNBits";
-
+  init_->op_type = "MatMulNBits";
   if (auto input_type =
         info.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType();
       input_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16) {
-    op_type = "MatMulNBitsBf";
+    init_->op_type = "MatMulNBitsBf";
   }
 
-  auto header = initializeNpuOp(op_type, session_configs, info);
+  init_->header = initializeNpuOp(init_->op_type, session_configs, info);
 
   // Get OP attributes
   m_N = info.GetAttribute<int64_t>("N");
@@ -432,13 +429,12 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   ort_cast_fp16_to_bf16_.construct(info);
   ort_cast_bf16_to_fp16_.construct(info);
 
-  // get packed consts
-  const bool packed_consts = (6 == info.GetInputCount());
+  init_->packed = (6 == info.GetInputCount());
 
   ss_->n_sizes.push_back({static_cast<int>(npu_k), static_cast<int>(npu_n)});
   ss_->grp_sizes.push_back(m_block_size);
 
-  if (!packed_consts) {
+  if (!init_->packed) {
     // Get weights
     int is_constant = 0;
     m_weights = info.GetTensorConstantInput(1, &is_constant);
@@ -489,14 +485,37 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
         std::stringstream message;
         message << "- Node: " << name()
                 << " Bias[0] = " << std::to_string(value[0]) << "\n";
-
         ORT_CXX_LOG(logger_, ORT_LOGGING_LEVEL_INFO, message.str().c_str());
       } else {
         m_biased = false;
         ORT_CXX_LOG(logger_, ORT_LOGGING_LEVEL_INFO, "No bias");
       }
     }
+  } else {
+    int is_constant = 0;
+    m_packed_consts = info.GetTensorConstantInput(5, &is_constant);
+  }
 
+  auto seq_len =
+    info.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()[1];
+  prune_logits_ = seq_len == 1 && lastNode(name());
+
+  // INFO phase complete -- initHeavyPhase() can now run on any thread
+}
+
+void AMDMatMulNBitsKernel::initHeavyPhase() {
+  // --- XRT phase: weight processing, DD operator creation, BO allocation ---
+  // No OrtKernelInfo access here.
+
+#ifdef NPU_MATMULNBITS_PROFILE_EN
+  measurements_.resize(EventID::MAX_EVENTS);
+  const Clock::time_point config_start = Clock::now();
+#endif
+
+  initializeDynamicDpm(init_->session_configs);
+  initializeSharedBuffers(ss_->bo_data);
+
+  if (!init_->packed) {
     std::vector<float> scales(m_K * m_N / m_block_size);
     std::vector<int8_t> b(m_K * m_N, 0);
     // fill this with zeros for Symmetric quantization
@@ -550,30 +569,24 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     std::string shape_list_file;  // TODO: How do we get this info?
     initialize(b, zeros, scales, bias, shape_list_file);
   } else {
-    // if(packed_consts)
-    int is_constant = 0;
-    m_packed_consts = info.GetTensorConstantInput(5, &is_constant);
+    if (m_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() > 1) {
+      const uint8_t* value = m_packed_consts.GetTensorData<uint8_t>();
+      std::stringstream message;
+      message << "- Node: " << name()
+              << " Packed_Consts[0] = " << int(value[0]);
+      ORT_CXX_LOG(logger_, ORT_LOGGING_LEVEL_INFO, message.str().c_str());
+      initialize(
+        value, m_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount()
+      );
+    } else {
+      initializeKernels();
 
-    if (is_constant) {
-      if (m_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount() > 1) {
-        const uint8_t* value = m_packed_consts.GetTensorData<uint8_t>();
-        std::stringstream message;
-        message << "- Node: " << name()
-                << " Packed_Consts[0] = " << int(value[0]);
-        ORT_CXX_LOG(logger_, ORT_LOGGING_LEVEL_INFO, message.str().c_str());
-        // std::vector<uint8_t> b(value, value+
-        // m_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount());
-        initialize(
-          value, m_packed_consts.GetTensorTypeAndShapeInfo().GetElementCount()
-        );
-      } else {
-        initializeKernels();
-
-        if (!shared_weights_.isEnabled()) {
-          jit_tensor_info_ = getExternalTensorInfo(header.get(), name(), -1);
-          ss_->jit_max_bo_size = proto::getNpuMaxSize(header.get(), op_type);
-          loadFirstData();
-        }
+      if (!shared_weights_.isEnabled()) {
+        jit_tensor_info_ =
+          getExternalTensorInfo(init_->header.get(), name(), -1);
+        ss_->jit_max_bo_size =
+          proto::getNpuMaxSize(init_->header.get(), init_->op_type);
+        loadFirstData();
       }
     }
   }
@@ -584,16 +597,16 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
   Lora::addLoraOp(this);
 
   cnt = ss_->instances++;
-  auto seq_len =
-    info.GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape()[1];
-  prune_logits_ = seq_len == 1 && lastNode(name());
   if (prune_logits_) {
     UpdateSharedBuffer(kKernelBufferMinM);
   } else {
     UpdateSharedBuffer(
-      getNPUKernelGranularity(getInitPromptSize(session_configs))
+      getNPUKernelGranularity(getInitPromptSize(init_->session_configs))
     );
   }
+
+  init_.reset();
+
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point config_end = Clock::now();
   const Duration config_duration = config_end - config_start;
@@ -712,6 +725,7 @@ void AMDMatMulNBitsKernel::LoadLora() {
 void AMDMatMulNBitsKernel::Compute(
   OrtKernelContext* context, bool with_custom_allocator
 ) {
+  DeferredInitPool::instance().ensureInitComplete();
 #ifdef NPU_MATMULNBITS_PROFILE_EN
   const Clock::time_point compute_start = Clock::now();
 #endif

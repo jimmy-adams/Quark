@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <memory>
 #include <mutex>
+#include <unordered_map>
+#include <vector>
 
 #include "external_data.hpp"
 #include "hybrid_llm/ort/cast.hpp"
@@ -52,6 +55,7 @@ class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
   );
   virtual ~SSMLPBase();
 
+  void initHeavyPhase();
   void Compute(OrtKernelContext* context);
 
   void initializeLora();
@@ -221,6 +225,26 @@ class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
   };
 
   SessionState<State> ss_;
+
+  struct InitState {
+    std::shared_ptr<proto::Header> header;
+    std::unordered_map<std::string, std::string> session_configs;
+    bool packed_consts = false;
+
+    Ort::ConstValue gp_packed_consts;
+    Ort::ConstValue up_packed_consts;
+    Ort::ConstValue dp_packed_consts;
+
+    std::vector<float> gp_bias, gp_scales;
+    std::vector<int8_t> gp_weights, gp_zpoints;
+
+    std::vector<float> up_bias, up_scales;
+    std::vector<int8_t> up_weights, up_zpoints;
+
+    std::vector<float> dp_bias, dp_scales;
+    std::vector<int8_t> dp_weights, dp_zpoints;
+  };
+  std::unique_ptr<InitState> init_;
 };
 
 }  // namespace ryzenai::onnx_utils

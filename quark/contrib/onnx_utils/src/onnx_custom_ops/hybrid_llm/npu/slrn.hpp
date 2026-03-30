@@ -64,6 +64,7 @@ class AMDSLRNKernel : public JitNode<AMDSLRNKernel>, public NpuOp {
   );
   ~AMDSLRNKernel();
 
+  void initHeavyPhase();
   void Compute(OrtKernelContext* context);
   // stage 2
   void readDataImpl(int idx) override {};

@@ -56,6 +56,7 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
     const std::unordered_map<std::string, std::string>& session_configs
   );
   ~AMDMatMulNBitsKernel() override;
+  void initHeavyPhase();
   void Compute(OrtKernelContext* context, bool with_custom_allocator);
   void initialize(
     std::vector<int8_t>& b, std::vector<int8_t>& zeros,
@@ -139,6 +140,14 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
 #endif
 
   RyzenMM::NPUAllocator<'MMNB'> allocator_;
+
+  struct InitState {
+    std::shared_ptr<proto::Header> header;
+    const char* op_type = nullptr;
+    bool packed = false;
+    std::unordered_map<std::string, std::string> session_configs;
+  };
+  std::unique_ptr<InitState> init_;
 };
 extern template class JitNode<AMDMatMulNBitsKernel>;
 

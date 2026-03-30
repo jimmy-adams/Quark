@@ -9,6 +9,7 @@
 #include <memory>
 #include <type_traits>
 
+#include "deferred_init_pool.hpp"
 #include "onnxruntime_c_api.h"
 #include "onnxruntime_cxx_api.h"
 #include "onnxruntime_lite_custom_op.h"
@@ -125,6 +126,13 @@ MatMulNBitsKernel::MatMulNBitsKernel(
 #else
     npu_instance_ =
       std::make_unique<AMDMatMulNBitsKernel>(info, session_configs);
+    if (DeferredInitPool::instance().asyncEnabled()) {
+      DeferredInitPool::instance().submit(
+        "MatMulNBits", [p = npu_instance_.get()]() { p->initHeavyPhase(); }
+      );
+    } else {
+      npu_instance_->initHeavyPhase();
+    }
 #endif
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
