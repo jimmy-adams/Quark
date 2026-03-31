@@ -46,6 +46,7 @@ from quark.onnx.quantization.quant_utils import (
     __version__,
     get_annotate_tensors,
     get_qdq_to_remove,
+    insert_quant_nodes_at_boundaries,
     modified_annotate_input,
     remove_nodes,
 )
@@ -97,6 +98,9 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
         )
 
         self.fold_relu = extra_options.get("FoldRelu", False) if extra_options is not None else False
+        self.enable_dual_quant_nodes = (
+            extra_options.get("EnableDualQuantNodePairs", False) if extra_options is not None else False
+        )
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
@@ -116,6 +120,16 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
         self._quantize_sharing_param_tensors()
         if self.quantize_bias and self.int32_bias and not self.weights_only:
             self._quantize_bias_tensors()
+
+        if self.enable_dual_quant_nodes:
+            self.model.model = insert_quant_nodes_at_boundaries(
+                self.model.model,
+                self.tensor_quant_overrides,
+                self.tensors_range,
+                reduce_range=self.reduce_range,
+                calibrate_method=self.calibrate_method,
+                extra_options=self.extra_options,
+            )
 
         self.remove_nodes()
         dq_nodes_to_remove, q_nodes_to_remove, input_node_mapping = get_qdq_to_remove(

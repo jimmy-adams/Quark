@@ -155,6 +155,9 @@ QCONFIG_ALL_PARAMS = {
     "WeightCalibrateMethod",
     "MinMSEModeFloatScale",
     "CalibPassthroughOpTypes",
+    "BFPAttributes",
+    "MXAttributes",
+    "EnableDualQuantNodePairs",
 }
 
 

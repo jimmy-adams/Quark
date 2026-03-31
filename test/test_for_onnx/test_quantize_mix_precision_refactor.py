@@ -15,13 +15,14 @@ from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import (
     AutoMixprecisionConfig,
     CLEConfig,
+    ExtendedQuantType,
     Int8,
-    Int16Spec,
     ModelQuantizer,
     QConfig,
     QLayerConfig,
-    XInt8Spec,
+    get_library_path,
 )
+from quark.onnx.quantization.config.spec import BFP16Spec, Int16Spec, MXInt8Spec, XInt8Spec
 
 
 def make_input_tensor():
@@ -54,6 +55,8 @@ def make_input_tensor():
 auto_mix_precision_output_golden = np.array([[-0.4639878]], dtype=np.float32)
 
 mix_precision_output_golden = np.array([[-0.46404064]], dtype=np.float32)
+
+mix_precision_with_dual_quant_nodes_output_golden = np.array([[-0.46484375]], dtype=np.float32)
 
 
 class DataReader(CalibrationDataReader):
@@ -89,6 +92,9 @@ class DoubleConvModel(nn.Module):
     def forward(self, x):
         x = self.conv1(x)
         x = self.relu(x)
+        x_1 = x[:, :8, :, :]
+        x_2 = x[:, 8:, :, :]
+        x = torch.cat([x_1, x_2], dim=1)
         x = self.conv2(x)
         x = torch.clip(x, 0, 6)
         x = self.global_avg_pool(x)
@@ -145,6 +151,29 @@ def prepare_mix_precision_config():
     return quant_config
 
 
+def prepare_mix_precision_with_dual_quant_nodes_config():
+    cle_algo = CLEConfig(cle_steps=2)
+    quant_config = QConfig(
+        global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),
+        specific_layer_config={
+            QLayerConfig(input_tensors=Int16Spec()): ["/conv1/Conv", "/relu/Relu"],
+            QLayerConfig(input_tensors=BFP16Spec()): ["/conv2/Conv"],
+        },
+        layer_type_config={
+            QLayerConfig(input_tensors=Int16Spec(), weight=Int16Spec(), bias=Int16Spec()): ["Flatten"],
+            QLayerConfig(input_tensors=MXInt8Spec(), weight=MXInt8Spec(), bias=MXInt8Spec()): ["Gemm"],
+        },
+        algo_config=[cle_algo],
+        extra_options={
+            "SimplifyModel": False,
+            "Int32Bias": False,
+            "TensorQuantOverrides": {"/Slice_output_0": [{"quant_type": ExtendedQuantType.QBFP}]},
+            "EnableDualQuantNodePairs": True,
+        },
+    )
+    return quant_config
+
+
 def prepare_data():
     data_reader = DataReader(make_input_tensor())
     return data_reader
@@ -162,7 +191,9 @@ def quantize_static(quantizer, input_model_path, output_model_path, data_reader)
 
 
 def infer_quantized_model(quantized_model_path):
-    sess = onnxruntime.InferenceSession(quantized_model_path)
+    so = onnxruntime.SessionOptions()
+    so.register_custom_ops_library(get_library_path())
+    sess = onnxruntime.InferenceSession(quantized_model_path, so, providers=["CPUExecutionProvider"])
     input_name = sess.get_inputs()[0].name
     output_name = sess.get_outputs()[0].name
     input_data = make_input_tensor()
@@ -193,6 +224,13 @@ class TestTensorQuantize(unittest.TestCase):
         quant_config = prepare_mix_precision_config()
         output = tensor_quantize(tmpdir, quant_config)
         comp_equal = np.allclose(output, mix_precision_output_golden, atol=1e-1)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_mix_precision_with_dual_quant_nodes(self, tmpdir: str):
+        quant_config = prepare_mix_precision_with_dual_quant_nodes_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, mix_precision_with_dual_quant_nodes_output_golden, atol=1e-1)
         self.assertEqual(np.all(comp_equal), True)
 
 

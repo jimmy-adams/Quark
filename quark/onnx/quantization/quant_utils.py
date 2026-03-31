@@ -19,7 +19,7 @@ from onnx import numpy_helper, shape_inference
 from onnx import onnx_pb as onnx_proto
 from onnx.onnx_ml_pb2 import GraphProto, ModelProto, NodeProto, TensorProto
 from onnx.reference import ReferenceEvaluator
-from onnxruntime.quantization.calibrate import CalibrationMethod
+from onnxruntime.quantization.calibrate import CalibrationMethod, TensorsData
 from onnxruntime.quantization.onnx_model import ONNXModel
 from onnxruntime.quantization.quant_utils import (
     DEQUANT_OP_NAME,
@@ -27,6 +27,7 @@ from onnxruntime.quantization.quant_utils import (
     QuantType,
 )
 from onnxruntime.quantization.quant_utils import load_model_with_shape_infer as ort_load_model_with_shape_infer
+from onnxruntime.quantization.tensor_quant_overrides import TensorQuantOverridesHelper
 from packaging import version as pv
 
 from quark.common.utils.log import ScreenLogger, log_errors
@@ -685,6 +686,7 @@ def is_node_needs_annotated(model: onnx.ModelProto, node: onnx.NodeProto) -> boo
     :return: the node needs annotated or not
     """
     if node.op_type == "Clip" and node.op_type in remove_qdq_op_type:
+        # Make sure whether the Clip node can be considered as ReLU or ReLU6
         if is_clip_with_min_max(model, node, 0, 6) or is_clip_with_min_max(model, node, 0, 1):
             return True
     elif node.op_type in remove_qdq_op_type:
@@ -993,7 +995,7 @@ def compute_scale_zp_fp(
         else:
             zero_point = np.array(np.round(qmin - rmin / scale), dtype=scale.dtype)
 
-    if method not in CalibrationMethod:
+    if method not in CalibrationMethod and scale != np.array(1.0, dtype=np.float32):
         logger.warning("Suggest using methods from CalibrationMethod as it only supports float scale.")
 
     return [zero_point, scale]
@@ -1949,6 +1951,438 @@ def convert_fp16_scale_to_fp32(
                     )
 
     onnx_model.topological_sort()
+    return onnx_model.model
+
+
+def insert_quant_nodes_at_boundaries(
+    model: ModelProto,
+    tensor_quant_overrides: TensorQuantOverridesHelper,
+    tensors_range: TensorsData,
+    reduce_range: bool = False,
+    calibrate_method: CalibrationMethod = CalibrationMethod.MinMax,
+    extra_options: dict[str, Any] = {},
+) -> ModelProto:
+    """Insert additional pair of quant nodes (Q/DQ or BFPQDQ or MXQDQ nodes) at the boundary tensors of two different precisions.
+    :param model: ONNX model path or ``ModelProto``.
+    :param TensorQuantOverridesHelper tensor_quant_overrides: Tensor quantization overrides.
+    :param TensorsData tensors_range: Data range for all quantizing tensors.
+    :param bool reduce_range: Whether to reduce the range of the quantized tensor.
+    :param CalibrationMethod calibrate_method: Calibration method, the default is CalibrationMethod.MinMax.
+    :param Dict[str, Any] extra_options: Options for the transformation.
+    :return: Model with additional quant node pairs inserted at the boundaries.
+    """
+    onnx_model = ONNXModel(model)
+    output_name_to_node = onnx_model.output_name_to_node()
+    input_name_to_nodes = onnx_model.input_name_to_nodes()
+
+    tensor_names: set[str] = set()
+    for graph_input in onnx_model.model.graph.input:
+        tensor_names.add(graph_input.name)
+    for graph_output in onnx_model.model.graph.output:
+        tensor_names.add(graph_output.name)
+    for initializer in onnx_model.model.graph.initializer:
+        tensor_names.add(initializer.name)
+    for node in onnx_model.nodes():
+        tensor_names.update([name for name in node.input if name])
+        tensor_names.update([name for name in node.output if name])
+
+    node_names = {node.name for node in onnx_model.nodes() if node.name}
+
+    def _unique_name(base: str, existing: set[str]) -> str:
+        if base not in existing:
+            existing.add(base)
+            return base
+        index = 1
+        while True:
+            candidate = f"{base}_{index}"
+            if candidate not in existing:
+                existing.add(candidate)
+                return candidate
+            index += 1
+
+    def _attr_to_key(attr: onnx.AttributeProto) -> tuple[str, Any]:
+        if attr.type == onnx.AttributeProto.INT:
+            value: Any = attr.i
+        elif attr.type == onnx.AttributeProto.FLOAT:
+            value = attr.f
+        elif attr.type == onnx.AttributeProto.STRING:
+            value = attr.s
+        # elif attr.type == onnx.AttributeProto.INTS:
+        #     value = tuple(attr.ints)
+        # elif attr.type == onnx.AttributeProto.FLOATS:
+        #     value = tuple(attr.floats)
+        # elif attr.type == onnx.AttributeProto.STRINGS:
+        #     value = tuple(attr.strings)
+        else:
+            value = repr(attr)
+        return attr.name, value
+
+    def _qtype_from_quant_node(node: NodeProto) -> Any:
+        if len(node.input) >= 3 and node.input[2]:
+            zp_init = onnx_model.get_initializer(node.input[2])
+            if zp_init is not None:
+                return zp_init.data_type
+        # if node.output and node.output[0]:
+        #     tt = onnx_model.get_tensor_type(node.output[0])
+        #     if tt:
+        #         return tt.elem_type
+        return None
+
+    def _signature_from_quant_node(node: NodeProto) -> tuple[str, str, Any]:
+        domain = node.domain if node.domain else "ai.onnx"
+        return ("quant", f"{domain}::{node.op_type}", _qtype_from_quant_node(node))
+
+    def _signature_from_fn_node(node: NodeProto) -> tuple[str, str, tuple[tuple[str, Any], ...]]:
+        domain = node.domain if node.domain else COP_DOMAIN
+        attrs = tuple(sorted(_attr_to_key(attr) for attr in node.attribute))
+        return ("fn", f"{domain}::{node.op_type}", attrs)
+
+    def _upstream_stage_from_input(
+        input_name: str,
+    ) -> (
+        tuple[
+            str,
+            tuple[str, str, Any] | tuple[str, str, tuple[tuple[str, Any], ...]],
+            tuple[Any, ...],
+            str,
+        ]
+        | None
+    ):
+        producer = output_name_to_node.get(input_name)
+
+        if producer and producer.op_type in DEQUANT_OP_TYPES:
+            quant = output_name_to_node.get(producer.input[0])
+            if quant and quant.op_type in QUANT_OP_TYPES:
+                signature = _signature_from_quant_node(quant)
+                upstream_source = quant.input[0] if len(quant.input) >= 1 and quant.input[0] else input_name
+                return "pair", signature, (quant, producer), upstream_source
+
+        if producer and producer.op_type in FN_OP_TYPES:
+            signature = _signature_from_fn_node(producer)
+            upstream_source = producer.input[0] if len(producer.input) >= 1 and producer.input[0] else input_name
+            return "fn", signature, (producer,), upstream_source
+
+        return None
+
+    def _downstream_stage_from_consumer(
+        node: NodeProto,
+    ) -> (
+        tuple[
+            str,
+            tuple[str, str, Any] | tuple[str, str, tuple[tuple[str, Any], ...]],
+            tuple[Any, ...],
+            str,
+        ]
+        | None
+    ):
+        if node.op_type in QUANT_OP_TYPES:
+            dq_consumers = input_name_to_nodes.get(node.output[0], [])
+            dq_node = next((consumer for consumer in dq_consumers if consumer.op_type in DEQUANT_OP_TYPES), None)
+            if dq_node:
+                signature = _signature_from_quant_node(node)
+                downstream_target = dq_node.output[0] if len(dq_node.output) >= 1 and dq_node.output[0] else ""
+                return "pair", signature, (node, dq_node), downstream_target
+
+        if node.op_type in FN_OP_TYPES:
+            signature = _signature_from_fn_node(node)
+            downstream_target = node.output[0] if len(node.output) >= 1 and node.output[0] else ""
+            return "fn", signature, (node,), downstream_target
+
+        return None
+
+    def _has_tensor_override(tensor_name: str) -> bool:
+        return (
+            tensor_quant_overrides.has_per_tensor_overrides(tensor_name)
+            or tensor_quant_overrides.has_per_channel_overrides(tensor_name)
+            if tensor_quant_overrides
+            else False
+        )
+
+    def _get_input_override_tensor_name(
+        input_name: str,
+        upstream_source_name: str,
+    ) -> str | None:
+        candidate_names = [input_name]
+        if upstream_source_name and upstream_source_name != input_name:
+            candidate_names.append(upstream_source_name)
+        for candidate_name in candidate_names:
+            if _has_tensor_override(candidate_name):
+                return candidate_name
+        return None
+
+    def _get_output_override_tensor_name(output_name: str, downstream_target: str = "") -> str | None:
+        candidate_names: list[str] = [output_name]
+        if downstream_target and downstream_target != output_name:
+            candidate_names.append(downstream_target)
+
+        for candidate_name in candidate_names:
+            if _has_tensor_override(candidate_name):
+                return candidate_name
+        return None
+
+    def _insert_stage_between(
+        source_tensor: str,
+        target_node: NodeProto,
+        target_input_name: str,
+        stage_kind: str,
+        stage_nodes: tuple[Any, ...],
+        qparam_tensor_name: str,
+        name_scope: str,
+    ) -> None:
+        if stage_kind == "pair":
+            quant_template = stage_nodes[0]
+            dequant_template = stage_nodes[1]
+            assert quant_template is not None
+            assert dequant_template is not None
+
+            new_quant = copy.deepcopy(quant_template)
+            new_dequant = copy.deepcopy(dequant_template)
+
+            quant_name_base = f"{name_scope}_additional_{quant_template.op_type}"
+            dequant_name_base = f"{name_scope}_additional_{dequant_template.op_type}"
+            new_quant.name = _unique_name(quant_name_base, node_names)
+            new_dequant.name = _unique_name(dequant_name_base, node_names)
+
+            quant_output = _unique_name(f"{qparam_tensor_name}_additional_q", tensor_names)
+            dequant_output = _unique_name(f"{qparam_tensor_name}_additional_dq", tensor_names)
+
+            qtype = _qtype_from_quant_node(quant_template)
+
+            scale_dtype: Any = np.float32
+            quant_scale_init = (
+                onnx_model.get_initializer(quant_template.input[1])
+                if len(quant_template.input) >= 2 and quant_template.input[1]
+                else None
+            )
+            if quant_scale_init is not None:
+                scale_dtype = onnx.helper.tensor_dtype_to_np_dtype(quant_scale_init.data_type)
+            # dequant_scale_init = (
+            #     onnx_model.get_initializer(dequant_template.input[1])
+            #     if len(dequant_template.input) >= 2 and dequant_template.input[1]
+            #     else None
+            # )
+            # elif dequant_scale_init is not None:
+            #    scale_dtype = onnx.helper.tensor_dtype_to_np_dtype(dequant_scale_init.data_type)
+
+            if qtype is not None:
+                scale_zp = _make_scale_zp_initializers(qparam_tensor_name, qtype, scale_dtype)
+                if scale_zp is not None and len(new_quant.input) >= 3:
+                    new_quant.input[1] = scale_zp[0]
+                    new_quant.input[2] = scale_zp[1]
+                    if len(new_dequant.input) >= 3:
+                        new_dequant.input[1] = scale_zp[0]
+                        new_dequant.input[2] = scale_zp[1]
+
+            new_quant.input[0] = source_tensor
+            new_quant.output[0] = quant_output
+            new_dequant.input[0] = quant_output
+            new_dequant.output[0] = dequant_output
+
+            onnx_model.replace_node_input(target_node, target_input_name, dequant_output)
+            onnx_model.add_node(new_quant)
+            onnx_model.add_node(new_dequant)
+            return None
+
+        fn_template = stage_nodes[0]
+        assert fn_template is not None
+
+        new_fn = copy.deepcopy(fn_template)
+        fn_name_base = f"{name_scope}_additional_{fn_template.op_type}"
+        new_fn.name = _unique_name(fn_name_base, node_names)
+        fn_output = _unique_name(f"{qparam_tensor_name}_additional_fn", tensor_names)
+        new_fn.input[0] = source_tensor
+        new_fn.output[0] = fn_output
+
+        onnx_model.replace_node_input(target_node, target_input_name, fn_output)
+        onnx_model.add_node(new_fn)
+        return None
+
+    def _make_scale_zp_initializers(tensor_name: str, qtype: int, scale_dtype: Any) -> tuple[str, str] | None:
+        if tensors_range is None or tensor_name not in tensors_range:
+            logger.warning(
+                f"Skip recomputing boundary scale/zp for tensor {tensor_name} because calibration range is unavailable."
+            )
+            return None
+
+        td = tensors_range[tensor_name]
+        assert hasattr(td, "range_value"), f"Invalid tensor range {td} without range_value"
+
+        rmin, rmax = td.range_value[0], td.range_value[1]
+        symmetric = extra_options.get("ActivationSymmetric", qtype in [onnx.TensorProto.INT8, onnx.TensorProto.INT16])
+        use_pof2s = extra_options.get("UsePowerOf2Scale", True)
+
+        qmin, qmax = get_qmin_qmax_for_qType(qtype, reduce_range=reduce_range, symmetric=symmetric)
+        zero_point, scale = compute_scale_zp(
+            rmin=rmin,
+            rmax=rmax,
+            qmin=qmin,
+            qmax=qmax,
+            element_type=qtype,
+            method=calibrate_method,
+            symmetric=symmetric,
+            use_pof2s=use_pof2s,
+        )
+
+        scale_np = np.asarray(scale, dtype=scale_dtype).reshape(())
+        zp_np_dtype = onnx.helper.tensor_dtype_to_np_dtype(qtype)
+        zp_np = np.asarray(zero_point, dtype=zp_np_dtype).reshape(())
+        scale_name = _unique_name(f"{tensor_name}_additional_scale", tensor_names)
+        zp_name = _unique_name(f"{tensor_name}_additional_zero_point", tensor_names)
+
+        onnx_model.add_initializer(onnx.numpy_helper.from_array(scale_np, scale_name))
+        onnx_model.add_initializer(onnx.numpy_helper.from_array(zp_np, zp_name))
+        return scale_name, zp_name
+
+    # Phase 1: collect all candidate boundaries and their upstream/downstream stage snapshots.
+    # This avoids stage detection being affected by nodes inserted earlier in the same pass.
+    boundary_candidates: list[dict[str, Any]] = []
+    for node in list(onnx_model.nodes()):
+        if node.op_type in QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES:
+            continue
+
+        input_stage_infos: list[dict[str, Any]] = []
+        for input_index, input_name in enumerate(node.input):
+            if node.op_type not in ["Concat", "ConcatV2"] and input_index > 0:
+                continue
+            # if not input_name:
+            #    continue
+
+            upstream_stage = _upstream_stage_from_input(input_name)
+            if upstream_stage:
+                stage_kind, stage_signature, stage_nodes, upstream_source_name = upstream_stage
+                input_override_tensor_name = _get_input_override_tensor_name(input_name, upstream_source_name)
+                input_stage_infos.append(
+                    {
+                        "input_name": input_name,
+                        "stage_kind": stage_kind,
+                        "stage_signature": stage_signature,
+                        "stage_nodes": stage_nodes,
+                        "input_override_tensor_name": input_override_tensor_name,
+                    }
+                )
+
+        template_input = next((info for info in input_stage_infos if info["input_override_tensor_name"] is None), None)
+        if template_input is not None:
+            for info in input_stage_infos:
+                if info["input_name"] == template_input["input_name"]:
+                    continue
+                if info["stage_signature"] == template_input["stage_signature"]:
+                    continue
+                qparam_tensor_name = info["input_override_tensor_name"] or info["input_name"]
+                boundary_candidates.append(
+                    {
+                        "candidate_type": "input_align",
+                        "node": node,
+                        "input_name": info["input_name"],
+                        "stage_kind": template_input["stage_kind"],
+                        "stage_nodes": template_input["stage_nodes"],
+                        "qparam_tensor_name": qparam_tensor_name,
+                    }
+                )
+
+        for info in input_stage_infos:
+            input_name = info["input_name"]
+            stage_kind = info["stage_kind"]
+            stage_signature = info["stage_signature"]
+            stage_nodes = info["stage_nodes"]
+            input_override_tensor_name = info["input_override_tensor_name"]
+
+            for output_name in node.output:
+                # if not output_name:
+                #     continue
+
+                consumers = input_name_to_nodes.get(output_name, [])
+                if not consumers:
+                    continue
+                consumer = consumers[0]
+
+                downstream_stage = _downstream_stage_from_consumer(consumer)
+                if downstream_stage is None:
+                    continue
+                downstream_kind, downstream_signature, downstream_nodes, downstream_target = downstream_stage
+
+                if downstream_signature == stage_signature:
+                    continue
+
+                output_override_tensor_name = _get_output_override_tensor_name(output_name, downstream_target)
+                boundary_candidates.append(
+                    {
+                        "candidate_type": "output_boundary",
+                        "node": node,
+                        "input_name": input_name,
+                        "output_name": output_name,
+                        "consumer": consumer,
+                        "stage_kind": stage_kind,
+                        "stage_nodes": stage_nodes,
+                        "downstream_kind": downstream_kind,
+                        "downstream_nodes": downstream_nodes,
+                        "input_override_tensor_name": input_override_tensor_name,
+                        "output_override_tensor_name": output_override_tensor_name,
+                    }
+                )
+
+    # Phase 2: insert nodes based on collected snapshots.
+    inserted_count = 0
+    inserted_input_edges: set[tuple[str, str]] = set()
+    inserted_output_edges: set[tuple[str, str]] = set()
+    for candidate in boundary_candidates:
+        candidate_type = candidate.get("candidate_type", "output_boundary")
+        node = candidate["node"]
+
+        if candidate_type == "input_align":
+            input_name = candidate["input_name"]
+            stage_kind = candidate["stage_kind"]
+            stage_nodes = candidate["stage_nodes"]
+            qparam_tensor_name = candidate["qparam_tensor_name"]
+
+            input_edge_key = (node.name or node.op_type, input_name)
+            if input_edge_key not in inserted_input_edges:
+                _insert_stage_between(
+                    source_tensor=input_name,
+                    target_node=node,
+                    target_input_name=input_name,
+                    stage_kind=stage_kind,
+                    stage_nodes=stage_nodes,
+                    qparam_tensor_name=qparam_tensor_name,
+                    name_scope=f"{node.name or node.op_type}_{qparam_tensor_name}_align",
+                )
+                inserted_input_edges.add(input_edge_key)
+                inserted_count += 1
+                continue
+
+        input_name = candidate["input_name"]
+        output_name = candidate["output_name"]
+        consumer = candidate["consumer"]
+        stage_kind = candidate["stage_kind"]
+        stage_nodes = candidate["stage_nodes"]
+        input_override_tensor_name = candidate["input_override_tensor_name"]
+        output_override_tensor_name = candidate["output_override_tensor_name"]
+
+        if input_override_tensor_name is None and output_override_tensor_name is None:
+            logger.warning(
+                f"There is a precision inconsistency between input tensor {input_name} and output tensor {output_name} "
+                f"of node {node.name or node.op_type}, please check the quantization configuration."
+            )
+            continue
+
+        output_edge_key = (consumer.name or consumer.op_type, output_name)
+        if output_edge_key not in inserted_output_edges:
+            _insert_stage_between(
+                source_tensor=output_name,
+                target_node=consumer,
+                target_input_name=output_name,
+                stage_kind=stage_kind,
+                stage_nodes=stage_nodes,
+                qparam_tensor_name=output_override_tensor_name,
+                name_scope=f"{node.name or node.op_type}_{output_override_tensor_name}",
+            )
+            inserted_output_edges.add(output_edge_key)
+            inserted_count += 1
+
+    if inserted_count > 0:
+        logger.info(f"Inserted {inserted_count} quant nodes at the boundary tensors of two different precisions.")
+        onnx_model.topological_sort()
+
     return onnx_model.model
 
 

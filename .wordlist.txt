@@ -326,6 +326,7 @@ emb
 embeddingbag
 EmbeddingBag
 embeddings
+EnableDualQuantNodePairs
 EnableNPUCnn
 EnableSubgraph
 EnableVaimlBF
