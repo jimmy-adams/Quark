@@ -101,6 +101,13 @@ class NativeModelInfoBuilder:
                 child_module, mod_name, param_dict, compressed=compressed, reorder=reorder
             )
             module_dict[key] = child_result  # type: ignore
+
+        # Save registered buffers (e.g. smooth_factor) directly on this module.
+        for buf_name, buf_tensor in module.named_buffers(recurse=False):
+            buf_key = name + "." + buf_name
+            module_dict[buf_name] = buf_key
+            param_dict[buf_key] = buf_tensor.detach()
+
         return module_dict
 
     def build_model_info(

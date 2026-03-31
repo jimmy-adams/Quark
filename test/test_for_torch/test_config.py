@@ -6,7 +6,7 @@
 import pytest
 import torch.nn as nn
 
-from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
+from quark.torch.quantization.config.config import AlgoConfig, QConfig, QLayerConfig, QTensorConfig, SVDQuantConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
 from quark.torch.quantization.observer.observer import PerTensorMinMaxObserver
 
@@ -53,3 +53,17 @@ def test_reload_config():
     with pytest.raises(Exception) as e_info:
         _ = QConfig.from_dict(config_dict)
     assert "from a dictionary using custom `layer_type_quantization_config`" in str(e_info.value)
+
+
+def test_svdquant_config_instantiation():
+    cfg = SVDQuantConfig()
+    assert cfg.name == "svdquant"
+    assert cfg.svd_rank == 32
+    assert isinstance(cfg, AlgoConfig)
+
+
+def test_svdquant_config_from_dict():
+    d = {"name": "svdquant", "svd_rank": 16, "smooth_alpha": 0.3}
+    cfg = SVDQuantConfig.from_dict(d)
+    assert cfg.svd_rank == 16
+    assert cfg.smooth_alpha == 0.3

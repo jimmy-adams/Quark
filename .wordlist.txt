@@ -833,6 +833,7 @@ PreTrainedModel
 PrintSummary
 profiler
 ProfileStep
+programmatically
 proj
 proto
 protobuf
@@ -962,6 +963,7 @@ RemoveQDQMulAdd
 Repalce
 ReplaceClip
 repo
+reproducibility
 rescaled
 rescales
 rescaling
@@ -990,6 +992,7 @@ RotationConfig
 RoundType
 RSS
 rst
+RTN
 runnable
 Runtime's
 RuntimeException
@@ -1010,6 +1013,7 @@ ScaleType
 sd
 sdxl
 SDXL
+SDXL's
 SelectiveUpdate
 SelectMaxMemLayer
 seqlen
@@ -1076,6 +1080,8 @@ SummaryMetric
 SupportsReplaceNumClasses
 svc
 SVD
+SVDQuant
+SVDQuantConfig
 sym
 SYM
 symmetrize
@@ -1091,6 +1097,7 @@ TensorQuantOverrides
 TensorsRangeFile
 testdata
 testenc
+testSVDQuant
 textwrap
 THUDM
 Tianping's

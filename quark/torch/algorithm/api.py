@@ -23,6 +23,7 @@ from quark.torch.algorithm.gptq.gptq import GptqProcessor
 from quark.torch.algorithm.osscar.osscar import OsscarProcessor
 from quark.torch.algorithm.qronos.qronos import QronosProcessor
 from quark.torch.algorithm.rotation.rotation import RotationProcessor
+from quark.torch.algorithm.svdquant.svdquant import SVDQuantProcessor
 from quark.torch.algorithm.utils.auto_config import add_auto_config, is_auto_config_needed
 from quark.torch.algorithm.utils.utils import get_device_map, set_device_map
 from quark.torch.pruning.config import PConfig as Pruning_Config
@@ -49,6 +50,7 @@ PROCESSOR_MAP = {
     "blockwise_tuning": BlockwiseTuningProcessor,
     "blockwise_joint_tuning": BlockwiseJointTuningProcessor,
     "layer_importance_depth_pruning": LayerImportancePrunerProcessor,
+    "svdquant": SVDQuantProcessor,
 }
 
 

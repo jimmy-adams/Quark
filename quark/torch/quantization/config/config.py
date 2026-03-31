@@ -2122,6 +2122,8 @@ def _load_quant_algo_config_from_dict(algo_config_dict: dict[str, Any]) -> AlgoC
         return cast(AlgoConfig, AutoSmoothQuantConfig.from_dict(algo_config_dict))
     elif algo_config_dict["name"] == "qronos":  # pragma: no cover
         return cast(AlgoConfig, QronosConfig.from_dict(algo_config_dict))
+    elif algo_config_dict["name"] == "svdquant":
+        return cast(AlgoConfig, SVDQuantConfig.from_dict(algo_config_dict))
     else:
         raise ValueError(f"Unknown algorithm name {algo_config_dict['name']}")
 
@@ -2647,3 +2649,41 @@ class QronosConfig(AlgoConfig):
 
         if self.block_size <= 0:
             raise ValueError(f"Number of blocks must be positive, got {self.block_size}.")
+
+
+@dataclass
+class SVDQuantConfig(AlgoConfig):
+    """Configuration for SVDQuant (SVD-based low-rank error correction).
+
+    When ``search_alpha`` is True (the default), the smoothing migration
+    strength *alpha* is searched independently for each layer to minimise
+    post-SVD layer output MSE on calibration data, matching the original
+    SVDQuant paper.  Set to False to use a fixed global ``smooth_alpha``.
+
+    When ``use_gptq`` is True, residual weights are quantised via GPTQ
+    (Hessian-based column-wise optimisation) instead of RTN.
+    """
+
+    name: str = "svdquant"
+    svd_rank: int = 32
+    smooth_alpha: float = 0.5
+    search_alpha: bool = True
+    alpha_candidates: list[float] | None = None
+    alpha_search_max_samples: int = 8
+    exclude_patterns: list[str] = field(
+        default_factory=lambda: [
+            "time_embedding",
+            "add_time_proj",
+            "conv_in",
+            "conv_out",
+            "time_proj",
+        ]
+    )
+    min_layer_size: int = 256
+    use_gptq: bool = False
+    gptq_n_bits: int = 4
+    gptq_symmetric: bool = True
+    gptq_group_size: int = -1
+    gptq_blocksize: int = 128
+    gptq_percdamp: float = 0.01
+    gptq_actorder: bool = False

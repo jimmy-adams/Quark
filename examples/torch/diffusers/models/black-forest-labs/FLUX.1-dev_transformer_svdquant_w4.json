@@ -1,0 +1,42 @@
+{
+  "module_names": [
+    "transformer"
+  ],
+  "quant_configs": {
+    "transformer": {
+      "quant_scheme": "w_int4_per_channel_sym",
+      "exclude_layers": [
+        "*x_embedder*",
+        "*context_embedder*",
+        "*time_text_embed*",
+        "*norm_out*",
+        "*proj_out*",
+        "*correction*"
+      ],
+      "algo_configs": [
+        {
+          "name": "svdquant",
+          "svd_rank": 32,
+          "smooth_alpha": 0.5,
+          "exclude_patterns": [
+            "x_embedder",
+            "context_embedder",
+            "time_text_embed",
+            "norm_out",
+            "proj_out",
+            "norm1.linear",
+            "norm1_context.linear"
+          ],
+          "min_layer_size": 256,
+          "use_gptq": false,
+          "gptq_n_bits": 4,
+          "gptq_symmetric": true,
+          "gptq_group_size": -1,
+          "gptq_blocksize": 128,
+          "gptq_percdamp": 0.01,
+          "gptq_actorder": false
+        }
+      ]
+    }
+  }
+}

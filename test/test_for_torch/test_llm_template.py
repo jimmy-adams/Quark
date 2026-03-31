@@ -113,6 +113,7 @@ def test_supported_schemes():
         "int4_wo_64",
         "int4_wo_128",
         "int4_wo_per_channel",
+        "int4_wa_64",
         "uint4_wo_32",
         "uint4_wo_64",
         "uint4_wo_128",
@@ -954,3 +955,22 @@ def test_get_config_with_algo_configs():
     # Verify that the template's original config is not modified
     default_config = template.get_config("int4_wo_128", algorithm="awq")
     assert default_config.algo_config[0] is not custom_awq_config
+
+
+def test_int4_weight_and_activation_scheme():
+    from quark.torch.quantization.config.template import Int4WeightAndActivationScheme
+
+    scheme = Int4WeightAndActivationScheme(group_size=64)
+    cfg = scheme.config
+    assert cfg is not None
+    assert cfg.weight is not None
+    assert cfg.input_tensors is not None
+
+
+def test_scheme_collection_w4a4():
+    from quark.torch.quantization.config.template import QuantizationSchemeCollection
+
+    coll = QuantizationSchemeCollection()
+    scheme = coll.get_scheme("int4_wa_64")
+    cfg = scheme.config
+    assert cfg is not None

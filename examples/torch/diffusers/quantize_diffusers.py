@@ -343,6 +343,13 @@ def quant_module(pipe, module_name, quant_config, exclude_layers, algo_configs, 
         quant_config = replace(quant_config, exclude=exclude_layers)
         # Apply smooth quant
         for algo_config in algo_configs:
+            if algo_config["name"] == "svdquant":
+                from quark.torch.algorithm.svdquant.svdquant import SVDQuantProcessor
+                from quark.torch.quantization.config.config import SVDQuantConfig
+
+                svdquant_config = SVDQuantConfig.from_dict(algo_config)
+                processor = SVDQuantProcessor(model, svdquant_config, dataloader)
+                processor.apply()
             if algo_config["name"] == "smooth":
                 cache_act_scales = None
                 cache_act_scales = smoothquant.calibrate_smoothquant(model, dataloader)

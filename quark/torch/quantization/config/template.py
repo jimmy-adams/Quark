@@ -60,6 +60,21 @@ class Int4WeightOnlyScheme(QuantizationScheme):
         return QLayerConfig(weight=weight_spec)
 
 
+class Int4WeightAndActivationScheme(QuantizationScheme):
+    """Scheme for INT4 weight and activation quantization."""
+
+    def __init__(self, group_size: int):
+        self.group_size = group_size
+
+    @property
+    def config(self) -> QLayerConfig:
+        weight_spec = Int4PerGroupSpec(
+            ch_axis=-1, is_dynamic=False, scale_type="float", group_size=self.group_size
+        ).to_quantization_spec()
+        act_spec = Int4PerGroupSpec(ch_axis=-1, is_dynamic=True, group_size=self.group_size).to_quantization_spec()
+        return QLayerConfig(weight=weight_spec, input_tensors=act_spec)
+
+
 class Int4WeightOnlyPerChannelScheme(QuantizationScheme):
     """Scheme for INT4 weight-only per-channel quantization."""
 
@@ -287,6 +302,9 @@ class QuantizationSchemeCollection:
         self._schemes["int4_wo_64"] = Int4WeightOnlyScheme(group_size=64)
         self._schemes["int4_wo_128"] = Int4WeightOnlyScheme(group_size=128)
         self._schemes["int4_wo_per_channel"] = Int4WeightOnlyPerChannelScheme()
+
+        # INT4 weight + activation schemes
+        self._schemes["int4_wa_64"] = Int4WeightAndActivationScheme(group_size=64)
 
         # UINT4 weight-only schemes
         self._schemes["uint4_wo_32"] = Uint4WeightOnlyScheme(group_size=32)
