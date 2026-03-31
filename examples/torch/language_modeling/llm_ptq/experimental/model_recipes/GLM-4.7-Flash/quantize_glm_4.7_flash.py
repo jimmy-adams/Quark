@@ -167,7 +167,7 @@ def _register_glm47_flash_template() -> None:
             # layer-0 is a dense MLP (first_k_dense_replace=1)
             "model.layers.0.mlp.*",
         ],
-        awq_config=_build_glm4_moe_lite_awq_config(),
+        algorithm_configs={"awq": _build_glm4_moe_lite_awq_config()},
     )
     LLMTemplate.register_template(glm47_flash_template)
     logger.info("Registered LLMTemplate: %s", model_type)

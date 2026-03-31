@@ -10,17 +10,13 @@ import torch.nn as nn
 
 from quark.common.utils.log import ScreenLogger
 from quark.torch.export.main_export.quant_config_parser import get_layer_quant_config
-from quark.torch.quantization.config.algo_configs import get_algo_config
+from quark.torch.quantization.config.algo_configs import get_algo_config, get_supported_algorithm_types
 from quark.torch.quantization.config.config import (
     AlgoConfig,
-    AutoSmoothQuantConfig,
-    AWQConfig,
     BFP16Spec,
     FP4PerGroupSpec,
     FP8E4M3PerChannelSpec,
     FP8E4M3PerTensorSpec,
-    GPTAQConfig,
-    GPTQConfig,
     Int4PerChannelSpec,
     Int4PerGroupSpec,
     Int8PerTensorSpec,
@@ -30,11 +26,8 @@ from quark.torch.quantization.config.config import (
     OCP_MXFP6E3M2Spec,
     QConfig,
     QLayerConfig,
-    QronosConfig,
     RocFP4Spec,
-    RotationConfig,
     ScaleQuantSpec,
-    SmoothQuantConfig,
     Uint4PerChannelSpec,
     Uint4PerGroupSpec,
 )
@@ -375,11 +368,11 @@ class LLMTemplate:
     :param List[str] kv_layers_name: List of k_proj and v_proj layer name patterns to match. Default is ``None``.
     :param Union[str, List[str]] q_layer_name: q_proj layer name pattern to match. Default is ``None``.
     :param List[str] exclude_layers_name: List of layer name patterns to exclude from quantization. Default is ``[]``.
-    :param AWQConfig awq_config: Configuration for AWQ algorithm. Default is ``None``.
-    :param GPTQConfig gptq_config: Configuration for GPTQ algorithm. Default is ``None``.
-    :param SmoothQuantConfig smoothquant_config: Configuration for SmoothQuant algorithm. Default is ``None``.
-    :param AutoSmoothQuantConfig autosmoothquant_config: Configuration for AutoSmoothQuant algorithm. Default is ``None``.
-    :param RotationConfig rotation_config: Configuration for Rotation algorithm. Default is ``None``.
+    :param Optional[Dict[str, AlgoConfig]] algorithm_configs: Dictionary of algorithm names to algorithm
+        configurations. Example: ``{"awq": custom_awq_config, "gptq": custom_gptq_config}``. Default is ``None``.
+    :param Dict[str, AlgoConfig] legacy_algorithm_parameters: Legacy keyword arguments in ``<algorithm>_config``
+        form (for backward compatibility). Passing these will emit a deprecation warning. Use
+        ``algorithm_configs`` for new code.
 
     Note:
         - The quantization schemes supported by the template are:
@@ -402,8 +395,10 @@ class LLMTemplate:
         - The quantization algorithms supported by the template are:
             - awq
             - gptq
+            - gptaq
             - smoothquant
             - autosmoothquant
+            - qronos
             - rotation
         - The KV cache schemes supported by the template are:
             - fp8
@@ -434,7 +429,7 @@ class LLMTemplate:
     _templates: dict[str, LLMTemplate] = {}
     _SCHEME_COLLECTION = QuantizationSchemeCollection()
     _SUPPORTED_SCHEMES = _SCHEME_COLLECTION.get_supported_schemes()
-    _SUPPORTED_ALGORITHMS = ["awq", "gptq", "gptaq", "smoothquant", "autosmoothquant", "qronos", "rotation"]
+    _SUPPORTED_ALGORITHMS = get_supported_algorithm_types()
     _SUPPORTED_KV_CACHE_SCHEMES = ["fp8"]
     _SUPPORTED_ATTENTION_SCHEMES = ["fp8"]
 
@@ -443,15 +438,10 @@ class LLMTemplate:
         model_type: str,
         kv_layers_name: list[str] | None = None,
         q_layer_name: str | list[str] | None = None,
-        exclude_layers_name: list[str] = [],
-        awq_config: AWQConfig | None = None,
-        gptq_config: GPTQConfig | None = None,
-        gptaq_config: GPTAQConfig | None = None,
-        qronos_config: QronosConfig | None = None,
-        smoothquant_config: SmoothQuantConfig | None = None,
-        autosmoothquant_config: AutoSmoothQuantConfig | None = None,
-        rotation_config: RotationConfig | None = None,
         gate_up_layers_name: list[str] | None = None,
+        exclude_layers_name: list[str] = [],
+        algorithm_configs: dict[str, AlgoConfig | None] | None = None,
+        **legacy_algorithm_parameters: AlgoConfig | None,
     ):
         self.model_type = model_type
         self.kv_layers_name = kv_layers_name
@@ -460,15 +450,52 @@ class LLMTemplate:
         # Model-specific gate/up projection layer names for shared scale groups.
         self.gate_up_layers_name = gate_up_layers_name if gate_up_layers_name is not None else ["gate_proj", "up_proj"]
 
-        # Algorithm-specific configuration fields
+        # Algorithm-specific configuration fields. New code should use
+        # `algorithm_configs`; `legacy_algorithm_parameters` is kept only
+        # for backward compatibility and emits a deprecation warning.
         self.algo_config: dict[str, AlgoConfig | None] = {}
-        self.algo_config["awq"] = awq_config
-        self.algo_config["gptq"] = gptq_config
-        self.algo_config["gptaq"] = gptaq_config
-        self.algo_config["qronos"] = qronos_config
-        self.algo_config["smoothquant"] = smoothquant_config
-        self.algo_config["autosmoothquant"] = autosmoothquant_config
-        self.algo_config["rotation"] = rotation_config
+        for supported_algorithm_name in self._SUPPORTED_ALGORITHMS:
+            self.algo_config[supported_algorithm_name] = None
+
+        supported_legacy_parameter_to_algorithm_name = {
+            f"{supported_algorithm_name}_config": supported_algorithm_name
+            for supported_algorithm_name in self._SUPPORTED_ALGORITHMS
+        }
+
+        legacy_algorithm_parameter_names: list[str] = []
+        for legacy_parameter_name, algorithm_config in legacy_algorithm_parameters.items():
+            algorithm_name = supported_legacy_parameter_to_algorithm_name.get(legacy_parameter_name)
+            if algorithm_name is None:
+                supported_legacy_parameter_names = sorted(supported_legacy_parameter_to_algorithm_name.keys())
+                raise ValueError(
+                    f"Unsupported legacy algorithm keyword '{legacy_parameter_name}'. "
+                    "Legacy algorithm keyword arguments must use the '<algorithm>_config' format "
+                    f"and one of {supported_legacy_parameter_names}. "
+                    "Use `algorithm_configs` for new code."
+                )
+
+            self.algo_config[algorithm_name] = algorithm_config
+            legacy_algorithm_parameter_names.append(legacy_parameter_name)
+
+        if legacy_algorithm_parameter_names:
+            sorted_parameter_names = sorted(legacy_algorithm_parameter_names)
+            deprecation_message = (
+                "Deprecated keyword arguments were used when initializing `LLMTemplate`: "
+                f"{sorted_parameter_names}. These legacy keyword arguments will be removed soon. "
+                "Please configure algorithm parameters with `algorithm_configs`, for example "
+                "`LLMTemplate(..., algorithm_configs={'awq': custom_awq_config})`."
+            )
+            logger.warning(deprecation_message)
+
+        if algorithm_configs is not None:
+            for algorithm_name, algorithm_config in algorithm_configs.items():
+                normalized_algorithm_name = algorithm_name.lower()
+                if normalized_algorithm_name not in self._SUPPORTED_ALGORITHMS:
+                    raise ValueError(
+                        f"Unsupported algorithm '{algorithm_name}' in `algorithm_configs`. "
+                        f"Supported algorithms: {self._SUPPORTED_ALGORITHMS}."
+                    )
+                self.algo_config[normalized_algorithm_name] = algorithm_config
 
     @classmethod
     def list_available(cls: type[LLMTemplate]) -> list[str]:
@@ -672,7 +699,8 @@ class LLMTemplate:
             if isinstance(algorithm, str):
                 algorithm = [algorithm]
             for algo in algorithm:
-                if algo not in self._SUPPORTED_ALGORITHMS:
+                normalized_algorithm_name = algo.lower()
+                if normalized_algorithm_name not in self._SUPPORTED_ALGORITHMS:
                     raise ValueError(f"Unsupported algorithm: {algo}")
         # Check if the KV cache scheme is supported
         if kv_cache_scheme and kv_cache_scheme not in self._SUPPORTED_KV_CACHE_SCHEMES:
@@ -842,134 +870,57 @@ DEFAULT_TEMPLATES = {
         "kv_layers_name": ["*query_key_value"],
         "q_layer_name": "*query_key_value",
         "exclude_layers_name": ["transformer.output_layer"],
-        "awq_config": "chatglm",
-        "gptq_config": "chatglm",
-        "gptaq_config": "chatglm",
-        "qronos_config": "chatglm",
-        "smoothquant_config": "chatglm",
-        "autosmoothquant_config": "chatglm",
-        "rotation_config": "chatglm",
     },
     "cohere": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "cohere",
-        "gptq_config": "cohere",
-        "gptaq_config": "cohere",
-        "qronos_config": "cohere",
-        "smoothquant_config": "cohere",
-        "autosmoothquant_config": "cohere",
-        "rotation_config": "cohere",
     },
     "dbrx": {
         "kv_layers_name": ["*Wqkv"],
         "q_layer_name": "*Wqkv",
         "exclude_layers_name": ["lm_head", "*router.layer"],
         "gate_up_layers_name": ["w1", "v1"],
-        "awq_config": "dbrx",
-        "gptq_config": "dbrx",
-        "gptaq_config": "dbrx",
-        "qronos_config": "dbrx",
-        "smoothquant_config": "dbrx",
-        "autosmoothquant_config": "dbrx",
-        "rotation_config": "dbrx",
     },
     "deepseek": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
-        "awq_config": "deepseek",
-        "gptq_config": "deepseek",
-        "gptaq_config": "deepseek",
-        "qronos_config": "deepseek",
-        "smoothquant_config": "deepseek",
-        "autosmoothquant_config": "deepseek",
-        "rotation_config": "deepseek",
     },
     "deepseek_v2": {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
         "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
-        "awq_config": "deepseek_v2",
-        "gptq_config": "deepseek_v2",
-        "gptaq_config": "deepseek_v2",
-        "qronos_config": "deepseek_v2",
-        "smoothquant_config": "deepseek_v2",
-        "autosmoothquant_config": "deepseek_v2",
-        "rotation_config": "deepseek_v2",
     },
     "deepseek_v3": {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
         "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
-        "awq_config": "deepseek_v3",
-        "gptq_config": "deepseek_v3",
-        "gptaq_config": "deepseek_v3",
-        "qronos_config": "deepseek_v3",
-        "smoothquant_config": "deepseek_v3",
-        "autosmoothquant_config": "deepseek_v3",
-        "rotation_config": "deepseek_v3",
     },
     "deepseek_v32": {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
         "exclude_layers_name": ["lm_head", "*mlp.gate", "model.layers.61.*", "*self_attn*"],
-        "awq_config": "deepseek_v32",
-        "gptq_config": "deepseek_v32",
-        "gptaq_config": "deepseek_v32",
-        "qronos_config": "deepseek_v32",
-        "smoothquant_config": "deepseek_v32",
-        "autosmoothquant_config": "deepseek_v32",
-        "rotation_config": "deepseek_v32",
     },
     "deepseek_vl_v2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": ["*q_proj"],
         "exclude_layers_name": ["lm_head", "model.sam_model*", "model.vision_model*", "model.projector*"],
-        "awq_config": "deepseek_vl_v2",
-        "gptq_config": "deepseek_vl_v2",
-        "gptaq_config": "deepseek_vl_v2",
-        "qronos_config": "deepseek_vl_v2",
-        "smoothquant_config": "deepseek_vl_v2",
-        "autosmoothquant_config": "deepseek_vl_v2",
-        "rotation_config": "deepseek_vl_v2",
     },
     "gemma2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "gemma2",
-        "gptq_config": "gemma2",
-        "gptaq_config": "gemma2",
-        "qronos_config": "gemma2",
-        "smoothquant_config": "gemma2",
-        "autosmoothquant_config": "gemma2",
-        "rotation_config": "gemma2",
     },
     "gemma3": {
         "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
         "q_layer_name": "*language_model.*q_proj",
         "exclude_layers_name": ["*vision_tower*", "*multi_modal_projector*", "*lm_head"],
-        "awq_config": "gemma3",
-        "gptq_config": "gemma3",
-        "gptaq_config": "gemma3",
-        "qronos_config": "gemma3",
-        "smoothquant_config": "gemma3",
-        "autosmoothquant_config": "gemma3",
-        "rotation_config": "gemma3",
     },
     "gemma3_text": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["*lm_head"],
-        "awq_config": "gemma3_text",
-        "gptq_config": "gemma3_text",
-        "gptaq_config": "gemma3_text",
-        "qronos_config": "gemma3_text",
-        "smoothquant_config": "gemma3_text",
-        "autosmoothquant_config": "gemma3_text",
-        "rotation_config": "gemma3_text",
     },
     "glm4_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -983,74 +934,32 @@ DEFAULT_TEMPLATES = {
             "*mlp.gate_proj",
             "*mlp.up_proj",
         ],
-        "awq_config": "glm4_moe",
-        "gptq_config": "glm4_moe",
-        "gptaq_config": "glm4_moe",
-        "qronos_config": "glm4_moe",
-        "smoothquant_config": "glm4_moe",
-        "autosmoothquant_config": "glm4_moe",
-        "rotation_config": "glm4_moe",
     },
     "gptj": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "gptj",
-        "gptq_config": "gptj",
-        "gptaq_config": "gptj",
-        "qronos_config": "gptj",
-        "smoothquant_config": "gptj",
-        "autosmoothquant_config": "gptj",
-        "rotation_config": "gptj",
     },
     "gpt_oss": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*router*"],
-        "awq_config": "gpt_oss",
-        "gptq_config": "gpt_oss",
-        "gptaq_config": "gpt_oss",
-        "qronos_config": "gpt_oss",
-        "smoothquant_config": "gpt_oss",
-        "autosmoothquant_config": "gpt_oss",
-        "rotation_config": "gpt_oss",
     },
     "granitemoehybrid": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*router*"],
-        "awq_config": "granitemoehybrid",
-        "gptq_config": "granitemoehybrid",
-        "gptaq_config": "granitemoehybrid",
-        "qronos_config": "granitemoehybrid",
-        "smoothquant_config": "granitemoehybrid",
-        "autosmoothquant_config": "granitemoehybrid",
-        "rotation_config": "granitemoehybrid",
     },
     "grok-1": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
         "gate_up_layers_name": ["linear", "linear_v"],
-        "awq_config": "grok-1",
-        "gptq_config": "grok-1",
-        "gptaq_config": "grok-1",
-        "qronos_config": "grok-1",
-        "smoothquant_config": "grok-1",
-        "autosmoothquant_config": "grok-1",
-        "rotation_config": "grok-1",
     },
     "instella": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "instella",
-        "gptq_config": "instella",
-        "gptaq_config": "instella",
-        "qronos_config": "instella",
-        "smoothquant_config": "instella",
-        "autosmoothquant_config": "instella",
-        "rotation_config": "instella",
     },
     "kimi_k25": {
         "kv_layers_name": ["*kv_a_proj_with_mqa", "*kv_b_proj"],
@@ -1066,25 +975,11 @@ DEFAULT_TEMPLATES = {
             "*mm_projector*",
             "*vision_tower*",
         ],
-        "awq_config": "kimi_k25",
-        "gptq_config": "kimi_k25",
-        "gptaq_config": "kimi_k25",
-        "qronos_config": "kimi_k25",
-        "smoothquant_config": "kimi_k25",
-        "autosmoothquant_config": "kimi_k25",
-        "rotation_config": "kimi_k25",
     },
     "llama": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "llama",
-        "gptq_config": "llama",
-        "gptaq_config": "llama",
-        "qronos_config": "llama",
-        "smoothquant_config": "llama",
-        "autosmoothquant_config": "llama",
-        "rotation_config": "llama",
     },
     "llama4": {
         "kv_layers_name": ["*language_model.*.k_proj", "*language_model.*.v_proj"],
@@ -1095,170 +990,72 @@ DEFAULT_TEMPLATES = {
             "vision_model*",
             "*lm_head",
         ],
-        "awq_config": "llama4",
-        "gptq_config": "llama4",
-        "gptaq_config": "llama4",
-        "qronos_config": "llama4",
-        "smoothquant_config": "llama4",
-        "autosmoothquant_config": "llama4",
-        "rotation_config": "llama4",
     },
     "minimax_m2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*block_sparse_moe.gate*", "*self_attn*"],
         "gate_up_layers_name": ["w1", "w3"],
-        "awq_config": "minimax_m2",
-        "gptq_config": "minimax_m2",
-        "gptaq_config": "minimax_m2",
-        "qronos_config": "minimax_m2",
-        "smoothquant_config": "minimax_m2",
-        "autosmoothquant_config": "minimax_m2",
-        "rotation_config": "minimax_m2",
     },
     "mistral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "mistral",
-        "gptq_config": "mistral",
-        "gptaq_config": "mistral",
-        "qronos_config": "mistral",
-        "smoothquant_config": "mistral",
-        "autosmoothquant_config": "mistral",
-        "rotation_config": "mistral",
     },
     "mixtral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
-        "awq_config": "mixtral",
-        "gptq_config": "mixtral",
-        "gptaq_config": "mixtral",
-        "qronos_config": "mixtral",
-        "smoothquant_config": "mixtral",
-        "autosmoothquant_config": "mixtral",
-        "rotation_config": "mixtral",
     },
     "mllama": {
         "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
         "q_layer_name": "*self_attn.q_proj",
         "exclude_layers_name": ["*lm_head", "*patch_embedding", "multi_modal_projector"],
-        "awq_config": "mllama",
-        "gptq_config": "mllama",
-        "gptaq_config": "mllama",
-        "qronos_config": "mllama",
-        "smoothquant_config": "mllama",
-        "autosmoothquant_config": "mllama",
-        "rotation_config": "mllama",
     },
     "olmo": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "olmo",
-        "gptq_config": "olmo",
-        "gptaq_config": "olmo",
-        "qronos_config": "olmo",
-        "smoothquant_config": "olmo",
-        "autosmoothquant_config": "olmo",
-        "rotation_config": "olmo",
     },
     "opt": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "opt",
-        "gptq_config": "opt",
-        "gptaq_config": "opt",
-        "qronos_config": "opt",
-        "smoothquant_config": "opt",
-        "autosmoothquant_config": "opt",
-        "rotation_config": "opt",
     },
     "phi": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "phi",
-        "gptq_config": "phi",
-        "gptaq_config": "phi",
-        "qronos_config": "phi",
-        "smoothquant_config": "phi",
-        "autosmoothquant_config": "phi",
-        "rotation_config": "phi",
     },
     "phi3": {
         "kv_layers_name": ["*qkv_proj"],
         "q_layer_name": "*qkv_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "phi3",
-        "gptq_config": "phi3",
-        "gptaq_config": "phi3",
-        "qronos_config": "phi3",
-        "smoothquant_config": "phi3",
-        "autosmoothquant_config": "phi3",
-        "rotation_config": "phi3",
     },
     "qwen": {
         "kv_layers_name": ["*c_attn"],
         "q_layer_name": "*c_attn",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "qwen",
-        "gptq_config": "qwen",
-        "gptaq_config": "qwen",
-        "qronos_config": "qwen",
-        "smoothquant_config": "qwen",
-        "autosmoothquant_config": "qwen",
-        "rotation_config": "qwen",
     },
     "qwen2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "qwen2",
-        "gptq_config": "qwen2",
-        "gptaq_config": "qwen2",
-        "qronos_config": "qwen2",
-        "smoothquant_config": "qwen2",
-        "autosmoothquant_config": "qwen2",
-        "rotation_config": "qwen2",
     },
     "qwen2_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate", "*.shared_expert_gate"],
-        "awq_config": "qwen2_moe",
-        "gptq_config": "qwen2_moe",
-        "gptaq_config": "qwen2_moe",
-        "qronos_config": "qwen2_moe",
-        "smoothquant_config": "qwen2_moe",
-        "autosmoothquant_config": "qwen2_moe",
-        "rotation_config": "qwen2_moe",
     },
     "qwen3": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "qwen3",
-        "gptq_config": "qwen3",
-        "gptaq_config": "qwen3",
-        "qronos_config": "qwen3",
-        "smoothquant_config": "qwen3",
-        "autosmoothquant_config": "qwen3",
-        "rotation_config": "qwen3",
     },
     "qwen3_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*.gate"],
-        "awq_config": "qwen3_moe",
-        "gptq_config": "qwen3_moe",
-        "gptaq_config": "qwen3_moe",
-        "qronos_config": "qwen3_moe",
-        "smoothquant_config": "qwen3_moe",
-        "autosmoothquant_config": "qwen3_moe",
-        "rotation_config": "qwen3_moe",
     },
     "qwen3_next": {
         "kv_layers_name": ["*qkvz"],
@@ -1274,25 +1071,11 @@ DEFAULT_TEMPLATES = {
             "*self_attn.q_proj",
             "*self_attn.v_proj",
         ],
-        "awq_config": "qwen3_next",
-        "gptq_config": "qwen3_next",
-        "gptaq_config": "qwen3_next",
-        "qronos_config": "qwen3_next",
-        "smoothquant_config": "qwen3_next",
-        "autosmoothquant_config": "qwen3_next",
-        "rotation_config": "qwen3_next",
     },
     "qwen3_vl_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
         "exclude_layers_name": ["lm_head", "*mlp.gate", "*.visual.*"],
-        "awq_config": "qwen3_vl_moe",
-        "gptq_config": "qwen3_vl_moe",
-        "gptaq_config": "qwen3_vl_moe",
-        "qronos_config": "qwen3_vl_moe",
-        "smoothquant_config": "qwen3_vl_moe",
-        "autosmoothquant_config": "qwen3_vl_moe",
-        "rotation_config": "qwen3_vl_moe",
     },
     "qwen3_5_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -1307,32 +1090,23 @@ DEFAULT_TEMPLATES = {
             "*.self_attn.*",
             "*.shared_expert.*",
         ],
-        "awq_config": "qwen3_5_moe",
-        "gptq_config": "qwen3_5_moe",
-        "gptaq_config": "qwen3_5_moe",
-        "qronos_config": "qwen3_5_moe",
-        "smoothquant_config": "qwen3_5_moe",
-        "autosmoothquant_config": "qwen3_5_moe",
-        "rotation_config": "qwen3_5_moe",
     },
 }
 
 
 def _create_template_from_config(model_type: str, config: dict[str, Any]) -> LLMTemplate:
     """create a template from configuration dictionary."""
+    algorithm_configs: dict[str, AlgoConfig | None] = {}
+    for supported_algorithm_name in LLMTemplate._SUPPORTED_ALGORITHMS:
+        algorithm_configs[supported_algorithm_name] = get_algo_config(supported_algorithm_name, model_type)
+
     return LLMTemplate(
         model_type=model_type,
         kv_layers_name=config["kv_layers_name"],
         q_layer_name=config["q_layer_name"],
-        exclude_layers_name=config["exclude_layers_name"],
-        awq_config=get_algo_config("awq", config["awq_config"]),  # type: ignore
-        gptq_config=get_algo_config("gptq", config["gptq_config"]),  # type: ignore
-        gptaq_config=get_algo_config("gptaq", config["gptaq_config"]),  # type: ignore
-        qronos_config=get_algo_config("qronos", config["qronos_config"]),  # type: ignore
-        smoothquant_config=get_algo_config("smoothquant", config["smoothquant_config"]),  # type: ignore
-        autosmoothquant_config=get_algo_config("autosmoothquant", config["autosmoothquant_config"]),
-        rotation_config=get_algo_config("rotation", config["rotation_config"]),
         gate_up_layers_name=config.get("gate_up_layers_name"),
+        exclude_layers_name=config["exclude_layers_name"],
+        algorithm_configs=algorithm_configs,
     )  # type: ignore
 
 
@@ -1345,8 +1119,9 @@ To add a new model template, follow these steps:
     1. Add the model configuration to DEFAULT_TEMPLATES dictionary above.
     2. Add corresponding algorithm configs to the algo config registry if the algorithm is needed.
     (see quark/torch/quantization/config/algo_config.py)
-    3. Update the docstring list in LLMTemplate.get() method to include the new model type.
-    4. Test the new template with various quantization schemes and algorithms
+    3. Algorithm configuration lookup always uses ``model_type`` for built-in templates.
+    4. Update the docstring list in LLMTemplate.get() method to include the new model type.
+    5. Test the new template with various quantization schemes and algorithms
 
 Example for adding "new_model":
 
@@ -1356,11 +1131,6 @@ Example for adding "new_model":
         "kv_layers_name": ["*attention.k_proj", "*attention.v_proj"],
         "q_layer_name": "*attention.q_proj",
         "exclude_layers_name": ["lm_head"],
-        "awq_config": "new_model",
-        "gptq_config": "new_model",
-        "smoothquant_config": "new_model",
-        "autosmoothquant_config": "new_model",
-        "rotation_config": "new_model",
     }
 """
 

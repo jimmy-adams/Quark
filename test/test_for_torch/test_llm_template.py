@@ -7,6 +7,7 @@ import pytest
 import torch.nn as nn
 
 from quark.torch import LLMTemplate
+from quark.torch.quantization.config import template as template_module
 from quark.torch.quantization.config.config import (
     AutoSmoothQuantConfig,
     AWQConfig,
@@ -795,11 +796,13 @@ def test_template_with_algorithm_configs():
         kv_layers_name=["*k_proj"],
         q_layer_name="*q_proj",
         exclude_layers_name=["lm_head"],
-        awq_config=custom_awq,
-        gptq_config=custom_gptq,
-        smoothquant_config=custom_smoothquant,
-        autosmoothquant_config=custom_autosmoothquant,
-        rotation_config=custom_rotation,
+        algorithm_configs={
+            "awq": custom_awq,
+            "gptq": custom_gptq,
+            "smoothquant": custom_smoothquant,
+            "autosmoothquant": custom_autosmoothquant,
+            "rotation": custom_rotation,
+        },
     )
 
     # Verify algo_config dictionary structure
@@ -829,6 +832,63 @@ def test_template_with_algorithm_configs():
     # Test Rotation custom config
     config = template.get_config("int4_wo_128", algorithm="rotation")
     assert config.algo_config[0] is custom_rotation
+
+
+def test_template_with_algorithm_configs_dictionary_parameter():
+    """Test template initialization using algorithm_configs dictionary."""
+    custom_awq = AWQConfig(name="awq", scaling_layers=[], model_decoder_layers="dictionary.layers")
+    custom_gptq = GPTQConfig(name="gptq", block_size=64, inside_layer_modules=["dictionary_module"])
+
+    template = LLMTemplate(
+        model_type="test_dictionary_algos",
+        kv_layers_name=["*k_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+        algorithm_configs={"awq": custom_awq, "gptq": custom_gptq},
+    )
+
+    awq_quantization_config = template.get_config("int4_wo_128", algorithm="awq")
+    assert awq_quantization_config.algo_config[0] is custom_awq
+
+    gptq_quantization_config = template.get_config("int4_wo_128", algorithm="gptq")
+    assert gptq_quantization_config.algo_config[0] is custom_gptq
+
+
+def test_template_with_deprecated_algorithm_keyword_argument_warns(monkeypatch: pytest.MonkeyPatch):
+    """Test deprecated algorithm keyword arguments are still accepted with warning logs."""
+    custom_awq = AWQConfig(name="awq", scaling_layers=[], model_decoder_layers="deprecated.layers")
+    warning_messages: list[str] = []
+
+    def _capture_warning(message: str, *args: object, **kwargs: object) -> None:
+        warning_messages.append(message)
+
+    monkeypatch.setattr(template_module.logger, "warning", _capture_warning)
+
+    template = LLMTemplate(
+        model_type="test_deprecated_algo_kwarg",
+        kv_layers_name=["*k_proj"],
+        q_layer_name="*q_proj",
+        exclude_layers_name=["lm_head"],
+        awq_config=custom_awq,
+    )
+
+    assert warning_messages
+    assert "Deprecated keyword arguments were used when initializing `LLMTemplate`" in warning_messages[0]
+
+    awq_quantization_config = template.get_config("int4_wo_128", algorithm="awq")
+    assert awq_quantization_config.algo_config[0] is custom_awq
+
+
+def test_template_with_invalid_legacy_algorithm_keyword_raises_error():
+    """Test invalid legacy algorithm keyword argument raises helpful error."""
+    with pytest.raises(ValueError, match="Unsupported legacy algorithm keyword 'invalid_config'"):
+        LLMTemplate(
+            model_type="test_invalid_legacy_keyword",
+            kv_layers_name=["*k_proj"],
+            q_layer_name="*q_proj",
+            exclude_layers_name=["lm_head"],
+            invalid_config=None,
+        )
 
 
 def test_multiple_layers_kv_cache():
