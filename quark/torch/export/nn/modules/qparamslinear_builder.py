@@ -57,8 +57,8 @@ class QParamsLinearBuilder(ABC):
     # -- Optional hook --------------------------------------------------------
 
     def finalize(self, target: QParamsLinear) -> None:
-        """Post-construction hook. Override for export-specific quantization."""
-        pass
+        """Post-construction hook. Subclasses can override it for extra processing."""
+        return None
 
 
 class ExportBuilder(QParamsLinearBuilder):
