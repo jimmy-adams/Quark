@@ -96,11 +96,6 @@ def replacement(
     # if not is_gma_supported_shape(extractor, subgraph, params):
     #     return subgraph, [], None
 
-    # Disable preemption support for the GMA operator. These features will be re-enabled once they are fully supported.
-    preemption = params.get_bool_attr("preemption", False)
-    if preemption:
-        return subgraph, [], None
-
     domain = params.get_domain("SDGemmMulAdd")
     matmul_node_0, bias_add_node_0 = subgraph[:2]
     mul_node, add_node = subgraph[-2:]

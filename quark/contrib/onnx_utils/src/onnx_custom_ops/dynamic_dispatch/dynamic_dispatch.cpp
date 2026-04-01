@@ -148,7 +148,7 @@ size_t getStackSize(
       return 30;
     } else if (model_type == ModelType::Sd30_Mmdit ||
                model_type == ModelType::Sd30_VAE) {
-      return preemption ? 30 : 60;
+      return preemption ? 20 : 60;
     }
     // use DD default value otherwise
     return 0;

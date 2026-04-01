@@ -115,11 +115,6 @@ def replacement(
     if not is_supported_pattern(extractor, subgraph):
         return subgraph, [], None
 
-    # Disable preemption and dynamic shape support for the GGMA operator. These features will be re-enabled once they are fully supported.
-    preemption = params.get_bool_attr("preemption", False)
-    if preemption:
-        return subgraph, [], None
-
     domain = params.get_domain("SDGemmGemmMulAdd")
     matmul_node_0, matmul_node_1, bias_add_node_0, bias_add_node_1 = subgraph[:4]
     mul_node, add_node = subgraph[-2:]

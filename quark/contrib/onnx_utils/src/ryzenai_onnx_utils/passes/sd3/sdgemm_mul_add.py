@@ -37,7 +37,6 @@ def replacement(
     ) = gemm_mul_add_node.input[:5]
 
     preemption = params.get_bool_attr("preemption", False)
-    assert not preemption, "preemption for the GMA operator should be disabled in previous pass"
 
     weights_data = get_initializer_as_numpy(weights_name, extractor)
     bias_data = get_initializer_as_numpy(bias_name, extractor)
