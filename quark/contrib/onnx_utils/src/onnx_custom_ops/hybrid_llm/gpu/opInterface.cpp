@@ -447,6 +447,11 @@ void DMLOps::InitializeSlrn(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
+  if (!m_OpLists[opName]->IsFirstRun()) {
+    return;
+  }
+  m_OpLists[opName]->FirstRunDone();
+  UpdateJitParamsForOp(opName);
   Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
