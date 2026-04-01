@@ -370,7 +370,9 @@ def get_shape(obj: Any, extractor: onnx.utils.Extractor | None = None) -> tuple[
     raise ValueError(f"Unsupported type: {type(obj)}")
 
 
-def get_dtype(name: str, extractor: onnx.utils.Extractor) -> onnx.TensorProto.DataType | int:
+def get_dtype(
+    obj: str | onnx.TensorProto | onnx.ValueInfoProto, extractor: onnx.utils.Extractor | None = None
+) -> onnx.TensorProto.DataType | int:
     """Extract the dtype of a named tensor/weight
 
     Args:
@@ -383,18 +385,26 @@ def get_dtype(name: str, extractor: onnx.utils.Extractor) -> onnx.TensorProto.Da
     Returns:
         int: The type as an integer defined in ONNX
     """
-    if name in extractor.vimap:
-        return extractor.vimap[name].type.tensor_type.elem_type  # type: ignore[no-any-return]
-    if name in extractor.wmap:
-        return extractor.wmap[name].data_type  # type: ignore[no-any-return]
-    found_input = [x for x in extractor.graph.input if x.name == name]
-    if len(found_input) == 1:
-        return cast(int, found_input[0].type.tensor_type.elem_type)
-    found_output = [x for x in extractor.graph.output if x.name == name]
-    if len(found_output) == 1:
-        return cast(int, found_output[0].type.tensor_type.elem_type)
+    if isinstance(obj, str):
+        assert extractor is not None
+        name = obj
+        if name in extractor.vimap:
+            return get_dtype(extractor.vimap[name])
+        if name in extractor.wmap:
+            return get_dtype(extractor.wmap[name])
+        found_input = [x for x in extractor.graph.input if x.name == name]
+        if len(found_input) == 1:
+            return cast(int, found_input[0].type.tensor_type.elem_type)
+        found_output = [x for x in extractor.graph.output if x.name == name]
+        if len(found_output) == 1:
+            return cast(int, found_output[0].type.tensor_type.elem_type)
 
-    raise ValueError(f"{name} not found in graph")
+        raise ValueError(f"{name} not found in graph")
+    if isinstance(obj, onnx.TensorProto):
+        return obj.data_type  # type: ignore[no-any-return]
+    if isinstance(obj, onnx.ValueInfoProto):
+        return obj.type.tensor_type.elem_type  # type: ignore[no-any-return]
+    raise ValueError(f"Unsupported type: {type(obj)}")
 
 
 def get_dtype_str(name: str, extractor: onnx.utils.Extractor) -> str:

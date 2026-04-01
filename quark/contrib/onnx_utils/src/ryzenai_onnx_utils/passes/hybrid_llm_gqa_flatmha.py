@@ -73,9 +73,16 @@ def replace_output_shape(graph: onnx.GraphProto, output_name: str, dtype: int, n
 
 
 def create_sin_cos_cache(
-    extractor: onnx.utils.Extractor, sin_name: str, cos_name: str, mladf_version
-) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
-    new_nodes = []
+    extractor: onnx.utils.Extractor,
+    sin_name: str,
+    cos_name: str,
+    mladf_version: strategy_builder.MladfVersion,
+) -> tuple[list[onnx.NodeProto], list[onnx.TensorProto], list[onnx.ValueInfoProto], str]:
+    """
+    Build sin/cos rope cache and return it as an initializer (not a Constant node)
+    so the partitioner can store it in external data and ORT can reduce peak memory
+    (e.g. via mmap or lazy load) instead of loading the full buffer inline.
+    """
     new_tvis = []
     # # gemma3-4B-text has no rope cache named "sin_cache_local" and "cos_cache_local"
     sin_cache = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(sin_name, extractor)
@@ -103,24 +110,20 @@ def create_sin_cos_cache(
         sin_cos_cache.tobytes(),
         True,
     )
-
-    sin_cos_cache_node = onnx.helper.make_node(
-        "Constant",
-        inputs=[],
-        outputs=[tensor_name],
-        value=sin_cos_cache_tensor,
-        name="sin_cos_cache",
-    )
-
     new_tvi = onnx.helper.make_tensor_value_info(
         tensor_name,
         tensor_dtype,
         sin_cos_cache.shape,
     )
-    new_nodes.append(sin_cos_cache_node)
     new_tvis.append(new_tvi)
-
-    return new_nodes, new_tvis
+    # this name comes from hybrid_llm_pad_attention_mask pass
+    attn_mask_name = "attention_mask_const_int64"
+    sliced_rope_name, slice_nodes, slice_inits, slice_tvis = add_rope_cache_slice(
+        sin_cos_cache_tensor, attn_mask_name, extractor
+    )
+    new_tvis.extend(slice_tvis)
+    new_initializers = [sin_cos_cache_tensor, *slice_inits]
+    return slice_nodes, new_initializers, new_tvis, sliced_rope_name
 
 
 def add_attention_mask() -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
@@ -178,6 +181,68 @@ def add_attention_mask() -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto
     new_nodes.append(reshape_node)
 
     return new_nodes, new_tvis
+
+
+def add_rope_cache_slice(
+    rope_cache_tensor: onnx.TensorProto,
+    attention_mask_name: str,
+    extractor: onnx.utils.Extractor,
+) -> tuple[str, list[onnx.NodeProto], list[onnx.TensorProto], list[onnx.ValueInfoProto]]:
+    """
+    Slice rope cache (sin/cos) [max_len, head_num] to [1, head_num] at the position
+    given by attention_mask_name. Same style as the prune slice in
+    hybrid_llm_to_dd/rotary_embedding (create_sin_cos_cache): one Slice on axis 0
+    with starts=position, ends=position+1.
+
+    Returns:
+        (sliced_tensor_name, new_nodes, new_initializers, new_tvis)
+    """
+    new_nodes = []
+    new_initializers = []
+    new_tvis = []
+
+    rope_cache_name = rope_cache_tensor.name
+
+    # ends = position + 1 (single row at position, same as prune slice)
+    rope_starts_name = "rope_slice_starts"
+    try:
+        ryzenai_onnx_utils.matcher.get_dtype(rope_starts_name, extractor)
+    except ValueError:
+        const_1, const_1_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(1, extractor)
+        if const_1 is not None and const_1_tvi is not None:
+            new_nodes.append(const_1)
+            new_tvis.append(const_1_tvi)
+        one_const_name = "const_1"
+        sub_start = onnx.helper.make_node(
+            "Sub",
+            inputs=[attention_mask_name, one_const_name],
+            outputs=[rope_starts_name],
+            name="rope_slice_starts_sub",
+        )
+        new_nodes.append(sub_start)
+        new_tvis.append(onnx.helper.make_tensor_value_info(rope_starts_name, onnx.TensorProto.INT64, [1]))
+        const_0, const_0_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(0, extractor)
+        if const_0 is not None and const_0_tvi is not None:
+            new_nodes.append(const_0)
+            new_tvis.append(const_0_tvi)
+    zero_const_name = "const_0"
+
+    # Single-axis Slice: [position : position+1] on axis 0 -> [1, head_num]
+    sliced_rope_cache_name = f"{rope_cache_name}_sliced"
+    slice_node = onnx.helper.make_node(
+        "Slice",
+        inputs=[rope_cache_name, rope_starts_name, attention_mask_name, zero_const_name],
+        outputs=[sliced_rope_cache_name],
+        name=f"{rope_cache_name}_slice",
+    )
+    new_nodes.append(slice_node)
+
+    # Output shape: [1, head_num]
+    sliced_rope_shape = list(ryzenai_onnx_utils.matcher.get_shape(rope_cache_tensor))
+    sliced_rope_shape[0] = 1
+    rope_dtype = ryzenai_onnx_utils.matcher.get_dtype(rope_cache_tensor)
+    new_tvis.append(onnx.helper.make_tensor_value_info(sliced_rope_cache_name, rope_dtype, sliced_rope_shape))
+    return sliced_rope_cache_name, new_nodes, new_initializers, new_tvis
 
 
 def replacement(
@@ -385,20 +450,8 @@ def replacement(
     sin_cache_name = gqa.input[8]
     cos_cache_name = gqa.input[7]
     tensor_name = sin_cache_name + "_" + cos_cache_name
-    sin_cos_exists = ryzenai_onnx_utils.matcher.find_consts(tensor_name, extractor.graph)
-    if not sin_cos_exists:
-        if not ryzenai_onnx_utils.matcher.is_initializer(
-            sin_cache_name, extractor
-        ) or not ryzenai_onnx_utils.matcher.is_initializer(cos_cache_name, extractor):
-            # use name from hybrid_llm_pad_sin_cos_cache pass
-            tensor_name = "sin_cos_cache_padded"
-        else:
-            sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(
-                extractor, sin_cache_name, cos_cache_name, mladf_version
-            )
-            new_nodes.extend(sin_cos_cache)
-            new_tvis.extend(sin_cos_cache_tvi)
-
+    sin_cos_exists = ryzenai_onnx_utils.matcher.is_initializer(tensor_name, extractor)
+    tensor_name = tensor_name + "_sliced"
     attention_mask_exists = ryzenai_onnx_utils.matcher.find_nodes_by_output(
         "attention_mask_const_uint", extractor.graph
     )
@@ -406,6 +459,20 @@ def replacement(
         attn_mask_nodes, attn_mask_tvis = add_attention_mask()
         new_nodes.extend(attn_mask_nodes)
         new_tvis.extend(attn_mask_tvis)
+
+    if not sin_cos_exists:
+        if not ryzenai_onnx_utils.matcher.is_initializer(
+            sin_cache_name, extractor
+        ) or not ryzenai_onnx_utils.matcher.is_initializer(cos_cache_name, extractor):
+            # use name from hybrid_llm_pad_sin_cos_cache pass
+            tensor_name = "sin_cos_cache_padded"
+        else:
+            nodes, sin_cos_inits, sin_cos_cache_tvi, tensor_name = create_sin_cos_cache(
+                extractor, sin_cache_name, cos_cache_name, mladf_version
+            )
+            new_nodes.extend(nodes)
+            new_initializers.extend(sin_cos_inits)
+            new_tvis.extend(sin_cos_cache_tvi)
 
     new_inputs = [pre_cast_qk[0].output[0]] if fuse_qk_mha else [pre_cast_q[0].output[0], pre_cast_k[0].output[0]]
 

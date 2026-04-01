@@ -49,12 +49,10 @@ def replacement(
 
     if mha.op_type == "FLATMHAMDS":
         past_k_id = 3
-        rope_size = 8
         ort_offset = 0
         attention_mask_offset = 1
     else:
         past_k_id = 1
-        rope_size = 2
 
     # first is the onnx arg index (inputs + outputs) and second is buffer index,
     # third is index in the buffer, fourth is an alias index
@@ -63,19 +61,16 @@ def replacement(
         split_ext_buf = onnx.helper.get_node_attr_value(mha, "split_ext_buf")
     else:
         split_ext_buf = False
-    sin_cos_arg_index = 4 + ort_offset
     past_k_arg_index = past_k_id + ort_offset
     past_v_arg_index = 2 + ort_offset
     present_k_arg_index = 6 + ort_offset + attention_mask_offset + window_offset_input + pos_offset
     if split_ext_buf:
         # if we're splitting the KV cache into separate buffers per layer, then
         # the buffer indices and aliases all change
-        external_buffers.extend([sin_cos_arg_index, window_offset_buffer, 0, 0])  # sin/cos cache
         external_buffers.extend([past_k_arg_index, alias_offset + window_offset_buffer + 1, 0, 0])  # past k
         external_buffers.extend([past_v_arg_index, alias_offset + window_offset_buffer + 2, 0, 0])  # past v
         external_buffers.extend([present_k_arg_index, alias_offset + window_offset_buffer + 1, 1, 0])  # present k
     else:
-        external_buffers.extend([sin_cos_arg_index, 1 + window_offset_buffer, 0, 0])  # sin/cos cache
         external_buffers.extend([past_k_arg_index, 0, buffer_offset + 0, alias_offset + 0])  # past k
         external_buffers.extend([past_v_arg_index, 0, buffer_offset + 1, alias_offset + 1])  # past v
         external_buffers.extend([present_k_arg_index, 0, buffer_offset + 2, alias_offset + 0])  # present k
@@ -84,14 +79,6 @@ def replacement(
     # for LLMs, there's only one state table so set it to zero here
 
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(mha.output[1], extractor)
-    state_idx = 1 if pos_offset else 0
-    if window_offset_input > 0 and pos_offset:
-        state_idx = 2
-    # sin/cos
-    sin_cos_shape = ryzenai_onnx_utils.matcher.get_shape(mha.input[4 + ort_offset], extractor)
-    ryzenai_onnx_utils.matcher.add_attribute(
-        mha, "update_tensor_offsets", [4 + ort_offset, state_idx, mul_func, sin_cos_shape[-1] * rope_size]
-    )
     if window_offset_input > 0:
         # if op has window_size supported in NPU, we should update past k v state
         ryzenai_onnx_utils.matcher.append_value_in_attribute(
