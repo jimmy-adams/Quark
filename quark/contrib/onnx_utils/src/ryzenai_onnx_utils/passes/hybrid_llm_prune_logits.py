@@ -70,10 +70,20 @@ def replacement(
     if not is_logits_node(subgraph[-1].output[0]):
         return subgraph, [], None
     # we're assuming that none of these nodes will remain in their original domain
-    # this gets validated in hybrid_llm_prune_validate.py later
-    subgraph_to_prune = subgraph if prune_last_layer else [subgraph[lm_head_idx]]
+    # this gets validated in hybrid_llm_prune_validate.py later.
+    # lm_head_index+1 to include it in the range
+    subgraph_to_add_attr = subgraph[: lm_head_idx + 1] if prune_last_layer else [subgraph[lm_head_idx]]
+    mladf_version = params.attributes.get("mladf_version", None)
+    assert mladf_version is not None, "mladf_version attribute is required for prune_logits pass"
+    # for AIE4, we explicitly prune all the TVIs in the subgraph, especially for prefill fusion.
+    # However, for AIE2, we keep [sequence_length_padded] in the shape due to DD fusion limitations.
+    # if mladf_version == str(strategy_builder.MladfVersion.AIE4_V1):
+    #     subgraph_to_prune = subgraph if prune_last_layer else subgraph[lm_head_idx]
+    # else:
+    # lm_head_index+1 to exclude it from the range
+    subgraph_to_prune = subgraph[lm_head_idx + 1 :]
 
-    for node in subgraph_to_prune:
+    for node in subgraph_to_add_attr:
         ryzenai_onnx_utils.matcher.add_attribute(node, "prune_enable", 1)
 
     new_tvis = []
@@ -95,18 +105,12 @@ def replacement(
         if subgraph[lm_head_idx].output[0] != output_tvi.name:
             # This handles softcap pattern where all nodes (MatMulNBits, Div, Tanh, Mul) are in subgraph
             for node in subgraph_to_prune:
-                # Only process the first output (most nodes have single output)
-                # Skip if this is the final graph output (already handled above)
-                if len(node.output) > 0 and node.output[0] != output_tvi.name:
-                    output_name = node.output[0]
+                # Only process the first input, assuming first input is the one of interest
+                input_name = node.input[0]
 
-                    # Skip Slice nodes as they handle size conversion
-                    if node.op_type == "Slice":
-                        continue
-
-                    # Create pruned tensor value info for this node's output
-                    new_tvi = pruned_tvi(output_name, extractor)
-                    new_tvis.append(new_tvi)
+                # Create pruned tensor value info for this node's output
+                new_tvi = pruned_tvi(input_name, extractor)
+                new_tvis.append(new_tvi)
 
             # Also handle downstream nodes NOT in the subgraph (e.g., Cast after lm_head)
             downstream_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_input(
