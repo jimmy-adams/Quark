@@ -68,7 +68,10 @@ verify_quark_import_with_kernel_build
 
 cd ${WORKSPACE_ROOT_DIR}
 pip install -r examples/torch/language_modeling/llm_ptq/requirements.txt
-pip install --no-build-isolation flash-attn
+if [ "${MODEL_NAME}" == "DeepSeek-OCR" ]; then
+    echo "Installing flash-attn for DeepSeek-OCR ..."
+    pip install --no-build-isolation -r examples/torch/language_modeling/llm_ptq/requirements-deepseek-ocr.txt
+fi
 pip install -r examples/contrib/llm_eval/requirements.txt
 cd tools/ci/
 
