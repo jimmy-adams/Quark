@@ -128,6 +128,20 @@ if(ONNX_UTILS_USE_RYZENAI_EP)
       $<TARGET_PROPERTY:SafeInt::SafeInt,INTERFACE_INCLUDE_DIRECTORIES>
       $<TARGET_PROPERTY:Microsoft::GSL,INTERFACE_INCLUDE_DIRECTORIES>
   )
+
+  include(FetchContent)
+  set(_saved_bsl ${BUILD_SHARED_LIBS})
+  set(BUILD_SHARED_LIBS OFF)
+  set(CPPTRACE_UNWIND_WITH_WINAPI ON CACHE BOOL "" FORCE)
+  set(CPPTRACE_UNWIND_WITH_DBGHELP OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    cpptrace
+    GIT_REPOSITORY https://github.com/jeremy-rifkin/cpptrace.git
+    GIT_TAG v1.0.4
+  )
+  FetchContent_MakeAvailable(cpptrace)
+  set(BUILD_SHARED_LIBS ${_saved_bsl})
+  target_link_libraries(${ep_target} PRIVATE cpptrace::cpptrace)
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE "string.cpp")

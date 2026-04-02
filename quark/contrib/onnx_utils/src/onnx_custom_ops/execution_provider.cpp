@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2025 Advanced Micro Devices, Inc.
+// Copyright (c) 2025 Advanced Micro Devices, Inc.
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -10,9 +10,12 @@
 
 #include <ryzenai/ryzen_mm.h>
 
+#include <cpptrace/cpptrace.hpp>
+#include <csignal>
 #include <iomanip>
 #include <iostream>
 #include <mutex>
+#include <thread>
 
 #include "execution_provider.hpp"
 #include "execution_provider_cpugate.hpp"
@@ -168,6 +171,35 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
     CurrentThreadInstance.store(this, std::memory_order_relaxed);
 
     if (tracing_enabled_) {
+      static std::once_flag crash_handler_flag;
+      std::call_once(crash_handler_flag, [] {
+        cpptrace::register_terminate_handler();
+
+        std::signal(SIGABRT, [](int) {
+          std::cerr << "\n=== RyzenAI EP: abort() ===" << std::endl;
+          cpptrace::generate_trace().print(std::cerr);
+        });
+
+#ifdef _WIN32
+        AddVectoredExceptionHandler(TRUE, [](EXCEPTION_POINTERS* info) -> LONG {
+          static thread_local bool in_handler = false;
+          const auto code = info->ExceptionRecord->ExceptionCode;
+          if (!in_handler && (code & 0xF0000000) == 0xC0000000 &&
+              code != 0xC0000008 && code != 0xC00000FE) {
+            in_handler = true;
+            std::cerr << "\n=== RyzenAI EP: exception 0x" << std::hex << code
+                      << " at " << info->ExceptionRecord->ExceptionAddress
+                      << std::dec << " ===" << std::endl;
+            cpptrace::generate_raw_trace().resolve().print(std::cerr);
+            in_handler = false;
+          }
+          return EXCEPTION_CONTINUE_SEARCH;
+        });
+#endif
+
+        std::cerr << "RyzenAI EP: crash backtraces enabled" << std::endl;
+      });
+
       std::cout << "RyzenAI EP Session " << session_id_ << " created."
                 << std::endl;
 
