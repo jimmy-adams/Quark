@@ -8,8 +8,12 @@ from . import register_model
 class Qwen3_VL_4B(LlmModelBase):
     model_type = LlmModel.QWEN3_VL_4B
 
+    def _override_eager_attributes(self) -> None:
+        self._set_attribute("skip_lm_head", False)
+
     def _override_token_fusion_attributes(self):
         self._set_attribute("skip_small_n", 128)
+        self._set_attribute("skip_lm_head", False)
 
     @classmethod
     def matches(cls, input_path: str) -> bool:
