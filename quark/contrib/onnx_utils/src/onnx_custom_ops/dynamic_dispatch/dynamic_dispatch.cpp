@@ -310,6 +310,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.model_name = "SD";
       cfg.en_dynamic_subgraph_lazy_loading = true;
       cfg.optimize_pm_swap = false;
+      cfg.use_state_artifact_bundle = true;
       if (preemption) {
         cfg.use_elf_flow = true;
         cfg.enable_preemption = true;
