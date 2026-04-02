@@ -1,0 +1,51 @@
+# Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
+
+---
+attributes:
+    # domain to use for new ops
+    domains: com.ryzenai
+    xclbins: "stx_SD_unified_fastpm_2x4x4"
+    op_namespaces: "sd3"
+    model_type: SD30_MMDIT
+    op_config: "ops-config.json"
+# define the passes to run. These passes are defined in passes and are executed
+# in order. Inherited passes before are inserted before any passes listed here
+passes:
+    # create tea caching nodes from the transformer graph
+    - sd3.tea_caching
+    - remove_dangling_nodes
+    - remove_unused_io
+    # offload NPU
+    # gemm_gemm_mul_add
+    - sd3.matmul_mul_add_to_sd_gemm_gemm_mul_add
+    - sd_bfp.gemm_gemm_mul_add_bfp
+    # silu
+    - sd15.sigmoid_mul_to_sd_silu
+    - sd_bfp.silu_bfp
+    # conv
+    - sd3.pad_conv_ic
+    - sd15.conv_to_sd_conv2d
+    # layernorm
+    - sd15.layernorm_to_sd_layernorm
+    - sd_bfp.layernorm_bfp
+    # gemm
+    - sd15.matmul_add_to_sd_gemm
+    - sd_bfp.gemm_bfp
+    # add
+    - sd15.add_to_sd_add
+    # weights shuffle
+    - sd3.sdgemm_gemm_mul_add
+    - sd15.sdgemm
+    - sd15.sdconv
+    # set preemption and fastpm attr for sd nodes
+    - sd15.set_preemption_fastpm_attr_for_sd_nodes
+    # below are the passes to simplify the graph
+    - remove_parallel_casts
+    - simplify_casts
+    - remove_reshapes
+    - remove_dangling_nodes
+    - remove_unused_io
+    # build dd graph
+    - dd.optimize_toposort
+    - dd.dynamic_sd_nodes_to_dd
+inherit_passes_after: !include [sd15_dd.yaml]
