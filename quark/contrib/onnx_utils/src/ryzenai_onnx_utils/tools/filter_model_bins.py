@@ -30,9 +30,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-import filter_eager_bins
-import filter_fusion_bins
 import onnx
+
+from . import filter_eager_bins, filter_fusion_bins
 
 _logger = logging.getLogger(__name__)
 

@@ -225,6 +225,7 @@ def _op_to_key_infos(
             "b_dtype": "uint4",
             "group_size": grp,
         }
+
         dd_keys = _dd_get_keys("MladfMatMul", [M, K], wt_shape=[K, N], wt_dtype="uint4", **dd_kw)
         if dd_keys is not None:
             keys.update(dd_keys)
@@ -232,6 +233,46 @@ def _op_to_key_infos(
         dd_bins = _dd_get_all_keys("MladfMatMul", K=K, N=N, **dd_kw)
         if dd_bins is not None:
             keys.update(dd_bins)
+
+    def _add_mladfmatmulbias_gm(
+        M: int,
+        K: int,
+        N: int,
+        grp: int,
+        op_version: str,
+        gm_suffix: str,
+        ctrl_pkt: bool = False,
+    ):
+        """Add GM-variant keys by appending the gm suffix to standard keys.
+
+        The DD runtime uses separate TXN entries for global-memory mode,
+        constructed as ``<standard_key><gm_suffix>`` where gm_suffix is
+        ``_{head_num}_{total_seq_len}_gm``.  When ctrl packets are enabled
+        the runtime also fetches ``<key><gm_suffix>_ctrl`` and
+        ``<key><gm_suffix>_ctrl_meta``.
+
+        ``enable_ctrl_pkt`` must be forwarded to DD because the flat+ctrl
+        variant uses a different txn directory prefix (``prmptflat``).
+        """
+        dd_kw = {
+            "op_version": op_version,
+            "enable_ctrl_pkt": ctrl_pkt,
+            "enable_preemption": False,
+            "enable_lora": False,
+            "input_dtype": "bfloat16",
+            "b_dtype": "uint4",
+            "group_size": grp,
+        }
+        dd_keys = _dd_get_keys("MladfMatMul", [M, K], wt_shape=[K, N], wt_dtype="uint4", **dd_kw)
+        if dd_keys is not None:
+            for k in dd_keys:
+                if k.endswith(("_param", "_ctrl", "_ctrl_meta")):
+                    continue
+                gm_key = k + gm_suffix
+                keys.add(gm_key)
+                if ctrl_pkt:
+                    keys.add(gm_key + "_ctrl")
+                    keys.add(gm_key + "_ctrl_meta")
 
     def _add_mladfrmsnorm(
         M: int,
@@ -582,6 +623,21 @@ def _op_to_key_infos(
         if grp_attr is not None:
             with contextlib.suppress(ValueError, TypeError):
                 grp = int(grp_attr)
+
+        # GM (global-memory) attributes — needed for GM-variant bins.
+        use_gm = _flag("use_gm") or _get_attr("external_buffers") is not None
+        head_num = 0
+        total_seq_len = 0
+        if use_gm:
+            with contextlib.suppress(ValueError, TypeError):
+                head_num = int(_get_attr("head_num", 0))
+            with contextlib.suppress(ValueError, TypeError):
+                total_seq_len = int(_get_attr("total_seq_len", 0))
+        gm_mode = use_gm and total_seq_len > 0
+        gm_suffix = ""
+        if gm_mode:
+            gm_suffix = f"_{head_num}_{total_seq_len}_gm" if head_num else f"_{total_seq_len}_gm"
+
         x_name = in_args[0] if in_args else None
         y_name = out_args[0] if out_args else None
         w_name = const_args[0] if const_args else None
@@ -590,30 +646,50 @@ def _op_to_key_infos(
             _add_mladfmatmulbias(M, K, N, grp, ov, ctrl_pkt=ctrl, preempt=preempt, lora=lora_flag)
             if ov != "v2" or ctrl or preempt:
                 _add_mladfmatmulbias(M, K, N, grp, "v2", ctrl_pkt=False, preempt=False, lora=False)
+            if gm_mode:
+                _add_mladfmatmulbias_gm(M, K, N, grp, ov, gm_suffix, ctrl_pkt=ctrl)
 
-        M, K, N = None, None, None
-        for shapes in _resolve_shapes(x_name or ""):
-            if shapes and len(shapes) >= 3:
-                M = int(shapes[-2])
-                K = int(shapes[-1])
-                break
-        if M is None and w_name and w_name in tensor_map:
+        # Resolve N from weight tensor (constant across dynamic shapes).
+        N = None
+        K = None
+        if w_name and w_name in tensor_map:
             wsh = tensor_map[w_name].get("shape")
             if wsh and len(wsh) >= 2:
-                K, N = int(wsh[0]), int(wsh[1])
-                M = 1
-                for shapes in _resolve_shapes(y_name or ""):
-                    if shapes and len(shapes) >= 2:
-                        M = int(shapes[-2])
-                        break
-                _emit_matmul(M, K, N)
-        elif M is not None and K is not None:
-            y_shapes = _resolve_shapes(y_name or "")
-            N = K
-            if y_shapes and y_shapes[0] and len(y_shapes[0]) >= 2:
-                N = int(y_shapes[0][-1])
+                K = int(wsh[0])
+                N = int(wsh[1])
+
+        # Collect all (M, K) pairs from resolved input shapes.
+        mk_pairs: list[tuple[int, int]] = []
+        for shapes in _resolve_shapes(x_name or ""):
+            if shapes and len(shapes) >= 3:
+                mk_pairs.append((int(shapes[-2]), int(shapes[-1])))
+
+        if mk_pairs:
+            if K is None:
+                K = mk_pairs[0][1]
+            if N is None:
+                y_shapes = _resolve_shapes(y_name or "")
+                N = K
+                if y_shapes and y_shapes[0] and len(y_shapes[0]) >= 2:
+                    N = int(y_shapes[0][-1])
+            for M_i, K_i in mk_pairs:
+                _emit_matmul(M_i, K_i, N)
+            M = mk_pairs[0][0]
+        elif K is not None and N is not None:
+            # Fallback: no input shape resolved, use weight shape and output.
+            M = 1
+            for shapes in _resolve_shapes(y_name or ""):
+                if shapes and len(shapes) >= 2:
+                    M = int(shapes[-2])
+                    break
             _emit_matmul(M, K, N)
-        flags_desc = f"{ov}{'|ctrl' if ctrl else ''}{'|preempt' if preempt else ''}{'|lora' if lora_flag else ''}"
+        else:
+            M = None
+
+        gm_desc = f"|gm(h={head_num},s={total_seq_len})" if gm_mode else ""
+        flags_desc = (
+            f"{ov}{'|ctrl' if ctrl else ''}{'|preempt' if preempt else ''}{'|lora' if lora_flag else ''}{gm_desc}"
+        )
         desc = f"MatMul {flags_desc} M={M} K={K} N={N} grp={grp}" if M else f"MatMul {flags_desc} (unresolved)"
         infos.append(KeyInfo(op_type, desc, set(keys)))
 
