@@ -111,7 +111,7 @@ def preview_device_map(
     try:
         with init_empty_weights():
             model = AutoModelForCausalLM.from_config(config, trust_remote_code=True)  # type: ignore[no-untyped-call]
-
+        model.tie_weights()
         no_split_classes = get_no_split_modules(model) if use_no_split else []
         if use_no_split and len(no_split_classes) == 0:
             logger.warning("No no_split_classes detected, layers may be split across GPUs")

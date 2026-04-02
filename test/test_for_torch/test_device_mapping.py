@@ -9,12 +9,24 @@ import pytest
 import torch
 import torch.nn as nn
 
+from quark.common.utils.testing_utils import require_accelerate, require_torch_multi_gpu
 from quark.torch.utils.llm.device_mapping import (
     _log_device_map_distribution,
     check_need_rebalance,
     get_no_split_modules,
+    preview_device_map,
     rebalance_device_map,
 )
+
+QWEN2_5_MODEL_ID = "Qwen/Qwen2.5-0.5B"
+
+
+@pytest.fixture(scope="module")
+def qwen2_5_configuration():
+    """Load Qwen2.5 config for device mapping tests."""
+    transformers_module = pytest.importorskip("transformers")
+    auto_configuration_class = transformers_module.AutoConfig
+    return auto_configuration_class.from_pretrained(QWEN2_5_MODEL_ID, trust_remote_code=True)
 
 
 # =============================================================================
@@ -200,3 +212,17 @@ def test_rebalance_device_map():
 def test_log_device_map_distribution(device_map):
     """Test _log_device_map_distribution with various device map configurations."""
     _log_device_map_distribution(device_map, num_gpus=2, method_name="Test")
+
+
+# =============================================================================
+# Tests for preview_device_map
+# =============================================================================
+@require_accelerate
+@require_torch_multi_gpu
+def test_tied_parameters_are_mapped_to_the_same_gpu(qwen2_5_configuration):
+    """Test tied parameters are mapped to the same GPU for Qwen2.5."""
+    device_map, gpu_layer_counts = preview_device_map(
+        qwen2_5_configuration, max_memory={0: "512MiB", 1: "512MiB"}, use_no_split=True
+    )
+
+    assert device_map["model.embed_tokens"] == device_map["lm_head"] == 0
