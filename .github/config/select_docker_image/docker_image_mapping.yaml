@@ -9,6 +9,10 @@
 # - Template: tag contains placeholders <python_version>, <pytorch_version>, <onnxruntime_version>, <os_version>
 #   and version fields can be comma-separated lists; will be expanded.
 # - Single: tag has no placeholders; used as-is.
+#
+# Optional selector fields:
+# - image_name: optional hard filter. If provided by caller, entry must match this image selector.
+# - vllm_version: optional hard filter. If provided by caller, entry must define and match this vLLM version.
 
 # Version fields (python_version, pytorch_version, onnxruntime_version, os_version) can be comma-separated lists.
 # os_version in tag: ubuntu-22.04 -> ubuntu22.04 (hyphen removed)
@@ -75,3 +79,62 @@ mappings:
     tag: "latest-cpu-base-py<python_version>-torch<pytorch_version>-onnxruntime<onnxruntime_version>-<os_version>"
     is_public: false
     description: Private Quark image for CPU and Ubuntu 22.04
+
+  ##############################################################################
+  # Direct-select vLLM Images
+  ##############################################################################
+  - image_name: rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210
+    vllm_version: "0.11.2.dev673+g839868462"
+    accelerator_version: rocm-7.0
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.0"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/vllm
+    tag: "rocm7.0.0_vllm_0.11.2_20251210"
+    is_public: true
+    description: Public vLLM ROCm image
+
+  - image_name: rocm/vllm-private:nightly-dpskv3.2-mxfp4
+    vllm_version: null
+    accelerator_version: rocm-7.1
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.0"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/vllm-private
+    tag: "nightly-dpskv3.2-mxfp4"
+    is_public: false
+    description: Private vLLM ROCm image for DeepSeek-V3.2
+
+  - image_name: rocm/vllm-private:vllm_dev_base_mxfp4_20260122
+    vllm_version: "0.14.0rc2.dev144+g74c583bc5"
+    accelerator_version: rocm-7.0
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.1"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/vllm-private
+    tag: "vllm_dev_base_mxfp4_20260122"
+    is_public: false
+    description: Shared private vLLM ROCm image for selected Kimi/GLM cases
+
+  - image_name: vllm/vllm-openai-rocm:v0.14.0
+    vllm_version: "0.14.0"
+    accelerator_version: rocm-7.0
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.0"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: vllm/vllm-openai-rocm
+    tag: "v0.14.0"
+    is_public: true
+    description: Public vLLM OpenAI-compatible ROCm image

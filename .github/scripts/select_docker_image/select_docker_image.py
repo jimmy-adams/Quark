@@ -3,7 +3,7 @@
 # Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""Selects Docker image:tag based on Accelerator version, OS, Python, PyTorch, ONNX Runtime, and Transformers versions.
+"""Selects Docker image:tag based on environment versions with optional hard filters.
 
 This script implements dynamic Docker image selection with specificity-based matching.
 - Public images (like rocm/pytorch) are prioritized over private images (like amd_quark)
@@ -23,6 +23,8 @@ Usage:
         --pytorch-version 2.10.0 \
         [--onnxruntime-version 1.23.2] \
         [--transformers-version 5.2.0] \
+        [--image-name IMAGE_NAME] \
+        [--vllm-version VLLM_VERSION] \
         [--output-format image_tag|image|tag|json]
 
 Examples:
@@ -251,6 +253,8 @@ def calculate_specificity(
     pytorch_version: str,
     onnxruntime_version: str | None = None,
     transformers_version: str | None = None,
+    image_name: str | None = None,
+    vllm_version: str | None = None,
 ) -> int:
     """Calculate specificity score for a mapping entry.
 
@@ -261,6 +265,12 @@ def calculate_specificity(
     - Optional fields (onnxruntime_version, transformers_version):
       * If NOT specified in input: ignored (not checked, don't affect matching)
       * If specified in input: must match exactly (if entry has a value, it must match; if entry is null, matches but doesn't increase specificity)
+    - image_name:
+      * If NOT specified in input: ignored
+      * If specified in input: entry must define the same value (hard match)
+    - vllm_version:
+      * If NOT specified in input: ignored
+      * If specified in input: entry must define the same value (hard match)
 
     Args:
         entry: Mapping entry to evaluate
@@ -270,12 +280,12 @@ def calculate_specificity(
         pytorch_version: PyTorch version to match
         onnxruntime_version: Optional ONNX Runtime version to match (if None, ignored)
         transformers_version: Optional Transformers version to match (if None, ignored)
-
+        image_name: Optional image name to match (if None, ignored)
+        vllm_version: Optional vLLM version to match (if None, ignored)
     Returns:
         Specificity score (number of matching fields), or -1 if match is invalid
     """
     specificity = 0
-
     # Required fields (must match)
     if normalize_accelerator_version(entry.get("accelerator_version", "")) == normalize_accelerator_version(
         accelerator_version
@@ -332,6 +342,20 @@ def calculate_specificity(
                 return -1  # Mismatch - invalid match
     # else: transformers_version is None - not specified, so ignore it (don't check, don't add to specificity)
 
+    # image_name: strict when specified
+    if image_name is not None:
+        entry_image_name = entry.get("image_name")
+        if entry_image_name is None or str(entry_image_name).strip() != image_name.strip():
+            return -1
+        specificity += 1
+
+    # vLLM version: strict when specified
+    if vllm_version is not None:
+        entry_vllm_version = normalize_version(entry.get("vllm_version"))
+        if entry_vllm_version is None or entry_vllm_version != normalize_version(vllm_version):
+            return -1
+        specificity += 1
+
     return specificity
 
 
@@ -343,12 +367,14 @@ def match_mapping(
     pytorch_version: str,
     onnxruntime_version: str | None = None,
     transformers_version: str | None = None,
+    image_name: str | None = None,
+    vllm_version: str | None = None,
 ) -> dict[str, Any] | None:
     """Find the best matching Docker image mapping.
 
     Selection logic:
     1. Filter entries that match required fields (accelerator_version, os_version, python_version, pytorch_version)
-    2. For optional fields (onnxruntime_version, transformers_version):
+    2. For optional fields (onnxruntime_version, transformers_version, vllm_version, image_name):
        - If NOT specified in input: ignored (not checked)
        - If specified in input: must match exactly (entry value must match, or entry can be null)
     3. Calculate specificity for each matching entry (more optional fields matched = higher specificity)
@@ -364,7 +390,8 @@ def match_mapping(
         pytorch_version: PyTorch version (e.g., '2.10.0')
         onnxruntime_version: Optional ONNX Runtime version
         transformers_version: Optional Transformers version
-
+        image_name: Image name (e.g., 'vllm/vllm-openai-rocm:v0.14.0')
+        vllm_version: vLLM version (e.g., '0.11.2')
     Returns:
         The best matching mapping entry, or None if no match found
 
@@ -383,7 +410,8 @@ def match_mapping(
     pytorch_version = normalize_version(pytorch_version)
     onnxruntime_version = normalize_version(onnxruntime_version) if onnxruntime_version else None
     transformers_version = normalize_version(transformers_version) if transformers_version else None
-
+    image_name = image_name.strip() if image_name else None
+    vllm_version = normalize_version(vllm_version) if vllm_version else None
     # Calculate specificity for each entry
     candidates = []
     for entry in mappings:
@@ -395,6 +423,8 @@ def match_mapping(
             pytorch_version,
             onnxruntime_version,
             transformers_version,
+            image_name,
+            vllm_version,
         )
 
         if specificity == -1:  # With any mismatch, the entry is skipped
@@ -463,10 +493,12 @@ def select_docker_image(
     pytorch_version: str,
     onnxruntime_version: str | None = None,
     transformers_version: str | None = None,
+    image_name: str | None = None,
+    vllm_version: str | None = None,
 ) -> tuple[str, str, str, bool]:
     """Select Docker image:tag based on the provided parameters.
 
-    An exact match must be found in the mapping. If no match is found, raises ValueError.
+    An exact match must be found in the mapping. image_name and vllm_version are optional hard filters.
 
     Args:
         accelerator_version: Accelerator version (e.g., 'rocm-7.1', 'rocm-6.4', 'cuda-11.8.0', 'cpu')
@@ -475,6 +507,8 @@ def select_docker_image(
         pytorch_version: PyTorch version (e.g., '2.10.0')
         onnxruntime_version: Optional ONNX Runtime version
         transformers_version: Optional Transformers version
+        image_name: Optional image selector hard filter
+        vllm_version: Optional vLLM version hard filter
 
     Returns:
         Tuple of (registry, image, tag, is_public)
@@ -492,6 +526,8 @@ def select_docker_image(
             pytorch_version,
             onnxruntime_version,
             transformers_version,
+            image_name,
+            vllm_version,
         )
     except ValueError:
         # Re-raise ValueError from match_mapping (ambiguous candidates or no match)
@@ -509,13 +545,19 @@ def select_docker_image(
     # No match found - raise error with clear message
     onnxruntime_str = f", onnxruntime_version={onnxruntime_version}" if onnxruntime_version else ""
     transformers_str = f", transformers_version={transformers_version}" if transformers_version else ""
-    error_msg = (
+    image_name_str = f", image_name={image_name}" if image_name else ""
+    vllm_version_str = f", vllm_version={vllm_version}" if vllm_version else ""
+    error_prefix = (
         f"No matching Docker image found for the specified parameters:\n"
         f"  accelerator_version={accelerator_version}\n"
         f"  os_version={os_version}\n"
         f"  python_version={python_version}\n"
-        f"  pytorch_version={pytorch_version}{onnxruntime_str}{transformers_str}\n\n"
-        f"Please add an appropriate mapping to .github/config/select_docker_image/docker_image_mapping.yaml for CI/CD to proceed."
+        f"  pytorch_version={pytorch_version}{onnxruntime_str}{transformers_str}{image_name_str}{vllm_version_str}\n"
+        "\n"
+    )
+    error_msg = (
+        error_prefix
+        + "Please add an appropriate mapping to .github/config/select_docker_image/docker_image_mapping.yaml for CI/CD to proceed."
     )
     # logger.error(error_msg)
     raise ValueError(error_msg)
@@ -532,10 +574,10 @@ def cli_parser() -> argparse.Namespace:
 
     Note:
         Required arguments: accelerator-version, os-version, python-version, pytorch-version
-        Optional arguments: onnxruntime-version, transformers-version, output-format
+        Optional arguments: onnxruntime-version, transformers-version, vllm-version, image-name, output-format
     """
     parser = argparse.ArgumentParser(
-        description="Select Docker image:tag based on accelerator version, OS, Python, PyTorch, ONNX Runtime, and Transformers versions."
+        description="Select Docker image:tag based on accelerator version, OS, Python, PyTorch, ONNX Runtime, Transformers vLLM versions and Image preference."
     )
     parser.add_argument(
         "--accelerator-version",
@@ -566,6 +608,16 @@ def cli_parser() -> argparse.Namespace:
         "--transformers-version",
         default=None,
         help="Transformers version (e.g., '5.2.0'). Optional.",
+    )
+    parser.add_argument(
+        "--image-name",
+        default=None,
+        help="Image name (e.g., 'vllm/vllm-openai-rocm:v0.14.0'). Optional.",
+    )
+    parser.add_argument(
+        "--vllm-version",
+        default=None,
+        help="vLLM version (e.g., '0.11.2'). Optional.",
     )
     parser.add_argument(
         "--output-format",
@@ -631,6 +683,8 @@ def main():
             pytorch_version=args.pytorch_version,
             onnxruntime_version=args.onnxruntime_version,
             transformers_version=args.transformers_version,
+            image_name=args.image_name,
+            vllm_version=args.vllm_version,
         )
     except ValueError as e:
         # Handle errors: ambiguous candidates or no match found

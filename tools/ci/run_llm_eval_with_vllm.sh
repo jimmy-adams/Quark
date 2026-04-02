@@ -47,6 +47,53 @@ install_lm_eval() {
     pip install "${pip_spec}"
 }
 
+install_quark_runtime() {
+    local workspace_root_dir=""
+    local quark_wheel=""
+    local python_version=""
+    local accelerator_version=""
+
+    workspace_root_dir="${WORKSPACE_ROOT_DIR:-}"
+    if [ -z "${workspace_root_dir}" ]; then
+        workspace_root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+        log_info "WORKSPACE_ROOT_DIR is not set, fallback to inferred repo root: ${workspace_root_dir}"
+    fi
+
+    log_info "Reinstalling Quark runtime for vLLM ..."
+    pip uninstall -y amd-quark quark > /dev/null 2>&1 || true
+
+    # Prefer the wheel built in quantization stage for exact version parity.
+    # Typical path: <workspace_root_dir>/output_whl/amd_quark-*.whl
+    quark_wheel="$(ls -t "${workspace_root_dir}"/output_whl/amd_quark-*.whl 2>/dev/null | head -n 1 || true)"
+    if [ -n "${quark_wheel}" ]; then
+        log_info "Installing Quark from local wheel: ${quark_wheel}"
+        pip install --no-cache-dir "${quark_wheel}"
+    elif [ -f "${workspace_root_dir}/tools/ci/install_quark.sh" ]; then
+        log_info "Local wheel not found. Calling install_quark_from_current_src from install_quark.sh ..."
+        python_version="${PYTHON_VERSION:-$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')}"
+        accelerator_version="${ACCELERATOR_VERSION:-rocm}"
+        if bash -c '
+set -e
+source "$1" "$2" "$3" "$4"
+install_quark_from_current_src "false" "$3"
+' _ "${workspace_root_dir}/tools/ci/install_quark.sh" "${python_version}" "${workspace_root_dir}" "${accelerator_version}"; then
+            log_info "Installed Quark via install_quark_from_current_src."
+        else
+            log_error "install_quark_from_current_src failed and no local Quark wheel is available."
+            return 1
+        fi
+    else
+        log_error "Workspace source layout not found and no local Quark wheel is available."
+        return 1
+    fi
+
+    python3 - << 'PY'
+import importlib
+q = importlib.import_module("quark")
+print(f"[INFO] Quark import check passed. version={getattr(q, '__version__', 'unknown')}")
+PY
+}
+
 is_true() {
     local value="${1:-}"
     case "${value,,}" in
@@ -171,6 +218,7 @@ run_lm_eval() {
     local lm_eval_model_args_extra="${8:-}"
     local model_args
     local lm_eval_log
+    local lm_eval_results
     local -a eval_cmd=()
 
     model_args="model=${model_name},base_url=${server_url}/v1/completions"
@@ -178,13 +226,14 @@ run_lm_eval() {
         model_args="${model_args},${lm_eval_model_args_extra}"
     fi
     log_info "Running lm_eval ..."
+    lm_eval_results="${output_dir}/lm_eval_results.json"
     eval_cmd=(
         lm_eval
         --model local-completions
         --model_args "${model_args}"
         --tasks "${tasks}"
         --batch_size "${lm_eval_batch_size}"
-        --output_path "${output_dir}"
+        --output_path "${lm_eval_results}"
     )
 
     if [ -n "${num_fewshot}" ]; then
@@ -196,6 +245,7 @@ run_lm_eval() {
     fi
 
     lm_eval_log="${output_dir}/lm_eval.log"
+    log_info "Saving lm_eval results to: ${lm_eval_results}"
     log_info "Saving lm_eval stdout/stderr to: ${lm_eval_log}"
     "${eval_cmd[@]}" 2>&1 | tee "${lm_eval_log}"
 }
@@ -206,15 +256,18 @@ run_gsm8k_eval() {
     local output_dir="$3"
     local gsm8k_num_questions="${4:-1000}"
     local gsm8k_log
+    local gsm8k_results
 
     gsm8k_log="${output_dir}/gsm8k_eval.log"
+    gsm8k_results="${output_dir}/gsm8k_eval_results.json"
     log_info "Running vLLM gsm8k_eval.py ..."
+    log_info "Saving gsm8k eval results to: ${gsm8k_results}"
     log_info "Saving gsm8k eval stdout/stderr to: ${gsm8k_log}"
     python3 "${VLLM_SRC_DIR}/tests/evals/gsm8k/gsm8k_eval.py" \
         --host "http://${server_host}" \
         --port "${server_port}" \
         --num-questions "${gsm8k_num_questions}" \
-        --save-results "${output_dir}" 2>&1 | tee "${gsm8k_log}"
+        --save-results "${gsm8k_results}" 2>&1 | tee "${gsm8k_log}"
 }
 
 main() {
@@ -239,6 +292,7 @@ main() {
     local vllm_reinstall_from_source="${14:-${VLLM_REINSTALL_FROM_SOURCE:-true}}"
     local lm_eval_install="${15:-${LM_EVAL_INSTALL:-true}}"
     local lm_eval_pip_spec="${16:-${LM_EVAL_PIP_SPEC:-lm-eval}}"
+    local eval_ppl="${17:-${EVAL_PPL:-false}}"
     local resolved_model_name=""
     local server_port="${VLLM_SERVER_PORT:-8000}"
     local server_host="${VLLM_SERVER_HOST:-127.0.0.1}"
@@ -264,6 +318,7 @@ main() {
     log_info "vllm_reinstall_from_source=${vllm_reinstall_from_source}"
     log_info "lm_eval_install=${lm_eval_install}"
     log_info "lm_eval_pip_spec=${lm_eval_pip_spec}"
+    log_info "eval_ppl=${eval_ppl}"
 
     if is_true "${vllm_reinstall_from_source}"; then
         if [ -z "${vllm_version}" ]; then
@@ -274,6 +329,7 @@ main() {
     else
         log_info "Skipping vLLM reinstall from source; using image preinstalled vLLM."
     fi
+    install_quark_runtime
     start_vllm_server "${model_path}" "${tp_size}" "${server_port}" "${vllm_log}" "${vllm_serve_args}" "${vllm_env_vars}"
     wait_for_vllm_server "${server_url}" "${vllm_log}" "${VLLM_READY_MAX_POLLS}" "${VLLM_READY_POLL_INTERVAL_SEC}"
     case "${eval_backend}" in
@@ -288,6 +344,16 @@ main() {
             ;;
         gsm8k_eval)
             run_gsm8k_eval "${server_host}" "${server_port}" "${output_dir}" "${gsm8k_num_questions}"
+            if is_true "${eval_ppl}"; then
+                if is_true "${lm_eval_install}"; then
+                    install_lm_eval "${lm_eval_pip_spec}"
+                else
+                    log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
+                fi
+                resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
+                log_info "eval_ppl=true, running additional lm_eval wikitext task for PPL-compatible metrics ..."
+                run_lm_eval "${resolved_model_name}" "${server_url}" "wikitext" "" "${output_dir}" "" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+            fi
             ;;
         *)
             log_error "Unsupported eval backend: ${eval_backend}. Supported: lm_eval, gsm8k_eval"

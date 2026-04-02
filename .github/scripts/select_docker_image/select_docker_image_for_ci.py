@@ -58,6 +58,16 @@ def main():
         default=None,
         help="Transformers version (e.g., '5.2.0'). Optional.",
     )
+    parser.add_argument(
+        "--image-name",
+        default=None,
+        help="Optional image selector hard filter. If provided, matched entry must resolve to this image name.",
+    )
+    parser.add_argument(
+        "--vllm-version",
+        default=None,
+        help="Optional vLLM version hard filter. If provided, matched entry must define and match this version.",
+    )
 
     args = parser.parse_args()
 
@@ -86,6 +96,10 @@ def main():
         cmd.extend(["--onnxruntime-version", args.onnxruntime_version])
     if args.transformers_version:
         cmd.extend(["--transformers-version", args.transformers_version])
+    if args.image_name:
+        cmd.extend(["--image-name", args.image_name])
+    if args.vllm_version:
+        cmd.extend(["--vllm-version", args.vllm_version])
 
     # Call select_docker_image.py and capture JSON output
     try:

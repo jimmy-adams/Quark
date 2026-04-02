@@ -487,6 +487,68 @@ class TestCalculateSpecificity(unittest.TestCase):
         # Should return -1 (invalid match)
         self.assertEqual(specificity, -1)
 
+    def test_specificity_with_vllm_version_must_match_when_specified(self):
+        """Test strict vllm_version matching behavior when the filter is provided."""
+        entry = {
+            **self.base_entry,
+            "vllm_version": "v0.13.0",
+        }
+        specificity = select_docker_image.calculate_specificity(
+            entry,
+            "rocm-6.4",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            vllm_version="v0.13.0",
+        )
+        self.assertEqual(specificity, 5)
+
+        mismatch = select_docker_image.calculate_specificity(
+            entry,
+            "rocm-6.4",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            vllm_version="v0.14.0",
+        )
+        self.assertEqual(mismatch, -1)
+
+    def test_specificity_with_image_name_must_match_when_specified(self):
+        """Test strict image_name matching behavior when the filter is provided."""
+        entry = {
+            **self.base_entry,
+            "image_name": "vllm/vllm-openai-rocm:v0.14.0",
+        }
+        specificity = select_docker_image.calculate_specificity(
+            entry,
+            "rocm-6.4",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            "vllm/vllm-openai-rocm:v0.14.0",
+            None,
+        )
+        self.assertEqual(specificity, 5)
+
+        mismatch = select_docker_image.calculate_specificity(
+            entry,
+            "rocm-6.4",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            "docker.io/vllm/vllm-openai-rocm:v0.14.0",
+            None,
+        )
+        self.assertEqual(mismatch, -1)
+
 
 class TestMatchMapping(unittest.TestCase):
     """Test mapping matching logic."""
@@ -536,6 +598,100 @@ class TestMatchMapping(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertTrue(result["is_public"])
         self.assertEqual(result["image"], "rocm/pytorch")
+
+    @patch("select_docker_image.load_mapping")
+    def test_match_mapping_image_name_filter_selects_direct_entry(self, mock_load):
+        """Test that image_name acts as a hard filter in version-based matching."""
+        mock_load.return_value = {
+            "mappings": [
+                {
+                    "accelerator_version": "rocm-6.4",
+                    "os_version": "ubuntu-22.04",
+                    "python_version": "3.12",
+                    "pytorch_version": "2.9.0",
+                    "onnxruntime_version": None,
+                    "transformers_version": None,
+                    "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+                    "image": "amd_quark",
+                    "tag": "generic-quantization",
+                    "is_public": True,
+                },
+                {
+                    "accelerator_version": "rocm-6.4",
+                    "os_version": "ubuntu-22.04",
+                    "python_version": "3.12",
+                    "pytorch_version": "2.9.0",
+                    "image_name": "rocm/vllm-private:private-specific",
+                    "onnxruntime_version": None,
+                    "transformers_version": None,
+                    "registry": "xcoartifactory.xilinx.com/uai-docker-local",
+                    "image": "amd_quark",
+                    "tag": "direct-select-only",
+                    "is_public": False,
+                },
+            ]
+        }
+
+        result = select_docker_image.match_mapping(
+            mock_load.return_value,
+            "rocm-6.4",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            "rocm/vllm-private:private-specific",
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result["tag"], "direct-select-only")
+
+    @patch("select_docker_image.load_mapping")
+    def test_match_mapping_vllm_version_filter_must_match(self, mock_load):
+        """Test that vllm_version is enforced as a hard filter."""
+        mock_load.return_value = {
+            "mappings": [
+                {
+                    "accelerator_version": "rocm-7.1",
+                    "os_version": "ubuntu-22.04",
+                    "python_version": "3.12",
+                    "pytorch_version": "2.9.0",
+                    "vllm_version": "v0.13.0",
+                    "onnxruntime_version": None,
+                    "transformers_version": None,
+                    "registry": "docker.io",
+                    "image": "rocm/vllm",
+                    "tag": "match",
+                    "is_public": True,
+                }
+            ]
+        }
+
+        result = select_docker_image.match_mapping(
+            mock_load.return_value,
+            "rocm-7.1",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            None,
+            "v0.13.0",
+        )
+        self.assertIsNotNone(result)
+
+        mismatch = select_docker_image.match_mapping(
+            mock_load.return_value,
+            "rocm-7.1",
+            "ubuntu-22.04",
+            "3.12",
+            "2.9.0",
+            None,
+            None,
+            None,
+            "v0.14.0",
+        )
+        self.assertIsNone(mismatch)
 
     @patch("select_docker_image.load_mapping")
     def test_match_most_specific_selected(self, mock_load):
@@ -899,6 +1055,88 @@ class TestSelectDockerImage(unittest.TestCase):
 
         self.assertIn("Multiple", str(context.exception))
 
+    @patch("select_docker_image.load_mapping")
+    def test_select_vllm_eval_by_direct_image_name(self, mock_load):
+        """Test selecting a direct image by image_name."""
+        mock_load.return_value = {
+            "mappings": [
+                {
+                    "accelerator_version": "rocm-7.1",
+                    "os_version": "ubuntu-22.04",
+                    "python_version": "3.13",
+                    "pytorch_version": "2.10.0",
+                    "onnxruntime_version": None,
+                    "transformers_version": None,
+                    "registry": "docker.io",
+                    "image": "rocm/vllm",
+                    "tag": "generic-vllm-eval",
+                    "is_public": True,
+                },
+                {
+                    "image_name": "rocm/vllm-private:private-specific",
+                    "accelerator_version": "rocm-7.1",
+                    "os_version": "ubuntu-22.04",
+                    "python_version": "3.13",
+                    "pytorch_version": "2.10.0",
+                    "onnxruntime_version": None,
+                    "transformers_version": None,
+                    "registry": "docker.io",
+                    "image": "rocm/vllm-private",
+                    "tag": "private-specific",
+                    "is_public": False,
+                },
+            ]
+        }
+
+        registry, image, tag, is_public = select_docker_image.select_docker_image(
+            "rocm-7.1",
+            "ubuntu-22.04",
+            "3.13",
+            "2.10.0",
+            None,
+            None,
+            "rocm/vllm-private:private-specific",
+        )
+
+        self.assertEqual(registry, "docker.io")
+        self.assertEqual(image, "rocm/vllm-private")
+        self.assertEqual(tag, "private-specific")
+        self.assertFalse(is_public)
+
+    @patch("select_docker_image.load_mapping")
+    def test_select_direct_image_name_no_match_raises_error(self, mock_load):
+        """Test error message when image_name hard filter cannot be satisfied."""
+        mock_load.return_value = {
+            "mappings": [
+                {
+                    "accelerator_version": "rocm-7.1",
+                    "os_version": "ubuntu-22.04",
+                    "python_version": "3.13",
+                    "pytorch_version": "2.10.0",
+                    "onnxruntime_version": None,
+                    "transformers_version": None,
+                    "registry": "docker.io",
+                    "image": "rocm/vllm",
+                    "tag": "generic-vllm-eval",
+                    "is_public": True,
+                }
+            ]
+        }
+
+        with self.assertRaises(ValueError) as context:
+            select_docker_image.select_docker_image(
+                "rocm-7.1",
+                "ubuntu-22.04",
+                "3.13",
+                "2.10.0",
+                None,
+                None,
+                "rocm/vllm-private:does-not-exist",
+            )
+
+        self.assertIn("image_name=rocm/vllm-private:does-not-exist", str(context.exception))
+        self.assertIn("rocm/vllm-private:does-not-exist", str(context.exception))
+
 
 class TestFormatImageTag(unittest.TestCase):
     """Test image tag formatting with registry prefixes.
@@ -1117,6 +1355,63 @@ class TestCLI(unittest.TestCase):
 
         with self.assertRaises(SystemExit):
             select_docker_image.main()
+
+    @patch(
+        "sys.argv",
+        [
+            "select_docker_image.py",
+            "--image-name",
+            "rocm/vllm-private:vllm_dev_base_mxfp4_20260122",
+        ],
+    )
+    def test_cli_direct_image_lookup_without_version_args(self):
+        """Test CLI validation: image_name alone is no longer sufficient."""
+        with self.assertRaises(SystemExit) as context:
+            select_docker_image.main()
+        self.assertEqual(context.exception.code, 2)
+
+    @patch("select_docker_image.select_docker_image")
+    @patch(
+        "sys.argv",
+        [
+            "select_docker_image.py",
+            "--accelerator-version",
+            "rocm-7.1",
+            "--os-version",
+            "ubuntu-22.04",
+            "--python-version",
+            "3.12",
+            "--pytorch-version",
+            "2.9.0",
+            "--image-name",
+            "rocm/vllm-private:vllm_dev_base_mxfp4_20260122",
+            "--vllm-version",
+            "v0.13.0",
+        ],
+    )
+    def test_cli_image_name_and_vllm_version_are_forwarded(self, mock_select):
+        """Test CLI forwards image_name and vllm_version hard filters."""
+        mock_select.return_value = ("docker.io", "rocm/vllm-private", "vllm_dev_base_mxfp4_20260122", False)
+        with patch("builtins.print"):
+            select_docker_image.main()
+
+        _, kwargs = mock_select.call_args
+        self.assertEqual(kwargs["image_name"], "rocm/vllm-private:vllm_dev_base_mxfp4_20260122")
+        self.assertEqual(kwargs["vllm_version"], "v0.13.0")
+
+    @patch(
+        "sys.argv",
+        [
+            "select_docker_image.py",
+            "--accelerator-version",
+            "rocm-7.1",
+        ],
+    )
+    def test_cli_missing_version_args_without_image_name(self):
+        """Test CLI validation when version matching args are incomplete."""
+        with self.assertRaises(SystemExit) as context:
+            select_docker_image.main()
+        self.assertEqual(context.exception.code, 2)
 
 
 if __name__ == "__main__":

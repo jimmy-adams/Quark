@@ -19,11 +19,14 @@ env:
   TRANSFORMERS_VERSION: 4.57.6   # InferenceMax uses a pinned transformers version
   ACCELERATOR_VERSION: rocm-7.1
   OS_VERSION: ubuntu-22.04
-  # Default vLLM eval image and source version for rebuild inside container.
-  VLLM_EVAL_DOCKER_IMAGE: rocm/vllm:latest
   # Keep empty by default. Set eval_vllm_version per model when reinstalling from source.
   VLLM_VERSION: ""
   VLLM_SERVER_PORT: 8000
+  # vLLM image selection uses mapping-aligned versions (not Quark build env versions).
+  EVAL_VLLM_ACCELERATOR_VERSION: rocm-7.1
+  EVAL_VLLM_OS_VERSION: ubuntu-22.04
+  EVAL_VLLM_PYTHON_VERSION: 3.12
+  EVAL_VLLM_PYTORCH_VERSION: 2.9.0
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -39,7 +42,10 @@ jobs:
   #   eval_lm_eval_batch_size – optional lm_eval batch size (e.g. auto, 1)
   #   eval_lm_eval_model_args_extra – optional extra model_args appended after model/base_url
   #   eval_vllm_version – optional per-case vLLM git tag/branch override
-  #   eval_vllm_docker_image – optional per-case vLLM eval docker image override
+  #   eval_vllm_selector_vllm_version – optional per-case vLLM package version used only for image selection filter
+  #   eval_vllm_image_name – direct vLLM image selector used for YAML lookup
+  #   eval_vllm_accelerator_version / eval_vllm_os_version / eval_vllm_python_version / eval_vllm_pytorch_version
+  #                  optional per-case version overrides for image selection (defaults come from EVAL_VLLM_* env)
   #   eval_vllm_reinstall_from_source – optional bool, reinstall vLLM from source inside container
   #   eval_vllm_env_vars – optional per-case extra env vars for vLLM process
   #   eval_vllm_serve_args – optional per-case extra args for `vllm serve`
@@ -75,7 +81,7 @@ jobs:
               model_name: Qwen3-235B-A22B-Instruct-2507
               model_path_suffix: Qwen/Qwen3-235B-A22B-Instruct-2507
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128  --exclude_layers lm_head *mlp.gate --skip_evaluation
+              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *mlp.gate --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 3
@@ -83,9 +89,15 @@ jobs:
               eval_with_vllm: true
               eval_tp_size: 4
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_lm_eval_limit: 1000
               eval_vllm_version: "v0.13.0"
-              eval_vllm_docker_image: rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210
+              eval_vllm_selector_vllm_version: "0.11.2.dev673+g839868462"
+              eval_vllm_image_name: "rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.0"
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -100,9 +112,15 @@ jobs:
               eval_with_vllm: true
               eval_tp_size: 4
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_lm_eval_limit: 1000
               eval_vllm_version: "v0.13.0"
-              eval_vllm_docker_image: rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210
+              eval_vllm_selector_vllm_version: "0.11.2.dev673+g839868462"
+              eval_vllm_image_name: "rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.0"
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -129,7 +147,11 @@ jobs:
               eval_tasks: "gsm8k"
               eval_lm_eval_batch_size: "auto"
               eval_vllm_version: "0900cedb3f89e475bea256c4cf5a13b5f02635bc"
-              eval_vllm_docker_image: rocm/vllm-private:nightly-dpskv3.2-mxfp4
+              eval_vllm_image_name: "rocm/vllm-private:nightly-dpskv3.2-mxfp4"
+              eval_vllm_accelerator_version: rocm-7.1
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.0"
               eval_vllm_env_vars: "VLLM_USE_V1=1 SAFETENSORS_FAST_GPU=1 VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_MOE=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
               eval_vllm_serve_args: '--data-parallel-size 1 --max-num-batched-tokens 32768 --no-enable-prefix-caching --disable-log-requests --kv-cache-dtype bfloat16 --gpu_memory_utilization 0.85 --compilation-config {"cudagraph_mode":"FULL_AND_PIECEWISE"} --block-size 1'
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -144,9 +166,15 @@ jobs:
               eval_with_vllm: true
               eval_tp_size: 4
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_lm_eval_limit: 1000
               eval_vllm_version: "v0.13.0"
-              eval_vllm_docker_image: rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210
+              eval_vllm_selector_vllm_version: "0.11.2.dev673+g839868462"
+              eval_vllm_image_name: "rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.0"
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -164,7 +192,12 @@ jobs:
               eval_tasks: "gsm8k"
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_vllm_docker_image: rocm/vllm-private:vllm_dev_base_mxfp4_20260122
+              eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
+              eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
               eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
@@ -184,7 +217,12 @@ jobs:
               eval_tasks: "gsm8k"
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_vllm_docker_image: rocm/vllm-private:vllm_dev_base_mxfp4_20260122
+              eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
+              eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
               eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
@@ -204,8 +242,13 @@ jobs:
               eval_tasks: "gsm8k"
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_vllm_docker_image: vllm/vllm-openai-rocm:v0.14.0
+              eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.14.0"
               eval_vllm_version: "05339a7b207e2f32b56c29398c18d577c74cef3b"
+              eval_vllm_selector_vllm_version: "0.14.0"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.0"
               eval_lm_eval_pip_spec: "lm-eval==0.4.10"
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1"
               eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
@@ -224,7 +267,12 @@ jobs:
               eval_tasks: "gsm8k"
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_vllm_docker_image: rocm/vllm-private:vllm_dev_base_mxfp4_20260122
+              eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
+              eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
+              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_os_version: ubuntu-22.04
+              eval_vllm_python_version: "3.12"
+              eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser glm47 --reasoning-parser glm45"
@@ -350,6 +398,30 @@ jobs:
         uses: ./.github/actions/select_gpus
         with:
           required-gpus: ${{ matrix.eval_tp_size || 4 }}
+      - name: Select Docker image for vLLM evaluation
+        if: ${{ matrix.eval_with_vllm }}
+        id: select-vllm-eval-docker-image
+        run: |
+          python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+            --accelerator-version "${{ matrix.eval_vllm_accelerator_version || env.EVAL_VLLM_ACCELERATOR_VERSION }}" \
+            --os-version "${{ matrix.eval_vllm_os_version || env.EVAL_VLLM_OS_VERSION }}" \
+            --python-version "${{ matrix.eval_vllm_python_version || env.EVAL_VLLM_PYTHON_VERSION }}" \
+            --pytorch-version "${{ matrix.eval_vllm_pytorch_version || env.EVAL_VLLM_PYTORCH_VERSION }}" \
+            --image-name "${{ matrix.eval_vllm_image_name }}" \
+            --vllm-version "${{ matrix.eval_vllm_selector_vllm_version || '' }}"
+      - name: Configure Docker login (when needed) and pull vLLM eval image
+        if: ${{ matrix.eval_with_vllm }}
+        id: docker-pull-vllm-eval
+        uses: ./.github/actions/docker_login_and_pull
+        with:
+          registry: ${{ steps.select-vllm-eval-docker-image.outputs.registry }}
+          image: ${{ steps.select-vllm-eval-docker-image.outputs.image }}
+          tag: ${{ steps.select-vllm-eval-docker-image.outputs.tag }}
+          image-tag: ${{ steps.select-vllm-eval-docker-image.outputs.image_tag }}
+          is-public: ${{ steps.select-vllm-eval-docker-image.outputs.is_public }}
+          full-image-tag: ${{ steps.select-vllm-eval-docker-image.outputs.full_image_tag }}
+          registry-username: ${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_USERNAME }}
+          registry-password: ${{ secrets.DOCKER_ROCM_VLLM_PRIVATE_PASSWORD }}
       - name: Run vLLM Inference Evaluation
         if: ${{ matrix.eval_with_vllm }}
         env:
@@ -368,8 +440,9 @@ jobs:
           VLLM_REINSTALL_FROM_SOURCE: ${{ matrix.eval_vllm_reinstall_from_source || 'true' }}
           LM_EVAL_INSTALL: ${{ matrix.eval_lm_eval_install || 'true' }}
           LM_EVAL_PIP_SPEC: ${{ matrix.eval_lm_eval_pip_spec || 'lm-eval' }}
+          EVAL_PPL: ${{ matrix.eval_ppl || 'false' }}
           VLLM_EXTRA_ENV_VARS: ${{ matrix.eval_vllm_env_vars || '' }}
-          VLLM_EVAL_DOCKER_IMAGE: ${{ matrix.eval_vllm_docker_image || env.VLLM_EVAL_DOCKER_IMAGE }}
+          VLLM_EVAL_DOCKER_IMAGE: ${{ steps.docker-pull-vllm-eval.outputs.image }}
           VLLM_SERVER_PORT: ${{ matrix.eval_vllm_port || env.VLLM_SERVER_PORT }}
           # The quantized model is at: ${WORKSPACE}/tools/ci/output_<model>_<cfg>_<format>
           QUANT_OUTPUT_DIR: ${{ github.workspace }}/tools/ci/output_${{ matrix.model_name }}_${{ matrix.cfg_name }}_${{ matrix.export_format }}
@@ -385,6 +458,7 @@ jobs:
           echo "vllm_reinstall_from_source=${VLLM_REINSTALL_FROM_SOURCE}"
           echo "lm_eval_install=${LM_EVAL_INSTALL}"
           echo "lm_eval_pip_spec=${LM_EVAL_PIP_SPEC}"
+          echo "eval_ppl=${EVAL_PPL}"
           echo "lm_eval_limit=${LM_EVAL_LIMIT}"
           echo "lm_eval_batch_size=${LM_EVAL_BATCH_SIZE}"
           echo "lm_eval_model_args_extra=${LM_EVAL_MODEL_ARGS_EXTRA}"
@@ -411,8 +485,10 @@ jobs:
           -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
           -e VLLM_VERSION=${VLLM_VERSION} \
           -e VLLM_SERVER_PORT=${VLLM_SERVER_PORT} \
-          ${VLLM_EVAL_DOCKER_IMAGE} \
-          bash "${GITHUB_WORKSPACE}/tools/ci/run_llm_eval_with_vllm.sh" \
+          -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
+          --entrypoint /bin/bash \
+          ${{ steps.docker-pull-vllm-eval.outputs.image }} \
+          "${GITHUB_WORKSPACE}/tools/ci/run_llm_eval_with_vllm.sh" \
             "${QUANT_OUTPUT_DIR}" \
             "${{ matrix.eval_tp_size || 4 }}" \
             "${{ matrix.eval_tasks || 'gsm8k' }}" \
@@ -428,7 +504,8 @@ jobs:
             "${GSM8K_NUM_QUESTIONS}" \
             "${VLLM_REINSTALL_FROM_SOURCE}" \
             "${LM_EVAL_INSTALL}" \
-            "${LM_EVAL_PIP_SPEC}"
+            "${LM_EVAL_PIP_SPEC}" \
+            "${EVAL_PPL}"
 
       - name: Clean up quantized model output
         if: ${{ always() && matrix.eval_with_vllm }}
