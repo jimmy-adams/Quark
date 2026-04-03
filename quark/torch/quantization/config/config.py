@@ -143,6 +143,12 @@ class QConfig(BaseConfigImpl, BaseQConfig):
     :param List[str] exclude: A list of layer names to be excluded from quantization, enabling selective quantization of the model. Default is ``[]``.
     :param Optional[AlgoConfig] algo_config: Optional configuration for the quantization algorithm, such as GPTQ, AWQ and Qronos. After this process, the datatype/fake_datatype of weights will be changed with quantization scales. Default is ``None``.
     :param QuantizationMode quant_mode: The quantization mode to be used (``eager_mode`` or ``fx_graph_mode``). Default is ``QuantizationMode.eager_mode``.
+    :param bool sync_moe_expert_input_amax: Whether to synchronize the post-calibration
+        input amax across experts of the same projection name within each MoE layer.
+        When enabled, Quark updates the observer ranges first and then recomputes the
+        quantizer qparams from those synced ranges. Helpers such as ``LLMTemplate``
+        may enable this flag by default for schemes that require MoE expert input
+        synchronization, such as ``fp4_block16_scale_e4m3``. Default is ``False``.
     """
 
     # Note: `global_quant_config`, `exclude`, `algo_config`, `log_severity_level`, `version` are inherited from `BaseQConfig`
@@ -178,6 +184,11 @@ class QConfig(BaseConfigImpl, BaseQConfig):
 
     # The quantization mode to be used (eager_mode or fx_graph_mode)
     quant_mode: QuantizationMode = QuantizationMode.eager_mode
+
+    # Synchronize post-calibration input amax across MoE experts that share the
+    # same projection name inside a single MoE layer. This is configured
+    # explicitly or by helpers such as `LLMTemplate` for specific schemes.
+    sync_moe_expert_input_amax: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         config_dict: dict[str, Any] = {

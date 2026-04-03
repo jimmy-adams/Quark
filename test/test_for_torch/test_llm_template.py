@@ -399,12 +399,13 @@ def test_fp4_block16_scale_e4m3_scheme():
 
 
 def test_fp4_block16_scale_e4m3_default_shared_scale_groups():
-    """Test that fp4_block16_scale_e4m3 scheme automatically sets default shared_scale_groups"""
+    """Test that fp4_block16_scale_e4m3 scheme sets the expected shared-scale defaults."""
     template = LLMTemplate.get("llama")
     config = template.get_config("fp4_block16_scale_e4m3")
 
     # NVFP4 should have default shared_scale_groups
     assert config.shared_scale_groups == [["q_proj", "k_proj", "v_proj"], ["gate_proj", "up_proj"]]
+    assert config.sync_moe_expert_input_amax is True
 
 
 def test_fp4_block16_scale_e4m3_shared_scale_groups_explicit_override():
@@ -433,6 +434,7 @@ def test_non_nvfp4_no_default_shared_scale_groups():
     for scheme in ["fp8", "int4_wo_128", "mxfp4", "bfp16", "ptpc_fp8"]:
         config = template.get_config(scheme)
         assert config.shared_scale_groups == [], f"{scheme} should not have default shared_scale_groups"
+        assert config.sync_moe_expert_input_amax is False, f"{scheme} should not enable MoE expert input sync"
 
 
 def test_non_nvfp4_explicit_shared_scale_groups():

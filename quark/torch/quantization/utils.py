@@ -4,6 +4,7 @@
 #
 
 import gc
+import re
 from typing import Any
 
 import torch
@@ -18,6 +19,10 @@ if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature
 
 logger = ScreenLogger(__name__)
+
+MOE_EXPERT_INPUT_QUANTIZER_PATTERN = re.compile(
+    r"^(.*\.mlp\.experts\.)\d+\.(gate_proj|up_proj|down_proj|w1|w3|w2|v1|linear|linear_v|linear_1)\._?input_quantizer(?:\.(\d+))?$"
+)
 
 
 def clear_memory(weight: torch.Tensor | None = None) -> None:
@@ -261,3 +266,130 @@ def count_calibration_tokens(
             return 0
 
     return total_tokens
+
+
+def _compute_observer_amax_from_quantizer(module: torch.nn.Module) -> float | None:
+    """Read amax from a quantizer observer's recorded min/max range."""
+    observer = getattr(module, "observer", None)
+    if observer is None:
+        return None
+
+    observer_min = getattr(observer, "min_val", None)
+    observer_max = getattr(observer, "max_val", None)
+    if observer_min is None or observer_max is None:
+        return None
+    if observer_min.numel() != 1 or observer_max.numel() != 1:
+        return None
+    if observer_min.item() == float("inf") or observer_max.item() == float("-inf"):
+        return None
+
+    absolute_minimum = observer_min.to(torch.float32).abs()
+    absolute_maximum = observer_max.to(torch.float32).abs()
+    return torch.max(absolute_minimum, absolute_maximum).item()
+
+
+def _is_asymmetric_quantizer(module: torch.nn.Module) -> bool:
+    """Return whether a quantizer explicitly uses asymmetric qparams."""
+    quantizer_symmetric = getattr(module, "symmetric", None)
+    if quantizer_symmetric is not None:
+        return quantizer_symmetric is False
+
+    observer = getattr(module, "observer", None)
+    if observer is None:
+        return False
+
+    return getattr(observer, "symmetric", None) is False
+
+
+def sync_moe_expert_input_quantizer_qparams(model: torch.nn.Module) -> int:
+    """Synchronize MoE expert input quantizer qparams after calibration.
+
+    Experts from the same MoE layer and projection name share a single
+    post-calibration amax. For ``SequentialQuantize`` input quantizers, each
+    substage is synchronized independently. The quantizer scale/zero_point are
+    then recomputed from the synced observer ranges so eager-mode inference,
+    freeze, and export all see the same qparams. Asymmetric quantizers are
+    skipped because this synchronization assumes symmetric min/max ranges.
+
+    :param torch.nn.Module model: The quantized eager-mode model.
+    :return: Number of synchronized quantizers.
+    """
+    shared_amax_by_projection: dict[tuple[str, str], float] = {}
+    skipped_asymmetric_module_names: list[str] = []
+
+    for module_name, module in model.named_modules():
+        if not hasattr(module, "observer") or not hasattr(module, "update_buffer") or not hasattr(module, "scale"):
+            continue
+        if _is_asymmetric_quantizer(module):
+            skipped_asymmetric_module_names.append(module_name)
+            continue
+
+        pattern_match = MOE_EXPERT_INPUT_QUANTIZER_PATTERN.match(module_name)
+        if pattern_match is None:
+            continue
+
+        current_amax = _compute_observer_amax_from_quantizer(module)
+        if current_amax is None:
+            continue
+
+        expert_prefix, projection_name, substage_index = pattern_match.groups()
+        normalized_substage_index = "" if substage_index is None else substage_index
+        projection_key = (expert_prefix, f"{projection_name}:{normalized_substage_index}")
+        existing_amax = shared_amax_by_projection.get(projection_key)
+        if existing_amax is None:
+            shared_amax_by_projection[projection_key] = current_amax
+        else:
+            shared_amax_by_projection[projection_key] = max(existing_amax, current_amax)
+
+    if skipped_asymmetric_module_names:
+        logger.warning(
+            "Skipped MoE expert input amax synchronization for %d asymmetric quantizer(s): %s.",
+            len(skipped_asymmetric_module_names),
+            ", ".join(skipped_asymmetric_module_names),
+        )
+
+    synchronized_module_count = 0
+    for module_name, module in model.named_modules():
+        if not hasattr(module, "observer") or not hasattr(module, "update_buffer") or not hasattr(module, "scale"):
+            continue
+        if _is_asymmetric_quantizer(module):
+            continue
+
+        pattern_match = MOE_EXPERT_INPUT_QUANTIZER_PATTERN.match(module_name)
+        if pattern_match is None:
+            continue
+
+        expert_prefix, projection_name, substage_index = pattern_match.groups()
+        normalized_substage_index = "" if substage_index is None else substage_index
+        projection_key = (expert_prefix, f"{projection_name}:{normalized_substage_index}")
+        shared_amax = shared_amax_by_projection.get(projection_key)
+        if shared_amax is None:
+            continue
+
+        observer = getattr(module, "observer", None)
+        if observer is None:
+            continue
+
+        observer_min = getattr(observer, "min_val", None)
+        observer_max = getattr(observer, "max_val", None)
+        if observer_min is None or observer_max is None:
+            continue
+
+        synced_amax_tensor = torch.tensor(
+            shared_amax,
+            dtype=observer_max.dtype,
+            device=observer_max.device,
+        )
+        observer_max.copy_(synced_amax_tensor)
+        observer_min.copy_(-synced_amax_tensor)
+
+        qparams = observer._calculate_qparams()
+        if qparams is None:
+            continue
+
+        scale_tensor, zero_point_tensor = qparams
+        module.update_buffer("scale", scale_tensor, module.scale.device)
+        module.update_buffer("zero_point", zero_point_tensor, module.scale.device)
+        synchronized_module_count += 1
+
+    return synchronized_module_count

@@ -543,6 +543,29 @@ def test_combined_division_accumulates_across_shared_layers():
     )
 
 
+def test_dynamic_scale_observer_uses_latest_batch_range():
+    """Verify that ``quant_max_first_level`` does not make dynamic scale observers accumulate ranges."""
+    fp8_spec = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        is_dynamic=True,
+        is_scale_quant=True,
+    )
+    observer = PerTensorMinMaxObserver(fp8_spec)
+    observer.quant_max_first_level = 6.0
+
+    observer(torch.tensor([8.0], dtype=torch.float32))
+    observer(torch.tensor([2.0], dtype=torch.float32))
+
+    scale, _ = observer._calculate_qparams()
+    expected_scale = torch.tensor(2.0 / (6.0 * 448.0))
+
+    assert torch.allclose(observer.min_val, torch.tensor(2.0))
+    assert torch.allclose(observer.max_val, torch.tensor(2.0))
+    assert torch.allclose(scale, expected_scale)
+
+
 if __name__ == "__main__":
     torch.cuda.empty_cache()
     test_calculate_int_quant_params()

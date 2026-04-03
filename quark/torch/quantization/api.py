@@ -51,7 +51,11 @@ from quark.torch.quantization.tensor_quantize import (
     SequentialQuantize,
     enable_or_disable_quantizer,
 )
-from quark.torch.quantization.utils import count_calibration_tokens, deep_compare
+from quark.torch.quantization.utils import (
+    count_calibration_tokens,
+    deep_compare,
+    sync_moe_expert_input_quantizer_qparams,
+)
 from quark.torch.utils import (
     QUARK_CHECK_SCALE,
     QUARK_COUNT_OBSERVED_SAMPLES,
@@ -690,6 +694,13 @@ class ModelQuantizer:
         if self.config.quant_mode is QuantizationMode.eager_mode:
             # remain this API TODO
             assert isinstance(model, nn.Module)
+            if self.config.sync_moe_expert_input_amax:
+                synchronized_module_count = sync_moe_expert_input_quantizer_qparams(model)
+                if synchronized_module_count > 0:
+                    logger.info(
+                        "Synchronized MoE expert input amax across %d quantizers.",
+                        synchronized_module_count,
+                    )
             return model
         elif self.config.quant_mode is QuantizationMode.fx_graph_mode:
             """

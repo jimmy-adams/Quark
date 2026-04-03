@@ -730,9 +730,10 @@ class LLMTemplate:
         # Set up base global configuration
         global_config = self._create_global_config(scheme)
 
-        # Resolve shared_scale_groups
+        # Resolve shared-scale defaults for the selected scheme.
+        sync_moe_expert_input_amax = False
         if shared_scale_groups is None:
-            shared_scale_groups = self._get_default_shared_scale_groups(scheme)
+            shared_scale_groups, sync_moe_expert_input_amax = self._get_default_shared_scale_settings(scheme)
 
         # Create config object
         config = QConfig(
@@ -741,8 +742,8 @@ class LLMTemplate:
             exclude=self.exclude_layers_name,
             kv_cache_group=self.kv_layers_name,
             shared_scale_groups=shared_scale_groups,
+            sync_moe_expert_input_amax=sync_moe_expert_input_amax,
         )
-
         # Apply algorithm if specified
         if algorithm:
             config = self._set_algorithm(config, algorithm, algo_configs)
@@ -772,15 +773,17 @@ class LLMTemplate:
     def _create_global_config(self, scheme: str) -> QLayerConfig:
         return LLMTemplate._SCHEME_COLLECTION.get_scheme(scheme).config
 
-    def _get_default_shared_scale_groups(self, scheme: str) -> list[list[str]]:
-        """Return default ``shared_scale_groups`` for a given quantization scheme.
+    def _get_default_shared_scale_settings(self, scheme: str) -> tuple[list[list[str]], bool]:
+        """Return default shared-scale settings for a given quantization scheme.
 
-        Currently only the ``fp4_block16_scale_e4m3`` (NVFP4) scheme benefits
-        from shared observers; all other schemes return an empty list.
+        The returned tuple contains ``shared_scale_groups`` and the default
+        ``sync_moe_expert_input_amax`` value. Currently only the
+        ``fp4_block16_scale_e4m3`` (NVFP4) scheme uses non-empty shared-scale
+        groups and enables MoE expert input amax synchronization by default.
         """
         if scheme != "fp4_block16_scale_e4m3":
-            return []
-        return [["q_proj", "k_proj", "v_proj"], self.gate_up_layers_name]
+            return [], False
+        return [["q_proj", "k_proj", "v_proj"], self.gate_up_layers_name], True
 
     def _set_algorithm(
         self, config: QConfig, algorithm: str | list[str], algo_configs: dict[str, AlgoConfig] | None = None
