@@ -626,6 +626,8 @@ configure_env_vars
 # set_conda <python_version> <conda_env_name> <workspace_root_dir> <onnxruntime_version> <torch_version> <accelerator_version> <transformers_version> <conda_env_command> <conda_env_clone_from_env>
 conda_env_name="quark-env"
 set_conda ${python_version} ${conda_env_name} ${workspace_root_dir} ${onnxruntime_version} ${torch_version} ${accelerator_version} ${transformers_version} "activate"
+pip install -r ${workspace_root_dir}/test/requirements.txt
+pip install transformers==${transformers_version}
 
 if [[ -n "${run_code_coverage}" && ("${run_code_coverage}" == "1" || "${run_code_coverage}" == "true" || "${run_code_coverage}" == "yes") ]]; then
     echo "Installing Quark from source in editable mode with code-coverage analysis..."

@@ -8,6 +8,7 @@ onnxslim>=0.1.84
 pandas
 plotly
 protobuf
+psutil
 pydantic
 rich
 scipy

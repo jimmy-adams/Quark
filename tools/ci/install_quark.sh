@@ -77,8 +77,6 @@ set_conda() {
     source ${THIS_DIR}/install_onnxruntime.sh
     install_onnxruntime ${onnxruntime_version} ${accelerator_version} ${python_version} ${conda_env_name} ${workspace_root_dir}
 
-    pip install -r ${workspace_root_dir}/requirements.txt
-    pip install -r ${workspace_root_dir}/test/requirements.txt
 
     # Install specific transformers version from CI matrix
     # Note: transformers is NOT listed in requirements.txt or test/requirements.txt

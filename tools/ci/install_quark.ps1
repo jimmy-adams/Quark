@@ -234,7 +234,7 @@ function Unset-Conda {
     Installs Python requirements and transformers library.
 
 .DESCRIPTION
-    Installs requirements.txt, test/requirements.txt, setuptools, wheel, and
+    Installs requirements.txt, setuptools, wheel, and
     a specific version of transformers. Uses pip from the activated conda
     environment (no fallback to system pip).
 
@@ -257,12 +257,6 @@ function Install-Requirements {
     & "${pipCmd}" install -r requirements.txt
     if (${LASTEXITCODE} -ne 0) {
         Write-Error "Failed to install requirements.txt"
-        exit 1
-    }
-
-    & "${pipCmd}" install -r test\requirements.txt
-    if (${LASTEXITCODE} -ne 0) {
-        Write-Error "Failed to install test\requirements.txt"
         exit 1
     }
 
