@@ -49,7 +49,9 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.57.0"):
     from transformers import Qwen3VLMoeForConditionalGeneration  # type: ignore[attr-defined]
-    from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import Qwen3VLMoeTextExperts
+    from transformers.models.qwen3_vl_moe.modeling_qwen3_vl_moe import (
+        Qwen3VLMoeTextExperts,  # type: ignore[attr-defined]
+    )
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.2.0"):
     from transformers import Qwen3_5MoeForConditionalGeneration
