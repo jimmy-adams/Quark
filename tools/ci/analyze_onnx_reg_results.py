@@ -6,6 +6,7 @@
 import argparse
 import decimal
 import glob
+import json
 import os
 import re
 
@@ -163,7 +164,7 @@ def compare_cnn_results(log_dir, output_csv, cnn_config_list, golden_file):
                 diff_df,
                 current_df,
             )
-            diff, cnn_err_count, err_df, cnn_diff_count, diff_df, current_df = compare_single_acc(
+            diff, _, err_df, cnn_diff_count, diff_df, current_df = compare_single_acc(
                 golden_df.at["acc5", config],
                 acc5,
                 "acc5",
@@ -266,11 +267,13 @@ def get_overview_result(llm_options, cnn_options, overview_csv, json_output_dir)
 def upload_results_to_dashboard(log_dir):
     print(f"Uploading results to dashboard from {log_dir}", " files: ", os.listdir(log_dir))
     for file in glob.glob(f"{log_dir}/*.json"):
-        success = dashboard_api.upload_data("ONNX Regressions", file, api_url="http://quark.amd.com/dashboard")
-        if success:
-            print(f"Successfully uploaded {file} to dashboard")
-        else:
-            print(f"Failed to upload {file} to dashboard")
+        with open(file) as json_file:
+            json_data = json.load(json_file)
+            success = dashboard_api.upload_data("ONNX Regressions", json_data, api_url="http://quark.amd.com/dashboard")
+            if success:
+                print(f"Successfully uploaded {file} to dashboard")
+            else:
+                print(f"Failed to upload {file} to dashboard")
 
 
 if __name__ == "__main__":

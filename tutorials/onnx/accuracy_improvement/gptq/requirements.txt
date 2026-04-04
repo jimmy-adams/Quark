@@ -11,7 +11,7 @@ onnxconverter-common==1.15.0
 onnxruntime~=1.24.2
 onnxruntime-genai
 onnxscript
-optimum
+optimum[onnxruntime]
 Pillow
 pycocotools
 safetensors
