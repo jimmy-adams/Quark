@@ -249,7 +249,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_lm_eval_pip_spec: "lm-eval==0.4.10"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
               eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1"
               eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -439,7 +439,7 @@ jobs:
           GSM8K_NUM_QUESTIONS: ${{ matrix.eval_gsm8k_num_questions || '1000' }}
           VLLM_REINSTALL_FROM_SOURCE: ${{ matrix.eval_vllm_reinstall_from_source || 'true' }}
           LM_EVAL_INSTALL: ${{ matrix.eval_lm_eval_install || 'true' }}
-          LM_EVAL_PIP_SPEC: ${{ matrix.eval_lm_eval_pip_spec || 'lm-eval' }}
+          LM_EVAL_PIP_SPEC: ${{ matrix.eval_lm_eval_pip_spec || 'lm-eval[api]' }}
           EVAL_PPL: ${{ matrix.eval_ppl || 'false' }}
           VLLM_EXTRA_ENV_VARS: ${{ matrix.eval_vllm_env_vars || '' }}
           VLLM_EVAL_DOCKER_IMAGE: ${{ steps.docker-pull-vllm-eval.outputs.image }}

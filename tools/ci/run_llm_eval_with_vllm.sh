@@ -42,7 +42,7 @@ install_vllm_from_source() {
 }
 
 install_lm_eval() {
-    local pip_spec="${1:-lm-eval}"
+    local pip_spec="${1:-lm-eval[api]}"
     log_info "Installing lm-eval via pip spec: ${pip_spec}"
     pip install "${pip_spec}"
 }
@@ -198,12 +198,12 @@ except Exception:
     fi
 
     if [ -n "${detected_name}" ]; then
-        log_info "Detected served model name from vLLM API: ${detected_name}"
+        log_info "Detected served model name from vLLM API: ${detected_name}" >&2
         echo "${detected_name}"
         return 0
     fi
 
-    log_info "Could not detect served model name; fallback to path basename: ${fallback_name}"
+    log_info "Could not detect served model name; fallback to path basename: ${fallback_name}" >&2
     echo "${fallback_name}"
 }
 
