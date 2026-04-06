@@ -7,7 +7,6 @@ import contextlib
 import importlib
 import logging
 import os
-import shutil
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -114,180 +113,6 @@ def rename_edge(graph: onnx.GraphProto, old_name: str, new_name: str) -> None:
             graph.output[i].name = new_name
 
 
-def recurse_add_ifs(
-    original_graph: onnx.GraphProto,
-    input_map: dict[str | int, Sequence[str | int]],
-    input_combos: list[tuple[int, ...]],
-    index: int,
-    graphs: list[onnx.GraphProto],
-    add_fallback: bool,
-) -> list[onnx.NodeProto]:
-    new_nodes = []
-    # index = 0
-    new_nodes.append(
-        onnx.helper.make_node(
-            "Constant",
-            inputs=[],
-            outputs=[f"comparison_{index}"],
-            value_ints=input_combos[0],
-            name=f"const_{index}",
-        )
-    )
-    new_nodes.append(
-        onnx.helper.make_node(
-            "Equal",
-            inputs=["shape_concat", f"comparison_{index}"],
-            outputs=[f"cond_{index}"],
-            name=f"equal_{index}",
-        )
-    )
-    new_nodes.append(
-        onnx.helper.make_node(
-            "ReduceMin",
-            inputs=[f"cond_{index}"],
-            outputs=[f"reduced_cond_{index}"],
-            name=f"reduce_min_{index}",
-            keepdims=0,
-        )
-    )
-    value_info_0 = graphs[0].value_info
-    new_tvis = get_input_tvis(original_graph, input_map, index)
-    value_info_0.extend(new_tvis)
-    for output_tvi in original_graph.output:
-        rename_edge(graphs[0], output_tvi.name, f"{output_tvi.name}_{index}")
-    # TODO(varunsh): assuming add_fallback is false!
-    if len(input_combos) == 2:
-        value_info_1 = graphs[1].value_info
-        new_tvis = get_input_tvis(original_graph, input_map, index + 1)
-        value_info_1.extend(new_tvis)
-        for output_tvi in original_graph.output:
-            rename_edge(graphs[1], output_tvi.name, f"{output_tvi.name}_{index + 1}")
-
-        output_names = (
-            [x.name for x in original_graph.output]
-            if index == 0
-            else [f"{x.name}_if_{index}" for x in original_graph.output]
-        )
-        # value_info_0.extend(original_graph.input)
-        new_nodes.append(
-            onnx.helper.make_node(
-                "If",
-                inputs=[f"reduced_cond_{index}"],
-                outputs=output_names,
-                name=f"if_{index}",
-                then_branch=onnx.helper.make_graph(
-                    graphs[0].node,
-                    f"{original_graph.name}_{index}",
-                    [],
-                    graphs[0].output,
-                    graphs[0].initializer,
-                    value_info=value_info_0,
-                ),
-                else_branch=onnx.helper.make_graph(
-                    graphs[1].node,
-                    f"{original_graph.name}_{index + 1}",
-                    [],
-                    graphs[1].output,
-                    graphs[1].initializer,
-                    value_info=value_info_1,
-                ),
-            )
-        )
-    else:
-        sub_nodes = recurse_add_ifs(
-            original_graph,
-            input_map,
-            input_combos[1:],
-            index + 1,
-            graphs[1:],
-            add_fallback,
-        )
-        graph = onnx.helper.make_graph(sub_nodes, f"else_{index}", [], original_graph.output)
-        for output_tvi in original_graph.output:
-            rename_edge(graph, output_tvi.name, f"{output_tvi.name}_if_{index + 1}")
-        output_names = (
-            [x.name for x in original_graph.output]
-            if index == 0
-            else [f"{x.name}_if_{index}" for x in original_graph.output]
-        )
-        new_nodes.append(
-            onnx.helper.make_node(
-                "If",
-                inputs=[f"reduced_cond_{index}"],
-                outputs=output_names,
-                name=f"if_{index}",
-                then_branch=onnx.helper.make_graph(
-                    graphs[0].node,
-                    f"{original_graph.name}_{index}",
-                    [],
-                    graphs[0].output,
-                    graphs[0].initializer,
-                    value_info=value_info_0,
-                ),
-                else_branch=graph,
-            )
-        )
-    return new_nodes
-
-
-def add_ifs(
-    original_graph: onnx.GraphProto,
-    graphs: list[onnx.GraphProto],
-    input_map: dict[str | int, Sequence[str | int]],
-    multiple_shapes: list[tuple[str, int]],
-    add_fallback: bool,
-) -> onnx.ModelProto:
-    input_combos = list(zip(*input_map.values(), strict=True))
-    # without a fallback, the last combination is the final else case
-    # if not add_fallback:
-    #     input_combos.pop()
-
-    new_nodes = []
-    shape_outputs = []
-    for index, value in enumerate(multiple_shapes):
-        input_name, input_index = value
-        shape_outputs.append(f"shape_{index}")
-        new_nodes.append(
-            onnx.helper.make_node(
-                "Shape",
-                inputs=[input_name],
-                outputs=[shape_outputs[-1]],
-                name=f"input_shape_{index}",
-                start=input_index,
-                end=input_index + 1,
-            )
-        )
-
-    new_nodes.append(
-        onnx.helper.make_node(
-            "Concat",
-            inputs=shape_outputs,
-            outputs=["shape_concat"],
-            name="input_shape_concat",
-            axis=0,
-        )
-    )
-    input_shape_concat_tvi = onnx.helper.make_tensor_value_info(
-        "shape_concat", onnx.TensorProto.INT64, [len(shape_outputs)]
-    )
-    input_tvis = list(original_graph.input)
-
-    new_nodes.extend(recurse_add_ifs(original_graph, input_map, input_combos, 0, graphs, add_fallback))
-    graph = onnx.helper.make_graph(
-        new_nodes,
-        "else_0",
-        input_tvis,
-        original_graph.output,
-        value_info=[input_shape_concat_tvi],
-    )
-    model = onnx.helper.make_model(graph)
-    opset = model.opset_import.add()
-    opset.domain = "com.microsoft"
-    opset.version = 23
-
-    return model
-
-
 def parse_user_val_int(user_val: str) -> int:
     try:
         return int(user_val)
@@ -320,26 +145,13 @@ def prompt_for_dim(elem: str, validator_func: Callable[[str], Any]) -> Any:
     return user_vals
 
 
-def check_dynamic_inputs(
-    extractor: onnx.utils.Extractor, fixed_shapes: dict[str, str]
-) -> tuple[list[onnx.GraphProto], bool, dict[str | int, Sequence[str | int]], list[tuple[str, int]]]:
+def check_dynamic_inputs(model: onnx.ModelProto, fixed_shapes: dict[str, str]) -> bool:
     input_map: dict[str | int, Sequence[str | int]] = {}
     has_dynamic_inputs = False
-    multiple_shapes: list[tuple[str, int]] = []
-    if "graphs" in fixed_shapes:
-        num_graphs = parse_user_val_int(fixed_shapes["graphs"])
-    else:
-        num_graphs = cast(int, prompt_for_dim("graphs", parse_user_val_int))
-    # num_graphs = 4
-    graphs = []
-    for _ in range(num_graphs):
-        new_graph = onnx.GraphProto()
-        new_graph.CopyFrom(extractor.model.graph)
-        graphs.append(new_graph)
 
-    for input_tvi in extractor.model.graph.input:
+    for input_tvi in model.graph.input:
         shape = ryzenai_onnx_utils.matcher.get_shape(input_tvi)
-        for index, elem in enumerate(shape):
+        for elem in shape:
             if isinstance(elem, str):
                 valid = False
                 values: Sequence[str | int] = []
@@ -353,25 +165,17 @@ def check_dynamic_inputs(
                         values = [""]
                     else:
                         values = prompt_for_dim(elem, parse_user_val_int_or_list)
-                    if len(values) == num_graphs:
+
+                    if len(values) == 1:
                         valid = True
                     else:
-                        _logger.warning(
-                            f"Number of dimensions ({len(values)}) must match number of graphs ({num_graphs})"
-                        )
-                if len(values) > 1:
-                    multiple_shapes.append((input_tvi.name, index))
-                for index_2, value in enumerate(values):
-                    if not isinstance(value, int):
-                        continue
-                    make_dim_param_fixed(graphs[index_2], elem, value)
+                        _logger.warning(f"Number of dimensions ({len(values)}) must be 1")
+
+                if isinstance(values[0], int):
+                    make_dim_param_fixed(model.graph, elem, values[0])
                 input_map[elem] = values
                 has_dynamic_inputs = True
-    # if num_graphs > 1:
-    #     # TODO(varunsh): add_fallback hardcoded to False for now
-    #     new_model = add_ifs(extractor.model.graph, input_map, multiple_shapes, False)
-    #     extractor = ryzenai_onnx_utils.matcher.get_extractor(new_model)
-    return graphs, has_dynamic_inputs, input_map, multiple_shapes
+    return has_dynamic_inputs
 
 
 def get_opsets(model: onnx.ModelProto) -> list[onnx.OperatorSetIdProto]:
@@ -390,31 +194,24 @@ def get_opsets(model: onnx.ModelProto) -> list[onnx.OperatorSetIdProto]:
 
 
 def fix_input_output_shapes(
-    extractor: onnx.utils.Extractor,
+    model: onnx.ModelProto,
     output_path: Path,
     save_as_external: bool,
     external_data_extension: str,
     fixed_shapes: dict[str, str],
-) -> tuple[int, dict[str | int, Sequence[str | int]], list[tuple[str, int]]]:
-    graphs, has_dynamic_inputs, input_map, multiple_shapes = check_dynamic_inputs(extractor, fixed_shapes)
-    stem = output_path.stem
-    for index, graph in enumerate(graphs):
-        local_output_path = output_path.parent / (stem + f"_{index}.onnx")
-        location = f"{stem}_{index}.{external_data_extension}"
-        opsets = get_opsets(extractor.model)
-        model = onnx.helper.make_model(graph, opset_imports=opsets, ir_version=extractor.model.ir_version)
-        (Path(local_output_path).parent / location).unlink(True)
+) -> None:
+    has_dynamic_inputs = check_dynamic_inputs(model, fixed_shapes)
+    if has_dynamic_inputs:
+        location = f"{output_path.stem}.{external_data_extension}"
+        ryzenai_onnx_utils.matcher.delete_model(output_path, external_data_extension)
         onnx.save_model(
             model,
-            local_output_path,
+            output_path,
             save_as_external_data=save_as_external,
             location=location,
         )
-        if has_dynamic_inputs:
-            # TODO(varunsh): do we need to do this at all?
-            # new_model = fix_output_shapes(output_path)
-            onnx.shape_inference.infer_shapes_path(local_output_path)
-    return len(graphs), input_map, multiple_shapes
+
+        onnx.shape_inference.infer_shapes_path(output_path)
 
 
 def optimize_model(
@@ -682,7 +479,6 @@ def infer_shapes(
     input_path: Path,
     output_path: Path,
     save_as_external: bool,
-    old_external_location: str,
     external_data_extension: str,
 ) -> None:
     extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, True)
@@ -890,90 +686,51 @@ def dynamic_shape_infer(input_path: Path, output_path: Path, save_as_external: b
 def main(args: argparse.Namespace) -> None:
     save_as_external = args.save_as_external
 
-    if save_as_external:
-        tmp_model_0 = args.input_path.parent / "tmp_0.onnx"
-        ryzenai_onnx_utils.matcher.convert_to_external(args.input_path, tmp_model_0, args.external_data_extension)
-    else:
-        tmp_model_0 = args.input_path
+    input_model = args.input_path
+    tmp_model = args.input_path.parent / "tmp_0.onnx"
 
-    extractor = ryzenai_onnx_utils.matcher.load_extractor(tmp_model_0, False)
+    if save_as_external:
+        ryzenai_onnx_utils.matcher.convert_to_external(input_model, tmp_model, args.external_data_extension)
+        input_model = tmp_model
+
     if not args.keep_dynamic:
-        tmp_model = args.input_path.parent / "tmp_1.onnx"
         _logger.info("Fixing input and output shapes...")
+        model = onnx.load_model(input_model)
         fixed_shapes = ryzenai_onnx_utils.utils.parse_runtime_attributes(args.fixed_shapes)
-        num_graphs, input_map, multiple_shapes = fix_input_output_shapes(
-            extractor,
+        fix_input_output_shapes(
+            model,
             tmp_model,
             save_as_external,
             args.external_data_extension,
             fixed_shapes,
         )
         _logger.info("Fixed input and output shapes")
-    else:
-        tmp_model = tmp_model_0
-        num_graphs = 1
-        input_map = None
-        multiple_shapes = None
+        input_model = tmp_model
+        # import pdb; pdb.set_trace()
+
     if args.optimize is not None:
         _logger.info("Optimizing model...")
-        tmp_model_2 = args.input_path.parent / "tmp_2.onnx"
-        for i in range(num_graphs):
-            tmp_model_1 = tmp_model.parent / f"tmp_1_{i}.onnx"
-            shutil.copy(tmp_model_1, tmp_model_2)
-            optimize_model(
-                args.optimize,
-                tmp_model_2,
-                tmp_model_1,
-                save_as_external,
-                args.size_threshold,
-                args.external_data_extension,
-            )
-            ryzenai_onnx_utils.matcher.delete_model(tmp_model_2, args.external_data_extension)
-        _logger.info("Optimized model")
-
-    if num_graphs == 1:
-        tmp_model = tmp_model.parent / "tmp_1_0.onnx"
-        if args.optimize is None:
-            tmp_model_1 = tmp_model
-    else:
-        # TODO(varunsh): currently, this path assumes optimization was done
-        assert args.optimize is not None
-        graphs = []
-        for i in range(num_graphs):
-            tmp_model_1 = tmp_model.parent / f"tmp_1_{i}.onnx"
-            graphs.append(onnx.load_model(tmp_model_1, load_external_data=False).graph)
-            # ryzenai_onnx_utils.matcher.delete_model(tmp_model_1)
-        # TODO(varunsh): add_fallback hardcoded to False for now
-        assert input_map is not None and multiple_shapes is not None
-        new_model = add_ifs(extractor.model.graph, graphs, input_map, multiple_shapes, False)
-        stem = tmp_model.stem
-        location = f"{stem}.{args.external_data_extension}"
-        onnx.save_model(
-            new_model,
+        optimize_model(
+            args.optimize,
+            input_model,
             tmp_model,
-            save_as_external_data=save_as_external,
-            location=location,
+            save_as_external,
+            args.size_threshold,
+            args.external_data_extension,
         )
+        _logger.info("Optimized model")
+        input_model = tmp_model
 
     _logger.info("Inferring shapes...")
-    if args.optimize is None:
-        tmp_model_1 = tmp_model_0
     infer_shapes(
-        tmp_model,
+        input_model,
         args.output_path,
         save_as_external,
-        f"{tmp_model_1.stem}.{args.external_data_extension}",
         args.external_data_extension,
     )
     _logger.info("Inferred shapes")
 
-    if tmp_model != args.input_path:
-        ryzenai_onnx_utils.matcher.delete_model(tmp_model, args.external_data_extension)
-    if save_as_external:
-        ryzenai_onnx_utils.matcher.delete_model(tmp_model_0, args.external_data_extension)
-    for i in range(num_graphs):
-        tmp_model_1 = tmp_model.parent / f"tmp_1_{i}.onnx"
-        ryzenai_onnx_utils.matcher.delete_model(tmp_model_1, args.external_data_extension)
+    ryzenai_onnx_utils.matcher.delete_model(tmp_model, args.external_data_extension)
 
     if args.optimize is not None:
         if args.optimize.is_absolute():
@@ -993,7 +750,6 @@ def main(args: argparse.Namespace) -> None:
                 args.output_path,
                 args.output_path,
                 save_as_external,
-                f"{args.output_path.stem}.{args.external_data_extension}",
                 args.external_data_extension,
             )
     dynamic_shape_infer(

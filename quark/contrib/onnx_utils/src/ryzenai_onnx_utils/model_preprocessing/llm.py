@@ -49,17 +49,18 @@ def optimize(
     external_data_extension: str,
 ) -> None:
     model = onnx.load_model(input_model_path, load_external_data=True)
-
-    tmp_model = output_model_path.parent / "tmp_optimize.onnx"
+    ryzenai_onnx_utils.matcher.delete_model(input_model_path, external_data_extension)
 
     symbolic_model = ryzenai_onnx_utils.preprocess.infer_symbolic_shapes(model)
+    tmp_model_path = input_model_path.parent / f"{input_model_path.stem}_symbolic.onnx"
     onnx.save_model(
         symbolic_model,
-        tmp_model,
+        tmp_model_path,
         save_as_external_data=save_as_external,
-        location=f"{tmp_model.stem}.{external_data_extension}",
+        location=f"{tmp_model_path.stem}.{external_data_extension}",
         size_threshold=size_threshold,
     )
+    del model
 
     execution_providers = ["CPUExecutionProvider"]
     session_config = {}
@@ -83,9 +84,7 @@ def optimize(
     # passing the model as a serialized string as opposed to a path results in
     # a RuntimeError: narrowing_error for some reason with certain models like
     # Llama3.1-8B
-    rt.InferenceSession(tmp_model, providers=execution_providers, sess_options=sess_options)
+    rt.InferenceSession(tmp_model_path, providers=execution_providers, sess_options=sess_options)
+    ryzenai_onnx_utils.matcher.delete_model(tmp_model_path, external_data_extension)
 
     onnx.shape_inference.infer_shapes_path(output_model_path)
-
-    tmp_model.unlink(missing_ok=True)
-    tmp_model.with_suffix(f".{external_data_extension}").unlink(missing_ok=True)

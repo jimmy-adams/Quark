@@ -456,7 +456,7 @@ def _run_manual_passes(
     onnx_model = onnx.load_model(input_path)
     extractor = ryzenai_onnx_utils.matcher.get_extractor(onnx_model)
     params = ryzenai_onnx_utils.ReplaceParams(
-        {"xclbins": "", "domains": "ai.onnx", "op_namespaces": ""},
+        {"xclbins": "", "op_namespaces": ""},
         output_path,
         Path(""),
         Path(""),
