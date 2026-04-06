@@ -533,7 +533,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
         session_configs.at("fusion_opt_skip_ext_buf_copy");
       bool io_bind_kv_cache =
         session_configs.at("fusion_opt_io_bind_kv_cache") == "1";
-
+      external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
       RecordInitDuration(
         2, "DD_init", node, "external_buffers_construct", [&]() {
           external_buffers_.construct(
@@ -542,8 +542,6 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
           );
         }
       );
-
-      external_buffers_.getKvCacheBuffer()->setBound(io_bind_kv_cache);
     });
   }
 }
