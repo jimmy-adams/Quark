@@ -18,6 +18,8 @@ class Gemma2(LlmModelBase):
 
     def _override_prefill_fusion_attributes(self):
         self._set_attribute("dd_fuse_mul", False)
+        # prefill fusion xclbin has pdi=1 with Gelu since gemma has gelu flatmlp
+        self._set_attribute("pdi_id", 1)
 
     @classmethod
     def matches(cls, input_path: str) -> bool:
