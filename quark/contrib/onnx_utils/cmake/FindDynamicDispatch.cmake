@@ -87,7 +87,6 @@ else()
         ${DYNAMIC_DISPATCH_SRC}/include
         ${DYNAMIC_DISPATCH_SRC}/xclbin/include
         ${XRT_INCLUDE_DIRS}
-        ${DYNAMIC_DISPATCH_SRC}/transaction/include
   )
   set_target_properties(
     DynamicDispatch::dyn_dispatch_core

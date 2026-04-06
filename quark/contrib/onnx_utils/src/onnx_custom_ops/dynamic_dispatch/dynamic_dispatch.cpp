@@ -6,6 +6,7 @@
 #include "init_profiler.hpp"
 #include "ort.hpp"
 #include "profiling/profiling.hpp"
+#include "txn_container.hpp"
 
 namespace {
 
@@ -412,6 +413,10 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
 ) {
   if (rt_ == nullptr) {
     const auto* node = node_name_.c_str();
+
+    auto dd_cache = getCacheDirectory(session_configs);
+    Transaction& txn = Transaction::getInstance();
+    txn.add_plugins(dd_cache);
 
     RecordInitDuration(2, "DD_init", node, "TOTAL", [&]() {
       RecordInitDuration(2, "DD_init", node, "load_meta_json", [&]() {
