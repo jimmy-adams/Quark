@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Advanced Micro Devices, Inc.
+// Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
