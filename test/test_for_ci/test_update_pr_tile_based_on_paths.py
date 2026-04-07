@@ -207,6 +207,28 @@ class TestUpdateTitle(TestUpdatePR):
         new_labels = self._update_pr_labels_with_mocks(env, "config_yaml_content")
         self.assertEqual(new_labels, "documentation,frontend")
 
+    def test_title_with_single_quote(self):
+        """Handles titles containing single quotes correctly."""
+        env = {
+            "MODIFIED_FILES": "src/backend/exception_handler.py",
+            "PR_TITLE": "Add exception chaining with 'raise...from e'",
+        }
+        new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_title, "[BE] Add exception chaining with 'raise...from e'")
+        new_labels = self._update_pr_labels_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_labels, "backend")
+
+    def test_title_with_multiple_special_characters(self):
+        """Handles titles with various special characters (quotes, apostrophes, etc.)."""
+        env = {
+            "MODIFIED_FILES": "docs/guide.md",
+            "PR_TITLE": "Fix \"bug\" in User's API: don't break 'legacy' code",
+        }
+        new_title = self._update_pr_title_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_title, "[docs] Fix \"bug\" in User's API: don't break 'legacy' code")
+        new_labels = self._update_pr_labels_with_mocks(env, "config_yaml_content")
+        self.assertEqual(new_labels, "documentation")
+
 
 if __name__ == "__main__":
     unittest.main()

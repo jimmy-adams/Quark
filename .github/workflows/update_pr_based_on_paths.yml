@@ -45,6 +45,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
 
@@ -57,7 +58,7 @@ jobs:
         run: pip install PyYAML
 
       - name: Determine new title using Python script
-        id: new-title
+        id: new-pr-title
         run: |
             echo "Modified files list: \n${{ needs.get-changed-files.outputs.modified_files }}"
             python .github/scripts/update_pr_title_based_on_paths.py --mode title
@@ -65,25 +66,18 @@ jobs:
           MODIFIED_FILES: ${{ needs.get-changed-files.outputs.modified_files }}
           PR_TITLE: ${{ github.event.pull_request.title }}
 
-      - name: Escape PR title
-        id: espaced-pr-title
-        if: steps.new-title.outputs.title != github.event.pull_request.title
-        run: |
-          original_pr_title='${{ steps.new-title.outputs.title }}'
-          escaped_pr_title=${original_pr_title//\"/\\\"}
-          echo "ESCAPED_PR_TITLE=${escaped_pr_title}"
-          echo "ESCAPED_PR_TITLE=${escaped_pr_title}" >> $GITHUB_OUTPUT
-
       - name: Update PR title
-        if: steps.new-title.outputs.title != github.event.pull_request.title
+        if: steps.new-pr-title.outputs.title != github.event.pull_request.title
         uses: actions/github-script@v7
+        env:
+          NEW_PR_TITLE: ${{ steps.new-pr-title.outputs.title }}
         with:
           script: |
             github.rest.pulls.update({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: context.issue.number,
-              title: "${{ steps.espaced-pr-title.outputs.ESCAPED_PR_TITLE }}"
+              title: process.env.NEW_PR_TITLE
             });
 
   update-pr-labels:

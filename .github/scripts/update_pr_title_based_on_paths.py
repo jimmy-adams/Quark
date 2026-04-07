@@ -99,7 +99,7 @@ def update_pr_title(modified_files, pr_title, config):
                 clean_title = pr_title[len(match.group(0)) :]
                 new_title = f"{final_prefix_str} {clean_title}"
             else:
-                print("Prefixes are already correct. No change needed.")
+                print(f"Prefixes are already correct ({final_prefix_str}). No change needed.")
         else:
             # If no prefix block exists, prepend the new one
             print(f"Adding prefixes '{final_prefix_str}'.")
