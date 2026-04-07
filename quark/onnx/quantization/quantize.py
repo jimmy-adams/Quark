@@ -152,7 +152,7 @@ def quantize_static(
     skip_pre_process_graph_optimization = extra_options.get("SkipPreprocess", False)
     pre_process_yaml_path = extra_options.get("PreprocessYAML")
     if pre_process_yaml_path is not None:
-        from quark.onnx_adapter import Engine, LoadConfigFromFileOrDict
+        from quark.shapeshifter import Engine, LoadConfigFromFileOrDict
 
         skip_pre_process_graph_optimization = True
 

@@ -10,6 +10,12 @@ AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstr
 
 - Support for Python 3.11 up to 3.13
 
+### Shapeshifter (formerly ONNX Adapter)
+
+#### Deprecations and breaking changes
+
+- The `quark-cli onnx-adapter` command is deprecated and will be removed in a future release. Please use `quark-cli shapeshifter` instead. Both commands are functionally identical during this release to provide backward compatibility.
+
 ### AMD Quark for ONNX
 
 #### Enhancements
