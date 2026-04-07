@@ -14,12 +14,12 @@ from typing import Any
 
 import torch
 
-from quark.common.utils.import_utils import is_gguf_available_and_version_0_6_0
+from quark.common.utils.import_utils import is_gguf_available_and_minimum_version
 from quark.common.utils.log import ScreenLogger
 from quark.torch.export.gguf_export.tensor_convert import build_quant_cfg, convert_from_gguf, gguf_shape
 from quark.torch.export.gguf_export.utils import inverse_permute
 
-if is_gguf_available_and_version_0_6_0():
+if is_gguf_available_and_minimum_version():
     import gguf  # type: ignore
     from gguf.constants import MODEL_ARCH, GGMLQuantizationType  # type: ignore
     from gguf.tensor_mapping import get_tensor_name_map  # type: ignore

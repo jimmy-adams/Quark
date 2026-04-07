@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 from quark.common.utils.import_utils import (
     is_accelerate_available,
-    is_gguf_available_and_version_0_6_0,
+    is_gguf_available_and_minimum_version,
     is_safetensors_available,
     is_transformers_available,
     is_transformers_version_higher_or_equal,
@@ -58,7 +58,7 @@ from quark.torch.quantization.model_transformation import (
 from quark.torch.quantization.tensor_quantize import NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import getattr_recursive, setattr_recursive
 
-if is_gguf_available_and_version_0_6_0():
+if is_gguf_available_and_minimum_version():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
 if is_transformers_available():
     from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, PreTrainedModel
@@ -671,9 +671,9 @@ def export_gguf(
         Currently, only support asymetric int4 per_group weight-only quantization, and the group_size must be 32.
         Supported models include Llama2-7b, Llama2-13b, Llama2-70b, and Llama3-8b.
     """
-    if not is_gguf_available_and_version_0_6_0():
+    if not is_gguf_available_and_minimum_version():
         raise ImportError(
-            "The function `export_gguf` requires the package `gguf==0.6.0` to be installed, but it was not found. Please install `gguf==0.6.0`."
+            "The function `export_gguf` requires the package `gguf>=0.10.0` to be installed, but it was not found. Please install `gguf>=0.10.0`."
         )
 
     exporter = GgufExporter(

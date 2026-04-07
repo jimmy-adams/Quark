@@ -11,10 +11,10 @@ from typing import Any, ClassVar, Protocol, runtime_checkable
 
 import torch
 
-from quark.common.utils.import_utils import is_gguf_available_and_version_0_6_0
+from quark.common.utils.import_utils import is_gguf_available_and_minimum_version
 from quark.common.utils.log import ScreenLogger
 
-if is_gguf_available_and_version_0_6_0():
+if is_gguf_available_and_minimum_version():
     import gguf  # type: ignore
 logger = ScreenLogger(__name__)
 

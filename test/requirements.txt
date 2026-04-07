@@ -1,7 +1,7 @@
 accelerate<1.12
 brevitas
 compressed-tensors
-gguf==0.6.0
+gguf>=0.10.0
 huggingface_hub
 importlib-metadata
 matplotlib

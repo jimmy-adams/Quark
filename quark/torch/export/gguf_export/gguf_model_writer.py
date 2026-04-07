@@ -21,7 +21,7 @@ from typing import Any, TypeVar, cast
 import torch
 
 from quark.common.utils.import_utils import (
-    is_gguf_available_and_version_0_6_0,
+    is_gguf_available_and_minimum_version,
     is_safetensors_available,
     is_transformers_available,
 )
@@ -36,7 +36,7 @@ if is_safetensors_available():
     from safetensors import safe_open
 
 
-if is_gguf_available_and_version_0_6_0():
+if is_gguf_available_and_minimum_version():
     import gguf  # type: ignore
 
 logger = ScreenLogger(__name__)
@@ -474,7 +474,6 @@ class LlamaModelWriter(ModelWriter):
             if n_dims == 1:
                 data_torch = data_torch.to(torch.float32)
 
-            raw_shape = None
             raw_dtype = None
             if name in quant_info:
                 quant_spec_map[name] = QuantSpec(
@@ -498,7 +497,6 @@ class LlamaModelWriter(ModelWriter):
                         zero_point=quant_spec.zero_points,  # type: ignore
                         gguf_type=quant_spec.quant_type,
                     )
-                    raw_shape = quant_spec.tensor.shape
                     raw_dtype = quant_spec.quant_type
                     name = quant_spec.tensor_name
                 else:
@@ -515,7 +513,6 @@ class LlamaModelWriter(ModelWriter):
                         zero_point=quant_spec.zero_points,  # type: ignore
                         gguf_type=quant_spec.quant_type,
                     )
-                    raw_shape = quant_spec.tensor.shape
                     raw_dtype = quant_spec.quant_type
                     name = quant_spec.tensor_name
                 else:
@@ -535,4 +532,4 @@ class LlamaModelWriter(ModelWriter):
             if new_name is None:
                 raise ValueError(f"Can not map tensor {name!r}")
 
-            self.gguf_writer.add_tensor(new_name, data, raw_shape=raw_shape, raw_dtype=raw_dtype)
+            self.gguf_writer.add_tensor(new_name, data, raw_dtype=raw_dtype)

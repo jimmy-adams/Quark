@@ -155,8 +155,8 @@ def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:
         return False
 
 
-def is_gguf_available_and_version_0_6_0() -> bool:  # pragma: no cover
-    return _gguf_available and version.parse(_gguf_version) == version.parse("0.6.0")
+def is_gguf_available_and_minimum_version(minimum_version: str = "0.10.0") -> bool:  # pragma: no cover
+    return _gguf_available and version.parse(_gguf_version) >= version.parse(minimum_version)
 
 
 def is_compressed_tensors_available() -> bool:  # pragma: no cover
