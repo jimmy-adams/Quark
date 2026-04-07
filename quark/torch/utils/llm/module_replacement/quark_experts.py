@@ -22,6 +22,15 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
         Qwen3MoeTopKRouter,
     )
 
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+    from transformers.models.gpt_oss.modeling_gpt_oss import (  # type: ignore[attr-defined]
+        GptOssExperts,
+        GptOssTopKRouter,
+    )
+    from transformers.models.granitemoehybrid.modeling_granitemoehybrid import (
+        GraniteMoeHybridMoE,  # type: ignore[attr-defined]
+    )
+
 from .preprocess_registry import register_quark_preprocess
 
 logger = ScreenLogger(__name__)
@@ -153,7 +162,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, hf_module: "Qwen3MoeExperts", reload: bool = False) -> "QuarkQwen3MoeExperts":
+        def from_hf(cls, hf_module: "Qwen3MoeExperts") -> "QuarkQwen3MoeExperts":
             """Create new instance from HuggingFace Qwen3MoeExperts with per-expert Qwen3MoeMLP."""
             num_experts = hf_module.num_experts
             expert_dim = hf_module.intermediate_dim
@@ -169,11 +178,322 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
                 dtype=original_dtype,
             )
 
-            assert _moe_experts_sync_weights_to_linear(self, hf_module, "qwen3_moe"), (
-                "Qwen3MoeExperts weights are on 'meta' (not materialized). "
-                "Move fused parameters to a real device before preprocessing."
+            if not _moe_experts_sync_weights_to_linear(self, hf_module, "qwen3_moe"):
+                raise RuntimeError(
+                    "Qwen3MoeExperts weights are on 'meta' (not materialized). "
+                    "Move fused parameters to a real device before preprocessing."
+                )
+
+            return self
+
+
+# -----------------------------------------------------------------------------
+# QuarkGptOssExperts (4.55.1+)
+# -----------------------------------------------------------------------------
+
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+
+    @register_quark_preprocess(GptOssExperts)
+    class QuarkGptOssExperts(nn.Module):
+        def __init__(
+            self,
+            num_experts: int,
+            hidden_size: int,
+            intermediate_size: int,
+            limit: float,
+            alpha: float,
+            device: torch.device | None = None,
+            dtype: torch.dtype | None = None,
+        ) -> None:
+            super().__init__()
+            self.num_experts = num_experts
+            self.hidden_size = hidden_size
+            self.intermediate_size = intermediate_size
+            self.limit = limit
+            self.alpha = alpha
+            device = device or torch.device("cpu")
+            dtype = dtype or torch.get_default_dtype()
+            for expert_index in range(num_experts):
+                expert_module = nn.Module()
+                expert_module.gate_up_proj = nn.Linear(
+                    hidden_size, intermediate_size * 2, bias=True, device=device, dtype=dtype
+                )
+                expert_module.down_proj = nn.Linear(
+                    intermediate_size, hidden_size, bias=True, device=device, dtype=dtype
+                )
+                setattr(self, str(expert_index), expert_module)
+
+        def forward(
+            self,
+            hidden_states: torch.Tensor,
+            router_indices: torch.Tensor | None = None,
+            routing_weights: torch.Tensor | None = None,
+        ) -> torch.Tensor:
+            """Forward using per-expert gate_up_proj and down_proj with router_indices/routing_weights."""
+            batch_size = hidden_states.shape[0]
+            token_states = hidden_states.reshape(-1, self.hidden_size)
+            num_tokens = token_states.shape[0]
+            if router_indices is None or routing_weights is None:
+                raise TypeError("router_indices and routing_weights must be provided for QuarkGptOssExperts.forward")
+
+            is_v5_api = is_transformers_version_higher_or_equal("5.0.0")
+            if is_v5_api:
+                full_routing_weights = torch.zeros(
+                    num_tokens, self.num_experts, device=routing_weights.device, dtype=routing_weights.dtype
+                )
+                token_idx = (
+                    torch.arange(num_tokens, device=routing_weights.device).unsqueeze(1).expand_as(router_indices)
+                )
+                full_routing_weights[token_idx, router_indices] = routing_weights
+                routing_weights = full_routing_weights
+
+            aggregated_states = torch.zeros(
+                num_tokens, self.hidden_size, dtype=torch.float32, device=token_states.device
+            )
+            for i in range(self.num_experts):
+                expert_module = getattr(self, str(i))
+                gate_up = expert_module.gate_up_proj(token_states)
+                gate_output, up_output = gate_up[..., ::2], gate_up[..., 1::2]
+                gate_output = gate_output.clamp(max=self.limit)
+                up_output = up_output.clamp(min=-self.limit, max=self.limit)
+                glu = gate_output * torch.sigmoid(gate_output * self.alpha)
+                gated_input = (up_output + 1) * glu
+                projected = expert_module.down_proj(gated_input)
+                weight = routing_weights[:, i].unsqueeze(-1)
+                aggregated_states.add_(projected * weight)
+
+            return aggregated_states.to(token_states.dtype).view(batch_size, -1, self.hidden_size)
+
+        @classmethod
+        @torch.no_grad()
+        def from_hf(cls, hf_module: "GptOssExperts") -> "QuarkGptOssExperts":
+            """Create new instance from HuggingFace GptOssExperts."""
+            num_experts = hf_module.num_experts
+            hidden_size = hf_module.hidden_size
+            expert_dim = hf_module.intermediate_size
+            original_device = hf_module.gate_up_proj.device
+            original_dtype = hf_module.gate_up_proj.dtype
+            is_meta = getattr(hf_module.gate_up_proj, "is_meta", False) or original_device == torch.device("meta")
+            target_device = original_device if not is_meta else torch.device("meta")
+
+            self = cls(
+                num_experts=num_experts,
+                hidden_size=hidden_size,
+                intermediate_size=expert_dim,
+                limit=hf_module.limit,
+                alpha=hf_module.alpha,
+                device=target_device,
+                dtype=original_dtype,
             )
 
+            if not _moe_experts_sync_weights_to_linear(self, hf_module, "gpt_oss"):
+                raise RuntimeError(
+                    "GptOssExperts weights are on 'meta' (not materialized). "
+                    "Move fused parameters to a real device before preprocessing."
+                )
+
+            return self
+
+
+# -----------------------------------------------------------------------------
+# QuarkGraniteMoeHybridMoE (4.55.1+) - mutates in place, returns same module
+# -----------------------------------------------------------------------------
+
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+
+    @register_quark_preprocess(GraniteMoeHybridMoE)
+    class QuarkGraniteMoeHybridMoE(nn.Module):
+        """Quark replacement for GraniteMoeHybridMoE with separated expert linear layers."""
+
+        def __init__(
+            self,
+            num_experts: int,
+            input_size: int,
+            intermediate_size: int,
+            output_size: int,
+            intermediate_size_out: int,
+            device: torch.device | None = None,
+            dtype: torch.dtype | None = None,
+        ) -> None:
+            super().__init__()
+            device = device or torch.device("cpu")
+            dtype = dtype or torch.get_default_dtype()
+            experts = nn.ModuleList()
+            for _ in range(num_experts):
+                expert_module = nn.Module()
+                expert_module.gate_proj = nn.Linear(
+                    input_size, intermediate_size // 2, device=device, dtype=dtype, bias=False
+                )
+                expert_module.up_proj = nn.Linear(
+                    input_size, intermediate_size // 2, device=device, dtype=dtype, bias=False
+                )
+                expert_module.down_proj = nn.Linear(
+                    intermediate_size_out // 2, output_size, device=device, dtype=dtype, bias=False
+                )
+                experts.append(expert_module)
+            self.experts = experts
+
+        def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+            """Forward using separated expert linear layers."""
+            batch_size, sequence_length, input_dim = hidden_states.shape
+            num_experts = len(self.experts)
+            device = hidden_states.device
+            router_logits = None
+
+            if hasattr(self, "router"):
+                router_input = hidden_states.view(-1, input_dim)
+                index_sorted_experts, batch_index, batch_gates, expert_size, router_logits_flat = self.router(
+                    router_input
+                )
+                router_logits = router_logits_flat.view(batch_size, sequence_length, num_experts)
+
+            hidden_states_flat = hidden_states.view(-1, input_dim)
+            final_hidden_states = torch.zeros_like(hidden_states_flat)
+
+            if hasattr(self, "router"):
+                expert_inputs = hidden_states_flat[batch_index]
+                expert_outputs = []
+                gate_weights = []
+                start_idx = 0
+                for expert_idx in range(num_experts):
+                    expert_size_i = expert_size[expert_idx]
+                    if expert_size_i == 0:
+                        continue
+                    expert_input = expert_inputs[start_idx : start_idx + expert_size_i]
+                    expert_module = getattr(self.experts, str(expert_idx))
+                    chunked_hidden_states = [
+                        expert_module.gate_proj(expert_input),
+                        expert_module.up_proj(expert_input),
+                    ]
+                    activated_output = torch.nn.functional.silu(chunked_hidden_states[0]) * chunked_hidden_states[1]
+                    expert_output = expert_module.down_proj(activated_output)
+                    expert_outputs.append(expert_output)
+                    gate_weights.append(batch_gates[start_idx : start_idx + expert_size_i])
+                    start_idx += expert_size_i
+
+                if expert_outputs:
+                    expert_outputs = torch.cat(expert_outputs, dim=0)
+                    gate_weights = torch.cat(gate_weights, dim=0)
+                    weighted_outputs = expert_outputs * gate_weights.unsqueeze(1)
+                    final_hidden_states = final_hidden_states.index_add_(
+                        0, batch_index.to(device), weighted_outputs.to(device)
+                    )
+
+            output_hidden_states = final_hidden_states.view(batch_size, sequence_length, input_dim)
+            if router_logits is None:
+                router_logits = torch.zeros(
+                    batch_size, sequence_length, num_experts, device=hidden_states.device, dtype=hidden_states.dtype
+                )
+            return output_hidden_states, router_logits
+
+        @classmethod
+        @torch.no_grad()
+        def from_hf(cls, moe_module: Any) -> "QuarkGraniteMoeHybridMoE":
+            """Create new instance from HuggingFace GraniteMoeHybridMoE."""
+            if not hasattr(moe_module, "input_linear") or not hasattr(moe_module.input_linear, "num_experts"):
+                raise AttributeError("GraniteMoeHybridMoE module must have input_linear.num_experts")
+            if not hasattr(moe_module.input_linear, "weight"):
+                raise AttributeError("GraniteMoeHybridMoE module must have input_linear.weight")
+            if not hasattr(moe_module, "output_linear") or not hasattr(moe_module.output_linear, "weight"):
+                raise AttributeError("GraniteMoeHybridMoE module must have output_linear.weight")
+
+            num_experts = moe_module.input_linear.num_experts
+            input_weight_shape = moe_module.input_linear.weight.shape
+            input_size = input_weight_shape[2]
+            intermediate_size = input_weight_shape[1]
+            output_weight_shape = moe_module.output_linear.weight.shape
+            output_size = output_weight_shape[1]
+            intermediate_size_out = output_weight_shape[2] * 2
+
+            device = moe_module.input_linear.weight.device
+            dtype = moe_module.input_linear.weight.dtype
+            is_meta = device == torch.device("meta")
+            target_device = device if not is_meta else torch.device("meta")
+
+            self = cls(
+                num_experts=num_experts,
+                input_size=input_size,
+                intermediate_size=intermediate_size,
+                output_size=output_size,
+                intermediate_size_out=intermediate_size_out,
+                device=target_device,
+                dtype=dtype,
+            )
+            self.router = moe_module.router
+
+            if not is_meta:
+                input_weights = moe_module.input_linear.weight.data.clone()
+                output_weights = moe_module.output_linear.weight.data.clone()
+            else:
+                input_weights = moe_module.input_linear.weight
+                output_weights = moe_module.output_linear.weight
+
+            for expert_idx in range(num_experts):
+                expert_module = getattr(self.experts, str(expert_idx))
+                expert_input_weight = input_weights[expert_idx]
+                weight = expert_input_weight.chunk(2, dim=0)
+                expert_module.gate_proj.weight.data.copy_(weight[0])
+                expert_module.up_proj.weight.data.copy_(weight[1])
+                expert_output_weight = output_weights[expert_idx]
+                expert_module.down_proj.weight.data.copy_(expert_output_weight)
+
+            logger.info(f"Successfully replaced {num_experts} experts with separate linear layers")
+            return self
+
+
+# -----------------------------------------------------------------------------
+# QuarkGptOssTopKRouter
+# -----------------------------------------------------------------------------
+
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+
+    @register_quark_preprocess(GptOssTopKRouter)
+    class QuarkGptOssTopKRouter(nn.Module):
+        """Quark replacement for GptOssTopKRouter with linear layer."""
+
+        def __init__(
+            self,
+            hidden_dim: int,
+            num_experts: int,
+            top_k: int,
+            device: torch.device | None = None,
+            dtype: torch.dtype | None = None,
+        ) -> None:
+            super().__init__()
+            self.hidden_dim = hidden_dim
+            self.num_experts = num_experts
+            self.top_k = top_k
+            device = device or torch.device("cpu")
+            dtype = dtype or torch.get_default_dtype()
+            self.linear = nn.Linear(hidden_dim, num_experts, bias=True, device=device, dtype=dtype)
+
+        def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            """Router forward with linear layer."""
+            hidden_states = hidden_states.reshape(-1, self.hidden_dim)
+            router_logits = self.linear(hidden_states)
+            router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)
+            router_top_value = torch.nn.functional.softmax(router_top_value, dim=1, dtype=router_top_value.dtype)
+            router_scores = torch.zeros_like(router_logits).scatter_(1, router_indices, router_top_value)
+            return router_logits, router_scores, router_indices
+
+        @classmethod
+        @torch.no_grad()
+        def from_hf(cls, router: "GptOssTopKRouter") -> "QuarkGptOssTopKRouter":
+            """Create new instance from HuggingFace GptOssTopKRouter."""
+            device = router.weight.device
+            dtype = router.weight.dtype
+            self = cls(
+                hidden_dim=router.hidden_dim,
+                num_experts=router.num_experts,
+                top_k=router.top_k,
+                device=device,
+                dtype=dtype,
+            )
+            self.linear.weight.data.copy_(router.weight.data)
+            self.linear.bias.data.copy_(router.bias.data)
             return self
 
 
@@ -183,8 +503,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-
-    @register_quark_preprocess(Qwen3MoeTopKRouter)
+    # @register_quark_preprocess(Qwen3MoeTopKRouter)
     class QuarkQwen3MoeTopKRouter(nn.Module):
         """Quark replacement for Qwen3MoeTopKRouter with linear layer."""
 
@@ -250,4 +569,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
     __all__ = [
         "QuarkQwen3MoeExperts",
         "QuarkQwen3MoeTopKRouter",
+        "QuarkGptOssExperts",
+        "QuarkGraniteMoeHybridMoE",
+        "QuarkGptOssTopKRouter",
     ]

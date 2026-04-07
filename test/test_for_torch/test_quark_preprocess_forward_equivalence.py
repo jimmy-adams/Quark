@@ -274,3 +274,138 @@ class TestQuarkQwen3MoeExperts:
             )
 
         torch.testing.assert_close(quark_out, hf_out, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.skipif(
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
+    reason="transformers >= 4.55.1 required for GPT-OSS",
+)
+class TestQuarkGptOssTopKRouter:
+    """Test QuarkGptOssTopKRouter forward matches GptOssTopKRouter semantics."""
+
+    def test_forward_equivalence(self):
+        from transformers import AutoModelForCausalLM, GptOssConfig
+        from transformers.models.gpt_oss.modeling_gpt_oss import GptOssTopKRouter
+
+        config = GptOssConfig(
+            vocab_size=64,
+            hidden_size=32,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=8,
+            num_local_experts=4,
+            num_experts_per_tok=2,
+        )
+        model = AutoModelForCausalLM.from_config(config).to(torch_device).eval()
+        result = _get_hf_module(model, GptOssTopKRouter)
+        assert result is not None, "GptOssTopKRouter not found in model"
+        _, hf_router = result
+
+        quark_router = PREPROCESS_REGISTRY[GptOssTopKRouter].from_hf(hf_router)
+        dtype = hf_router.weight.dtype
+        torch.manual_seed(42)
+        batch, seq, hidden = 2, 4, config.hidden_size
+        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
+        hidden_states_flat = hidden_states.reshape(-1, hidden)
+
+        with torch.no_grad():
+            hf_logits, hf_scores_topk, hf_indices = hf_router(hidden_states_flat)
+            quark_logits, quark_scores_dense, quark_indices = quark_router(hidden_states_flat)
+
+        hf_scores_dense = torch.zeros_like(hf_logits).scatter_(1, hf_indices, hf_scores_topk)
+        torch.testing.assert_close(quark_logits, hf_logits, rtol=1e-5, atol=1e-5)
+        torch.testing.assert_close(quark_indices, hf_indices)
+        torch.testing.assert_close(quark_scores_dense, hf_scores_dense, rtol=1e-5, atol=1e-5)
+
+
+@pytest.mark.skipif(
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
+    reason="transformers >= 4.55.1 required for GPT-OSS",
+)
+class TestQuarkGptOssExperts:
+    """Test QuarkGptOssExperts forward matches GptOssExperts."""
+
+    def test_forward_equivalence(self):
+        from transformers import AutoModelForCausalLM, GptOssConfig
+        from transformers.models.gpt_oss.modeling_gpt_oss import GptOssExperts, GptOssTopKRouter
+
+        config = GptOssConfig(
+            vocab_size=64,
+            hidden_size=32,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            head_dim=8,
+            num_local_experts=4,
+            num_experts_per_tok=2,
+        )
+        model = AutoModelForCausalLM.from_config(config).to(torch_device).eval()
+        experts_result = _get_hf_module(model, GptOssExperts)
+        assert experts_result is not None, "GptOssExperts not found in model"
+        _, hf_experts = experts_result
+        router_result = _get_hf_module(model, GptOssTopKRouter)
+        assert router_result is not None, "GptOssTopKRouter not found in model"
+        _, hf_router = router_result
+
+        quark_experts_mod = PREPROCESS_REGISTRY[GptOssExperts].from_hf(hf_experts)
+        dtype = next(hf_experts.parameters()).dtype
+        torch.manual_seed(42)
+        batch, seq, hidden = 2, 4, config.hidden_size
+        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
+        hidden_states_flat = hidden_states.reshape(-1, hidden)
+
+        with torch.no_grad():
+            _, top_k_weights, top_k_index = hf_router(hidden_states_flat)
+            hf_out = hf_experts(hidden_states_flat, top_k_index, top_k_weights)
+            quark_out = quark_experts_mod(hidden_states, top_k_index, top_k_weights)
+
+        torch.testing.assert_close(quark_out, hf_out.view(batch, seq, hidden), rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.skipif(
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
+    reason="transformers >= 4.55.1 required for GraniteMoeHybrid",
+)
+class TestQuarkGraniteMoeHybridMoE:
+    """Test QuarkGraniteMoeHybridMoE forward matches GraniteMoeHybridMoE output."""
+
+    def test_forward_equivalence(self):
+        from transformers import AutoModelForCausalLM
+        from transformers.models.granitemoehybrid.configuration_granitemoehybrid import GraniteMoeHybridConfig
+        from transformers.models.granitemoehybrid.modeling_granitemoehybrid import GraniteMoeHybridMoE
+
+        config = GraniteMoeHybridConfig(
+            vocab_size=64,
+            hidden_size=32,
+            intermediate_size=64,
+            num_hidden_layers=1,
+            num_attention_heads=4,
+            num_key_value_heads=2,
+            num_local_experts=2,
+            num_experts_per_tok=1,
+            shared_intermediate_size=16,
+            mamba_n_heads=64,
+            layer_types=["attention"],
+        )
+        model = AutoModelForCausalLM.from_config(config).to(torch_device).eval()
+        result = _get_hf_module(model, GraniteMoeHybridMoE)
+        assert result is not None, "GraniteMoeHybridMoE not found in model"
+        _, hf_moe = result
+
+        quark_moe = PREPROCESS_REGISTRY[GraniteMoeHybridMoE].from_hf(hf_moe)
+        dtype = next(hf_moe.parameters()).dtype
+        torch.manual_seed(42)
+        batch, seq, hidden = 2, 4, config.hidden_size
+        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
+
+        with torch.no_grad():
+            hf_out = hf_moe(hidden_states)
+            quark_out = quark_moe(hidden_states)
+
+        hf_hidden = hf_out[0] if isinstance(hf_out, tuple) else hf_out
+        quark_hidden, quark_router_logits = quark_out
+        torch.testing.assert_close(quark_hidden, hf_hidden, rtol=1e-4, atol=1e-4)
+        assert quark_router_logits.shape == (batch, seq, config.num_local_experts)
