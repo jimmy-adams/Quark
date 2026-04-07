@@ -9,9 +9,13 @@ from typing import Any
 
 import torch.nn as nn
 
+from quark.common.utils.import_utils import is_transformers_available
 from quark.common.utils.log import ScreenLogger
 
 from ...torch_utils import setattr_recursive
+
+if is_transformers_available():
+    from transformers.models.dbrx.modeling_dbrx import DbrxRouter  # type: ignore[attr-defined]
 
 logger = ScreenLogger(__name__)
 
@@ -53,7 +57,10 @@ def _prepare_for_moe_quant(model: nn.Module) -> None:
             continue
 
         try:
-            new_module = replacement_class.from_hf(module)
+            if isinstance(module, DbrxRouter):
+                new_module = replacement_class.from_hf(module, model_hidden_size=model.config.d_model)
+            else:
+                new_module = replacement_class.from_hf(module)
             setattr_recursive(model, name, new_module)
             logger.debug(f"Preprocessed {name} ({module_type.__name__} -> {type(new_module).__name__})")
         except Exception as e:

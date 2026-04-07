@@ -10,9 +10,16 @@ import torch
 import torch.nn as nn
 
 from quark.common.utils.import_utils import (
+    is_accelerate_available,
     is_transformers_available,
     is_transformers_version_higher_or_equal,
 )
+
+if is_accelerate_available():
+    from accelerate import init_empty_weights
+    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
+    from accelerate.utils import PrefixedDataset
+
 from quark.common.utils.log import ScreenLogger
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
@@ -21,6 +28,14 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
         Qwen3MoeMLP,
         Qwen3MoeTopKRouter,
     )
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+    from transformers.models.llama4.modeling_llama4 import Llama4TextExperts  # type: ignore[attr-defined]
+    from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+    from transformers.models.llama4.configuration_llama4 import Llama4TextConfig  # type: ignore[attr-defined]
+    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
     from transformers.models.gpt_oss.modeling_gpt_oss import (  # type: ignore[attr-defined]
@@ -31,7 +46,11 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
         GraniteMoeHybridMoE,  # type: ignore[attr-defined]
     )
 
+from .dbrx_expert import fix_dbrx_router
 from .preprocess_registry import register_quark_preprocess
+
+if is_transformers_available():
+    from transformers.models.dbrx.modeling_dbrx import DbrxRouter  # type: ignore[attr-defined]
 
 logger = ScreenLogger(__name__)
 
@@ -496,6 +515,152 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
             self.linear.bias.data.copy_(router.bias.data)
             return self
 
+# -----------------------------------------------------------------------------
+# QuarkLlama4TextMoe (4.51.0+)
+# -----------------------------------------------------------------------------
+
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+
+    @register_quark_preprocess(Llama4TextMoe)
+    class QuarkLlama4TextMoe(nn.Module):
+        """Quark replacement for Llama4TextMoe with SequentialLlama4TextExperts."""
+
+        def __init__(
+            self,
+            config: "Llama4TextConfig",
+            device: torch.device | None = None,
+            dtype: torch.dtype | None = None,
+        ) -> None:
+            super().__init__()
+            self.top_k = config.num_experts_per_tok
+            self.hidden_dim = config.hidden_size
+            self.num_experts = config.num_local_experts
+            device = device or torch.device("cpu")
+            dtype = dtype or torch.get_default_dtype()
+            if is_accelerate_available():
+                with init_empty_weights():
+                    self.experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
+            else:
+                self.experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
+
+        def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+            """Forward: router -> experts -> shared_expert. Same interface as Llama4TextMoe."""
+            hidden_states = hidden_states.reshape(-1, self.hidden_dim)
+            router_scores, router_logits = self.router(hidden_states)
+            routed_in = hidden_states.repeat(router_scores.shape[1], 1)
+            routed_in = routed_in * router_scores.transpose(0, 1).reshape(-1, 1)
+            routed_out = self.experts(routed_in)
+            out = self.shared_expert(hidden_states)
+            out.add_(routed_out.reshape(router_scores.shape[1], -1, routed_out.shape[-1]).sum(dim=0))
+            return out, router_logits
+
+        @classmethod
+        @torch.no_grad()
+        def from_hf(cls, moe_model: "Llama4TextMoe") -> "QuarkLlama4TextMoe":
+            """Create new instance from HuggingFace Llama4TextMoe with SequentialLlama4TextExperts."""
+            if not isinstance(moe_model.experts, Llama4TextExperts):
+                raise TypeError(
+                    f"Expected moe_model.experts to be Llama4TextExperts, but got {type(moe_model.experts)}"
+                )
+
+            config = getattr(moe_model, "config", None) or getattr(moe_model.experts, "config", None)
+            if config is None:
+                raise ValueError("Llama4TextMoe must have config (on moe_model or moe_model.experts)")
+
+            old_experts = moe_model.experts
+            device = old_experts.gate_up_proj.device
+            dtype = old_experts.gate_up_proj.dtype
+            intermediate_size = config.intermediate_size
+
+            self = cls(config=config, device=device, dtype=dtype)
+            self.router = moe_model.router
+            self.shared_expert = moe_model.shared_expert
+
+            logger.info("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
+            if device == torch.device("meta"):
+                gate_up_weights = old_experts._hf_hook.weights_map["gate_up_proj"]
+                down_weights = old_experts._hf_hook.weights_map["down_proj"]
+            else:
+                gate_up_weights = old_experts.gate_up_proj.data
+                down_weights = old_experts.down_proj.data
+
+            for i in range(config.num_local_experts):
+                mlp_expert = self.experts[i]
+                expert_gate_up_w = gate_up_weights[i].t().contiguous()
+                down_w = down_weights[i].t().contiguous()
+                gate_w = expert_gate_up_w[:intermediate_size, :]
+                up_w = expert_gate_up_w[intermediate_size:, :]
+
+                if device == torch.device("meta") and is_accelerate_available():
+                    hook = old_experts._hf_hook
+                    dataset = hook.weights_map.dataset
+                    layer_value = [gate_w, up_w, down_w]
+                    for layer_idx, layer_name in enumerate(["gate_proj", "up_proj", "down_proj"]):
+                        prefix = f"{hook.weights_map.prefix}{i}.{layer_name}."
+                        prefixed_weights_map = PrefixedDataset(dataset, prefix)
+                        full_name = f"{prefix}weight"
+                        dataset.all_keys.append(full_name)
+                        dataset.state_dict[full_name] = layer_value[layer_idx]
+                        quark_hook = AlignDevicesHook(
+                            execution_device=hook.execution_device,
+                            offload=hook.offload,
+                            io_same_device=hook.io_same_device,
+                            weights_map=prefixed_weights_map,
+                            offload_buffers=hook.offload_buffers,
+                            place_submodules=hook.place_submodules,
+                            skip_keys=hook.skip_keys,
+                            tied_params_map=hook.tied_params_map,
+                        )
+                        if hasattr(mlp_expert, layer_name):
+                            layer = getattr(mlp_expert, layer_name)
+                            add_hook_to_module(layer, quark_hook)
+                elif device != torch.device("meta"):
+                    if hasattr(mlp_expert, "gate_proj") and mlp_expert.gate_proj is not None:
+                        mlp_expert.gate_proj.weight = nn.Parameter(gate_w, requires_grad=False).to(device)
+                    if hasattr(mlp_expert, "up_proj") and mlp_expert.up_proj is not None:
+                        mlp_expert.up_proj.weight = nn.Parameter(up_w, requires_grad=False).to(device)
+                    if hasattr(mlp_expert, "down_proj") and mlp_expert.down_proj is not None:
+                        mlp_expert.down_proj.weight = nn.Parameter(down_w, requires_grad=False).to(device)
+                else:
+                    raise TypeError("accelerate is needed for meta device")
+
+            if device == torch.device("meta"):
+                prefix = old_experts._hf_hook.weights_map.prefix
+                del old_experts._hf_hook.weights_map.dataset.state_dict[f"{prefix}gate_up_proj"]
+                del old_experts._hf_hook.weights_map.dataset.state_dict[f"{prefix}down_proj"]
+                old_experts._hf_hook.weights_map.dataset.all_keys.remove(f"{prefix}gate_up_proj")
+                old_experts._hf_hook.weights_map.dataset.all_keys.remove(f"{prefix}down_proj")
+
+            logger.info("Successfully replaced experts with SequentialLlama4TextExperts.")
+            torch.cuda.empty_cache()
+            return self
+
+
+# -----------------------------------------------------------------------------
+# QuarkDbrxRouter
+# -----------------------------------------------------------------------------
+
+
+if is_transformers_available():
+
+    @register_quark_preprocess(DbrxRouter)
+    class QuarkDbrxRouter(nn.Module):
+        """Quark wrapper for DbrxRouter with dimension fix applied."""
+
+        def __init__(self, router: "DbrxRouter") -> None:
+            super().__init__()
+            self.router = router
+
+        def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+            """Delegate to fixed router."""
+            return self.router(hidden_states)
+
+        @classmethod
+        def from_hf(cls, router: "DbrxRouter", model_hidden_size: int) -> "QuarkDbrxRouter":
+            """Fix router and wrap in QuarkDbrxRouter."""
+            fix_dbrx_router(router, model_hidden_size)
+            return cls(router=router)
 
 # -----------------------------------------------------------------------------
 # QuarkQwen3MoeTopKRouter
@@ -572,4 +737,6 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
         "QuarkGptOssExperts",
         "QuarkGraniteMoeHybridMoE",
         "QuarkGptOssTopKRouter",
+        "QuarkLlama4TextMoe",
+        "QuarkDbrxRouter",
     ]

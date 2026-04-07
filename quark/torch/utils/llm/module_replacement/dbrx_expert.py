@@ -7,6 +7,7 @@ from quark.common.utils.import_utils import (
     is_torch_available,
     is_transformers_available,
 )
+from quark.torch.utils.llm.module_replacement.preprocess_registry import register_quark_preprocess
 
 if is_torch_available():
     import torch
@@ -133,3 +134,13 @@ class DbrxExperts_(nn.Module):
             out.index_add_(0, token_idx, expert_out)
         out = out.reshape(bsz, q_len, hidden_size)
         return out
+
+
+@register_quark_preprocess(DbrxExperts)
+class QuarkDbrxExperts(DbrxExperts_):
+    def __init__(self, experts_module: DbrxExperts):
+        super().__init__(experts_module=experts_module)
+
+    @classmethod
+    def from_hf(cls, float_module: DbrxExperts) -> DbrxExperts:
+        return cls.from_float(float_module=float_module)
