@@ -46,6 +46,7 @@ template class JitNode<AMDMatMulNBitsKernel>;
 void AMDMatMulNBitsKernel::initializeKernels() {
   if (!ss_->gemm) {
     auto mm_attrs = getCommonAttrs();
+    if (Lora::isEnabled()) mm_attrs["without_bias"] = without_bias_;
     updateAttrsForSharedWeights(mm_attrs);
 
     // Create operator instance
@@ -395,6 +396,7 @@ AMDMatMulNBitsKernel::AMDMatMulNBitsKernel(
     getAttribute<int64_t>(info, "real_N", info.GetAttribute<int64_t>("N"));
   m_bits = info.GetAttribute<int64_t>("bits");
   m_block_size = info.GetAttribute<int64_t>("block_size");
+  without_bias_ = getAttribute<int64_t>(info, "without_bias", 0);
   setMladfVersion(info);
   try {
     m_acc_level = info.GetAttribute<int64_t>("accuracy_level");

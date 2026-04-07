@@ -10,10 +10,13 @@ class Qwen3_4B(LlmModelBase):
 
     def _override_eager_attributes(self) -> None:
         self._set_attribute("skip_lm_head", False)
+        if self.args.lora:
+            self._set_attribute("skip_empty_matmulnbits_bias", True)
 
     def _override_token_fusion_attributes(self):
-        if self.args.shared_weights:
-            self._set_attribute("skip_lm_head", False)
+        self._set_attribute("skip_lm_head", False)
+        if self.args.lora:
+            self._set_attribute("skip_empty_matmulnbits_bias", True)
 
     @classmethod
     def matches(cls, input_path: str) -> bool:

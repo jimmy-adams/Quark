@@ -312,6 +312,7 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
   int64_t rotary_interleaved_ = 0;
   int64_t local_window_size_ = -1;
   float scale_;
+  bool without_bias_{false};
   int64_t head_size_ = 0;
   Ort::Logger m_logger{nullptr};
   static inline const std::vector<size_t> kFlashMhaGranularityAie2_ = {

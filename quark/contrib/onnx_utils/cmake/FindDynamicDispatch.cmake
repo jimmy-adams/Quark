@@ -21,7 +21,7 @@ if(NOT DEFINED DYNAMIC_DISPATCH_SRC)
     GIT_REPOSITORY
       "https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch.git"
     # current latest tag of main
-    GIT_TAG "cd2667f7f76bf818d113f4d8670dcbc52f6af7ee"
+    GIT_TAG "8e064b7df19b718f4cadb714d65f2c1c433dda21"
     SYSTEM
   )
   set(

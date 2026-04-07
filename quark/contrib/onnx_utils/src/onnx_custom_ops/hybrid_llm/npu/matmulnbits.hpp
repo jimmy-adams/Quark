@@ -123,6 +123,7 @@ struct AMDMatMulNBitsKernel : public JitNode<AMDMatMulNBitsKernel>,
   bool m_asymmetric, m_biased;
   ExternalTensorInfo jit_tensor_info_;
   bool prune_logits_ = false;
+  bool without_bias_{false};
 
   Ort::ConstValue m_weights, m_scales, m_zeros, m_bias, m_packed_consts;
   Ort::Logger m_logger{nullptr};

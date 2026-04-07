@@ -13,6 +13,7 @@
 #include "deferred_init_pool.hpp"
 #include "jit_node_impl.hpp"
 #include "lora.hpp"
+#include "ort.hpp"
 #include "profiling/profiling.hpp"
 #include "ssgmlp.hpp"
 #include "ssmlp.hpp"
@@ -216,16 +217,19 @@ SSMLPBase<T>::SSMLPBase(
   gp_n = info.GetAttribute<int64_t>("gate_N");
   gp_bits = info.GetAttribute<int64_t>("gate_bits");
   gp_block_size = info.GetAttribute<int64_t>("gate_block_size");
+  gp_without_bias_ = getAttribute<int64_t>(info, "gate_without_bias", 0);
   // Up proj
   up_k = info.GetAttribute<int64_t>("up_K");
   up_n = info.GetAttribute<int64_t>("up_N");
   up_bits = info.GetAttribute<int64_t>("up_bits");
   up_block_size = info.GetAttribute<int64_t>("up_block_size");
+  up_without_bias_ = getAttribute<int64_t>(info, "up_without_bias", 0);
   // Down proj
   dp_k = info.GetAttribute<int64_t>("down_K");
   dp_n = info.GetAttribute<int64_t>("down_N");
   dp_bits = info.GetAttribute<int64_t>("down_bits");
   dp_block_size = info.GetAttribute<int64_t>("down_block_size");
+  dp_without_bias_ = getAttribute<int64_t>(info, "down_without_bias", 0);
 
   try {
     input_cast_indices_ = info.GetAttributes<int64_t>("hybrid_llm_cast_input");
@@ -248,6 +252,7 @@ SSMLPBase<T>::SSMLPBase(
   if (ss_->instances__ == 0) {
     auto attr_gate = attrs;
     if (gate_up_fused_) attr_gate["wts_interleaved"] = true;
+    if (Lora::isEnabled()) attr_gate["without_bias"] = gp_without_bias_;
     // Create qlinear-2 handle
     ss_->gate_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
@@ -255,17 +260,21 @@ SSMLPBase<T>::SSMLPBase(
     );
   }
   if (ss_->instances__ == 0) {
+    auto attr_up = attrs;
+    if (Lora::isEnabled()) attr_up["without_bias"] = up_without_bias_;
     // Create qlinear-2 handle
     ss_->up_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, attrs
+      "bfloat16", "int4", "bfloat16", true, attr_up
     );
   }
   if (ss_->instances__ == 0) {
+    auto attr_dp = attrs;
+    if (Lora::isEnabled()) attr_dp["without_bias"] = dp_without_bias_;
     // Create qlinear-2 handle
     ss_->down_proj_ = std::make_shared<
       ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>(
-      "bfloat16", "int4", "bfloat16", true, attrs
+      "bfloat16", "int4", "bfloat16", true, attr_dp
     );
   }
   int total_input_num = info.GetInputCount();
@@ -1328,6 +1337,19 @@ static void gelu_cpu(
     out_ptr[i] = static_cast<float>(y);
   }
 }
+
+static void mul_cpu(
+  uint16_t* a, uint16_t* b, uint16_t* out, size_t M, size_t K
+) {
+  std::uint32_t val_int;
+  float val_float;
+  const float total_sz = M * K;
+  for (int i = 0; i < total_sz; i++) {
+    val_float = bfloat_to_float_2(a[i]) * bfloat_to_float_2(b[i]);
+    out[i] = float_to_bfloat16_2(val_float);
+  }
+}
+
 template <typename T>
 void SSMLPBase<T>::activation_execute(
   size_t gp_M, std::vector<xrt::bo> gate_outputs,
@@ -1968,6 +1990,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     }
 
     bool silu_cpu_en = false;
+    bool mul_cpu_en = false;
     bool wait = silu_cpu_en || execute_async;
 
     PROFILING_START(execute_matmul_gp)
@@ -2013,7 +2036,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         };
         std::vector<uint64_t> out_addrs;
         RecordDuration(Metric::KernelExecution, [&]() {
-          up_->execute(inputs, input_addrs, up_outputs, out_addrs, wait);
+          up_->execute(
+            inputs, input_addrs, up_outputs, out_addrs, wait || mul_cpu_en
+          );
         });
       } else {
         up_const = up_->get_const();
@@ -2045,7 +2070,9 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         PROFILING_START(execute_silu)
         tryContinueOnException([&]() {
           RecordDuration(Metric::KernelExecution, [&]() {
-            silu->execute(gate_outputs, gate_outputs, execute_async);
+            silu->execute(
+              gate_outputs, gate_outputs, execute_async || mul_cpu_en
+            );
           });
         });
         PROFILING_END(execute_silu, false, name().c_str())
@@ -2081,15 +2108,25 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
         });
       });
 
-      std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
+      if (mul_cpu_en) {
+        gate_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        up_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE);
+        mul_cpu(
+          gate_outputs[0].map<uint16_t*>(), up_outputs[0].map<uint16_t*>(),
+          ewmul_outputs[0].map<uint16_t*>(), gp_M, gp_n
+        );
+        ewmul_outputs[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      } else {
+        std::vector<xrt::bo> ewmul_inputs = {gate_outputs[0], up_outputs[0]};
 
-      PROFILING_START(execute_ewmul)
-      tryContinueOnException([&]() {
-        RecordDuration(Metric::KernelExecution, [&]() {
-          ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
+        PROFILING_START(execute_ewmul)
+        tryContinueOnException([&]() {
+          RecordDuration(Metric::KernelExecution, [&]() {
+            ewmul->execute(ewmul_inputs, ewmul_outputs, execute_async);
+          });
         });
-      });
-      PROFILING_END(execute_ewmul, false, name().c_str())
+        PROFILING_END(execute_ewmul, false, name().c_str())
+      }
     } else {
       // Silu + mul
       activation_execute(gp_M, gate_outputs, ewmul_outputs, wait);

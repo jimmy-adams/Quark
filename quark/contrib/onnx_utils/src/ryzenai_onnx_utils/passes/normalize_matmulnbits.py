@@ -14,8 +14,10 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
-def create_empty_bias_tensor(matmul: onnx.NodeProto, extractor: onnx.utils.Extractor) -> onnx.TensorProto:
-    n = onnx.helper.get_node_attr_value(matmul, "N")
+def create_empty_bias_tensor(
+    matmul: onnx.NodeProto, extractor: onnx.utils.Extractor, skip_empty: bool
+) -> onnx.TensorProto:
+    n = 0 if skip_empty else onnx.helper.get_node_attr_value(matmul, "N")
     dtype = ryzenai_onnx_utils.matcher.get_dtype(matmul.input[0], extractor)
     empty_bias = np.zeros([n], onnx.helper.tensor_dtype_to_np_dtype(dtype))
     empty_bias_tensor = onnx.numpy_helper.from_array(
@@ -124,6 +126,8 @@ def replacement(
     new_outputs = matmul.output
     keep_add = False
 
+    without_bias = False
+    skip_empty_bias = params.get_bool_attr("skip_empty_matmulnbits_bias", False)
     bias_name = _get_input(5)
     if bias_name:
         # Bias already present. We may still see a following Add (residual/pos-embed),
@@ -145,14 +149,16 @@ def replacement(
             new_inputs.append(add.input[1])
             new_outputs = add.output
         else:
-            empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
+            empty_bias_tensor = create_empty_bias_tensor(matmul, extractor, skip_empty_bias)
             new_inputs.append(empty_bias_tensor.name)
             new_initializers.append(empty_bias_tensor)
             keep_add = True
+            without_bias = True
     else:
-        empty_bias_tensor = create_empty_bias_tensor(matmul, extractor)
+        empty_bias_tensor = create_empty_bias_tensor(matmul, extractor, skip_empty_bias)
         new_inputs.append(empty_bias_tensor.name)
         new_initializers.append(empty_bias_tensor)
+        without_bias = True
 
     new_node_name = matmul.name
     # Find indices of "layers" and "MatMulNBits" in the node name
@@ -169,6 +175,8 @@ def replacement(
         domain=matmul.domain,
     )
     ryzenai_onnx_utils.matcher.copy_attributes(matmul, new_node)
+    if skip_empty_bias:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "without_bias", without_bias)
     new_nodes.append(new_node)
 
     if keep_add:

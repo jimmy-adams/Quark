@@ -145,6 +145,8 @@ class SSMLPBase : public NpuOp, public JitNode<T>, public LoraOpInterface {
   int64_t gp_k, gp_n, gp_bits, gp_block_size;
   int64_t up_k, up_n, up_bits, up_block_size;
   int64_t dp_k, dp_n, dp_bits, dp_block_size;
+  bool gp_without_bias_{false}, up_without_bias_{false},
+    dp_without_bias_{false};
 
   // Weight data
   size_t num_el, num_el2, num_el3, num_el4;

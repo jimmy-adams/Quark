@@ -741,6 +741,7 @@ void AMDGQOKernel::initializeKernels() {
 void AMDGQOKernel::initializeMatMulNBitsKernel() {
   if (!ss_->gemm_) {
     auto mm_attrs = getCommonAttrs();
+    if (Lora::isEnabled()) mm_attrs["without_bias"] = without_bias_;
     updateAttrsForSharedWeights(mm_attrs);
 
     ss_->gemm_ = std::make_unique<
@@ -938,6 +939,7 @@ AMDGQOKernel::AMDGQOKernel(
   num_heads_ = getAttribute<int64_t>(info, "num_heads");
   rotary_interleaved_ = getAttribute<int64_t>(info, "rotary_interleaved");
   scale_ = getAttribute<float>(info, "scale");
+  without_bias_ = getAttribute<int64_t>(info, "o_proj_without_bias", 0);
   auto softcap = getAttribute<float>(info, "softcap", 0.0f);
   rotary_embedding_dim_ =
     getAttribute<int64_t>(info, "rotary_embedding_dim", 0);

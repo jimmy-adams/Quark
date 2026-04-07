@@ -194,6 +194,20 @@ def _extract_arrays(
     return (weight, scales, zero_point, bias, asymmetric_quant, mladf_version)
 
 
+def _set_without_bias(node: onnx.NodeProto, attr: Attributes) -> None:
+    prefix_list = ["", "gate_", "up_", "down_", "o_proj_"]
+    attr_val = next(
+        (
+            ryzenai_onnx_utils.matcher.get_attribute(node, f"{p}without_bias", False)
+            for p in prefix_list
+            if ryzenai_onnx_utils.matcher.has_attribute(node, f"{p}without_bias")
+        ),
+        None,
+    )
+    if attr_val is not None:
+        attr.set("without_bias", bool(attr_val))
+
+
 def preprocess_matmulnbits_weights(
     node: onnx.NodeProto,
     start_index: int,
@@ -227,6 +241,7 @@ def preprocess_matmulnbits_weights(
     attr.set("block_size", block_size)
     attr.set("enable_ctrl_pkt", enable_ctrl_pkt)
     attr.set("verify", True)
+    _set_without_bias(node, attr)
 
     try:
         new_weight, new_bias, new_scales, new_zeros = matmulnbits.matmulnbits_preformat(
@@ -308,6 +323,7 @@ def preprocess_matmulnbits_packed_weights_interleaved(
     attr.set("bias_en", bias_enable)
     attr.set("block_size", block_size)
     attr.set("wts_interleaved", True)
+    _set_without_bias(node, attr)
 
     try:
         packed_weight, total_bytes, real_K, real_N = matmulnbits.matmulnbits_pack_const_float32(
@@ -362,6 +378,7 @@ def preprocess_matmulnbits_packed_weights(
     attr.set("bias_en", bias_enable)
     attr.set("block_size", block_size)
     attr.set("enable_ctrl_pkt", enable_ctrl_pkt)
+    _set_without_bias(node, attr)
 
     try:
         packed_weight: npt.NDArray[Any]
