@@ -98,7 +98,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_DISABLE_COMPILE_CACHE=1"
+              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Qwen3-Coder-480B-A35B-Instruct
@@ -121,7 +121,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_DISABLE_COMPILE_CACHE=1"
+              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: DeepSeek-OCR
@@ -152,7 +152,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_USE_V1=1 SAFETENSORS_FAST_GPU=1 VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_MOE=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+              eval_vllm_env_vars: "VLLM_USE_V1=1 SAFETENSORS_FAST_GPU=1 VLLM_ROCM_USE_AITER_MOE=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
               eval_vllm_serve_args: '--data-parallel-size 1 --max-num-batched-tokens 32768 --no-enable-prefix-caching --disable-log-requests --kv-cache-dtype bfloat16 --gpu_memory_utilization 0.85 --compilation-config {"cudagraph_mode":"FULL_AND_PIECEWISE"} --block-size 1'
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: MiniMax-M2.1-bf16
@@ -175,7 +175,7 @@ jobs:
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1 VLLM_DISABLE_COMPILE_CACHE=1"
+              eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2-Instruct-0905-BF16
@@ -200,7 +200,7 @@ jobs:
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
-              eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
+              eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2-Thinking-BF16
@@ -225,7 +225,7 @@ jobs:
               eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_lm_eval_install: "false"
-              eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER=1 VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
+              eval_vllm_env_vars: "VLLM_ATTENTION_BACKEND=TRITON_MLA VLLM_ROCM_USE_AITER_FUSION_SHARED_EXPERTS=0"
               eval_vllm_serve_args: "--enable-auto-tool-choice --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: Kimi-K2.5
@@ -250,7 +250,7 @@ jobs:
               eval_vllm_python_version: "3.12"
               eval_vllm_pytorch_version: "2.9.0"
               eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
-              eval_vllm_env_vars: "VLLM_ROCM_USE_AITER=1"
+              eval_vllm_env_vars: ""
               eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: GLM-4.7
