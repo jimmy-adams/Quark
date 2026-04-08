@@ -1,0 +1,83 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Quark Contrib Test
+
+on:
+  pull_request:
+    # Default types + 'labeled' to enable label-based triggering of slow/dual-GPU tests
+    types: [opened, synchronize, reopened, labeled]
+    branches:
+      - 'release/**'
+      - 'main'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name == 'workflow_dispatch' }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  contents: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  checks: write
+  pull-requests: write  # Needed by actions-ext/py-cov-action-python-coverage-comment-action
+  id-token: write
+  pages: write
+
+jobs:
+  check-paths:
+    runs-on: [Ubuntu]
+    outputs:
+      should-run: ${{ steps.filter.outputs.contrib }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - uses: actions-ext/dorny-paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            contrib:
+              - '.github/workflows/_ci_build_and_unittest.yml'
+              - '.github/workflows/ci_build_and_unittest_contrib.yml'
+              - 'docs/source/quark_shapeshifter*'
+              - 'quark/contrib/**'
+              - 'test/requirements.txt'
+              - 'test/unit_test.sh'
+              - 'tools/ci/**'
+              - '.github/scripts'
+              - 'pyproject.toml'
+              - 'requirements.txt'
+              - 'setup.py'
+  test-quark-contrib:
+    needs: check-paths
+    if: (needs.check-paths.outputs.should-run == 'true' || github.event_name == 'workflow_dispatch') || (github.event.action == 'labeled' && (github.event.label.name == 'include-slow-tests' || github.event.label.name == 'include-dual-gpu-tests'))
+    strategy:
+      fail-fast: true
+      matrix:
+        accelerator-version: ["rocm-7.1"]
+        python-version: ["3.13"]          # The latest version
+        onnxruntime-version: ["1.23.2"]   # The latest version
+        torch-version: ["2.10.0"]         # The latest version
+        transformers-version: ["5.2.0"]   # The latest version
+        os-version: ["ubuntu-22.04"]
+    uses: ./.github/workflows/_ci_build_and_unittest.yml
+    with:
+      python-version: ${{ matrix.python-version }}
+      onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      torch-version: ${{ matrix.torch-version }}
+      transformers-version: ${{ matrix.transformers-version }}
+      test-quark-component: 'contrib'
+      with-code-coverage: true
+      branch-name: ${{ github.head_ref || github.ref_name }}
+      required-cuda-devices: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-dual-gpu-tests') && 2 || 1 }}
+      include-slow-tests: ${{ contains(join(github.event.pull_request.labels.*.name, ','), 'include-slow-tests') && '1' || '0' }}
+      runs-on: ROCm
+      os-version: ${{ matrix.os-version }}
+      accelerator-version: ${{ matrix.accelerator-version }}
+    secrets:
+      XCOARTIFACTORY_REGISTRY: ${{ secrets.XCOARTIFACTORY_REGISTRY }}
+      XCOARTIFACTORY_USERNAME: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+      XCOARTIFACTORY_SECRET: ${{ secrets.XCOARTIFACTORY_SECRET }}
+      GITENTERPRISE_PAT_GITHUB_CLI_TOKEN: ${{ secrets.GITENTERPRISE_PAT_GITHUB_CLI_TOKEN }}

@@ -34,7 +34,7 @@
   prefix: "[onnx]"
   label: "onnx"
 
-- path: "quark/onnx_adapter/"
+- path: "quark/shapeshifter/"
   prefix: "[onnx_adapter]"
   label: "onnx-adapter"
 

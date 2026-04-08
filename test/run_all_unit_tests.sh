@@ -19,6 +19,9 @@ for subfolder in ${THIS_DIR}/../quark/contrib/*/; do
     if [[ -d "$subfolder" && -d "$subfolder/test" ]]; then
         CONTRIB_TESTS_FOLDER+="$(realpath $subfolder/test) "
     fi
+    if [[ -d "$subfolder" && -d "$subfolder/tests" ]]; then
+        CONTRIB_TESTS_FOLDER+="$(realpath $subfolder/tests) "
+    fi
 done
 
 # Install tests requirements
