@@ -1177,6 +1177,9 @@ def split_subgraph(subgraph: list[onnx.NodeProto], split_count: int) -> list[lis
             if layer_id != layer_count:
                 layer_count = max(layer_count, layer_id)
                 cross_over[layer_id] = max(idx, cross_over.get(layer_id, idx))
+    layer_count += 1  # indices start at 0
+    # cannot split into more layers than there are
+    split_count = min(split_count, layer_count)
 
     if layer_count == -1:
         _logger.warning("Could not determine layer count for dynamic splitting, defaulting to numeric split")
@@ -1189,10 +1192,10 @@ def split_subgraph(subgraph: list[onnx.NodeProto], split_count: int) -> list[lis
     layers_per_chunk, _leftover = divmod(layer_count, split_count)
     splits = [
         subgraph[cross_over[i * layers_per_chunk] : cross_over[(i + 1) * layers_per_chunk]]
-        for i in range(0, split_count)
+        for i in range(0, split_count - 1)
     ]
-    if cross_over[split_count * layers_per_chunk] < len(subgraph):
-        splits[-1].extend(subgraph[cross_over[split_count * layers_per_chunk] :])
+    if cross_over[(split_count - 1) * layers_per_chunk] < len(subgraph):
+        splits.append(subgraph[cross_over[(split_count - 1) * layers_per_chunk] :])
     if cross_over[0] > 0:
         # add any leading nodes that were before the first layer
         splits[0][:0] = subgraph[0 : cross_over[0]]
