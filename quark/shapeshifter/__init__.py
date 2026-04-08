@@ -3,9 +3,16 @@
 # SPDX-License-Identifier: MIT
 #
 
+from contextlib import suppress
+
 # Import passes module to trigger automatic registration of all passes
 # This ensures passes are registered before Engine.initialize() is called
 from . import passes  # noqa: F401
+
+# Import community passes if available (optional)
+with suppress(ImportError):
+    from quark.contrib import shapeshifter_community_passes  # noqa: F401
+
 from .api import shapeshifter
 from .engine import Engine
 from .model_config import ModelConfig, ONNXModelConfig, PytorchModelConfig

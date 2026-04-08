@@ -214,6 +214,31 @@ def register_pass(cls: Any) -> Any:
     if not valid_base_class:
         raise ValueError(f"Class '{cls.__name__}' must be a subclass of ONNXPass or PytorchPass")
 
+    # Check for duplicate pass names
+    if pass_name in REGISTRY:
+        existing_cls = REGISTRY[pass_name]
+        existing_module = existing_cls.__module__
+        new_module = cls.__module__
+
+        # Determine if this is a core vs community conflict
+        is_core_existing = "shapeshifter.passes" in existing_module and "contrib" not in existing_module
+        is_community_new = "contrib" in new_module and "shapeshifter_community_passes" in new_module
+
+        conflict_type = ""
+        if is_core_existing and is_community_new:
+            conflict_type = " (community pass conflicts with core pass)"
+        elif not is_core_existing and not is_community_new:
+            conflict_type = " (core pass conflicts with core pass)"
+        else:
+            conflict_type = " (community pass conflicts with community pass)"
+
+        raise ValueError(
+            f"Pass name '{pass_name}' is already registered{conflict_type}. "
+            f"Existing: {existing_cls.__name__} from {existing_module}, "
+            f"New: {cls.__name__} from {new_module}. "
+            f"Pass names must be unique across all passes."
+        )
+
     REGISTRY[pass_name] = cls
     logger.debug(f"Registered {pass_type} pass '{pass_name}'")
 

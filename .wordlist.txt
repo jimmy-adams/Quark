@@ -179,6 +179,7 @@ CNNs
 CoCo
 codebase
 CohereForAI
+composability
 composable
 Computex
 concat
