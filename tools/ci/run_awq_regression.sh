@@ -48,6 +48,6 @@ pip install -r ../../../contrib/llm_eval/requirements.txt
 cd ${WORKSPACE_ROOT_DIR}/tools/ci
 
 SECONDS=0
-python ./awq_memory_test.py 2>&1 | tee -a "${LOG_DIR}/awq_memory_test.log"
+pytest "${WORKSPACE_ROOT_DIR}/test/test_for_torch/test_awq_memory.py" -v 2>&1 | tee -a "${LOG_DIR}/test_awq_memory.log"
 duration=$SECONDS
-date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${LOG_DIR}/awq_memory_test.log"
+date -ud "@$duration" "+Time elapsed: %H:%M:%S" | tee -a "${LOG_DIR}/test_awq_memory.log"

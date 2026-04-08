@@ -2,7 +2,6 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-import os
 import re
 import shutil
 import subprocess
@@ -14,7 +13,12 @@ import torch
 from torch.utils.cpp_extension import _get_build_directory
 
 from quark.common.utils.import_utils import is_triton_available
-from quark.common.utils.testing_utils import require_linux, require_torch_cuda, require_torch_hip
+from quark.common.utils.testing_utils import (
+    require_linux,
+    require_torch_cuda,
+    require_torch_hip,
+    set_environment_variables,
+)
 from quark.torch.export.nn.modules.realquantizer import DynamicScaledQuantizer, StaticScaledRealQuantizer
 from quark.torch.kernel import mx as mx_kernel
 from quark.torch.kernel.hw_emulation.extensions import compile_kernel, kernel_ext
@@ -45,35 +49,37 @@ def test_compile_kernel_rocm():
     extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
     extra_cuda_cflags.extend(["-O2"])
 
-    os.environ.pop("PYTORCH_ROCM_ARCH", None)
-    kernel_dir = "test_kernel_ext_singlearch"
-    compile_dir = Path(_get_build_directory(kernel_dir, False))
-    if compile_dir.exists() and compile_dir.is_dir():
-        shutil.rmtree(compile_dir, ignore_errors=True)
+    # Test 1: Without PYTORCH_ROCM_ARCH (single arch)
+    with set_environment_variables(PYTORCH_ROCM_ARCH=None):
+        kernel_dir = "test_kernel_ext_singlearch"
+        compile_dir = Path(_get_build_directory(kernel_dir, False))
+        if compile_dir.exists() and compile_dir.is_dir():
+            shutil.rmtree(compile_dir, ignore_errors=True)
 
-    start = time.time()
-    compile_kernel(kernel_dir, None, extra_cuda_cflags, extra_cflags)
-    single_arch_compile_time = time.time() - start
+        start = time.time()
+        compile_kernel(kernel_dir, None, extra_cuda_cflags, extra_cflags)
+        single_arch_compile_time = time.time() - start
 
-    offload_archs_single = set()
-    with open(Path(compile_dir, "build.ninja")) as file:
-        logs = file.read().rstrip()
-        offload_archs_single = set(re.findall(r"gfx\d+[a-zA-Z]*(?=[,\s])", logs))
+        offload_archs_single = set()
+        with open(Path(compile_dir, "build.ninja")) as file:
+            logs = file.read().rstrip()
+            offload_archs_single = set(re.findall(r"gfx\d+[a-zA-Z]*(?=[,\s])", logs))
 
-    os.environ["PYTORCH_ROCM_ARCH"] = "gfx90a,gfx942,gfx906,gfx950"
-    kernel_dir = "test_kernel_ext_multiarch"
-    compile_dir = Path(_get_build_directory(kernel_dir, False))
-    if compile_dir.exists() and compile_dir.is_dir():
-        shutil.rmtree(compile_dir, ignore_errors=True)
+    # Test 2: With multiple architectures
+    with set_environment_variables(PYTORCH_ROCM_ARCH="gfx90a,gfx942,gfx906,gfx950"):
+        kernel_dir = "test_kernel_ext_multiarch"
+        compile_dir = Path(_get_build_directory(kernel_dir, False))
+        if compile_dir.exists() and compile_dir.is_dir():
+            shutil.rmtree(compile_dir, ignore_errors=True)
 
-    start = time.time()
-    compile_kernel(kernel_dir, None, extra_cuda_cflags, extra_cflags)
-    multi_arch_compile_time = time.time() - start
+        start = time.time()
+        compile_kernel(kernel_dir, None, extra_cuda_cflags, extra_cflags)
+        multi_arch_compile_time = time.time() - start
 
-    offload_archs_multi = set()
-    with open(Path(compile_dir, "build.ninja")) as file:
-        logs = file.read().rstrip()
-        offload_archs_multi = set(re.findall(r"gfx\d+[a-zA-Z]*(?=[,\s])", logs))
+        offload_archs_multi = set()
+        with open(Path(compile_dir, "build.ninja")) as file:
+            logs = file.read().rstrip()
+            offload_archs_multi = set(re.findall(r"gfx\d+[a-zA-Z]*(?=[,\s])", logs))
 
     assert len(offload_archs_multi - offload_archs_single) == 3
     assert single_arch_compile_time < 0.6 * multi_arch_compile_time

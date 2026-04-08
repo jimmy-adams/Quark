@@ -105,8 +105,8 @@ build_docs() {
     enforce_jupyter_notebook_are_stored_on_tutorials_folder "./source/tutorials/*,./_docs/tutorials/*"
 
     # Install pandoc binary required by nbconvert
-    python -c "from pypandoc.pandoc_download import download_pandoc; download_pandoc()"
-    # Pandoc is installed by default on $HOME/bin
+    source ${THIS_DIR}/install_pandoc.sh
+    # Pandoc may be installed on $HOME/bin when using pypandoc
     export PATH=~/bin:${PATH}
 
     # When env var QUARK_SPHINX_FORCE_BUILD_TUTORIALS=1, force build ALL Jupyter notebooks regardless of modification status

@@ -312,6 +312,70 @@ def capture_quark_logs() -> Iterator[None]:
         sys.stderr = old_stderr
 
 
+@contextmanager
+def set_environment_variables(**env_vars: str | None) -> Iterator[None]:
+    """
+    Temporarily set environment variables within a context.
+
+    Environment variables are automatically restored to their original values
+    when the context exits, even if an exception occurs.
+
+    Args:
+        **env_vars: Environment variables to set as keyword arguments.
+                   Set to None to unset a variable.
+
+    Usage:
+        with set_environment_variables(API_URL="http://test.url", ANOTHER_VAR="value"):
+            assert os.getenv("API_URL") == "http://test.url"
+            # ... your code under test ...
+
+        # Variables restored after exiting the 'with' block
+        assert os.getenv("API_URL") is None
+
+        # To unset a variable:
+        with set_environment_variables(MY_VAR=None):
+            assert os.getenv("MY_VAR") is None
+    """
+    original_env = {k: os.getenv(k) for k in env_vars}
+    try:
+        for k, val in env_vars.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+        yield
+    finally:
+        for k, val in original_env.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+
+
+def with_env(**env_vars: str | None) -> Callable[[Any], Any]:
+    """
+    Decorator for setting environment variables for a test function.
+
+    Args:
+        **env_vars: Environment variables to set as keyword arguments.
+
+    Usage:
+        @with_env(QUARK_ALGO_DEBUG="1", CUDA_VISIBLE_DEVICES="0")
+        def test_algorithm():
+            assert os.getenv("QUARK_ALGO_DEBUG") == "1"
+    """
+
+    def decorator(func: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            with set_environment_variables(**env_vars):
+                return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).
 if is_transformers_version_higher_or_equal("5.0"):
     FROM_PRETRAINED_KWARGS = {"experts_implementation": "eager"}
