@@ -73,6 +73,7 @@ if [ "${MODEL_NAME}" == "DeepSeek-OCR" ]; then
     pip install --no-build-isolation -r examples/torch/language_modeling/llm_ptq/requirements-deepseek-ocr.txt
 fi
 pip install -r examples/contrib/llm_eval/requirements.txt
+pip install transformers==${TRANSFORMERS_VERSION}
 cd tools/ci/
 
 OUTPUT_DIR="output_${MODEL_NAME}_${CFG_NAME}_${EXPORT_FORMAT}"
