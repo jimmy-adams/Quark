@@ -347,6 +347,9 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.use_elf_flow = true;
       // cfg.eager_mode = true;
       cfg.enable_preemption = false;
+      if (Lora::isEnabled()) {
+        cfg.en_dynamic_subgraph_lazy_loading = true;
+      }
       // Enabled const wts sharing bo
       if (mladf_version == "aie4_v1") {
         cfg.en_dynamic_subgraph_lazy_loading = false;
