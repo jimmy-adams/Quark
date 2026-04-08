@@ -9,6 +9,7 @@ class Qwen3_4B(LlmModelBase):
     model_type = LlmModel.QWEN3_4B
 
     def _override_eager_attributes(self) -> None:
+        self._set_attribute("skip_first_slrn", False)
         self._set_attribute("skip_lm_head", False)
         if self.args.lora:
             self._set_attribute("skip_empty_matmulnbits_bias", True)
