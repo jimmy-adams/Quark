@@ -4,5 +4,5 @@
 setup:
     - normalize_matmulnbits
 passes:
-    - hybrid_llm_to_dd.matmulnbits
+    - llm.dd.matmulnbits
 cleanup: []

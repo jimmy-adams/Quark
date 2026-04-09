@@ -11,7 +11,7 @@ from ryzenai_onnx_utils.matcher import get_initializer_or_const, is_initializer_
 from ryzenai_onnx_utils.typing import PassOutputArgs, is_static_shape
 from ryzenai_onnx_utils.utils import float_numpy_to_bfloat_tensor, is_broadcastable
 
-from ..hybrid_llm_prune_logits import prune_config
+from ..prune_logits import prune_config
 
 
 def replacement(

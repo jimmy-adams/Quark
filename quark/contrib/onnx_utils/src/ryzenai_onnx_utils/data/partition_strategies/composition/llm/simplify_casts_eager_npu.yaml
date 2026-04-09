@@ -3,6 +3,6 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_simplify_reshape
+    - llm.simplify_reshape
 cleanup:
-    - hybrid_llm_add_empty_cast_attributes
+    - llm.eager.add_empty_cast_attributes

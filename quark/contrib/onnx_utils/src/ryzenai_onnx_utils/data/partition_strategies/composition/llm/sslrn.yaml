@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_sslrn
+    - llm.eager.sslrn
 cleanup: []

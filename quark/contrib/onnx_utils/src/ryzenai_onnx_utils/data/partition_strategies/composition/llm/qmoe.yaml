@@ -4,5 +4,5 @@
 setup:
     - normalize_qmoe
 passes:
-    - hybrid_llm_qmoe
+    - llm.eager.qmoe
 cleanup: []

@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_simplifiedlayernorm
+    - llm.eager.simplifiedlayernorm
 cleanup: []

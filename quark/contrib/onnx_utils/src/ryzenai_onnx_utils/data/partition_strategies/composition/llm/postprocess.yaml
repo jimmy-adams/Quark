@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_jit
+    - llm.jit
 cleanup: []

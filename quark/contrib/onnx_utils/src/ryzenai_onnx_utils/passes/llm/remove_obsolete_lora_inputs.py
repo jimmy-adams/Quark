@@ -5,9 +5,8 @@ import onnx
 import ryzenai_onnx_utils
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.passes import global_pass
+from ryzenai_onnx_utils.passes.model_type import ModelType
 from ryzenai_onnx_utils.typing import PatternType
-
-from .model_type import ModelType
 
 
 def _get_graph(extractor: onnx.utils.Extractor) -> onnx.GraphProto:

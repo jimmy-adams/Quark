@@ -121,14 +121,14 @@ class LlmModelBase:
                 self.pass_builder.add_step(self._path(operator))
 
         if self.llm_mode == LlmMode.NPU_EAGER:
-            self.pass_builder.add_pass("initializers_to_float16")
+            self.pass_builder.add_pass("llm.initializers_to_float16")
 
         self.pass_builder.add_step(self._path("npu_weights"))
 
         if self.llm_mode == LlmMode.HYBRID:
             self.pass_builder.add_step(self._path("simplify_casts_eager_hybrid"))
         else:
-            self.pass_builder.add_conditional_pass("hybrid_llm_kv_cache_to_bf16", "hybrid_llm_gqo")
+            self.pass_builder.add_conditional_pass("llm.kv_cache_to_bf16", "llm.eager.gqo")
             self.pass_builder.add_step(self._path("simplify_casts_eager_npu"))
 
         self.pass_builder.add_step(self._path("cast_logits"))
@@ -171,7 +171,7 @@ class LlmModelBase:
             self.pass_builder.add_step(self._path("embeddings"))
             self._enable_offload_embedding()
 
-        self.pass_builder.add_pass("hybrid_llm_pad_sin_cos_cache")
+        self.pass_builder.add_pass("llm.fusion.token.pad_sin_cos_cache")
 
         if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
             self.pass_builder.add_step(self._path("dd_token_aie4_v1"))
@@ -182,7 +182,7 @@ class LlmModelBase:
         self._override_token_fusion_fuse()
 
         if self.args.lora:
-            self.pass_builder.add_pass("remove_obsolete_lora_inputs")
+            self.pass_builder.add_pass("llm.remove_obsolete_lora_inputs")
             self.keep_external_data = True
             self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
 
@@ -207,7 +207,7 @@ class LlmModelBase:
         self._prune_logits(True)
 
         if self.llm_mode == LlmMode.FULL_FUSION_PREFILL:
-            self.pass_builder.add_pass("hybrid_llm_kv_cache_to_bf16")
+            self.pass_builder.add_pass("llm.kv_cache_to_bf16")
 
         if self.args.mladf_version == strategy_builder.MladfVersion.AIE4_V1:
             self.pass_builder.add_step(self._path("dd_prefill_aie4_v1"))
@@ -217,7 +217,7 @@ class LlmModelBase:
         self.pass_builder.add_step(self._common_path("simplify_casts"))
         self.pass_builder.add_step(self._path("fuse_prefill"))
         if self.args.lora:
-            self.pass_builder.add_pass("remove_obsolete_lora_inputs")
+            self.pass_builder.add_pass("llm.remove_obsolete_lora_inputs")
             self.keep_external_data = True
             self.genai_config.set_option("hybrid_opt_enable_npu_lora", "1")
         # must occur before cast_logits

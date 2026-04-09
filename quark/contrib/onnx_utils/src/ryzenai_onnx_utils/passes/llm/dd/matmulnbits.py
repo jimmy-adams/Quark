@@ -14,7 +14,7 @@ from ryzenai_onnx_utils.transform.cast import (
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
-from ..hybrid_llm_prune_logits import prune_config
+from ..prune_logits import prune_config
 
 _logger = logging.getLogger(__name__)
 

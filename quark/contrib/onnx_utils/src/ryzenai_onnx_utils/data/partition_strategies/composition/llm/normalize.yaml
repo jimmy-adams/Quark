@@ -3,16 +3,16 @@
 ---
 setup:
     - normalize_matmulnbits
-    - hybrid_llm_add_fp16_casts
-    - hybrid_llm_absorb_transformation_ops
+    - llm.add_fp16_casts
+    - llm.absorb_transformation_ops
     - normalize_rotaryembedding
     - normalize_gqa
-    - hybrid_llm_io_cast
+    - llm.io_cast
 passes: []
 cleanup:
-    - hybrid_llm_gqa_rotary_dim
-    - hybrid_llm_unabsorb_transformation_ops
-    - hybrid_llm_fp16_to_fp32
+    - llm.gqa_rotary_dim
+    - llm.unabsorb_transformation_ops
+    - llm.fp16_to_fp32
     - remove_parallel_casts
     - cast_to_castavx
     - simplify_casts

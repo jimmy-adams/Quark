@@ -10,7 +10,7 @@ from ryzenai_onnx_utils.strategy_builder import MladfVersion
 from ryzenai_onnx_utils.transform import hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
-from ..hybrid_llm_prune_logits import prune_config
+from ..prune_logits import prune_config
 
 
 def replacement(

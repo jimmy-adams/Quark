@@ -3,9 +3,8 @@
 import onnx
 
 import ryzenai_onnx_utils.matcher
+from ryzenai_onnx_utils.passes.llm.fusion.token.gqa_flatmha import add_attention_mask
 from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType
-
-from .hybrid_llm_gqa_flatmha import add_attention_mask
 
 
 def add_pad(

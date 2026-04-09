@@ -27,23 +27,23 @@ attributes:
 # in order
 passes:
     - fastgelu_to_gelu
-    - hybrid_llm_pad_input_ids
-    - hybrid_llm_depad_lmhead
-    - hybrid_llm_prune_logits
+    - llm.fusion.prefill.pad_input_ids
+    - llm.fusion.prefill.depad_lmhead
+    - llm.prune_logits
     - normalize_matmulnbits
-    - hybrid_llm_split_qkv
-    - hybrid_llm_kv_cache_to_bf16:
+    - llm.fusion.split_qkv
+    - llm.kv_cache_to_bf16:
         attributes:
             convert_kv_cache: false
-    #- hybrid_llm_flatmlp
-    - hybrid_llm_to_dd
-    #- initializers_to_bfloat16
+    #- llm.fusion.token.flatmlp
+    - llm.dd
+    #- llm.initializers_to_bfloat16
     - remove_parallel_casts
     - simplify_casts
-    - hybrid_llm_try_reorder_qkv
-    - dd.llm_prefill_to_dd
+    - llm.fusion.try_reorder_qkv
+    - llm.dd_graph.llm_prefill_to_dd
     - promote_slices
-    - hybrid_llm_cast_logits
+    - llm.cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
-    - hybrid_llm_dynamic_pad_update
+    - llm.dynamic_pad_update

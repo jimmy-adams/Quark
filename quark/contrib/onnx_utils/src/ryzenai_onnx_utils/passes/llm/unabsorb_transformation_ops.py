@@ -17,7 +17,7 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
 
-from .hybrid_llm_absorb_transformation_ops import delete_attributes, update_operator_dtypes
+from .absorb_transformation_ops import delete_attributes, update_operator_dtypes
 
 
 class TransformationOperation(enum.Enum):

@@ -25,25 +25,25 @@ attributes:
 # hybrid_llm.gitignore file
 passes:
     # absorb any rotary embedding into GQA
-    - hybrid_llm_gqa
-    - hybrid_llm_gqa_rotary_dim
+    - llm.gqa
+    - llm.gqa_rotary_dim
     - normalize_matmulnbits
     # this is to batch the matmuls
     # at tradeoff of potentially splitting packed QKV
-    - hybrid_llm_qkv_matmul
-    - hybrid_llm_matmulnbits
-    - hybrid_llm_conv
+    - llm.eager.qkv_matmul
+    - llm.eager.matmulnbits
+    - llm.eager.conv
     # this must be enabled for now for renaming the op_type
     # assumption is only NPU will run, so to avoid bloat regular
     # weights will be stripped out
-    - hybrid_llm_add_npu_weights
+    - llm.add_npu_weights
     - simplify_casts
-    # - hybrid_llm_add_cast_attributes
-    - hybrid_llm_add_empty_cast_attributes
-    - hybrid_llm_prune_logits
+    # - llm.eager.add_cast_attributes
+    - llm.eager.add_empty_cast_attributes
+    - llm.prune_logits
     - simplify_matmulnbits
-    - hybrid_llm_prune_validate
-    - hybrid_llm_cast_logits
+    - llm.prune_validate
+    - llm.cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
-    - hybrid_llm_jit
+    - llm.jit

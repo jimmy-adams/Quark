@@ -24,24 +24,24 @@ attributes:
 passes:
     - normalize_matmulnbits
     - quickgelu_to_sigmoid_mul
-    - hybrid_llm_split_qkv
-    - hybrid_llm_kv_cache_to_bf16
-    - hybrid_llm_pad_attention_mask
-    - hybrid_llm_skipsimplifiedlayernorm
+    - llm.fusion.split_qkv
+    - llm.kv_cache_to_bf16
+    - llm.fusion.token.pad_attention_mask
+    - llm.skipsimplifiedlayernorm
     - phi3_5.conv_to_nhwc_conv
     - gather_transposes
     - simplify_transposes
-    - hybrid_llm_gqa
-    - hybrid_llm_gqa_flatmha
-    - hybrid_llm_flatmlp
-    - hybrid_llm_flatrmsadd
-    - hybrid_llm_to_dd
+    - llm.gqa
+    - llm.fusion.token.gqa_flatmha
+    - llm.fusion.token.flatmlp
+    - llm.fusion.token.flatrmsadd
+    - llm.dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs
+    - llm.fusion.token.flatmha_external_bufs
     # - remove_io_casts
-    - dd.lfm2_1_2B
-    - hybrid_llm_cast_logits
+    - llm.dd_graph.lfm2_1_2B
+    - llm.cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
-    - hybrid_llm_dynamic_pad_update
+    - llm.dynamic_pad_update

@@ -3,6 +3,6 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_pad_attention_mask
+    - llm.fusion.token.pad_attention_mask
 cleanup:
-    - hybrid_llm_dynamic_pad_update
+    - llm.dynamic_pad_update

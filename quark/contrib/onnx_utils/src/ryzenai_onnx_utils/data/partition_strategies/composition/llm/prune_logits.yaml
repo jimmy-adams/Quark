@@ -3,7 +3,7 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_prune_logits
+    - llm.prune_logits
 cleanup:
-    - hybrid_llm_prune_lmhead
-    - hybrid_llm_prune_validate
+    - llm.prune_lmhead
+    - llm.prune_validate

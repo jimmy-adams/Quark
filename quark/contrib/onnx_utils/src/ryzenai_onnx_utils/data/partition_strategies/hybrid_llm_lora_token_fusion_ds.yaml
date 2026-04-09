@@ -29,20 +29,20 @@ attributes:
 # in order
 passes:
     - normalize_matmulnbits
-    - hybrid_llm_embedding
-    - hybrid_llm_kv_cache_to_bf16
-    - hybrid_llm_pad_attention_mask
-    - hybrid_llm_gqa
-    - hybrid_llm_gqa_flatmha
-    - hybrid_llm_flatrmsadd
-    - hybrid_llm_to_dd
+    - llm.embedding
+    - llm.kv_cache_to_bf16
+    - llm.fusion.token.pad_attention_mask
+    - llm.gqa
+    - llm.fusion.token.gqa_flatmha
+    - llm.fusion.token.flatrmsadd
+    - llm.dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs
-    - dd.llm_token_to_dd
-    - remove_obsolete_lora_inputs
-    - hybrid_llm_cast_logits
+    - llm.fusion.token.flatmha_external_bufs
+    - llm.dd_graph.llm_token_to_dd
+    - llm.remove_obsolete_lora_inputs
+    - llm.cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
-    - hybrid_llm_dynamic_pad_update
-    - hybrid_llm_jit
+    - llm.dynamic_pad_update
+    - llm.jit

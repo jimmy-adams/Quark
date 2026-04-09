@@ -14,7 +14,7 @@ import onnx
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
-from .hybrid_llm_prune_logits import is_logits_node
+from .prune_logits import is_logits_node
 
 _logger = logging.getLogger(__name__)
 

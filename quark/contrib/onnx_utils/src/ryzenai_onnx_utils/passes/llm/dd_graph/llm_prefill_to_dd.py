@@ -7,10 +7,9 @@ import ryzenai_onnx_utils
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.partitioner
 import ryzenai_onnx_utils.pattern_generator as pg
+from ryzenai_onnx_utils.passes.model_type import ModelType
 from ryzenai_onnx_utils.transform.dd import build_dd_node, split_dd_node
 from ryzenai_onnx_utils.typing import PassOutputArgs
-
-from ..model_type import ModelType
 
 
 def generate_pattern(

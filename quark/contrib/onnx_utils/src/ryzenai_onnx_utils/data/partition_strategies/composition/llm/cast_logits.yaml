@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_cast_logits
+    - llm.cast_logits
 cleanup: []

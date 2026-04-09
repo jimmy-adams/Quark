@@ -14,15 +14,15 @@ attributes:
 # in order
 passes:
     - normalize_matmulnbits
-    - hybrid_llm_kv_cache_to_bf16
-    - hybrid_llm_gqa
-    - hybrid_llm_gqa_flatmha
-    - hybrid_llm_flatmlp
-    - hybrid_llm_flatrmsadd
-    - hybrid_llm_to_dd
+    - llm.kv_cache_to_bf16
+    - llm.gqa
+    - llm.fusion.token.gqa_flatmha
+    - llm.fusion.token.flatmlp
+    - llm.fusion.token.flatrmsadd
+    - llm.dd
     - simplify_casts
     - remove_parallel_casts
-    - flatmha_external_bufs
+    - llm.fusion.token.flatmha_external_bufs
     # - remove_io_casts
-    - dd.llm_token_to_dd
+    - llm.dd_graph.llm_token_to_dd
 inherit_passes_after: !include [cleanup.yaml]

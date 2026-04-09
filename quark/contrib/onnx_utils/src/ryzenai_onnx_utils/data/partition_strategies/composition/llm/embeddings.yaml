@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_embedding
+    - llm.embedding
 cleanup: []

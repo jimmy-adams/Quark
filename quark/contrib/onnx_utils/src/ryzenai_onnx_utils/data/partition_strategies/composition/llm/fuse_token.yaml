@@ -3,6 +3,6 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_try_reorder_qkv
-    - dd.llm_token_to_dd
+    - llm.fusion.try_reorder_qkv
+    - llm.dd_graph.llm_token_to_dd
 cleanup: []

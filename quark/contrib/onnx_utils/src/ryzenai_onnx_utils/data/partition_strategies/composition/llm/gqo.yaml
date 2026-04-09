@@ -5,9 +5,9 @@ setup:
     - normalize_matmulnbits
     - normalize_gqa
 passes:
-    - hybrid_llm_gqa
-    - hybrid_llm_truncate_rope_cache
-    - hybrid_llm_gqo
+    - llm.gqa
+    - llm.truncate_rope_cache
+    - llm.eager.gqo
 cleanup:
-    - hybrid_llm_gqa_rotary_dim
+    - llm.gqa_rotary_dim
     - simplify_matmulnbits

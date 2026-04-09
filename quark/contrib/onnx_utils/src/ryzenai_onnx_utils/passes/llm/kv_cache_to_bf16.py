@@ -7,9 +7,8 @@ This pass converts the KV cache inputs of GQA and GQO to bfloat16.
 import onnx
 
 import ryzenai_onnx_utils.matcher
+from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
-
-from . import global_pass
 
 
 @global_pass

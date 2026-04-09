@@ -9,9 +9,8 @@ import onnx
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 import ryzenai_onnx_utils.transform.hybrid_llm
+from ryzenai_onnx_utils.passes.llm.prune_logits import prune_config
 from ryzenai_onnx_utils.typing import PassOutputArgs
-
-from .hybrid_llm_prune_logits import prune_config
 
 
 def replacement(

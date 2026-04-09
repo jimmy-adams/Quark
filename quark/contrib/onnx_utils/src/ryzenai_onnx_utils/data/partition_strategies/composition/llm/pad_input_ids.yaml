@@ -3,7 +3,7 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_pad_input_ids
-    - hybrid_llm_depad_lmhead
+    - llm.fusion.prefill.pad_input_ids
+    - llm.fusion.prefill.depad_lmhead
 cleanup:
-    - hybrid_llm_dynamic_pad_update
+    - llm.dynamic_pad_update

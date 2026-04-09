@@ -3,5 +3,5 @@
 ---
 setup: []
 passes:
-    - hybrid_llm_add_npu_weights
+    - llm.add_npu_weights
 cleanup: []

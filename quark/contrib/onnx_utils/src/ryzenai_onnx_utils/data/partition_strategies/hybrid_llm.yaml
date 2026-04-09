@@ -16,22 +16,22 @@ passes:
     - fastgelu_to_gelu
     - normalize_gqa
     - normalize_matmulnbits
-    - hybrid_llm_ssmlp
-    - hybrid_llm_gqa
-    - hybrid_llm_qkv_matmul
-    - hybrid_llm_qkv_lrn_matmul
-    - hybrid_llm_sln
-    - hybrid_llm_gqo
-    - hybrid_llm_matmulnbits
-    - hybrid_llm_gqa_rotary_dim
-    - hybrid_llm_add_npu_weights
+    - llm.eager.ssmlp
+    - llm.gqa
+    - llm.eager.qkv_matmul
+    - llm.eager.qkv_lrn_matmul
+    - llm.sln
+    - llm.eager.gqo
+    - llm.eager.matmulnbits
+    - llm.gqa_rotary_dim
+    - llm.add_npu_weights
     - remove_parallel_casts
-    - hybrid_llm_simplify_casts
-    - hybrid_llm_add_cast_attributes
+    - llm.simplify_casts
+    - llm.eager.add_cast_attributes
     - simplify_casts
-    - hybrid_llm_add_empty_cast_attributes
+    - llm.eager.add_empty_cast_attributes
     - simplify_matmulnbits
-    - hybrid_llm_cast_logits
+    - llm.cast_logits
 inherit_passes_after: !include [cleanup.yaml]
 postprocess:
-    - hybrid_llm_jit
+    - llm.jit

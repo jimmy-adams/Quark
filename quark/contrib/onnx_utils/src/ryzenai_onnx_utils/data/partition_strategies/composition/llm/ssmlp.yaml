@@ -4,9 +4,9 @@
 setup:
     - fastgelu_to_gelu
     - quickgelu_to_sigmoid_mul
-    - hybrid_llm_skipsimplifiedlayernorm
+    - llm.skipsimplifiedlayernorm
     - normalize_matmulnbits
 passes:
-    - hybrid_llm_ssmlp
+    - llm.eager.ssmlp
 cleanup:
     - simplify_matmulnbits

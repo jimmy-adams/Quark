@@ -18,7 +18,7 @@ passes:
     - gemma3_vision.bias_gelu
 # matmulnbits to LLMVisionMatMulNBits
     - normalize_matmulnbits
-    - hybrid_llm_to_dd.matmulnbits
+    - llm.dd.matmulnbits
 # Vision Attention
     - phi4.attention_to_llmvision_attention
 # below are the passes to simplify the graph

@@ -21,14 +21,14 @@ def run_manual_passes_for_scan_body(
     passes = [
         # Add
         "normalize_binary_ops",
-        "hybrid_llm_to_dd.add",
+        "llm.dd.add",
         # fast gelu to VBiasGelu
         "gemma3_vision.bias_gelu",
         # SkipLayerNormalization to VSkipLayerNormalization
         "gemma3_vision.skip_layer_norm",
         # matmulnbits to LLMVisionMatMulNBits
         "normalize_matmulnbits",
-        "hybrid_llm_to_dd.matmulnbits",
+        "llm.dd.matmulnbits",
         # Attention to LLMVisionAttention
         "phi4.attention_to_llmvision_attention",
     ]

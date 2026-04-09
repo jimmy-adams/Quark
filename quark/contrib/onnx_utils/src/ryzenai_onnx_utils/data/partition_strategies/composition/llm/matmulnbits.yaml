@@ -4,6 +4,6 @@
 setup:
     - normalize_matmulnbits
 passes:
-    - hybrid_llm_matmulnbits
+    - llm.eager.matmulnbits
 cleanup:
     - simplify_matmulnbits

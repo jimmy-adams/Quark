@@ -3,9 +3,9 @@
 ---
 setup:
     - normalize_matmulnbits
-    - hybrid_llm_split_qkv
+    - llm.fusion.split_qkv
     - fastgelu_to_gelu
 passes:
-    - hybrid_llm_to_dd
+    - llm.dd
 cleanup:
     - simplify_matmulnbits
