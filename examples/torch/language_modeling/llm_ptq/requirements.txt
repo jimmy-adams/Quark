@@ -1,7 +1,7 @@
 accelerate
 addict
 ai2-olmo
-compressed_tensors
+compressed-tensors<0.15.0
 datasets
 easydict
 einops
