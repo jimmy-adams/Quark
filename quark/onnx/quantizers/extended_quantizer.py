@@ -101,6 +101,7 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
         self.enable_dual_quant_nodes = (
             extra_options.get("EnableDualQuantNodePairs", False) if extra_options is not None else False
         )
+        self.remove_fused_qdq = extra_options.get("RemoveFusedQDQ", False) if extra_options is not None else False
 
     def quantize_model(self) -> Any:
         annotate_tensors = get_annotate_tensors(self.model.model)
@@ -133,7 +134,7 @@ class ExtendedQDQQuantizer(BaseExtendedQDQQuantizer):
 
         self.remove_nodes()
         dq_nodes_to_remove, q_nodes_to_remove, input_node_mapping = get_qdq_to_remove(
-            self.model.model, annotate_tensors
+            self.model.model, annotate_tensors, remove_fused_qdq=self.remove_fused_qdq
         )
         pruned_model = copy.deepcopy(self.model)
         modified_annotate_input(pruned_model.model, input_node_mapping)

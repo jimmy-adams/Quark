@@ -147,6 +147,7 @@ Quantization Configuration
    -  **RemoveQDQMulAdd**: (Boolean) If True, the QDQ between Mul and Add will be removed for NPU. The default is False.
    -  **RemoveQDQBetweenOps**: (List of tuples (Strings, Strings) or None) This parameter accepts a list of tuples representing operation type pairs (e.g., Conv and Relu). If set, the QDQ between the specified pairs of operations will be removed for NPU. The default is None.
    -  **RemoveQDQInstanceNorm**: (Boolean) If True, the QDQ between InstanceNorm and Relu/LeakyRelu/PRelu will be removed for DPU. The default is False.
+   -  **RemoveFusedQDQ**: (Boolean) If True, the fused QDQ nodes, such as BFPQuantizeDequantize and MXQuantizeDequantize, will be removed as well when removing QDQ nodes options are enabled. The default is False.
    -  **FoldBatchNorm**: (Boolean) If True, the BatchNormalization operation will be fused with Conv, ConvTranspose or Gemm operation. The BatchNormalization operation after Concat operation will also be fused, if the all input operations of the Concat operation are Conv, ConvTranspose or Gemm operatons.The default is True.
    -  **BF16WithClip**: (Boolean) If True, during BFloat16 quantization, insert "Clip" node before customized "QuantizeLinear" node to add boundary protection for input_tensors. The default is False.
    -  **BF16QDQToCast**: (Boolean) If True, during BFloat16 quantization, replace QuantizeLinear/DeQuantizeLinear ops with Cast ops to accelerate BFloat16 quantized inference. The default is False.

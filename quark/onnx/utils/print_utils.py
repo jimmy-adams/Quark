@@ -349,6 +349,9 @@ def print_quantized_info(
         nodes_quantized_info_list = []
 
         for node in onnx_model.model.graph.node:
+            if node.op_type in DEQUANT_OP_TYPES + FN_OP_TYPES + QUANT_OP_TYPES:
+                continue
+
             if len(node.input) >= 1:
                 if (
                     node.input[0] in tensor_to_node_dict

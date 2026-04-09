@@ -739,12 +739,13 @@ def get_annotate_tensors(model: onnx.ModelProto) -> list[str]:
 
 
 def get_qdq_to_remove(
-    model: onnx.ModelProto, annotate_tensors: list[str]
+    model: onnx.ModelProto, annotate_tensors: list[str], remove_fused_qdq: bool = False
 ) -> tuple[list[onnx.NodeProto], list[onnx.NodeProto], dict[str, str]]:
     """
     Return the names of nodes to be removed and a dictionary for converting input tensors
     :param model: model object
     :param annotate_tensors: the annotate tensors
+    :param remove_fused_qdq: whether to remove fused QDQ nodes, such as BFPQuantizeDequantize and MXQuantizeDequantize
     :return: dequantize & quantize nodes to remove and node mapping dict
     """
     q_nodes_to_remove = []
@@ -752,10 +753,12 @@ def get_qdq_to_remove(
     q_nodes_output_to_remove = []
     input_node_mapping = {}
     for node in model.graph.node:
-        if node.op_type in QUANT_OP_TYPES and node.input[0] in annotate_tensors:
-            input_node_mapping[node.input[0]] = node.output[0]
-            q_nodes_to_remove.append(node)
-            q_nodes_output_to_remove.append(node.output[0])
+        if node.op_type in QUANT_OP_TYPES or (remove_fused_qdq and node.op_type in FN_OP_TYPES):
+            if node.input[0] in annotate_tensors:
+                input_node_mapping[node.input[0]] = node.output[0]
+                q_nodes_to_remove.append(node)
+                if node.op_type in QUANT_OP_TYPES:
+                    q_nodes_output_to_remove.append(node.output[0])
     for node in model.graph.node:
         if node.op_type in DEQUANT_OP_TYPES and node.input[0] in q_nodes_output_to_remove:
             for k, v in input_node_mapping.items():

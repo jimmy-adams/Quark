@@ -965,6 +965,7 @@ relu
 Relu
 ReLU
 RemoveInputInit
+RemoveFusedQDQ
 RemoveQDQBetweenOps
 RemoveQDQConvClip
 RemoveQDQConvGelu

@@ -105,6 +105,19 @@ MXandBFP_dedicate_mp_output_tensor = np.array(
     ],
 ).astype(np.float32)
 
+MXandBFP_remove_fused_qdq_mp_output_tensor = np.array(
+    [
+        [
+            [
+                [-0.00292969, -0.07128906, -0.05273438, -0.13281250],
+                [-0.03808594, -0.06738281, -0.17968750, -0.13085938],
+                [-0.00585938, -0.07324219, -0.05664062, -0.12207031],
+                [-0.06347656, -0.08886719, -0.17773438, -0.10058594],
+            ]
+        ]
+    ],
+).astype(np.float32)
+
 MXandInt16_standard_mp_output_tensor = np.array(
     [
         [
@@ -301,6 +314,24 @@ def prepare_MXandBFP_dedicate_config():
     return Config(global_quant_config=quant_config)
 
 
+def prepare_MXandBFP_remove_fused_qdq_config():
+    """
+    This config will remove the fused QDQ nodes (MXQuantizeDequantize) between Conv and Relu.
+    """
+    quant_config = QuantizationConfig(
+        calibrate_method=CalibrationMethod.MinMax,
+        quant_format=ExtendedQuantFormat.QDQ,
+        activation_type=ExtendedQuantType.QBFP,
+        weight_type=ExtendedQuantType.QMX,
+        extra_options={
+            "AddQDQPairToWeight": False,
+            "RemoveFusedQDQ": True,
+        },
+    )
+
+    return Config(global_quant_config=quant_config)
+
+
 def prepare_MXandInt16_standard_config():
     quant_config = QuantizationConfig(
         calibrate_method=CalibrationMethod.MinMax,
@@ -477,6 +508,16 @@ class TestTensorQuantize(unittest.TestCase):
         quant_config = prepare_MXandBFP_dedicate_config()
         output = tensor_quantize(tmpdir, quant_config)
         comp_equal = np.allclose(output, MXandBFP_dedicate_mp_output_tensor, atol=1e-2)
+        self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXandBFP_remove_fused_qdq_mix_precision(self, tmpdir: str):
+        """
+        To test the new "RemoveFusedQDQ" option's functionality.
+        """
+        quant_config = prepare_MXandBFP_remove_fused_qdq_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, MXandBFP_remove_fused_qdq_mp_output_tensor, atol=1e-2)
         self.assertEqual(np.all(comp_equal), True)
 
     @use_temporary_directory

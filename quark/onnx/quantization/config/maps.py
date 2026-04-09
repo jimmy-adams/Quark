@@ -133,6 +133,7 @@ QCONFIG_ALL_PARAMS = {
     "RemoveQDQMulAdd",
     "RemoveQDQBetweenOps",
     "RemoveQDQInstanceNorm",
+    "RemoveFusedQDQ",
     "FoldBatchNorm",
     "BF16WithClip",
     "BF16QDQToCast",
