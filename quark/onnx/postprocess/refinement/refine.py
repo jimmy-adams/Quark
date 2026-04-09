@@ -997,9 +997,11 @@ def refine_block_axis(model: ModelProto) -> ModelProto:
     input A's BFP/MX should be 1 and input B's should be 0, both on dimension K.
 
     For "Gemm" nodes, it also needs to check its attributes to determine the axis.
+
+    For "Softmax" nodes, it also needs to check its attributes to determine the axis.
     """
 
-    target_ops = ["Gemm", "MatMul"]
+    target_ops = ["Gemm", "MatMul", "Softmax"]
 
     def _get_attr(node: NodeProto, attr_name: str, default_value: Any) -> Any:
         """
@@ -1029,35 +1031,72 @@ def refine_block_axis(model: ModelProto) -> ModelProto:
                 node.attribute.remove(a)
         node.attribute.append(helper.make_attribute(attr_name, attr_value))
 
+    def _check_refined_nodes(refined_nodes: list[NodeProto], check_node: NodeProto, axis: int) -> None:
+        """
+        Check if the refined nodes are already refined.
+        :param list[NodeProto] refined_node_names: The names of the refined nodes.
+        :param NodeProto check_node: The quant node to check, it should be a BFPQDQ or MXQDQ node.
+        :param int axis: The axis to set.
+        """
+        if check_node in refined_nodes:
+            original_axis = _get_attr(check_node, "axis", 1)
+            if original_axis != axis:
+                logger.warning(
+                    f"The node {check_node.name} is already refined with axis {original_axis}.It will be set to {axis}."
+                )
+        else:
+            refined_nodes.append(check_node)
+
     parser = ONNXQuantizedModel(model)
 
+    refined_nodes: list[NodeProto] = []
     for node in model.graph.node:
         if node.op_type not in target_ops:
             continue
 
         node_struct = parser.find_target_node_fns(node)
-        if len(node_struct["input_qdqs"]) < 2:
-            continue
-
-        fn_a = node_struct["input_qdqs"][0][0]
-        fn_b = node_struct["input_qdqs"][1][0]
 
         if node.op_type == "MatMul":
+            fn_a = node_struct["input_qdqs"][0][0]
+            fn_b = node_struct["input_qdqs"][1][0]
+            fn_o = node_struct["output_qdqs"][0][0] if node_struct["output_qdqs"] else None
+
             # Assuming that the ranks of both inputs are greater than 1 here,
             # since rank-1 is rare in neural nets (the axis can also be ignored).
             if fn_a is not None:
                 init_a = parser.onnx_model.get_initializer(fn_a.input[0])
-                _set_attr(fn_a, "axis", len(init_a.dims) - 1 if init_a and len(init_a.dims) else -1)
+                axis = len(init_a.dims) - 1 if init_a and len(init_a.dims) else -1
+                _check_refined_nodes(refined_nodes, fn_a, axis)
+                _set_attr(fn_a, "axis", axis)
+                if fn_o is not None:
+                    # The MatMul output's axis should match its RHS input (input A)
+                    _check_refined_nodes(refined_nodes, fn_o, axis)
+                    _set_attr(fn_o, "axis", axis)
             if fn_b is not None:
                 init_b = parser.onnx_model.get_initializer(fn_b.input[0])
-                _set_attr(fn_b, "axis", len(init_b.dims) - 2 if init_b and len(init_b.dims) else -2)
+                axis = len(init_b.dims) - 2 if init_b and len(init_b.dims) else -2
+                _check_refined_nodes(refined_nodes, fn_b, axis)
+                _set_attr(fn_b, "axis", axis)
 
         elif node.op_type == "Gemm":
+            fn_a = node_struct["input_qdqs"][0][0]
+            fn_b = node_struct["input_qdqs"][1][0]
             if fn_a is not None:
                 trans_a = _get_attr(node, "transA", 0)
-                _set_attr(fn_a, "axis", 0 if trans_a else 1)
+                axis = 0 if trans_a else 1
+                _check_refined_nodes(refined_nodes, fn_a, axis)
+                _set_attr(fn_a, "axis", axis)
             if fn_b is not None:
                 trans_b = _get_attr(node, "transB", 0)
-                _set_attr(fn_b, "axis", 1 if trans_b else 0)
+                axis = 1 if trans_b else 0
+                _check_refined_nodes(refined_nodes, fn_b, axis)
+                _set_attr(fn_b, "axis", axis)
+
+        elif node.op_type == "Softmax":
+            fn_i = node_struct["input_qdqs"][0][0]
+            if fn_a is not None:
+                axis = _get_attr(node, "axis", -1)
+                _check_refined_nodes(refined_nodes, fn_i, axis)
+                _set_attr(fn_i, "axis", axis)
 
     return model
