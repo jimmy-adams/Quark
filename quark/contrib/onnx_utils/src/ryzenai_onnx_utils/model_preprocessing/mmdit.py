@@ -141,8 +141,16 @@ def optimize(
     #     )
 
     stem = output_model_path.stem
+    model = onnx.load_model(output_model_path, load_external_data=True)
+
+    if output_model_path.exists():
+        output_model_path.unlink()
+    if save_as_external:
+        location_path = output_model_path.parent / f"{stem}.{external_data_extension}"
+        if location_path.exists():
+            location_path.unlink()
     onnx.save_model(
-        onnx.load_model(output_model_path),
+        model,
         output_model_path,
         save_as_external_data=save_as_external,
         location=f"{stem}.{external_data_extension}",
