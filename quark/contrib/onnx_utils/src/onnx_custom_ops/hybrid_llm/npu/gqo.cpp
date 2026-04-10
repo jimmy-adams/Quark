@@ -995,12 +995,14 @@ AMDGQOKernel::AMDGQOKernel(
   ort_cast_bf16_to_fp16_.construct(info);
   ort_cast_bf16_to_fp32_.construct(info);
 
-  ort_rope_q_.construct(
-    info, scale_, rotary_interleaved_, num_heads_, rotary_embedding_dim_
-  );
-  ort_rope_k_.construct(
-    info, scale_, rotary_interleaved_, kv_num_heads_, rotary_embedding_dim_
-  );
+  if (do_rotary_) {
+    ort_rope_q_.construct(
+      info, scale_, rotary_interleaved_, num_heads_, rotary_embedding_dim_
+    );
+    ort_rope_k_.construct(
+      info, scale_, rotary_interleaved_, kv_num_heads_, rotary_embedding_dim_
+    );
+  }
   const int64_t do_rotary = const_sin_cos_cache_ ? do_rotary_ : 0;
   ort_gqa_.construct(
     info, do_rotary, scale_, rotary_interleaved_, num_heads_, kv_num_heads_,
@@ -4332,12 +4334,12 @@ void AMDGQOKernel::Compute(
   const bool is_prefill = seq_len != 1;
   is_prefill_ = is_prefill;
 
-  if (use_aie_rope_ && !ss_->cos_sin_cache_[rope_cache_name_]) {
+  if (do_rotary_ && use_aie_rope_ && !ss_->cos_sin_cache_[rope_cache_name_]) {
     std::tie(ss_->cos_sin_cache_[rope_cache_name_], ss_->cos_shape_) =
       getRopeCache(
         &allocator_, cos_cache, sin_cache, rotary_interleaved_, mladfVersion()
       );
-  } else if ((ss_->cos_shape_.empty() || !const_sin_cos_cache_) &&
+  } else if (do_rotary_ && (ss_->cos_shape_.empty() || !const_sin_cos_cache_) &&
              (cos_cache != nullptr)) {
     ss_->cos_shape_ = cos_cache.GetTensorTypeAndShapeInfo().GetShape();
   }
@@ -4544,6 +4546,11 @@ void AMDGQOKernel::Compute(
     v_data_ptr = (Ort::BFloat16_t*)v_data_buffer.Data();
   }
 
+  // Kept at this scope so the converted BF16 data stays alive through
+  // the GQA compute that follows.  Only populated for the split QKV
+  // path when K/V arrive as FP16 and need FP16→BF16 conversion.
+  RyzenMM::BufferRef k_bf16_buf, v_bf16_buf;
+
   if (is_packed_qkv) {
     q_data_ptr = (Ort::BFloat16_t*)shared_buffer_.Get("bmm2_out").ptr;
     k_data_ptr = (uint16_t*)shared_buffer_.Get("bmm1_in1").ptr;
@@ -4574,15 +4581,54 @@ void AMDGQOKernel::Compute(
       }
     });
   } else {
+    // ── Separate Q/K/V path (do_rotary=0, e.g. HunYuan) ──
+    //
+    // Q was already converted by inputCast() above.  K and V arrive as
+    // separate ORT tensors whose dtype depends on the execution mode:
+    //
+    //   NPU-only  (onnx_utils --prefill npu_eager --token npu_eager):
+    //     upstream ops output BF16 → K/V are already BF16, no cast needed.
+    //
+    //   Hybrid / standalone tests (FP16 activations):
+    //     K/V are FP16 but the NPU kernels expect BF16.  Without the
+    //     conversion the raw FP16 bits are misinterpreted as BF16,
+    //     producing garbage (FP16 and BF16 have different exponent widths).
+    //
+    // The condition mirrors inputCast: convert when hybrid_llm_cast_input
+    // is set (input_cast_indices_ non-empty) AND the tensor is FP16.
+    // RMM buffers are used instead of std::vector for alignment.
+
     auto k_data_type = key.GetTensorTypeAndShapeInfo().GetElementType();
     auto v_data_type = value.GetTensorTypeAndShapeInfo().GetElementType();
-    auto v_data =
-      const_cast<Ort::BFloat16_t*>(value.GetTensorData<Ort::BFloat16_t>());
 
     auto q_data = const_cast<Ort::BFloat16_t*>(qkv_data);
-
     q_data_ptr = q_data;
-    k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
+
+    if (needsCast(1) && k_data_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+      auto k_bytes = key.GetTensorTypeAndShapeInfo().GetElementCount() *
+                     sizeof(Ort::BFloat16_t);
+      k_bf16_buf = allocator_.AllocateBuffer(k_bytes);
+      ort_cast_fp16_to_bf16_.execute(
+        static_cast<Ort::BFloat16_t*>(k_bf16_buf.Data()), key, context
+      );
+      k_data_ptr = static_cast<uint16_t*>(k_bf16_buf.Data());
+    } else {
+      k_data_ptr = const_cast<uint16_t*>(key.GetTensorData<uint16_t>());
+    }
+
+    Ort::BFloat16_t* v_data;
+    if (needsCast(2) && v_data_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+      auto v_bytes = value.GetTensorTypeAndShapeInfo().GetElementCount() *
+                     sizeof(Ort::BFloat16_t);
+      v_bf16_buf = allocator_.AllocateBuffer(v_bytes);
+      ort_cast_fp16_to_bf16_.execute(
+        static_cast<Ort::BFloat16_t*>(v_bf16_buf.Data()), value, context
+      );
+      v_data = static_cast<Ort::BFloat16_t*>(v_bf16_buf.Data());
+    } else {
+      v_data =
+        const_cast<Ort::BFloat16_t*>(value.GetTensorData<Ort::BFloat16_t>());
+    }
 
     if (use_aie_single_gqa) {
       RecordDuration(Metric::Transpose, [&]() {
@@ -4613,10 +4659,11 @@ void AMDGQOKernel::Compute(
         );
       });
 
-    } else {  // For Running ORT gqo Op
+    } else {
+      // ORT CPU GQA fallback (token phase, batch>1, etc.) — use the
+      // already-converted v_data pointer so the FP16→BF16 cast applies.
       v_data_buffer = {};
-      v_data_ptr =
-        const_cast<Ort::BFloat16_t*>(value.GetTensorData<Ort::BFloat16_t>());
+      v_data_ptr = v_data;
     }
   }
 
@@ -4675,7 +4722,7 @@ void AMDGQOKernel::Compute(
 #ifdef NPU_GQO_PROFILE_EN
   const Clock::time_point gqo_compute_start = Clock::now();
 #endif
-  if (do_rotary_ && seq_len > ss_->cos_shape_[0]) {
+  if (do_rotary_ && !ss_->cos_shape_.empty() && seq_len > ss_->cos_shape_[0]) {
     throw std::invalid_argument(
       "Input is larger than model rope cache shape[0]"
     );
@@ -4863,6 +4910,13 @@ bool AMDGQOKernel::setUseAieRope(
   const Ort::ConstKernelInfo& info, int64_t& rotary_embedding_dim,
   const std::unordered_map<std::string, std::string>& session_configs
 ) {
+  // RoPE applied externally (e.g. HunYuan applies RoPE before QK norm,
+  // outside the attention subgraph). Skip all RoPE cache setup.
+  if (!do_rotary_) {
+    use_aie_rope_ = false;
+    return false;
+  }
+
   int is_cos_const = 0;
   const_cos_ = info.GetTensorConstantInput(kCosIdx, &is_cos_const);
   int is_sin_const = 0;
@@ -4954,11 +5008,17 @@ void AMDGQOKernel::setUseFlashMHA(
   }
 }
 
+bool AMDGQOKernel::needsCast(int64_t input_idx) const {
+  return std::find(
+           input_cast_indices_.begin(), input_cast_indices_.end(), input_idx
+         ) != input_cast_indices_.end();
+}
+
 const Ort::BFloat16_t* AMDGQOKernel::inputCast(
   std::vector<Ort::BFloat16_t>& npu_qkv_input,
   const Ort::ConstValue& packed_qkv, OrtKernelContext* context
 ) {
-  if (bool input_cast = !input_cast_indices_.empty(); input_cast) {
+  if (needsCast(0)) {
     auto qkv_size = packed_qkv.GetTensorTypeAndShapeInfo().GetElementCount();
     npu_qkv_input.resize(qkv_size);
     RecordDuration(Metric::Casting, [&]() {
@@ -6283,7 +6343,7 @@ std::future<void> AMDGQOKernel::runAieGqa(
   RyzenMM::BufferRef fp32_k_rope_buffer;
   RyzenMM::BufferRef bf16_k_rope_buffer;
   RyzenMM::BufferRef kv_concat_buf_bf16;
-  // RyzenMM::BufferRef bf16_k_rope_padded_buffer;
+  RyzenMM::BufferRef bf16_q_transposed_buffer;
   uint16_t* bf16_q_rope = nullptr;              // for q buffer padded or not
   uint16_t* bf16_k_rope_padded = nullptr;       // for k buffer padded if needed
   Ort::BFloat16_t* bf16_k_rope_data = nullptr;  // for k buffer no padded
@@ -6351,8 +6411,25 @@ std::future<void> AMDGQOKernel::runAieGqa(
       });
     }
   } else {
-    bf16_q_rope = reinterpret_cast<uint16_t*>(q_data_ptr);
-    bf16_k_rope_data = reinterpret_cast<Ort::BFloat16_t*>(k_data_ptr);
+    // RoPE is external — Q/K arrive in [B, S, H, D] but NPU MHA needs [B, H, S,
+    // D]. The RoPE paths above perform this transposition as a side effect.
+    bf16_q_transposed_buffer =
+      allocator_.AllocateBuffer(gqa_attrs.q_num * sizeof(uint16_t));
+    bf16_q_rope = bf16_q_transposed_buffer.Data<uint16_t>();
+    RecordDuration(Metric::Transpose, [&]() {
+      ort_transpose_.execute(
+        (Ort::BFloat16_t*)bf16_q_rope, q_data_ptr,
+        {gqa_attrs.batch_size, gqa_attrs.seq_len, num_heads_,
+         gqa_attrs.head_size},
+        context
+      );
+      ort_transpose_.execute(
+        bf16_k_rope_data, (Ort::BFloat16_t*)k_data_ptr,
+        {gqa_attrs.batch_size, gqa_attrs.seq_len, kv_num_heads_,
+         gqa_attrs.head_size},
+        context
+      );
+    });
   }
 
   /// save present k/v

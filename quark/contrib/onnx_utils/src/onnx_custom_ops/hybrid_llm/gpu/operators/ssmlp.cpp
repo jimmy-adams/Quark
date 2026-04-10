@@ -65,7 +65,12 @@ SSMLPOperator::SSMLPOperator(
   // SSLRNTop
   // ----------------------------------------------------------------------------------
   const float epsilon = m_ssMlp.sslrnTop.epsilon;
-  std::array<uint32_t, 2> axes = {2, 3};
+  // SSLRN tensors are 3D [B,S,H]; ConvertTensorDesc left-pads to 4D
+  // [1,B,S,H].  Axis 3 = H (hidden dim) — the only RMS norm reduction axis.
+  // Note: standalone SkipSimplifiedLayerNorm uses 4D [B,S,H,1] with
+  // axes {2,3}; both target the same physical dimension (H), but here
+  // we keep 3D to match the MatMulNBits tensors in the fused graph.
+  std::array<uint32_t, 1> axes = {3};
 
   DmlTensorDesc sslrnTop_inputDesc = {};
   DmlTensorDesc sslrnTop_skipDesc = {};
@@ -396,10 +401,13 @@ SSMLPOperator::SSMLPOperator(
     DML_OPERATOR_ELEMENT_WISE_ADD, &skipAddDesc
   };
 
+  // Bottom MVN — uses the bottom gamma (not top). The graph input edge
+  // at bottomGammaIndex wires the correct data; the descriptor here must
+  // also reference the bottom scale tensor for shape consistency.
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC mvnDesc = {};
   mvnDesc.InputTensor = &inputSkipBiasSum.desc;
   mvnDesc.ScaleTensor =
-    m_ssMlp.sslrnTop.hasScale ? &sslrnTop_mvnScaleDesc.desc : nullptr;
+    m_ssMlp.sslrnTop.hasScale ? &sslrnBottom_mvnScaleDesc.desc : nullptr;
   mvnDesc.BiasTensor = nullptr;
   mvnDesc.OutputTensor = &outputDesc.desc;
   mvnDesc.Axes = axes.data();

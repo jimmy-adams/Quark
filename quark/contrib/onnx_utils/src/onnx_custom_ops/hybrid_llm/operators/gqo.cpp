@@ -69,7 +69,23 @@ GQOKernel::GQOKernel(
       attrForGQO.softcap = getAttribute<float>("softcap", 0.0f);
 
       // TODO: need update to support input schema with head_sink
-      auto gpu_input_count = input_count > 10 ? 10 : input_count;
+
+      // createGpu skips inputs with empty names.  For do_rotary=1, the
+      // first 10 ORT inputs (including cos/sin) give enough non-empty
+      // entries.  For do_rotary=0, cos/sin/pos/attn_bias/head_sink are
+      // empty (5 skipped), but we need the O-proj weights at ORT 12-15.
+      //
+      // Packed QKV (K,V merged into input 0): 9 non-empty
+      //   qkv + past_k + past_v + seqlens_k + total_seq + oproj×4
+      // Split  QKV (K,V are separate inputs): 11 non-empty
+      //   q + k + v + past_k + past_v + seqlens_k + total_seq + oproj×4
+      // Split QKV is independent of do_rotary — detected by whether K
+      // (input[1]) has a name.  Packed QKV merges K/V into input[0].
+      bool splitQKV = !kernel_info.GetInputName(1).empty();
+      auto gpu_input_count =
+        attrForGQO.do_rotary
+          ? std::min<size_t>(input_count, splitQKV ? 12u : 10u)
+          : (splitQKV ? 11u : 9u);
 
       createGpu(session_configs, gpu_input_count, 0, 2);
 
@@ -236,24 +252,30 @@ void GQOKernel::Compute(OrtKernelContext* context) {
       auto* dml_instance = dmlInstance();
       dml_instance->DynamicLoadWeightsForJit();
 
-      tensor_inputs[1].shape =
-        ctx.GetInput(3).GetTensorTypeAndShapeInfo().GetShape();  // past key
-      tensor_inputs[2].shape =
-        ctx.GetInput(4).GetTensorTypeAndShapeInfo().GetShape();  // past value
+      // past_key/past_value index in tensor_inputs depends on layout:
+      //   packed QKV: past_key=[1], past_value=[2]  (K/V merged into Q)
+      //   split  QKV: past_key=[3], past_value=[4]  (Q=0, K=1, V=2)
+      // Applies regardless of do_rotary.  Size-based detection works
+      // because gpu_input_count is 9-10 for packed, 11-12 for split.
+      bool splitQKV = (tensor_inputs.size() > 9);
+      size_t pkIdx = splitQKV ? 3 : 1;
+      size_t pvIdx = splitQKV ? 4 : 2;
 
-      // Equate output shape with past key vlaue to match the diemnsions
-      // TO DO : check if there's a better way to equate the shape
+      tensor_inputs[pkIdx].shape =
+        ctx.GetInput(3).GetTensorTypeAndShapeInfo().GetShape();
+      tensor_inputs[pvIdx].shape =
+        ctx.GetInput(4).GetTensorTypeAndShapeInfo().GetShape();
 
       if (!isFirstRun_) {
         for (uint32_t i = 0; i < tensor_outputs[0].shape.size(); i++) {
-          if (tensor_outputs[0].shape[i] != tensor_inputs[1].shape[i]) {
+          if (tensor_outputs[0].shape[i] != tensor_inputs[pkIdx].shape[i]) {
             isKVShapeChanged_ = true;
             break;
           }
         }
       }
-      tensor_outputs[0].shape = tensor_inputs[1].shape;
-      tensor_outputs[1].shape = tensor_inputs[2].shape;
+      tensor_outputs[0].shape = tensor_inputs[pkIdx].shape;
+      tensor_outputs[1].shape = tensor_inputs[pvIdx].shape;
 
       for (size_t i = 0; i < tensor_inputs.size(); i++) {
         if (!tensor_inputs[i].isExternalBufferConstant) {
@@ -262,10 +284,9 @@ void GQOKernel::Compute(OrtKernelContext* context) {
           // should be already there during c'tor's call
           if (!withCustomAllocator()) {
             if (isFirstRun_) {
-              // Set the D3D resource and CPU mapped memory for the activation
-              // tensors In case of past key and past value, we need to skip as
-              // DML doesn't use them
-              if (i == 1 || i == 2) {
+              // Skip past_key and past_value — DML doesn't use them
+              // (KV cache is handled via shared output buffers).
+              if (i == pkIdx || i == pvIdx) {
                 continue;
               }
 
@@ -299,13 +320,14 @@ void GQOKernel::Compute(OrtKernelContext* context) {
 #endif
 
       if (!withCustomAllocator()) {
-        // copy only matmulnbit output to onnx. No need for kv cache to be
-        // copied
+        // Non-RMM path: copy O-proj output to ORT buffer.
         memcpy(
           tensor_outputs[2].pExternalBuffer, mapped_output_tensors_[2].first,
           mapped_output_tensors_[2].second
         );
       }
+      // RMM path: outputs are in the RMM-managed D3D12 resources that
+      // ORT/OGA reads directly. Tests use IOBinding with RMM buffers.
 
 #ifdef ONNX_UTILS_ENABLE_CUSTOM_OP_GPU_PROFILING
       const Clock::time_point copy_end = Clock::now();

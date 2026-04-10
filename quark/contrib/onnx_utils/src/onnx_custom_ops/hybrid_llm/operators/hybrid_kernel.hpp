@@ -13,6 +13,7 @@
 #include "../gpu/gpu_utils.h"
 #endif
 
+#include "execution_provider.hpp"
 #include "onnxruntime_cxx_api.h"
 #include "ort.hpp"
 
@@ -28,7 +29,7 @@ enum class Backend {
   Gpu,
 };
 
-class HybridKernel {
+class HybridKernel : public ryzenai::ExecutionProviderExtensions {
  public:
   HybridKernel(
     const OrtApi& ort_api, const OrtKernelInfo* info,
@@ -82,6 +83,7 @@ class HybridKernel {
   DML_Ops::DMLOps* dmlInstance() const;
   std::pair<std::vector<OnnxTensorInfo>&, std::vector<OnnxTensorInfo>&>
   gpuTensors();
+  auto& gpuAllocator() { return gpuAllocator_; }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 
   void releaseGpuJitWeights();

@@ -93,15 +93,16 @@ void GQAOperator::CreateGQAOperator(
   //  0 will be keyValue
   //  1 will be output of MatmulNBits above
 
-  // GQA is very sensitive to overflows, so we cast all inputs to fp32 and cast
-  // the outputs back to fp16. At the DML level, those casts will be eliminated
-  // and replaced with half precision computation instead, which mimics the CUDA
-  // EP behavior of their flash attention kernel.
+  // Cast FP16→FP32 around MHA.  DML MHA requires FP32 inputs for correct
+  // attention computation — FP16 identity casts produce degenerate output.
+  // With ALLOW_HALF_PRECISION_COMPUTATION on the compiled graph, DML may
+  // fold these casts internally, but the FP32 type is still required in
+  // the operator descriptors.
+  const DML_TENSOR_DATA_TYPE castType = DML_TENSOR_DATA_TYPE_FLOAT32;
 
   DmlTensorDesc queryCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
-    DML_TENSOR_DATA_TYPE_FLOAT32, *dmlInputToGQAFromRopeQ.get(),
-    queryCastDmlTensorDesc
+    castType, *dmlInputToGQAFromRopeQ.get(), queryCastDmlTensorDesc
   );
   DML_CAST_OPERATOR_DESC queryCastOpDesc{};
   queryCastOpDesc.InputTensor = &dmlInputToGQAFromRopeQ.get()->desc;
@@ -110,8 +111,7 @@ void GQAOperator::CreateGQAOperator(
 
   DmlTensorDesc keyCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
-    DML_TENSOR_DATA_TYPE_FLOAT32, *dmlInputToGQAFromRopeK.get(),
-    keyCastDmlTensorDesc
+    castType, *dmlInputToGQAFromRopeK.get(), keyCastDmlTensorDesc
   );
   DML_CAST_OPERATOR_DESC keyCastOpDesc{};
   keyCastOpDesc.InputTensor = &dmlInputToGQAFromRopeK.get()->desc;
@@ -120,8 +120,7 @@ void GQAOperator::CreateGQAOperator(
 
   DmlTensorDesc valueCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
-    DML_TENSOR_DATA_TYPE_FLOAT32, dmlInputValueFromMatmul,
-    valueCastDmlTensorDesc
+    castType, dmlInputValueFromMatmul, valueCastDmlTensorDesc
   );
   DML_CAST_OPERATOR_DESC valueCastOpDesc{};
   valueCastOpDesc.InputTensor = &dmlInputValueFromMatmul.desc;
@@ -131,8 +130,7 @@ void GQAOperator::CreateGQAOperator(
   // output
   DmlTensorDesc outputCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
-    DML_TENSOR_DATA_TYPE_FLOAT32, *dmlTensorOutput.get(),
-    outputCastDmlTensorDesc
+    castType, *dmlTensorOutput.get(), outputCastDmlTensorDesc
   );
   DML_CAST_OPERATOR_DESC outputCastOpDesc{};
   outputCastOpDesc.InputTensor = &outputCastDmlTensorDesc.desc;
@@ -142,8 +140,7 @@ void GQAOperator::CreateGQAOperator(
   // output key
   DmlTensorDesc outputPresentKeyCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
-    DML_TENSOR_DATA_TYPE_FLOAT32, dmlPresentKeyOutput,
-    outputPresentKeyCastDmlTensorDesc
+    castType, dmlPresentKeyOutput, outputPresentKeyCastDmlTensorDesc
   );
   DML_CAST_OPERATOR_DESC outputPresentKeyCastOpDesc{};
   outputPresentKeyCastOpDesc.InputTensor =
@@ -156,8 +153,7 @@ void GQAOperator::CreateGQAOperator(
   // output value
   DmlTensorDesc outputPresentValueCastDmlTensorDesc = {};
   CreateDmlCastTensorDesc(
-    DML_TENSOR_DATA_TYPE_FLOAT32, dmlPresentValueOutput,
-    outputPresentValueCastDmlTensorDesc
+    castType, dmlPresentValueOutput, outputPresentValueCastDmlTensorDesc
   );
   DML_CAST_OPERATOR_DESC outputPresentValueCastOpDesc{};
   outputPresentValueCastOpDesc.InputTensor =

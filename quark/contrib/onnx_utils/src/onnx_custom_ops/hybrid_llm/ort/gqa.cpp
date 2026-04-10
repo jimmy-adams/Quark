@@ -187,11 +187,16 @@ void OrtGQA::execute(
 
   try {
     // Always pass 12 inputs: 0-8 required, 9=position_ids, 10=attention_bias,
-    // 11=head_sink
+    // 11=head_sink.  When RoPE is external (do_rotary=0), cos/sin caches are
+    // null — pass empty Ort::Value so the ORT GQA kernel sees "not provided".
+    const bool has_rope_cache =
+      (cos_cache != nullptr) && (sin_cache != nullptr);
+    Ort::ConstValue empty_const{nullptr};
     invokeOp(
       context,
-      {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen, cos_cache,
-       sin_cache, position_ids_opt, empty_opt,
+      {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen,
+       has_rope_cache ? cos_cache : empty_const,
+       has_rope_cache ? sin_cache : empty_const, position_ids_opt, empty_opt,
        has_head_sink_ ? head_sink_value : empty_opt},
       {fp_out, fp_present_key, fp_present_value}
     );

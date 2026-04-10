@@ -109,7 +109,8 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // SSLRNTop
   // ----------------------------------------------------------------------------------
   const float epsilon = m_ssMlp.sslrnTop.epsilon;
-  std::array<uint32_t, 2> axes = {2, 3};
+  // 3D tensors [B,S,H] → padded to [1,B,S,H]; axis 3 = H for RMS norm.
+  std::array<uint32_t, 1> axes = {3};
 
   DmlTensorDesc sslrnTop_inputDesc = {};
   DmlTensorDesc sslrnTop_skipDesc = {};
@@ -549,10 +550,13 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     );
   }
 
+  // Bottom MVN — must reference bottom gamma, not top.  The graph input
+  // edge at bottomGammaIndex wires the correct data; the descriptor here
+  // must also use sslrnBottom_mvnScaleDesc for shape/type consistency.
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC mvnDesc = {};
   mvnDesc.InputTensor = &inputSkipBiasSum.desc;
   mvnDesc.ScaleTensor =
-    m_ssMlp.sslrnTop.hasScale ? &sslrnTop_mvnScaleDesc.desc : nullptr;
+    m_ssMlp.sslrnTop.hasScale ? &sslrnBottom_mvnScaleDesc.desc : nullptr;
   mvnDesc.BiasTensor = nullptr;
   mvnDesc.OutputTensor = &sslrnBottomCastOutputDmlTensorDesc.desc;
   mvnDesc.Axes = axes.data();

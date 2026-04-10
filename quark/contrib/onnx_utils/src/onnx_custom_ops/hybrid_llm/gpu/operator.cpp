@@ -798,8 +798,17 @@ void DmlOperator::BuildBufferBindDesc(
   DML_BINDING_DESC* pDesc
 ) {
   if (pTensor != nullptr) {
-    pBinding->Buffer =
+    ID3D12Resource* resource =
       pTensor->IsJitConst() ? m_jitResource : pTensor->Resource();
+    // A Tensor object may exist but lack a D3D12 resource — e.g. when
+    // do_rotary=0 removes RoPE graph slots. Bind as NONE to avoid
+    // passing a null ID3D12Resource* to DML.
+    if (!resource) {
+      pDesc->Type = DML_BINDING_TYPE_NONE;
+      pDesc->Desc = nullptr;
+      return;
+    }
+    pBinding->Buffer = resource;
     pBinding->Offset =
       pTensor->ResourceOffset() + pTensor->GetLocalWindowOffset();
 

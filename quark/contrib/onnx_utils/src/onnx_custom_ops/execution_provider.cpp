@@ -447,6 +447,8 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
     return enabled;
   }
 
+  bool IsTracingEnabled() override { return tracing_enabled_; }
+
   void RecordDuration(Metric m, Clock::duration d) override {
     const auto ns =
       std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();

@@ -18,6 +18,7 @@ struct GQOParams {
   MatMulNBitsParams matMulNBits;
   GQAParams gqa;
   std::vector<int64_t> qkvPackedInputShape;
+  int64_t head_size = 0;
 };
 
 // =====================================================================================================================
@@ -39,8 +40,16 @@ class GQOOperator : public DmlOperator {
     return (int32)m_gqoParams.gqa.local_window_size;
   }
 
+  uint32 GetPastSeqLenInputIndex() const { return m_pastSeqLenInputIndex; }
+
+  // Whether the first input is a packed QKV buffer (true) or separate Q
+  // tensor (false, with K and V as additional ORT inputs).  Determined at
+  // CreateGQOOp time from head_size attribute vs input hidden dimension.
+  bool IsPackedQKV() const { return m_isPackedQKV; }
+
  private:
   bool m_firstRun = true;
+  uint32 m_pastSeqLenInputIndex = 6;
   GQOParams m_gqoParams;
   const DML_TENSOR_DATA_TYPE
     m_dataType;  // All tensors must use this data type.
@@ -59,6 +68,7 @@ class GQOOperator : public DmlOperator {
   std::vector<int64_t> m_qkvOffsetsVector;
 
   bool m_isGraphConstructed = false;
+  bool m_isPackedQKV = true;
 
   void UpdateNodeMappings();
   void CreateInputEdge(std::string name, uint32, uint32, uint32);

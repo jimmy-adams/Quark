@@ -51,15 +51,24 @@ void GQOOperator::DynamicInitialization(
   m_gqoParams.gqa.outputQueryShape = gqoParams->gqa.outputQueryShape;
 
   constexpr bool useGraph = true;
-  // create Rotary Embedding GQA MatmulNBit constructors
 
+  // do_rotary controls whether the DML graph includes internal RoPE nodes.
+  // When 0 (e.g. HunYuan), Q/K arrive already rotated and wire directly
+  // to MHA casts — producing a simpler ~9-node graph instead of ~29 nodes.
+  const bool do_rotary = m_gqoParams.gqa.do_rotary != 0;
+
+  // ── Create sub-operators ─────────────────────────────────────────────
+  // RoPE Q/K are only needed when do_rotary=1 (internal rotation).
+  // GQA (MHA) and O-proj MatMulNBits are always needed.
   if (!rebuildOp || !m_isGraphConstructed) {
-    m_rotEmbQueryOp = std::make_shared<RotaryEmbeddingOperator>(
-      pContext, m_gqoParams.rotEmbQuery, useGraph
-    );
-    m_rotEmbKeyOp = std::make_shared<RotaryEmbeddingOperator>(
-      pContext, m_gqoParams.rotEmbKey, useGraph
-    );
+    if (do_rotary) {
+      m_rotEmbQueryOp = std::make_shared<RotaryEmbeddingOperator>(
+        pContext, m_gqoParams.rotEmbQuery, useGraph
+      );
+      m_rotEmbKeyOp = std::make_shared<RotaryEmbeddingOperator>(
+        pContext, m_gqoParams.rotEmbKey, useGraph
+      );
+    }
     m_internalMatmul = std::make_shared<MatMulNBitsOperator>(
       pContext, m_gqoParams.matMulNBits, useGraph
     );
@@ -72,33 +81,48 @@ void GQOOperator::DynamicInitialization(
 
     uint32 graphInputCount = 0;
 
-    // these are outputs from two Ropes which need to go as input to GQA
+    // ── Register DML operators and get their inter-node tensor descs ──
+    // dmlInputToGQAFromRopeQ/K carry the Q/K tensor desc from RoPE output
+    // to GQA input.  When do_rotary=0, they're left empty — GQA's
+    // CreateGQAOperator fills them from its own internal descs instead.
     std::shared_ptr<DmlTensorDesc> dmlInputToGQAFromRopeQ =
       std::make_shared<DmlTensorDesc>();
     std::shared_ptr<DmlTensorDesc> dmlInputToGQAFromRopeK =
       std::make_shared<DmlTensorDesc>();
 
-    m_rotEmbQueryOp.get()->CreateRotaryEmbeddingOperator(
-      pContext, dmlOperators, dmlInputToGQAFromRopeQ
-    );
-    m_rotEmbKeyOp.get()->CreateRotaryEmbeddingOperator(
-      pContext, dmlOperators, dmlInputToGQAFromRopeK
-    );
+    if (do_rotary) {
+      // Each RoPE operator registers ~10 DML operators (copy, split,
+      // gather cos/sin, mul, sign, join, add, etc.)
+      m_rotEmbQueryOp.get()->CreateRotaryEmbeddingOperator(
+        pContext, dmlOperators, dmlInputToGQAFromRopeQ
+      );
+      m_rotEmbKeyOp.get()->CreateRotaryEmbeddingOperator(
+        pContext, dmlOperators, dmlInputToGQAFromRopeK
+      );
+    }
 
     bool is_partial_rope = false;
-    is_partial_rope = m_rotEmbQueryOp.get()->IsPartialRotaryEmbedding();
+    if (do_rotary) {
+      is_partial_rope = m_rotEmbQueryOp.get()->IsPartialRotaryEmbedding();
+    }
 
-    // these are inputs/ outputs to/from GQA. Output will go to Matmul
+    // GQA registers MHA + FP16 casts. nullptr Q/K descs → GQA uses its
+    // own internal tensor descs (sized from inputQueryShape/inputKeyShape).
     std::shared_ptr<DmlTensorDesc> dmlInputToMatMulFromGQA =
       std::make_shared<DmlTensorDesc>();
     m_groupQueryOp.get()->CreateGQAOperator(
-      pContext, dmlOperators, dmlInputToGQAFromRopeQ, dmlInputToGQAFromRopeK,
-      dmlInputToMatMulFromGQA
+      pContext, dmlOperators, do_rotary ? dmlInputToGQAFromRopeQ : nullptr,
+      do_rotary ? dmlInputToGQAFromRopeK : nullptr, dmlInputToMatMulFromGQA
     );
+    // O-proj MatMulNBits: dequant + GEMM
     m_internalMatmul.get()->CreateMatmulNBitOperator(
       pContext, dmlOperators, dmlInputToMatMulFromGQA
     );
 
+    // ── Build graph input tensor desc vector ──────────────────────────
+    // Order must match the CreateInputEdge graph-input-index assignments
+    // below.  InitializeTensors uses this vector to create Tensor objects;
+    // InitializeGQO then binds D3D12 resources to them.
     m_inputTensorDescVec.clear();
     m_outputTensorDescVec.clear();
 
@@ -106,16 +130,33 @@ void GQOOperator::DynamicInitialization(
     m_intermediateEdges.clear();
     m_outputEdges.clear();
 
-    for (const std::shared_ptr<TensorDesc>& pDesc :
-         m_rotEmbQueryOp.get()->GetInputTensorDescVector()) {
-      m_inputTensorDescVec.emplace_back(pDesc);
+    if (do_rotary) {
+      // do_rotary=1: graph inputs come from RoPE operators' input descs.
+      // Layout: [Q_data, pos_ids, cos, sin, K_data, V, pastSeqLen, wts...]
+      for (const std::shared_ptr<TensorDesc>& pDesc :
+           m_rotEmbQueryOp.get()->GetInputTensorDescVector()) {
+        m_inputTensorDescVec.emplace_back(pDesc);
+      }
+      m_inputTensorDescVec.emplace_back(
+        m_rotEmbKeyOp.get()->GetInputTensorDescVector()[0]
+      );
+    } else {
+      // do_rotary=0: Q and K are direct graph inputs (no upstream RoPE).
+      // Layout: [Q, K, V, pastSeqLen, weights, scales, zeros]
+      // GQA's internal descs [0]=Q, [1]=K have the correct shapes from
+      // SharedInit (inputQueryShape/inputKeyShape set in the constructor).
+      m_inputTensorDescVec.emplace_back(
+        m_groupQueryOp.get()->GetInputTensorDescVector()[0]  // Q
+      );
+      m_inputTensorDescVec.emplace_back(
+        m_groupQueryOp.get()->GetInputTensorDescVector()[1]  // K
+      );
     }
-    m_inputTensorDescVec.emplace_back(
-      m_rotEmbKeyOp.get()->GetInputTensorDescVector()[0]
-    );
+    // V — always a direct graph input (never from an upstream node)
     m_inputTensorDescVec.emplace_back(
       m_groupQueryOp.get()->GetInputTensorDescVector()[2]
     );
+    // pastSeqLen — only for token gen (S=1); prefill uses a zero scalar node
     if (m_gqoParams.gqa.sequenceLength == 1)
       m_inputTensorDescVec.emplace_back(
         m_groupQueryOp.get()->GetInputTensorDescVector()[3]
@@ -157,222 +198,250 @@ void GQOOperator::DynamicInitialization(
 
     uint32 nodeCount = 0;
 
-    // Rope Query
-    uint16_t qCopyInputOpIndex = nodeCount++;          // 0
-    uint16_t qSplitPartialInputOpIndex = nodeCount++;  // 1
-    uint16_t qGatherCosOpIndex = nodeCount++;          // 2
-    uint16_t qGatherSinOpIndex = nodeCount++;          // 3
-    uint16_t qSignRangeOpIndex = nodeCount++;          // 4
-    uint16_t qJoinPartialInputOpIndex = nodeCount++;   // 5
-    uint16_t qMulCosOpIndex = nodeCount++;             // 6
-    uint16_t qMulSinOpIndex = nodeCount++;             // 7
-    uint16_t qMulSignOpIndex = nodeCount++;            // 8
-    uint16_t qAddOpIndex = nodeCount++;                // 9
+    // Graph input indices for Q, K, V data tensors.
+    //
+    //   do_rotary=0: Q=0, K=1, V=2 (direct graph inputs, no RoPE nodes)
+    //   do_rotary=1: Q=0, K=rqInputCount, V=rkInputCount (after RoPE
+    //                inputs: data, pos_ids, cos, sin for Q; data for K)
+    //
+    // These are overridden at the end of the do_rotary block for do_rotary=1.
+    uint32 qInputDataGraphIndex = 0;
+    uint32 kInputDataGraphIndex = 1;
+    uint32 vInputDataGraphIndex = 2;
 
-    // conditional
-    uint16_t qSplitInputOpIndex = 0xffff;
+    // RoPE node indices — only meaningful when do_rotary=1.
+    // Declared here so the FP16 Q/K wiring section (outside the
+    // if-block) can reference them.
+    uint16_t qAddOpIndex = 0xffff;
+    uint16_t kAddOpIndex = 0xffff;
     uint16_t qJoinOutputOpIndex = 0xffff;
-    if (is_partial_rope) {
-      qSplitInputOpIndex = nodeCount++;  // 10
-      qJoinOutputOpIndex = nodeCount++;  // 11
-    }
-
-    enum RopeQueryInputIndex : uint32_t {
-      rqInputDataIndex,
-      positionIdsIndex,
-      cosCacheIndex,
-      sinCacheIndex,
-      rqInputCount,
-    };
-
-    if (is_partial_rope) {
-      CreateInputEdge(
-        "inputToSplitInputEdge", RopeQueryInputIndex::rqInputDataIndex,
-        qSplitInputOpIndex, 0
-      );
-
-      CreateIntermediateEdge(
-        "partialInputToCopyInputEdge", qSplitInputOpIndex, 0, qCopyInputOpIndex,
-        0
-      );
-    } else {
-      // Rotary Embedding Query graph construction
-      CreateInputEdge(
-        "inputToCopyInputEdge", RopeQueryInputIndex::rqInputDataIndex,
-        qCopyInputOpIndex, 0
-      );
-    }
-    CreateInputEdge(
-      "positionIdsToGatherCosEdge", RopeQueryInputIndex::positionIdsIndex,
-      qGatherCosOpIndex, 1
-    );
-    CreateInputEdge(
-      "positionIdsToGatherSinEdge", RopeQueryInputIndex::positionIdsIndex,
-      qGatherSinOpIndex, 1
-    );
-    CreateInputEdge(
-      "cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex, qGatherCosOpIndex,
-      0
-    );
-    CreateInputEdge(
-      "sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex, qGatherSinOpIndex,
-      0
-    );
-
-    CreateIntermediateEdge(
-      "inputToSplitEdge", qCopyInputOpIndex, 0, qSplitPartialInputOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "nonRotatedDataToMulEdge", qCopyInputOpIndex, 0, qMulCosOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "secondHalfDataToJoinEdge", qSplitPartialInputOpIndex, 1,
-      qJoinPartialInputOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "firstHalfDataToJoinEdge", qSplitPartialInputOpIndex, 0,
-      qJoinPartialInputOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "cosToMulEdge", qGatherCosOpIndex, 0, qMulCosOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "rotatedDataToMulEdge", qJoinPartialInputOpIndex, 0, qMulSinOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "sinToMulEdge", qGatherSinOpIndex, 0, qMulSinOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "rotatedSinToMulEdge", qMulSinOpIndex, 0, qMulSignOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "signToMulEdge", qSignRangeOpIndex, 0, qMulSignOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "nonRotatedCosToAddEdge", qMulCosOpIndex, 0, qAddOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "rotatedSinToAddEdge", qMulSignOpIndex, 0, qAddOpIndex, 1
-    );
-
-    if (is_partial_rope) {
-      CreateIntermediateEdge(
-        "addToJoinOutputEdge", qAddOpIndex, 0, qJoinOutputOpIndex, 0
-      );
-
-      CreateIntermediateEdge(
-        "remainingInputToJoinOutputEdge", qSplitInputOpIndex, 1,
-        qJoinOutputOpIndex, 1
-      );
-    }
-
-    uint16_t kCopyInputOpIndex = nodeCount++;
-    uint16_t kSplitPartialInputOpIndex = nodeCount++;
-    uint16_t kGatherCosOpIndex = nodeCount++;
-    uint16_t kGatherSinOpIndex = nodeCount++;
-    uint16_t kSignRangeOpIndex = nodeCount++;
-
-    uint16_t kJoinPartialInputOpIndex = nodeCount++;
-    uint16_t kMulCosOpIndex = nodeCount++;
-    uint16_t kMulSinOpIndex = nodeCount++;
-    uint16_t kMulSignOpIndex = nodeCount++;
-    uint16_t kAddOpIndex = nodeCount++;
-
-    // conditional
-    uint16_t kSplitInputOpIndex = 0xffff;
     uint16_t kJoinOutputOpIndex = 0xffff;
-    if (is_partial_rope) {
-      kSplitInputOpIndex = nodeCount++;
-      kJoinOutputOpIndex = nodeCount++;
-    }
 
-    enum RopeKeyInputIndex : uint32_t {
-      rkInputDataIndex = RopeQueryInputIndex::rqInputCount,
-      rkInputCount,
-    };
+    if (do_rotary) {
+      // Rope Query
+      uint16_t qCopyInputOpIndex = nodeCount++;          // 0
+      uint16_t qSplitPartialInputOpIndex = nodeCount++;  // 1
+      uint16_t qGatherCosOpIndex = nodeCount++;          // 2
+      uint16_t qGatherSinOpIndex = nodeCount++;          // 3
+      uint16_t qSignRangeOpIndex = nodeCount++;          // 4
+      uint16_t qJoinPartialInputOpIndex = nodeCount++;   // 5
+      uint16_t qMulCosOpIndex = nodeCount++;             // 6
+      uint16_t qMulSinOpIndex = nodeCount++;             // 7
+      uint16_t qMulSignOpIndex = nodeCount++;            // 8
+      qAddOpIndex = nodeCount++;                         // 9
 
-    if (is_partial_rope) {
+      uint16_t qSplitInputOpIndex = 0xffff;
+      if (is_partial_rope) {
+        qSplitInputOpIndex = nodeCount++;  // 10
+        qJoinOutputOpIndex = nodeCount++;  // 11
+      }
+
+      enum RopeQueryInputIndex : uint32_t {
+        rqInputDataIndex,
+        positionIdsIndex,
+        cosCacheIndex,
+        sinCacheIndex,
+        rqInputCount,
+      };
+
+      if (is_partial_rope) {
+        CreateInputEdge(
+          "inputToSplitInputEdge", RopeQueryInputIndex::rqInputDataIndex,
+          qSplitInputOpIndex, 0
+        );
+
+        CreateIntermediateEdge(
+          "partialInputToCopyInputEdge", qSplitInputOpIndex, 0,
+          qCopyInputOpIndex, 0
+        );
+      } else {
+        // Rotary Embedding Query graph construction
+        CreateInputEdge(
+          "inputToCopyInputEdge", RopeQueryInputIndex::rqInputDataIndex,
+          qCopyInputOpIndex, 0
+        );
+      }
       CreateInputEdge(
-        "inputToSplitInputEdge", RopeKeyInputIndex::rkInputDataIndex,
-        /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0
+        "positionIdsToGatherCosEdge", RopeQueryInputIndex::positionIdsIndex,
+        qGatherCosOpIndex, 1
       );
-
-      CreateIntermediateEdge(
-        "partialInputToCopyInputEdge",
-        /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0,
-        kCopyInputOpIndex, 0
-      );
-    } else {
-      // Rotary Embedding Key graph construction
       CreateInputEdge(
-        "inputToCopyInputEdge", RopeKeyInputIndex::rkInputDataIndex,
-        kCopyInputOpIndex, 0
+        "positionIdsToGatherSinEdge", RopeQueryInputIndex::positionIdsIndex,
+        qGatherSinOpIndex, 1
       );
-    }
-    CreateInputEdge(
-      "positionIdsToGatherCosEdge", RopeQueryInputIndex::positionIdsIndex,
-      kGatherCosOpIndex, 1
-    );
-    CreateInputEdge(
-      "positionIdsToGatherSinEdge", RopeQueryInputIndex::positionIdsIndex,
-      kGatherSinOpIndex, 1
-    );
-    CreateInputEdge(
-      "cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex, kGatherCosOpIndex,
-      0
-    );
-    CreateInputEdge(
-      "sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex, kGatherSinOpIndex,
-      0
-    );
-
-    CreateIntermediateEdge(
-      "inputToSplitEdge", kCopyInputOpIndex, 0, kSplitPartialInputOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "nonRotatedDataToMulEdge", kCopyInputOpIndex, 0, kMulCosOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "secondHalfDataToJoinEdge", kSplitPartialInputOpIndex, 1,
-      kJoinPartialInputOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "firstHalfDataToJoinEdge", kSplitPartialInputOpIndex, 0,
-      kJoinPartialInputOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "cosToMulEdge", kGatherCosOpIndex, 0, kMulCosOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "rotatedDataToMulEdge", kJoinPartialInputOpIndex, 0, kMulSinOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "sinToMulEdge", kGatherSinOpIndex, 0, kMulSinOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "rotatedSinToMulEdge", kMulSinOpIndex, 0, kMulSignOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "signToMulEdge", kSignRangeOpIndex, 0, kMulSignOpIndex, 1
-    );
-    CreateIntermediateEdge(
-      "nonRotatedCosToAddEdge", kMulCosOpIndex, 0, kAddOpIndex, 0
-    );
-    CreateIntermediateEdge(
-      "rotatedSinToAddEdge", kMulSignOpIndex, 0, kAddOpIndex, 1
-    );
-
-    if (is_partial_rope) {
-      CreateIntermediateEdge(
-        "addToJoinOutputEdge", kAddOpIndex, 0, kJoinOutputOpIndex, 0
+      CreateInputEdge(
+        "cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex,
+        qGatherCosOpIndex, 0
+      );
+      CreateInputEdge(
+        "sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex,
+        qGatherSinOpIndex, 0
       );
 
       CreateIntermediateEdge(
-        "remainingInputToJoinOutputEdge", kSplitInputOpIndex, 1,
-        kJoinOutputOpIndex, 1
+        "inputToSplitEdge", qCopyInputOpIndex, 0, qSplitPartialInputOpIndex, 0
       );
-    }
+      CreateIntermediateEdge(
+        "nonRotatedDataToMulEdge", qCopyInputOpIndex, 0, qMulCosOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "secondHalfDataToJoinEdge", qSplitPartialInputOpIndex, 1,
+        qJoinPartialInputOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "firstHalfDataToJoinEdge", qSplitPartialInputOpIndex, 0,
+        qJoinPartialInputOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "cosToMulEdge", qGatherCosOpIndex, 0, qMulCosOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "rotatedDataToMulEdge", qJoinPartialInputOpIndex, 0, qMulSinOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "sinToMulEdge", qGatherSinOpIndex, 0, qMulSinOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "rotatedSinToMulEdge", qMulSinOpIndex, 0, qMulSignOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "signToMulEdge", qSignRangeOpIndex, 0, qMulSignOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "nonRotatedCosToAddEdge", qMulCosOpIndex, 0, qAddOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "rotatedSinToAddEdge", qMulSignOpIndex, 0, qAddOpIndex, 1
+      );
 
+      if (is_partial_rope) {
+        CreateIntermediateEdge(
+          "addToJoinOutputEdge", qAddOpIndex, 0, qJoinOutputOpIndex, 0
+        );
+
+        CreateIntermediateEdge(
+          "remainingInputToJoinOutputEdge", qSplitInputOpIndex, 1,
+          qJoinOutputOpIndex, 1
+        );
+      }
+
+      uint16_t kCopyInputOpIndex = nodeCount++;
+      uint16_t kSplitPartialInputOpIndex = nodeCount++;
+      uint16_t kGatherCosOpIndex = nodeCount++;
+      uint16_t kGatherSinOpIndex = nodeCount++;
+      uint16_t kSignRangeOpIndex = nodeCount++;
+
+      uint16_t kJoinPartialInputOpIndex = nodeCount++;
+      uint16_t kMulCosOpIndex = nodeCount++;
+      uint16_t kMulSinOpIndex = nodeCount++;
+      uint16_t kMulSignOpIndex = nodeCount++;
+      kAddOpIndex = nodeCount++;
+
+      uint16_t kSplitInputOpIndex = 0xffff;
+      if (is_partial_rope) {
+        kSplitInputOpIndex = nodeCount++;
+        kJoinOutputOpIndex = nodeCount++;
+      }
+
+      enum RopeKeyInputIndex : uint32_t {
+        rkInputDataIndex = RopeQueryInputIndex::rqInputCount,
+        rkInputCount,
+      };
+
+      if (is_partial_rope) {
+        CreateInputEdge(
+          "inputToSplitInputEdge", RopeKeyInputIndex::rkInputDataIndex,
+          /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0
+        );
+
+        CreateIntermediateEdge(
+          "partialInputToCopyInputEdge",
+          /*RopeKeyNodeIndex::splitInputOpIndex*/ kSplitInputOpIndex, 0,
+          kCopyInputOpIndex, 0
+        );
+      } else {
+        // Rotary Embedding Key graph construction
+        CreateInputEdge(
+          "inputToCopyInputEdge", RopeKeyInputIndex::rkInputDataIndex,
+          kCopyInputOpIndex, 0
+        );
+      }
+      CreateInputEdge(
+        "positionIdsToGatherCosEdge", RopeQueryInputIndex::positionIdsIndex,
+        kGatherCosOpIndex, 1
+      );
+      CreateInputEdge(
+        "positionIdsToGatherSinEdge", RopeQueryInputIndex::positionIdsIndex,
+        kGatherSinOpIndex, 1
+      );
+      CreateInputEdge(
+        "cosToGatherEdge", RopeQueryInputIndex::cosCacheIndex,
+        kGatherCosOpIndex, 0
+      );
+      CreateInputEdge(
+        "sinToGatherEdge", RopeQueryInputIndex::sinCacheIndex,
+        kGatherSinOpIndex, 0
+      );
+
+      CreateIntermediateEdge(
+        "inputToSplitEdge", kCopyInputOpIndex, 0, kSplitPartialInputOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "nonRotatedDataToMulEdge", kCopyInputOpIndex, 0, kMulCosOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "secondHalfDataToJoinEdge", kSplitPartialInputOpIndex, 1,
+        kJoinPartialInputOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "firstHalfDataToJoinEdge", kSplitPartialInputOpIndex, 0,
+        kJoinPartialInputOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "cosToMulEdge", kGatherCosOpIndex, 0, kMulCosOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "rotatedDataToMulEdge", kJoinPartialInputOpIndex, 0, kMulSinOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "sinToMulEdge", kGatherSinOpIndex, 0, kMulSinOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "rotatedSinToMulEdge", kMulSinOpIndex, 0, kMulSignOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "signToMulEdge", kSignRangeOpIndex, 0, kMulSignOpIndex, 1
+      );
+      CreateIntermediateEdge(
+        "nonRotatedCosToAddEdge", kMulCosOpIndex, 0, kAddOpIndex, 0
+      );
+      CreateIntermediateEdge(
+        "rotatedSinToAddEdge", kMulSignOpIndex, 0, kAddOpIndex, 1
+      );
+
+      if (is_partial_rope) {
+        CreateIntermediateEdge(
+          "addToJoinOutputEdge", kAddOpIndex, 0, kJoinOutputOpIndex, 0
+        );
+
+        CreateIntermediateEdge(
+          "remainingInputToJoinOutputEdge", kSplitInputOpIndex, 1,
+          kJoinOutputOpIndex, 1
+        );
+      }
+      // Override the default graph input indices for do_rotary=1:
+      //   RoPE Q uses 4 graph inputs (data, pos_ids, cos, sin) → Q=0
+      //   RoPE K uses 1 graph input (data)                      → K=4
+      //   V follows K                                            → V=5
+      // For do_rotary=0, the defaults (Q=0, K=1, V=2) remain unchanged.
+      qInputDataGraphIndex = RopeQueryInputIndex::rqInputDataIndex;
+      kInputDataGraphIndex = RopeKeyInputIndex::rkInputDataIndex;
+      vInputDataGraphIndex = RopeKeyInputIndex::rkInputCount;
+    }  // end if (do_rotary)
+
+    // ── GQA (MHA) + output casts ─────────────────────────────────────
+    // MHA is always the first node after any RoPE nodes.  For do_rotary=0,
+    // nodeCount is 0 here (no RoPE nodes); for do_rotary=1 it's ~20+.
     const bool isFp16 = (m_dataType == DML_TENSOR_DATA_TYPE_FLOAT16);
 
     uint16_t gqaMhaOpIndex = nodeCount++;
@@ -392,73 +461,91 @@ void GQOOperator::DynamicInitialization(
       gqaOutValueCastOpIndex = nodeCount++;
     }
 
-    enum GqaInputIndex : uint32_t {
-      gqaInputFromMatmulIndex = RopeKeyInputIndex::rkInputCount,
-      gqaInputCount,
-    };
-
+    // ── Wire Q/K/V to MHA ──────────────────────────────────────────────
+    // FP16 path (production): Q/K/V → Cast FP16→FP32 → MHA inputs 0/1/2.
+    // Non-FP16 path: Q/K/V → MHA directly.
+    //
+    // The source of Q/K differs by do_rotary:
+    //   do_rotary=1: Q/K come from RoPE output (intermediate edges)
+    //   do_rotary=0: Q/K come from graph inputs (input edges)
+    // V is always a graph input.
     if (isFp16) {
-      // Link the query/key/value inputs to the cast nodes
+      // V: always a graph input edge → V cast node
       CreateInputEdge(
-        "inputFromMatmulToGqaVCastEdge", GqaInputIndex::gqaInputFromMatmulIndex,
-        gqaInValueCastOpIndex, 0
-      );  // Value
+        "inputVToCastEdge", vInputDataGraphIndex, gqaInValueCastOpIndex, 0
+      );
 
-      if (is_partial_rope) {
-        CreateIntermediateEdge(
-          "inputFromRopeQAddToGqaQCastEdge", qJoinOutputOpIndex, 0,
-          gqaInQueryCastOpIndex,
-          0
-        );  // Query
-        CreateIntermediateEdge(
-          "inputFromRopeKAddToGqaKCastEdge", kJoinOutputOpIndex, 0,
-          gqaInKeyCastOpIndex,
-          0
-        );  // Key
+      if (do_rotary) {
+        // Q/K from RoPE output nodes → cast nodes (intermediate edges)
+        if (is_partial_rope) {
+          CreateIntermediateEdge(
+            "inputFromRopeQAddToGqaQCastEdge", qJoinOutputOpIndex, 0,
+            gqaInQueryCastOpIndex, 0
+          );
+          CreateIntermediateEdge(
+            "inputFromRopeKAddToGqaKCastEdge", kJoinOutputOpIndex, 0,
+            gqaInKeyCastOpIndex, 0
+          );
+        } else {
+          CreateIntermediateEdge(
+            "inputFromRopeQAddToGqaQCastEdge", qAddOpIndex, 0,
+            gqaInQueryCastOpIndex, 0
+          );
+          CreateIntermediateEdge(
+            "inputFromRopeKAddToGqaKCastEdge", kAddOpIndex, 0,
+            gqaInKeyCastOpIndex, 0
+          );
+        }
       } else {
-        CreateIntermediateEdge(
-          "inputFromRopeQAddToGqaQCastEdge", qAddOpIndex, 0,
-          gqaInQueryCastOpIndex, 0
-        );  // Query
-        CreateIntermediateEdge(
-          "inputFromRopeKAddToGqaKCastEdge", kAddOpIndex, 0,
-          gqaInKeyCastOpIndex, 0
-        );  // Key
+        // do_rotary=0: Q/K are direct graph inputs → cast nodes
+        CreateInputEdge(
+          "inputQToCastEdge", qInputDataGraphIndex, gqaInQueryCastOpIndex, 0
+        );
+        CreateInputEdge(
+          "inputKToCastEdge", kInputDataGraphIndex, gqaInKeyCastOpIndex, 0
+        );
       }
-      // Link the input cast nodes to MHA
+
+      // Cast nodes → MHA (common to both do_rotary paths)
       CreateIntermediateEdge(
-        "inputFromGqaQCastToMhaEdge", gqaInQueryCastOpIndex, 0, gqaMhaOpIndex,
-        0
-      );  // Query
+        "inputFromGqaQCastToMhaEdge", gqaInQueryCastOpIndex, 0, gqaMhaOpIndex, 0
+      );
       CreateIntermediateEdge(
         "inputFromGqaKCastToMhaEdge", gqaInKeyCastOpIndex, 0, gqaMhaOpIndex, 1
-      );  // Key
+      );
       CreateIntermediateEdge(
-        "inputFromGqaVCastToMhaEdge", gqaInValueCastOpIndex, 0, gqaMhaOpIndex,
-        2
-      );  // value
+        "inputFromGqaVCastToMhaEdge", gqaInValueCastOpIndex, 0, gqaMhaOpIndex, 2
+      );
     } else {
-      if (is_partial_rope) {
-        CreateIntermediateEdge(
-          "inputQFromRopeQAddToMhaEdge", qJoinOutputOpIndex, 0, gqaMhaOpIndex,
-          0
-        );  // Query
-        CreateIntermediateEdge(
-          "inputKFromRopeKAddToMhaEdge", kJoinOutputOpIndex, 0, gqaMhaOpIndex, 1
-        );  // Key
+      if (do_rotary) {
+        if (is_partial_rope) {
+          CreateIntermediateEdge(
+            "inputQFromRopeQAddToMhaEdge", qJoinOutputOpIndex, 0, gqaMhaOpIndex,
+            0
+          );
+          CreateIntermediateEdge(
+            "inputKFromRopeKAddToMhaEdge", kJoinOutputOpIndex, 0, gqaMhaOpIndex,
+            1
+          );
+        } else {
+          CreateIntermediateEdge(
+            "inputQFromRopeQAddToMhaEdge", qAddOpIndex, 0, gqaMhaOpIndex, 0
+          );
+          CreateIntermediateEdge(
+            "inputKFromRopeKAddToMhaEdge", kAddOpIndex, 0, gqaMhaOpIndex, 1
+          );
+        }
       } else {
-        // Link the query/key/value inputs to MHA
-        CreateIntermediateEdge(
-          "inputQFromRopeQAddToMhaEdge", qAddOpIndex, 0, gqaMhaOpIndex, 0
-        );  // Query
-        CreateIntermediateEdge(
-          "inputKFromRopeKAddToMhaEdge", kAddOpIndex, 0, gqaMhaOpIndex, 1
-        );  // Key
+        CreateInputEdge(
+          "inputQToMhaEdge", qInputDataGraphIndex, gqaMhaOpIndex, 0
+        );
+        CreateInputEdge(
+          "inputKToMhaEdge", kInputDataGraphIndex, gqaMhaOpIndex, 1
+        );
       }
       CreateInputEdge(
-        "inputVToMhaEdge", GqaInputIndex::gqaInputFromMatmulIndex,
-        gqaMhaOpIndex, 2
-      );  // Value
+        "inputVToMhaEdge", vInputDataGraphIndex, gqaMhaOpIndex, 2
+      );
     }
 
     constexpr uint32_t dmlPastSequenceLengthsIndex = 11;
@@ -478,18 +565,17 @@ void GQOOperator::DynamicInitialization(
     // within DirectML. Doing it here is OK because the nature of contrib ops is
     // that they can change at any time.
 
-    uint32 inputCount = GqaInputIndex::gqaInputCount;
+    // ── Past sequence length + O-proj weights ─────────────────────────
+    // pastSeqLen graph input index follows V:
+    //   do_rotary=0: V=2 → pastSeqLen=3 → weights=4,5,6
+    //   do_rotary=1: V=5 → pastSeqLen=6 → weights=7,8,9
+    uint32 inputCount = vInputDataGraphIndex + 1;
     if (m_gqoParams.gqa.sequenceLength == 1) {
-      enum GQAPastSeqLenInputIndex : uint32_t {
-        pastSequenceLengthOpIndex = GqaInputIndex::gqaInputCount,
-        gqaNodePastSequenceLengthCount,
-      };
-
-      inputCount = gqaNodePastSequenceLengthCount;
-      // Link the PastSequenceLengths input to MHA
+      uint32 pastSequenceLengthOpIndex = inputCount;
+      m_pastSeqLenInputIndex = pastSequenceLengthOpIndex;
+      inputCount++;
       CreateInputEdge(
-        "inputPastSeqLengthToMhaEdge",
-        GQAPastSeqLenInputIndex::pastSequenceLengthOpIndex, gqaMhaOpIndex,
+        "inputPastSeqLengthToMhaEdge", pastSequenceLengthOpIndex, gqaMhaOpIndex,
         dmlPastSequenceLengthsIndex
       );
     } else {
@@ -706,11 +792,24 @@ GQOOperator::GQOOperator(
   const uint32_t batchSize = m_gqoParams.gqa.batchSize;
   const uint32_t sequenceLength = m_gqoParams.gqa.sequenceLength;
 
+  // Detect packed QKV from the input hidden dimension: packed QKV has
+  // hidden = (num_heads + 2*kv_heads) * head_size, while separate Q has
+  // hidden = num_heads * head_size.  Use the head_size attribute when
+  // available; otherwise assume packed (backward-compatible default).
   bool isPackedQKV = true;
+  if (m_gqoParams.head_size > 0) {
+    const int64 packedDim = static_cast<int64>(queryNumHeads + 2 * kvNumHeads) *
+                            m_gqoParams.head_size;
+    isPackedQKV = (queryHiddenSize == packedDim);
+  }
+  m_isPackedQKV = isPackedQKV;
   const uint32_t queryHeadSize =
     (isPackedQKV) ? (queryHiddenSize / (queryNumHeads + 2 * kvNumHeads))
                   : (queryHiddenSize / queryNumHeads);
 
+  // Element counts for Q and KV regions within the packed QKV buffer.
+  // For packed QKV: buffer = [Q region | K region | V region]
+  // For separate Q: q_size = num_heads * seq * head_size (just Q)
   const int64 q_size =
     static_cast<int64>(batchSize) * static_cast<int64>(queryNumHeads) *
     static_cast<int64>(sequenceLength) * static_cast<int64>(queryHeadSize);
@@ -718,13 +817,16 @@ GQOOperator::GQOOperator(
     static_cast<int64>(batchSize) * static_cast<int64>(kvNumHeads) *
     static_cast<int64>(sequenceLength) * static_cast<int64>(queryHeadSize);
 
+  // Byte offsets for K and V within the packed QKV buffer.
+  // Used by InitializeGQO and ComputeGQOGPU to bind K/V from the
+  // same D3D12 resource as Q at different offsets.
   m_qkvOffsetsVector.push_back(q_size * Tensor::ElementSize(m_dataType));
   m_qkvOffsetsVector.push_back(
     (q_size + kv_size) * Tensor::ElementSize(m_dataType)
   );
 
-  // Set Rope params
-  // copy the params from query to key as most of them are same
+  // RoPE params are set regardless of do_rotary — the shapes are used
+  // by GQA's SharedInit even when RoPE operators are not created.
   m_gqoParams.rotEmbKey = m_gqoParams.rotEmbQuery;
   m_gqoParams.rotEmbKey.numHeads = m_gqoParams.gqa.kv_num_heads;
 

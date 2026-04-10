@@ -87,6 +87,9 @@ void HybridKernel::createGpu(
   size_t gpu_input_num, int op_chaining_input_idx, int op_chaining_output_idx
 ) {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
+  if (!dml_instance_) {
+    throw std::runtime_error("DML instance not initialized");
+  }
   try {
     dml_instance_->SetFirstAndLastNodeForJit(node_name_);
 
@@ -286,11 +289,6 @@ bool HybridKernel::computeGpu(const Ort::KernelContext& ctx) {
           reBindD3DResc = true;
         }
         tensor_inputs_[i].UseRMMAllocatedMemory(val.GetTensorRawData());
-      } else {
-        // this the case of input activations as Constant Tensor's pointer
-        // should be already there during c'tor's call
-        tensor_inputs_[i].pExternalBuffer =
-          const_cast<void*>(val.GetTensorRawData());
       }
     }
   }
@@ -309,8 +307,6 @@ bool HybridKernel::computeGpu(const Ort::KernelContext& ctx) {
         reBindD3DResc = true;
       }
       tensor_outputs_[i].UseRMMAllocatedMemory(val_data);
-    } else {
-      tensor_outputs_[i].pExternalBuffer = val_data;
     }
   }
 

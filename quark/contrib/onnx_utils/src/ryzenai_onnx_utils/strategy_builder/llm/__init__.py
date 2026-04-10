@@ -40,6 +40,7 @@ SUPPORTED_LLM_OPERATORS = [
     "fuse_qkv_matmul_concat",
     "gqo",
     "slrn",
+    "rope",
     "matmulnbits",
     "matmul",
     "qmoe",

@@ -75,7 +75,9 @@ struct IExecutionProvider {
   virtual ryzenai::CPUGate::Interface& GetCPUGate() = 0;
 
   virtual bool IsPerformanceCountersEnabled() = 0;
-
+  /// True when RYZENAI_EP_TRACING env var is set.  Kernels use
+  /// ExecutionProviderExtensions::TracingEnabled() to gate debug output.
+  virtual bool IsTracingEnabled() = 0;
   virtual void RecordDuration(Metric, Clock::duration) = 0;
   virtual void QueryPerformanceCounters(
     const char* const** names, uint32_t* count, uint64_t* values
@@ -87,7 +89,9 @@ IExecutionProvider* GetCurrentExecutionProvider();
 
 struct ExecutionProviderExtensions {
   RYZENAI_EP_FORCE_INLINE bool IsEPAvailable() const noexcept { return ep_; };
-
+  RYZENAI_EP_FORCE_INLINE bool TracingEnabled() const noexcept {
+    return tracing_;
+  }
   template <typename Func>
   RYZENAI_EP_FORCE_INLINE void RecordDuration(
     Metric metric, Func&& func
@@ -134,6 +138,7 @@ struct ExecutionProviderExtensions {
  private:
   IExecutionProvider* const ep_ = GetCurrentExecutionProvider();
   const bool profiling_ = ep_ ? ep_->IsPerformanceCountersEnabled() : false;
+  const bool tracing_ = ep_ ? ep_->IsTracingEnabled() : false;
 };
 
 };  // namespace ryzenai

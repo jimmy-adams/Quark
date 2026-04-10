@@ -518,9 +518,12 @@ void DMLOps::ComputeSlrn(
       download_duration;
 #endif
 
+    // Rethrow — swallowing DML exceptions causes silent garbage propagation
+    // downstream.  The caller (ORT kernel Compute) will report the failure.
   } catch (const std::exception& exception) {
-    std::cout << "SimplifiedLayerNorm Exception: " << exception.what()
+    std::cerr << "SimplifiedLayerNorm Exception: " << exception.what()
               << std::endl;
+    throw;
   }
 
   printMessage("End: Executing SimplifiedLayerNorm on GPU");
@@ -575,6 +578,18 @@ void DMLOps::InitializeRotaryEmbedding(
   const std::vector<OnnxTensorInfo>& pTensorDescInput,
   const std::vector<OnnxTensorInfo>& pTensorDescOutput
 ) {
+  // First call: full initialization — create tensors, bind constants, compile.
+  // Subsequent calls: just rebind D3D12 resource pointers (position_ids
+  // changes every token step; activation resource may change too).
+  // Without this guard, Initialize() recreated the DML binding table from
+  // scratch each call, which caused the persistent DML initializer to
+  // overwrite runtime position_ids data with stale constant-buffer copies.
+  if (!m_OpLists[opName]->IsFirstRun()) {
+    UpdateResourceHandle(opName, pTensorDescInput, pTensorDescOutput);
+    m_OpLists[opName]->RebindInputAndOutput();
+    return;
+  }
+  m_OpLists[opName]->FirstRunDone();
   Initialize(opName, pTensorDescInput, pTensorDescOutput);
 }
 
@@ -793,10 +808,10 @@ void DMLOps::ComputeRotaryEmbeddingGPU(
   try {
     TensorVector inputs = pOperator->GetInputTensorVector();
     TensorVector outputs = pOperator->GetOutputTensorVector();
-    // Update the inputs/outputs with external data
-    // This loop should only run for inputs which are not constant.
-    // Constant inputs should already been uploaded during the custom op
-    // kernel's c'tor
+
+    // Refresh external buffer pointers on the Tensor objects.
+    // D3D12 resource binding is already handled by InitializeRotaryEmbedding
+    // (UpdateResourceHandle + RebindInputAndOutput) before this function.
     for (size_t i = 0; i < inputs.size(); i++) {
       if (inputs[i] != nullptr)
         inputs[i]->UpdateTensorBuffer(pBufInput[i].pExternalBuffer);
@@ -805,16 +820,16 @@ void DMLOps::ComputeRotaryEmbeddingGPU(
       if (outputs[i] != nullptr)
         outputs[i]->UpdateTensorBuffer(pBufOutput[i].pExternalBuffer);
     }
-    // Upload the inputs and outputs to the GPU. Bind our operator, inputs, and
-    // outputs for testing. Finally, execute all trials using EvaluateOperator.
 
-    m_Context->UploadInputOrConstData(inputs);
+    m_Context->UploadInputOrConstData(inputs, m_IsCustomAllocatorUsed);
     m_Context->ExecuteOperator({pOperator});
 
-    m_Context->DownloadData(outputs);
+    // RMM custom allocator: memory is already CPU-mapped, skip D3D12 copy.
+    m_Context->DownloadData(outputs, m_IsCustomAllocatorUsed);
 
   } catch (const std::exception& exception) {
-    std::cout << "Exception: " << exception.what() << std::endl;
+    std::cerr << "RotaryEmbedding Exception: " << exception.what() << std::endl;
+    throw;
   }
 
   printMessage("End: Executing Rotary Embedding on GPU");
@@ -932,9 +947,12 @@ void DMLOps::ComputeSkipSimplifiedLayerNormGPU(
 
     m_Context->DownloadData(outputs);
 
+    // Rethrow so the ORT session can report the failure instead of silently
+    // returning stale output buffers.
   } catch (const std::exception& exception) {
-    std::cout << "SimplifiedLayerNorm Exception: " << exception.what()
+    std::cerr << "SimplifiedLayerNorm Exception: " << exception.what()
               << std::endl;
+    throw;
   }
 
   printMessage("End: Executing SimplifiedLayerNorm on GPU");
@@ -1005,8 +1023,11 @@ void DMLOps::ComputeSSMLPGPU(
       download_duration;
 #endif
 
+    // Rethrow — SSMLP covers the entire MLP block; swallowed errors
+    // would produce garbage activations for every downstream layer.
   } catch (const std::exception& exception) {
-    std::cout << "SSMLP Exception: " << exception.what() << std::endl;
+    std::cerr << "SSMLP Exception: " << exception.what() << std::endl;
+    throw;
   }
 
   printMessage("End: Executing SSMLP on GPU");
@@ -1152,26 +1173,40 @@ void DMLOps::CreateGQOOp(
   // shapes
   params.qkvPackedInputShape = pTensorDescInput[0].shape;
 
-  params.rotEmbQuery.cosShape = pTensorDescInput[5].shape;
-  params.rotEmbQuery.sinShape = pTensorDescInput[6].shape;
+  // cos/sin shapes only present when do_rotary=1. For do_rotary=0,
+  // tensor_inputs has no cos/sin entries (they're empty optional inputs
+  // skipped by createGpu), so indices 5/6 would be OOB.
+  if (attr.do_rotary && pTensorDescInput.size() > 6) {
+    params.rotEmbQuery.cosShape = pTensorDescInput[5].shape;
+    params.rotEmbQuery.sinShape = pTensorDescInput[6].shape;
+  }
   params.rotEmbQuery.dataType = pTensorDescInput[0].dataType;
   params.rotEmbQuery.interleaved = static_cast<bool>(attr.rotary_interleaved);
   params.rotEmbQuery.numHeads = attr.num_heads;
   params.rotEmbQuery.rotaryEmbeddingDim = attr.rotary_embedding_dim;
 
-  params.gqa.inputPastKeyShape = pTensorDescInput[1].shape;
-  params.gqa.inputPastValueShape = pTensorDescInput[2].shape;
-  params.gqa.inputSubCastShape = pTensorDescInput[3].shape;
-  params.gqa.inputGatherCastShape = pTensorDescInput[4].shape[0];
+  // Split QKV has K and V as separate ORT inputs at indices [1],[2],
+  // shifting past_key/past_value/seqlens indices by +2.  Detect via
+  // head_size attribute and query hidden dimension (same as GQOOperator).
+  bool splitQKV = false;
+  if (attr.head_size > 0 && !attr.do_rotary) {
+    int64_t packedDim =
+      (attr.num_heads + 2 * attr.kv_num_heads) * attr.head_size;
+    splitQKV = (pTensorDescInput[0].shape.back() != packedDim);
+  }
+  uint32_t pkOff = splitQKV ? 3 : 1;
+  params.gqa.inputPastKeyShape = pTensorDescInput[pkOff].shape;
+  params.gqa.inputPastValueShape = pTensorDescInput[pkOff + 1].shape;
+  params.gqa.inputSubCastShape = pTensorDescInput[pkOff + 2].shape;
+  params.gqa.inputGatherCastShape = pTensorDescInput[pkOff + 3].shape[0];
   params.gqa.dataType = pTensorDescInput[0].dataType;
   params.gqa.scale = attr.scale;
-  params.gqa.do_rotary =
-    attr.do_rotary;  // not supported by DML hence RoPE is done outside the GQA
-                     // This value is always true for GPU implementation
+  params.gqa.do_rotary = attr.do_rotary;
   params.gqa.kv_num_heads = attr.kv_num_heads;
   params.gqa.num_heads = attr.num_heads;
   params.gqa.local_window_size = attr.local_window_size;
   params.gqa.softcap = attr.softcap;
+  params.head_size = attr.head_size;
 
   params.matMulNBits.hasC = false;
   params.matMulNBits.hasZeroPoint = true;  // based on the llama3 fused graph
@@ -1205,14 +1240,21 @@ void DMLOps::GQOOpDynamicInitialization(
   // shapes
   params.qkvPackedInputShape = pTensorDescInput[0].shape;
 
-  params.rotEmbQuery.cosShape = pTensorDescInput[5].shape;
-  params.rotEmbQuery.sinShape = pTensorDescInput[6].shape;
+  // RoPE shapes only needed when do_rotary=1 (tensor_inputs has cos/sin)
+  if (pTensorDescInput.size() > 6) {
+    params.rotEmbQuery.cosShape = pTensorDescInput[5].shape;
+    params.rotEmbQuery.sinShape = pTensorDescInput[6].shape;
+  }
   params.rotEmbQuery.dataType = pTensorDescInput[0].dataType;
 
-  params.gqa.inputPastKeyShape = pTensorDescInput[1].shape;
-  params.gqa.inputPastValueShape = pTensorDescInput[2].shape;
-  params.gqa.inputSubCastShape = pTensorDescInput[3].shape;
-  params.gqa.inputGatherCastShape = pTensorDescInput[4].shape[0];
+  // Split QKV shifts past_key/past_value indices by +2 (K at [1], V at [2]).
+  auto gqoOp = std::dynamic_pointer_cast<GQOOperator>(m_OpLists[opName]);
+  bool splitQKV = gqoOp && !gqoOp->IsPackedQKV();
+  uint32_t pkOff = splitQKV ? 3 : 1;
+  params.gqa.inputPastKeyShape = pTensorDescInput[pkOff].shape;
+  params.gqa.inputPastValueShape = pTensorDescInput[pkOff + 1].shape;
+  params.gqa.inputSubCastShape = pTensorDescInput[pkOff + 2].shape;
+  params.gqa.inputGatherCastShape = pTensorDescInput[pkOff + 3].shape[0];
   params.gqa.dataType = pTensorDescInput[0].dataType;
 
   params.gqa.outputKeyShape = pTensorDescOutput[0].shape;
@@ -1457,64 +1499,129 @@ void DMLOps::InitializeGQO(
   TensorVector inputs = pOperator->GetInputTensorVector();
   TensorVector outputs = pOperator->GetOutputTensorVector();
 
-  // For inputs 0, 4, 5, no need to set external buffer
-  // copying of data for above resources happens in compute
-  // Query
-  SetTensorResource(
-    inputs[0], pTensorDescInput[0], pTensorDescInput[0].offsetInBytes
-  );
+  // Detect do_rotary=0 via the pastSeqLen graph input index:
+  //   do_rotary=1 → pastSeqLen at graph index 6 (after RoPE inputs)
+  //   do_rotary=0 → pastSeqLen at graph index 3 (after Q, K, V)
+  auto gqoOp = std::dynamic_pointer_cast<GQOOperator>(pOperator);
+  uint32_t seqLenIdx = gqoOp ? gqoOp->GetPastSeqLenInputIndex() : 6;
+  bool noRotary = (seqLenIdx != 6);
 
-  // Position Id
-  SetTensorResource(
-    inputs[1], pTensorDescInput[3], pTensorDescInput[3].offsetInBytes
-  );
-  inputs[1]->UpdateTensorBuffer(pTensorDescInput[3].pExternalBuffer);
+  if (noRotary) {
+    // do_rotary=0 — two sub-cases determined by IsPackedQKV():
+    //   Packed QKV: Q/K/V are byte-offset regions of one D3D12 buffer
+    //   Split  QKV: Q/K/V are separate D3D12 resources (2 extra ORT inputs)
+    bool splitQKV = gqoOp && !gqoOp->IsPackedQKV();
 
-  // cos cache
-  SetTensorResource(
-    inputs[2], pTensorDescInput[5], pTensorDescInput[5].offsetInBytes
-  );
-  inputs[2]->UpdateTensorBuffer(pTensorDescInput[5].pExternalBuffer);
+    // Q — always from tensor_inputs[0]
+    SetTensorResource(
+      inputs[0], pTensorDescInput[0], pTensorDescInput[0].offsetInBytes
+    );
+    if (splitQKV) {
+      // K and V from their own tensor_inputs entries (separate resources)
+      SetTensorResource(
+        inputs[1], pTensorDescInput[1], pTensorDescInput[1].offsetInBytes
+      );
+      SetTensorResource(
+        inputs[2], pTensorDescInput[2], pTensorDescInput[2].offsetInBytes
+      );
+    } else {
+      // K and V from the same packed buffer as Q, at byte offsets
+      SetTensorResource(
+        inputs[1], pTensorDescInput[0],
+        pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
+      );
+      SetTensorResource(
+        inputs[2], pTensorDescInput[0],
+        pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
+      );
+    }
 
-  // sin cache
-  SetTensorResource(
-    inputs[3], pTensorDescInput[6], pTensorDescInput[6].offsetInBytes
-  );
-  inputs[3]->UpdateTensorBuffer(pTensorDescInput[6].pExternalBuffer);
+    // pastSeqLen — at tensor_inputs[3] (packed) or [5] (split, shifted by K+V)
+    uint32_t seqSrcIdx = splitQKV ? 5 : 3;
+    if (seqLenIdx < inputs.size() && inputs[seqLenIdx] &&
+        inputs[seqLenIdx]->MappedResource() &&
+        seqSrcIdx < pTensorDescInput.size() &&
+        pTensorDescInput[seqSrcIdx].pCpuMappedD3DResc) {
+      uint32_t seqLen =
+        *(uint32_t*)pTensorDescInput[seqSrcIdx].pCpuMappedD3DResc;
+      inputs[seqLenIdx]->UpdateResourceData(seqLen);
+    }
 
-  // Key
-  SetTensorResource(
-    inputs[4], pTensorDescInput[0],
-    pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
-  );
-
-  // Value
-  SetTensorResource(
-    inputs[5], pTensorDescInput[0],
-    pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
-  );
-
-  // past sequence length
-  uint32_t seqLen = *(uint32*)pTensorDescInput[3].pCpuMappedD3DResc;
-  inputs[6]->UpdateResourceData(seqLen);
-
-  // weights
-  SetTensorResource(
-    inputs[7], pTensorDescInput[7], pTensorDescInput[7].offsetInBytes
-  );
-  inputs[7]->UpdateTensorBuffer(pTensorDescInput[7].pExternalBuffer);
-
-  // scale
-  SetTensorResource(
-    inputs[8], pTensorDescInput[8], pTensorDescInput[8].offsetInBytes
-  );
-  inputs[8]->UpdateTensorBuffer(pTensorDescInput[8].pExternalBuffer);
-
-  // zero point
-  SetTensorResource(
-    inputs[9], pTensorDescInput[9], pTensorDescInput[9].offsetInBytes
-  );
-  inputs[9]->UpdateTensorBuffer(pTensorDescInput[9].pExternalBuffer);
+    // O-proj constants — at tensor_inputs[5..7] (packed) or [7..9] (split)
+    uint32_t constBase = splitQKV ? 7 : 5;
+    for (uint32_t ci = 0; ci < 3; ci++) {
+      uint32_t dmlIdx = seqLenIdx + 1 + ci;
+      uint32_t srcIdx = constBase + ci;
+      if (dmlIdx < inputs.size() && srcIdx < pTensorDescInput.size() &&
+          inputs[dmlIdx]) {
+        const auto& src = pTensorDescInput[srcIdx];
+        SetTensorResource(inputs[dmlIdx], src, src.offsetInBytes);
+        inputs[dmlIdx]->UpdateTensorBuffer(src.pExternalBuffer);
+        // Constants need explicit memcpy into D3D12 mapped memory
+        // because UploadConstData is a no-op when custom_allocator=RMM.
+        if (src.pExternalBuffer && src.pCpuMappedD3DResc &&
+            src.pExternalBuffer != src.pCpuMappedD3DResc &&
+            inputs[dmlIdx]->Desc().totalBytes > 0) {
+          memcpy(
+            static_cast<char*>(src.pCpuMappedD3DResc) + src.offsetInBytes,
+            src.pExternalBuffer,
+            static_cast<size_t>(inputs[dmlIdx]->Desc().totalBytes)
+          );
+        }
+      }
+    }
+  } else {
+    // do_rotary=1: standard packed QKV with RoPE
+    // Query
+    SetTensorResource(
+      inputs[0], pTensorDescInput[0], pTensorDescInput[0].offsetInBytes
+    );
+    // Position Id
+    SetTensorResource(
+      inputs[1], pTensorDescInput[3], pTensorDescInput[3].offsetInBytes
+    );
+    inputs[1]->UpdateTensorBuffer(pTensorDescInput[3].pExternalBuffer);
+    // cos cache
+    SetTensorResource(
+      inputs[2], pTensorDescInput[5], pTensorDescInput[5].offsetInBytes
+    );
+    inputs[2]->UpdateTensorBuffer(pTensorDescInput[5].pExternalBuffer);
+    // sin cache
+    SetTensorResource(
+      inputs[3], pTensorDescInput[6], pTensorDescInput[6].offsetInBytes
+    );
+    inputs[3]->UpdateTensorBuffer(pTensorDescInput[6].pExternalBuffer);
+    // Key
+    SetTensorResource(
+      inputs[4], pTensorDescInput[0],
+      pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
+    );
+    // Value
+    SetTensorResource(
+      inputs[5], pTensorDescInput[0],
+      pTensorDescInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
+    );
+    // past sequence length
+    if (pTensorDescInput[3].pCpuMappedD3DResc) {
+      uint32_t seqLen = *(uint32_t*)pTensorDescInput[3].pCpuMappedD3DResc;
+      inputs[6]->UpdateResourceData(seqLen);
+    }
+    // weights
+    SetTensorResource(
+      inputs[7], pTensorDescInput[7], pTensorDescInput[7].offsetInBytes
+    );
+    inputs[7]->UpdateTensorBuffer(pTensorDescInput[7].pExternalBuffer);
+    // scale
+    SetTensorResource(
+      inputs[8], pTensorDescInput[8], pTensorDescInput[8].offsetInBytes
+    );
+    inputs[8]->UpdateTensorBuffer(pTensorDescInput[8].pExternalBuffer);
+    // zero point
+    SetTensorResource(
+      inputs[9], pTensorDescInput[9], pTensorDescInput[9].offsetInBytes
+    );
+    inputs[9]->UpdateTensorBuffer(pTensorDescInput[9].pExternalBuffer);
+  }
 
   for (size_t i = 0; i < outputs.size(); i++) {
     if (outputs[i] != nullptr) {
@@ -1701,50 +1808,92 @@ void DMLOps::ComputeGQOGPU(
   TensorVector outputs = pOperator->GetOutputTensorVector();
 
   try {
-    if (!m_IsCustomAllocatorUsed) {
-      uint64_t totalBytesToCopy = inputs[0]->Desc().totalBytes +
-                                  inputs[4]->Desc().totalBytes +
-                                  inputs[5]->Desc().totalBytes;
+    // Detect do_rotary=0 via pastSeqLen graph input index (see InitializeGQO)
+    auto gqoOp = std::dynamic_pointer_cast<GQOOperator>(pOperator);
+    uint32_t seqLenIdx = gqoOp ? gqoOp->GetPastSeqLenInputIndex() : 6;
+    bool noRotary = (seqLenIdx != 6);
 
-      std::uint8_t* dst_base_ptr = (std::uint8_t*)inputs[0]->MappedResource();
-      std::uint8_t* dst_ptr = dst_base_ptr + pBufInput[0].offsetInBytes;
-
-      memcpy(dst_ptr, pBufInput[0].pExternalBuffer, totalBytesToCopy);
+    // seqlens_k position in tensor_inputs:
+    //   do_rotary=1 or packed do_rotary=0: tensor_inputs[3]
+    //   split do_rotary=0: tensor_inputs[5] (after Q, K, V, past_key,
+    //   past_value)
+    bool splitQKV = noRotary && gqoOp && !gqoOp->IsPackedQKV();
+    uint32_t seqSrcIdx = splitQKV ? 5 : 3;
+    uint32_t seqLen = 0;
+    if (seqSrcIdx < pBufInput.size() &&
+        pBufInput[seqSrcIdx].pCpuMappedD3DResc) {
+      seqLen = *(uint32_t*)pBufInput[seqSrcIdx].pCpuMappedD3DResc;
     }
 
-    uint32_t seqLen = *(uint32_t*)pBufInput[3].pCpuMappedD3DResc;
-    inputs[6]->UpdateResourceData(seqLen);
-
-    if (rebindIO) {
+    if (noRotary) {
+      // do_rotary=0: rebind Q/K/V from runtime tensor data.  In testing
+      // mode, computeGpu() may create new staging D3D12 resources each
+      // call that differ from InitializeGQO's originals — always rebind.
       inputs[0]->SetResource(
         pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
         pBufInput[0].offsetInBytes
-      );  // Query
-      inputs[1]->SetResource(
-        pBufInput[3].d3dResource, pBufInput[3].pCpuMappedD3DResc,
-        pBufInput[3].offsetInBytes
-      );  // Pos Id
-      inputs[4]->SetResource(
-        pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
-        pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
-      );  // Key
-      inputs[5]->SetResource(
-        pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
-        pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
-      );  // value
-    }
+      );
+      if (splitQKV) {
+        // K and V are separate D3D12 resources
+        inputs[1]->SetResource(
+          pBufInput[1].d3dResource, pBufInput[1].pCpuMappedD3DResc,
+          pBufInput[1].offsetInBytes
+        );
+        inputs[2]->SetResource(
+          pBufInput[2].d3dResource, pBufInput[2].pCpuMappedD3DResc,
+          pBufInput[2].offsetInBytes
+        );
+      } else {
+        // K and V at byte offsets within the packed QKV buffer
+        inputs[1]->SetResource(
+          pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
+          pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
+        );
+        inputs[2]->SetResource(
+          pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
+          pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
+        );
+      }
+      if (seqLenIdx < inputs.size() && inputs[seqLenIdx] &&
+          inputs[seqLenIdx]->MappedResource()) {
+        inputs[seqLenIdx]->UpdateResourceData(seqLen);
+      }
+      rebindIO = true;
+    } else {
+      // do_rotary=1: standard packed QKV with RoPE
+      if (!m_IsCustomAllocatorUsed) {
+        uint64_t totalBytesToCopy = inputs[0]->Desc().totalBytes +
+                                    inputs[4]->Desc().totalBytes +
+                                    inputs[5]->Desc().totalBytes;
+        std::uint8_t* dst_base_ptr = (std::uint8_t*)inputs[0]->MappedResource();
+        std::uint8_t* dst_ptr = dst_base_ptr + pBufInput[0].offsetInBytes;
+        memcpy(dst_ptr, pBufInput[0].pExternalBuffer, totalBytesToCopy);
+      }
 
-    // Inputs 0, 4 and 5 use same memory with different offsets
-    inputs[1]->UpdateTensorBuffer(
-      pBufInput[3].pExternalBuffer
-    );  // input for positionId
-    // inputs 2 and 3 are cos_cache and sin_cache which have
-    // already been uploaded during the custom op kernel's c'tor
-    inputs[6]->UpdateTensorBuffer(
-      pBufInput[3].pExternalBuffer
-    );  // input for total sequence length
-    // inputs 7, 8 and 9 are for matmul which have already been
-    // uploaded during the custom op kernel's c'tor
+      inputs[6]->UpdateResourceData(seqLen);
+
+      if (rebindIO) {
+        inputs[0]->SetResource(
+          pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
+          pBufInput[0].offsetInBytes
+        );
+        inputs[1]->SetResource(
+          pBufInput[3].d3dResource, pBufInput[3].pCpuMappedD3DResc,
+          pBufInput[3].offsetInBytes
+        );
+        inputs[4]->SetResource(
+          pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
+          pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[0]
+        );
+        inputs[5]->SetResource(
+          pBufInput[0].d3dResource, pBufInput[0].pCpuMappedD3DResc,
+          pBufInput[0].offsetInBytes + pOperator->GetQKVOffsetsVector()[1]
+        );
+      }
+
+      inputs[1]->UpdateTensorBuffer(pBufInput[3].pExternalBuffer);
+      inputs[6]->UpdateTensorBuffer(pBufInput[3].pExternalBuffer);
+    }
 
     for (size_t i = 0; i < outputs.size(); i++) {
       if (rebindIO) {
@@ -1794,8 +1943,11 @@ void DMLOps::ComputeGQOGPU(
 
     RecordOrExecuteOperator(pOperator, opName);
     printMessage("End: Executing GQO on GPU");
+    // Rethrow — GQO fuses attention + O-proj; swallowed failures would
+    // corrupt the entire attention output for the rest of the sequence.
   } catch (const std::exception& exception) {
-    std::cout << "GQO Exception: " << exception.what() << std::endl;
+    std::cerr << "GQO Exception: " << exception.what() << std::endl;
+    throw;
   }
 }
 #endif  // GQO_GRAPH

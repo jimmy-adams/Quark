@@ -210,6 +210,10 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     int iRewindPos, const int N_kv, const int seq_len,
     ONNXTensorElementDataType present_k_data_type, bool with_custom_allocator
   );
+  // Whether a specific ORT input index requires FP16→BF16 casting
+  // (determined by the hybrid_llm_cast_input attribute on the ONNX node).
+  bool needsCast(int64_t input_idx) const;
+
   const Ort::BFloat16_t* inputCast(
     std::vector<Ort::BFloat16_t>& npu_qkv_input,
     const Ort::ConstValue& packed_qkv, OrtKernelContext* context
