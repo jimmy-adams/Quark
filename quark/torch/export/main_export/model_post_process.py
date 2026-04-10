@@ -88,7 +88,6 @@ class ModelPostProcessor:
         """
         logger.info("Model post process start.")
         logger.info("Simplifying quantized operators...")
-        named_modules = dict(self._model.named_modules(remove_duplicate=False))
 
         # First pass: handle pre-quantized linears that were NOT quantized by Quark
         # These need to be converted to nn.Linear for export compatibility
@@ -101,14 +100,14 @@ class ModelPostProcessor:
 
         if prequant_converted_count > 0:
             logger.info(f"Converted {prequant_converted_count} pre-quantized linears to nn.Linear")
-            # Refresh named_modules after conversions
-            named_modules = dict(self._model.named_modules(remove_duplicate=False))
 
         def _release_module_tensors(module: QuantLinear) -> None:
-            """Release all tensors from module to free GPU memory."""
+            """Release heavyweight tensor references from an exported QuantLinear."""
             # Weight tensors
             if hasattr(module, "weight") and module.weight is not None:
                 module.weight = None
+            if hasattr(module, "bias") and module.bias is not None:
+                module.bias = None
             # Quantizers (hold scale, zero_point tensors)
             if hasattr(module, "_weight_quantizer_inv"):
                 module._weight_quantizer_inv = None
@@ -123,28 +122,48 @@ class ModelPostProcessor:
 
         if self._config.weight_format == "real_quantized":
             logger.info("Real_quantized: Doing real quantization for operators...")
+            # Keep only module names so replaced QuantLinear instances are not
+            # pinned in memory by a snapshot of `named_modules`.
+            quantlinear_names = [
+                name
+                for name, module in self._model.named_modules(remove_duplicate=False)
+                if isinstance(module, QuantLinear)
+            ]
             processed_count = 0
-            for name, module in tqdm(named_modules.items()):
-                if isinstance(module, QuantLinear):
-                    # In export flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.
-                    module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
-                    # Perform real quantization and packing on the original device
-                    export_linear = QParamsLinear.from_module(
-                        module,
-                        self.custom_mode,
-                        self._config.pack_method,
-                    )
-                    _release_module_tensors(module)
-                    setattr_recursive(self._model, name, export_linear)
-                    processed_count += 1
-                    # Periodically release memory to balance speed and memory usage
-                    # gc.collect() is expensive, so only call every 10 modules
-                    if processed_count % 10 == 0 and torch.cuda.is_available():
-                        torch.cuda.synchronize()
-                        # gc.collect()
-                        torch.cuda.empty_cache()
+            for name in tqdm(quantlinear_names, desc="Converting QuantLinear for export", total=len(quantlinear_names)):
+                module = getattr_recursive(self._model, name)
+                if not isinstance(module, QuantLinear):
+                    continue
+
+                # In export flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.
+                module.register_buffer("export_enabled", torch.tensor([1], dtype=torch.uint8), persistent=False)
+                # Perform real quantization and packing on the original device.
+                export_linear = QParamsLinear.from_module(
+                    module,
+                    self.custom_mode,
+                    self._config.pack_method,
+                )
+                setattr_recursive(self._model, name, export_linear)
+                _release_module_tensors(module)
+                processed_count += 1
+
+                # Drop local references so the old QuantLinear can be reclaimed
+                # immediately after replacement.
+                del module
+                del export_linear
+
+                # Periodically collect Python cycles and return freed blocks to
+                # the CUDA allocator.
+                if processed_count % 10 == 0 and torch.cuda.is_available():
+                    # gc.collect()
+                    torch.cuda.synchronize()
+                    torch.cuda.empty_cache()
+            if torch.cuda.is_available():
+                # gc.collect()
+                torch.cuda.empty_cache()
         elif self._config.weight_format == "fake_quantized":
             logger.info("Fake_quantized: save float_w, scale and zero_point for operators...")
+            named_modules = dict(self._model.named_modules(remove_duplicate=False))
             for name, module in tqdm(named_modules.items()):
                 if isinstance(module, QuantLinear):
                     # In export flow, we need to modify the state_dict format, so we add the "export_enabled" flag to control the flow.

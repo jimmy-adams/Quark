@@ -265,9 +265,25 @@ class TestSharedScaleNVFP4:
         quant_model = quantizer.quantize_model(model, dataloader)
 
         for layer_idx in range(len(quant_model.model.layers)):
-            q_scale = quant_model.model.layers[layer_idx].self_attn.q_proj._weight_quantizer[-1].scale
-            k_scale = quant_model.model.layers[layer_idx].self_attn.k_proj._weight_quantizer[-1].scale
-            v_scale = quant_model.model.layers[layer_idx].self_attn.v_proj._weight_quantizer[-1].scale
+            q_weight_quantizer = quant_model.model.layers[layer_idx].self_attn.q_proj._weight_quantizer
+            k_weight_quantizer = quant_model.model.layers[layer_idx].self_attn.k_proj._weight_quantizer
+            v_weight_quantizer = quant_model.model.layers[layer_idx].self_attn.v_proj._weight_quantizer
+
+            assert isinstance(q_weight_quantizer, SequentialQuantize)
+            assert isinstance(k_weight_quantizer, SequentialQuantize)
+            assert isinstance(v_weight_quantizer, SequentialQuantize)
+
+            # After calibration, first-stage block scales are realigned and cached for export.
+            assert q_weight_quantizer[0].scale.dtype == torch.float32
+            assert k_weight_quantizer[0].scale.dtype == torch.float32
+            assert v_weight_quantizer[0].scale.dtype == torch.float32
+            assert hasattr(q_weight_quantizer[0], "_quantized_block_scale")
+            assert hasattr(k_weight_quantizer[0], "_quantized_block_scale")
+            assert hasattr(v_weight_quantizer[0], "_quantized_block_scale")
+
+            q_scale = q_weight_quantizer[-1].scale
+            k_scale = k_weight_quantizer[-1].scale
+            v_scale = v_weight_quantizer[-1].scale
 
             assert torch.equal(q_scale, k_scale), f"Layer {layer_idx}: q scale != k scale"
             assert torch.equal(k_scale, v_scale), f"Layer {layer_idx}: k scale != v scale"
@@ -287,9 +303,21 @@ class TestSharedScaleNVFP4:
         frozen_model = ModelQuantizer.freeze(quant_model)
 
         for layer_idx in range(len(frozen_model.model.layers)):
-            q_scale = frozen_model.model.layers[layer_idx].self_attn.q_proj._weight_quantizer[-1].scale
-            k_scale = frozen_model.model.layers[layer_idx].self_attn.k_proj._weight_quantizer[-1].scale
-            v_scale = frozen_model.model.layers[layer_idx].self_attn.v_proj._weight_quantizer[-1].scale
+            q_proj_quantizer = frozen_model.model.layers[layer_idx].self_attn.q_proj._weight_quantizer
+            k_proj_quantizer = frozen_model.model.layers[layer_idx].self_attn.k_proj._weight_quantizer
+            v_proj_quantizer = frozen_model.model.layers[layer_idx].self_attn.v_proj._weight_quantizer
+
+            assert isinstance(q_proj_quantizer, SequentialQuantize)
+            assert isinstance(k_proj_quantizer, SequentialQuantize)
+            assert isinstance(v_proj_quantizer, SequentialQuantize)
+            # SequentialQuantize stages are frozen during freeze().
+            assert all(getattr(stage_quantizer, "frozen_params", None) is True for stage_quantizer in q_proj_quantizer)
+            assert all(getattr(stage_quantizer, "frozen_params", None) is True for stage_quantizer in k_proj_quantizer)
+            assert all(getattr(stage_quantizer, "frozen_params", None) is True for stage_quantizer in v_proj_quantizer)
+
+            q_scale = q_proj_quantizer[-1].scale
+            k_scale = k_proj_quantizer[-1].scale
+            v_scale = v_proj_quantizer[-1].scale
 
             # Values equal
             assert torch.equal(q_scale, k_scale)

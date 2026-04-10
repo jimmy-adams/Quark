@@ -177,6 +177,8 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
             self.register_buffer("scale", quantizer.scale)
             if self.qspec.dtype in INT_QUANT_DTYPES:
                 self.register_buffer("zero_point", quantizer.zero_point.to(torch.int))
+            if hasattr(quantizer, "_quantized_block_scale"):
+                self._quantized_block_scale = quantizer._quantized_block_scale
 
     def forward(self, X: torch.Tensor) -> torch.Tensor:
         # If real_quantized, unpack and dequantize tensor.
@@ -524,7 +526,9 @@ class SequentialRealQuantizer(nn.Sequential):
                     quantized_scale = getattr(module, "_quantized_block_scale", None)
                     if quantized_scale is not None:
                         # Use pre-computed quantized block scale (combined division)
+                        device = module.scale.device
                         module.scale = self[i + 1].pack_method.pack(quantized_scale, self[i + 1].reorder)
+                        module.scale = module.scale.to(device)
                     else:
                         module.scale = self[i + 1].to_real_quantize_params(module.scale)
                     self[i + 1].maybe_convert_and_transpose_scale()
@@ -645,43 +649,7 @@ def get_real_quantizer(
             assert isinstance(real_quantizer, RealQuantizerBase), "real_quantizer must be a RealQuantizerBase!"
             quantizers.append(real_quantizer)
 
-        sequential_real_quantizer = SequentialRealQuantizer(*quantizers)
-        # For two-stage quantization (e.g. FP4 + FP8 scale): pre-compute the FP8 block scale via
-        # a single float32 division amax / (elem_max * gs), avoiding non-associativity
-        # from the two-step (amax / elem_max) / gs. The pre-computed values are used
-        # directly in to_real_quantize_params and maybe_convert_and_transpose_scale.
-        if (
-            quantizer is not None
-            and isinstance(quantizer, SequentialQuantize)
-            and sequential_real_quantizer.real_quantized
-        ):
-            for i in range(len(quantizers) - 1):
-                fake_stage = quantizer[i]
-                next_fake_stage = quantizer[i + 1]
-                is_fp8_scale = quantizers[i + 1].qspec.dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2)
-                if (
-                    quantizers[i + 1].is_scale_quant
-                    and is_fp8_scale
-                    and hasattr(next_fake_stage, "observer")
-                    and getattr(next_fake_stage.observer, "quant_max_first_level", None) is not None
-                ):
-                    elem_max = next_fake_stage.observer.quant_max_first_level
-                    amax = fake_stage.observer.amax.detach().float()
-                    global_scale = quantizers[i + 1].scale.float()
-
-                    # Compute per-block scale as a single division, then round to the
-                    # scale quantizer's target dtype (e.g. FP8 E4M3) via direct type cast.
-                    per_block_scale = amax / (global_scale * elem_max)
-                    scale_dtype = quantizers[i + 1].qspec.dtype.to_torch_packed_dtype()
-                    per_block_scale_quantized = per_block_scale.to(scale_dtype).float()
-                    # Zero-fill after dtype cast: small values may underflow to 0 in lower
-                    # precision, which would cause division-by-zero (NaN) during quantization.
-                    per_block_scale_quantized[per_block_scale_quantized == 0] = 1.0
-
-                    # Store: effective scale for weight quantization + quantized scale for export
-                    quantizers[i].scale = per_block_scale_quantized * global_scale
-                    quantizers[i]._quantized_block_scale = per_block_scale_quantized.to(scale_dtype)
-        return sequential_real_quantizer
+        return SequentialRealQuantizer(*quantizers)
     else:
         assert not isinstance(quantizer, SequentialQuantize), (
             "quantizer must be a FakeQuantizeBase for single real quantizer!"

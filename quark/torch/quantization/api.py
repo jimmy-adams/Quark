@@ -44,6 +44,7 @@ from quark.torch.quantization.nn.modules import (
     QuantLinear,
 )
 from quark.torch.quantization.nn.modules.mixin import QuantMixin
+from quark.torch.quantization.post_calibration import realign_first_stage_block_scales_after_calibration
 from quark.torch.quantization.tensor_quantize import (
     FakeQuantizeBase,
     NonScaledFakeQuantize,
@@ -198,6 +199,7 @@ class ModelQuantizer:
 
         # Step4[optional]: Post calib optimization
         model = self._do_post_calib_optimization(model)
+        realign_first_stage_block_scales_after_calibration(model)
 
         # Log warnings in case certain layers use static activation quantization but did not receive
         # calibration samples.
@@ -354,6 +356,10 @@ class ModelQuantizer:
             tqdm(named_modules.items(), desc="Freezing quantized modules", total=total_modules)
         ):
             if isinstance(module, QuantMixin):
+                # Check if the model has sequential weight or bias quantizer
+                # If so, only store the quantizer parameters, not quantize weight and bias.
+                has_sequential_weight_quantizer = isinstance(module._weight_quantizer, SequentialQuantize)
+                has_sequential_bias_quantizer = isinstance(module._bias_quantizer, SequentialQuantize)
                 for subname, submodule in module.named_modules():
                     if isinstance(submodule, FakeQuantizeBase):
                         full_name = name + "." + subname
@@ -368,10 +374,18 @@ class ModelQuantizer:
                                 # Dequantization happens on-the-fly during forward pass
                                 is_prequantized = getattr(module, "is_prequantized", False)
 
-                                if "weight_quantizer" in subname and not is_prequantized:
+                                if (
+                                    "weight_quantizer" in subname
+                                    and not is_prequantized
+                                    and not has_sequential_weight_quantizer
+                                ):
                                     # Normal models: store fake-quantized weight
                                     module.weight.data = module.get_quant_weight(module.weight)
-                                elif "bias_quantizer" in subname and module.bias is not None:
+                                elif (
+                                    "bias_quantizer" in subname
+                                    and module.bias is not None
+                                    and not has_sequential_bias_quantizer
+                                ):
                                     module.bias.data = module.get_quant_bias(module.bias)
 
                             frozen_quantized_module = submodule.to_frozen_module(frozen_params=quantize)

@@ -436,6 +436,8 @@ class StaticScaledFakeQuantize(ScaledFakeQuantize):
         frozen_fake_quantize_model.zero_point_type = self.zero_point_type
         frozen_fake_quantize_model.is_scale_quant = self.is_scale_quant
         frozen_fake_quantize_model.quant_spec = self.quant_spec
+        if hasattr(self, "_quantized_block_scale"):
+            frozen_fake_quantize_model._quantized_block_scale = self._quantized_block_scale
         frozen_fake_quantize_model.frozen_params = frozen_params
         return frozen_fake_quantize_model
 
