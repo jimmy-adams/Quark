@@ -5,8 +5,8 @@ name: Weekly InferenceMax Regression Test
 
 on:
   schedule:
-    # GitHub Actions cron uses UTC. 00:00 UTC Sunday = 08:00 China Standard Time Sunday.
-    - cron: '0 0 * * 0'
+    # GitHub Actions cron uses UTC. 16:00 UTC Saturday = 00:00 China Standard Time Sunday.
+    - cron: '0 16 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -168,13 +168,13 @@ jobs:
               eval_tasks: "gsm8k"
               eval_ppl: true
               eval_lm_eval_limit: 1000
-              eval_vllm_version: "v0.13.0"
-              eval_vllm_selector_vllm_version: "0.11.2.dev673+g839868462"
-              eval_vllm_image_name: "rocm/vllm:rocm7.0.0_vllm_0.11.2_20251210"
-              eval_vllm_accelerator_version: rocm-7.0
+              eval_vllm_image_name: "rocm/vllm-dev:nightly"
+              eval_vllm_version: "0.19.1rc1.dev83+g83d09d36b"
+              eval_vllm_accelerator_version: rocm-7.2.1
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
-              eval_vllm_pytorch_version: "2.9.0"
+              eval_vllm_pytorch_version: "2.10.0"
+              eval_vllm_reinstall_from_source: "false"
               eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"
             - cfg_name: "w_mxfp4_a_mxfp4"
@@ -231,7 +231,7 @@ jobs:
               model_name: Kimi-K2.5
               model_path_suffix: moonshotai/Kimi-K2.5
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts* *mm_projector* *vision_tower* --file2file_quantization
+              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mm_projector* *vision_tower* --file2file_quantization
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -242,16 +242,16 @@ jobs:
               eval_tasks: "gsm8k"
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
-              eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.14.0"
-              eval_vllm_version: "05339a7b207e2f32b56c29398c18d577c74cef3b"
-              eval_vllm_selector_vllm_version: "0.14.0"
+              eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
+              eval_vllm_selector_vllm_version: "0.17.0"
               eval_vllm_accelerator_version: rocm-7.0
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
-              eval_vllm_pytorch_version: "2.9.0"
-              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.10"
+              eval_vllm_pytorch_version: "2.9.1"
+              eval_lm_eval_pip_spec: "lm-eval[api]==0.4.11"
               eval_vllm_env_vars: ""
-              eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2"
+              eval_vllm_reinstall_from_source: "false"
+              eval_vllm_serve_args: "--mm-encoder-tp-mode data --tool-call-parser kimi_k2 --reasoning-parser kimi_k2 --enforce-eager"
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: GLM-4.7
               model_path_suffix: zai-org/GLM-4.7

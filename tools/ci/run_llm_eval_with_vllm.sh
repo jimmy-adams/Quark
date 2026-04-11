@@ -16,10 +16,19 @@ log_error() {
     echo "[ERROR] $*" >&2
 }
 
+log_command() {
+    local label="$1"
+    shift
+    local rendered_cmd=""
+    printf -v rendered_cmd '%q ' "$@"
+    log_info "${label}: ${rendered_cmd% }"
+}
+
 SERVER_PID=""
 VLLM_SRC_DIR="${VLLM_SRC_DIR:-/tmp/vllm}"
 VLLM_READY_MAX_POLLS="${VLLM_READY_MAX_POLLS:-120}"
 VLLM_READY_POLL_INTERVAL_SEC="${VLLM_READY_POLL_INTERVAL_SEC:-10}"
+VLLM_GSM8K_EVAL_REF="${VLLM_GSM8K_EVAL_REF:-v0.13.0}"
 
 cleanup() {
     if [ -n "${SERVER_PID}" ]; then
@@ -39,6 +48,34 @@ install_vllm_from_source() {
     pip install -r requirements/rocm.txt
     python setup.py develop
     popd > /dev/null
+}
+
+resolve_gsm8k_eval_script() {
+    local local_script="${VLLM_SRC_DIR}/tests/evals/gsm8k/gsm8k_eval.py"
+    local ref="${VLLM_GSM8K_EVAL_REF}"
+    local sanitized_ref="${ref//\//_}"
+    local cached_script="/tmp/gsm8k_eval_${sanitized_ref}.py"
+    local remote_url="https://raw.githubusercontent.com/vllm-project/vllm/${ref}/tests/evals/gsm8k/gsm8k_eval.py"
+
+    if [ -f "${local_script}" ]; then
+        log_info "Using local vLLM gsm8k_eval.py: ${local_script}" >&2
+        echo "${local_script}"
+        return 0
+    fi
+
+    if [ -f "${cached_script}" ]; then
+        log_info "Using cached vLLM gsm8k_eval.py: ${cached_script}" >&2
+        echo "${cached_script}"
+        return 0
+    fi
+
+    log_info "Local vLLM gsm8k_eval.py not found; downloading pinned ${ref} script from ${remote_url}" >&2
+    if ! curl -fsSL "${remote_url}" -o "${cached_script}"; then
+        log_error "Failed to download gsm8k_eval.py from ${remote_url}"
+        return 1
+    fi
+    log_info "Downloaded vLLM gsm8k_eval.py to: ${cached_script}" >&2
+    echo "${cached_script}"
 }
 
 install_lm_eval() {
@@ -147,6 +184,7 @@ start_vllm_server() {
     fi
 
     log_info "vLLM extra serve args: ${extra_serve_args:-<none>}"
+    log_command "vLLM serve command" "${serve_cmd[@]}"
     "${serve_cmd[@]}" > "${vllm_log}" 2>&1 &
     SERVER_PID=$!
 }
@@ -247,6 +285,7 @@ run_lm_eval() {
     lm_eval_log="${output_dir}/lm_eval.log"
     log_info "Saving lm_eval results to: ${lm_eval_results}"
     log_info "Saving lm_eval stdout/stderr to: ${lm_eval_log}"
+    log_command "lm_eval command" "${eval_cmd[@]}"
     "${eval_cmd[@]}" 2>&1 | tee "${lm_eval_log}"
 }
 
@@ -255,19 +294,26 @@ run_gsm8k_eval() {
     local server_port="$2"
     local output_dir="$3"
     local gsm8k_num_questions="${4:-1000}"
+    local gsm8k_eval_script=""
     local gsm8k_log
     local gsm8k_results
+    local -a eval_cmd=()
 
     gsm8k_log="${output_dir}/gsm8k_eval.log"
     gsm8k_results="${output_dir}/gsm8k_eval_results.json"
+    gsm8k_eval_script="$(resolve_gsm8k_eval_script)"
     log_info "Running vLLM gsm8k_eval.py ..."
     log_info "Saving gsm8k eval results to: ${gsm8k_results}"
     log_info "Saving gsm8k eval stdout/stderr to: ${gsm8k_log}"
-    python3 "${VLLM_SRC_DIR}/tests/evals/gsm8k/gsm8k_eval.py" \
-        --host "http://${server_host}" \
-        --port "${server_port}" \
-        --num-questions "${gsm8k_num_questions}" \
-        --save-results "${gsm8k_results}" 2>&1 | tee "${gsm8k_log}"
+    eval_cmd=(
+        python3 "${gsm8k_eval_script}"
+        --host "http://${server_host}"
+        --port "${server_port}"
+        --num-questions "${gsm8k_num_questions}"
+        --save-results "${gsm8k_results}"
+    )
+    log_command "gsm8k_eval command" "${eval_cmd[@]}"
+    "${eval_cmd[@]}" 2>&1 | tee "${gsm8k_log}"
 }
 
 main() {
