@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Print Runner Environment
         uses: ./.github/actions/print_runner_environment
       - uses: actions-ext/microsoft-PR-Metrics@v1.7.12
