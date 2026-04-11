@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 from abc import abstractmethod
 from collections import Counter
 from typing import TYPE_CHECKING, Any, cast
@@ -794,6 +795,135 @@ class PerBlockMXObserver(ObserverBase):
         if not hasattr(self, "amax"):
             raise RuntimeError("PerBlockMXObserver has no attribute 'amax'.")
         self.amax = torch.tensor(0.0)
+
+
+class PerBlockMXBufferReuseObserver(PerBlockMXObserver):
+    """Per-block MX observer using reusable device buffers for memory efficiency."""
+
+    _device_buffers: dict[str, dict[str, Any]] = {}
+    _gpu_stats: dict[str, dict[str, int]] = {}
+
+    def __init__(
+        self, qspec: QTensorConfig, device: torch.device | None = None, eps: float = torch.finfo(torch.float32).eps
+    ) -> None:
+        super().__init__(qspec=qspec, device=device, eps=eps)
+        self.max_input_numel: int = getattr(qspec, "max_input_numel", 16 * 1024 * 1024)
+        self.buffer_reuse_debug: bool = os.environ.get("QUARK_BUFFER_REUSE_DEBUG", "0") == "1"
+
+    @classmethod
+    def _allocate_buffers(cls, block_shape: tuple[int, int, int], device: torch.device) -> None:
+        """Pre-allocate reusable buffers for the given shape and device."""
+        device_str = str(device)
+
+        cls._device_buffers[device_str] = {
+            "block_x": torch.empty(block_shape, device=device, dtype=torch.float32),
+            "amax": torch.empty((block_shape[0], block_shape[1], 1), device=device, dtype=torch.float32),
+            "shape": block_shape,
+        }
+
+        if device_str not in cls._gpu_stats:
+            cls._gpu_stats[device_str] = {"reuse_count": 0, "total_bytes": 0, "call_count": 0}
+
+        block_bytes = block_shape[0] * block_shape[1] * block_shape[2] * 4
+        amax_bytes = block_shape[0] * block_shape[1] * 4
+        total_bytes = block_bytes + amax_bytes
+        cls._gpu_stats[device_str]["total_bytes"] = total_bytes
+
+    @classmethod
+    def _can_use_buffers(cls, block_shape: tuple[int, int, int], device: torch.device) -> bool:
+        device_str = str(device)
+        if device_str not in cls._device_buffers:
+            return False
+
+        buffer_shape = cls._device_buffers[device_str]["shape"]
+        return all(current <= max_size for current, max_size in zip(block_shape, buffer_shape, strict=False))
+
+    @classmethod
+    def _print_stats(cls, device: torch.device) -> None:
+        device_str = str(device)
+        if device_str in cls._gpu_stats:
+            stats = cls._gpu_stats[device_str]
+            reuse_rate = (stats["reuse_count"] / stats["call_count"] * 100) if stats["call_count"] > 0 else 0
+            total_mb = stats["total_bytes"] / (1024 * 1024)
+            logger.info(
+                f"[PerBlockMXBufferReuseObserver Stats - {device_str}] "
+                f"Calls: {stats['call_count']}, "
+                f"Buffer Reuses: {stats['reuse_count']} ({reuse_rate:.1f}%), "
+                f"Total Buffer Memory: {total_mb:.2f} MB"
+            )
+            if torch.cuda.is_available():
+                logger.info(torch.cuda.memory_summary(device=None, abbreviated=False))
+
+    def forward(self, x_orig: torch.Tensor) -> torch.Tensor:
+        device_str = str(x_orig.device)
+        if device_str not in self._gpu_stats:
+            self._gpu_stats[device_str] = {"reuse_count": 0, "total_bytes": 0, "call_count": 0}
+        self._gpu_stats[device_str]["call_count"] += 1
+
+        shape_list = list(x_orig.shape)
+        shape_list[self.axis], shape_list[-1] = shape_list[-1], shape_list[self.axis]
+
+        flat_size = 1
+        for i in range(len(shape_list) - 1):
+            flat_size *= shape_list[i]
+        last_dim = shape_list[-1]
+
+        num_elem_to_be_padded = self.block_size - last_dim % self.block_size
+        if num_elem_to_be_padded == self.block_size:
+            num_elem_to_be_padded = 0
+        padded_last_dim = last_dim + num_elem_to_be_padded
+
+        num_blocks = padded_last_dim // self.block_size
+        block_shape = (flat_size, num_blocks, self.block_size)
+
+        block_numel = block_shape[0] * block_shape[1] * block_shape[2]
+        within_range = block_numel <= self.max_input_numel
+        if not within_range:
+            return super().forward(x_orig)
+
+        if not self._can_use_buffers(block_shape, x_orig.device):
+            self._allocate_buffers(block_shape, x_orig.device)
+        else:
+            self._gpu_stats[device_str]["reuse_count"] += 1
+
+        device_buffers = self._device_buffers[device_str]
+        block_work_view = device_buffers["block_x"][: block_shape[0], : block_shape[1], : block_shape[2]]
+        amax_view = device_buffers["amax"][: block_shape[0], : block_shape[1], :]
+
+        x_t = x_orig.transpose(self.axis, -1)
+        x_2d = x_t.reshape(-1, last_dim)
+
+        if num_elem_to_be_padded > 0:
+            block_x_2d = block_work_view.reshape(flat_size, padded_last_dim)
+            block_x_2d[:, :last_dim].copy_(x_2d)
+            block_x_2d[:, last_dim:].zero_()
+        else:
+            block_work_view.copy_(x_2d.reshape(block_shape))
+
+        torch.abs(block_work_view, out=block_work_view)
+        torch.amax(block_work_view, dim=-1, keepdim=True, out=amax_view)
+        amax = amax_view.squeeze(-1)
+
+        if x_orig.dtype != torch.float32:
+            amax = amax.to(x_orig.dtype)
+
+        if self.is_dynamic:
+            if self.amax.shape == amax.shape:
+                self.amax.copy_(amax)
+            else:
+                self.amax = amax.clone()
+        else:
+            if self.amax.shape != amax.shape and self.amax.dim() > 0:
+                self.amax = torch.tensor(0.0, dtype=torch.float32)
+            if self.amax.shape == amax.shape and self.amax.dim() > 0:
+                torch.maximum(self.amax, amax, out=self.amax)
+            else:
+                self.amax = torch.max(self.amax, amax)
+
+        if self.buffer_reuse_debug and self._gpu_stats[device_str]["call_count"] % 1000 == 1:
+            self._print_stats(x_orig.device)
+
+        return x_orig
 
 
 class PerBlockMXDiffsObserver(PerBlockMXObserver):

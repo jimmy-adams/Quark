@@ -1699,6 +1699,13 @@ class QTensorConfig(BaseQTensorConfig):
 
     is_scale_quant: bool = False
 
+    # Whether to use the dedicated memory-efficient buffer-reuse observer implementation
+    # when observer_cls is PerBlockMXObserver.
+    enable_buffer_reuse: bool = False
+
+    # Upper bound (in flattened block elements) for applying buffer-reuse path.
+    max_input_numel: int = 4 * 1024 * 1024
+
     def __post_init__(self) -> None:
         """
         When the user init a QTensorConfig, we need to check whether the config is valid.
@@ -1919,6 +1926,8 @@ class QTensorConfig(BaseQTensorConfig):
             "mx_element_dtype": self.mx_element_dtype.name if self.mx_element_dtype is not None else None,
             "observer_cls": self.observer_cls.__name__ if self.observer_cls is not None else None,
             "is_scale_quant": self.is_scale_quant,
+            "enable_buffer_reuse": self.enable_buffer_reuse,
+            "max_input_numel": self.max_input_numel,
         }
 
     @classmethod
@@ -1977,6 +1986,8 @@ class QTensorConfig(BaseQTensorConfig):
             observer_cls = PlaceholderObserver
 
         is_scale_quant = config_dict.get("is_scale_quant", False)
+        enable_buffer_reuse = config_dict.get("enable_buffer_reuse", False)
+        max_input_numel = config_dict.get("max_input_numel", 4 * 1024 * 1024)
 
         return cls(
             dtype=dtype,
@@ -1993,6 +2004,8 @@ class QTensorConfig(BaseQTensorConfig):
             mx_element_dtype=mx_element_dtype,
             observer_cls=observer_cls,  # type: ignore[arg-type]
             is_scale_quant=is_scale_quant,
+            enable_buffer_reuse=enable_buffer_reuse,
+            max_input_numel=max_input_numel,
         )
 
     def is_ocp_mxfp4(self) -> bool:

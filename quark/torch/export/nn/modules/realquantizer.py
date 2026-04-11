@@ -15,7 +15,12 @@ from quark.torch.utils import create_pack_method
 from quark.torch.quantization.constants import INT_QUANT_DTYPES, PER_GROUP_INT_TRANSPOSE_DTYPES
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
-from quark.torch.quantization.observer.observer import ObserverBase, PlaceholderObserver
+from quark.torch.quantization.observer.observer import (
+    ObserverBase,
+    PerBlockMXBufferReuseObserver,
+    PerBlockMXObserver,
+    PlaceholderObserver,
+)
 from quark.torch.quantization.utils import get_num_bits
 from quark.torch.quantization.config.type import ZeroPointType
 from quark.torch.utils import assert_no_nan
@@ -394,7 +399,10 @@ class DynamicScaledQuantizer(RealQuantizerBase):
     @staticmethod
     def create_observer(quant_spec: QTensorConfig, device: torch.device | None = None) -> ObserverBase:
         if quant_spec.observer_cls is not None:
-            return quant_spec.observer_cls(quant_spec, device)
+            observer_cls = quant_spec.observer_cls
+            if observer_cls is PerBlockMXObserver and quant_spec.enable_buffer_reuse:
+                observer_cls = PerBlockMXBufferReuseObserver
+            return observer_cls(quant_spec, device)
         else:
             return PlaceholderObserver(quant_spec)
 

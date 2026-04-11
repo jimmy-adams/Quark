@@ -8,6 +8,7 @@ from .observer import (
     ObserverBase,
     PerBlock2DMinMAXObserver,
     PerBlockBFPObserver,
+    PerBlockMXBufferReuseObserver,
     PerBlockMXDiffsObserver,
     PerBlockMXObserver,
     PerChannelMinMaxObserver,
@@ -40,6 +41,7 @@ __all__ = [
     "PerTensorPercentileObserver",
     "PerTensorMSEObserver",
     "PerBlockMXObserver",
+    "PerBlockMXBufferReuseObserver",
     "PerBlockMXDiffsObserver",
     "PerBlockBFPObserver",
     "PerBlock2DMinMAXObserver",
@@ -70,6 +72,7 @@ PER_TENSOR_OBSERVERS = {
 
 PER_GROUP_OBSERVERS = {
     PerBlockMXObserver,
+    PerBlockMXBufferReuseObserver,
     PerBlockMXDiffsObserver,
     PerBlockBFPObserver,
     PerBlock2DMinMAXObserver,
