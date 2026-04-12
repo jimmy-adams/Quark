@@ -1,6 +1,6 @@
 # Release pipeline of Quark
 
-Quark project will release roughly on a one month cadence. So we can flow this the guidance doc, to release Quark project.
+This document shows the flow for the release of Quark project.
 There are several important time points before and after the release. This document will list what needs to be done according to these time points.
 
 ## Before-Release
