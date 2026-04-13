@@ -15,6 +15,7 @@ import psutil
 
 from quark.common.utils.import_utils import _is_package_available
 
+from .cache_dir_disk_monitor import CacheDirDiskMonitor
 from .metrics import (
     CPUMemoryMbMetric,
     CPUPeakMemoryMetric,
@@ -23,6 +24,7 @@ from .metrics import (
     GPUMemoryMbMetric,
     GPUPeakMemoryMetric,
     MetricContext,
+    PeakCacheDirDiskUsageMbMetric,
     RelativeTimeMetric,
     StepNameMetric,
     TimestampMetric,
@@ -188,6 +190,9 @@ class GlobalProfiler:
         self.baseline_disk_read: int = 0
         self.baseline_disk_write: int = 0
 
+        # Cache directory disk usage monitors
+        self._cache_dir_monitors: list[CacheDirDiskMonitor] = []
+
         # Context manager scope stack (for nested scopes)
         self._scope_stack: list[str] = []
 
@@ -207,6 +212,7 @@ class GlobalProfiler:
             GPUPeakMemoryMetric(),
             TotalDiskReadMbMetric(),
             TotalDiskWriteMbMetric(),
+            PeakCacheDirDiskUsageMbMetric(),
         ]
         self.checkpoint_metrics = [
             StepNameMetric(),
@@ -260,6 +266,24 @@ class GlobalProfiler:
         self._scope_stack.append(effective_name)
         return self
 
+    def start_cache_dir_monitoring(self, path: str) -> None:
+        """Start monitoring disk usage of a cache directory.
+
+        Called automatically by create_tmp_dir() for every cache directory created
+        during quantization. Each directory gets its own monitor so the profiler
+        can report the highest peak seen across all cache directories.
+        No-op when profiling is disabled.
+        """
+        if not self.enabled:
+            return
+        monitor = CacheDirDiskMonitor(path)
+        monitor.start()
+        self._cache_dir_monitors.append(monitor)
+
+    def start_tmp_dir_monitoring(self, path: str) -> None:
+        """Backward-compatible alias for cache directory monitoring."""
+        self.start_cache_dir_monitoring(path)
+
     def _auto_start(self) -> None:
         """Auto-start profiling: open file and write initial checkpoint."""
         if not self.enabled:
@@ -297,6 +321,17 @@ class GlobalProfiler:
         # Use manually tracked peak GPU memory (works for all frameworks, not just PyTorch)
         gpu_peak_memory = self.gpu_peak_memory if self._gpu_available else 0
 
+        # Stop cache directory monitors and collect the highest peak disk usage.
+        cache_dir_peak_disk_mb: float | None = None
+        if self._cache_dir_monitors:
+            peak = 0.0
+            for monitor in self._cache_dir_monitors:
+                monitor.stop()
+                if monitor.peak_mb > peak:
+                    peak = monitor.peak_mb
+            cache_dir_peak_disk_mb = peak if peak > 0 else None
+            self._cache_dir_monitors = []
+
         # Build context for summary metrics.
         # Disk I/O totals are NOT pre-fetched here: TotalDiskReadMbMetric /
         # TotalDiskWriteMbMetric call get_disk_io() directly inside collect(),
@@ -312,6 +347,7 @@ class GlobalProfiler:
             disk_io_available=self._disk_io_available,
             baseline_disk_read_bytes=self.baseline_disk_read,
             baseline_disk_write_bytes=self.baseline_disk_write,
+            cache_dir_peak_disk_mb=cache_dir_peak_disk_mb,
         )
 
         # Write summary metrics to file

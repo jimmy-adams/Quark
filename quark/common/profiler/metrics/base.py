@@ -53,6 +53,7 @@ class MetricContext:
     baseline_disk_write_bytes: int = 0
     current_disk_read_bytes: int = 0
     current_disk_write_bytes: int = 0
+    cache_dir_peak_disk_mb: float | None = None
 
 
 class BaseMetric(ABC):

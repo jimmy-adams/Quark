@@ -6,6 +6,7 @@
 """Profiler metrics module."""
 
 from .base import BaseMetric, CheckpointMetric, MetricContext, SummaryMetric
+from .cache_dir_summary import PeakCacheDirDiskUsageMbMetric
 from .checkpoint import (
     CPUMemoryMbMetric,
     RelativeTimeMetric,
@@ -30,6 +31,7 @@ __all__ = [
     "GPUPeakMemoryMetric",
     "TotalDiskReadMbMetric",
     "TotalDiskWriteMbMetric",
+    "PeakCacheDirDiskUsageMbMetric",
     # Checkpoint metrics
     "StepNameMetric",
     "TimestampMetric",

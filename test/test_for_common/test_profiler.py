@@ -1439,5 +1439,392 @@ class TestDiskIOProfilerIntegration(unittest.TestCase):
         self.assertEqual(profiler.records[0]["disk_write_mb"], 0.0)
 
 
+class TestCacheDirDiskMonitor(unittest.TestCase):
+    """Unit tests for CacheDirDiskMonitor."""
+
+    def _write_bytes(self, path: str, size_bytes: int) -> None:
+        with open(path, "wb") as f:
+            f.write(b"x" * size_bytes)
+
+    def test_sample_sums_directory_contents(self):
+        """_sample() returns the total size of files under the monitored directory."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self._write_bytes(os.path.join(tmpdir, "a.bin"), 1 * 1024 * 1024)
+            self._write_bytes(os.path.join(tmpdir, "b.bin"), 512 * 1024)
+
+            monitor = CacheDirDiskMonitor(tmpdir)
+            result = monitor._sample()
+
+        self.assertEqual(result, 1.5)
+
+    def test_sample_includes_nested_directories(self):
+        """_sample() includes files from nested subdirectories."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            nested_dir = os.path.join(tmpdir, "nested")
+            os.makedirs(nested_dir)
+            self._write_bytes(os.path.join(nested_dir, "c.bin"), 256 * 1024)
+
+            monitor = CacheDirDiskMonitor(tmpdir)
+            result = monitor._sample()
+
+        self.assertEqual(result, 0.25)
+
+    def test_sample_accepts_file_path(self):
+        """_sample() returns the size of a file when the monitored path is a file."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            file_path = os.path.join(tmpdir, "single.bin")
+            self._write_bytes(file_path, 2 * 1024 * 1024)
+
+            monitor = CacheDirDiskMonitor(file_path)
+            result = monitor._sample()
+
+        self.assertEqual(result, 2.0)
+
+    def test_sample_missing_path_returns_none(self):
+        """_sample() returns None when the monitored path does not exist."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(os.path.join(tmpdir, "missing"))
+            result = monitor._sample()
+        self.assertIsNone(result)
+
+    def test_sample_unexpected_exception_returns_none(self):
+        """_sample() returns None on any unexpected exception."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            with patch.object(monitor, "_get_path_size_bytes", side_effect=RuntimeError("unexpected error")):
+                result = monitor._sample()
+        self.assertIsNone(result)
+
+    def test_peak_mb_initial_value_is_zero(self):
+        """peak_mb starts at 0.0 before any samples are taken."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            self.assertEqual(monitor.peak_mb, 0.0)
+            self.assertEqual(monitor.initial_mb, 0.0)
+
+    def test_start_records_initial_disk_usage(self):
+        """start() stores the initial disk usage before background sampling begins."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            with patch.object(monitor, "_run"), patch.object(monitor, "_sample", return_value=12.5):
+                monitor.start()
+
+            self.assertEqual(monitor.initial_mb, 12.5)
+            self.assertEqual(monitor.peak_mb, 0.0)
+
+    def test_run_tracks_peak_across_samples_relative_to_initial_usage(self):
+        """_run() updates peak_mb to the maximum increase above the initial disk usage."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir, interval=0.001)
+            monitor.initial_mb = 100.0
+            sample_sequence = [100.0, 250.0, 150.0]
+            call_count = [0]
+
+            def fake_sample():
+                if call_count[0] < len(sample_sequence):
+                    val = sample_sequence[call_count[0]]
+                    call_count[0] += 1
+                    return val
+                monitor._stop_event.set()
+                return None
+
+            with patch.object(monitor, "_sample", side_effect=fake_sample):
+                monitor._run()
+
+            self.assertEqual(monitor.peak_mb, 150.0)
+
+    def test_stop_takes_final_sample_and_updates_peak_relative_to_initial_usage(self):
+        """stop() updates peak_mb using the final sample minus the initial disk usage."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            monitor.peak_mb = 50.0
+            monitor.initial_mb = 80.0
+
+            with patch.object(monitor, "_run"):  # thread body is a no-op
+                with patch.object(monitor, "_sample", return_value=80.0):
+                    monitor.start()
+                with patch.object(monitor, "_sample", return_value=200.0):
+                    monitor.stop()
+
+            self.assertEqual(monitor.peak_mb, 120.0)
+
+    def test_stop_does_not_decrease_peak(self):
+        """stop() does not lower peak_mb when the final sample is below the current peak."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            monitor.peak_mb = 300.0
+            monitor.initial_mb = 50.0
+
+            with patch.object(monitor, "_run"):
+                with patch.object(monitor, "_sample", return_value=50.0):
+                    monitor.start()
+                with patch.object(monitor, "_sample", return_value=100.0):
+                    monitor.stop()
+
+            self.assertEqual(monitor.peak_mb, 300.0)
+
+    def test_stop_handles_none_final_sample(self):
+        """stop() does not change peak_mb when the final _sample() call returns None."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            monitor.peak_mb = 150.0
+            monitor.initial_mb = 20.0
+
+            with patch.object(monitor, "_run"):
+                with patch.object(monitor, "_sample", return_value=20.0):
+                    monitor.start()
+                with patch.object(monitor, "_sample", return_value=None):
+                    monitor.stop()
+
+            self.assertEqual(monitor.peak_mb, 150.0)
+
+    def test_thread_is_daemon(self):
+        """The background monitoring thread is a daemon thread."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            monitor = CacheDirDiskMonitor(tmpdir)
+            self.assertTrue(monitor._thread.daemon)
+
+
+class TestPeakCacheDirDiskUsageMbMetric(unittest.TestCase):
+    """Unit tests for PeakCacheDirDiskUsageMbMetric."""
+
+    def test_metric_name(self):
+        """Metric name is 'peak_cache_dir_disk_usage_mb'."""
+        from quark.common.profiler.metrics.cache_dir_summary import PeakCacheDirDiskUsageMbMetric
+
+        metric = PeakCacheDirDiskUsageMbMetric()
+        self.assertEqual(metric.name, "peak_cache_dir_disk_usage_mb")
+
+    def test_collect_returns_context_value(self):
+        """collect() returns the cache_dir_peak_disk_mb value from the context."""
+        from quark.common.profiler.metrics.cache_dir_summary import PeakCacheDirDiskUsageMbMetric
+
+        metric = PeakCacheDirDiskUsageMbMetric()
+        context = MetricContext(cache_dir_peak_disk_mb=512.5)
+        self.assertEqual(metric.collect(context), 512.5)
+
+    def test_collect_returns_none_when_not_set(self):
+        """collect() returns None when cache_dir_peak_disk_mb is None (no cache dir monitored)."""
+        from quark.common.profiler.metrics.cache_dir_summary import PeakCacheDirDiskUsageMbMetric
+
+        metric = PeakCacheDirDiskUsageMbMetric()
+        context = MetricContext(cache_dir_peak_disk_mb=None)
+        self.assertIsNone(metric.collect(context))
+
+    def test_get_definition_mentions_scandir(self):
+        """get_definition() mentions os.scandir() so users know how the metric is measured."""
+        from quark.common.profiler.metrics.cache_dir_summary import PeakCacheDirDiskUsageMbMetric
+
+        metric = PeakCacheDirDiskUsageMbMetric()
+        self.assertIn("os.scandir()", metric.get_definition())
+
+
+class TestPeakCacheDirIntegration(unittest.TestCase):
+    """Integration tests for peak cache dir disk usage within GlobalProfiler."""
+
+    def setUp(self):
+        GlobalProfiler._instance = None
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+        self.test_dir = tempfile.mkdtemp()
+        self.output_file = os.path.join(self.test_dir, "test_profile.yaml")
+
+    def tearDown(self):
+        shutil.rmtree(self.test_dir)
+        GlobalProfiler._instance = None
+        import quark.common.profiler.utils
+
+        quark.common.profiler.utils._PROCESS_INSTANCE = None
+
+    def _base_patches(self):
+        mock_process = MagicMock()
+        mock_process.memory_info.return_value.rss = 10 * 1024 * 1024
+        mock_process.children.return_value = []
+        return mock_process, [
+            patch("quark.common.profiler.utils.psutil.Process", return_value=mock_process),
+            patch("quark.common.profiler.profiler._is_package_available", return_value=(True, "5.9.0")),
+            patch("quark.common.profiler.profiler.init_gpu_profiling", return_value=False),
+            patch("quark.common.profiler.profiler.init_disk_io_profiling", return_value=(True, 0, 0)),
+            patch("quark.common.profiler.profiler.get_disk_io", return_value=(0, 0)),
+            patch("quark.common.profiler.metrics.disk_summary.get_disk_io", return_value=(0, 0)),
+        ]
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_peak_cache_dir_metric_registered_in_summary_metrics(self):
+        """PeakCacheDirDiskUsageMbMetric is registered in GlobalProfiler.summary_metrics by default."""
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+        summary_names = [m.name for m in profiler.summary_metrics]
+        self.assertIn("peak_cache_dir_disk_usage_mb", summary_names)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_start_cache_dir_monitoring_creates_and_starts_monitor(self):
+        """start_cache_dir_monitoring() creates a CacheDirDiskMonitor and calls start() on it."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            mock_monitor = MagicMock(spec=CacheDirDiskMonitor)
+            with (
+                tempfile.TemporaryDirectory() as test_dir,
+                patch("quark.common.profiler.profiler.CacheDirDiskMonitor", return_value=mock_monitor),
+            ):
+                profiler.start_cache_dir_monitoring(test_dir)
+
+        mock_monitor.start.assert_called_once()
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "0"}, clear=True)
+    def test_start_cache_dir_monitoring_is_noop_when_disabled(self):
+        """start_cache_dir_monitoring() is a no-op when profiling is disabled."""
+        profiler = GlobalProfiler(output_path=self.output_file)
+        self.assertFalse(profiler.enabled)
+
+        with tempfile.TemporaryDirectory() as test_dir:
+            profiler.start_cache_dir_monitoring(test_dir)
+
+        self.assertEqual(profiler._cache_dir_monitors, [])
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_start_cache_dir_monitoring_tracks_multiple_monitors(self):
+        """start_cache_dir_monitoring() starts a monitor for each created cache directory."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            first_monitor = MagicMock(spec=CacheDirDiskMonitor)
+            second_monitor = MagicMock(spec=CacheDirDiskMonitor)
+            test_dir_1 = tempfile.TemporaryDirectory()
+            test_dir_2 = tempfile.TemporaryDirectory()
+
+            try:
+                with patch(
+                    "quark.common.profiler.profiler.CacheDirDiskMonitor", side_effect=[first_monitor, second_monitor]
+                ):
+                    profiler.start_cache_dir_monitoring(test_dir_1.name)
+                    profiler.start_cache_dir_monitoring(test_dir_2.name)
+            finally:
+                test_dir_1.cleanup()
+                test_dir_2.cleanup()
+
+        first_monitor.start.assert_called_once()
+        second_monitor.start.assert_called_once()
+        self.assertEqual(profiler._cache_dir_monitors, [first_monitor, second_monitor])
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_stop_writes_highest_peak_cache_dir_metric_to_yaml(self):
+        """stop() writes the highest peak_cache_dir_disk_usage_mb to the YAML file."""
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            first_monitor = MagicMock(spec=CacheDirDiskMonitor)
+            first_monitor.peak_mb = 1024.0
+            second_monitor = MagicMock(spec=CacheDirDiskMonitor)
+            second_monitor.peak_mb = 2048.0
+            test_dir_1 = tempfile.TemporaryDirectory()
+            test_dir_2 = tempfile.TemporaryDirectory()
+
+            try:
+                with patch(
+                    "quark.common.profiler.profiler.CacheDirDiskMonitor", side_effect=[first_monitor, second_monitor]
+                ):
+                    profiler.start_cache_dir_monitoring(test_dir_1.name)
+                    profiler.start_cache_dir_monitoring(test_dir_2.name)
+            finally:
+                test_dir_1.cleanup()
+                test_dir_2.cleanup()
+
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+        self.assertIn("peak_cache_dir_disk_usage_mb: 2048.0", content)
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_stop_omits_peak_cache_dir_metric_when_no_monitor(self):
+        """stop() omits peak_cache_dir_disk_usage_mb from YAML when no cache dir was monitored."""
+        import re
+
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+        self.assertIsNone(re.search(r"^peak_cache_dir_disk_usage_mb:", content, re.MULTILINE))
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_stop_omits_metric_when_peak_is_zero(self):
+        """stop() omits peak_cache_dir_disk_usage_mb when all monitor peaks are 0."""
+        import re
+
+        from quark.common.profiler.cache_dir_disk_monitor import CacheDirDiskMonitor
+
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+
+            mock_monitor = MagicMock(spec=CacheDirDiskMonitor)
+            mock_monitor.peak_mb = 0.0
+
+            with (
+                tempfile.TemporaryDirectory() as test_dir,
+                patch("quark.common.profiler.profiler.CacheDirDiskMonitor", return_value=mock_monitor),
+            ):
+                profiler.start_cache_dir_monitoring(test_dir)
+
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+        self.assertIsNone(re.search(r"^peak_cache_dir_disk_usage_mb:", content, re.MULTILINE))
+
+    @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
+    def test_metric_definition_in_yaml(self):
+        """The YAML output contains a definition comment for peak_cache_dir_disk_usage_mb."""
+        _, patches = self._base_patches()
+        with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+            profiler = GlobalProfiler(output_path=self.output_file)
+            profiler.stop()
+
+        with open(self.output_file) as f:
+            content = f.read()
+        self.assertIn("# - peak_cache_dir_disk_usage_mb:", content)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,9 @@ def create_tmp_dir(prefix: str) -> tempfile.TemporaryDirectory[str]:
             )
     if cache_dir is None:
         cache_dir = tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True)
+    from quark.common.profiler import GlobalProfiler
+
+    GlobalProfiler().start_cache_dir_monitoring(cache_dir.name)
     return cache_dir
 
 

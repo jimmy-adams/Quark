@@ -11,6 +11,7 @@ from .metrics import (
     DiskReadMbMetric,
     DiskWriteMbMetric,
     MetricContext,
+    PeakCacheDirDiskUsageMbMetric,
     RelativeTimeMetric,
     StepNameMetric,
     SummaryMetric,
@@ -36,6 +37,7 @@ __all__ = [
     "CPUPeakMemoryMetric",
     "TotalDiskReadMbMetric",
     "TotalDiskWriteMbMetric",
+    "PeakCacheDirDiskUsageMbMetric",
     # Built-in checkpoint metrics
     "StepNameMetric",
     "TimestampMetric",
