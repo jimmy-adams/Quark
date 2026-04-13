@@ -40,6 +40,33 @@ DEFAULT_COLUMNS_PER_GRAPH = 2048
 FALLBACK_COLUMNS_PER_GRAPH = [1024, 512, 256, 128, 64]
 
 
+def _compute_hinv_cholesky_factor(H: torch.Tensor, damp: torch.Tensor) -> torch.Tensor:
+    diag = torch.arange(H.shape[0], device=H.device)
+    H[diag, diag] += damp
+
+    try:
+        H = torch.linalg.cholesky(H)
+    except torch.linalg.LinAlgError:
+        matrix_scale = float(torch.mean(torch.diag(H).abs()).item())
+        extra_damp = max(abs(float(damp.item())), matrix_scale * 1e-6, torch.finfo(H.dtype).eps)
+        eye = torch.eye(H.shape[0], device=H.device, dtype=H.dtype)
+
+        for attempt in range(5):
+            try:
+                logger.warning(
+                    f"GPTQ Hessian is not positive-definite after standard damping; retrying Cholesky with extra diagonal regularization {extra_damp:.3e}."
+                )
+                H = torch.linalg.cholesky(H + extra_damp * eye)
+                break
+            except torch.linalg.LinAlgError:
+                if attempt == 4:
+                    raise
+                extra_damp *= 10
+
+    H = torch.cholesky_inverse(H)
+    return torch.linalg.cholesky(H, upper=True)
+
+
 def record_graphs(kwargs: dict[str, Any], columns: int, device: torch.device) -> list[torch.cuda.CUDAGraph]:
     subgraphs = []
 
@@ -443,11 +470,7 @@ class GPTQ(BaseHessianAlgorithm):
         W, H, perm, invperm = self._apply_activation_order(W, H, actorder)
 
         damp = percdamp * torch.mean(torch.diag(H))
-        diag = torch.arange(self.columns, device=self.device)
-        H[diag, diag] += damp
-        H = torch.linalg.cholesky(H)
-        H = torch.cholesky_inverse(H)
-        H = torch.linalg.cholesky(H, upper=True)
+        H = _compute_hinv_cholesky_factor(H, damp)
 
         # TODO: H is not contiguous here as `torch.linalg.cholesky` produces non-contiguous outputs. We might want to fix this in the future, but GPTQ algo somehow yields very slightly different outputs/losses when using contiguous `Hinv` vs non-contiguous `Hinv`. This would need further investigation.
         Hinv = H
