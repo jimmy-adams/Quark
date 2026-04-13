@@ -18,7 +18,7 @@ from transformers import TrainingArguments as HFTrainingArguments
 
 from quark.contrib.llm_eval import ppl_eval
 from quark.torch import export_safetensors
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 
 @dataclass
@@ -156,7 +156,7 @@ def run(
 
     if training_args.do_ptq:
         accelerator.print("\n[QUARK-INFO]: Running post-training quantization... ")
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
         model = weight_only_quantize(model, training_args.quant_scheme, training_args.group_size)
 
     if blockwise_args.do_blockwise_joint_tuning:

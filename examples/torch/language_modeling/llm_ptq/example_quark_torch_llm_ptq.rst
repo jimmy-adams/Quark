@@ -522,7 +522,7 @@ This mode supports **weight-only quantization** and **dynamic activation quantiz
    python3 quantize_quark.py --model_dir [model checkpoint folder] \
                              --output_dir [output folder] \
                              --quant_scheme mxfp4 \
-                             --exclude_layers "*self_attn*" "*mlp.gate" "*lm_head" \
+                             --exclude_layers "*self_attn*" "*mlp.gate" "*mlp.gate.linear" "*lm_head" \
                              --file2file_quantization \
                              --skip_evaluation
 

@@ -25,7 +25,7 @@ from quark.torch.utils.llm import (
     get_calib_dataloader,
     get_model,
     get_tokenizer,
-    prepare_for_moe_quant,
+    preprocess_for_quantization,
 )
 
 try:
@@ -437,7 +437,7 @@ def main(args: argparse.Namespace) -> None:
         attn_implementation=args.model_attn_implementation,
         trust_remote_code=args.trust_remote_code,
     )
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
     # GLM-4.7-Flash (glm4_moe_lite) needs an extra MoE expert replacement pass before quantization.
     patch_glm4moelite_moe(model)
     model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]

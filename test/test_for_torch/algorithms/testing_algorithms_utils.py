@@ -9,7 +9,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Mxfp4Config
 from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, torch_device
 from quark.torch.quantization.api import ModelQuantizer
 from quark.torch.quantization.config.config import AlgoConfig, QConfig, QLayerConfig
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 
 def assert_non_destructive_transform(algo_config: AlgoConfig, model_id: str):
@@ -32,7 +32,7 @@ def assert_non_destructive_transform(algo_config: AlgoConfig, model_id: str):
         res_ref = model(**inp).logits
 
     if model.config.model_type in ["gpt_oss", "qwen3_moe"]:
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         with torch.no_grad():
             res_prepared_moe = model(**inp).logits

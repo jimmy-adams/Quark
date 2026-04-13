@@ -142,5 +142,5 @@ class QuarkDbrxExperts(DbrxExperts_):
         super().__init__(experts_module=experts_module)
 
     @classmethod
-    def from_hf(cls, float_module: DbrxExperts) -> DbrxExperts:
+    def from_hf(cls, float_module: DbrxExperts, reload: bool = False) -> DbrxExperts:
         return cls.from_float(float_module=float_module)

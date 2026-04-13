@@ -26,6 +26,7 @@ from transformers import (
 )
 from transformers.loss.loss_utils import fixed_cross_entropy
 
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, require_torch_cuda, require_vllm, torch_device
 from quark.testing import slow_test
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
@@ -47,7 +48,7 @@ from quark.torch.quantization import (
 )
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils import getattr_recursive
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 if torch.device(torch_device).type == "cpu" or torch.version.cuda is not None:
     ATTN_IMPLEMENTATION = "sdpa"
@@ -138,7 +139,9 @@ SCALING_LAYERS_QWEN_MOE = {
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.up_proj",
                 "model.layers.layer_id.mlp.experts.*.gate_proj",
-                "model.layers.layer_id.mlp.gate",
+                "model.layers.layer_id.mlp.gate.linear"
+                if is_transformers_version_higher_or_equal("5.0.0")
+                else "model.layers.layer_id.mlp.gate",
             ],
         },
     ],
@@ -162,7 +165,9 @@ SCALING_LAYERS_QWEN_MOE = {
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.up_proj",
                 "model.layers.layer_id.mlp.experts.*.gate_proj",
-                "model.layers.layer_id.mlp.gate",
+                "model.layers.layer_id.mlp.gate.linear"
+                if is_transformers_version_higher_or_equal("5.0.0")
+                else "model.layers.layer_id.mlp.gate",
             ],
         },
     ],
@@ -194,7 +199,9 @@ SCALING_LAYERS_GPT_OSS_MOE = {
             "target_modules": ["model.layers.layer_id.mlp.experts.*.gate_up_proj"],
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.gate_up_proj",
-                "model.layers.layer_id.mlp.router",
+                "model.layers.layer_id.mlp.router.linear"
+                if is_transformers_version_higher_or_equal("5.0.0")
+                else "model.layers.layer_id.mlp.router",
             ],
         },
     ],
@@ -214,7 +221,9 @@ SCALING_LAYERS_GPT_OSS_MOE = {
             "target_modules": ["model.layers.layer_id.mlp.experts.*.gate_up_proj"],
             "next_modules": [
                 "model.layers.layer_id.mlp.experts.*.gate_up_proj",
-                "model.layers.layer_id.mlp.router",
+                "model.layers.layer_id.mlp.router.linear"
+                if is_transformers_version_higher_or_equal("5.0.0")
+                else "model.layers.layer_id.mlp.router",
             ],
         },
     ],
@@ -264,7 +273,7 @@ def run_rotation_training(
         reference_output_before_patch = model(**inp).logits
 
     if model.config.model_type in ["gpt_oss", "qwen3_moe"]:
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
     with torch.no_grad():
         reference_output = model(**inp).logits
@@ -1174,7 +1183,7 @@ def test_serialization_and_reload(
         model = model.eval()
         model = model.to(device_test)
 
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         quantizer = ModelQuantizer(quant_config)
         quant_model = quantizer.quantize_model(model)

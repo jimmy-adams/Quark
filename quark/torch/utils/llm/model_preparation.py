@@ -63,6 +63,7 @@ from quark.common.utils.log import ScreenLogger
 
 from ..torch_utils import setattr_recursive
 from .device_mapping import create_auto_adjusted_device_map
+from .module_replacement import PREPROCESS_REGISTRY
 from .module_replacement.dbrx_expert import DbrxExperts_, fix_dbrx_router
 from .module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
@@ -98,7 +99,7 @@ def get_tokenizer(
 
 
 # TODO: we should implement a proper model patcher in quark namespace, well tested, with well supported cases / modularity. This if/else design is not tractable.
-def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
+def _legacy_prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
     if model.config.model_type in ["qwen3_5", "glm4_moe_lite", "glm_moe_dsa"]:
         raise ValueError(
             f"The model architecture model.config.model_type={model.config.model_type} is not yet supported in Quark."
@@ -148,6 +149,71 @@ def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
                 # or in case we use rotation.
                 if isinstance(module, Qwen3MoeSparseMoeBlock):
                     replace_qwen3moe_sparse_moe_block_with_linear_gate(moe_block=module)
+
+
+def _prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
+    """
+    Internal: Traverse named_modules, when PREPROCESS_REGISTRY is hit, replace module via QuarkXxx.from_hf.
+    """
+    config = getattr(model, "config", None)
+    if config is None:
+        logger.warning("Model has no config; skipping MoE preprocess")
+        return
+    model_type = config.model_type
+
+    if model_type in ["qwen3_5", "glm4_moe_lite", "glm_moe_dsa", "glm4_moe"]:
+        raise ValueError(
+            f"The quantization of MoE layer for model architecture {model_type} is not yet supported in Quark."
+        )
+
+    for name, module in model.named_modules(remove_duplicate=False):
+        module_type = type(module)
+        replacement_class = PREPROCESS_REGISTRY.get(module_type)
+        if replacement_class is None:
+            continue
+
+        try:
+            if isinstance(module, DbrxRouter):
+                new_module = replacement_class.from_hf(module, model_hidden_size=model.config.d_model, reload=reload)
+            else:
+                new_module = replacement_class.from_hf(module, reload=reload)
+            setattr_recursive(model, name, new_module)
+            logger.debug(f"Preprocessed {name} ({module_type.__name__} -> {type(new_module).__name__})")
+        except Exception as e:
+            logger.error(f"Preprocess failed for {name} ({module_type.__name__}): {e}")
+            raise
+
+
+def preprocess_for_quantization(model: nn.Module, reload: bool = False) -> None:
+    """
+    Transform modules in-place for quantization (fused params → per-expert nn.Linear).
+    High-level entry point; users should call this.
+
+    Args:
+        model: The model to preprocess.
+        moe_quant: If True, run MoE prepare logic (unsupported check + registry handlers).
+                   If False, no-op.
+    """
+    if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
+        _prepare_for_moe_quant(model, reload)
+    else:
+        _legacy_prepare_for_moe_quant(model, reload)
+
+
+def prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
+    """
+    Deprecated: use `preprocess_for_quantization` instead.
+    """
+    logger.warning(
+        "`prepare_for_moe_quant` is deprecated and will be removed in a future release. "
+        "Use `preprocess_for_quantization` instead."
+    )
+    if is_transformers_version_higher_or_equal("5.0.0"):
+        raise ValueError(
+            "prepare_for_moe_quant is not supported for transformers v5+. For transformers v5+, use preprocess_for_quantization instead."
+        )
+    else:
+        _legacy_prepare_for_moe_quant(model, reload)
 
 
 def get_model(

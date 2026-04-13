@@ -9,7 +9,7 @@ from trl import ModelConfig, ScriptArguments, SFTConfig, TrlParser
 from utils import QuarkQuantArguments
 
 from quark.torch import import_model_from_safetensors
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 
 def main(quark_args, script_args, training_args, model_args):
@@ -29,7 +29,7 @@ def main(quark_args, script_args, training_args, model_args):
 
     model = AutoModelForCausalLM.from_pretrained(model_args.model_name_or_path, **model_kwargs)
     model.eval()
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
 
     tokenizer = transformers.AutoTokenizer.from_pretrained(
         model_args.model_name_or_path, trust_remote_code=model_args.trust_remote_code

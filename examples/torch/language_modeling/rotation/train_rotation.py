@@ -30,7 +30,7 @@ from quark.torch.utils.llm import (
     get_model,
     get_tokenizer,
     get_wikitext2,
-    prepare_for_moe_quant,
+    preprocess_for_quantization,
 )
 
 logger = ScreenLogger(__name__)
@@ -154,7 +154,7 @@ def main(args: argparse.Namespace) -> None:
     else:
         original_model = None
 
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
 
     model_type = model.config.model_type
 

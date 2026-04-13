@@ -911,17 +911,17 @@ DEFAULT_TEMPLATES = {
     "deepseek_v2": {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
-        "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
+        "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate", "*mlp.gate.linear"],
     },
     "deepseek_v3": {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
-        "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate"],
+        "exclude_layers_name": ["lm_head", "*self_attn*", "*mlp.gate", "*mlp.gate.linear"],
     },
     "deepseek_v32": {
         "kv_layers_name": ["*kv_b_proj"],
         "q_layer_name": ["*q_a_proj", "*q_b_proj"],
-        "exclude_layers_name": ["lm_head", "*mlp.gate", "model.layers.61.*", "*self_attn*"],
+        "exclude_layers_name": ["lm_head", "*mlp.gate", "*mlp.gate.linear", "model.layers.61.*", "*self_attn*"],
     },
     "deepseek_vl_v2": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -949,6 +949,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": [
             "lm_head",
             "*mlp.gate",
+            "*mlp.gate.linear",
             "*self_attn*",
             "*shared_experts.*",
             "*mlp.down_proj",
@@ -988,6 +989,7 @@ DEFAULT_TEMPLATES = {
         "exclude_layers_name": [
             "*self_attn*",
             "*mlp.gate",
+            "*mlp.gate.linear",
             "*lm_head",
             "*mlp.gate_proj",
             "*mlp.up_proj",
@@ -1087,6 +1089,7 @@ DEFAULT_TEMPLATES = {
             "*linear_attn.in_proj_ba",
             "*linear_attn.in_proj_qkvz",
             "*mlp.gate",
+            "*mlp.gate.linear",
             "*mlp.shared_expert_gate",
             "*self_attn.k_proj",
             "*self_attn.q_proj",
@@ -1096,7 +1099,7 @@ DEFAULT_TEMPLATES = {
     "qwen3_vl_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*mlp.gate", "*.visual.*"],
+        "exclude_layers_name": ["lm_head", "*mlp.gate", "*mlp.gate.linear", "*.visual.*"],
     },
     "qwen3_5_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -1106,6 +1109,7 @@ DEFAULT_TEMPLATES = {
             "model.visual.*",
             "mtp.*",
             "*mlp.gate",
+            "*mlp.gate.linear",
             "*shared_expert_gate*",
             "*.linear_attn.*",
             "*.self_attn.*",

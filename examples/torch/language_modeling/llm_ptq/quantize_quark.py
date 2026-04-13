@@ -32,14 +32,12 @@ from quark.torch.utils import TPDeviceManager
 # TODO: Using sys.path.append is bad practice.
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.contrib.llm_eval import eval_model
 from quark.torch.utils.llm import (
     check_compatibility_before_quantization,
     get_calib_dataloader,
     get_model,
     get_tokenizer,
-    prepare_for_moe_quant,
     preprocess_for_quantization,
 )
 
@@ -263,10 +261,7 @@ def main(args: argparse.Namespace) -> None:
 
     # 4. Quantization
     if not args.skip_quantization:
-        if is_transformers_version_higher_or_equal("5.0.0"):
-            preprocess_for_quantization(model, moe_quant=True)
-        else:
-            prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         model_config_type = (
             model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]

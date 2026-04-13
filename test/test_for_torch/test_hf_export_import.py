@@ -55,7 +55,7 @@ from quark.torch.quantization.observer.observer import (
     PerTensorMinMaxObserver,
 )
 from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 if is_transformers_version_higher_or_equal("5.0"):
     from transformers.initialization import no_init_weights
@@ -127,7 +127,7 @@ def quantize_model(
     # Get dataloader, if multi_gpu, give the first layer's device
     calib_dataloader = get_dataloader(model_name, model.device)
 
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
 
     quant_model = quantizer.quantize_model(model, calib_dataloader)
     # Inference with quantized model
@@ -1038,7 +1038,7 @@ def test_dbrx_import(tmpdir: str):
         original_model.eval()
         original_model = original_model.to(torch_device)
 
-        prepare_for_moe_quant(original_model)
+        preprocess_for_quantization(original_model)
 
         # Get dataloader, if multi_gpu, give the first layer's device
         calib_dataloader = get_dataloader()
@@ -1059,7 +1059,7 @@ def test_dbrx_import(tmpdir: str):
         original_model2.eval()
         original_model2 = original_model2.to(torch_device)
 
-        prepare_for_moe_quant(original_model2)
+        preprocess_for_quantization(original_model2)
 
         q_model = import_model_from_safetensors(original_model2, model_dir=tmpdir, multi_device=False)
         q_model = q_model.to(torch_device)
@@ -1709,7 +1709,7 @@ def test_wfp8_int4perchannel_afp8_import(weight_format: str, torch_dtype: torch.
     FP8_INT4_PER_CHANNEL_SPEC = [FP8_PER_TENSOR_SPEC, INT4_PER_CHANNEL_SPEC]
 
     # NOTE: qwen3_moe tiny's gate is too small to be quantized here.
-    EXCLUDE_LAYERS = ["lm_head", "*mlp.gate"]
+    EXCLUDE_LAYERS = ["lm_head", "*mlp.gate", "*mlp.gate.linear"]
     W_FP8_A_INT4_PER_CHANNEL = QLayerConfig(weight=FP8_INT4_PER_CHANNEL_SPEC, input_tensors=FP8_PER_TENSOR_SPEC)
 
     quant_config = QConfig(global_quant_config=W_FP8_A_INT4_PER_CHANNEL, exclude=EXCLUDE_LAYERS)
@@ -2023,7 +2023,7 @@ def test_moe_reload_with_prepare_for_moe_quant(model_id: str, auto_cls_name: str
     with torch.no_grad():
         pre_patch_outputs = original_model(INPUT_IDS).to_tuple()
 
-    prepare_for_moe_quant(original_model)
+    preprocess_for_quantization(original_model)
 
     with torch.no_grad():
         post_patch_outputs = original_model(INPUT_IDS).to_tuple()
@@ -2052,7 +2052,7 @@ def test_moe_reload_with_prepare_for_moe_quant(model_id: str, auto_cls_name: str
         model = auto_cls.from_pretrained(model_id, trust_remote_code=True, attn_implementation="eager")
         model.eval()
         model = model.to(torch_device)
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         try:
             calib_dataloader = get_dataloader(model_id, model.device)

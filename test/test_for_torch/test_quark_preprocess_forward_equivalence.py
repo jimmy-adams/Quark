@@ -283,8 +283,8 @@ class TestQuarkQwen3MoeExperts:
 
 
 @pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
-    reason="transformers >= 4.55.1 required for GPT-OSS",
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for GPT-OSS",
 )
 class TestQuarkGptOssTopKRouter:
     """Test QuarkGptOssTopKRouter forward matches GptOssTopKRouter semantics."""
@@ -320,15 +320,27 @@ class TestQuarkGptOssTopKRouter:
             hf_logits, hf_scores_topk, hf_indices = hf_router(hidden_states_flat)
             quark_logits, quark_scores_dense, quark_indices = quark_router(hidden_states_flat)
 
-        hf_scores_dense = torch.zeros_like(hf_logits).scatter_(1, hf_indices, hf_scores_topk)
         torch.testing.assert_close(quark_logits, hf_logits, rtol=1e-5, atol=1e-5)
         torch.testing.assert_close(quark_indices, hf_indices)
-        torch.testing.assert_close(quark_scores_dense, hf_scores_dense, rtol=1e-5, atol=1e-5)
+        torch.testing.assert_close(quark_scores_dense, hf_scores_topk, rtol=1e-5, atol=1e-5)
+
+    def test_weight_and_bias_properties_proxy_linear_parameters(self):
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        router = QuarkGptOssTopKRouter(
+            hidden_dim=8,
+            num_experts=4,
+            top_k=2,
+            device=torch.device("cpu"),
+            dtype=torch.float32,
+        )
+        assert router.weight is router.linear.weight
+        assert router.bias is router.linear.bias
 
 
 @pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
-    reason="transformers >= 4.55.1 required for GPT-OSS",
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for GPT-OSS",
 )
 class TestQuarkGptOssExperts:
     """Test QuarkGptOssExperts forward matches GptOssExperts."""
@@ -372,8 +384,8 @@ class TestQuarkGptOssExperts:
 
 
 @pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
-    reason="transformers >= 4.55.1 required for GraniteMoeHybrid",
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for GraniteMoeHybrid",
 )
 class TestQuarkGraniteMoeHybridMoE:
     """Test QuarkGraniteMoeHybridMoE forward matches GraniteMoeHybridMoE output."""
@@ -412,16 +424,14 @@ class TestQuarkGraniteMoeHybridMoE:
             quark_out = quark_moe(hidden_states)
 
         hf_hidden = hf_out[0] if isinstance(hf_out, tuple) else hf_out
-        quark_hidden, quark_router_logits = quark_out
-        torch.testing.assert_close(quark_hidden, hf_hidden, rtol=1e-4, atol=1e-4)
-        assert quark_router_logits.shape == (batch, seq, config.num_local_experts)
+        torch.testing.assert_close(quark_out, hf_hidden, rtol=1e-4, atol=1e-4)
 
 
 @pytest.mark.skipif(
     not is_accelerate_available()
     or not is_transformers_available()
-    or not is_transformers_version_higher_or_equal("4.51.0"),
-    reason="accelerate + transformers >= 4.51.0 required for Llama4TextMoe",
+    or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="accelerate + transformers >= 5.0.0 required for Llama4TextMoe",
 )
 class TestQuarkLlama4TextMoe:
     """Test QuarkLlama4TextMoe forward matches Llama4TextMoe."""
@@ -503,7 +513,7 @@ class TestQuarkDbrxRouter:
 
 
 @pytest.mark.skipif(
-    not is_transformers_available(),
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
     reason="transformers required for DbrxExperts",
 )
 class TestQuarkDbrxExperts:
@@ -564,8 +574,8 @@ class TestQuarkDbrxExperts:
 
 
 @pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.55.1"),
-    reason="transformers >= 4.55.1 required for GPT-OSS error-path tests",
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for GPT-OSS error-path tests",
 )
 class TestQuarkGptOssExpertsErrorPaths:
     def test_forward_raises_if_router_inputs_missing(self):
@@ -626,8 +636,8 @@ class TestQuarkQwen3Llama4ErrorPaths:
             QuarkQwen3MoeExperts.from_hf(_DummyQwen3Experts())
 
     @pytest.mark.skipif(
-        not is_accelerate_available() or not is_transformers_version_higher_or_equal("4.51.0"),
-        reason="accelerate + transformers >= 4.51.0 required for Llama4TextMoe",
+        not is_accelerate_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+        reason="accelerate + transformers >= 5.0.0 required for Llama4TextMoe",
     )
     def test_llama4_from_hf_type_and_config_validation(self):
         from transformers.models.llama4.configuration_llama4 import Llama4TextConfig
@@ -661,13 +671,23 @@ class TestQuarkQwen3Llama4ErrorPaths:
             delattr(hf_moe, "config")
         if hasattr(hf_moe.experts, "config"):
             delattr(hf_moe.experts, "config")
-        with pytest.raises(ValueError, match="must have config"):
-            QuarkLlama4TextMoe.from_hf(hf_moe)
+
+        quark_moe = QuarkLlama4TextMoe.from_hf(hf_moe)
+        dtype = next(hf_moe.parameters()).dtype
+        batch, seq, hidden = 2, 4, cfg.hidden_size
+        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
+
+        with torch.no_grad():
+            hf_out = hf_moe(hidden_states)
+            quark_out = quark_moe(hidden_states)
+
+        for hf_o, q_o in zip(hf_out, quark_out, strict=False):
+            torch.testing.assert_close(q_o, hf_o, rtol=1e-4, atol=1e-4)
 
 
 @pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("4.51.0"),
-    reason="transformers >= 4.51.0 required for Llama4TextMoe",
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for Llama4TextMoe",
 )
 class TestQuarkLlama4MetaBranches:
     class _DummyConfig:
@@ -859,3 +879,78 @@ class TestQuarkLlama4MetaBranches:
         assert out.experts[0].gate_proj.weight.device == torch.device("cpu")
         assert out.experts[0].up_proj.weight.device == torch.device("cpu")
         assert out.experts[0].down_proj.weight.device == torch.device("cpu")
+
+
+@pytest.mark.skipif(
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for Llama4TextMoe",
+)
+class TestQuarkLlama4ConfigSynthesisFallbacks:
+    def test_build_config_uses_router_and_shared_expert_fallbacks_and_detects_gelu(self):
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
+
+        class _DummyExperts:
+            hidden_size = None
+            intermediate_size = None
+            num_experts = None
+
+        class _DummyRouter:
+            in_features = 48
+            num_experts = None
+            out_features = 6
+            top_k = 2
+
+        class _DummySharedExpert:
+            def __init__(self):
+                self.gate_proj = nn.Linear(48, 96, bias=False)
+                self.activation_fn = nn.GELU()
+
+        class _DummyMoeModel:
+            hidden_dim = None
+            num_experts = None
+            top_k = None
+
+            def __init__(self):
+                self.experts = _DummyExperts()
+                self.router = _DummyRouter()
+                self.shared_expert = _DummySharedExpert()
+
+        config = QuarkLlama4TextMoe._build_config_from_moe_module(_DummyMoeModel())
+        assert config.hidden_size == 48
+        assert config.intermediate_size == 96
+        assert config.num_local_experts == 6
+        assert config.num_experts_per_tok == 2
+        assert config.hidden_act == "gelu"
+
+    def test_build_config_uses_shared_expert_hidden_size_fallback(self):
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
+
+        class _DummyExperts:
+            hidden_size = None
+            intermediate_size = 32
+            num_experts = 4
+
+        class _DummyRouter:
+            in_features = None
+            num_experts = 4
+            out_features = 4
+            top_k = 1
+
+        class _DummySharedExpert:
+            def __init__(self):
+                self.gate_proj = nn.Linear(40, 32, bias=False)
+                self.activation_fn = nn.SiLU()
+
+        class _DummyMoeModel:
+            hidden_dim = None
+            num_experts = 4
+            top_k = 1
+
+            def __init__(self):
+                self.experts = _DummyExperts()
+                self.router = _DummyRouter()
+                self.shared_expert = _DummySharedExpert()
+
+        config = QuarkLlama4TextMoe._build_config_from_moe_module(_DummyMoeModel())
+        assert config.hidden_size == 40
+        assert config.hidden_act == "silu"

@@ -32,7 +32,7 @@ from quark.torch import LLMTemplate, ModelQuantizer
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 from quark.contrib.llm_eval import eval_model
-from quark.torch.utils.llm import get_calib_dataloader, get_model, get_tokenizer, prepare_for_moe_quant
+from quark.torch.utils.llm import get_calib_dataloader, get_model, get_tokenizer, preprocess_for_quantization
 
 
 # NOTE these 4 funcs are used to modify the quantized model to QLoRA trainable model
@@ -139,7 +139,7 @@ def qlora_training() -> None:
         trust_remote_code=quant_args.trust_remote_code,
     )
 
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
 
     # model_type = get_model_type(model)
     model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]

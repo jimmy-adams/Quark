@@ -14,7 +14,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.common.utils.testing_utils import PatchEverywhere, capture_quark_logs, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.template import LLMTemplate
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 
 def test_logging_levels():
@@ -54,7 +54,7 @@ def test_check_token_distribution_warning():
         model = AutoModelForCausalLM.from_config(config)
     model = model.eval()
 
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
 
     with capture_quark_logs() as captured_output:
         tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen3-30B-A3B-Instruct-2507")

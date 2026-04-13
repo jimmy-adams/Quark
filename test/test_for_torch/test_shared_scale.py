@@ -14,7 +14,7 @@ from quark.torch.quantization.config.template import LLMTemplate
 from quark.torch.quantization.model_transformation import _get_per_tensor_quantizers
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
 from quark.torch.quantization.tensor_quantize import SequentialQuantize
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 MODEL_NAME = "amd-quark/tiny-llama-fast-tokenizer"
 torch.manual_seed(42)
@@ -339,7 +339,7 @@ class TestMoEExpertSharing:
 
         model = AutoModelForCausalLM.from_pretrained(moe_model_name, **FROM_PRETRAINED_KWARGS).eval().to(torch_device)
 
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         dataloader = _get_dataloader(moe_model_name)
         template = LLMTemplate(model_type=model.config.model_type)
@@ -371,7 +371,7 @@ class TestMoEExpertSharing:
         moe_model_name = "amd-quark/tiny-random-qwen3_moe"
 
         model = AutoModelForCausalLM.from_pretrained(moe_model_name, **FROM_PRETRAINED_KWARGS).eval().to(torch_device)
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         dataloader = _get_dataloader(moe_model_name)
         template = LLMTemplate(model_type=model.config.model_type)

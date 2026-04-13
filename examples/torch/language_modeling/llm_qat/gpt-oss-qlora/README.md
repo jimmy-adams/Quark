@@ -39,7 +39,7 @@ To perform QAT, QLoRA training, a ptq (Post Training Quantization) model must be
 ```python
 # Prepare gpt-oss model
 model = AutoModelForCausalLM.from_pretrained( MODEL_PATH, **model_kwargs)
-prepare_for_moe_quant(model)
+preprocess_for_quantization(model)
 tokenizer = transformers.AutoTokenizer.from_pretrained(MODEL_PATH)
 # prepare calibration dataset
 calib_dataloader = get_calib_dataloader(dataset_name="pileval", tokenizer=tokenizer)

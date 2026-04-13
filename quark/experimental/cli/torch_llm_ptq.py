@@ -34,7 +34,7 @@ try:
         get_calib_dataloader,
         get_model,
         get_tokenizer,
-        prepare_for_moe_quant,
+        preprocess_for_quantization,
     )
 except ImportError as e:
     print(f"AMD Quark needs to be installed with e.g. `pip3 install amd-quark`: {e}.")
@@ -200,7 +200,7 @@ class TorchLLM_PTQ_CLI(base_cli.BaseQuarkCLICommand):
         model, model_dtype = get_model(
             args.model_dir, "auto", device, True, args.multi_device, trust_remote_code=trust_remote_code
         )
-        prepare_for_moe_quant(model)
+        preprocess_for_quantization(model)
 
         model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
 

@@ -29,15 +29,15 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
         Qwen3MoeTopKRouter,
     )
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     from transformers.models.llama4.modeling_llama4 import Llama4TextExperts  # type: ignore[attr-defined]
     from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     from transformers.models.llama4.configuration_llama4 import Llama4TextConfig  # type: ignore[attr-defined]
     from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     from transformers.models.gpt_oss.modeling_gpt_oss import (  # type: ignore[attr-defined]
         GptOssExperts,
         GptOssTopKRouter,
@@ -181,7 +181,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, hf_module: "Qwen3MoeExperts") -> "QuarkQwen3MoeExperts":
+        def from_hf(cls, hf_module: "Qwen3MoeExperts", reload: bool = False) -> "QuarkQwen3MoeExperts":
             """Create new instance from HuggingFace Qwen3MoeExperts with per-expert Qwen3MoeMLP."""
             num_experts = hf_module.num_experts
             expert_dim = hf_module.intermediate_dim
@@ -197,7 +197,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
                 dtype=original_dtype,
             )
 
-            if not _moe_experts_sync_weights_to_linear(self, hf_module, "qwen3_moe"):
+            if not reload and not _moe_experts_sync_weights_to_linear(self, hf_module, "qwen3_moe"):
                 raise RuntimeError(
                     "Qwen3MoeExperts weights are on 'meta' (not materialized). "
                     "Move fused parameters to a real device before preprocessing."
@@ -207,11 +207,11 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
 
 # -----------------------------------------------------------------------------
-# QuarkGptOssExperts (4.55.1+)
+# QuarkGptOssExperts (5.0.0+)
 # -----------------------------------------------------------------------------
 
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(GptOssExperts)
     class QuarkGptOssExperts(nn.Module):
@@ -286,7 +286,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, hf_module: "GptOssExperts") -> "QuarkGptOssExperts":
+        def from_hf(cls, hf_module: "GptOssExperts", reload: bool = False) -> "QuarkGptOssExperts":
             """Create new instance from HuggingFace GptOssExperts."""
             num_experts = hf_module.num_experts
             hidden_size = hf_module.hidden_size
@@ -306,7 +306,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
                 dtype=original_dtype,
             )
 
-            if not _moe_experts_sync_weights_to_linear(self, hf_module, "gpt_oss"):
+            if not reload and not _moe_experts_sync_weights_to_linear(self, hf_module, "gpt_oss"):
                 raise RuntimeError(
                     "GptOssExperts weights are on 'meta' (not materialized). "
                     "Move fused parameters to a real device before preprocessing."
@@ -316,11 +316,11 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
 
 
 # -----------------------------------------------------------------------------
-# QuarkGraniteMoeHybridMoE (4.55.1+) - mutates in place, returns same module
+# QuarkGraniteMoeHybridMoE (5.0.0+) - mutates in place, returns same module
 # -----------------------------------------------------------------------------
 
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(GraniteMoeHybridMoE)
     class QuarkGraniteMoeHybridMoE(nn.Module):
@@ -359,14 +359,12 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
             batch_size, sequence_length, input_dim = hidden_states.shape
             num_experts = len(self.experts)
             device = hidden_states.device
-            router_logits = None
 
             if hasattr(self, "router"):
                 router_input = hidden_states.view(-1, input_dim)
                 index_sorted_experts, batch_index, batch_gates, expert_size, router_logits_flat = self.router(
                     router_input
                 )
-                router_logits = router_logits_flat.view(batch_size, sequence_length, num_experts)
 
             hidden_states_flat = hidden_states.view(-1, input_dim)
             final_hidden_states = torch.zeros_like(hidden_states_flat)
@@ -401,15 +399,11 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
                     )
 
             output_hidden_states = final_hidden_states.view(batch_size, sequence_length, input_dim)
-            if router_logits is None:
-                router_logits = torch.zeros(
-                    batch_size, sequence_length, num_experts, device=hidden_states.device, dtype=hidden_states.dtype
-                )
-            return output_hidden_states, router_logits
+            return output_hidden_states
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, moe_module: Any) -> "QuarkGraniteMoeHybridMoE":
+        def from_hf(cls, moe_module: Any, reload: bool = False) -> "QuarkGraniteMoeHybridMoE":
             """Create new instance from HuggingFace GraniteMoeHybridMoE."""
             if not hasattr(moe_module, "input_linear") or not hasattr(moe_module.input_linear, "num_experts"):
                 raise AttributeError("GraniteMoeHybridMoE module must have input_linear.num_experts")
@@ -467,7 +461,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
 # -----------------------------------------------------------------------------
 
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.55.1"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(GptOssTopKRouter)
     class QuarkGptOssTopKRouter(nn.Module):
@@ -489,18 +483,24 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
             dtype = dtype or torch.get_default_dtype()
             self.linear = nn.Linear(hidden_dim, num_experts, bias=True, device=device, dtype=dtype)
 
+        @property
+        def weight(self) -> torch.nn.Parameter:
+            return self.linear.weight
+
+        @property
+        def bias(self) -> torch.nn.Parameter | None:
+            return self.linear.bias
+
         def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
             """Router forward with linear layer."""
-            hidden_states = hidden_states.reshape(-1, self.hidden_dim)
-            router_logits = self.linear(hidden_states)
-            router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)
-            router_top_value = torch.nn.functional.softmax(router_top_value, dim=1, dtype=router_top_value.dtype)
-            router_scores = torch.zeros_like(router_logits).scatter_(1, router_indices, router_top_value)
+            router_logits = self.linear(hidden_states)  # (num_tokens, num_experts)
+            router_top_value, router_indices = torch.topk(router_logits, self.top_k, dim=-1)  # (num_tokens, top_k)
+            router_scores = torch.nn.functional.softmax(router_top_value, dim=1, dtype=router_top_value.dtype)
             return router_logits, router_scores, router_indices
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, router: "GptOssTopKRouter") -> "QuarkGptOssTopKRouter":
+        def from_hf(cls, router: "GptOssTopKRouter", reload: bool = False) -> "QuarkGptOssTopKRouter":
             """Create new instance from HuggingFace GptOssTopKRouter."""
             device = router.weight.device
             dtype = router.weight.dtype
@@ -516,15 +516,66 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.55
             return self
 
 # -----------------------------------------------------------------------------
-# QuarkLlama4TextMoe (4.51.0+)
+# QuarkLlama4TextMoe (5.0.0+)
 # -----------------------------------------------------------------------------
 
 
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(Llama4TextMoe)
     class QuarkLlama4TextMoe(nn.Module):
         """Quark replacement for Llama4TextMoe with SequentialLlama4TextExperts."""
+
+        @staticmethod
+        def _build_config_from_moe_module(moe_model: "Llama4TextMoe") -> "Llama4TextConfig":
+            """Best-effort fallback when Llama4TextMoe.config is missing."""
+            experts = moe_model.experts
+            router = getattr(moe_model, "router", None)
+            shared_expert = getattr(moe_model, "shared_expert", None)
+
+            hidden_size = getattr(moe_model, "hidden_dim", None)
+            if hidden_size is None:
+                hidden_size = getattr(experts, "hidden_size", None)
+            if hidden_size is None and router is not None:
+                hidden_size = getattr(router, "in_features", None)
+            if hidden_size is None and shared_expert is not None and hasattr(shared_expert, "gate_proj"):
+                hidden_size = shared_expert.gate_proj.in_features
+
+            intermediate_size = getattr(experts, "intermediate_size", None)
+            if intermediate_size is None and shared_expert is not None and hasattr(shared_expert, "gate_proj"):
+                intermediate_size = shared_expert.gate_proj.out_features
+
+            num_local_experts = getattr(moe_model, "num_experts", None)
+            if num_local_experts is None:
+                num_local_experts = getattr(experts, "num_experts", None)
+            if num_local_experts is None and router is not None:
+                num_local_experts = getattr(router, "num_experts", None) or getattr(router, "out_features", None)
+
+            num_experts_per_tok = getattr(moe_model, "top_k", None)
+            if num_experts_per_tok is None and router is not None:
+                num_experts_per_tok = getattr(router, "top_k", None)
+
+            if (
+                hidden_size is None
+                or intermediate_size is None
+                or num_local_experts is None
+                or num_experts_per_tok is None
+            ):
+                raise ValueError("Unable to synthesize Llama4TextConfig from module attributes.")
+
+            hidden_act = "silu"
+            if shared_expert is not None and hasattr(shared_expert, "activation_fn"):
+                activation_fn_name = type(shared_expert.activation_fn).__name__.lower()
+                if "gelu" in activation_fn_name:
+                    hidden_act = "gelu"
+
+            return Llama4TextConfig(
+                hidden_size=int(hidden_size),
+                intermediate_size=int(intermediate_size),
+                num_local_experts=int(num_local_experts),
+                num_experts_per_tok=int(num_experts_per_tok),
+                hidden_act=hidden_act,
+            )
 
         def __init__(
             self,
@@ -557,7 +608,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, moe_model: "Llama4TextMoe") -> "QuarkLlama4TextMoe":
+        def from_hf(cls, moe_model: "Llama4TextMoe", reload: bool = False) -> "QuarkLlama4TextMoe":
             """Create new instance from HuggingFace Llama4TextMoe with SequentialLlama4TextExperts."""
             if not isinstance(moe_model.experts, Llama4TextExperts):
                 raise TypeError(
@@ -566,7 +617,8 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
 
             config = getattr(moe_model, "config", None) or getattr(moe_model.experts, "config", None)
             if config is None:
-                raise ValueError("Llama4TextMoe must have config (on moe_model or moe_model.experts)")
+                config = cls._build_config_from_moe_module(moe_model)
+                logger.warning("Llama4TextMoe config missing; synthesized fallback Llama4TextConfig from module attrs.")
 
             old_experts = moe_model.experts
             device = old_experts.gate_up_proj.device
@@ -576,6 +628,11 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
             self = cls(config=config, device=device, dtype=dtype)
             self.router = moe_model.router
             self.shared_expert = moe_model.shared_expert
+
+            if reload:
+                # In reload flow we only need module structure; weights are loaded
+                # from safetensors into the new module afterwards.
+                return self
 
             logger.info("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
             if device == torch.device("meta"):
@@ -642,7 +699,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
 # -----------------------------------------------------------------------------
 
 
-if is_transformers_available():
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(DbrxRouter)
     class QuarkDbrxRouter(nn.Module):
@@ -657,7 +714,7 @@ if is_transformers_available():
             return self.router(hidden_states)
 
         @classmethod
-        def from_hf(cls, router: "DbrxRouter", model_hidden_size: int) -> "QuarkDbrxRouter":
+        def from_hf(cls, router: "DbrxRouter", model_hidden_size: int, reload: bool = False) -> "QuarkDbrxRouter":
             """Fix router and wrap in QuarkDbrxRouter."""
             fix_dbrx_router(router, model_hidden_size)
             return cls(router=router)
@@ -668,7 +725,8 @@ if is_transformers_available():
 
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-    # @register_quark_preprocess(Qwen3MoeTopKRouter)
+
+    @register_quark_preprocess(Qwen3MoeTopKRouter)
     class QuarkQwen3MoeTopKRouter(nn.Module):
         """Quark replacement for Qwen3MoeTopKRouter with linear layer."""
 
@@ -714,7 +772,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
         @classmethod
         @torch.no_grad()
-        def from_hf(cls, router: "Qwen3MoeTopKRouter") -> "QuarkQwen3MoeTopKRouter":
+        def from_hf(cls, router: "Qwen3MoeTopKRouter", reload: bool = False) -> "QuarkQwen3MoeTopKRouter":
             """Create new instance from HuggingFace Qwen3MoeTopKRouter."""
             device = router.weight.device
             dtype = router.weight.dtype

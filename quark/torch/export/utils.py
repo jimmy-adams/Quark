@@ -39,7 +39,7 @@ from quark.torch.quantization.model_transformation import prepare_for_attention_
 from quark.torch.quantization.nn.modules import QuantLinear
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, NonScaledFakeQuantize, ScaledFakeQuantize
 from quark.torch.utils import TPDeviceManager, e4m3fn_to_e4m3fnuz, getattr_recursive, setattr_recursive
-from quark.torch.utils.llm import prepare_for_moe_quant
+from quark.torch.utils.llm import preprocess_for_quantization
 
 if is_accelerate_available():
     from accelerate.utils.modeling import find_tied_parameters, get_state_dict_from_offload, named_module_tensors
@@ -233,7 +233,7 @@ def _build_quantized_model(
 
     # TODO: doing this here, frankly I don't like. We need in the future to have a proper better solution.
     # reload=True: remove `gate_up_proj` in any case, and do not modify the router.
-    prepare_for_moe_quant(model, reload=True)
+    preprocess_for_quantization(model, reload=True)
     # First pass: Handle pre-quantized linears NOT in quantization list
     # These need to be converted to nn.Linear for compatibility
     prequant_converted_count = 0

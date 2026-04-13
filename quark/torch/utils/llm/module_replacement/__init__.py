@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
-from .preprocess_registry import preprocess_for_quantization
+from .preprocess_registry import PREPROCESS_REGISTRY
 from .quark_experts import *  # noqa: F403
 
-__all__ = ["preprocess_for_quantization"]
+__all__ = ["PREPROCESS_REGISTRY"]

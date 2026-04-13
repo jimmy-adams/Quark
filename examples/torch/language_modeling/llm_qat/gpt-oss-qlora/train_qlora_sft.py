@@ -32,7 +32,7 @@ from utils import QuarkQuantArguments
 from quark.contrib.llm_eval import eval_model
 from quark.torch.utils.llm import (
     get_calib_dataloader,
-    prepare_for_moe_quant,
+    preprocess_for_quantization,
 )
 
 
@@ -133,7 +133,7 @@ def main(quark_args, script_args, training_args, model_args):
 
     model = AutoModelForCausalLM.from_pretrained(model_args.model_name_or_path, **model_kwargs)
     model.eval()
-    prepare_for_moe_quant(model)
+    preprocess_for_quantization(model)
 
     tokenizer = transformers.AutoTokenizer.from_pretrained(
         model_args.model_name_or_path, trust_remote_code=model_args.trust_remote_code
