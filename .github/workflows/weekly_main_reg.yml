@@ -5,8 +5,8 @@ name: Weekly Regression test
 
 on:
   schedule:
-    # GitHub Actions cron uses UTC. 02:00 UTC Saturday = 10:00 China Standard Time Saturday.
-    - cron: '0 2 * * 6'
+    # GitHub Actions cron uses UTC. 05:00 UTC Saturday = 13:00 China Standard Time Saturday.
+    - cron: '0 5 * * 6'
   workflow_dispatch:
     inputs:
       jobs-to-run:
