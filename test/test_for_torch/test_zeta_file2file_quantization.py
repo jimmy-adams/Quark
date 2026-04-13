@@ -2,13 +2,17 @@
 # SPDX-License-Identifier: MIT
 #
 
+import importlib
 import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
 import torch
 
-from quark.torch.quantization.config.config import QConfig, QLayerConfig
+from quark.torch.quantization.config.config import FP8E4M3PerTensorSpec, QConfig, QLayerConfig
+from quark.torch.quantization.config.type import ScaleType
 from quark.torch.quantization.file2file_quantization import (
     _build_exclude_aware_quant_config,
     _collect_tensor_names_matching_quark_exclude,
@@ -16,11 +20,13 @@ from quark.torch.quantization.file2file_quantization import (
     _convert_linear_weight_tensor_names_to_module_names,
     _export_config,
     _export_quant_config,
+    _get_model_dtype_from_hf_model_config,
     _get_non_quantized_tensor_names_from_model_safetensors,
     _load_safetensor_with_recover,
     _quantize_and_save_safetensor_shard,
     _recover_compressed_tensors_weights,
     _recover_fp8_weights,
+    _single_stage_quantize_weight,
     quantize_model_per_safetensor,
 )
 
@@ -60,6 +66,218 @@ class _FakeSafeOpen:
 
 def _build_minimal_quant_config(exclude: list[str] | None = None) -> QConfig:
     return QConfig(global_quant_config=QLayerConfig(), exclude=exclude or [])
+
+
+def test_get_model_dtype_from_hf_model_config_prefers_nested_text_dtype() -> None:
+    model_dtype = _get_model_dtype_from_hf_model_config(
+        {
+            "text_config": {"dtype": "bfloat16", "torch_dtype": "float16"},
+            "torch_dtype": "float16",
+            "dtype": "float32",
+        }
+    )
+    assert model_dtype == torch.bfloat16
+
+
+def test_get_model_dtype_from_hf_model_config_falls_back_to_explicit_float32_for_auto() -> None:
+    assert _get_model_dtype_from_hf_model_config({"torch_dtype": "auto"}) == torch.float32
+
+
+def test_get_model_dtype_from_hf_model_config_defaults_when_config_is_missing() -> None:
+    """Verify that a missing Hugging Face config falls back to the explicit file-to-file default dtype."""
+    assert _get_model_dtype_from_hf_model_config(None) == torch.float32
+
+
+def test_weight_dequant_fp8_allocates_output_in_requested_model_dtype(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that FP8 dequantization allocates the output buffer in the requested model dtype."""
+    import quark.common.utils.import_utils as import_utils
+    import quark.torch.quantization.file2file_quantization as file2file_quantization
+
+    fake_triton = types.ModuleType("triton")
+    fake_tl = types.ModuleType("triton.language")
+    fake_triton.__path__ = []
+    fake_triton.cdiv = lambda dividend, divisor: (dividend + divisor - 1) // divisor
+    fake_triton.jit = lambda function: function
+    fake_triton.language = fake_tl
+    fake_tl.constexpr = object()
+
+    captured: dict[str, object] = {}
+
+    class _FakeKernel:
+        def __getitem__(self, grid):  # type: ignore[no-untyped-def]
+            def launcher(
+                x: torch.Tensor,
+                _scale_inv: torch.Tensor,
+                y: torch.Tensor,
+                m_dim: int,
+                n_dim: int,
+                *,
+                BLOCK_SIZE: int,
+            ) -> None:
+                captured["grid"] = grid({"BLOCK_SIZE": BLOCK_SIZE})
+                captured["shape"] = (m_dim, n_dim)
+                captured["dtype"] = y.dtype
+                y.copy_(x.to(y.dtype))
+
+            return launcher
+
+    try:
+        with monkeypatch.context() as context:
+            context.setattr(import_utils, "is_triton_available", lambda: True)
+            context.setitem(sys.modules, "triton", fake_triton)
+            context.setitem(sys.modules, "triton.language", fake_tl)
+            importlib.reload(file2file_quantization)
+            context.setattr(file2file_quantization, "_weight_dequant_kernel", _FakeKernel())
+
+            output = file2file_quantization._weight_dequant_fp8(
+                torch.ones((2, 2), dtype=torch.float16).contiguous(),
+                torch.ones((1, 1), dtype=torch.float32).contiguous(),
+                model_dtype=torch.bfloat16,
+            )
+    finally:
+        importlib.reload(file2file_quantization)
+
+    assert output.dtype == torch.bfloat16
+    assert captured["dtype"] == torch.bfloat16
+    assert captured["grid"] == (1, 1)
+    assert captured["shape"] == (2, 2)
+
+
+def test_single_stage_quantize_weight_promotes_scale_type_to_float32(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded_scale_type: ScaleType | None = None
+    quantized_tensors: dict[str, torch.Tensor] = {}
+
+    class _FakeQuantizer:
+        def __init__(self, scale_type: ScaleType | None) -> None:
+            self.scale = torch.tensor([1.0], dtype=torch.float32)
+            self.zero_point = torch.tensor([0], dtype=torch.int32)
+            self.quant_min = -448
+            self.quant_max = 448
+            self.scale_type = scale_type
+
+        def enable_observer(self) -> None:
+            return None
+
+        def disable_fake_quant(self) -> None:
+            return None
+
+        def __call__(self, _tensor: torch.Tensor) -> torch.Tensor:
+            return _tensor
+
+    class _FakePackMethod:
+        def pack(self, tensor: torch.Tensor, _reorder: bool) -> torch.Tensor:
+            return tensor
+
+    def fake_get_fake_quantize(weight_config):  # type: ignore[no-untyped-def]
+        nonlocal recorded_scale_type
+        recorded_scale_type = weight_config.scale_type
+        return _FakeQuantizer(weight_config.scale_type)
+
+    def fake_scaled_real_quantize(*args, **kwargs):  # type: ignore[no-untyped-def]
+        return args[1]
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.FakeQuantizeBase.get_fake_quantize",
+        staticmethod(fake_get_fake_quantize),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.quark.torch.kernel.scaled_real_quantize",
+        fake_scaled_real_quantize,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.create_pack_method",
+        lambda **_kwargs: _FakePackMethod(),
+    )
+
+    weight_config = FP8E4M3PerTensorSpec(
+        observer_method="min_max", scale_type="float", is_dynamic=False
+    ).to_quantization_spec()
+    _single_stage_quantize_weight(
+        tensor=torch.ones((2, 2), dtype=torch.bfloat16),
+        tensor_name="model.layers.0.q_proj.weight",
+        layer_name="model.layers.0.q_proj",
+        weight_config=weight_config,
+        quantized_tensors=quantized_tensors,
+        output_weight_map=None,
+        safetensor_filename="model-00001.safetensors",
+    )
+
+    assert weight_config.scale_type == ScaleType.float
+    assert recorded_scale_type == ScaleType.float32
+    assert quantized_tensors["model.layers.0.q_proj.weight_scale"].dtype == torch.float32
+
+
+@pytest.mark.parametrize(
+    ("scale_type_name", "expected_scale_type", "expected_scale_dtype"),
+    [
+        pytest.param("float16", ScaleType.float16, torch.float16, id="float16"),
+        pytest.param("bfloat16", ScaleType.bfloat16, torch.bfloat16, id="bfloat16"),
+    ],
+)
+def test_single_stage_quantize_weight_preserves_explicit_low_precision_scale_type(
+    monkeypatch: pytest.MonkeyPatch,
+    scale_type_name: str,
+    expected_scale_type: ScaleType,
+    expected_scale_dtype: torch.dtype,
+) -> None:
+    recorded_scale_type: ScaleType | None = None
+
+    class _FakeQuantizer:
+        def __init__(self, scale_type: ScaleType | None) -> None:
+            self.scale = torch.tensor([1.0], dtype=expected_scale_dtype)
+            self.zero_point = torch.tensor([0], dtype=torch.int32)
+            self.quant_min = -448
+            self.quant_max = 448
+            self.scale_type = scale_type
+
+        def enable_observer(self) -> None:
+            return None
+
+        def disable_fake_quant(self) -> None:
+            return None
+
+        def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
+            return tensor
+
+    class _FakePackMethod:
+        def pack(self, tensor: torch.Tensor, _reorder: bool) -> torch.Tensor:
+            return tensor
+
+    def fake_get_fake_quantize(weight_config):  # type: ignore[no-untyped-def]
+        nonlocal recorded_scale_type
+        recorded_scale_type = weight_config.scale_type
+        return _FakeQuantizer(weight_config.scale_type)
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.FakeQuantizeBase.get_fake_quantize",
+        staticmethod(fake_get_fake_quantize),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.quark.torch.kernel.scaled_real_quantize",
+        lambda *args, **kwargs: args[1],
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.create_pack_method",
+        lambda **_kwargs: _FakePackMethod(),
+    )
+
+    weight_config = FP8E4M3PerTensorSpec(
+        observer_method="min_max", scale_type=scale_type_name, is_dynamic=False
+    ).to_quantization_spec()
+    quantized_tensors: dict[str, torch.Tensor] = {}
+    _single_stage_quantize_weight(
+        tensor=torch.ones((2, 2), dtype=torch.bfloat16),
+        tensor_name="model.layers.0.q_proj.weight",
+        layer_name="model.layers.0.q_proj",
+        weight_config=weight_config,
+        quantized_tensors=quantized_tensors,
+        output_weight_map=None,
+        safetensor_filename="model-00001.safetensors",
+    )
+
+    assert weight_config.scale_type == expected_scale_type
+    assert recorded_scale_type == expected_scale_type
+    assert quantized_tensors["model.layers.0.q_proj.weight_scale"].dtype == expected_scale_dtype
 
 
 def test_convert_linear_weight_name_helpers_cover_module_name_conversion() -> None:
@@ -224,6 +442,7 @@ def test_recover_fp8_weights_validates_quant_method() -> None:
             hf_quant_config_dict={"quant_method": "awq"},
             device="cpu",
             keep_excluded_layers_as_original_model_state=False,
+            model_dtype=torch.float16,
         )
 
 
@@ -246,10 +465,116 @@ def test_recover_fp8_weights_keeps_excluded_layers_in_original_format(monkeypatc
         hf_quant_config_dict={"quant_method": "fp8"},
         device="cpu",
         keep_excluded_layers_as_original_model_state=True,
+        model_dtype=torch.float16,
         keep_original_model_state_tensor_names_set={"model.layers.0.q_proj.weight"},
     )
     assert "model.layers.0.q_proj.weight" in recovered_tensors
     assert "model.layers.0.q_proj.weight_scale" in recovered_tensors
+
+
+def test_recover_fp8_weights_dequantizes_same_file_scale_inv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that FP8 recovery dequantizes weights when ``_scale_inv`` lives in the same shard."""
+    weight_name = "model.layers.0.q_proj.weight"
+    scale_inv_name = f"{weight_name}_scale_inv"
+    expected_weight = torch.full((2, 2), 4.0, dtype=torch.float16)
+    tensor_map = {
+        weight_name: torch.ones((2, 2), dtype=torch.float16),
+        scale_inv_name: torch.full((2, 2), 2.0, dtype=torch.float16),
+    }
+    recorded_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    emptied_devices: list[str] = []
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        assert framework == "pt"
+        assert isinstance(device, str)
+        return _FakeSafeOpen(tensor_map=tensor_map)
+
+    def fake_weight_dequant_fp8(
+        weight: torch.Tensor,
+        scale_inv: torch.Tensor,
+        block_size: int = 128,
+        *,
+        model_dtype: torch.dtype,
+    ) -> torch.Tensor:
+        assert block_size == 128
+        recorded_calls.append((weight, scale_inv, model_dtype))
+        return expected_weight
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization._weight_dequant_fp8", fake_weight_dequant_fp8)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda device: emptied_devices.append(str(device)),
+    )
+
+    recovered_tensors = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.float16,
+    )
+
+    assert len(recorded_calls) == 1
+    assert torch.equal(recorded_calls[0][0], tensor_map[weight_name])
+    assert torch.equal(recorded_calls[0][1], tensor_map[scale_inv_name])
+    assert recorded_calls[0][2] == torch.float16
+    assert torch.equal(recovered_tensors[weight_name], expected_weight)
+    assert emptied_devices == ["cpu"]
+
+
+def test_recover_fp8_weights_uses_cross_file_scale_inv_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that FP8 recovery dequantizes weights with a preloaded cross-file ``_scale_inv`` cache."""
+    weight_name = "model.layers.0.q_proj.weight"
+    scale_inv_name = f"{weight_name}_scale_inv"
+    expected_weight = torch.full((2, 2), 5.0, dtype=torch.float16)
+    tensor_map = {
+        weight_name: torch.ones((2, 2), dtype=torch.float16),
+    }
+    cached_scale_inv = torch.full((2, 2), 3.0, dtype=torch.float16)
+    recorded_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    emptied_devices: list[str] = []
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        assert framework == "pt"
+        assert isinstance(device, str)
+        return _FakeSafeOpen(tensor_map=tensor_map)
+
+    def fake_weight_dequant_fp8(
+        weight: torch.Tensor,
+        scale_inv: torch.Tensor,
+        block_size: int = 128,
+        *,
+        model_dtype: torch.dtype,
+    ) -> torch.Tensor:
+        assert block_size == 128
+        recorded_calls.append((weight, scale_inv, model_dtype))
+        return expected_weight
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization._weight_dequant_fp8", fake_weight_dequant_fp8)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda device: emptied_devices.append(str(device)),
+    )
+
+    recovered_tensors = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.float16,
+        scale_inv_cache={scale_inv_name: cached_scale_inv},
+    )
+
+    assert len(recorded_calls) == 1
+    assert torch.equal(recorded_calls[0][0], tensor_map[weight_name])
+    assert torch.equal(recorded_calls[0][1], cached_scale_inv)
+    assert recorded_calls[0][2] == torch.float16
+    assert torch.equal(recovered_tensors[weight_name], expected_weight)
+    assert emptied_devices == ["cpu"]
 
 
 @pytest.mark.parametrize(
@@ -290,6 +615,7 @@ def test_load_safetensor_with_recover_dispatches_by_quant_method(
         quant_config=_build_minimal_quant_config(),
         device="cpu",
         keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.float16,
         hf_model_config={"quantization_config": {"quant_method": quant_method}},
     )
     assert dispatch_record["method"] == expected_dispatch
@@ -340,6 +666,7 @@ def test_quantize_and_save_safetensor_shard_handles_preexisting_packed_and_scale
         quant_config=_build_minimal_quant_config(),
         device="cpu",
         keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.float16,
         output_weight_map=output_weight_map,
     )
 
@@ -355,6 +682,7 @@ def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
 ) -> None:
     quant_config = _build_minimal_quant_config(exclude=["*.q_proj"])
     recorded_keep_set: set[str] = set()
+    recorded_model_dtype: torch.dtype | None = None
 
     def fake_get_hf_model_config(_path: str) -> dict:
         return {"torch_dtype": "float16"}
@@ -363,7 +691,7 @@ def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
         return None
 
     def fake_get_safetensor_files(_path: str) -> list[str]:
-        return ["model-00001.safetensors"]
+        return ["model.safetensors-00091-of-00094.safetensors"]
 
     def fake_get_non_quantized(_path: str) -> set[str]:
         return {"model.layers.0.q_proj.weight"}
@@ -372,7 +700,9 @@ def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
         return {"model.layers.0.q_proj.weight", "model.layers.1.q_proj.weight"}
 
     def fake_quantize_shard(**kwargs) -> None:  # type: ignore[no-untyped-def]
+        nonlocal recorded_model_dtype
         recorded_keep_set.update(kwargs["keep_original_model_state_tensor_names_set"])
+        recorded_model_dtype = kwargs["model_dtype"]
 
     def fake_build_exclude_aware_quant_config(
         _pretrained_model_path: str,
@@ -421,9 +751,95 @@ def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
         device="cpu",
     )
     assert recorded_keep_set == {"model.layers.1.q_proj.weight"}
+    assert recorded_model_dtype == torch.float16
 
 
-def test_quantize_model_per_safetensor_restores_default_dtype_on_fp8_cpu_early_return(
+def test_quantize_model_per_safetensor_loads_and_cleans_fp8_scale_inv_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Verify that FP8 file-to-file quantization preloads and releases the cross-file scale_inv cache."""
+    quant_config = _build_minimal_quant_config()
+    fake_weight_map = {
+        "model.layers.0.q_proj.weight": "model-00091-of-00092.safetensors",
+        "model.layers.0.q_proj.weight_scale_inv": "model-00092-of-00092.safetensors",
+    }
+    fake_scale_inv_cache = {
+        "model.layers.0.q_proj.weight_scale_inv": torch.ones((2, 2), dtype=torch.float16),
+    }
+    quantize_call_kwargs: dict[str, object] = {}
+    export_call_kwargs: dict[str, object] = {}
+    emptied_devices: list[str] = []
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_hf_model_config",
+        lambda _path: {"torch_dtype": "float16"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        lambda _hf_model_config: {"quant_method": "fp8"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._load_weight_map",
+        lambda _path: fake_weight_map,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._build_cross_file_scale_inv_cache",
+        lambda _path, weight_map, device: (
+            fake_scale_inv_cache if weight_map is fake_weight_map and str(device) == "cuda:0" else {}
+        ),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        lambda _path: ["model-00091-of-00092.safetensors"],
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._quantize_and_save_safetensor_shard",
+        lambda **kwargs: quantize_call_kwargs.update(kwargs),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._build_exclude_aware_quant_config",
+        lambda _pretrained_model_path, input_quant_config, _hf_model_config, _keep_original: input_quant_config,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._export_config",
+        lambda pretrained_model_path,
+        exported_quant_config,
+        save_path,
+        weight_map,
+        hf_model_config: export_call_kwargs.update(
+            {
+                "pretrained_model_path": pretrained_model_path,
+                "quant_config": exported_quant_config,
+                "save_path": save_path,
+                "weight_map": weight_map,
+                "hf_model_config": hf_model_config,
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda device: emptied_devices.append(str(device)),
+    )
+
+    quantize_model_per_safetensor(
+        pretrained_model_path="unused-pretrained-path",
+        quant_config=quant_config,
+        save_path=str(tmp_path / "export"),
+        keep_excluded_layers_as_original_model_state=False,
+        device="cuda:0",
+    )
+
+    assert quantize_call_kwargs["source_weight_map"] is fake_weight_map
+    assert quantize_call_kwargs["scale_inv_cache"] is fake_scale_inv_cache
+    assert quantize_call_kwargs["model_dtype"] == torch.float16
+    assert export_call_kwargs["pretrained_model_path"] == "unused-pretrained-path"
+    assert export_call_kwargs["quant_config"] is quant_config
+    assert export_call_kwargs["save_path"] == str(tmp_path / "export")
+    assert export_call_kwargs["hf_model_config"] == {"torch_dtype": "float16"}
+    assert emptied_devices == ["cuda:0"]
+
+
+def test_quantize_model_per_safetensor_does_not_mutate_default_dtype_on_fp8_cpu_early_return(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     original_default_dtype = torch.get_default_dtype()
@@ -437,20 +853,17 @@ def test_quantize_model_per_safetensor_restores_default_dtype_on_fp8_cpu_early_r
         lambda _hf_model_config: {"quant_method": "fp8"},
     )
 
-    try:
-        quantize_model_per_safetensor(
-            pretrained_model_path="unused-pretrained-path",
-            quant_config=_build_minimal_quant_config(),
-            save_path="unused-export-path",
-            keep_excluded_layers_as_original_model_state=False,
-            device="cpu",
-        )
-        assert torch.get_default_dtype() == original_default_dtype
-    finally:
-        torch.set_default_dtype(original_default_dtype)
+    quantize_model_per_safetensor(
+        pretrained_model_path="unused-pretrained-path",
+        quant_config=_build_minimal_quant_config(),
+        save_path="unused-export-path",
+        keep_excluded_layers_as_original_model_state=False,
+        device="cpu",
+    )
+    assert torch.get_default_dtype() == original_default_dtype
 
 
-def test_quantize_model_per_safetensor_restores_default_dtype_when_processing_raises(
+def test_quantize_model_per_safetensor_does_not_mutate_default_dtype_when_processing_raises(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     original_default_dtype = torch.get_default_dtype()
@@ -477,18 +890,15 @@ def test_quantize_model_per_safetensor_restores_default_dtype_when_processing_ra
         fake_get_safetensor_files,
     )
 
-    try:
-        with pytest.raises(RuntimeError, match="synthetic failure"):
-            quantize_model_per_safetensor(
-                pretrained_model_path="unused-pretrained-path",
-                quant_config=_build_minimal_quant_config(),
-                save_path="unused-export-path",
-                keep_excluded_layers_as_original_model_state=False,
-                device="cpu",
-            )
-        assert torch.get_default_dtype() == original_default_dtype
-    finally:
-        torch.set_default_dtype(original_default_dtype)
+    with pytest.raises(RuntimeError, match="synthetic failure"):
+        quantize_model_per_safetensor(
+            pretrained_model_path="unused-pretrained-path",
+            quant_config=_build_minimal_quant_config(),
+            save_path="unused-export-path",
+            keep_excluded_layers_as_original_model_state=False,
+            device="cpu",
+        )
+    assert torch.get_default_dtype() == original_default_dtype
 
 
 def test_export_quant_config_writes_sorted_exclude_list(tmp_path: Path) -> None:

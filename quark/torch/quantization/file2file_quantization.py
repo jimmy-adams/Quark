@@ -54,11 +54,13 @@ from quark.common.utils.import_utils import (
 )
 from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
-from quark.torch.quantization.config.type import Dtype
+from quark.torch.quantization.config.type import Dtype, ScaleType
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils.pack import create_pack_method
 
 logger = ScreenLogger(__name__)
+
+_FILE2FILE_DEFAULT_MODEL_DTYPE = torch.float32
 
 if is_triton_available():
     import triton  # type: ignore[import-untyped]
@@ -216,14 +218,20 @@ if is_triton_available():
         y = x * s
         tl.store(y_ptr + offs, y, mask=mask)
 
-    def _weight_dequant_fp8(x: torch.Tensor, s: torch.Tensor, block_size: int = 128) -> torch.Tensor:
+    def _weight_dequant_fp8(
+        x: torch.Tensor,
+        s: torch.Tensor,
+        block_size: int = 128,
+        *,
+        model_dtype: torch.dtype,
+    ) -> torch.Tensor:
         """
         Dequantize FP8 weight tensor using inverse scale with Triton kernel.
         """
         assert x.is_contiguous() and s.is_contiguous(), "Input tensors must be contiguous"
         assert x.dim() == 2 and s.dim() == 2, "Input tensors must have 2 dimensions"
         M, N = x.size()
-        y = torch.empty_like(x, dtype=torch.get_default_dtype())
+        y = torch.empty_like(x, dtype=model_dtype)
 
         def grid(meta: dict[str, int]) -> tuple[int, int]:
             return (triton.cdiv(M, meta["BLOCK_SIZE"]), triton.cdiv(N, meta["BLOCK_SIZE"]))
@@ -247,6 +255,44 @@ def _get_hf_model_config(pretrained_model_path: str) -> MappingProxyType[str, An
     with open(os.path.join(pretrained_model_path, "config.json")) as f:
         config = json.load(f)
     return MappingProxyType(config)
+
+
+def _get_model_dtype_from_hf_model_config(
+    hf_model_config: MappingProxyType[str, Any] | dict[str, Any] | None,
+) -> torch.dtype:
+    """
+    Resolve the model compute dtype from Hugging Face config without mutating global state.
+
+    Priority:
+
+    1. ``text_config["dtype"]`` for nested text backbones.
+    2. ``text_config["torch_dtype"]`` for nested text backbones.
+    3. Root ``torch_dtype`` for standard Hugging Face checkpoints.
+    4. Root ``dtype`` for legacy or alternate checkpoints.
+
+    If the config does not provide a concrete dtype string, or provides ``"auto"``,
+    this function falls back to explicit ``torch.float32``.
+
+    :param MappingProxyType[str, Any] | dict[str, Any] | None hf_model_config: Hugging Face
+        model config loaded from ``config.json``.
+
+    :return: Dtype to use for local tensor allocations during file-to-file processing.
+    :rtype: torch.dtype
+    """
+    if hf_model_config is None:
+        return _FILE2FILE_DEFAULT_MODEL_DTYPE
+
+    text_config = hf_model_config.get("text_config")
+    text_config = text_config if isinstance(text_config, dict) else {}
+    huggingface_config_dtype_string = (
+        text_config.get("dtype")
+        or text_config.get("torch_dtype")
+        or hf_model_config.get("torch_dtype")
+        or hf_model_config.get("dtype")
+    )
+    if isinstance(huggingface_config_dtype_string, str) and huggingface_config_dtype_string.lower() != "auto":
+        return Dtype.from_str(huggingface_config_dtype_string).to_torch_packed_dtype()
+    return _FILE2FILE_DEFAULT_MODEL_DTYPE
 
 
 def _get_quantization_config(hf_model_config: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -580,6 +626,8 @@ def _recover_fp8_weights(
     hf_quant_config_dict: dict[str, Any],
     device: str | torch.device,
     keep_excluded_layers_as_original_model_state: bool,
+    *,
+    model_dtype: torch.dtype,
     weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
     keep_original_model_state_tensor_names_set: set[str] | None = None,
@@ -612,6 +660,8 @@ def _recover_fp8_weights(
         (pre-quantized) weights during recovery instead of being skipped or zeroed out.
     :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must bypass FP8
         dequantization and keep source tensors unchanged. Defaults to ``None``.
+    :param torch.dtype model_dtype: Floating-point dtype to use for dequantized FP8
+        output tensors. Defaults to explicit ``torch.float32``.
 
     :return: Dictionary of tensor name to tensor with dequantized weights.
     :rtype: dict[str, torch.Tensor]
@@ -648,7 +698,11 @@ def _recover_fp8_weights(
                     # Load weight and scale_inv from current file, dequantize
                     weight = f.get_tensor(weight_name)
                     scale_inv = f.get_tensor(scale_inv_name)
-                    recovered_tensors[weight_name] = _weight_dequant_fp8(weight, scale_inv)
+                    recovered_tensors[weight_name] = _weight_dequant_fp8(
+                        weight,
+                        scale_inv,
+                        model_dtype=model_dtype,
+                    )
                     fp8_weight_count += 1
                     # Free tensors immediately after dequantization
                     del weight, scale_inv
@@ -657,7 +711,11 @@ def _recover_fp8_weights(
                     # Load scale_inv from pre-loaded cache -> target device
                     weight = f.get_tensor(weight_name)
                     scale_inv = scale_inv_cache[scale_inv_name].to(device)
-                    recovered_tensors[weight_name] = _weight_dequant_fp8(weight, scale_inv)
+                    recovered_tensors[weight_name] = _weight_dequant_fp8(
+                        weight,
+                        scale_inv,
+                        model_dtype=model_dtype,
+                    )
                     fp8_weight_count += 1
                     del weight, scale_inv
                     _empty_cache_if_cuda(device)
@@ -687,6 +745,8 @@ def _load_safetensor_with_recover(
     quant_config: QConfig,
     device: str | torch.device,
     keep_excluded_layers_as_original_model_state: bool,
+    *,
+    model_dtype: torch.dtype,
     hf_model_config: dict[str, Any] | None = None,
     weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
@@ -721,6 +781,8 @@ def _load_safetensor_with_recover(
         Defaults to ``True``.
     :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must keep original
         source data and bypass recovery logic. Defaults to ``None``.
+    :param torch.dtype model_dtype: Floating-point dtype to use for recovered FP8
+        tensors. Defaults to explicit ``torch.float32``.
 
     :return: Dictionary of tensor name to tensor with decompressed/dequantized weights.
     :rtype: dict[str, torch.Tensor]
@@ -734,14 +796,15 @@ def _load_safetensor_with_recover(
         if hf_quant_method == "fp8":
             # FP8 format: quant_method == "fp8"
             return _recover_fp8_weights(
-                safetensor_path,
-                quant_config,
-                hf_quant_config_dict,
-                device,
-                keep_excluded_layers_as_original_model_state,
-                weight_map,
-                scale_inv_cache,
+                safetensor_path=safetensor_path,
+                quant_config=quant_config,
+                hf_quant_config_dict=hf_quant_config_dict,
+                device=device,
+                keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
                 keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+                model_dtype=model_dtype,
+                weight_map=weight_map,
+                scale_inv_cache=scale_inv_cache,
             )
 
         elif hf_quant_method == "compressed-tensors":
@@ -785,6 +848,10 @@ def _single_stage_quantize_weight(
 
     :return: None
     """
+    weight_config = copy.deepcopy(weight_config)
+    if weight_config.scale_format != "e8m0" and weight_config.scale_type == ScaleType.float:
+        weight_config.scale_type = ScaleType.float32
+
     dtype = weight_config.dtype
     quantizer = FakeQuantizeBase.get_fake_quantize(weight_config)
     quantizer.enable_observer()
@@ -862,14 +929,18 @@ def _progressive_quantize_weight(
     assert len(weight_config_stages) == 2, (
         f"Progressive quantization for {layer_name} requires exactly 2 stages, got {len(weight_config_stages)}"
     )
-    first_stage_config = weight_config_stages[0]
-    second_stage_config = weight_config_stages[1]
+    first_stage_config = copy.deepcopy(weight_config_stages[0])
+    second_stage_config = copy.deepcopy(weight_config_stages[1])
     assert isinstance(first_stage_config, QTensorConfig), (
         f"First stage weight config for {layer_name} must be QTensorConfig"
     )
     assert isinstance(second_stage_config, QTensorConfig), (
         f"Second stage weight config for {layer_name} must be QTensorConfig"
     )
+
+    for stage_config in (first_stage_config, second_stage_config):
+        if stage_config.scale_format != "e8m0" and stage_config.scale_type == ScaleType.float:
+            stage_config.scale_type = ScaleType.float32
 
     # Stage 1: Quantize the original weight (e.g., FP16/BF16 -> FP8)
     first_stage_quantizer = FakeQuantizeBase.get_fake_quantize(first_stage_config)
@@ -945,6 +1016,8 @@ def _quantize_and_save_safetensor_shard(
     quant_config: QConfig,
     device: str | torch.device,
     keep_excluded_layers_as_original_model_state: bool,
+    *,
+    model_dtype: torch.dtype,
     keep_original_model_state_tensor_names_set: set[str] | None = None,
     output_weight_map: dict[str, str] | None = None,
     input_scale_dict: dict[str, torch.Tensor] | None = None,
@@ -975,6 +1048,8 @@ def _quantize_and_save_safetensor_shard(
         Defaults to ``None``.
     :param dict[str, torch.Tensor] | None scale_inv_cache: Pre-loaded cache of scale_inv
         tensors that are stored in different files from their weights. Defaults to ``None``.
+    :param torch.dtype model_dtype: Floating-point dtype to use for recovered FP8
+        tensors in this shard. Defaults to explicit ``torch.float32``.
     :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must keep original
         source data and bypass recovery logic. Defaults to ``None``.
     This function writes the quantized shard to disk. If ``output_weight_map`` is provided,
@@ -983,14 +1058,15 @@ def _quantize_and_save_safetensor_shard(
     safetensor_filename = os.path.basename(safetensor_path)
     logger.info(f"Loading {safetensor_filename}...")
     tensors = _load_safetensor_with_recover(
-        safetensor_path,
-        quant_config,
-        device,
-        keep_excluded_layers_as_original_model_state,
-        hf_model_config,
-        source_weight_map,
-        scale_inv_cache,
+        safetensor_path=safetensor_path,
+        quant_config=quant_config,
+        device=device,
+        keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
+        hf_model_config=hf_model_config,
+        weight_map=source_weight_map,
+        scale_inv_cache=scale_inv_cache,
         keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+        model_dtype=model_dtype,
     )
     quantized_tensors: dict[str, torch.Tensor] = {}
 
@@ -1096,82 +1172,71 @@ def quantize_model_per_safetensor(
     source_weight_map: dict[str, str] | None = None
     scale_inv_cache: dict[str, torch.Tensor] | None = None
     hf_model_config = _get_hf_model_config(pretrained_model_path)
+    model_dtype = _get_model_dtype_from_hf_model_config(hf_model_config)
 
-    # Set the default dtype for the model
-    original_default_dtype = torch.get_default_dtype()
-    try:
-        if "torch_dtype" in hf_model_config:
-            torch.set_default_dtype(Dtype.from_str(hf_model_config["torch_dtype"]).to_torch_packed_dtype())
+    quant_config_dict = _get_quantization_config(hf_model_config)
+    is_fp8_model = quant_config_dict is not None and quant_config_dict.get("quant_method") == "fp8"
 
-        quant_config_dict = _get_quantization_config(hf_model_config)
-        is_fp8_model = quant_config_dict is not None and quant_config_dict.get("quant_method") == "fp8"
+    if is_fp8_model and not str(device).startswith("cuda"):
+        logger.error(
+            "FP8 model dequantization requires a CUDA device (Triton kernel), "
+            f"but got device='{device}'. Please use device='cuda' or 'cuda:<id>'."
+        )
+        return
 
-        if is_fp8_model and not str(device).startswith("cuda"):
-            logger.error(
-                "FP8 model dequantization requires a CUDA device (Triton kernel), "
-                f"but got device='{device}'. Please use device='cuda' or 'cuda:<id>'."
-            )
-            return
+    if is_fp8_model:
+        source_weight_map = _load_weight_map(pretrained_model_path)
+        if source_weight_map is not None:
+            logger.info(f"Loaded weight_map with {len(source_weight_map)} entries from model.safetensors.index.json")
+            scale_inv_cache = _build_cross_file_scale_inv_cache(pretrained_model_path, source_weight_map, device=device)
 
-        if is_fp8_model:
-            source_weight_map = _load_weight_map(pretrained_model_path)
-            if source_weight_map is not None:
-                logger.info(
-                    f"Loaded weight_map with {len(source_weight_map)} entries from model.safetensors.index.json"
-                )
-                scale_inv_cache = _build_cross_file_scale_inv_cache(
-                    pretrained_model_path, source_weight_map, device=device
-                )
+    output_weight_map: dict[str, str] = {}
+    safetensor_files = _get_safetensor_files(pretrained_model_path)
+    logger.info(f"Found {len(safetensor_files)} safetensors files to process")
+    os.makedirs(save_path, exist_ok=True)
 
-        output_weight_map: dict[str, str] = {}
-        safetensor_files = _get_safetensor_files(pretrained_model_path)
-        logger.info(f"Found {len(safetensor_files)} safetensors files to process")
-        os.makedirs(save_path, exist_ok=True)
+    keep_original_model_state_tensor_names_set: set[str] = set()
+    if keep_excluded_layers_as_original_model_state:
+        # Find tensors that are already quantized in the HF model but excluded from Quark quantization,
+        # these must be kept as-is from the original model state.
+        non_quantized_tensor_names = _get_non_quantized_tensor_names_from_model_safetensors(pretrained_model_path)
+        excluded_tensor_names = _collect_tensor_names_matching_quark_exclude(pretrained_model_path, quant_config)
+        for excluded_tensor_name in excluded_tensor_names:
+            if excluded_tensor_name not in non_quantized_tensor_names:
+                keep_original_model_state_tensor_names_set.add(excluded_tensor_name)
 
-        keep_original_model_state_tensor_names_set: set[str] = set()
-        if keep_excluded_layers_as_original_model_state:
-            # Find tensors that are already quantized in the HF model but excluded from Quark quantization,
-            # these must be kept as-is from the original model state.
-            non_quantized_tensor_names = _get_non_quantized_tensor_names_from_model_safetensors(pretrained_model_path)
-            excluded_tensor_names = _collect_tensor_names_matching_quark_exclude(pretrained_model_path, quant_config)
-            for excluded_tensor_name in excluded_tensor_names:
-                if excluded_tensor_name not in non_quantized_tensor_names:
-                    keep_original_model_state_tensor_names_set.add(excluded_tensor_name)
-
-        for index, safetensor_path in enumerate(safetensor_files):
-            logger.info(f"Processing {index + 1}/{len(safetensor_files)}: {os.path.basename(safetensor_path)}")
-            _quantize_and_save_safetensor_shard(
-                safetensor_path=safetensor_path,
-                export_path=save_path,
-                quant_config=quant_config,
-                output_weight_map=output_weight_map,
-                hf_model_config=hf_model_config,
-                source_weight_map=source_weight_map,
-                scale_inv_cache=scale_inv_cache,
-                keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
-                keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
-                device=device,
-            )
-
-        # Free the cache after processing
-        if scale_inv_cache is not None:
-            del scale_inv_cache
-            _empty_cache_if_cuda(device)
-
-        quant_config = _build_exclude_aware_quant_config(
-            pretrained_model_path, quant_config, hf_model_config, keep_excluded_layers_as_original_model_state
+    for index, safetensor_path in enumerate(safetensor_files):
+        logger.info(f"Processing {index + 1}/{len(safetensor_files)}: {os.path.basename(safetensor_path)}")
+        _quantize_and_save_safetensor_shard(
+            safetensor_path=safetensor_path,
+            export_path=save_path,
+            quant_config=quant_config,
+            output_weight_map=output_weight_map,
+            hf_model_config=hf_model_config,
+            source_weight_map=source_weight_map,
+            scale_inv_cache=scale_inv_cache,
+            keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
+            keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+            device=device,
+            model_dtype=model_dtype,
         )
 
-        _export_config(
-            pretrained_model_path,
-            quant_config,
-            save_path,
-            output_weight_map,
-            hf_model_config,
-        )
-    finally:
-        # Restore the original default dtype to avoid polluting global state.
-        torch.set_default_dtype(original_default_dtype)
+    # Free the cache after processing
+    if scale_inv_cache is not None:
+        del scale_inv_cache
+        _empty_cache_if_cuda(device)
+
+    quant_config = _build_exclude_aware_quant_config(
+        pretrained_model_path, quant_config, hf_model_config, keep_excluded_layers_as_original_model_state
+    )
+
+    _export_config(
+        pretrained_model_path,
+        quant_config,
+        save_path,
+        output_weight_map,
+        hf_model_config,
+    )
 
 
 def _copy_json_and_py_files(src_dir: str, dst_dir: str) -> None:

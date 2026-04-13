@@ -72,6 +72,8 @@ PER_TENSOR_OBSERVER_METHOD_MAP: dict[str, type[ObserverBase]] = {
 
 SCALE_TYPE_MAP = {
     "float32": ScaleType.float32,
+    "float16": ScaleType.float16,
+    "bfloat16": ScaleType.bfloat16,
     "float": ScaleType.float,
     "power_of_2": ScaleType.pof2,
     "float8_e5m3": ScaleType.float8_e5m3,
