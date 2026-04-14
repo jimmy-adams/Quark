@@ -145,98 +145,62 @@ jobs:
       with:
         required-gpus: 1
     - name: Build wheel for branch ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
       run: |
-        DOCKER_RUN_CMD="docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1"
-
         if [[ ${{ github.ref_type }} == "tag" || ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == release/* ]]; then
           echo "Building quark release package using ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
-          ${DOCKER_RUN_CMD} \
-            -e QUARK_RELEASE=TRUE \
-            ${{ steps.docker-pull.outputs.image }} \
-            bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy && \
-              ${GITHUB_WORKSPACE}/tools/packaging.sh \
-                ${{ env.PYTHON_VERSION }} \
-                ${GITHUB_WORKSPACE}/quark-local-copy \
-                ${{ env.ONNXRUNTIME_VERSION }} \
-                ${{ env.PYTORCH_VERSION }} \
-                ${{ env.TRANSFORMERS_VERSION }} \
-                ${{ env.ACCELERATOR_VERSION }} \
-                output_whl"
+          echo "build_type=release" >> ${GITHUB_ENV}
         elif [[ ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} == customer/* ]]; then
           echo "Building quark package for customer drop using ${{ github.ref_type }} ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }}"
-          ${DOCKER_RUN_CMD} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy \
-            && ${GITHUB_WORKSPACE}/tools/packaging.sh \
-              ${{ env.PYTHON_VERSION }} \
-              ${GITHUB_WORKSPACE}/quark-local-copy \
-              ${{ env.ONNXRUNTIME_VERSION }} \
-              ${{ env.PYTORCH_VERSION }} \
-              ${{ env.TRANSFORMERS_VERSION }} \
-              ${{ env.ACCELERATOR_VERSION }} \
-              output_whl"
+          echo "build_type=customer" >> ${GITHUB_ENV}
         else
           echo "Quark CI only build and upload release branches or tags!"
           exit 1
         fi
+    - name: Build wheel (release)
+      if: env.build_type == 'release'
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c 'cd ${GITHUB_WORKSPACE}/quark-local-copy && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl'"
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
+          QUARK_RELEASE=TRUE
+    - name: Build wheel (customer)
+      if: env.build_type == 'customer'
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c 'cd ${GITHUB_WORKSPACE}/quark-local-copy && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl'"
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
       if: ${{ startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'release/') == false && startsWith(needs.parse_workflow_inputs.outputs.must_use_branch_name, 'customer/') == false && needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G  \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt/huggingface/:/group/amdneuralopt/huggingface/ \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e QUARK_TEST_WITH_SLOW="0" \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
-          ${{ env.PYTHON_VERSION }} \
-          ${GITHUB_WORKSPACE}/quark-local-copy \
-          ${{ env.ONNXRUNTIME_VERSION }} \
-          ${{ env.PYTORCH_VERSION }} \
-          ${{ env.TRANSFORMERS_VERSION }} \
-          all \
-          true \
-          ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} \
-          ${{ env.ACCELERATOR_VERSION }}"
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all true ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} ${{ env.ACCELERATOR_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt/huggingface/:/group/amdneuralopt/huggingface/
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          QUARK_TEST_WITH_SLOW=0
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
@@ -333,43 +297,22 @@ jobs:
       with:
         required-gpus: 1
     - name: Build with sphinx
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e QUARK_RELEASE=TRUE \
-        -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "cd ${GITHUB_WORKSPACE}/quark-local-copy/docs && \
-          ${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh \
-          ${{ env.PYTHON_VERSION }} \
-          ${GITHUB_WORKSPACE}/quark-local-copy \
-          ${{ env.ONNXRUNTIME_VERSION }} \
-          ${{ env.PYTORCH_VERSION }} \
-          ${{ env.TRANSFORMERS_VERSION }} \
-          ${{ env.ACCELERATOR_VERSION }}"
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c 'cd ${GITHUB_WORKSPACE}/quark-local-copy/docs && ${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          QUARK_RELEASE=TRUE
+          QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
     - name: Rename Quark repo's .git/ subfolder
       run: |
         # Some `git` clients work with nested git repos (aka a github.com/amd/quark clone nested within internal quark repo),

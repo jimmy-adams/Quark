@@ -141,55 +141,33 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: 1
-    - name: Run Vision Regression Test
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
+    - name: Print test information
       run: |
         echo "Github Workspace: ${{ github.workspace }}"
-        echo "HF_HOME: ${HF_HOME}"
-        echo "HF_HUB_OFFLINE: ${HF_HUB_OFFLINE}"
-        echo "LOCAL_DATA_CACHE: $LOCAL_DATA_CACHE"
-        echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
-        echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
+        echo "HF_HOME: /group/amdneuralopt/huggingface/"
+        echo "HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}"
+        echo "LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/"
+        echo "LOCAL_MODEL_CACHE: /group/amdneuralopt/"
+        echo "CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}"
         echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
-
-        # This single command now runs inside the docker container
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-        -e GITHUB_ACTIONS=True \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_regression_test.sh \
-          "${{ matrix.notebook_name }}" \
-          "${{ matrix.notebook_path }}" \
-          "${GITHUB_WORKSPACE}" \
-          "${{ env.PYTHON_VERSION }}" \
-          "${{ env.ONNXRUNTIME_VERSION }}" \
-          "${{ env.PYTORCH_VERSION }}" \
-          "${{ env.ACCELERATOR_VERSION }}" \
-          "${{ env.TRANSFORMERS_VERSION }}"
+    - name: Run Vision Regression Test
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash ${GITHUB_WORKSPACE}/tools/ci/run_onnx_regression_test.sh '${{ matrix.notebook_name }}' '${{ matrix.notebook_path }}' '${GITHUB_WORKSPACE}' '${{ env.PYTHON_VERSION }}' '${{ env.ONNXRUNTIME_VERSION }}' '${{ env.PYTORCH_VERSION }}' '${{ env.ACCELERATOR_VERSION }}' '${{ env.TRANSFORMERS_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          GITHUB_ACTIONS=True
     - name: Upload logs
       if: always()
       uses: actions/upload-artifact@v3
@@ -215,58 +193,22 @@ jobs:
       run: |
         echo "${{ needs.prepare-matrix.outputs.matrix_yaml }}" > matrix.yaml
     - name: Consolidate Reports and Send Email
-      env:
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        docker run \
-        --rm \
-        --network=host \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME="${HF_HOME}" \
-        -e HF_TOKEN="${HF_TOKEN}" \
-        -e HF_HUB_OFFLINE="${HF_HUB_OFFLINE}" \
-        -e LOCAL_MODEL_CACHE="${LOCAL_MODEL_CACHE}" \
-        -e LOCAL_DATA_CACHE="${LOCAL_DATA_CACHE}" \
-        -e WORKSPACE_ROOT_DIR="${{ github.workspace }}" \
-        -e GITHUB_ACTIONS=True \
-        rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1 \
-        bash -c '
-          set -ex
-          cd "${WORKSPACE_ROOT_DIR}"
-
-          pip install -r tools/ci/requirements.txt
-          pip install quark-dashboard --no-cache \
-            --trusted-host xcoartifactory.xilinx.com \
-            -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
-
-          echo "[INFO] Analyzing regression results..."
-          cp tools/ci/sphinx_reg_result/index_onnx.rst tools/ci/sphinx_reg_result/index.rst
-          python tools/ci/analyze_onnx_reg_results.py \
-            "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
-            "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
-            "${WORKSPACE_ROOT_DIR}/tools/ci/golden" \
-            "nightly"
-
-          echo "[INFO] Building sphinx report..."
-          cd docs
-          bash install_requirements.sh
-          pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
-          cd ../tools/ci/
-          mkdir -p sphinx_reg_result
-          cp -r ../../logs_regression_test/* ./sphinx_reg_result/
-          sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback
-        '
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1
+        accelerator-version: rocm
+        command: "bash -c 'set -ex && cd ${WORKSPACE_ROOT_DIR} && pip install -r tools/ci/requirements.txt && pip install quark-dashboard --no-cache --trusted-host xcoartifactory.xilinx.com -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/ && echo \"[INFO] Analyzing regression results...\" && cp tools/ci/sphinx_reg_result/index_onnx.rst tools/ci/sphinx_reg_result/index.rst && python tools/ci/analyze_onnx_reg_results.py ${WORKSPACE_ROOT_DIR}/logs_regression_test ${WORKSPACE_ROOT_DIR}/logs_regression_test ${WORKSPACE_ROOT_DIR}/tools/ci/golden nightly && echo \"[INFO] Building sphinx report...\" && cd docs && bash install_requirements.sh && pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme && cd ../tools/ci/ && mkdir -p sphinx_reg_result && cp -r ../../logs_regression_test/* ./sphinx_reg_result/ && sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          GITHUB_ACTIONS=True
 
     - name: Check and upload testreports
       id: check_and_upload_testreports

@@ -67,7 +67,7 @@ jobs:
       - parse_workflow_inputs
     runs-on: [ROCm]
     outputs:
-      wheel_filename:  ${{ steps.build_nightly_wheel.outputs.wheel_filename }}
+      wheel_filename:  ${{ steps.save_wheel_filename.outputs.wheel_filename }}
     steps:
     - name: Check out source code
       uses: actions/checkout@v4
@@ -113,37 +113,24 @@ jobs:
         required-gpus: 1
     - name: Build nightly wheel for ${{ github.ref_name }} branch
       id: build_nightly_wheel
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
       run: |
         echo "Building quark nightly package using ${{ github.ref_name }} branch"
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1 \
-        -e QUARK_NIGHTLY=TRUE \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "cd ${GITHUB_WORKSPACE} && \
-          ${GITHUB_WORKSPACE}/tools/packaging.sh \
-          ${{ env.PYTHON_VERSION }} \
-          ${GITHUB_WORKSPACE} \
-          ${{ env.ONNXRUNTIME_VERSION }} \
-          ${{ env.PYTORCH_VERSION }} \
-          ${{ env.TRANSFORMERS_VERSION }} \
-          ${{ env.ACCELERATOR_VERSION }} \
-          output_whl \
-          0"
+    - name: Build wheel with docker
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c 'cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0'"
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          GITHUB_WORKSPACE=${{ github.workspace }}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
+          QUARK_NIGHTLY=TRUE
+    - name: Save wheel filename
+      id: save_wheel_filename
+      run: |
         wheel_filename=$(ls output_whl/*.whl)
         echo "wheel_filename=${wheel_filename}" >> ${GITHUB_OUTPUT}
     - name: Setup JFrog CLI
@@ -155,7 +142,7 @@ jobs:
 
     - name: Publish artifacts binaries
       run: |
-        wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
+        wheel_file=${{ steps.save_wheel_filename.outputs.wheel_filename }}
         wheel_name=$(basename ${wheel_file})
         zip_name_regex="^[^-]+-[^-]+" # "name-version" for either nightly or release versions
         zip_name=$(echo ${wheel_name%.whl} | grep -oP ${zip_name_regex}).zip
@@ -184,42 +171,26 @@ jobs:
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
       if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
       run: |
-        wheel_file=${{ steps.build_nightly_wheel.outputs.wheel_filename }}
+        wheel_file=${{ steps.save_wheel_filename.outputs.wheel_filename }}
         wheel_name=$(basename ${wheel_file})
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e QUARK_TEST_WITH_SLOW="0" \
-        -v ${GITHUB_WORKSPACE}/${wheel_file}:/${wheel_name} \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/unit_test.sh \
-          ${{ env.PYTHON_VERSION }} \
-          ${GITHUB_WORKSPACE} \
-          ${{ env.ONNXRUNTIME_VERSION }} \
-          ${{ env.PYTORCH_VERSION }} \
-          ${{ env.TRANSFORMERS_VERSION }} \
-          all \
-          false \
-          ${{ github.ref_name }} \
-          ${{ env.ACCELERATOR_VERSION }} \
-          '' \
-          /${wheel_name}"
+        echo "Testing wheel: ${wheel_file}"
+    - name: Run unit tests in docker
+      if: ${{ needs.parse_workflow_inputs.outputs.must_skip_tests == 'false' }}
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all false ${{ github.ref_name }} ${{ env.ACCELERATOR_VERSION }} \"\" /${wheel_name}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+          ${{ github.workspace }}/${{ steps.save_wheel_filename.outputs.wheel_filename }}:/${wheel_name}
+        env-vars: |
+          HF_HOME=${{ env.HF_HOME }}
+          HF_TOKEN=${{ env.HF_TOKEN }}
+          HF_HUB_OFFLINE=${{ env.HF_HUB_OFFLINE }}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE=${{ env.LOCAL_MODEL_CACHE }}
+          LOCAL_DATA_CACHE=${{ env.LOCAL_DATA_CACHE }}
+          QUARK_TEST_WITH_SLOW=0

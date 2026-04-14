@@ -5,8 +5,8 @@ name: Weekly Regression test
 
 on:
   schedule:
-    # GitHub Actions cron uses UTC. 05:00 UTC Saturday = 13:00 China Standard Time Saturday.
-    - cron: '0 5 * * 6'
+    # GitHub Actions cron uses UTC. 02:00 UTC Saturday = 10:00 China Standard Time Saturday.
+    - cron: '0 2 * * 6'
   workflow_dispatch:
     inputs:
       jobs-to-run:
@@ -83,37 +83,21 @@ jobs:
       with:
         required-gpus: 1
     - name: Run Timm Examples Tests
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
-      run: |
-        echo "Running Timm Examples Test"
-        echo "Branch: $SELECTED_BRANCH"
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c '${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/scratch/local_model_cache/
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
@@ -518,39 +502,23 @@ jobs:
       with:
         required-gpus: 1
     - name: Run LLM EVAL Tests
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
-      run: |
-        echo "Running Timm Examples Test"
-        echo "Branch: ${{ github.ref_name }}"
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c 'cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          IMAGE_DATA_DIR=/group/amdneuralopt/Imagenet
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/scratch/local_model_cache/
+          WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
@@ -603,39 +571,23 @@ jobs:
       with:
         required-gpus: 4
     - name: Run LLM QAT Tests
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        IMAGE_DATA_DIR: /group/amdneuralopt/Imagenet
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /scratch/local_model_cache/
-      run: |
-        echo "Running Timm Examples Test"
-        echo "Branch: ${{ github.ref_name }}"
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -v /group/amdneuralopt:/group/amdneuralopt \
-        -e HF_HOME=${HF_HOME} \
-        -e HF_TOKEN=${HF_TOKEN} \
-        -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE} \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "cd ${GITHUB_WORKSPACE} && pip install -e . && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-chatglm3-6b.sh && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-phi3-mini.sh"
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c 'cd ${GITHUB_WORKSPACE} && pip install -e . && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-chatglm3-6b.sh && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-phi3-mini.sh'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          IMAGE_DATA_DIR=/group/amdneuralopt/Imagenet
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/scratch/local_model_cache/
+          WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

@@ -316,51 +316,38 @@ jobs:
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v2
-      - name: Build docs with sphinx
-        id: build_docs_with_sphinx
-        env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-          HF_HOME: /group/amdneuralopt/huggingface/
-          HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-          HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-          LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-          LOCAL_MODEL_CACHE: /group/amdneuralopt/
+      - name: Print build information
         run: |
           echo "Github Workspace: ${{ github.workspace }}"
-          echo "HF_HOME: ${HF_HOME}"
-          echo "HF_HUB_OFFLINE: ${HF_HUB_OFFLINE}"
-          echo "LOCAL_DATA_CACHE: $LOCAL_DATA_CACHE"
-          echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
-          echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
+          echo "HF_HOME: /group/amdneuralopt/huggingface/"
+          echo "HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}"
+          echo "LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/"
+          echo "LOCAL_MODEL_CACHE: /group/amdneuralopt/"
+          echo "CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}"
           echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
-
-          docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /group/amdneuralopt:/group/amdneuralopt \
-          -e QUARK_CI=1 \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e HF_HOME=${HF_HOME} \
-          -e HF_TOKEN=${HF_TOKEN} \
-          -e HF_HUB_OFFLINE=${HF_HUB_OFFLINE} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          -e IMAGENET_CACHE=${IMAGENET_CACHE} \
-          -e QUARK_DOC_FAIL_ON_WARNING=1 \
-          -e QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_FORCE_BUILD_TUTORIALS }} \
-          -e QUARK_SPHINX_MODIFIED_TUTORIALS="${{ steps.compute-env-vars.outputs.QUARK_SPHINX_MODIFIED_TUTORIALS }}" \
-          -e QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_SKIP_BUILD_TUTORIALS }} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.accelerator-version }}"
+      - name: Build docs with sphinx
+        id: build_docs_with_sphinx
+        uses: ./.github/actions/docker_run_with_gpu
+        with:
+          docker-image: ${{ steps.docker-pull.outputs.image }}
+          accelerator-version: ${{ matrix.accelerator-version }}
+          command: "bash -c '${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.accelerator-version }}'"
+          volumes: |
+            /scratch:/scratch
+            /group/amdneuralopt:/group/amdneuralopt
+          env-vars: |
+            QUARK_CI=1
+            CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+            HF_HOME=/group/amdneuralopt/huggingface/
+            HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+            HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+            LOCAL_MODEL_CACHE=/group/amdneuralopt/
+            LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+            IMAGENET_CACHE=${{ env.IMAGENET_CACHE }}
+            QUARK_DOC_FAIL_ON_WARNING=1
+            QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_FORCE_BUILD_TUTORIALS }}
+            QUARK_SPHINX_MODIFIED_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_MODIFIED_TUTORIALS }}
+            QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_SKIP_BUILD_TUTORIALS }}
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |

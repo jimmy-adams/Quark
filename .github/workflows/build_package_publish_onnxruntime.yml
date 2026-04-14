@@ -88,7 +88,8 @@ jobs:
         python-version: ${{ needs.parse_workflow_inputs.outputs.python_version }}
         check-latest: true
         token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
-    - name: Build ONNXRuntime wheel package
+    - name: Select Docker image
+      id: select-ort-docker-image
       run: |
         accelerator_version="${{ needs.parse_workflow_inputs.outputs.accelerator_version }}"
         if [[ ! ${accelerator_version} =~ ^rocm && ! ${accelerator_version} =~ cpu ]]; then
@@ -113,22 +114,21 @@ jobs:
             echo "${accelerator_version} is not supported."
             exit 1
         fi
-
-        docker run \
-          --rm \
-          --network=host \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          -v /scratch:/scratch \
-          -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} \
-          ${docker_image} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/build_onnxruntime_wheel.sh \
+        echo "docker_image=${docker_image}" >> ${GITHUB_OUTPUT}
+    - name: Build ONNXRuntime wheel package
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        image: ${{ steps.select-ort-docker-image.outputs.docker_image }}
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          GITHUB_WORKSPACE=${GITHUB_WORKSPACE}
+        command: |
+          ${GITHUB_WORKSPACE}/tools/ci/build_onnxruntime_wheel.sh \
               ${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }} \
               ${{ needs.parse_workflow_inputs.outputs.python_version }} \
               ${{ needs.parse_workflow_inputs.outputs.accelerator_version }} \
-              ${GITHUB_WORKSPACE}"
+              ${GITHUB_WORKSPACE}
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:

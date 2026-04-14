@@ -1,0 +1,331 @@
+name: "Docker Run with GPU Support"
+description: "Standardized docker run command with automatic GPU flag configuration for CPU, CUDA, and ROCm accelerators"
+
+# This action provides a standardized way to run Docker containers with GPU support
+# across all GitHub Actions workflows. It automatically configures GPU flags based
+# on the accelerator type and allows flexible specification of environment variables,
+# volumes, and additional flags.
+#
+# Usage:
+#   - uses: ./.github/actions/docker_run_with_gpu
+#     with:
+#       docker-image: "rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1"
+#       command: "bash -c 'cd ${GITHUB_WORKSPACE} && pytest test/'"
+#       accelerator-version: "rocm"
+#
+#   With environment variables and volumes (using YAML list format):
+#   - uses: ./.github/actions/docker_run_with_gpu
+#     with:
+#       docker-image: "rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1"
+#       command: "bash -c 'pytest test/'"
+#       accelerator-version: "rocm"
+#       env-vars: |
+#         HF_HOME=/group/amdneuralopt/huggingface/
+#         CUDA_VISIBLE_DEVICES=0
+#         LOCAL_MODEL_CACHE=/group/amdneuralopt/
+#       volumes: |
+#         /scratch:/scratch
+#         /group/amdneuralopt:/group/amdneuralopt
+#       extra-flags: "--group-add 100"
+#
+#   Alternative: Using YAML list syntax (GitHub Actions converts to multiline):
+#   - uses: ./.github/actions/docker_run_with_gpu
+#     with:
+#       docker-image: "rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1"
+#       command: "bash -c 'pytest test/'"
+#       accelerator-version: "rocm"
+#       env-vars: |
+#         - HF_HOME=/group/amdneuralopt/huggingface/
+#         - CUDA_VISIBLE_DEVICES=0
+#         - LOCAL_MODEL_CACHE=/group/amdneuralopt/
+#       volumes: |
+#         - /scratch:/scratch
+#         - /group/amdneuralopt:/group/amdneuralopt
+#
+# This action works on:
+#   - Linux runners (Ubuntu)
+#   - Supports CPU, CUDA, and ROCm accelerator types
+
+inputs:
+  docker-image:
+    description: "Docker image to run (e.g., 'rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1')"
+    required: true
+  command:
+    description: "Command to execute inside the Docker container"
+    required: true
+  accelerator-version:
+    description: "Accelerator type and optional version. Format: '<accelerator>[-<version>]' (e.g., 'cpu', 'cuda', 'rocm', 'cuda-12.1', 'rocm-6.4'). Only the base accelerator name (before '-') is used to determine GPU flags."
+    required: true
+  env-vars:
+    description: "Environment variables to pass to docker run as -e flags. Can be specified as a YAML list (recommended) or multi-line string. Format: 'KEY=value' (one per line or list item)"
+    required: false
+    default: ""
+  volumes:
+    description: "Volume mounts to pass to docker run as -v flags. Can be specified as a YAML list (recommended) or multi-line string. Format: 'host:container' (one per line or list item)"
+    required: false
+    default: ""
+  extra-flags:
+    description: "Additional flags to pass directly to docker run (e.g., '--group-add 100 --user 1000'). These are appended after GPU flags."
+    required: false
+    default: ""
+  shm-size:
+    description: "Shared memory size for docker run. Defaults to '16G'."
+    required: false
+    default: "16G"
+
+runs:
+  using: composite
+  steps:
+    - name: Generate reproduction instructions and save docker command
+      id: prepare
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        docker_image="${{ inputs.docker-image }}"
+        command="${{ inputs.command }}"
+        accelerator_version="${{ inputs.accelerator-version }}"
+        env_vars="${{ inputs.env-vars }}"
+        volumes="${{ inputs.volumes }}"
+        extra_flags="${{ inputs.extra-flags }}"
+        shm_size="${{ inputs.shm-size }}"
+
+        echo "docker_image: ${docker_image}"
+        echo "command: ${command}"
+        echo "accelerator_version: ${accelerator_version}"
+
+        # Build docker run command as a string
+        docker_cmd="docker run --rm --network=host --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size ${shm_size}"
+
+        # Extract base accelerator name
+        accelerator_base="${accelerator_version%%-*}"
+
+        # Determine accelerator notes and flags
+        accelerator_notes=""
+        if [[ "${accelerator_base}" == "cpu" ]]; then
+          echo "Using docker run with CPU-only support."
+          accelerator_notes="# CPU-only mode (no accelerator flags for the docker container)"
+        elif [[ "${accelerator_base}" == "rocm" ]]; then
+          echo "Using docker run with ROCm support."
+          docker_cmd="${docker_cmd} --group-add 1 --group-add 2 --device=/dev/kfd --device=/dev/dri"
+          accelerator_notes="# Added ROCm accelerator support for the docker container"
+        elif [[ "${accelerator_base}" == "cuda" ]]; then
+          echo "Using docker run with CUDA support."
+          docker_cmd="${docker_cmd} --gpus all"
+          accelerator_notes="# Added CUDA accelerator support for the docker container"
+        else
+          echo "Warning: Unknown accelerator type '${accelerator_base}'"
+          accelerator_notes="# Warning: Unknown accelerator type '${accelerator_base}'"
+        fi
+
+        # Add extra flags if provided
+        if [[ -n "${extra_flags}" ]]; then
+          echo "Adding extra flags: ${extra_flags}"
+          docker_cmd="${docker_cmd} ${extra_flags}"
+        fi
+
+        # Process volumes
+        if [[ -n "${volumes}" ]]; then
+          while IFS= read -r volume || [[ -n "${volume}" ]]; do
+            volume=$(echo "${volume}" | sed 's/^[[:space:]]*-[[:space:]]*//' | xargs)
+            if [[ -n "${volume}" ]]; then
+              echo "Adding volume: ${volume}"
+              docker_cmd="${docker_cmd} -v ${volume}"
+            fi
+          done <<< "${volumes}"
+        fi
+
+        # Process environment variables and collect for docs
+        env_export_lines=""
+        if [[ -n "${env_vars}" ]]; then
+          while IFS= read -r env_var || [[ -n "${env_var}" ]]; do
+            env_var=$(echo "${env_var}" | sed 's/^[[:space:]]*-[[:space:]]*//' | xargs)
+            if [[ -n "${env_var}" ]]; then
+              echo "Adding environment variable: ${env_var}"
+              docker_cmd="${docker_cmd} -e ${env_var}"
+
+              # For docs: mask secrets
+              var_name="${env_var%%=*}"
+              if [[ "${var_name}" =~ (TOKEN|SECRET|PASSWORD|KEY) ]]; then
+                env_export_lines+="export ${var_name}=\"\${${var_name}}\"  # Replace with your actual value"$'\n'
+              else
+                env_export_lines+="export ${env_var}"$'\n'
+              fi
+            fi
+          done <<< "${env_vars}"
+        fi
+
+        # Save the full docker command to a temporary script file
+        # Use mktemp to ensure uniqueness even in parallel matrix jobs
+        script_file="$(mktemp "/tmp/run_docker_cmd_XXXXXXXX.sh")"
+
+        cat > "${script_file}" <<SCRIPT_EOF
+        #!/bin/bash
+        set -euo pipefail
+
+        # Use docker inspect to get the full image name with registry
+        echo "Inspecting image: ${docker_image}"
+        # Get all RepoDigests, sort by length descending, take the longest (has registry)
+        repo_digest=\$(docker inspect --format='{{range .RepoDigests}}{{.}}{{\"\\n\"}}{{end}}' "${docker_image}" 2>/dev/null | awk '{print length, \$0}' | sort -rn | head -1 | cut -d' ' -f2- || echo "")
+
+        if [[ -n "\${repo_digest}" ]]; then
+          # RepoDigest format: "registry.com/repo/image@sha256:..."
+          # Extract full image name without digest: "registry.com/repo/image:tag"
+          full_image_name="\${repo_digest%%@*}"  # Remove @sha256:... part
+
+          # Get the tag from the local image
+          local_tag=\$(docker inspect --format='{{index .RepoTags 0}}' "${docker_image}" 2>/dev/null | sed 's/.*://' || echo "latest")
+
+          # Reconstruct full image name with tag instead of digest
+          # If full_image_name ends with a tag already, use it; otherwise append local_tag
+          if [[ "\${full_image_name}" != *:* ]]; then
+            full_image_name="\${full_image_name}:\${local_tag}"
+          fi
+
+          # Extract registry (everything before the first /)
+          registry="\${full_image_name%%/*}"
+
+          echo "Full image name: \${full_image_name}"
+          echo "Registry: \${registry}"
+
+          # Login to registry if it's not Docker Hub
+          if [[ "\${registry}" != "docker.io" && "\${registry}" != "${docker_image}" && "\${full_image_name}" == */* ]]; then
+            echo "Logging in to registry: \${registry}"
+            docker login "\${registry}" 2>/dev/null || echo "Warning: docker login failed, proceeding anyway"
+          fi
+
+          # Pull the latest version using full image name
+          echo "Pulling latest version: \${full_image_name}"
+          docker pull "\${full_image_name}"
+
+          # Re-tag with local name
+          echo "Updating local tag: ${docker_image}"
+          docker tag "\${full_image_name}" "${docker_image}"
+
+          echo "Running Docker container with local tag: ${docker_image}"
+        else
+          echo "No registry metadata found, running with image as-is: ${docker_image}"
+        fi
+
+        ${docker_cmd} ${docker_image} ${command}
+        SCRIPT_EOF
+
+        chmod +x "${script_file}"
+        echo "script_file=${script_file}" >> $GITHUB_OUTPUT
+
+        # Build formatted docker command for reproduction docs
+        docker_cmd_doc="${docker_cmd} -e GITHUB_WORKSPACE=\${GITHUB_WORKSPACE} -it ${docker_image} bash"
+        docker_cmd_display=$(echo "${docker_cmd_doc}" | sed 's/ -/ \\\n  -/g')
+
+        # Extract command for display (remove bash -c wrapper if present)
+        command_display="${command}"
+        if [[ "${command}" =~ ^bash[[:space:]]+-c[[:space:]]+ ]]; then
+          command_display="${command#bash -c }"
+          # Remove outer quotes
+          if [[ "${command_display:0:1}" == "'" && "${command_display: -1}" == "'" ]]; then
+            command_display="${command_display:1:-1}"
+          elif [[ "${command_display:0:1}" == '"' && "${command_display: -1}" == '"' ]]; then
+            command_display="${command_display:1:-1}"
+          fi
+        fi
+
+        # Replace expanded GITHUB_WORKSPACE with variable reference for copy-paste friendliness
+        # Use sed to avoid bash substitution syntax issues with braces
+        command_display=$(echo "${command_display}" | sed "s|${GITHUB_WORKSPACE}|\${GITHUB_WORKSPACE}|g")
+
+        # Print reproduction instructions
+        {
+          echo ""
+          echo "## How to Reproduce This Workflow Locally"
+          echo ""
+          echo "### 1. Set up required environment variables"
+          echo '```bash'
+          echo 'export GITHUB_WORKSPACE="/path/to/your/quark"'
+          if [[ -n "${env_export_lines}" ]]; then
+            echo -n "${env_export_lines}"
+          fi
+          echo '```'
+          echo ""
+          echo "### 2. Log in to the Docker registry (if using private images)"
+          echo '```bash'
+          # Use docker inspect to get full image name with registry
+          # Get all RepoDigests, sort by length descending, take the longest (has registry)
+          repo_digest=$(docker inspect --format='{{range .RepoDigests}}{{.}}{{"\n"}}{{end}}' "${docker_image}" 2>/dev/null | awk '{print length, $0}' | sort -rn | head -1 | cut -d' ' -f2- || echo "")
+          registry=""
+          full_image_for_docs="${docker_image}"
+
+          if [[ -n "${repo_digest}" ]]; then
+            # Extract full image name without digest
+            full_image_for_docs="${repo_digest%%@*}"
+            # Extract registry
+            registry="${full_image_for_docs%%/*}"
+
+            # Get tag from local image
+            local_tag=$(docker inspect --format='{{index .RepoTags 0}}' "${docker_image}" 2>/dev/null | sed 's/.*://' || echo "latest")
+
+            # Reconstruct with tag if needed
+            if [[ "${full_image_for_docs}" != *:* ]]; then
+              full_image_for_docs="${full_image_for_docs}:${local_tag}"
+            fi
+          fi
+
+          if [[ -n "${registry}" && "${registry}" != "docker.io" && "${full_image_for_docs}" == */* ]]; then
+            echo "docker login ${registry}"
+          else
+            echo "# Image is from public Docker Hub, no login needed"
+          fi
+          echo '```'
+          echo ""
+          echo "### 3. Pull the Docker image"
+          echo '```bash'
+          echo "docker pull ${full_image_for_docs}"
+          # Only show re-tag step if the full image name differs from docker_image
+          if [[ "${full_image_for_docs}" != "${docker_image}" ]]; then
+            echo "docker tag ${full_image_for_docs} ${docker_image}"
+          fi
+          echo '```'
+          echo ""
+          echo "### 4. Start an interactive Docker container"
+          echo '```bash'
+          echo "${accelerator_notes}"
+          echo "# Note: Adjust volume mounts (-v) as needed for your environment"
+          if [[ -n "${volumes}" ]]; then
+            echo "# Infrastructure-specific paths may need to be changed"
+          fi
+          echo ""
+          echo "${docker_cmd_display}"
+          echo '```'
+          echo ""
+          echo "### 5. Inside the container, run the command"
+          echo '```bash'
+          echo "# Once inside the container, first checkout the correct branch and update submodules:"
+          echo "cd \${GITHUB_WORKSPACE}"
+          echo "git checkout ${GITHUB_REF_NAME}"
+          echo "git submodule sync"
+          echo "git submodule update --init --recursive"
+          echo ""
+          echo "# Then execute the test command:"
+          echo "${command_display}"
+          echo '```'
+          echo ""
+          echo "**Configuration:**"
+          echo "- Docker image: ${docker_image}"
+          echo "- Accelerator: ${accelerator_version}"
+          echo "- Shared memory: ${shm_size}"
+          echo "- Branch: ${GITHUB_REF_NAME}"
+          echo ""
+        } | tee -a ${GITHUB_STEP_SUMMARY}
+
+    - name: Execute Docker container
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        script_file="${{ steps.prepare.outputs.script_file }}"
+        echo "Executing docker command from: ${script_file}"
+        cat "${script_file}"
+        echo ""
+
+        "${script_file}"
+
+        rm -f "${script_file}"

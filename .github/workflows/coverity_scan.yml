@@ -89,62 +89,39 @@ jobs:
         uses: ./.github/actions/select_gpus
         with:
           required-gpus: 1
+      - name: Force automount network subfolders
+        run: |
+          # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
+          # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
+          (cd /proj/coverity; cd /proj/aiebuilds; cd /tools)
       - name: Setup Coverity for Python
-        env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-          LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-          LOCAL_MODEL_CACHE: /group/amdneuralopt/
-        run: |
-          # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
-          # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
-          (cd /proj/coverity; cd /proj/aiebuilds; cd /tools)
-          docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /tools:/tools \
-          -v /proj:/proj \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+        uses: ./.github/actions/docker_run_with_gpu
+        with:
+          docker-image: ${{ steps.docker-pull.outputs.image }}
+          accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+          command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+          volumes: |
+            /scratch:/scratch
+            /tools:/tools
+            /proj:/proj
+          env-vars: |
+            CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+            LOCAL_MODEL_CACHE=/group/amdneuralopt/
+            LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
       - name: Setup Coverity for C++
-        env:
-          CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-          LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-          LOCAL_MODEL_CACHE: /group/amdneuralopt/
-        run: |
-          # Hack: cd into /proj network subfolders before running docker run to force automount before container runs
-          # https://serverfault.com/questions/640895/why-do-some-host-volumes-in-docker-containers-give-the-error-too-many-levels-of
-          (cd /proj/coverity; cd /proj/aiebuilds; cd /tools)
-          docker run \
-          --rm \
-          --network=host \
-          --device=/dev/kfd \
-          --device=/dev/dri \
-          --ipc=host \
-          --cap-add=SYS_PTRACE \
-          --security-opt seccomp=unconfined \
-          --shm-size 16G \
-          --group-add 1 \
-          --group-add 2 \
-          -v /scratch:/scratch \
-          -v /tools:/tools \
-          -v /proj:/proj \
-          -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-          -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-          -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-          ${{ steps.docker-pull.outputs.image }} \
-          bash -c "${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}"
+        uses: ./.github/actions/docker_run_with_gpu
+        with:
+          docker-image: ${{ steps.docker-pull.outputs.image }}
+          accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+          command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+          volumes: |
+            /scratch:/scratch
+            /tools:/tools
+            /proj:/proj
+          env-vars: |
+            CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+            LOCAL_MODEL_CACHE=/group/amdneuralopt/
+            LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
 
   NotifyTeams:
     name: Notify Teams

@@ -121,153 +121,25 @@ jobs:
       uses: ./.github/actions/select_gpus
       with:
         required-gpus: ${{ matrix.require_gpu_count }}
-    - name: Generating reproduction instructions
-      id: print_reproduce
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        # Build the actual docker run command that will be executed (single-line string)
-        # Split into parts: docker_cmd (flags), docker_image (image), test_script_cmd (script)
-        docker_cmd="docker run"
-        docker_cmd="$docker_cmd --rm"
-        docker_cmd="$docker_cmd --network=host"
-        docker_cmd="$docker_cmd --ipc=host"
-        docker_cmd="$docker_cmd --cap-add=SYS_PTRACE"
-        docker_cmd="$docker_cmd --security-opt seccomp=unconfined"
-        docker_cmd="$docker_cmd --shm-size 16G"
-        docker_cmd="$docker_cmd --group-add 1"
-        docker_cmd="$docker_cmd --group-add 2"
-        docker_cmd="$docker_cmd --device=/dev/kfd"
-        docker_cmd="$docker_cmd --device=/dev/dri"
-        docker_cmd="$docker_cmd -v /scratch:/scratch"
-        docker_cmd="$docker_cmd -v /group/amdneuralopt:/group/amdneuralopt"
-        docker_cmd="$docker_cmd -e HF_HOME=\${HF_HOME}"
-        docker_cmd="$docker_cmd -e HF_TOKEN=\${HF_TOKEN}"
-        docker_cmd="$docker_cmd -e HF_HUB_OFFLINE=\${HF_HUB_OFFLINE}"
-        docker_cmd="$docker_cmd -e LOCAL_MODEL_CACHE=\${LOCAL_MODEL_CACHE}"
-        docker_cmd="$docker_cmd -e LOCAL_DATA_CACHE=\${LOCAL_DATA_CACHE}"
-        docker_cmd="$docker_cmd -e CUDA_VISIBLE_DEVICES=\${CUDA_VISIBLE_DEVICES}"
-        docker_cmd="$docker_cmd -e WORKSPACE_ROOT_DIR=\${GITHUB_WORKSPACE}"
-        docker_cmd="$docker_cmd -e GITHUB_ACTIONS=True"
-        docker_cmd="$docker_cmd -e QUARK_EVAL_SAVE_TO_JSON_PATH=\${GITHUB_WORKSPACE}/logs_regression_test/experiment_report.json"
-
-        # Store docker image separately
-        docker_image="${{ steps.select-docker-image.outputs.full_image_tag }}"
-
-        # Build the test script command separately (for both execution and documentation)
-        # Note: Single quotes in test_script_cmd don't need escaping inside bash -c double quotes
-        test_script_cmd="${GITHUB_WORKSPACE}/tools/ci/run_torch_llm_ptq_model_regression_test.sh '${{ matrix.cfg_name }}' '${{ matrix.model_name }}' '${HF_HOME}/pretrained_models/${{ matrix.model_path_suffix }}' '${{ matrix.base_params }}' '${{ matrix.export_flag }}' '${{ matrix.export_format }}' '${{ inputs.python_version }}' '${{ inputs.onnxruntime_version }}' '${{ inputs.torch_version }}' '${{ inputs.accelerator_version }}' '${{ matrix.transformers_version || inputs.transformers_version }}'"
-
-        # Save the full docker command to a temporary script file for execution in the next step
-        cat > /tmp/run_docker_cmd_${{ matrix.cfg_name }}_${{ matrix.model_name }}.sh <<SCRIPT_EOF
-        #!/bin/bash
-        set -e
-        ${docker_cmd} ${docker_image} bash -c "${test_script_cmd}"
-        SCRIPT_EOF
-        chmod +x /tmp/run_docker_cmd_${{ matrix.cfg_name }}_${{ matrix.model_name }}.sh
-
-        # Create formatted multiline version for documentation (with -it for interactive use)
-        docker_cmd_doc="$docker_cmd -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} -it ${docker_image} bash"
-        # Add backslash line continuations for valid bash syntax
-        docker_cmd_display=$(echo "${docker_cmd_doc}" | sed 's/ -/ \\\n  -/g')
-
-        # Print to both console and step summary
-        {
-          echo ""
-          echo "## How to Reproduce This Regression Test Locally"
-          echo ""
-          echo "### 1. Set up required environment variables"
-          echo '```bash'
-          echo 'export GITHUB_WORKSPACE="/path/to/your/quark"'
-          echo 'export HF_HOME="/group/amdneuralopt/huggingface/"'
-          echo 'export HF_TOKEN="${HF_TOKEN}"  # optional, defaults to your existing HF_TOKEN'
-          echo "export HF_HUB_OFFLINE=\"${HF_HUB_OFFLINE}\""
-          echo "export CUDA_VISIBLE_DEVICES=\"0\"  # original value was ${CUDA_VISIBLE_DEVICES}"
-          echo 'export LOCAL_DATA_CACHE="/group/amdneuralopt/datasets/"'
-          echo 'export LOCAL_MODEL_CACHE="/group/amdneuralopt/"'
-          echo 'export WORKSPACE_ROOT_DIR="${GITHUB_WORKSPACE}"'
-          echo '```'
-          echo ""
-          echo "### 2. Log in to the Docker registry"
-          echo '```bash'
-          echo "docker login xcoartifactory.xilinx.com/uai-docker-local"
-          echo '```'
-          echo ""
-          echo "### 3. Pull the Docker image"
-          echo '```bash'
-          echo "docker pull ${{ steps.select-docker-image.outputs.full_image_tag }}"
-          echo '```'
-          echo ""
-          echo "### 4. Start an interactive Docker container"
-          echo '```bash'
-          echo "# ROCm GPU support"
-          echo "# Note: Adjust volume mounts (-v) as needed for your environment"
-          echo "# Infrastructure-specific paths like /scratch and /group/amdneuralopt may need to be changed"
-          echo ""
-          echo "${docker_cmd_display}"
-          echo '```'
-          echo ""
-          echo "### 5. Inside the container, run the regression test script"
-          echo '```bash'
-          echo "# Once inside the container, execute:"
-          echo "\${GITHUB_WORKSPACE}/tools/ci/run_torch_llm_ptq_model_regression_test.sh \\"
-          echo "  '${{ matrix.cfg_name }}' \\"
-          echo "  '${{ matrix.model_name }}' \\"
-          echo "  '\${HF_HOME}/pretrained_models/${{ matrix.model_path_suffix }}' \\"
-          echo "  '${{ matrix.base_params }}' \\"
-          echo "  '${{ matrix.export_flag }}' \\"
-          echo "  '${{ matrix.export_format }}' \\"
-          echo "  '${{ inputs.python_version }}' \\"
-          echo "  '${{ inputs.onnxruntime_version }}' \\"
-          echo "  '${{ inputs.torch_version }}' \\"
-          echo "  '${{ inputs.accelerator_version }}' \\"
-          echo "  '${{ matrix.transformers_version || inputs.transformers_version }}'"
-          echo '```'
-          echo ""
-          echo "**Test configuration:**"
-          echo "- Runner: ${{ runner.name }}"
-          echo "- Python: ${{ inputs.python_version }}"
-          echo "- PyTorch: ${{ inputs.torch_version }}"
-          echo "- ONNX Runtime: ${{ inputs.onnxruntime_version }}"
-          echo "- Transformers: ${{ matrix.transformers_version || inputs.transformers_version }}"
-          echo "- Accelerator: ${{ inputs.accelerator_version }}"
-          echo "- GPUs required: ${{ matrix.require_gpu_count }}"
-          echo "- Config: ${{ matrix.cfg_name }}"
-          echo "- Model: ${{ matrix.model_name }}"
-          echo "- Export format: ${{ matrix.export_format }}"
-          echo ""
-        } | tee -a ${GITHUB_STEP_SUMMARY}
     - name: Run Regression Test
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        HF_HOME: /group/amdneuralopt/huggingface/
-        HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-        HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        echo "Python: ${{ inputs.python_version }}"
-        echo "Torch: ${{ inputs.torch_version }}"
-        echo "ONNX Runtime: ${{ inputs.onnxruntime_version }}"
-        echo "Transformers: ${{ inputs.transformers_version }}"
-        echo "Github Workspace: ${{ github.workspace }}"
-        echo "HF_HOME: ${HF_HOME}"
-        echo "HF_HUB_OFFLINE: ${HF_HUB_OFFLINE}"
-        echo "LOCAL_DATA_CACHE: $LOCAL_DATA_CACHE"
-        echo "LOCAL_MODEL_CACHE: $LOCAL_MODEL_CACHE"
-        echo "CUDA_VISIBLE_DEVICES: $CUDA_VISIBLE_DEVICES"
-        echo "Accelerator version: ${{ inputs.accelerator_version }}"
-        echo "Docker images: ${{ steps.docker-pull.outputs.image }}"
-
-        # Execute the docker command script that was created in the previous step
-        echo "=== Docker command script content ==="
-        cat /tmp/run_docker_cmd_${{ matrix.cfg_name }}_${{ matrix.model_name }}.sh
-        echo "=== Executing docker command ==="
-        /tmp/run_docker_cmd_${{ matrix.cfg_name }}_${{ matrix.model_name }}.sh
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ inputs.accelerator_version }}
+        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_llm_ptq_model_regression_test.sh \"${{ matrix.cfg_name }}\" \"${{ matrix.model_name }}\" \"/group/amdneuralopt/huggingface/pretrained_models/${{ matrix.model_path_suffix }}\" \"${{ matrix.base_params }}\" \"${{ matrix.export_flag }}\" \"${{ matrix.export_format }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ matrix.transformers_version || inputs.transformers_version }}\"'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          GITHUB_ACTIONS=True
+          QUARK_EVAL_SAVE_TO_JSON_PATH=${{ github.workspace }}/logs_regression_test/experiment_report.json
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

@@ -144,33 +144,24 @@ jobs:
         registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
         registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
     - name: Install Quark and validate runtime kernel compilation
-      env:
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        echo "Running as $(whoami)"
-        conda_env_name="quark-env"
-        python_version=${{ matrix.python-version }}
-        docker run \
-        --rm \
-        --network=host \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        -v /scratch:/scratch \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e LOG_LEVEL=DEBUG \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ matrix.accelerator-version }}
+        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
           ${GITHUB_WORKSPACE} \
-          ${conda_env_name} \
+          quark-env \
           ${{ matrix.python-version }} \
           ${{ matrix.onnxruntime-version }} \
           ${{ matrix.torch-version }} \
           ${{ matrix.accelerator-version }} \
-          ${{ matrix.transformers-version }}"
+          ${{ matrix.transformers-version }}'"
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOG_LEVEL=DEBUG
   compile-kernels-ubuntu-rocm:
     needs: [check-paths, check-github-label]
     if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
@@ -226,39 +217,25 @@ jobs:
       with:
         required-gpus: 1
     - name: Install Quark and validate runtime kernel compilation
-      env:
-        CUDA_VISIBLE_DEVICES: ${{ steps.select_gpus.outputs.ids }}
-        LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-        LOCAL_MODEL_CACHE: /group/amdneuralopt/
-      run: |
-        echo "Running as $(whoami)"
-        conda_env_name="quark-env"
-        python_version=${{ matrix.python-version }}
-        docker run \
-        --rm \
-        --network=host \
-        --device=/dev/kfd \
-        --device=/dev/dri \
-        --ipc=host \
-        --cap-add=SYS_PTRACE \
-        --security-opt seccomp=unconfined \
-        --shm-size 16G \
-        --group-add 1 \
-        --group-add 2 \
-        -v /scratch:/scratch \
-        -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
-        -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
-        -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-        -e LOG_LEVEL=DEBUG \
-        ${{ steps.docker-pull.outputs.image }} \
-        bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ matrix.accelerator-version }}
+        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
           ${GITHUB_WORKSPACE} \
-          ${conda_env_name} \
+          quark-env \
           ${{ matrix.python-version }} \
           ${{ matrix.onnxruntime-version }} \
           ${{ matrix.torch-version }} \
           ${{ matrix.accelerator-version }} \
-          ${{ matrix.transformers-version }}"
+          ${{ matrix.transformers-version }}'"
+        volumes: |
+          /scratch:/scratch
+        env-vars: |
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOG_LEVEL=DEBUG
   # TODO: Add Runners and docker images with CUDA support
   # compile-kernels-ubuntu-cuda:
   #   needs: [check-paths, check-github-label]
