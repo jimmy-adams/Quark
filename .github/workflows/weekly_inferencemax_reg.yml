@@ -141,7 +141,7 @@ jobs:
               export_format: hf_format
               require_gpu_count: 1
               runner: MI325
-              eval_with_vllm: true
+              eval_with_vllm: false
               eval_backend: "lm_eval"
               eval_tp_size: 4
               eval_tasks: "gsm8k"
