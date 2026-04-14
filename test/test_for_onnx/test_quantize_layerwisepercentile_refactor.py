@@ -104,11 +104,13 @@ def prepare_model(output_dir):
     return onnx_model_path, onnx_quantized_model_path
 
 
-def prepare_config():
+def prepare_config(optimize_disk=False):
     act_spec = UInt8Spec()
     act_spec.set_calibration_method(CalibMethod.LayerwisePercentile)
     weight_spec = Int8Spec()
-    quant_config = QConfig(global_config=QLayerConfig(activation=act_spec, weight=weight_spec))
+    quant_config = QConfig(
+        global_config=QLayerConfig(activation=act_spec, weight=weight_spec), CalibOptimizeDisk=optimize_disk
+    )
     return quant_config
 
 
@@ -150,10 +152,10 @@ def infer_quantized_model(quantized_model_path):
     return output
 
 
-def tensor_quantize(output_dir):
+def tensor_quantize(output_dir, optimize_disk=False):
     input_model_path, output_model_path = prepare_model(output_dir)
     data_reader = prepare_data()
-    quant_config = prepare_config()
+    quant_config = prepare_config(optimize_disk)
     quantizer = prepare_quantizer(quant_config)
     quantized_model_path = quantize_static(quantizer, input_model_path, output_model_path, data_reader)
     output = infer_quantized_model(quantized_model_path)
@@ -174,6 +176,12 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize(self, tmpdir: str):
         output = tensor_quantize(tmpdir)
+        comp_equal = np.allclose(output, output_golden, atol=1e-1)
+        self.assertEqual(comp_equal, True)
+
+    @use_temporary_directory
+    def test_quantize_optimize_disk(self, tmpdir: str, optimize_disk=True):
+        output = tensor_quantize(tmpdir, optimize_disk)
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
 

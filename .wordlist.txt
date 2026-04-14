@@ -145,6 +145,7 @@ CalibDataSize
 CalibMethod
 CalibMovingAverage
 CalibMovingAverageConstant
+CalibOptimizeDisk
 CalibOptimizeMem
 CalibrationDataReader
 CalibrationMethod

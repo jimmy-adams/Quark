@@ -22,6 +22,7 @@ import numpy as np
 import onnx
 import onnxruntime
 from joblib import Parallel, delayed  # type: ignore
+from numpy.typing import NDArray
 from onnx import numpy_helper
 from onnxruntime.quantization.calibrate import CalibraterBase, CalibrationDataReader, CalibrationMethod, TensorsData
 from onnxruntime.quantization.calibrate import HistogramCalibrater as OrtHistogramCalibrater
@@ -300,7 +301,6 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         the algorithm weights and float 8 follow the same distribution,
         if ``scenario="p3"``, it assumes the weights follow
         a gaussian law and float 8 ~ X^3 where X is a gaussian law. Defaults to ``"same"``.
-    :param bool layer_wise: Whether to work on layerwise percentile mode. Default is False.
     :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
     :param int worker_num: Number of workers to do the data collection. Default is 1.
     """
@@ -317,7 +317,6 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
         num_quantized_bins: int = 2048,
         percentile: float = 99.999,
         scenario: str = "same",
-        layer_wise: bool = False,
         optimize_mem: bool = True,
         worker_num: int = 1,
     ):
@@ -345,7 +344,6 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
             # The copy is to avoid modifying the input model.
             self.model = copy.deepcopy(model_input)
 
-        self.layer_wise = layer_wise
         self.clean_merged_dict: dict[str, list[list[Any]]] = {}  # Only for layerwise percentile
 
         self.optimize_mem = optimize_mem
@@ -389,7 +387,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
                 providers=self.execution_providers,
             )
 
-    def collect_data(self, data_reader: CalibrationDataReader) -> None:
+    def collect_data(self, data_reader: CalibrationDataReader, layer_wise: bool = False) -> None:
         """
         Calibrator collects activation tensors.
         """
@@ -405,7 +403,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
                 scenario=self.scenario,
                 optimize_mem=self.optimize_mem,
                 worker_num=self.worker_num,
-                layer_wise=self.layer_wise,
+                layer_wise=layer_wise,
             )
 
         input_names_set = {node_arg.name for node_arg in self.infer_session.get_inputs()}
@@ -450,7 +448,7 @@ class OverridedHistogramCalibrater(OrtHistogramCalibrater):  # type: ignore
 
             collect_data_onnx_infer_time = time.perf_counter()
 
-            if self.collector.layerwise_percentile:
+            if layer_wise:
                 self.intermediate_outputs.append(fixed_outputs)
                 cache_capacity += cached_nbytes
             else:
@@ -622,7 +620,6 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
     :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``False``.
     :param int num_bins: Number of bins to create a new histogram for collecting tensor values. Default is ``2048``.
     :param float percentile: Percentile value for calibration, a float between [0, 100]. Default is ``99.999``.
-    :param bool layer_wise: Whether to work on layerwise percentile mode. Default is False.
     :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
     :param int worker_num: Number of workers to do the data collection. Default is 1.
     """
@@ -637,7 +634,6 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
         symmetric: bool = False,
         num_bins: int = 2048,
         percentile: float = 99.999,
-        layer_wise: bool = False,
         optimize_mem: bool = True,
         worker_num: int = 1,
     ):
@@ -650,7 +646,6 @@ class PercentileCalibrater(OverridedHistogramCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
-            layer_wise=layer_wise,
             optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
@@ -920,6 +915,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param int activation_type: Bitwidth setting for activations.QuantType.QInt8.
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
     :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
+    :param bool optimize_disk: Whether to optimize disk usage. Default is False.
     """
 
     def __init__(
@@ -933,6 +929,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         num_bins: int = 2048,
         percentile: float = 99.999,
         optimize_mem: bool = True,
+        optimize_disk: bool = False,
         worker_num: int = 1,
         lwp_metric: str = "mae",
         activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
@@ -947,7 +944,6 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             symmetric=symmetric,
             num_bins=num_bins,
             percentile=percentile,
-            layer_wise=True,
             optimize_mem=optimize_mem,
             worker_num=worker_num,
         )
@@ -957,12 +953,60 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         self.activation_qType = get_tensor_type_from_qType(activation_type)
         self.q_min, self.q_max = get_qmin_qmax_for_qType(self.activation_qType, reduce_range=False)
         self.percentile_candidates = percentile_candidates
+        self.optimize_disk = optimize_disk
 
-    def collect_data(self, data_reader: CalibrationDataReader) -> None:
+    def cal_one_layer_metric(self, input_tensor: list[Any], temp_scale: float, temp_zp: int) -> float:
+        """
+        Compute the quantization error metric for a single layer tensor.
+
+        The procedure is:
+            1. Quantize:
+                q = round(input_tensor / temp_scale - temp_zp)
+                q = clip(q, self.q_min, self.q_max)
+            2. Dequantize:
+                dq = (q + temp_zp) * temp_scale
+            3. Compute error between input_tensor and dq.
+
+        :param list[Any] input_tensor: Input tensor values to evaluate. Must be broadcast-compatible with NumPy operations.
+        :param float temp_scale: Quantization scale factor.
+        :param int temp_zp: Quantization zero-point.
+
+        :return float: The computed quantization error for the tensor.
+        """
+
+        buffer = np.empty_like(input_tensor)
+
+        # quantize tensor
+        np.divide(input_tensor, temp_scale, out=buffer)
+        buffer -= temp_zp
+        np.round(buffer, out=buffer)
+        np.clip(buffer, self.q_min, self.q_max, out=buffer)
+
+        # dequantize
+        buffer += temp_zp
+        buffer *= temp_scale
+
+        chunk_diff = input_tensor - buffer
+        if self.lwp_metric == "mse":
+            temp_metric = float(np.mean(chunk_diff * chunk_diff))
+        else:
+            temp_metric = float(np.mean(np.abs(chunk_diff)))
+
+        return temp_metric
+
+    def collect_data(
+        self,
+        data_reader: CalibrationDataReader,
+        layer_wise: bool = False,
+    ) -> None:
         # Call the parent class method to calculate the histogram
-        super().collect_data(data_reader)
-        assert self.clean_merged_dict, "No data for the layerwise percentile"
-        del self.infer_session
+
+        if self.optimize_disk:
+            super().collect_data(data_reader, layer_wise=False)
+        else:
+            super().collect_data(data_reader, layer_wise=True)
+            assert self.clean_merged_dict, "No data for the layerwise percentile"
+            del self.infer_session
 
         # Assign different percentiles to compute the tensors range. Note that the list
         # stores dictionaries that the key is tensor name and the value is the range
@@ -974,45 +1018,6 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             tensors_ranges_percentiles.append(temp_ranges)
 
         baseline_tensors_range = tensors_ranges_percentiles[0]
-
-        def cal_one_layer_metric(input_tensor: list[Any], temp_scale: float, temp_zp: int) -> float:
-            """
-            Compute the quantization error metric for a single layer tensor.
-
-            The procedure is:
-                1. Quantize:
-                    q = round(input_tensor / temp_scale - temp_zp)
-                    q = clip(q, self.q_min, self.q_max)
-                2. Dequantize:
-                    dq = (q + temp_zp) * temp_scale
-                3. Compute error between input_tensor and dq.
-
-            :param list[Any] input_tensor: Input tensor values to evaluate. Must be broadcast-compatible with NumPy operations.
-            :param float temp_scale: Quantization scale factor.
-            :param int temp_zp: Quantization zero-point.
-
-            :return float: The computed quantization error for the tensor.
-            """
-
-            buffer = np.empty_like(input_tensor)
-
-            # quantize tensor
-            np.divide(input_tensor, temp_scale, out=buffer)
-            buffer -= temp_zp
-            np.round(buffer, out=buffer)
-            np.clip(buffer, self.q_min, self.q_max, out=buffer)
-
-            # dequantize
-            buffer += temp_zp
-            buffer *= temp_scale
-
-            chunk_diff = input_tensor - buffer
-            if self.lwp_metric == "mse":
-                temp_metric = float(np.sum(chunk_diff * chunk_diff))
-            else:
-                temp_metric = float(np.sum(np.abs(chunk_diff)))
-
-            return temp_metric
 
         def cal_layers_minmax(key: str) -> None:
             """
@@ -1027,7 +1032,6 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
             assert isinstance(data_arr, list)
             chunk_metrics = np.zeros(len(tensors_ranges_percentiles))
 
-            # compute metric in chunks to save memory
             if self.worker_num <= 1:
                 chunk_size = 1
                 for chunk_idx in range(math.ceil(len(data_arr) / chunk_size)):
@@ -1042,7 +1046,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                         # Preventing spills of scale value
                         temp_scale = temp_scale + 1e-6
                         temp_zp = np.round(temp_value[0] / temp_scale - self.q_min).astype(int)
-                        chunk_metrics[percentile_idx] += cal_one_layer_metric(temp_tensor, temp_scale, temp_zp)
+                        chunk_metrics[percentile_idx] += self.cal_one_layer_metric(temp_tensor, temp_scale, temp_zp)
             else:
                 # Parallel can only include less than one 'for' loop
                 data_list = loading_data_from_disk(data_arr, 0, len(data_arr))
@@ -1054,19 +1058,98 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
                     # Preventing spills of scale value
                     temp_scale = temp_scale + 1e-6
                     temp_zp = np.round(temp_value[0] / temp_scale - self.q_min).astype(int)
-                    chunk_metrics[percentile_idx] += cal_one_layer_metric(temp_tensor, temp_scale, temp_zp)
+                    chunk_metrics[percentile_idx] += self.cal_one_layer_metric(temp_tensor, temp_scale, temp_zp)
 
             min_metric_index = np.argmin(chunk_metrics)
             self.percentile_dict[key] = self.percentile_candidates[min_metric_index]
             self.minmax_dict[key] = tensors_ranges_percentiles[min_metric_index][key]
 
-        if self.worker_num > 1:
+            return None
+
+        if self.optimize_disk:
+            self.compute_data_online(data_reader, tensors_ranges_percentiles, baseline_tensors_range)
+
+        elif self.worker_num > 1:
             Parallel(n_jobs=self.worker_num, backend="threading")(
                 delayed(cal_layers_minmax)(key) for key in tqdm(baseline_tensors_range)
             )
         else:
             for key in tqdm(baseline_tensors_range):
                 cal_layers_minmax(key)
+
+    def compute_data_online(
+        self,
+        data_reader: CalibrationDataReader,
+        tensors_ranges_percentiles: list[Any],
+        baseline_tensors_range: dict[str, tuple[NDArray[Any], NDArray[Any]]],
+    ) -> None:
+        """
+        Compute calibration metrics for multiple tensors across percentile-based quantization ranges
+        using an online inference pass over a dataset.
+
+        The procedure is:
+            1. Reset the data reader and determine dataset size.
+            2. Iterate over calibration samples:
+                a. Fetch input batch from data_reader.
+                b. Run model inference using self.infer_session.
+                c. Sanitize and merge model outputs into a clean tensor dictionary.
+            3. For each tensor in the merged outputs:
+                a. For each candidate percentile range:
+                    i. Derive quantization parameters:
+                        scale = (max_val - min_val) / (q_max - q_min) + 1e-6
+                        zero_point = round(min_val / scale - q_min)
+                    ii. Compute quantization error metric using cal_one_layer_metric.
+            4. Accumulate metrics across all data samples.
+            5. For each tensor in baseline_tensors_range:
+                a. Select the percentile configuration with the minimum accumulated metric.
+                b. Store the best percentile and corresponding min/max range.
+
+        :param CalibrationDataReader data_reader:
+            Iterator-like object providing calibration input batches. Must support reset_iter(), get_next(), and len().
+
+        :param list[Any] tensors_ranges_percentiles:
+            List of candidate percentile-based min/max ranges for each tensor. Each element is a dictionary mapping tensor names to (min, max) tuples.
+
+        :param dict[str, tuple[NDArray[Any], NDArray[Any]]] baseline_tensors_range:
+            Baseline tensor range dictionary used to determine which tensors to optimize and to store final selected percentile ranges.
+
+        :return None:
+            This function updates self.percentile_dict and self.minmax_dict in-place with the best calibration configuration per tensor.
+        """
+        data_reader.reset_iter()
+        data_size = len(data_reader)
+
+        output_names = [node_arg.name for node_arg in self.infer_session.get_outputs()]
+        pbar = tqdm(range(data_size))
+        metrics: dict[str, Any] = {}
+        for _ in pbar:
+            inputs = data_reader.get_next()
+
+            outputs = self.infer_session.run(None, inputs)
+            sanitize_model_outputs(outputs)
+
+            clean_merged_dict = get_clean_merged_dict([outputs], output_names, self.tensors_to_calibrate)
+
+            for node_key, node_value in clean_merged_dict.items():
+                chunk_metrics = np.zeros(len(tensors_ranges_percentiles))
+                if isinstance(node_value, list):
+                    node_value = np.concatenate(node_value, axis=0)
+                for percentile_idx in range(len(tensors_ranges_percentiles)):
+                    temp_value = tensors_ranges_percentiles[percentile_idx][node_key]
+                    temp_scale = (temp_value[1] - temp_value[0]) / (self.q_max - self.q_min)
+                    # Preventing spills of scale value
+                    temp_scale = temp_scale + 1e-6
+                    temp_zp = np.round(temp_value[0] / temp_scale - self.q_min).astype(int)
+                    chunk_metrics[percentile_idx] += self.cal_one_layer_metric(node_value, temp_scale, temp_zp)
+                if node_key not in list(metrics.keys()):
+                    metrics[node_key] = copy.deepcopy(chunk_metrics)
+                else:
+                    metrics[node_key] = metrics[node_key] + copy.deepcopy(chunk_metrics)
+
+        for key in tqdm(baseline_tensors_range):
+            min_metric_index = np.argmin(metrics[key])
+            self.percentile_dict[key] = self.percentile_candidates[min_metric_index]
+            self.minmax_dict[key] = tensors_ranges_percentiles[min_metric_index][key]
 
     def compute_data(self) -> TensorsData:
         """
@@ -1254,7 +1337,13 @@ def create_calibrator_float_scale(
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
+        optimize_disk = False if "optimize_disk" not in extra_options else extra_options["optimize_disk"]
         optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
+        if optimize_disk and optimize_mem:
+            optimize_mem = False
+            logger.warning(
+                "CalibOptimizeDisk will also optimize memory usage, here CalibOptimizeMem is forced to be False."
+            )
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
         lwp_metric = "mae" if "lwp_metric" not in extra_options else extra_options["lwp_metric"]
         percentile_candidates = (
@@ -1262,7 +1351,6 @@ def create_calibrator_float_scale(
             if "percentile_candidates" not in extra_options
             else extra_options["percentile_candidates"]
         )
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         calibrator = LayerWisePercentileCalibrater(
             model_input,
             op_types_to_calibrate,
@@ -1272,6 +1360,7 @@ def create_calibrator_float_scale(
             num_bins=num_bins,
             percentile=percentile,
             optimize_mem=optimize_mem,
+            optimize_disk=optimize_disk,
             worker_num=worker_num,
             lwp_metric=lwp_metric,
             activation_type=activation_type,

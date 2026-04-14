@@ -38,6 +38,7 @@ extra_options_keys_mapping = [
     ("PercentileCandidates", "percentile_candidates"),
     ("MinMSEModePof2Scale", "minmse_mode"),
     ("CalibOptimizeMem", "optimize_mem"),
+    ("CalibOptimizeDisk", "optimize_disk"),
     ("CalibWorkerNum", "worker_num"),
 ]
 
