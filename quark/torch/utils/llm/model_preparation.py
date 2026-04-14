@@ -295,7 +295,7 @@ def get_model(
         elif config.model_type == "qwen3_5_moe":
             model = Qwen3_5MoeForConditionalGeneration.from_pretrained(  # type: ignore[misc]
                 ckpt_path,
-                device_map=device,
+                device_map=device_map,
                 torch_dtype=model_dtype,
                 max_memory=max_memory,
                 trust_remote_code=trust_remote_code,
