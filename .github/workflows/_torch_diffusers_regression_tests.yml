@@ -157,13 +157,17 @@ jobs:
         # Note: Single quotes in test_script_cmd don't need escaping inside bash -c double quotes
         test_script_cmd="${GITHUB_WORKSPACE}/tools/ci/run_torch_diffusers_regression_test.sh '${{ matrix.model_name }}' '${{ matrix.controlnet_id }}' '${{ matrix.config }}' '${{ matrix.qcfile }}' '${{ inputs.python_version }}' '${{ inputs.onnxruntime_version }}' '${{ inputs.torch_version }}' '${{ inputs.accelerator_version }}' '${{ inputs.transformers_version }}'"
 
+        # Use a safe temp file path because model names can contain '/'.
+        docker_script_path="$(mktemp "/tmp/run_docker_cmd_XXXXXXXX.sh")"
+        echo "DOCKER_SCRIPT_PATH=${docker_script_path}" >> "${GITHUB_ENV}"
+
         # Save the full docker command to a temporary script file for execution in the next step
-        cat > /tmp/run_docker_cmd_${{ matrix.model_name }}.sh <<SCRIPT_EOF
+        cat > "${docker_script_path}" <<SCRIPT_EOF
         #!/bin/bash
         set -e
         ${docker_cmd} ${docker_image} bash -c "${test_script_cmd}"
         SCRIPT_EOF
-        chmod +x /tmp/run_docker_cmd_${{ matrix.model_name }}.sh
+        chmod +x "${docker_script_path}"
 
         # Create formatted multiline version for documentation (with -it for interactive use)
         docker_cmd_doc="$docker_cmd -e GITHUB_WORKSPACE=${GITHUB_WORKSPACE} -it ${docker_image} bash"
@@ -259,9 +263,9 @@ jobs:
 
         # Execute the docker command script that was created in the previous step
         echo "=== Docker command script content ==="
-        cat /tmp/run_docker_cmd_${{ matrix.model_name }}.sh
+        cat "${DOCKER_SCRIPT_PATH}"
         echo "=== Executing docker command ==="
-        /tmp/run_docker_cmd_${{ matrix.model_name }}.sh
+        "${DOCKER_SCRIPT_PATH}"
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:
