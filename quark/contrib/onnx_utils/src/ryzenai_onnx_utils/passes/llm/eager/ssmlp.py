@@ -15,6 +15,8 @@ def get_before_cast_outputs(ssln_1: onnx.NodeProto) -> list[str]:
     new_outputs = [ssln_1.output[0]]
     if len(ssln_1.output) == 4:
         new_outputs.append(ssln_1.output[3])
+    else:
+        new_outputs.append("")
     return new_outputs
 
 
@@ -202,39 +204,27 @@ def add_casts(
     new_nodes = []
     new_tvis = []
 
-    pre_cast_0, pre_tvi_0 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[0], pass_id, domain, extractor)
-    # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-    pre_cast_0[0].name += ".hybrid_llm_0"
-    new_nodes.extend(pre_cast_0)
-    new_tvis.extend(pre_tvi_0)
+    new_pre_casts, new_pre_cast_tvis = cast.add_pre_casts_to_bf16(
+        before_cast_inputs[:2], pass_id, domain, extractor, eager_hybrid=True
+    )
+    new_nodes.extend(new_pre_casts)
+    new_tvis.extend(new_pre_cast_tvis)
 
-    pre_cast_1, pre_tvi_1 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[1], pass_id, domain, extractor)
-    pre_cast_1[0].name += ".hybrid_llm_0"
-    new_nodes.extend(pre_cast_1)
-    new_tvis.extend(pre_tvi_1)
-
-    post_cast_0, post_tvi_0 = cast.add_cast_bfloat16_to_dtype_auto(before_cast_outputs[0], pass_id, domain, extractor)
-    post_cast_0[0].name += ".hybrid_llm_1"
-    new_nodes.extend(post_cast_0)
-    new_tvis.extend(post_tvi_0)
-
-    if len(before_cast_outputs) > 1:
-        post_cast_1, post_tvi_1 = cast.add_cast_bfloat16_to_dtype_auto(
-            before_cast_outputs[1], pass_id, domain, extractor
-        )
-        post_cast_1[0].name += ".hybrid_llm_1"
-        new_tvis.extend(post_tvi_1)
-        new_nodes.extend(post_cast_1)
+    new_post_casts, new_post_cast_tvis = cast.add_post_casts_from_bf16(
+        before_cast_outputs[:2], pass_id, domain, extractor, eager_hybrid=True
+    )
+    new_nodes.extend(new_post_casts)
+    new_tvis.extend(new_post_cast_tvis)
 
     new_inputs = [
-        pre_cast_0[0].output[0],
-        pre_cast_1[0].output[0],
+        new_pre_casts[0].output[0],
+        new_pre_casts[1].output[0],
         *before_cast_inputs[2:],
     ]
 
-    new_outputs = [post_cast_0[0].input[0]]
-    if len(before_cast_outputs) > 1:
-        new_outputs.append(post_cast_1[0].input[0])
+    new_outputs = [new_post_casts[0].input[0]]
+    if len(new_post_casts) > 1:
+        new_outputs.append(new_post_casts[1].input[0])
 
     return new_nodes, new_tvis, new_inputs, new_outputs
 

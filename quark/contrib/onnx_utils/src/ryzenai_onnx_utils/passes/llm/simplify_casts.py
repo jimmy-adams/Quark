@@ -10,6 +10,7 @@ for hybrid execution to preserve the float16 dtype.
 import onnx
 
 import ryzenai_onnx_utils.matcher
+from ryzenai_onnx_utils.transform.cast import is_eager_hybrid_postcast, is_eager_hybrid_precast
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
@@ -64,7 +65,7 @@ def replacement(
     cast_0 = subgraph[0]
     cast_1 = subgraph[1]
 
-    if not (cast_0.name.endswith(".hybrid_llm_1") and cast_1.name.endswith(".hybrid_llm_0")):
+    if not (is_eager_hybrid_postcast(cast_0) and is_eager_hybrid_precast(cast_1)):
         return subgraph, [], None
 
     multiple_successors = ryzenai_onnx_utils.matcher.has_multiple_successors(cast_0.output[0], extractor.graph)

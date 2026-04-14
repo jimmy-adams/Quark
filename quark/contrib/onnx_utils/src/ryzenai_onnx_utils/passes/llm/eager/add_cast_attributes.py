@@ -1,7 +1,7 @@
 # Copyright (C) 2024 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
 """
-This pass finds casts named with `hybrid_llm_0` or `hybrid_llm_1` suffixes and
+This pass finds casts named with hybrid eager cast suffixes and
 folds the casts into the preceding or succeeding node respectively if it's a
 custom op. It also adds attributes to the custom ops to indicate which inputs/
 outputs need to be casted. The original dtype of the graph, as if the cast never
@@ -11,7 +11,7 @@ existed, is preserved.
 import onnx
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.transform.cast
+from ryzenai_onnx_utils.transform.cast import is_eager_hybrid_cast, is_eager_hybrid_precast
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
@@ -23,10 +23,10 @@ def replacement(
 ) -> PassOutputArgs:
     cast = subgraph[0]
 
-    if not (cast.name.endswith(".hybrid_llm_0") or cast.name.endswith(".hybrid_llm_1")):
+    if not is_eager_hybrid_cast(cast):
         return subgraph, [], None
 
-    if cast.name.endswith(".hybrid_llm_0"):
+    if is_eager_hybrid_precast(cast):
         dtype = ryzenai_onnx_utils.matcher.get_dtype(cast.input[0], extractor)
         assert dtype == onnx.TensorProto.FLOAT16 or dtype == onnx.TensorProto.FLOAT
         nodes_to_modify = ryzenai_onnx_utils.matcher.find_nodes_by_input(cast.output[0], extractor.graph)

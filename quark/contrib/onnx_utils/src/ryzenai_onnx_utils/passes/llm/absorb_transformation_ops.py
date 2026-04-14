@@ -17,7 +17,7 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
 
-from .add_fp16_casts import INPUT_INDICES, OUTPUT_INDICES
+from .op_indices import INPUT_INDICES_TRANSFORMATION, OUTPUT_INDICES_TRANSFORMATION
 
 
 class TransformationOperation(enum.Enum):
@@ -40,7 +40,7 @@ def can_absorb_transformation(node: onnx.NodeProto) -> bool:
     """
     Check if a node is on the supported operators list and can absorb transformation operations.
     """
-    return node.op_type in INPUT_INDICES or node.op_type in OUTPUT_INDICES
+    return node.op_type in INPUT_INDICES_TRANSFORMATION or node.op_type in OUTPUT_INDICES_TRANSFORMATION
 
 
 def is_absorbable_index(node: onnx.NodeProto, index: int, index_label: str, is_input: bool) -> bool:
@@ -49,8 +49,8 @@ def is_absorbable_index(node: onnx.NodeProto, index: int, index_label: str, is_i
     if index in index_attr:
         return False
     if is_input:
-        return index in INPUT_INDICES.get(node.op_type, [])
-    return index in OUTPUT_INDICES.get(node.op_type, [])
+        return index in INPUT_INDICES_TRANSFORMATION.get(node.op_type, [])
+    return index in OUTPUT_INDICES_TRANSFORMATION.get(node.op_type, [])
 
 
 def absorb_cast(

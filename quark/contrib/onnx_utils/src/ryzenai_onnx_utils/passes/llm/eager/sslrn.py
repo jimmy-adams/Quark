@@ -1,15 +1,18 @@
 # Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
 """
-This pass replaces the SimplifiedLayerNormalization operator with a custom
-operator SSLRN.
+This pass replaces the SkipSimplifiedLayerNormalization operator with the
+custom operator SkipSimplifiedLayerNormalizationBf, wrapping activation
+inputs with FP16→BF16 casts and outputs with BF16→FP16 casts.
+
+Input/output cast indices and deduplication are handled by
+``make_bf16_cast_wrapped_node`` via ``op_indices.py``.
 """
 
 import onnx
 
-import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.transform.cast as cast
-import ryzenai_onnx_utils.transform.hybrid_llm
+import ryzenai_onnx_utils
+from ryzenai_onnx_utils.passes.llm.cast_replacement import make_bf16_cast_wrapped_node
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
@@ -22,66 +25,11 @@ def replacement(
     skipsimplified_node = subgraph[0]
     domain = params.get_domain(skipsimplified_node.op_type)
 
-    new_nodes = []
-    new_inputs = []
-    new_tvis = []
-
-    pre_cast_0, pre_tvi_0 = cast.add_cast_dtype_to_bfloat16_auto(
-        skipsimplified_node.input[0], pass_id, domain, extractor
+    new_node, cast_nodes, tvis = make_bf16_cast_wrapped_node(
+        skipsimplified_node, "SkipSimplifiedLayerNormalizationBf", pass_id, domain, extractor
     )
-    # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-    pre_cast_0[0].name += ".hybrid_llm_0"
-    new_inputs.append(pre_cast_0[0].output[0])
-    new_nodes.extend(pre_cast_0)
-    new_tvis.extend(pre_tvi_0)
 
-    cast_input_0 = pre_cast_0[0].output[0]
-    if skipsimplified_node.input[1] == skipsimplified_node.input[0]:
-        # Some graphs re-use the same tensor twice here. Avoid emitting duplicate
-        # Cast nodes (and duplicate tensor definitions) which can produce
-        # duplicate node names in the optimized graph.
-        cast_input_1 = cast_input_0
-    else:
-        pre_cast_1, pre_tvi_1 = cast.add_cast_dtype_to_bfloat16_auto(
-            skipsimplified_node.input[1], pass_id, domain, extractor
-        )
-        pre_cast_1[0].name += ".hybrid_llm_0"
-        new_nodes.extend(pre_cast_1)
-        new_tvis.extend(pre_tvi_1)
-        cast_input_1 = pre_cast_1[0].output[0]
-
-    post_cast_0, post_tvi_0 = cast.add_cast_bfloat16_to_dtype_auto(
-        skipsimplified_node.output[0], pass_id, domain, extractor
-    )
-    post_cast_0[0].name += ".hybrid_llm_1"
-    new_nodes.extend(post_cast_0)
-    new_tvis.extend(post_tvi_0)
-
-    new_outputs = [post_cast_0[0].input[0]]
-
-    if len(skipsimplified_node.output) > 3:
-        post_cast_1, post_tvi_1 = cast.add_cast_bfloat16_to_dtype_auto(
-            skipsimplified_node.output[3], pass_id, domain, extractor
-        )
-        post_cast_1[0].name += ".hybrid_llm_1"
-        new_tvis.extend(post_tvi_1)
-        new_nodes.extend(post_cast_1)
-        new_outputs.append(post_cast_1[0].input[0])
-
-    new_inputs = [cast_input_0, cast_input_1, *skipsimplified_node.input[2:]]
-
-    new_node = onnx.helper.make_node(
-        "SkipSimplifiedLayerNormalizationBf",
-        inputs=new_inputs,
-        outputs=new_outputs,
-        name=skipsimplified_node.name + f"_{pass_id}",
-        domain=domain,
-    )
-    ryzenai_onnx_utils.matcher.copy_attributes(skipsimplified_node, new_node)
-
-    new_nodes.append(new_node)
-
-    return new_nodes, [], new_tvis
+    return cast_nodes + [new_node], [], tvis
 
 
 REPLACEMENT = replacement

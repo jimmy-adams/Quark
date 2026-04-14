@@ -349,3 +349,140 @@ def add_cast_to_float_and_add_bfp_silu(
         post_cast, post_cast_tvi = bfloat16_to_float(bfp_to_bf_output, output_name, shape, domain)
         tvis.extend(post_cast_tvi)
     return [post_cast, node, bfp_to_bf_node], tvis
+
+
+def eager_hybrid_precast_suffix() -> str:
+    """Name suffix appended to FP16→BF16 cast nodes by this module.
+
+    ``hybrid_llm_add_cast_attributes`` identifies pre-cast nodes by this suffix
+    to fold them into the adjacent compute op's ``hybrid_llm_cast_input`` attribute.
+    """
+    return ".hybrid_llm_0"
+
+
+def eager_hybrid_postcast_suffix() -> str:
+    """Name suffix appended to BF16→FP16 cast nodes by this module.
+
+    ``hybrid_llm_add_cast_attributes`` identifies post-cast nodes by this suffix
+    to fold them into the adjacent compute op's ``hybrid_llm_cast_output`` attribute.
+    """
+    return ".hybrid_llm_1"
+
+
+def is_eager_hybrid_precast(node: onnx.NodeProto) -> bool:
+    """Return True if *node* was inserted as a FP16→BF16 pre-cast by this module."""
+    return node.name.endswith(eager_hybrid_precast_suffix())
+
+
+def is_eager_hybrid_postcast(node: onnx.NodeProto) -> bool:
+    """Return True if *node* was inserted as a BF16→FP16 post-cast by this module."""
+    return node.name.endswith(eager_hybrid_postcast_suffix())
+
+
+def is_eager_hybrid_cast(node: onnx.NodeProto) -> bool:
+    """Return True if *node* was inserted as either a pre- or post-cast by this module."""
+    return is_eager_hybrid_precast(node) or is_eager_hybrid_postcast(node)
+
+
+def add_pre_casts_to_bf16(
+    input_names: str | list[str],
+    pass_id: str,
+    domain: str,
+    extractor: onnx.utils.Extractor,
+    eager_hybrid: bool,
+) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
+    """Insert FP16→BF16 casts before each name in *input_names*, returning (nodes, tvis)."""
+    all_pre_cast_nodes: list[onnx.NodeProto] = []
+    all_pre_tvis: list[onnx.ValueInfoProto] = []
+    if isinstance(input_names, str):
+        input_names = [input_names]
+    for input_name in input_names:
+        if not input_name:
+            continue
+        pre_cast_nodes, pre_tvis = add_cast_dtype_to_bfloat16_auto(input_name, pass_id, domain, extractor)
+        if eager_hybrid:
+            pre_cast_nodes[0].name += eager_hybrid_precast_suffix()
+        all_pre_cast_nodes.extend(pre_cast_nodes)
+        all_pre_tvis.extend(pre_tvis)
+    return all_pre_cast_nodes, all_pre_tvis
+
+
+def add_post_casts_from_bf16(
+    output_names: str | list[str],
+    pass_id: str,
+    domain: str,
+    extractor: onnx.utils.Extractor,
+    eager_hybrid: bool,
+) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
+    """Insert BF16→FP16 casts after each name in *output_names*, returning (nodes, tvis)."""
+    all_post_cast_nodes: list[onnx.NodeProto] = []
+    all_post_tvis: list[onnx.ValueInfoProto] = []
+    if isinstance(output_names, str):
+        output_names = [output_names]
+    for output_name in output_names:
+        if not output_name:
+            continue
+        post_cast_nodes, post_tvis = add_cast_bfloat16_to_dtype_auto(output_name, pass_id, domain, extractor)
+        if eager_hybrid:
+            post_cast_nodes[0].name += eager_hybrid_postcast_suffix()
+        all_post_cast_nodes.extend(post_cast_nodes)
+        all_post_tvis.extend(post_tvis)
+    return all_post_cast_nodes, all_post_tvis
+
+
+def add_casts_to_from_bf16(
+    node: onnx.NodeProto,
+    cast_in_idxs: list[int],
+    cast_out_idxs: list[int],
+    pass_id: str,
+    domain: str,
+    extractor: onnx.utils.Extractor,
+    eager_hybrid: bool,
+) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto], dict[str, str], dict[int, str]]:
+    """Build pre- and post-cast nodes for the given input/output index lists.
+
+    Returns ``(cast_nodes, tvis, pre_cast_wire, post_cast_wire)`` where:
+
+    * ``pre_cast_wire`` maps original input name → BF16 wire name (for building new_inputs).
+    * ``post_cast_wire`` maps output index → BF16 intermediate wire name (for building new_outputs).
+
+    Duplicate input names share one cast node.  Out-of-bounds output indices are skipped.
+    """
+    cast_nodes: list[onnx.NodeProto] = []
+    tvis: list[onnx.ValueInfoProto] = []
+
+    # Map from original input name → intermediate wire name.
+    # Populated lazily so duplicate input names share one cast node.
+    pre_cast_wire: dict[str, str] = {}
+
+    for idx in cast_in_idxs:
+        if idx >= len(node.input):
+            continue
+        input_name = node.input[idx]
+        if not input_name or input_name in pre_cast_wire:
+            # Already cast — reuse the existing wire, emit no duplicate node.
+            continue
+        pre_cast_nodes, pre_tvi = add_pre_casts_to_bf16(input_name, pass_id, domain, extractor, eager_hybrid)
+        cast_nodes.extend(pre_cast_nodes)
+        tvis.extend(pre_tvi)
+        pre_cast_wire[input_name] = pre_cast_nodes[0].output[0]
+
+    # Map from output index → intermediate wire name produced by the new node
+    # (i.e. the input to the post-cast node).
+    post_cast_wire: dict[int, str] = {}
+
+    for idx in cast_out_idxs:
+        if idx >= len(node.output):
+            # Optional output not present in this node — skip silently.
+            continue
+        output_name = node.output[idx]
+        if not output_name:
+            continue
+        post_cast_nodes, post_tvi = add_post_casts_from_bf16(output_name, pass_id, domain, extractor, eager_hybrid)
+        cast_nodes.extend(post_cast_nodes)
+        tvis.extend(post_tvi)
+        # The intermediate wire is the input of the post-cast node — read it
+        # directly so this stays in sync without string coupling.
+        post_cast_wire[idx] = post_cast_nodes[0].input[0]
+
+    return cast_nodes, tvis, pre_cast_wire, post_cast_wire

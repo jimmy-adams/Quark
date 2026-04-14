@@ -7,7 +7,7 @@ This pass replaces GQA + MatMulNBits subgraphs with a single GQO custom op.
 import onnx
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.transform.cast as cast
+from ryzenai_onnx_utils.transform.cast import add_post_casts_from_bf16, add_pre_casts_to_bf16
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
@@ -22,57 +22,42 @@ def add_casts(
     new_nodes = []
     new_tvis = []
 
-    pre_cast, pre_tvi = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[0], pass_id, domain, extractor)
-    # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-    pre_cast[0].name += ".hybrid_llm_0"
-    new_nodes.extend(pre_cast)
-    new_tvis.extend(pre_tvi)
-    new_inputs = [pre_cast[0].output[0]]
+    eager_hybrid = True
+    new_pre_casts, new_pre_cast_tvis = add_pre_casts_to_bf16(
+        before_cast_inputs[:3], pass_id, domain, extractor, eager_hybrid
+    )
+    new_nodes.extend(new_pre_casts)
+    new_tvis.extend(new_pre_cast_tvis)
+    new_inputs = [new_pre_casts[0].output[0]]
     if before_cast_inputs[1] != "":
-        pre_cast1, pre_tvi1 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[1], pass_id, domain, extractor)
-        # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-        pre_cast1[0].name += ".hybrid_llm_0"
-        new_nodes.extend(pre_cast1)
-        new_tvis.extend(pre_tvi1)
-        pre_cast2, pre_tvi2 = cast.add_cast_dtype_to_bfloat16_auto(before_cast_inputs[2], pass_id, domain, extractor)
-        # this is used to match and remove casts in hybrid_llm_add_cast_attributes
-        pre_cast2[0].name += ".hybrid_llm_0"
-        new_nodes.extend(pre_cast2)
-        new_tvis.extend(pre_tvi2)
-        new_inputs.extend([pre_cast1[0].output[0], pre_cast2[0].output[0]])
+        new_inputs.extend([new_pre_casts[1].output[0], new_pre_casts[2].output[0]])
     else:
         new_inputs.extend([*before_cast_inputs[1:3]])
 
     if cast_kv_cache:
-        post_cast_0, post_tvi_0 = cast.add_cast_bfloat16_to_dtype_auto(
-            before_cast_outputs[0], pass_id, domain, extractor
+        new_post_casts, new_post_cast_tvis = add_post_casts_from_bf16(
+            before_cast_outputs[:2], pass_id, domain, extractor, eager_hybrid
         )
-        post_cast_0[0].name += ".hybrid_llm_1"
-        new_nodes.extend(post_cast_0)
-        new_tvis.extend(post_tvi_0)
-        post_cast_1, post_tvi_1 = cast.add_cast_bfloat16_to_dtype_auto(
-            before_cast_outputs[1], pass_id, domain, extractor
-        )
-        post_cast_1[0].name += ".hybrid_llm_1"
-        new_nodes.extend(post_cast_1)
-        new_tvis.extend(post_tvi_1)
-    post_cast_2, post_tvi_2 = cast.add_cast_bfloat16_to_dtype_auto(before_cast_outputs[2], pass_id, domain, extractor)
-    post_cast_2[0].name += ".hybrid_llm_1"
-    new_nodes.extend(post_cast_2)
-    new_tvis.extend(post_tvi_2)
+        new_nodes.extend(new_post_casts)
+        new_tvis.extend(new_post_cast_tvis)
+    new_post_cast, new_post_tvi = add_post_casts_from_bf16(
+        [before_cast_outputs[2]], pass_id, domain, extractor, eager_hybrid
+    )
+    new_nodes.extend(new_post_cast)
+    new_tvis.extend(new_post_tvi)
 
     new_inputs.extend([*before_cast_inputs[3:]])
 
     if cast_kv_cache:
         new_outputs = [
-            post_cast_0[0].input[0],
-            post_cast_1[0].input[0],
-            post_cast_2[0].input[0],
+            new_post_casts[0].input[0],
+            new_post_casts[1].input[0],
+            new_post_cast[0].input[0],
         ]
     else:
         new_outputs = [
             *before_cast_outputs[:2],
-            post_cast_2[0].input[0],
+            new_post_cast[0].input[0],
         ]
     return new_nodes, new_tvis, new_inputs, new_outputs
 

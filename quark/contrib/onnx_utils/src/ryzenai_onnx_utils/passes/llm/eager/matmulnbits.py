@@ -7,8 +7,7 @@ This pass replaces MatMulNBits nodes with a custom op for MatMulNBits.
 import onnx
 
 import ryzenai_onnx_utils.matcher
-import ryzenai_onnx_utils.transform.cast as cast
-import ryzenai_onnx_utils.transform.hybrid_llm
+from ryzenai_onnx_utils.passes.llm.cast_replacement import make_bf16_cast_wrapped_node
 from ryzenai_onnx_utils.passes.llm.prune_logits import prune_config
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
@@ -21,9 +20,6 @@ def replacement(
 ) -> PassOutputArgs:
     node = subgraph[0]
     domain = params.get_domain(node.op_type)
-
-    new_nodes = []
-    tvis = []
 
     if "lm_head" in node.name and params.get_bool_attr("skip_lm_head", False):
         return subgraph, [], None
@@ -38,30 +34,18 @@ def replacement(
         # we only support 4 bit NPU MatMulNBits
         return subgraph, [], None
 
-    pre_cast, pre_tvi = cast.add_cast_dtype_to_bfloat16_auto(node.input[0], pass_id, domain, extractor)
-    pre_cast[0].name += ".hybrid_llm_0"
-    new_nodes.extend(pre_cast)
-    tvis.extend(pre_tvi)
-    new_inputs = [pre_cast[0].output[0], *node.input[1:4], node.input[-1]]
-    new_initializers: list[onnx.TensorProto] = []
-
-    post_cast, post_tvi = cast.add_cast_bfloat16_to_dtype_auto(node.output[0], pass_id, domain, extractor)
-    post_cast[0].name += ".hybrid_llm_1"
-    new_nodes.extend(post_cast)
-    tvis.extend(post_tvi)
-
-    matmul_node = onnx.helper.make_node(
-        "MatMulNBits",
-        inputs=new_inputs,
-        outputs=[post_cast[0].input[0]],
+    # input[4] is g_idx, which the custom op does not consume — select all other indices.
+    new_node, cast_nodes, tvis = make_bf16_cast_wrapped_node(
+        node,
+        new_op_type="MatMulNBits",
+        pass_id=pass_id,
         domain=domain,
-        name=node.name,
+        extractor=extractor,
+        input_select=[0, 1, 2, 3, 5],
     )
-    new_nodes.append(matmul_node)
-    prune_config(node, matmul_node, params)
-    ryzenai_onnx_utils.matcher.copy_attributes(node, matmul_node)
+    prune_config(node, new_node, params)
 
-    return new_nodes, new_initializers, tvis
+    return cast_nodes + [new_node], [], tvis
 
 
 REPLACEMENT = replacement
