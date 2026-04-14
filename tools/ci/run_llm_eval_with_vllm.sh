@@ -316,6 +316,17 @@ run_gsm8k_eval() {
     "${eval_cmd[@]}" 2>&1 | tee "${gsm8k_log}"
 }
 
+run_additional_ppl_eval() {
+    local model_name="$1"
+    local server_url="$2"
+    local output_dir="$3"
+    local lm_eval_batch_size="${4:-1}"
+    local lm_eval_model_args_extra="${5:-}"
+
+    log_info "eval_ppl=true, running additional lm_eval wikitext task for PPL-compatible metrics ..."
+    run_lm_eval "${model_name}" "${server_url}" "wikitext" "" "${output_dir}" "" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+}
+
 main() {
     if [ "$#" -lt 5 ]; then
         usage
@@ -387,6 +398,9 @@ main() {
             fi
             resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
             run_lm_eval "${resolved_model_name}" "${server_url}" "${tasks}" "${num_fewshot}" "${output_dir}" "${lm_eval_limit}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+            if is_true "${eval_ppl}"; then
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+            fi
             ;;
         gsm8k_eval)
             run_gsm8k_eval "${server_host}" "${server_port}" "${output_dir}" "${gsm8k_num_questions}"
@@ -397,8 +411,7 @@ main() {
                     log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
                 fi
                 resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
-                log_info "eval_ppl=true, running additional lm_eval wikitext task for PPL-compatible metrics ..."
-                run_lm_eval "${resolved_model_name}" "${server_url}" "wikitext" "" "${output_dir}" "" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
             fi
             ;;
         *)

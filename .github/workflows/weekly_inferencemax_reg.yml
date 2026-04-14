@@ -145,6 +145,7 @@ jobs:
               eval_backend: "lm_eval"
               eval_tp_size: 4
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_lm_eval_batch_size: "auto"
               eval_vllm_version: "0900cedb3f89e475bea256c4cf5a13b5f02635bc"
               eval_vllm_image_name: "rocm/vllm-private:nightly-dpskv3.2-mxfp4"
@@ -190,6 +191,7 @@ jobs:
               eval_backend: "lm_eval"
               eval_tp_size: 8
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
@@ -215,6 +217,7 @@ jobs:
               eval_backend: "lm_eval"
               eval_tp_size: 8
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
@@ -240,6 +243,7 @@ jobs:
               eval_backend: "lm_eval"
               eval_tp_size: 4
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
               eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
@@ -265,6 +269,7 @@ jobs:
               eval_backend: "lm_eval"
               eval_tp_size: 4
               eval_tasks: "gsm8k"
+              eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
