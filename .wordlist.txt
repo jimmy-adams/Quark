@@ -965,8 +965,8 @@ RegisterCustomOpsLibrary
 relu
 Relu
 ReLU
-RemoveInputInit
 RemoveFusedQDQ
+RemoveInputInit
 RemoveQDQBetweenOps
 RemoveQDQConvClip
 RemoveQDQConvGelu
@@ -1182,6 +1182,7 @@ UseUnsignedReLU
 utils
 Utils
 UTILS
+UX
 vae
 VAE
 vai
