@@ -1,4 +1,8 @@
-# Copyright (C) 2025 Advanced Micro Devices, Inc. All rights reserved.
+# Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
+
+"""Decompose SkipLayerNormalization into Add + LayerNormalization."""
+
+from __future__ import annotations
 
 import onnx
 
@@ -30,21 +34,21 @@ def replacement(
     add_out_shape = ryzenai_onnx_utils.matcher.get_shape(skiplayernorm.input[0], extractor)
 
     if bias:
-        add1_output = skiplayernorm.name + "_add_bias"
-        # 1. create Add: input + bias (exists)
+        skip_with_bias = skiplayernorm.name + "_add_bias"
+        # 1. Add bias to skip path so matmul_add_to_sd_gemm can absorb MatMul+Add(skip,bias)
         add1 = onnx.helper.make_node(
             "Add",
-            inputs=[input_name, bias],
-            outputs=[add1_output],
+            inputs=[skip_name, bias],
+            outputs=[skip_with_bias],
             name=skiplayernorm.name + "_add_bias",
         )
-        add1_out_tvi = onnx.helper.make_tensor_value_info(add1_output, add_out_dtype, add_out_shape)
+        add1_out_tvi = onnx.helper.make_tensor_value_info(skip_with_bias, add_out_dtype, add_out_shape)
         new_nodes.append(add1)
         new_tvis.append(add1_out_tvi)
-        # 2. create Add: input + skip
+        # 2. Add residual: input + skip_with_bias
         add2 = onnx.helper.make_node(
             "Add",
-            inputs=[add1_output, skip_name],
+            inputs=[input_name, skip_with_bias],
             outputs=[add_output],
             name=skiplayernorm.name + "_add_skip",
         )

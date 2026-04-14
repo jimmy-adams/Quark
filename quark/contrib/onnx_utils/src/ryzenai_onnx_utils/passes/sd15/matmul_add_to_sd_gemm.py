@@ -154,6 +154,7 @@ class SDGemmPass(WhiteboxBasePass):
             "phi3.5": {
                 ((1, 577, 1024), (1024, 1024)),  # count 69
             },
+            "qwen3": {},
         }
         matmul_input1_shape = tuple(check_shapes["input_shape"][0])
         matmul_input2_shape = tuple(check_shapes["input_shape"][1])
@@ -189,7 +190,7 @@ def is_gemm_supported_pattern(extractor: onnx.utils.Extractor, matmul: onnx.Node
         if len(add.input) != 2:
             return False
         add_init = ryzenai_onnx_utils.matcher.find_initializers_by_nodes(extractor, add, False)
-        if len(add_init) is None:
+        if not add_init:
             return False
         add_shape = ryzenai_onnx_utils.matcher.get_shape(add_init[0], extractor)
         if len(add_shape) != 1:
@@ -204,7 +205,7 @@ def replacement(
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
     domain = params.get_domain("SDGemm")
-    if len(subgraph) >= 2 and subgraph[1].op_type == "Add":
+    if len(subgraph) >= 2 and subgraph[1].op_type in ("Add", "BiasGelu"):
         (matmul, add) = subgraph[:2]
     else:
         matmul = subgraph[0]
@@ -271,7 +272,7 @@ def replacement(
     add_attribute(gemm_node, "in_dtypes", ["bfloat16", "bfp16ebs8", "bfloat16"])
     add_attribute(gemm_node, "out_dtypes", ["bfloat16"])
     add_attribute(gemm_node, "bias_enable", True)
-    if "Gelu" in [op.op_type for op in subgraph]:
+    if any(op.op_type in ("Gelu", "BiasGelu") for op in subgraph):
         add_attribute(gemm_node, "nonlinear", "Gelu")
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
@@ -294,6 +295,7 @@ PATTERN = [
     ["MatMul([?,?], b0)", "Add([?, b0], ?)"],
     ["MatMul([?,?], b0)", "Add([b0, ?], ?)"],
     ["MatMul([?,?], b0)", "Reshape([b0, ?], ?)"],
+    ["MatMul([?,?], b0)", "BiasGelu([b0, ?], ?)"],
     ["MatMul([?,?], b0)"],
 ]
 REPLACEMENT = [replacement] * len(PATTERN)

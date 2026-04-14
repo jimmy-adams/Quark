@@ -62,6 +62,9 @@ class SDLayerNormPass(WhiteboxBasePass):
             "phi3.5": {
                 ((1, 577, 1024), (1024,), (1024,)),  # count 47
             },
+            "qwen3": {
+                ((1, 576, 1024), (1024,), (1024,)),  # count 49
+            },
         }
         input_shape = tuple(check_shapes["input_shape"][0])
         gamma_shape = tuple(check_shapes["input_shape"][1])

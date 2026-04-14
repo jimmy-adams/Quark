@@ -80,6 +80,7 @@ class SDGemmTransPass(WhiteboxBasePass):
                 ((1, 4096, 1536), (1536, 1536), (24)),  # 1024
                 ((1, 1024, 1536), (1536, 1536), (24)),  # 512
             },
+            "qwen3": {},
         }
         input_shape = tuple(check_shapes["input_shape"][0])
         weights_shape = tuple(check_shapes["input_shape"][1])

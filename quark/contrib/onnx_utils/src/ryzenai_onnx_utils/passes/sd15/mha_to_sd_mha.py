@@ -296,22 +296,59 @@ def replacement(
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
 ) -> PassOutputArgs:
-    domain = params.get_domain("SDMHA")
     op_namespace = params.get_subgraph_op_namespace(subgraph)
     mha_node = subgraph[0]
 
-    assert len(mha_node.input) == 3  # there's no redundant qkv_bias in the input
-    assert len(mha_node.output) == 1
+    if op_namespace == "qwen3":
+        # qwen3 vision: op_version v2, SDGemmTrans domain, ctrl_packet
+        domain = params.get_domain("SDGemmTrans")
 
-    op_version = "v1.0"
-    new_nodes, initializers, tvis = make_sd_mha_node(
-        mha_node, pass_id, extractor, params, domain, op_namespace, op_version
-    )
-    if new_nodes is None:
-        return subgraph, [], None
+        # Register MHA output in vimap and value_info (Loop-inlined MHA may
+        # lack it).  Both must be set before make_sd_mha_node, which calls
+        # get_dtype/get_shape on the MHA output, and replace_tvis, which
+        # asserts that any vimap entry also exists in graph.value_info.
+        if mha_node.output[0] not in extractor.vimap:
+            q_shape = list(get_shape(mha_node.input[0], extractor))
+            q_dtype = get_dtype(mha_node.input[0], extractor)
+            tvi = onnx.helper.make_tensor_value_info(mha_node.output[0], q_dtype, q_shape)
+            extractor.vimap[mha_node.output[0]] = tvi
+            extractor.graph.value_info.append(tvi)
+
+        new_nodes, initializers, tvis = make_sd_mha_node(
+            mha_node,
+            pass_id,
+            extractor,
+            params,
+            domain,
+            op_namespace,
+            op_version="v2",
+        )
+
+        for n in new_nodes:
+            if n.op_type == "SDMHA":
+                add_attribute(n, "ctrl_packet", 1)
+                break
+    else:
+        # sd15 / sd3 / etc.
+        domain = params.get_domain("SDMHA")
+
+        assert len(mha_node.input) == 3  # there's no redundant qkv_bias in the input
+        assert len(mha_node.output) == 1
+
+        new_nodes, initializers, tvis = make_sd_mha_node(
+            mha_node,
+            pass_id,
+            extractor,
+            params,
+            domain,
+            op_namespace,
+            op_version="v1.0",
+        )
+        if new_nodes is None:
+            return subgraph, [], None
 
     return new_nodes, initializers, tvis
 
 
-PATTERN = ["MultiHeadAttention([?,?,?,?], ?)"]
+PATTERN = ["MultiHeadAttention([?,?,?], ?)"]
 REPLACEMENT = replacement

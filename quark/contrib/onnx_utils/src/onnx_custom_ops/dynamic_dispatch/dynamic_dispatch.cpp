@@ -363,8 +363,8 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
 
       break;
     case ModelType::Llm_Vision:
-      kernel_name = "DPU";
-      cfg.model_name = "DPU";
+      kernel_name = "LLM_Vision";
+      cfg.model_name = "LLM_Vision";
       cfg.use_elf_flow = false;
       cfg.enable_preemption = false;
       break;

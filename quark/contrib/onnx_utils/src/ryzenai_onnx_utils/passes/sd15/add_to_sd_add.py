@@ -168,6 +168,11 @@ class SDAddPass(WhiteboxBasePass):
                 ((1, 577, 1024), (1, 577, 1024)),  # count 47
                 ((1, 577, 1024), (1024,)),  # count 69
             },
+            "qwen3": {
+                ((1, 1024, 1024), (1, 1024, 1024)),  # count 47, transformer residual
+                ((1, 4096, 1024), (1, 4096, 1024)),
+                ((1, 8192, 1024), (1, 8192, 1024)),
+            },
         }
         a_shape = tuple(check_shapes["input_shape"][0])
         b_shape = tuple(check_shapes["input_shape"][1])
@@ -213,6 +218,23 @@ def replacement(
     a_shape = get_shape(add_node.input[0], extractor)
     b_shape = get_shape(add_node.input[1], extractor)
     c_shape = get_shape(add_node.output[0], extractor)
+
+    # When a dynamic_shape_list is present, resolve symbolic dims and verify
+    # against the whitebox supported shapes.  This prevents converting Adds
+    # whose shapes contain unresolvable symbols (u1, u2, …) or that fall
+    # outside the supported set — such nodes would crash the DD builder.
+    dsl = params.attributes.get("dynamic_shape_list", [])
+    if dsl:
+        dim_map: dict[str, int] = {}
+        for entry in dsl:
+            dim_map.update(entry)
+        a_resolved = tuple(dim_map.get(d, d) if isinstance(d, str) else d for d in a_shape)
+        b_resolved = tuple(dim_map.get(d, d) if isinstance(d, str) else d for d in b_shape)
+        if any(isinstance(d, str) for d in (*a_resolved, *b_resolved)):
+            return subgraph, [], None
+        op_ns = params.get_op_namespace("SDAdd")
+        if not SDAddPass.is_supported_shape(op_ns, {"input_shape": [list(a_resolved), list(b_resolved)]}):
+            return subgraph, [], None
 
     tvis = []
     new_nodes = []

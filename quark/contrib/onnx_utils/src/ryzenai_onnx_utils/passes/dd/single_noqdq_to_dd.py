@@ -86,6 +86,7 @@ _single_nodes = (
     "VAttention([?,?], ?)",
     "VBiasGelu([?,?], ?)",
     "VSkipLayerNormalization([?,?,?], ?)",
+    "VRope([?,?,?], ?)",
 )
 
 PATTERN: list[SubPass] = []

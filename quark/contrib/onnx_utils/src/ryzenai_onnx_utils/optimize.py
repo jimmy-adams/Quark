@@ -142,6 +142,7 @@ class VitArgs(OptimizeArgs):
         self.optimize_subparser: str = getattr(args, "optimize_subparser", "")
         self.height: int = args.height
         self.width: int = args.width
+        self.num_patches: int = args.num_patches
         self.model_type: vit_strategy_builder.VitModel = getattr(args, "model_type", vit_strategy_builder.VitModel.AUTO)
 
     def __str__(self):
@@ -356,8 +357,11 @@ def configure_parser(subparser: argparse._SubParsersAction):
         default=vit_strategy_builder.VitModel.AUTO,
         choices=[e.value for e in vit_strategy_builder.VitModel],
     )
-    vit_parser.add_argument("--height", type=int, required=True, help="Image height for fixed-shape preprocess")
-    vit_parser.add_argument("--width", type=int, required=True, help="Image width for fixed-shape preprocess")
+    vit_parser.add_argument("--height", type=int, default=0, help="Image height for fixed-shape preprocess")
+    vit_parser.add_argument("--width", type=int, default=0, help="Image width for fixed-shape preprocess")
+    vit_parser.add_argument(
+        "--num-patches", type=int, default=-1, help="Number of patches dimension value (default: -1 for dynamic)"
+    )
 
     sd_parser = optimize_subparsers.add_parser("sd", help="Stable Diffusion model optimization")
     sd_parser.add_argument(
@@ -1014,29 +1018,29 @@ def llm(args: LlmArgs):
 
 def _vit_preprocess_optimize_type(model_type: vit_strategy_builder.VitModel) -> str:
     """Map VitModel to preprocess --optimize value (e.g. phi4_vision, gemma3_vision)."""
-    if model_type == vit_strategy_builder.VitModel.PHI4:
+    if model_type in {vit_strategy_builder.VitModel.PHI4, vit_strategy_builder.VitModel.GEMMA3}:
         return "llm_vision"
-    if model_type == vit_strategy_builder.VitModel.GEMMA3:
-        return "llm_vision"
-    raise ValueError(f"Unexpected model type {model_type}, the model type should be phi4 or gemma3")
+    if model_type == vit_strategy_builder.VitModel.QWEN3:
+        return "qwen3_vision"
+    raise ValueError(f"Unexpected model type {model_type}")
 
 
-def vit_preprocess(
-    input_model: Path,
-    output_model: Path,
-    height: int,
-    width: int,
-    model_type: vit_strategy_builder.VitModel,
-    dry_run: bool,
-):
-    optimize_type = _vit_preprocess_optimize_type(model_type)
+def vit_preprocess(args: VitArgs, output_model: Path):
+    optimize_type = _vit_preprocess_optimize_type(args.model_type)
     fixed_shapes = ["graphs=1"]
-    if model_type == vit_strategy_builder.VitModel.GEMMA3:
+    if args.model_type == vit_strategy_builder.VitModel.GEMMA3:
         fixed_shapes.append("num_images=1")
-    fixed_shapes.extend([f"height={height}", f"width={width}"])
+    if args.model_type == vit_strategy_builder.VitModel.QWEN3:
+        fixed_shapes.append("num_images=1")
+        fixed_shapes.append(f"num_patches={args.num_patches}" if args.num_patches > 0 else "num_patches=")
+    else:
+        assert args.height > 0 and args.width > 0, (
+            f"--height and --width are required for {args.model_type.value} models (got height={args.height}, width={args.width})"
+        )
+        fixed_shapes.extend([f"height={args.height}", f"width={args.width}"])
     cmd = [
         "preprocess",
-        input_model.as_posix(),
+        args.input_model.as_posix(),
         output_model.as_posix(),
         "--save-as-external",
         "--fixed-shapes",
@@ -1044,20 +1048,13 @@ def vit_preprocess(
         "--optimize",
         optimize_type,
     ]
-    preprocess(cmd, dry_run)
+    preprocess(cmd, args.dry_run)
 
 
 def vit_fusion_preprocess(args: VitArgs):
     if check_output_model(args, args.output_model):
         return
-    vit_preprocess(
-        args.input_model,
-        args.output_model,
-        args.height,
-        args.width,
-        args.model_type,
-        args.dry_run,
-    )
+    vit_preprocess(args, args.output_model)
 
 
 def vit_fusion(args: VitArgs, strategy: str):
@@ -1091,13 +1088,15 @@ def vit_optimize(args: VitArgs):
     if check_output_cache(args, global_output_model.parent / DEFAULT_DD_CACHE_PREFIX):
         return
 
-    # Infer model type first so the initial preprocess uses the correct --optimize (phi4_vision / gemma3_vision)
-    output_strategy = args.output_model.parent / f"{args.output_model.stem}_strategy.yaml"
-    builder = vit_strategy_builder.get_builder(args, vit_strategy_builder.VitMode.NPU_VISION)
+    if args.model_type == vit_strategy_builder.VitModel.QWEN3:
+        strategy = "qwen3_vision.yaml"
+    else:
+        output_strategy = args.output_model.parent / f"{args.output_model.stem}_strategy.yaml"
+        builder = vit_strategy_builder.get_builder(args, vit_strategy_builder.VitMode.NPU_VISION)
+        builder.save(output_strategy)
+        strategy = output_strategy.as_posix()
 
-    builder.save(output_strategy)
-    vit_fusion(args, output_strategy.as_posix())
-
+    vit_fusion(args, strategy)
     _logger.info("Optimized VIT model saved to %s", global_output_model)
 
 

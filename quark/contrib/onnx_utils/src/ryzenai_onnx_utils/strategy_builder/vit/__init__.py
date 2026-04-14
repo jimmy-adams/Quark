@@ -15,6 +15,7 @@ class VitModel(enum.StrEnum):
     AUTO = "infer_from_path"
     PHI4 = "phi-4"
     GEMMA3 = "gemma-3"
+    QWEN3 = "qwen3"
 
 
 from .builder import VitModelBase, get_builder  # noqa: E402 # noqa: E402

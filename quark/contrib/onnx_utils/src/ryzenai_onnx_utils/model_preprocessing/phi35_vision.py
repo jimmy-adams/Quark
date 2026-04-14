@@ -10,7 +10,7 @@ import ryzenai_onnx_utils.preprocess
 
 def finalize() -> list[str]:
     return [
-        "phi3_5.skiplayernorm_to_add_layernorm",
+        "skiplayernorm_to_add_layernorm",
         "phi3_5.attn_to_gemm_mha",
         "fastgelu_to_gelu",
         "phi3_5.conv_to_nhwc_conv",

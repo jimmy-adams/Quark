@@ -197,6 +197,16 @@ static bool pad_opt(
       return true;
     }
   }
+  // (num_patches, C) -> (num_patches_pad, C) — C unchanged, so the input is
+  // one contiguous block.
+  if (input_shape.size() == 2 && output_shape.size() == 2 &&
+      output_shape[1] == input_shape[1] && output_shape[0] >= input_shape[0]) {
+    auto in_size = input_shape[0] * input_shape[1];
+    auto out_size = output_shape[0] * output_shape[1];
+    std::memcpy(output, input, in_size * sizeof(T));
+    std::fill(output + in_size, output + out_size, pad_value);
+    return true;
+  }
   // optimize for LLM cases
   if (input_shape.size() == 2 && output_shape.size() == 2 &&
       output_shape[0] == input_shape[0]) {
