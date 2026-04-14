@@ -171,9 +171,11 @@ void Lora::setLoraAdapterFromBuffer(
 
 void Lora::addLoraOp(LoraOp* op) {
   if (isEnabled()) {
-    lora_ops_.push_back(op);
+    lora_ops_.insert(op);
   }
 }
+
+void Lora::delLoraOp(LoraOp* op) { lora_ops_.erase(op); }
 
 void Lora::loadAllLoraOps() {
   for (auto* op : lora_ops_) {

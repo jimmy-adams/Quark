@@ -1213,6 +1213,7 @@ AMDGQOKernel::~AMDGQOKernel() {
     }
     ss_->cos_sin_cache_[rope_cache_name_] = {};
   }
+  Lora::delLoraOp(this);
 }
 
 uint16_t* AMDGQOKernel::rope_aie_execute(

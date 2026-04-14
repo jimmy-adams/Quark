@@ -626,6 +626,7 @@ SSMLPBase<T>::~SSMLPBase() {
     ss_->up_proj_.reset();
     ss_->down_proj_.reset();
   }
+  Lora::delLoraOp(this);
 }
 
 template <typename T>

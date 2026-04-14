@@ -262,6 +262,10 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
   Lora::addLoraOp(this);
 }
 
+DynamicDispatchKernelBase::~DynamicDispatchKernelBase() {
+  Lora::delLoraOp(this);
+}
+
 void DynamicDispatchKernelBase::setLlmAttentionMask(
   const Ort::ConstKernelInfo& info_ptr
 ) {

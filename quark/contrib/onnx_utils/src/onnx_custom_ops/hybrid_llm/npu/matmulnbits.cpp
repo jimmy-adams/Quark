@@ -1025,6 +1025,7 @@ AMDMatMulNBitsKernel::~AMDMatMulNBitsKernel() {
       shared_buffer_.Reset();
     }
   }
+  Lora::delLoraOp(this);
 }
 
 }  // namespace ryzenai::onnx_utils

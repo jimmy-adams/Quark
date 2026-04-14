@@ -58,6 +58,7 @@ class Lora {
 
   // LoRA op registration
   static void addLoraOp(LoraOp* op);
+  static void delLoraOp(LoraOp* op);
 
  private:
   // Trigger LoadLora on all registered ops
@@ -77,7 +78,7 @@ class Lora {
   inline static size_t token_bin_size_ = 0;
 
   // Registered LoRA ops
-  inline static std::vector<LoraOp*> lora_ops_;
+  inline static std::unordered_set<LoraOp*> lora_ops_;
 };
 
 class LoraInterface {
