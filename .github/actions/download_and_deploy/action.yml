@@ -111,14 +111,14 @@ runs:
         repository: ${{ github.repository }}.wiki
         path: wiki
 
-    - name: Update Wiki Home.md
+    - name: Update Wiki CI Reports & Documentation page
       shell: bash
       if: github.event_name != 'pull_request'
       env:
         SHELLOPTS: igncr
         GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
-        home_md="wiki/Home.md"
+        home_md="wiki/CI-Reports-&-Documentation.md"
         page_base_url="https://pages.gitenterprise.xilinx.com/${{ github.repository }}"
         if [ "${{ inputs.deploy_type }}" == "docs" ]; then
           wiki_line_starts="- [Docs]"
