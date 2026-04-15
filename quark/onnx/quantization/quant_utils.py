@@ -1990,6 +1990,7 @@ def insert_quant_nodes_at_boundaries(
         tensor_names.update([name for name in node.output if name])
 
     node_names = {node.name for node in onnx_model.nodes() if node.name}
+    nodes_with_mixed_precision = extra_options.get("NodesWithMixedPrecision", [])
 
     def _unique_name(base: str, existing: set[str]) -> str:
         if base not in existing:
@@ -2146,8 +2147,8 @@ def insert_quant_nodes_at_boundaries(
             new_quant.name = _unique_name(quant_name_base, node_names)
             new_dequant.name = _unique_name(dequant_name_base, node_names)
 
-            quant_output = _unique_name(f"{qparam_tensor_name}_additional_q", tensor_names)
-            dequant_output = _unique_name(f"{qparam_tensor_name}_additional_dq", tensor_names)
+            quant_output = _unique_name(f"{quant_name_base}_output", tensor_names)
+            dequant_output = _unique_name(f"{dequant_name_base}_output", tensor_names)
 
             qtype = _qtype_from_quant_node(quant_template)
 
@@ -2192,7 +2193,7 @@ def insert_quant_nodes_at_boundaries(
         new_fn = copy.deepcopy(fn_template)
         fn_name_base = f"{name_scope}_additional_{fn_template.op_type}"
         new_fn.name = _unique_name(fn_name_base, node_names)
-        fn_output = _unique_name(f"{qparam_tensor_name}_additional_fn", tensor_names)
+        fn_output = _unique_name(f"{fn_name_base}_output", tensor_names)
         new_fn.input[0] = source_tensor
         new_fn.output[0] = fn_output
 
@@ -2236,151 +2237,150 @@ def insert_quant_nodes_at_boundaries(
         onnx_model.add_initializer(onnx.numpy_helper.from_array(zp_np, zp_name))
         return scale_name, zp_name
 
+    def _find_template_stage(
+        all_node_stage_infos: dict[str, list[dict[str, Any]]], current_node_stage_infos: list[dict[str, Any]]
+    ) -> dict[str, Any] | None:
+        """Some nodes maybe surround by nodes with mixed precision, we cannot determine the template stage for
+        it based on its own stage infos. We need to find the template stage from adjacent nodes.
+        """
+        for stage_info in current_node_stage_infos:
+            for _, infos in all_node_stage_infos.items():
+                for info in infos:
+                    # The template stage should be from the adjacent node that shares the exact same tensor.
+                    if info["override_tensor_name"] == stage_info["override_tensor_name"] and (
+                        info["tensor_name"] == stage_info["override_tensor_name"]
+                        or info["override_tensor_name"] == stage_info["tensor_name"]
+                    ):
+                        if info["template_index"] < 0:
+                            continue
+
+                        logger.info(
+                            f"Found a template stage from the tensor {info['tensor_name']} of node {info['node_name']} "
+                            f"for the node {stage_info['node_name']}"
+                        )
+                        return infos[info["template_index"]]
+        return None
+
     # Phase 1: collect all candidate boundaries and their upstream/downstream stage snapshots.
-    # This avoids stage detection being affected by nodes inserted earlier in the same pass.
-    boundary_candidates: list[dict[str, Any]] = []
-    for node in list(onnx_model.nodes()):
+    node_stage_infos: dict[str, list[dict[str, Any]]] = {}
+
+    for node_index, node in enumerate(list(onnx_model.nodes())):
         if node.op_type in QUANT_OP_TYPES + DEQUANT_OP_TYPES + FN_OP_TYPES:
             continue
 
-        input_stage_infos: list[dict[str, Any]] = []
+        node_key = f"{node.name or node.op_type}_{node_index}"
+        node_display_name = node.name or node.op_type
+        node_stage_infos[node_key] = []
+
         for input_index, input_name in enumerate(node.input):
-            if node.op_type not in ["Concat", "ConcatV2"] and input_index > 0:
-                continue
-            # if not input_name:
-            #    continue
+            if input_name:
+                upstream_stage = _upstream_stage_from_input(input_name)
+                if upstream_stage:
+                    upstream_kind, upstream_signature, upstream_nodes, upstream_source_name = upstream_stage
 
-            upstream_stage = _upstream_stage_from_input(input_name)
-            if upstream_stage:
-                stage_kind, stage_signature, stage_nodes, upstream_source_name = upstream_stage
-                input_override_tensor_name = _get_input_override_tensor_name(input_name, upstream_source_name)
-                input_stage_infos.append(
-                    {
-                        "input_name": input_name,
-                        "stage_kind": stage_kind,
-                        "stage_signature": stage_signature,
-                        "stage_nodes": stage_nodes,
-                        "input_override_tensor_name": input_override_tensor_name,
-                    }
-                )
+                    # Skip if the upstream source is an initializer.
+                    if onnx_model.get_initializer(upstream_source_name) is not None:
+                        continue
 
-        template_input = next((info for info in input_stage_infos if info["input_override_tensor_name"] is None), None)
-        if template_input is not None:
-            for info in input_stage_infos:
-                if info["input_name"] == template_input["input_name"]:
-                    continue
-                if info["stage_signature"] == template_input["stage_signature"]:
-                    continue
-                qparam_tensor_name = info["input_override_tensor_name"] or info["input_name"]
-                boundary_candidates.append(
-                    {
-                        "candidate_type": "input_align",
-                        "node": node,
-                        "input_name": info["input_name"],
-                        "stage_kind": template_input["stage_kind"],
-                        "stage_nodes": template_input["stage_nodes"],
-                        "qparam_tensor_name": qparam_tensor_name,
-                    }
-                )
+                    input_override_tensor_name = _get_input_override_tensor_name(input_name, upstream_source_name)
+                    node_stage_infos[node_key].append(
+                        {
+                            "node_name": node_display_name,  # For example, "Conv_0"
+                            "tensor_type": "input",  # For example, "input"
+                            "tensor_index": input_index,  # For example, 0
+                            "tensor_name": input_name,  # For example, "input_0_DequantizeLinear_output"
+                            "override_tensor_name": input_override_tensor_name,  # For example, "input_0"
+                            "stage_kind": upstream_kind,  # For example, "pair"
+                            "stage_signature": upstream_signature,  # For example, ("quant", "ai.onnx::QuantizeLinear", 1)
+                            "stage_nodes": upstream_nodes,  # For example, (quant_template, dequant_template)
+                            "target_node": node,  # For example, Conv node instance
+                            "template_index": -1,  # For example, -1
+                        }
+                    )
 
-        for info in input_stage_infos:
-            input_name = info["input_name"]
-            stage_kind = info["stage_kind"]
-            stage_signature = info["stage_signature"]
-            stage_nodes = info["stage_nodes"]
-            input_override_tensor_name = info["input_override_tensor_name"]
-
-            for output_name in node.output:
-                # if not output_name:
-                #     continue
-
-                consumers = input_name_to_nodes.get(output_name, [])
-                if not consumers:
-                    continue
+        for output_index, output_name in enumerate(node.output):
+            consumers = input_name_to_nodes.get(output_name, [])
+            if consumers:
+                # Reference the first consumer.
                 consumer = consumers[0]
 
                 downstream_stage = _downstream_stage_from_consumer(consumer)
-                if downstream_stage is None:
-                    continue
-                downstream_kind, downstream_signature, downstream_nodes, downstream_target = downstream_stage
+                if downstream_stage:
+                    downstream_kind, downstream_signature, downstream_nodes, downstream_source_name = downstream_stage
 
-                if downstream_signature == stage_signature:
-                    continue
+                    output_override_tensor_name = _get_output_override_tensor_name(output_name, downstream_source_name)
+                    node_stage_infos[node_key].append(
+                        {
+                            "node_name": node_display_name,
+                            "tensor_type": "output",
+                            "tensor_index": output_index,
+                            "tensor_name": output_name,
+                            "override_tensor_name": output_override_tensor_name,
+                            "stage_kind": downstream_kind,
+                            "stage_signature": downstream_signature,
+                            "stage_nodes": downstream_nodes,
+                            "target_node": consumer,
+                            "template_index": -1,
+                        }
+                    )
 
-                output_override_tensor_name = _get_output_override_tensor_name(output_name, downstream_target)
-                boundary_candidates.append(
-                    {
-                        "candidate_type": "output_boundary",
-                        "node": node,
-                        "input_name": input_name,
-                        "output_name": output_name,
-                        "consumer": consumer,
-                        "stage_kind": stage_kind,
-                        "stage_nodes": stage_nodes,
-                        "downstream_kind": downstream_kind,
-                        "downstream_nodes": downstream_nodes,
-                        "input_override_tensor_name": input_override_tensor_name,
-                        "output_override_tensor_name": output_override_tensor_name,
-                    }
-                )
-
-    # Phase 2: insert nodes based on collected snapshots.
+    # Phase 2: determine the template nodes for the boundaries to insert quant nodes.
     inserted_count = 0
-    inserted_input_edges: set[tuple[str, str]] = set()
-    inserted_output_edges: set[tuple[str, str]] = set()
-    for candidate in boundary_candidates:
-        candidate_type = candidate.get("candidate_type", "output_boundary")
-        node = candidate["node"]
 
-        if candidate_type == "input_align":
-            input_name = candidate["input_name"]
-            stage_kind = candidate["stage_kind"]
-            stage_nodes = candidate["stage_nodes"]
-            qparam_tensor_name = candidate["qparam_tensor_name"]
+    inserted_tensors: set[tuple[str, str]] = set()
+    for node_key, stage_infos in node_stage_infos.items():
+        if not stage_infos:
+            continue
+        node_name = stage_infos[0]["node_name"]
 
-            input_edge_key = (node.name or node.op_type, input_name)
-            if input_edge_key not in inserted_input_edges:
-                _insert_stage_between(
-                    source_tensor=input_name,
-                    target_node=node,
-                    target_input_name=input_name,
-                    stage_kind=stage_kind,
-                    stage_nodes=stage_nodes,
-                    qparam_tensor_name=qparam_tensor_name,
-                    name_scope=f"{node.name or node.op_type}_{qparam_tensor_name}_align",
-                )
-                inserted_input_edges.add(input_edge_key)
-                inserted_count += 1
-                continue
+        template_index = -1
+        for index, info in enumerate(stage_infos):
+            if nodes_with_mixed_precision and node_name not in nodes_with_mixed_precision:
+                # Use the first input boundary if no override tensor name exists.
+                if not info["override_tensor_name"]:
+                    template_index = index
+                    break
+            else:
+                # Use the override tensor name if it exists as the template.
+                if info["override_tensor_name"]:
+                    template_index = index
+                    break
 
-        input_name = candidate["input_name"]
-        output_name = candidate["output_name"]
-        consumer = candidate["consumer"]
-        stage_kind = candidate["stage_kind"]
-        stage_nodes = candidate["stage_nodes"]
-        input_override_tensor_name = candidate["input_override_tensor_name"]
-        output_override_tensor_name = candidate["output_override_tensor_name"]
-
-        if input_override_tensor_name is None and output_override_tensor_name is None:
-            logger.warning(
-                f"There is a precision inconsistency between input tensor {input_name} and output tensor {output_name} "
-                f"of node {node.name or node.op_type}, please check the quantization configuration."
-            )
+        template_info: dict[str, Any] | None = None
+        if template_index >= 0:
+            template_info = stage_infos[template_index]
+        else:
+            template_info = _find_template_stage(node_stage_infos, stage_infos)
+        if template_info is None:
+            logger.warning(f"No template stage found for node {node_name} to insert quant nodes at the boundaries.")
             continue
 
-        output_edge_key = (consumer.name or consumer.op_type, output_name)
-        if output_edge_key not in inserted_output_edges:
-            _insert_stage_between(
-                source_tensor=output_name,
-                target_node=consumer,
-                target_input_name=output_name,
-                stage_kind=stage_kind,
-                stage_nodes=stage_nodes,
-                qparam_tensor_name=output_override_tensor_name,
-                name_scope=f"{node.name or node.op_type}_{output_override_tensor_name}",
-            )
-            inserted_output_edges.add(output_edge_key)
-            inserted_count += 1
+        template_kind = template_info["stage_kind"]
+        template_signature = template_info["stage_signature"]
+        template_nodes = template_info["stage_nodes"]
+
+        for info in stage_infos:
+            if info["tensor_name"] == template_info["tensor_name"]:
+                continue
+            if info["stage_signature"] == template_signature:
+                continue
+            info["template_index"] = template_index  # Update the template index for potential use
+            qparam_tensor_name = info["override_tensor_name"] or info["tensor_name"]
+
+            inserted_tensor_key = (node_name, info["tensor_name"])
+            if inserted_tensor_key not in inserted_tensors:
+                _insert_stage_between(
+                    source_tensor=info["tensor_name"],
+                    target_node=info["target_node"],
+                    target_input_name=info["tensor_name"],
+                    stage_kind=template_kind,
+                    stage_nodes=template_nodes,
+                    qparam_tensor_name=qparam_tensor_name,
+                    name_scope=f"{qparam_tensor_name}_{node_name}_{info['tensor_index']}",
+                )
+                inserted_tensors.add(inserted_tensor_key)
+
+                inserted_count += 1
 
     if inserted_count > 0:
         logger.info(f"Inserted {inserted_count} quant nodes at the boundary tensors of two different precisions.")

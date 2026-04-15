@@ -146,7 +146,13 @@ def prepare_mix_precision_config():
             None: ["Gemm"],
         },
         algo_config=[cle_algo],
-        extra_options={"SimplifyModel": False, "Int32Bias": False},
+        extra_options={
+            "SimplifyModel": False,
+            "Int32Bias": False,
+            "NodesWithMixedPrecision": [],
+            "MixedPrecisionTensor": {},
+            "SpecificTensorPrecision": True,
+        },
     )
     return quant_config
 
@@ -167,7 +173,10 @@ def prepare_mix_precision_with_dual_quant_nodes_config():
         extra_options={
             "SimplifyModel": False,
             "Int32Bias": False,
-            "TensorQuantOverrides": {"/Slice_output_0": [{"quant_type": ExtendedQuantType.QBFP}]},
+            "TensorQuantOverrides": {
+                "/Slice_output_0": [{"quant_type": ExtendedQuantType.QBFP}],
+                "/Slice_1_output_0": [{"quant_type": ExtendedQuantType.QBFP}],
+            },
             "EnableDualQuantNodePairs": True,
         },
     )
@@ -229,8 +238,15 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_mix_precision_with_dual_quant_nodes(self, tmpdir: str):
         quant_config = prepare_mix_precision_with_dual_quant_nodes_config()
-        output = tensor_quantize(tmpdir, quant_config)
-        comp_equal = np.allclose(output, mix_precision_with_dual_quant_nodes_output_golden, atol=1e-1)
+        with self.assertLogs("quark.onnx.quantization.quant_utils_screen", level="INFO") as cm:
+            output = tensor_quantize(tmpdir, quant_config)
+        self.assertTrue(
+            any(
+                "Inserted 10 quant nodes at the boundary tensors of two different precisions" in message
+                for message in cm.output
+            )
+        )
+        comp_equal = np.allclose(output, mix_precision_with_dual_quant_nodes_output_golden, atol=1e-3)
         self.assertEqual(np.all(comp_equal), True)
 
 

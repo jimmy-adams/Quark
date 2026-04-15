@@ -114,8 +114,10 @@ class ModelQuantizer:
             for algo in algorithms:
                 recursive_update(self.config.extra_options, algo._get_config(self.config.extra_options))
             if isinstance(self.config, QuantizationConfig):
-                if self.config.specific_tensor_precision:
-                    _map_mixed_precision_tensors(self.config.extra_options)
+                if self.config.specific_tensor_precision and "MixedPrecisionTensor" in self.config.extra_options:
+                    self.config.extra_options["TensorQuantOverrides"] = _map_mixed_precision_tensors(
+                        self.config.extra_options["MixedPrecisionTensor"]
+                    )
 
                 return quantize_static(
                     model_input=model_input,
