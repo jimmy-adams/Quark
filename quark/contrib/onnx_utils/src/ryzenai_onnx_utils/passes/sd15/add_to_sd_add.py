@@ -219,12 +219,13 @@ def replacement(
     b_shape = get_shape(add_node.input[1], extractor)
     c_shape = get_shape(add_node.output[0], extractor)
 
-    # When a dynamic_shape_list is present, resolve symbolic dims and verify
+    # For qwen3 models with dynamic shapes, resolve symbolic dims and verify
     # against the whitebox supported shapes.  This prevents converting Adds
     # whose shapes contain unresolvable symbols (u1, u2, …) or that fall
     # outside the supported set — such nodes would crash the DD builder.
+    op_namespace = params.get_subgraph_op_namespace(subgraph)
     dsl = params.attributes.get("dynamic_shape_list", [])
-    if dsl:
+    if dsl and op_namespace == "qwen3":
         dim_map: dict[str, int] = {}
         for entry in dsl:
             dim_map.update(entry)
