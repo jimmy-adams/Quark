@@ -76,6 +76,7 @@ _compressed_tensors_available, _compressed_tensors_version = _is_package_availab
     "compressed_tensors"
 )  # pragma: no cover
 _optimum_available, _ = _is_package_available("optimum")  # pragma: no cover
+_diffusers_available, _diffusers_version = _is_package_available("diffusers")  # pragma: no cover
 
 
 def is_torch_available() -> bool:  # pragma: no cover
@@ -144,6 +145,10 @@ def is_psutil_available() -> bool:  # pragma: no cover
 
 def is_optimum_available() -> bool:  # pragma: no cover
     return _optimum_available
+
+
+def is_diffusers_available() -> bool:  # pragma: no cover
+    return _diffusers_available
 
 
 def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:

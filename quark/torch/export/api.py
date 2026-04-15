@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 from quark.common.utils.import_utils import (
     is_accelerate_available,
+    is_diffusers_available,
     is_gguf_available_and_minimum_version,
     is_safetensors_available,
     is_transformers_available,
@@ -75,6 +76,8 @@ if is_accelerate_available():
     from accelerate import dispatch_model, init_empty_weights
     from accelerate.hooks import AlignDevicesHook, add_hook_to_module
     from accelerate.utils import infer_auto_device_map
+if is_diffusers_available() or TYPE_CHECKING:
+    from diffusers import ModelMixin
 if is_safetensors_available():
     from safetensors.torch import save_file
 
@@ -344,6 +347,32 @@ class CustomSafetensorsExporter(SafetensorsExporter):
         return quantization_config_dict
 
 
+class DiffusersSafetensorsExporter(BaseExporter):
+    """Exporter for diffusers ModelMixin models to safetensors format."""
+
+    def __init__(self, model: ModelMixin, output_dir: Path) -> None:
+        super().__init__()
+        self.model = model
+        self.output_dir = output_dir
+
+    def _validate(self) -> None:
+        if not is_diffusers_available() or not isinstance(self.model, ModelMixin):
+            raise NotImplementedError("DiffusersSafetensorsExporter only supports diffusers ModelMixin models.")
+
+    def _export_impl(self) -> None:
+        self.model.save_pretrained(self.output_dir)  # type: ignore[operator]
+        logger.info(f"Successfully exported diffusers model to {self.output_dir}")
+
+        quant_config = getattr(self.model, "quant_config", None)
+        if quant_config is not None:
+            config_path = self.output_dir / "config.json"
+            with open(config_path) as f:
+                config = json.load(f)
+            config["quantization_config"] = quant_config.to_dict()
+            with open(config_path, "w") as f:
+                json.dump(config, f, indent=2)
+
+
 class OnnxExporter(BaseExporter):
     """Exporter for ONNX format."""
 
@@ -557,6 +586,12 @@ def export_safetensors(
             export_path = "./output_dir"
             export_safetensors(model, export_path, custom_mode="quark", weight_format="real_quantized", pack_method="reorder")
     """
+    # Diffusers models use a dedicated exporter that calls ModelMixin.save_pretrained directly.
+    if is_diffusers_available() and isinstance(model, ModelMixin):
+        exporter: BaseExporter = DiffusersSafetensorsExporter(model=model, output_dir=Path(output_dir))
+        exporter._export()
+        return
+
     # Get quant_config from the model
     if getattr(model, "quark_quantized", False) and getattr(model, "quant_config", None) is None:
         raise ValueError("Model must have a 'quant_config' attribute if it is quantized with quark.")

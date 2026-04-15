@@ -159,6 +159,7 @@ module = [
   "compressed_tensors.*",
   "cv2",
   "datasets.*",
+  "diffusers.*",
   "evaluate.*",
   "gguf.*",
   "google.*",
