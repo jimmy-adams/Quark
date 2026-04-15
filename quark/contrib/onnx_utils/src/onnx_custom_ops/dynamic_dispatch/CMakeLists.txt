@@ -14,9 +14,7 @@ add_library(
 )
 target_include_directories(
   ${target}
-  PRIVATE
-    ${CUSTOM_OPS_INCLUDE_DIRS}
-    $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
+  PRIVATE ${CUSTOM_OPS_INCLUDE_DIRS} ${ONNX_UTILS_INCLUDE_DIRS}
 )
 target_link_libraries(
   ${target}

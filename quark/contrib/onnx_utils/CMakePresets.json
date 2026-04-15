@@ -32,8 +32,7 @@
         "ONNX_UTILS_ENABLE_PROJECT_DD": "ON",
         "ONNX_UTILS_BUILD_EXAMPLES": "ON",
         "ONNX_UTILS_USE_STATIC_PROTOBUF": "ON",
-        "BUILD_SHARED_LIBS": "ON",
-        "ONNX_UTILS_USE_RYZENAI_EP": "ON"
+        "BUILD_SHARED_LIBS": "ON"
       }
     },
     {
@@ -63,13 +62,6 @@
       "inherits": "hybrid-llm-static",
       "cacheVariables": {
         "ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU": "OFF"
-      }
-    },
-    {
-      "name": "hybrid-llm-corelib",
-      "inherits": "hybrid-llm",
-      "cacheVariables": {
-        "ONNX_UTILS_ENABLE_CORELIB": "ON"
       }
     },
     {

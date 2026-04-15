@@ -41,10 +41,6 @@ if(ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU)
   list(APPEND LINK_LIBS onnx_custom_ops_npu)
 endif()
 
-if(ONNX_UTILS_ENABLE_CORELIB)
-  list(APPEND LINK_LIBS ryzenai_corelib::corelib)
-endif()
-
 if(ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU)
   target_compile_definitions(${target} PRIVATE DML_TARGET_VERSION_USE_LATEST)
   target_include_directories(
@@ -58,9 +54,7 @@ endif()
 
 target_include_directories(
   ${target}
-  PRIVATE
-    ${HYBRID_LLM_INCLUDE_DIRS}
-    $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
+  PRIVATE ${HYBRID_LLM_INCLUDE_DIRS} ${ONNX_UTILS_INCLUDE_DIRS}
 )
 
 target_link_libraries(

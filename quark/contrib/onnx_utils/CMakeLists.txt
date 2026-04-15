@@ -15,7 +15,6 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 
 option(ONNX_UTILS_ENABLE_PROJECT_DD "Enable DynamicDispatch custom ops" OFF)
-option(ONNX_UTILS_ENABLE_CORELIB "Enable CoreLib custom ops" OFF)
 option(
   ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
   "Enable hybrid GPU/NPU custom ops"
@@ -45,13 +44,12 @@ option(ONNX_UTILS_BUILD_EXAMPLES "Build examples" OFF)
 option(ONNX_UTILS_BUILD_TESTS "Build tests" OFF)
 option(ONNX_UTILS_USE_STATIC_PROTOBUF "Use static protobuf" ON)
 option(ONNX_UTILS_USE_STATIC_DD "Use static DynamicDispatch" ON)
-option(ONNX_UTILS_USE_RYZENAI_EP "Use RyzenAI EP" OFF)
 option(ONNX_UTILS_MSVC_STATIC_RUNTIME "Use static runtime for MSVC builds" OFF)
 set(
   RYZENAI_BIN_METADATA_REPO_URL
   "https://gitenterprise.xilinx.com/FaaSApps/ryzenai_bin_metadata.git"
   CACHE STRING
-  "Git URL for ryzenai_bin_metadata (DLL version resource on Windows). Used when ONNX_UTILS_USE_RYZENAI_EP=ON and MSVC."
+  "Git URL for ryzenai_bin_metadata (DLL version resource on Windows)."
 )
 set(
   RYZENAI_BIN_METADATA_GIT_TAG
@@ -137,7 +135,7 @@ if(NOT DEFINED SKBUILD)
     set(ONNX_UTILS_EP "CPUExecutionProvider")
   endif()
 
-  if(ONNX_UTILS_USE_RYZENAI_EP AND NOT DEFINED ONNX_UTILS_RYZENAI_EP_NAME)
+  if(NOT DEFINED ONNX_UTILS_RYZENAI_EP_NAME)
     set(ONNX_UTILS_RYZENAI_EP_NAME "RyzenAILightExecutionProvider")
   endif()
 
@@ -145,7 +143,7 @@ if(NOT DEFINED SKBUILD)
   # Use RYZENAI_BIN_METADATA_DIR if set (local path); otherwise FetchContent from repo.
   set(RYZENAI_DLL_VERSIONING_ENABLED OFF)
   set(ryzenai_bin_metadata_SOURCE_DIR "")
-  if(MSVC AND ONNX_UTILS_USE_RYZENAI_EP)
+  if(MSVC)
     if(
       RYZENAI_BIN_METADATA_DIR
       AND EXISTS "${RYZENAI_BIN_METADATA_DIR}/binMetaData.cmake"
@@ -193,26 +191,11 @@ if(NOT DEFINED SKBUILD)
     find_package(DynamicDispatch REQUIRED)
   endif()
 
-  add_library(${PROJECT_NAME} SHARED)
-  target_link_libraries(${PROJECT_NAME} PRIVATE ryzen_mm::ryzen_mm)
-  target_include_directories(
-    ${PROJECT_NAME}
-    PUBLIC
-      $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-      $<INSTALL_INTERFACE:./include>
+  set(
+    ONNX_UTILS_INCLUDE_DIRS
+    ${PROJECT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_BINARY_DIR}/src/onnx_custom_ops
   )
-  target_compile_options(
-    ${PROJECT_NAME}
-    PRIVATE
-      ${ONNX_UTILS_DEFAULT_COMPILE_OPTIONS}
-      ${ONNX_UTILS_USER_COMPILE_OPTIONS}
-  )
-  set_target_properties(
-    ${PROJECT_NAME}
-    PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON
-  )
-
-  install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}-targets)
 
   # DD doesn't install its DLL if it's not the top-level project
   if(ONNX_UTILS_ENABLE_DD)
@@ -244,35 +227,6 @@ if(NOT DEFINED SKBUILD)
     endif()
   endif()
 
-  export(
-    TARGETS ${target}
-    NAMESPACE ryzenai_onnx_utils::
-    FILE "${CMAKE_CURRENT_BINARY_DIR}/RyzenAiOnnxUtilsConfig.cmake"
-  )
-  install(
-    EXPORT ${PROJECT_NAME}-targets
-    NAMESPACE ${PROJECT_NAME}::
-    COMPONENT runtime
-    DESTINATION lib/cmake/${PROJECT_NAME}
-  )
-  include(CMakePackageConfigHelpers)
-  configure_file(
-    ${PROJECT_SOURCE_DIR}/cmake/config.in.cmake
-    ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config.cmake
-    @ONLY
-  )
-  write_basic_package_version_file(
-    ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config-version.cmake
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY AnyNewerVersion
-  )
-  install(
-    FILES
-      ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config.cmake
-      ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config-version.cmake
-    COMPONENT runtime
-    DESTINATION lib/cmake/${PROJECT_NAME}
-  )
   install(DIRECTORY include/ DESTINATION include)
 
   add_subdirectory(src/onnx_custom_ops)

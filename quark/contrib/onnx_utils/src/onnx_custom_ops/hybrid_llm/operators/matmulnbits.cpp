@@ -21,11 +21,7 @@
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_GPU
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
-#if defined(ONNX_UTILS_ENABLE_CORELIB)
-#include "corelib_kernel.hpp"
-#else
 #include "../npu/matmulnbits.hpp"
-#endif
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
 
 namespace fs = std::filesystem;
@@ -121,9 +117,6 @@ MatMulNBitsKernel::MatMulNBitsKernel(
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
   if (!disableNpuOps()) {
     printLog("NPU Path: MatMulKernel custom op");
-#if defined(ONNX_UTILS_ENABLE_CORELIB)
-    npu_instance_ = std::make_unique<CoreLibKernel>(ort_api, info, "MatMul");
-#else
     npu_instance_ =
       std::make_unique<AMDMatMulNBitsKernel>(info, session_configs);
     if (DeferredInitPool::instance().asyncEnabled()) {
@@ -133,7 +126,6 @@ MatMulNBitsKernel::MatMulNBitsKernel(
     } else {
       npu_instance_->initHeavyPhase();
     }
-#endif
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
 
@@ -237,11 +229,7 @@ void MatMulNBitsKernel::Compute(OrtKernelContext* context) {
     case Backend::Npu: {
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
       releaseGpuJitWeights();
-#if defined(ONNX_UTILS_ENABLE_CORELIB)
-      npu_instance_->Compute(context);
-#else
       npu_instance_->Compute(context, withCustomAllocator());
-#endif
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
       break;
     }

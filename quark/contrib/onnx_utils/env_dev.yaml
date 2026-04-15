@@ -19,6 +19,7 @@ dependencies:
   - xtl
   - zlib
   # for hybrid LLM
+  - boost_mp11
   - eigen
   # for runtime
   - numpy<2.0

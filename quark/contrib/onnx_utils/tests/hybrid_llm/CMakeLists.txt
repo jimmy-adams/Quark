@@ -11,12 +11,11 @@ foreach(target ${targets})
       ${ONNX_UTILS_DEFAULT_COMPILE_OPTIONS}
       ${ONNX_UTILS_USER_COMPILE_OPTIONS}
   )
-  # target_include_directories(${target} PRIVATE ${ONNX_CUSTOM_OPS_DIR})
+  target_include_directories(${target} PRIVATE ${ONNX_UTILS_INCLUDE_DIRS})
   target_link_libraries(
     ${target}
     PRIVATE
       onnxruntime::onnxruntime
-      ryzenai_onnx_utils
       onnxruntime-genai::onnxruntime-genai
       GTest::gtest
   )

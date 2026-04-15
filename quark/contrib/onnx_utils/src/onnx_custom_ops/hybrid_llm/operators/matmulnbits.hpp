@@ -18,7 +18,6 @@
 namespace ryzenai::onnx_utils {
 
 class AMDMatMulNBitsKernel;
-class CoreLibKernel;
 // forward-declaring these classes gave linker errors for some reason
 // class OnnxTensorInfo;
 // namespace DML_Ops {
@@ -47,11 +46,7 @@ class MatMulNBitsKernel : public HybridKernel {
 #endif
 
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
-#if defined(ONNX_UTILS_ENABLE_CORELIB)
-  std::unique_ptr<CoreLibKernel> npu_instance_;
-#else
   std::unique_ptr<AMDMatMulNBitsKernel> npu_instance_;
-#endif
 #endif
 };
 

@@ -38,9 +38,7 @@ endif()
 
 target_include_directories(
   ${target}
-  PRIVATE
-    $<TARGET_PROPERTY:${PROJECT_NAME},INTERFACE_INCLUDE_DIRECTORIES>
-    ${HYBRID_LLM_INCLUDE_DIRS}
+  PRIVATE ${ONNX_UTILS_INCLUDE_DIRS} ${HYBRID_LLM_INCLUDE_DIRS}
 )
 target_link_libraries(
   ${target}

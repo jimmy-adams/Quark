@@ -12,9 +12,6 @@
 #ifdef ONNX_UTILS_ENABLE_PROJECT_DD
 #include "dynamic_dispatch/main.hpp"
 #endif
-#ifdef ONNX_UTILS_ENABLE_CORELIB
-#include "corelib/corelib.hpp"
-#endif
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
 #include "hybrid_llm/main.hpp"
 #endif
@@ -66,15 +63,6 @@ RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
     });
 #endif  // ONNX_UTILS_ENABLE_PROJECT_DD
 
-#ifdef ONNX_UTILS_ENABLE_CORELIB
-    RecordInitDuration(0, "RegisterCustomOps", "", "create_corelib_ops", [&]() {
-      auto corelib_ops = ryzenai::onnx_utils::create_corelib_ops(options_obj);
-      for (const auto* op : corelib_ops) {
-        domain.Add(op);
-      }
-    });
-#endif  // ONNX_UTILS_ENABLE_CORELIB
-
 #ifdef ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM
     RecordInitDuration(
       0, "RegisterCustomOps", "", "create_hybrid_llm_ops", [&]() {
@@ -100,10 +88,8 @@ RegisterCustomOps(OrtSessionOptions* options, const OrtApiBase* api) {
   return result;
 }
 
-#ifdef ONNX_UTILS_USE_RYZENAI_EP
 OrtStatus* ORT_API_CALL RyzenAI_RegisterCustomOps(
   OrtSessionOptions* options, const OrtApiBase* api_base
 ) {
   return RegisterCustomOps(options, api_base);
 }
-#endif
