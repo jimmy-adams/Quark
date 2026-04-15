@@ -121,7 +121,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ inputs.accelerator_version }}
-        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_diffusers_regression_test.sh \"${{ matrix.model_name }}\" \"${{ matrix.controlnet_id }}\" \"${{ matrix.config }}\" \"${{ matrix.qcfile }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ inputs.transformers_version }}\"'"
+        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_diffusers_regression_test.sh \"${{ matrix.model_name }}\" \"${{ matrix.controlnet_id }}\" \"${{ matrix.config }}\" \"${{ matrix.qcfile || '__EMPTY__' }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ inputs.transformers_version }}\"'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt

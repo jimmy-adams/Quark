@@ -83,10 +83,19 @@ runs:
         set -euo pipefail
 
         docker_image="${{ inputs.docker-image }}"
-        command="${{ inputs.command }}"
+        command=$(cat <<'EOF'
+        ${{ inputs.command }}
+        EOF
+        )
         accelerator_version="${{ inputs.accelerator-version }}"
-        env_vars="${{ inputs.env-vars }}"
-        volumes="${{ inputs.volumes }}"
+        env_vars=$(cat <<'EOF'
+        ${{ inputs.env-vars }}
+        EOF
+        )
+        volumes=$(cat <<'EOF'
+        ${{ inputs.volumes }}
+        EOF
+        )
         extra_flags="${{ inputs.extra-flags }}"
         shm_size="${{ inputs.shm-size }}"
 

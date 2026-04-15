@@ -126,7 +126,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ inputs.accelerator_version }}
-        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_llm_ptq_model_regression_test.sh \"${{ matrix.cfg_name }}\" \"${{ matrix.model_name }}\" \"/group/amdneuralopt/huggingface/pretrained_models/${{ matrix.model_path_suffix }}\" \"${{ matrix.base_params }}\" \"${{ matrix.export_flag }}\" \"${{ matrix.export_format }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ matrix.transformers_version || inputs.transformers_version }}\"'"
+        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_llm_ptq_model_regression_test.sh \"${{ matrix.cfg_name }}\" \"${{ matrix.model_name }}\" \"/group/amdneuralopt/huggingface/pretrained_models/${{ matrix.model_path_suffix }}\" \"${{ matrix.base_params }}\" \"${{ matrix.export_flag }}\" \"${{ matrix.export_format || '__EMPTY__' }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ matrix.transformers_version || inputs.transformers_version }}\"'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt

@@ -131,7 +131,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ inputs.accelerator_version }}
-        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_vision_regression_test.sh \"${{ matrix.model_name }}\" \"${{ matrix.weights_Url }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ inputs.transformers_version }}\"'"
+        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_vision_regression_test.sh \"${{ matrix.model_name }}\" \"${{ matrix.weights_Url || '__EMPTY__' }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ inputs.transformers_version }}\"'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
