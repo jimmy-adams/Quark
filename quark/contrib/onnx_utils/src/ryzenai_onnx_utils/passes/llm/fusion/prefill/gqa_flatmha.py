@@ -209,12 +209,10 @@ def replacement(
     domain = params.get_domain("FLATMHAMDS")
 
     new_nodes = []
-    if len(subgraph) == 4:
-        q_matmul = subgraph[0]
-        k_matmul = subgraph[1]
-        v_matmul = subgraph[2]
-        gqa = subgraph[3]
-
+    q_matmul = subgraph[0]
+    k_matmul = subgraph[1] if len(subgraph) == 4 else subgraph[2]
+    v_matmul = subgraph[-2]
+    gqa = subgraph[-1]
     # assuming matmulnbits have weights, scales, zero points, g_idx, and bias
     assert len(q_matmul.input) == len(k_matmul.input) == len(v_matmul.input)
     assert len(q_matmul.input) == 6, len(q_matmul.input)
@@ -222,11 +220,6 @@ def replacement(
 
     new_tvis = []
     new_initializers = []
-    output_shape = list(ryzenai_onnx_utils.matcher.get_shape(q_matmul.output[0], extractor))
-
-    new_nodes.append(q_matmul)
-    new_nodes.append(k_matmul)
-    new_nodes.append(v_matmul)
 
     v_matmul_shape = ryzenai_onnx_utils.matcher.get_shape(v_matmul.output[0], extractor)
     present_k_shape = ryzenai_onnx_utils.matcher.get_shape(gqa.output[1], extractor)
@@ -422,7 +415,7 @@ def replacement(
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "external_buffers", external_buffers)
 
     new_nodes.append(new_node)
-
+    new_nodes.extend(subgraph[:-1])
     return new_nodes, new_initializers, new_tvis
 
 
@@ -434,6 +427,17 @@ PATTERN = [
             "MatMulNBits([?,?,?,?,?], [a4])",  # k
             "MatMulNBits([?,?,?,?,?], [a2])",  # v
             "GroupQueryAttention([a3,a4,a2,?,?,?,?,?,?], [?,?,?])",
+        ],
+    ),
+    SubPass(
+        "gqa_rmsnorm",
+        [
+            "MatMulNBits([?,?,?,?,?], [a0])",  # q
+            "SimplifiedLayerNormalization([a0,?], d0)",
+            "MatMulNBits([?,?,?,?,?], [c1])",  # k
+            "SimplifiedLayerNormalization([c1,?], d1)",
+            "MatMulNBits([?,?,?,?,?], [a2])",  # v
+            "GroupQueryAttention([d0,d1,a2,?,?,?,?,?,?], [?,?,?])",
         ],
     ),
 ]
