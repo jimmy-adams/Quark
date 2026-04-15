@@ -26,12 +26,11 @@ class GptOss(LlmModelBase):
     def _override_eager_operators(self, operators: set[str]) -> set[str]:
         assert self.llm_mode == LlmMode.NPU_EAGER, "gpt-oss model only supports npu_eager mode"
         # qmoe is excluded by default, add it back
-        operators.add("qmoe")
-        # always enable embeddings, indepenednt of memory priority
-        operators.add("embeddings")
+        self._add_operator("qmoe", operators)
+        # always enable embeddings, independent of memory priority
+        self._add_operator("embeddings", operators)
         # disable first SLRN offload as no txns present
-        operators.discard("slrn")
-
+        self._remove_operator("slrn", operators)
         return operators
 
     @classmethod

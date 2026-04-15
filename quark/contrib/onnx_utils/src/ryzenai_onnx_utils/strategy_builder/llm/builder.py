@@ -117,8 +117,7 @@ class LlmModelBase:
         self.pass_builder.add_step(self._path("normalize"))
 
         for operator in operators:
-            if operator not in self.args.exclude:
-                self.pass_builder.add_step(self._path(operator))
+            self.pass_builder.add_step(self._path(operator))
 
         if self.llm_mode == LlmMode.NPU_EAGER:
             self.pass_builder.add_pass("llm.initializers_to_float16")
@@ -239,7 +238,7 @@ class LlmModelBase:
     def _get_eager_operators(self) -> list[str]:
         operators = set()
         if self.args.include_only:
-            operators = set(self.args.include_only)
+            operators = self.args.include_only
         else:
             operators = set(SUPPORTED_LLM_OPERATORS)
             for op in ["embeddings", "qmoe", "fuse_qkv_matmul_concat"]:
@@ -257,6 +256,9 @@ class LlmModelBase:
                 operators.discard("fuse_qkv_matmul")
 
         operators = self._override_eager_operators(operators)
+
+        for operator in self.args.exclude:
+            operators.discard(operator)
 
         if "embeddings" in operators:
             self._enable_offload_embedding()
@@ -501,6 +503,18 @@ class LlmModelBase:
 
     def _priority_memory(self) -> bool:
         return self.args.priority == strategy_builder.Priority.MEMORY
+
+    def _add_operator(self, operator: str, operators: set[str]) -> None:
+        if self.args.include_only and operator not in self.args.include_only:
+            return
+        operators.add(operator)
+
+    def _remove_operator(self, operator: str, operators: set[str]) -> None:
+        if self.args.include_only and operator in self.args.include_only:
+            return
+        if self.args.include and operator in self.args.include:
+            return
+        operators.discard(operator)
 
     @staticmethod
     def _get_empty_strategy() -> dict[str, Any]:

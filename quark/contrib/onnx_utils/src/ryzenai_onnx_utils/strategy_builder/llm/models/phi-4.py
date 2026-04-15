@@ -22,7 +22,7 @@ class Phi4(LlmModelBase):
     def _override_eager_operators(self, operators: set[str]) -> set[str]:
         # the conv in this graph transforms into NhwcConv which we don't support
         # in eager for this model nor do we have a good pass to revert it back to conv
-        operators.discard("conv")
+        self._remove_operator("conv", operators)
         return operators
 
     @classmethod

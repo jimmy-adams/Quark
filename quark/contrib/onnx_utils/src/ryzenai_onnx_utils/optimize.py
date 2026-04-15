@@ -57,9 +57,9 @@ class LlmArgs(OptimizeArgs):
         self.priority: strategy_builder.Priority = args.priority
         self.genai_config: llm_strategy_builder.GenaiMode = args.genai_config
         self.genai_config_model: str = args.genai_config_model
-        self.include: list[str] = args.include
-        self.include_only: list[str] = args.include_only
-        self.exclude: list[str] = args.exclude
+        self.include: set[str] = set(args.include)
+        self.include_only: set[str] = set(args.include_only)
+        self.exclude: set[str] = set(args.exclude)
         self.jit: bool | None = args.jit
         self.lora: bool | None = args.lora
         self.max_seq_len: int | None = args.max_seq_len
