@@ -1,0 +1,52 @@
+# AGENTS.md
+
+Guidance for AI coding agents working with AMD Quark.
+
+## Project Overview
+
+AMD Quark is a cross-platform model quantization toolkit supporting PyTorch and ONNX models. It quantizes models to INT4, INT8, FP8, and MX formats using algorithms like AWQ, GPTQ, QuaRot, and AdaQuant.
+
+## Quick Start
+
+```bash
+# Install from source
+pip install -e .
+
+# Install test dependencies
+pip install -r ./test/requirements.txt
+```
+
+## Essential Commands
+
+```bash
+# Run linting (REQUIRED before every commit)
+./tools/run_linting.sh
+
+# Run tests
+pytest test/test_for_torch/   # PyTorch backend
+pytest test/test_for_onnx/    # ONNX backend
+
+# Build docs
+cd docs && ./build_docs.sh
+```
+
+## Architecture
+
+Two independent backends:
+
+- **PyTorch** (`quark/torch/`): Eager + FX graph quantization, exports to ONNX/GGUF
+- **ONNX** (`quark/onnx/`): Graph-level quantization of ONNX models
+
+Key APIs:
+
+- `quark/torch/quantization/api.py` - PyTorch ModelQuantizer
+- `quark/onnx/quantization/api.py` - ONNX ModelQuantizer
+
+## Detailed Guides
+
+For in-depth documentation, see:
+
+- [Architecture](docs/ai-guides/architecture.md) - Backend structure, config system, export formats
+- [Coding Conventions](docs/ai-guides/coding-conventions.md) - Style, docstrings, version requirements
+- [Testing Patterns](docs/ai-guides/testing-patterns.md) - Device handling, fixtures, coverage
+- [PR Workflow](docs/ai-guides/pr-workflow.md) - Branches, commits, release notes

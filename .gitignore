@@ -165,3 +165,7 @@ dataset_cache/
 
 # Debian packages
 *.deb
+
+# Claude Code
+.claude/settings.local.json
+CLAUDE.local.md

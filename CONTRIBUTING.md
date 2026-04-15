@@ -6,6 +6,19 @@ Welcome to the Quark project! We're excited to have you on board and look forwar
 
 Although Quark is not available publicly, you can still contribute to Quark as Team Member who can work directly on the repo or as an external contributor through a Github fork.
 
+### Using AI Coding Assistants
+
+This repository supports AI coding assistants (Claude Code, Cursor, Copilot, Codex, etc.) through the [AGENTS.md](AGENTS.md) open standard.
+
+Detailed guides are available in [docs/ai-guides/](docs/ai-guides/):
+
+* **[architecture.md](docs/ai-guides/architecture.md)** - Backend structure, key file locations
+* **[coding-conventions.md](docs/ai-guides/coding-conventions.md)** - Code style tools, docstring format
+* **[testing-patterns.md](docs/ai-guides/testing-patterns.md)** - Test utilities, coverage requirements
+* **[pr-workflow.md](docs/ai-guides/pr-workflow.md)** - Accountability, branch naming, release notes
+
+**Important**: AI-assisted PRs require human review of every changed line. See [pr-workflow.md](docs/ai-guides/pr-workflow.md) for accountability requirements.
+
 ### Setup the development environment
 
 **Get the Source Code as a Quark team member:**
