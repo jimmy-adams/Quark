@@ -35,6 +35,7 @@ def make_bf16_cast_wrapped_node(
     extractor: onnx.utils.Extractor,
     eager_hybrid: bool = True,
     input_select: list[int] | None = None,
+    output_select: list[int] | None = None,
 ) -> tuple[onnx.NodeProto, list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     """Build a new node with FP16↔BF16 casts wrapping its boundary inputs/outputs.
 
@@ -64,6 +65,10 @@ def make_bf16_cast_wrapped_node(
         When ``None`` (default) all inputs of ``node`` are forwarded to the
         new node (with cast positions replaced by wire names).  When a list
         is supplied only those original input indices are included, in order.
+    output_select:
+        When ``None`` (default) all outputs of ``node`` are forwarded to the
+        new node (with cast positions replaced by wire names).  When a list
+        is supplied only those original output indices are included, in order.
 
     Returns
     -------
@@ -99,8 +104,14 @@ def make_bf16_cast_wrapped_node(
 
     # Build the output list for the new node, replacing cast positions with
     # the intermediate wire names so that post-cast nodes consume them.
+    source_indices = range(len(node.output)) if output_select is None else output_select
     new_outputs: list[str] = []
-    for idx, original_name in enumerate(node.output):
+    for idx in source_indices:
+        if idx >= len(node.output):
+            # Guard against caller-supplied output_select values that exceed the
+            # actual output count — mirrors the bounds check in the cast loop above.
+            continue
+        original_name = node.output[idx]
         if idx in post_cast_wire:
             new_outputs.append(post_cast_wire[idx])
         else:

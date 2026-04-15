@@ -26,7 +26,7 @@ def replacement(
     domain = params.get_domain(skipsimplified_node.op_type)
 
     new_node, cast_nodes, tvis = make_bf16_cast_wrapped_node(
-        skipsimplified_node, "SkipSimplifiedLayerNormalizationBf", pass_id, domain, extractor
+        skipsimplified_node, "SkipSimplifiedLayerNormalizationBf", pass_id, domain, extractor, output_select=[0, 3]
     )
 
     return cast_nodes + [new_node], [], tvis
