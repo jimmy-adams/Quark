@@ -3,8 +3,10 @@
 import logging
 
 import onnx
+import ryzenai_dynamic_dispatch.onnx_graph as og
 
 import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils.strategy_builder as strategy_builder
 import ryzenai_onnx_utils.transform.hybrid_llm
 from ryzenai_onnx_utils.lora import calculate_lora_input_size
 from ryzenai_onnx_utils.matcher import add_attribute
@@ -17,6 +19,31 @@ from ryzenai_onnx_utils.typing import PassOutputArgs
 from ..prune_logits import prune_config
 
 _logger = logging.getLogger(__name__)
+
+
+def bf16_row_stride_bytes(shape: tuple[int | str | None, ...]) -> int:
+    """Byte stride along the sequence axis for bf16 activations (last dim × 2), cf. flatmha / strided_matmulnbits."""
+    if not shape:
+        return 2
+    last = shape[-1]
+    if isinstance(last, int) and last > 0:
+        return last * 2
+    return 2
+
+
+def add_prune_update_tensor_offsets_mladf_matmul(
+    matmul_node: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    activation_tensor_name: str,
+) -> bool:
+    """DD state: scale pruned seq dimension for MladfMatMul activation input (e.g. o_proj)."""
+    if ryzenai_onnx_utils.matcher.has_attribute(matmul_node, "update_tensor_offsets"):
+        return False
+    mul_func = int(og.StateOperation.MUL)
+    shape = ryzenai_onnx_utils.matcher.get_shape(activation_tensor_name, extractor)
+    row_bytes = bf16_row_stride_bytes(shape)
+    ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "update_tensor_offsets", [0, 0, mul_func, row_bytes])
+    return True
 
 
 def create_lora_input(matmul: onnx.NodeProto, is_flat: bool = False) -> tuple[str, onnx.ValueInfoProto]:
@@ -159,6 +186,19 @@ def replacement(
         buf_idx = base_buf_idx + layer_num + match_index
         external_buffers.extend([lora_input_index, ext_buf_index, buf_idx, buf_idx])
         ryzenai_onnx_utils.matcher.add_attribute(matmul_node, "external_buffers", external_buffers)
+
+    # update DD stride only when sequence dimension is pruned (seq_len changes across matmul) for AIE4.
+    mladf_version = params.attributes.get("mladf_version", None)
+    if mladf_version == str(strategy_builder.MladfVersion.AIE4_V1):
+        in_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[0], extractor)
+        out_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.output[0], extractor)
+        if (
+            len(in_shape) > 1
+            and len(out_shape) > 1
+            and in_shape[1] != out_shape[1]
+            and ryzenai_onnx_utils.matcher.has_attribute(matmul_node, "prune")
+        ):
+            add_prune_update_tensor_offsets_mladf_matmul(matmul_node, extractor, matmul.input[0])
 
     post_cast, post_cast_tvi = add_cast_bfloat16_to_dtype(
         matmul.output[0] + f".out{pass_id}",

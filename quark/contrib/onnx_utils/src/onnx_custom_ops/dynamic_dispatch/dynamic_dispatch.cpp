@@ -259,6 +259,10 @@ DynamicDispatchKernelBase::DynamicDispatchKernelBase(
     setLlmAttentionMask(info_ptr);
   }
 
+  if (model_type_ == ModelType::Llm_Prefill) {
+    setLlmSeqLen(info_ptr);
+  }
+
   Lora::addLoraOp(this);
 }
 
@@ -289,9 +293,33 @@ void DynamicDispatchKernelBase::setLlmAttentionMask(
   }
 }
 
+void DynamicDispatchKernelBase::setLlmSeqLen(
+  const Ort::ConstKernelInfo& info_ptr
+) {
+  if (seq_len_idx_ >= 0) {
+    return;
+  }
+
+  const size_t input_count = info_ptr.GetInputCount();
+  for (size_t i = 0; i < input_count; ++i) {
+    const std::string input_name = info_ptr.GetInputName(i);
+    if (input_name.find("sequence_length") != std::string::npos) {
+      seq_len_idx_ = static_cast<int>(i);
+      break;
+    }
+  }
+
+  if (seq_len_idx_ < 0) {
+    throw std::runtime_error(
+      "Failed to find sequence_length input for LLM model in node: " +
+      node_name_
+    );
+  }
+}
+
 std::pair<std::string, OpsFusion::DDConfig> getConfig(
   ModelType model_type, bool preemption, const std::string& model_hash,
-  const std::string& mladf_version
+  bool is_aie4
 ) {
   std::string kernel_name;
   OpsFusion::DDConfig cfg = {};
@@ -337,7 +365,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
       cfg.txn_opt = false;
       // Enabled const wts sharing bo and optimization of scratch BO memory
       // usage
-      if (mladf_version == "aie4_v1") {
+      if (is_aie4) {
         cfg.optimize_scratch = true;
         cfg.en_lazy_constbo = true;
         cfg.en_dynamic_subgraph_lazy_loading = false;
@@ -355,7 +383,7 @@ std::pair<std::string, OpsFusion::DDConfig> getConfig(
         cfg.en_dynamic_subgraph_lazy_loading = true;
       }
       // Enabled const wts sharing bo
-      if (mladf_version == "aie4_v1") {
+      if (is_aie4) {
         cfg.en_dynamic_subgraph_lazy_loading = false;
         cfg.en_lazy_constbo = true;
       }
@@ -442,9 +470,10 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       local_window_size_ = getAttribute<int64_t>(info, "local_window_size", -1);
       dyn_pos_ids_ = getAttribute<int64_t>(info, "dyn_pos_ids", -1);
       auto mladf_version = getAttribute<std::string>(info, "mladf_version", "");
+      is_aie4_ = (mladf_version == "aie4_v1");
 
       auto [kernel_name, cfg] =
-        getConfig(model_type_, preemption, model_hash, mladf_version);
+        getConfig(model_type_, preemption, model_hash, is_aie4_);
       cfg.cache_dir = model_directory_.string();
 
       use_shared_memory_ = useSharedMemory(model_type_);
@@ -472,7 +501,7 @@ void DynamicDispatchKernelBase::initialize_fusion_rt(
       });
 
       RecordInitDuration(2, "DD_init", node, "FusionRuntime_ctor", [&]() {
-        if (mladf_version == "aie4_v1") {
+        if (is_aie4_) {
           rt_ = std::make_unique<OpsFusion::FusionRuntimeAIE4>();
         } else if (use_shared_memory_) {
           xrt_ctx_ = ryzenai::dynamic_dispatch::xrt_context::get_instance(
@@ -720,9 +749,12 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
     if (isLlmModel(model_type_)) {
       uint32_t seq_len;
       if (model_type_ == ModelType::Llm_Prefill) {
-        auto input_tensor = ctx.GetInput(0);  // Input activations
-        auto input_shape = input_tensor.GetTensorTypeAndShapeInfo().GetShape();
-        seq_len = static_cast<uint32_t>(input_shape[0] * input_shape[1]);
+        // sequence_length is the last DD input; its ORT index is kernel
+        // attribute "seq_len" (see llm_prefill_to_dd.py). input_shapes_ omits
+        // that input (input_num = count - 1), so use runtime shape from ORT.
+        const auto seq_len_tensor =
+          getInputTensor(ctx, static_cast<int>(seq_len_index_));
+        seq_len = *reinterpret_cast<const int64_t*>(seq_len_tensor.data) - 1;
       } else {
         auto attention_mask = getInputTensor(
           ctx, llm_attention_mask_idx_, input_shapes_[llm_attention_mask_idx_]
@@ -787,7 +819,7 @@ void DynamicDispatchKernel::Compute(OrtKernelContext* context) {
             reinterpret_cast<const int64_t*>(tensor.GetTensorRawData());
           state_table.push_back(*ptr);
         }
-        if (model_type_ == ModelType::Llm_Token) {
+        if (model_type_ == ModelType::Llm_Token || is_aie4_) {
           rt_->initialize_state_table(state_table);
         }
       }

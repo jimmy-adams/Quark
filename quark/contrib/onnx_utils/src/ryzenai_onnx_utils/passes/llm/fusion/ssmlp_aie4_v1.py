@@ -10,6 +10,7 @@ import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
+from ryzenai_onnx_utils.passes.llm.dd.matmulnbits import add_prune_update_tensor_offsets_mladf_matmul
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
@@ -359,6 +360,11 @@ def replacement(
     )
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "out_dtypes", ["bfloat16", "bfloat16"])
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "op_version", "aie4_v1")
+
+    if any(ryzenai_onnx_utils.matcher.has_attribute(n, "prune_enable") for n in subgraph):
+        added = add_prune_update_tensor_offsets_mladf_matmul(new_node, extractor, before_cast_inputs[0])
+        if added:
+            ryzenai_onnx_utils.matcher.add_attribute(new_node, "prune", 1)
 
     new_nodes.append(new_node)
 

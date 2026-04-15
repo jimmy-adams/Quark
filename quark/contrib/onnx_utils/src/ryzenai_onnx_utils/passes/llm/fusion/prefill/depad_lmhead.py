@@ -6,6 +6,8 @@ discrete values for execution. At the end, we need to depad the logits to get
 the right output for token phase. This pass is assuming logits are being pruned
 so it only passes on the last valid part of the logits. It uses a Slice to do
 the depadding based on the sequence length.
+
+For AIE4 with pruning enabled, no slicing is required, as the dimension is already 1 instead of seq_len.
 """
 
 from typing import Any
@@ -13,8 +15,47 @@ from typing import Any
 import onnx
 
 import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils.strategy_builder as strategy_builder
 from ryzenai_onnx_utils.transform import hybrid_llm
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+
+def _depad_with_slice(
+    lmhead: onnx.NodeProto,
+    extractor: onnx.utils.Extractor,
+    params: ryzenai_onnx_utils.ReplaceParams,
+    new_nodes: list[onnx.NodeProto],
+    new_tvis: list[onnx.ValueInfoProto],
+) -> None:
+    const_0, const_0_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(0, extractor)
+    if const_0 is not None and const_0_tvi is not None:
+        new_nodes.append(const_0)
+        new_tvis.append(const_0_tvi)
+
+    ends_name = "sequence_length"
+    io_to_pad = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
+    shape_node = onnx.helper.make_node("Shape", inputs=[io_to_pad], outputs=[ends_name], start=1)
+    new_nodes.append(shape_node)
+    new_tvis.append(onnx.helper.make_tensor_value_info(ends_name, onnx.TensorProto.INT64, (1,)))
+
+    const_1, const_1_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(1, extractor)
+    if const_1 is not None and const_1_tvi is not None:
+        new_nodes.append(const_1)
+        new_tvis.append(const_1_tvi)
+
+    sequence_length_1 = onnx.helper.make_node(
+        "Sub", inputs=["sequence_length", "const_1"], outputs=["sequence_length_1"]
+    )
+    new_nodes.append(sequence_length_1)
+    new_tvis.append(onnx.helper.make_tensor_value_info("sequence_length_1", onnx.TensorProto.INT64, (1,)))
+
+    slice_node = onnx.helper.make_node(
+        "Slice",
+        inputs=["logits_padded", "sequence_length_1", ends_name, "const_1", "const_1"],
+        outputs=lmhead.output,
+        name="logits_slice",
+    )
+    new_nodes.append(slice_node)
 
 
 def add_pad(
@@ -29,6 +70,12 @@ def add_pad(
         not ryzenai_onnx_utils.matcher.is_output_edge(lmhead.output[0], extractor.graph)
         and "lm_head" not in lmhead.output[0]
     ):
+        return subgraph, [], None
+
+    mladf_version = params.attributes.get("mladf_version", "")
+    prune = params.get_bool_attr("prune_logits", False)
+    # for AIE4 with pruning, we don't need a slice as it's already 1 instead of seq_len
+    if mladf_version == str(strategy_builder.MladfVersion.AIE4_V1) and prune:
         return subgraph, [], None
 
     new_nodes = []
@@ -46,50 +93,7 @@ def add_pad(
     logits_shape[1] = "sequence_length_padded"
     new_tvis.append(ryzenai_onnx_utils.matcher.build_tvi("logits", extractor, name="logits_padded", shape=logits_shape))
 
-    const_0, const_0_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(0, extractor)
-    if const_0 is not None and const_0_tvi is not None:
-        new_nodes.append(const_0)
-        new_tvis.append(const_0_tvi)
-
-    ends_name = "sequence_length"
-    io_to_pad = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
-    shape_node = onnx.helper.make_node("Shape", inputs=[io_to_pad], outputs=[ends_name], start=1)
-    new_nodes.append(shape_node)
-
-    new_tvis.append(
-        onnx.helper.make_tensor_value_info(
-            ends_name,
-            onnx.TensorProto.INT64,
-            (1,),
-        )
-    )
-
-    const_1, const_1_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(1, extractor)
-    if const_1 is not None and const_1_tvi is not None:
-        new_nodes.append(const_1)
-        new_tvis.append(const_1_tvi)
-
-    sequence_length_1 = onnx.helper.make_node(
-        "Sub",
-        inputs=["sequence_length", "const_1"],
-        outputs=["sequence_length_1"],
-    )
-    new_nodes.append(sequence_length_1)
-    new_tvis.append(
-        onnx.helper.make_tensor_value_info(
-            "sequence_length_1",
-            onnx.TensorProto.INT64,
-            (1,),
-        )
-    )
-
-    slice = onnx.helper.make_node(
-        "Slice",
-        inputs=["logits_padded", "sequence_length_1", ends_name, "const_1", "const_1"],
-        outputs=lmhead.output,
-        name="logits_slice",
-    )
-    new_nodes.append(slice)
+    _depad_with_slice(lmhead, extractor, params, new_nodes, new_tvis)
 
     return new_nodes, [], new_tvis
 

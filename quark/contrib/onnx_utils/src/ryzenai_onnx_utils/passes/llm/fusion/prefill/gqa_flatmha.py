@@ -117,6 +117,13 @@ def create_sin_cos_cache(
         )
     )
 
+    # Create constant nodes (0 and 1) for the Slice operation
+    for const_val in (0, 1):
+        const_node, const_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(const_val, extractor)
+        if const_node is not None and const_tvi is not None:
+            new_nodes.append(const_node)
+            new_tvis.append(const_tvi)
+
     sin_cos_cache_slice_node = onnx.helper.make_node(
         "Slice",
         inputs=[tensor_name, "const_0", "input_ids_padded_shape", "const_0", "const_1"],

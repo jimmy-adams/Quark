@@ -10,5 +10,6 @@ passes:
     - llm.fusion.prefill.gqa_flatmha
     - llm.fusion.ssmlp_aie4_v1
     - llm.dd
+    - llm.fusion.prefill.wire_ssmlp_dynamic_seq
 cleanup:
     - simplify_matmulnbits

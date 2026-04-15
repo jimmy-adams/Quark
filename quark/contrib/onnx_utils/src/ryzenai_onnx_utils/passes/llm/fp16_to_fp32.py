@@ -44,9 +44,14 @@ def replacement(
     if node.domain not in node_config["domain"]:
         return subgraph, [], None
 
-    # use any of the inputs we'd cast otherwise to check the dtype
-    input_dtype = ryzenai_onnx_utils.matcher.get_dtype(node.input[node_config["inputs_to_cast"][0]], extractor)
-    if input_dtype != onnx.TensorProto.FLOAT16:
+    # Check if ANY input that we'd cast is FP16 (not just the first one).
+    any_input_fp16 = any(
+        i < len(node.input)
+        and node.input[i]
+        and ryzenai_onnx_utils.matcher.get_dtype(node.input[i], extractor) == onnx.TensorProto.FLOAT16
+        for i in node_config["inputs_to_cast"]
+    )
+    if not any_input_fp16:
         return subgraph, [], None
 
     domain = params.get_domain("CastAvx")
@@ -89,6 +94,9 @@ def replacement(
     new_outputs = list(node.output)
     for i in node_config["outputs_to_cast"]:
         if i < len(new_outputs) and new_outputs[i]:
+            output_dtype = ryzenai_onnx_utils.matcher.get_dtype(node.output[i], extractor)
+            if output_dtype != onnx.TensorProto.FLOAT16:
+                continue
             new_outputs[i] = new_outputs[i] + f".out{pass_id}"
             # Cast FP32 output back to FP16
             output_shape = ryzenai_onnx_utils.matcher.get_shape(node.output[i], extractor)

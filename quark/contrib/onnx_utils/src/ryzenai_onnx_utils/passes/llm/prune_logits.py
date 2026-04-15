@@ -9,6 +9,7 @@ last layer or the last MatMulNBits node by pruning the last output from seq_len
 import onnx
 
 import ryzenai_onnx_utils.matcher
+import ryzenai_onnx_utils.strategy_builder as strategy_builder
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 
 
@@ -77,11 +78,11 @@ def replacement(
     assert mladf_version is not None, "mladf_version attribute is required for prune_logits pass"
     # for AIE4, we explicitly prune all the TVIs in the subgraph, especially for prefill fusion.
     # However, for AIE2, we keep [sequence_length_padded] in the shape due to DD fusion limitations.
-    # if mladf_version == str(strategy_builder.MladfVersion.AIE4_V1):
-    #     subgraph_to_prune = subgraph if prune_last_layer else subgraph[lm_head_idx]
-    # else:
-    # lm_head_index+1 to exclude it from the range
-    subgraph_to_prune = subgraph[lm_head_idx + 1 :]
+    if mladf_version == str(strategy_builder.MladfVersion.AIE4_V1):
+        subgraph_to_prune = subgraph if prune_last_layer else subgraph[lm_head_idx]
+    else:
+        # lm_head_index+1 to exclude it from the range
+        subgraph_to_prune = subgraph[lm_head_idx + 1 :]
 
     for node in subgraph_to_add_attr:
         ryzenai_onnx_utils.matcher.add_attribute(node, "prune_enable", 1)
@@ -98,11 +99,29 @@ def replacement(
         # output tvis also need to be added to the extractor vimap
         new_tvis.append(output_tvi)
 
+        # AIE4 + prune_last_layer: prune the OUTPUTS of every node in the
+        # subgraph so shapes are consistent [batch, 1, dim] from o_proj
+        # onwards.  Only outputs are pruned — inputs from outside the
+        # subgraph (e.g. FLATMHAMDS output, skip connections) keep their
+        # original sequence_length_padded shape.
+        # TODO: this can probably be combined with the logic below but it needs
+        # some extra handling to maintain consistency
+        if mladf_version == str(strategy_builder.MladfVersion.AIE4_V1) and prune_last_layer:
+            graph_output_names = {go.name for go in extractor.graph.output}
+            pruned_names = set()
+            for node in subgraph:
+                for name in node.output:
+                    if not name or name in graph_output_names or name in pruned_names:
+                        continue
+                    shape = ryzenai_onnx_utils.matcher.get_shape(name, extractor)
+                    if shape is not None and len(shape) == 3 and shape[1] != 1:
+                        new_tvis.append(pruned_tvi(name, extractor))
+                        pruned_names.add(name)
         # in our current set of models, lmhead may be either directly connected
         # to the output or to one or more downstream nodes (e.g., softcap: Div -> Tanh -> Mul, or Cast).
         # If it's directly connected, then updating the output tvi is sufficient.
         # If not, we may need to create a new tvi for downstream nodes.
-        if subgraph[lm_head_idx].output[0] != output_tvi.name:
+        elif subgraph[lm_head_idx].output[0] != output_tvi.name:
             # This handles softcap pattern where all nodes (MatMulNBits, Div, Tanh, Mul) are in subgraph
             for node in subgraph_to_prune:
                 # Only process the first input, assuming first input is the one of interest
