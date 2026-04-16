@@ -55,6 +55,7 @@ from quark.onnx.utils.file_utils import (
 from quark.onnx.utils.model_utils import (
     cache_onnx_model_and_infer_shapes,
     check_onnx_model,
+    check_shared_initializers,
     run_onnx_model,
     save_onnx_model_with_external_data,
     update_user_custom_op_lib_paths,
@@ -263,6 +264,7 @@ def quantize_static(
     )
 
     check_onnx_model(float_model)
+    check_shared_initializers(float_model)
 
     fp32_nodes_dict = fp32_nodes(float_model)
 

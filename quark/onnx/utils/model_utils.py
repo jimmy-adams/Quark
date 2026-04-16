@@ -870,3 +870,40 @@ def sanitize_model_outputs(outputs: list[np.ndarray[Any, Any]]) -> None:
             "NaN values are replaced with 0.0, +Inf with the maximum finite value, and -Inf with the minimum finite value. "
             "This may affect quantization accuracy. Please verify the input model and the 'calibration_data_reader'."
         )
+
+
+def check_shared_initializers(onnx_model: onnx.ModelProto) -> bool:
+    """
+    Check whether the ONNX model contains shared initializers.
+
+    :param onnx_model: the ONNX ModelProto to be analyzed
+    :return: True if shared initializers exist, otherwise False
+    """
+
+    exist_shared_initializers: bool = False
+    all_initializer_names = [item.name for item in onnx_model.graph.initializer]
+    ini_used_static: dict[str, Any] = {}
+
+    for i in range(len(onnx_model.graph.node)):
+        inputs_name = onnx_model.graph.node[i].input
+        for input_name in inputs_name:
+            if input_name in all_initializer_names:
+                if input_name in ini_used_static:
+                    ini_used_static[input_name] += 1
+                    exist_shared_initializers = True
+                    break
+                else:
+                    ini_used_static[input_name] = 1
+
+    if exist_shared_initializers:
+        logger.warning(
+            "Shared initializers detected in the model. "
+            "Some initializers are referenced by multiple nodes, which may "
+            "cause failures or incorrect results in quantization or optimization "
+            "passes (e.g., Cross-Layer Equalization). "
+            "It is recommended to duplicate these initializers so each node "
+            "has its own copy (e.g., enable 'CopySharedInit' [] in extra_options)."
+            "For more details, see: https://quark.docs.amd.com/latest/onnx/appendix_full_quant_config_features.html"
+        )
+
+    return exist_shared_initializers
