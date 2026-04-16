@@ -143,13 +143,13 @@ void HybridKernel::createGpu(
               )) {
             tensorInfo.UseRMMAllocatedMemory(val.GetTensorRawData());
           } else {
-            // Set the D3D resource and CPU mapped memory for the constant
-            // tensor
             int64 elementCount =
               val.GetTensorTypeAndShapeInfo().GetElementCount();
-            tensorInfo.UseRMMBuffer(gpuAllocator_.AllocateBuffer(
-              GetPackedTensorSize(type, elementCount)
-            ));
+            auto bufSize = GetPackedTensorSize(type, elementCount);
+            tensorInfo.UseRMMBuffer(gpuAllocator_.AllocateBuffer(bufSize));
+            std::memcpy(
+              tensorInfo.buffer.Data(), val.GetTensorRawData(), bufSize
+            );
           }
           tensorInfo.pExternalBuffer =
             const_cast<void*>(val.GetTensorRawData());

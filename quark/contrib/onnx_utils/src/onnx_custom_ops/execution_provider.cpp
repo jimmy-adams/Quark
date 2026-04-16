@@ -10,17 +10,17 @@
 
 #include <ryzenai/ryzen_mm.h>
 
+#include <atomic>
 #include <cpptrace/cpptrace.hpp>
 #include <csignal>
 #include <iomanip>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "execution_provider.hpp"
 #include "execution_provider_cpugate.hpp"
-#include "onnxruntime/core/providers/shared_library/provider_api.h"
-#include "onnxruntime/core/providers/shared_library/provider_bridge_provider.cc"
 #include "onnxruntime_cxx_api.h"
 #include "ryzenai/onnx_utils/custom_ops_options.hpp"
 
@@ -28,20 +28,6 @@ static_assert(
   ORT_API_VERSION >= 23,
   "RyzenAI EP requires at least ORT 1.23: Upgrade ORT or disable the EP"
 );
-
-using namespace onnxruntime;
-
-namespace onnxruntime {
-// ORT 1.22: for some reasons it's not exported as should
-// since we override the method and never invoke the base,
-// it's safe to put abort() here.
-common::Status IExternalDataLoader::LoadTensor(
-  const Env& env, const std::filesystem::path& data_file_path,
-  FileOffsetType data_offset, SafeInt<size_t> data_length, Tensor& tensor
-) const {
-  abort();
-}
-}  // namespace onnxruntime
 
 namespace ryzenai {
 
@@ -68,7 +54,6 @@ static bool has_amd_gpu() {
     DXGI_ADAPTER_DESC desc;
     adapter->GetDesc(&desc);
 
-    // AMD vendor ID = 0x1002
     if (desc.VendorId == vendor_id_amd_) {
       return true;
     }
@@ -340,7 +325,6 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
       }
     }
 
-    // snap.Dump();
     return nullptr;
   }
 
@@ -359,7 +343,6 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
   ) noexcept {}
 
   OrtStatus* OnRunStart(const ::OrtRunOptions* run_options) noexcept {
-    // simlation of absence of 'IExecutionProvider::OnSessionInitializationEnd'
     if (0 == runs_.fetch_add(1, std::memory_order_relaxed)) {
       std::lock_guard<std::mutex> lock(cpu_gate_guard_);
       if (cpu_gate_) cpu_gate_->Initialize();
@@ -409,8 +392,6 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
     return gpu_prefill || gpu_token;
   }
 
-  // ryzenai::IExecutionProvider impl
-
   const std::string& GetSessionID() const override { return session_id_; }
 
   CPUGate::Interface& GetCPUGate() override {
@@ -428,7 +409,6 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
 
   static bool _IsFeatureEnabledViaEnvironment(const char* key) {
     auto value = _GetEnvString(key);
-    // this will not work for encodings with multi-byte characters
     std::transform(
       value.begin(), value.end(), value.begin(),
       [](unsigned char c) { return std::tolower(c); }
@@ -558,8 +538,6 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
   };
 
   mutable std::shared_ptr<Snapshot> snapshot_ = std::make_shared<Snapshot>();
-
-  friend struct ExecutionProvider;
 };
 
 struct EpFactory : OrtEpFactory {
@@ -597,7 +575,7 @@ struct EpFactory : OrtEpFactory {
     };
 
     OrtEpFactory::GetVendorId = [](auto) noexcept -> uint32_t {
-      return vendor_id_amd_;  // AMD
+      return vendor_id_amd_;
     };
 
     OrtEpFactory::GetVersion = [](auto) noexcept -> const char* {
@@ -633,10 +611,9 @@ struct EpFactory : OrtEpFactory {
 
       const auto supported =
         (OrtHardwareDeviceType::OrtHardwareDeviceType_GPU == typ &&
-         vendor_id_amd_ == vid)  // AMD
-        || (OrtHardwareDeviceType::OrtHardwareDeviceType_NPU == typ &&
-            vendor_id_amd_xilinx_ == vid)  // AMD-Xilinx
-        ;
+         vendor_id_amd_ == vid) ||
+        (OrtHardwareDeviceType::OrtHardwareDeviceType_NPU == typ &&
+         vendor_id_amd_xilinx_ == vid);
 
       if (!supported) continue;
 
@@ -652,33 +629,16 @@ struct EpFactory : OrtEpFactory {
         return st;
       }
 
-      static OrtMemoryInfo *meminfo_rw{nullptr}, *meminfo_ro{nullptr},
-        *meminfo_ha{nullptr};
+      static OrtMemoryInfo* meminfo_default{nullptr};
 
-      if (!meminfo_rw) {
-        // TODO: make it non-leaking
+      if (!meminfo_default) {
         api_->CreateMemoryInfo_V2(
-          "RMM", OrtMemoryInfoDeviceType_NPU, vendor_id_amd_xilinx_, 0,
-          OrtDeviceMemoryType_DEFAULT, 0, OrtAllocatorType::OrtDeviceAllocator,
-          &meminfo_rw
-        );
-
-        api_->CreateMemoryInfo_V2(
-          "RMM-RO", OrtMemoryInfoDeviceType_NPU, vendor_id_amd_xilinx_, 0,
-          OrtDeviceMemoryType_DEFAULT, 0,
-          OrtAllocatorType::OrtReadOnlyAllocator, &meminfo_ro
-        );
-
-        api_->CreateMemoryInfo_V2(
-          "RMM-HA", OrtMemoryInfoDeviceType_NPU, vendor_id_amd_xilinx_, 0,
-          OrtDeviceMemoryType_HOST_ACCESSIBLE, 0,
-          OrtAllocatorType::OrtDeviceAllocator, &meminfo_ha
+          "RMM", OrtMemoryInfoDeviceType_CPU, 0, 0, OrtDeviceMemoryType_DEFAULT,
+          0, OrtAllocatorType::OrtDeviceAllocator, &meminfo_default
         );
       }
 
-      ep_api_->EpDevice_AddAllocatorInfo(ep_dev, meminfo_rw);
-      ep_api_->EpDevice_AddAllocatorInfo(ep_dev, meminfo_ro);
-      ep_api_->EpDevice_AddAllocatorInfo(ep_dev, meminfo_ha);
+      ep_api_->EpDevice_AddAllocatorInfo(ep_dev, meminfo_default);
 
       ep_devices[out_count++] = ep_dev;
     }
@@ -691,7 +651,6 @@ struct EpFactory : OrtEpFactory {
     const OrtHardwareDevice* const*, const OrtKeyValuePairs* const*, size_t,
     const OrtSessionOptions* session_options, const OrtLogger*, OrtEp** ep
   ) noexcept {
-    // TODO: double check that it's not really needed and remove this hack
     api_->AddSessionConfigEntry(
       (OrtSessionOptions*)session_options, "custom_allocator", "RMM"
     );
@@ -760,97 +719,6 @@ struct EpFactory : OrtEpFactory {
   std::atomic_uint64_t ep_instances_{0};
 };
 
-struct ExecutionProvider : Ep, onnxruntime::IExecutionProvider {
-  ExecutionProvider(const OrtSessionOptions& session_options)
-    : Ep(ryzenai::api_, Ort::ConstSessionOptions(&session_options)),
-      onnxruntime::IExecutionProvider(ONNX_UTILS_RYZENAI_EP_NAME) {}
-
-  std::vector<std::unique_ptr<ComputeCapability>> GetCapability(
-    const onnxruntime::GraphViewer& gv, const IKernelLookup& kernel_lookup,
-    const GraphOptimizerRegistry& graph_optimizer_registry,
-    IResourceAccountant* resource_accountant = nullptr
-  ) const override {
-    auto& snap = *snapshot_;
-
-    std::vector<std::unique_ptr<ComputeCapability>> caps;
-
-    for (const auto& node : gv.Nodes()) {
-      auto& ni = snap.nodes[node.Name()];
-
-      ni.index = node.Index();
-      ni.op_type = node.OpType();
-      ni.domain = node.Domain();
-
-      for (auto e = node.InputEdgesBegin(); e != node.InputEdgesEnd(); ++e)
-        ni.inputs[e->GetNode().Name()] =
-          std::make_pair(e->GetSrcArgIndex(), e->GetDstArgIndex());
-
-      for (auto e = node.OutputEdgesBegin(); e != node.OutputEdgesEnd(); ++e)
-        ni.outputs[e->GetNode().Name()] =
-          std::make_pair(e->GetSrcArgIndex(), e->GetDstArgIndex());
-
-      if ("com.ryzenai" == ni.domain) {
-        auto sub = IndexedSubGraph::Create();
-        sub->Nodes().push_back(node.Index());
-        caps.emplace_back(ComputeCapability::Create(std::move(sub)));
-      }
-    }
-
-    return caps;
-  }
-
-  common::Status OnSessionInitializationEnd() override {
-    GetCPUGate().Initialize();
-    return Status::OK();
-  }
-
-  template <typename T>
-  struct Allocator : IAllocator, T {
-    using IAllocator::IAllocator;
-
-    void* Alloc(size_t size) override {
-      return (0 == size) ? nullptr
-                         : T::AllocateBuffer(size).CreateUnmanagedBuffer();
-    }
-
-    void Free(void* p) override {
-      if (nullptr != p) ryzenai::RyzenMM::FreeUnmanagedBuffer(p);
-    }
-  };
-
-  std::vector<AllocatorPtr> CreatePreferredAllocators() override {
-    OrtMemoryInfo mi{"RMM", OrtAllocatorType::OrtDeviceAllocator};
-
-    if (IsGPUMemoryRequired())
-      return {
-        std::make_shared<Allocator<ryzenai::RyzenMM::GPUAllocator<'REPG'>>>(mi)
-      };
-    else
-      return {
-        std::make_shared<Allocator<ryzenai::RyzenMM::NPUAllocator<'REPN'>>>(mi)
-      };
-  }
-
-  std::unique_ptr<onnxruntime::IExternalDataLoader>
-  GetExternalDataLoader() const override {
-    struct ExternalDataLoader : onnxruntime::IExternalDataLoader {
-      bool CanLoad(const OrtMemoryInfo&) const override { return true; }
-
-      common::Status LoadTensor(
-        const Env& env, const std::filesystem::path& data_file_path,
-        FileOffsetType data_offset, SafeInt<size_t> data_length, Tensor& tensor
-      ) const override {
-        return env.ReadFileIntoBuffer(
-          data_file_path.native().c_str(), data_offset, data_length,
-          gsl::make_span((char*)tensor.MutableDataRaw(), tensor.SizeInBytes())
-        );
-      }
-    };
-
-    return std::make_unique<ExternalDataLoader>();
-  }
-};
-
 IExecutionProvider* GetCurrentExecutionProvider() {
   return Ep::CurrentThreadInstance.load(std::memory_order_relaxed);
 }
@@ -870,31 +738,6 @@ static std::atomic_bool ep_type_was_explicitly_set_{false};
 }  // namespace ryzenai
 
 extern "C" {
-RYZENAI_EP_EXPORT_API const onnxruntime::Provider* ORT_API_CALL
-GetProvider(void) {
-  struct Provider : onnxruntime::Provider {
-    void Initialize() override {}
-    void Shutdown() override { ryzenai::RyzenMM::Cleanup(); }
-
-    Status CreateIExecutionProvider(
-      const OrtHardwareDevice* const*, const OrtKeyValuePairs* const*, size_t,
-      ProviderOptions&, const OrtSessionOptions& session_options,
-      const OrtLogger&, std::unique_ptr<onnxruntime::IExecutionProvider>& ep
-    ) override {
-      ryzenai::api_->AddSessionConfigEntry(
-        (OrtSessionOptions*)&session_options, "custom_allocator", "RMM"
-      );
-
-      ep = std::make_unique<ryzenai::ExecutionProvider>(session_options);
-      return Status::OK();
-    }
-  };
-
-  static Provider provider;
-
-  return &provider;
-}
-
 RYZENAI_EP_EXPORT_API OrtStatus* ORT_API_CALL CreateEpFactories(
   _In_ const char* registered_name, _In_ const OrtApiBase* ort_api_base,
   _In_ const OrtLogger* ort_logger, _Inout_ OrtEpFactory** factories,

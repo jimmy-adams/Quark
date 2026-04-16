@@ -67,7 +67,6 @@ target_link_libraries(
     ${LINK_LIBS}
     Boost::mp11
     onnxruntime::onnxruntime
-    onnxruntime::onnxruntime_providers_shared
     ryzen_mm::ryzen_mm
     external_data
     DynamicDispatch::dyn_dispatch_core
@@ -75,11 +74,7 @@ target_link_libraries(
 
 target_include_directories(
   ${ep_target}
-  PRIVATE
-    ${ONNX_UTILS_INCLUDE_DIRS}
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    $<TARGET_PROPERTY:SafeInt::SafeInt,INTERFACE_INCLUDE_DIRECTORIES>
-    $<TARGET_PROPERTY:Microsoft::GSL,INTERFACE_INCLUDE_DIRECTORIES>
+  PRIVATE ${ONNX_UTILS_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_compile_options(
