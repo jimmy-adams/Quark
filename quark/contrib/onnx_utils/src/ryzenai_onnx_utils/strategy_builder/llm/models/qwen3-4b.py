@@ -18,6 +18,10 @@ class Qwen3_4B(LlmModelBase):
         self._set_attribute("skip_lm_head", False)
         if self.args.lora:
             self._set_attribute("skip_empty_matmulnbits_bias", True)
+            self.genai_config.set_option("fusion_opt_io_bind_kv_cache", "1")
+            self.genai_config.set_option("hybrid_dbg_use_flash_mha", "1")
+            self.genai_config.set_option("fusion_opt_skip_ext_buf_copy", "0")
+            self.genai_config.set_search_option("flattened_kv", True)
 
     @classmethod
     def matches(cls, input_path: str) -> bool:
