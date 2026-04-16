@@ -19,7 +19,7 @@ from safetensors.torch import save_file
 from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
+from quark.common.utils.import_utils import is_transformers_available, is_transformers_version_higher_or_equal
 from quark.common.utils.testing_utils import (
     PatchEverywhere,
     require_accelerate,
@@ -1004,6 +1004,10 @@ def test_non_quantized_import(model_id: str):
 
 @slow_test
 @use_temporary_directory
+@pytest.mark.skipif(
+    not is_transformers_available() or is_transformers_version_higher_or_equal("5.0.0"),
+    reason="requires a version of Transfomers lower than 5.0.0",
+)
 def test_dbrx_import(tmpdir: str):
     """
     Test Features:
