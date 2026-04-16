@@ -8,7 +8,6 @@ import numpy as np
 import onnx
 
 import ryzenai_onnx_utils.matcher
-from ryzenai_onnx_utils.passes.llm.cast_replacement import make_bf16_cast_wrapped_node
 from ryzenai_onnx_utils.passes.llm.prune_logits import prune_config
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
@@ -27,7 +26,7 @@ def replacement(
     if dtype not in (onnx.TensorProto.FLOAT16, onnx.TensorProto.FLOAT):
         return subgraph, [], None
 
-    pre_cast_nodes: list[onnx.NodeProto] = []
+    new_nodes: list[onnx.NodeProto] = []
     new_initializers = []
     if dtype != onnx.TensorProto.FLOAT:
         # the MatMul custom op expects the weights to be in FP32 regardless of
@@ -50,17 +49,22 @@ def replacement(
                 to=onnx.TensorProto.FLOAT,
                 name=node.name + ".fp32",
             )
-            pre_cast_nodes.append(cast_node)
+            new_nodes.append(cast_node)
             # Mutate before the helper call so new_node.input[1] == casted_weights_name.
             node.input[1] = casted_weights_name
 
-    # make_bf16_cast_wrapped_node inserts a FP16->BF16 pre-cast on input[0] and a
-    # BF16->FP16 post-cast on output[0].
-    # node.input[1] may have been mutated above to point to the FP32 weight wire.
-    new_node, cast_nodes, tvis = make_bf16_cast_wrapped_node(node, node.op_type, pass_id, domain, extractor)
-    prune_config(node, new_node, params)
+    matmul_node = onnx.helper.make_node(
+        node.op_type,
+        inputs=node.input,
+        outputs=node.output,
+        domain=domain,
+        name=node.name,
+    )
+    new_nodes.append(matmul_node)
+    prune_config(node, matmul_node, params)
+    ryzenai_onnx_utils.matcher.copy_attributes(node, matmul_node)
 
-    return pre_cast_nodes + cast_nodes + [new_node], new_initializers, tvis
+    return new_nodes, new_initializers, []
 
 
 REPLACEMENT = replacement

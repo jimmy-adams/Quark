@@ -42,7 +42,7 @@ SUPPORTED_LLM_OPERATORS = [
     "slrn",
     "rope",
     "matmulnbits",
-    "matmul",
+    # "matmul",
     "qmoe",
     "conv",
     "sslrn",
