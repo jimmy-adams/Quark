@@ -178,6 +178,26 @@ PATTERN = [
             "MatMulNBits([a24,?,?,?],?)",
         ],
     ),
+    # this is for AIE4 prefill fusion for gemma2-2b
+    SubPass(
+        "SSGMLPSoftcap",
+        [
+            "MatMulNBits([?,?,?,?],a1)",
+            "SimplifiedLayerNormalization([a1,?],a2)",
+            "SkipSimplifiedLayerNormalization([?,a2,?],[a5])",
+            "MatMulNBits([a5,?,?,?],a11)",
+            "MatMulNBits([a5,?,?,?],a15)",
+            "Gelu(a11,a16)",
+            "Mul([a16,a15],a17)",
+            "MatMulNBits([a17,?,?,?],a21)",
+            "SimplifiedLayerNormalization([a21,?],a23)",
+            "SkipSimplifiedLayerNormalization([?,a23,?],[a24])",
+            "MatMulNBits([a24,?,?,?],a25)",
+            "Div([a25,?],a26)",
+            "Tanh(a26,a27)",
+            "Mul([a27,?],?)",
+        ],
+    ),
     SubPass(
         "MatMulNBitsSoftcap",
         [
