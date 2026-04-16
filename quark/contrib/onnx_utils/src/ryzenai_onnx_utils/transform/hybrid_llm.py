@@ -474,14 +474,15 @@ def preprocess_qmoe_packed_weights(
     # have FC1 and FC2 by default, optionally might have FC3
     MAX_NUM_EXPERTS = 3
 
-    BO_ALIGNMENT_BYTES = 4096
+    # BO_ALIGNMENT_BYTES = 4096
+    # 64 KB
+    MMAP_ALIGNMENT_BYTES = 64 * 1024
 
-    def pad_to_multiple(arr, n, fill_value=0):
-        current_size = arr.size
-        remainder = current_size % n
-        if remainder == 0:
+    packed_layers = []
+
+    def pad_arr(arr, padding_size, fill_value=0):
+        if padding_size == 0:
             return arr
-        padding_size = n - remainder
         # pad at end of array
         return np.pad(arr, (0, padding_size), mode="constant", constant_values=fill_value)
 
@@ -529,8 +530,6 @@ def preprocess_qmoe_packed_weights(
                     attr,
                 )
 
-                packed_weight = pad_to_multiple(packed_weight, BO_ALIGNMENT_BYTES)
-
                 packed_weights.append(packed_weight)
             except RuntimeError as e:
                 _logger.warning(
@@ -538,26 +537,39 @@ def preprocess_qmoe_packed_weights(
                 )
                 raise
 
-        flat_packed_weight = np.concatenate(packed_weights)
+        packed_layers.append(packed_weights)
         packed_expert_size = int(np.prod(packed_weights[0].shape))
-        assert packed_expert_size % BO_ALIGNMENT_BYTES == 0, (
-            f"Expect {BO_ALIGNMENT_BYTES}-byte alignment for packed expert size = {packed_expert_size}"
-        )
-
-        # NOTE: this controls our granularity for pulling out weights based on initializer name
-        packed_suffix = ".packed.qexperts"
-        packed_weight_name = node.input[EXPERT_WEIGHT_START_INDEX + NUM_CONST_PER_EXPERT * i] + packed_suffix
-
-        packed_weight_tensor = onnx.helper.make_tensor(
-            packed_weight_name,
-            onnx.TensorProto.INT8,
-            flat_packed_weight.shape,
-            flat_packed_weight.tobytes(),
-            True,
-        )
-
-        packed_weight_tensors.append(packed_weight_tensor)
         packed_expert_sizes.append(packed_expert_size)
+
+    assert len(packed_layers) == 2, "Expect only gate_up and down weights"
+    assert len(packed_layers[0]) == len(packed_layers[1]), (
+        f"Expect same number of experts for gate_up {len(packed_layers[0])} and down {len(packed_layers[1])}"
+    )
+
+    combined_expert_size = packed_expert_sizes[0] + packed_expert_sizes[1]
+    padding_size = (MMAP_ALIGNMENT_BYTES - (combined_expert_size % MMAP_ALIGNMENT_BYTES)) % MMAP_ALIGNMENT_BYTES
+    packed_expert_sizes[1] += padding_size
+
+    combined_experts = []
+    for gate_up_weight, down_weight in zip(packed_layers[0], packed_layers[1], strict=True):
+        padded_down_weight = pad_arr(down_weight, padding_size)
+        combined_experts.extend([gate_up_weight, padded_down_weight])
+
+    flat_packed_weight = np.concatenate(combined_experts)
+
+    # NOTE: this controls our granularity for pulling out weights based on initializer name
+    packed_suffix = ".gate_up_down.packed.qexperts"
+    packed_weight_name = node.name.strip("/").replace("/", ".") + packed_suffix
+
+    packed_weight_tensor = onnx.helper.make_tensor(
+        packed_weight_name,
+        onnx.TensorProto.INT8,
+        flat_packed_weight.shape,
+        flat_packed_weight.tobytes(),
+        True,
+    )
+
+    packed_weight_tensors.append(packed_weight_tensor)
 
     return packed_weight_tensors, packed_expert_sizes, meta_info
 

@@ -61,7 +61,7 @@ def replacement(
 
         return [qmoe_node], new_initializers, None
 
-    assert len(packed_weight_tensors) >= 2, f"Expect at least 2 packed tensors for QMoE {node.name}"
+    assert len(packed_weight_tensors) == 1, f"Expect 1 packed tensors for QMoE {node.name}"
 
     # QMoE inputs
     # 0 - input
@@ -111,9 +111,6 @@ def replacement(
         name=node.name,
     )
 
-    # TODO: current model follows older spec of QMOE while this pass is for newer spec
-    #       when new model is available, add check that N dim of FC1 (divide by 2 if interleaved)
-    #       matches K dim of FC2
     ryzenai_onnx_utils.matcher.copy_attributes(node, qmoe_node)
     ryzenai_onnx_utils.matcher.add_attribute(qmoe_node, "packed_expert_sz_FC1", packed_expert_sizes[0])
     k_fc1, n_fc1, block_size_fc1, num_experts = meta_info[0]

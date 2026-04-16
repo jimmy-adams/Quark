@@ -51,7 +51,7 @@ struct AMDQMoEKernel : public NpuOp {
  private:
   void initializeKernels() final;
   void UpdateSharedBuffer(size_t kernel_size) final;
-  void clearExperts(bool is_gate_up);
+  void clearExperts();
 
   // standard attributes
 
@@ -92,24 +92,24 @@ struct AMDQMoEKernel : public NpuOp {
 
   QmoeExpertAttributes expert_attributes_[kMaxFC];
 
-  // whether pre-formatted weights have been pulled out
   // layout in memory will be
-  //[FC1 expert0| FC1 expert1| FC1 expert2|...] [FC2 expert0| FC2 expert1|...]
+  // [gate_up_0 | down_0 | gate_up_1 | down_1 | ... ]
+  // each expert will have its weight contiguous
   bool use_external_data_ = false;
   std::string external_data_path_;
-  std::vector<std::pair<size_t, size_t>> external_fc_info_;
-  std::map<std::pair<size_t, size_t>, const std::uint8_t*> packed_fc_ptrs_;
+  std::pair<size_t, size_t> external_fc_info_;
+  std::map<size_t, const std::uint8_t*> packed_fc_ptrs_;
 
   // file IO
 #ifdef _WIN32
   HANDLE hFile_ = INVALID_HANDLE_VALUE;
   HANDLE hMapping_ = INVALID_HANDLE_VALUE;
   DWORD gran_ = 0;
-  std::map<std::pair<size_t, size_t>, LPVOID> pBufs_;
+  std::map<size_t, LPVOID> pBufs_;
 #else
   int fd_ = -1;
   size_t gran_ = 0;
-  std::map<std::pair<size_t, size_t>, std::pair<void*, size_t>> pBufs_;
+  std::map<size_t, std::pair<void*, size_t>> pBufs_;
 #endif
 
   bool mapped_fc_ = false;
@@ -122,8 +122,7 @@ struct AMDQMoEKernel : public NpuOp {
   };
 
   std::unordered_set<size_t> default_expert_ids_;
-  std::unordered_map<size_t, xrt::bo> gate_up_experts_;
-  std::unordered_map<size_t, xrt::bo> down_experts_;
+  std::unordered_map<size_t, xrt::bo> gate_up_down_experts_;
 
   size_t seq_len_ = 0;
   size_t num_active_experts_ = 4;

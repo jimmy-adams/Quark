@@ -34,18 +34,14 @@ namespace ryzenai::onnx_utils {
 
 #ifdef _WIN32
 static void map_experts(
-  const int64_t num_fc, const int64_t num_experts,
-  const std::unordered_set<size_t>& expert_ids,
+  const int64_t num_experts, const std::unordered_set<size_t>& expert_ids,
   const uint64_t base_tensor_offset, const int64_t packed_expert_sz_fc,
-  DWORD gran, HANDLE hMapping, HANDLE hFile, size_t fc_index,
-  std::map<std::pair<size_t, size_t>, LPVOID>& pBufs,
-  std::map<std::pair<size_t, size_t>, const std::uint8_t*>& packed_fc_ptrs
+  DWORD gran, HANDLE hMapping, HANDLE hFile, std::map<size_t, LPVOID>& pBufs,
+  std::map<size_t, const std::uint8_t*>& packed_fc_ptrs
 ) {
   for (size_t expert_idx = 0; expert_idx < num_experts; expert_idx++) {
-    auto fc_expert_idx = std::make_pair(fc_index, expert_idx);
-
     bool map_expert = (expert_ids.end() != expert_ids.find(expert_idx)) &&
-                      (pBufs.end() == pBufs.find(fc_expert_idx));
+                      (pBufs.end() == pBufs.find(expert_idx));
 
     if (!map_expert) {
       continue;
@@ -73,52 +69,41 @@ static void map_experts(
     const std::uint8_t* packed_weights_ptr =
       static_cast<const std::uint8_t*>(mapped_ptr) + delta;
 
-    pBufs[fc_expert_idx] = mapped_ptr;
-    packed_fc_ptrs[fc_expert_idx] = packed_weights_ptr;
+    pBufs[expert_idx] = mapped_ptr;
+    packed_fc_ptrs[expert_idx] = packed_weights_ptr;
   }
 }
 
 static void unmap_experts(
-  const std::unordered_set<size_t>& expert_ids,
-  std::map<std::pair<size_t, size_t>, LPVOID>& pBufs,
-  std::map<std::pair<size_t, size_t>, const std::uint8_t*>& packed_fc_ptrs,
-  size_t fc_index
+  const std::unordered_set<size_t>& expert_ids, std::map<size_t, LPVOID>& pBufs,
+  std::map<size_t, const std::uint8_t*>& packed_fc_ptrs
 ) {
-  std::set<std::pair<size_t, size_t>> erase_indices;
-  for (auto& [fc_expert_idx, p_buf] : pBufs) {
-    if (fc_index != fc_expert_idx.first) {
-      continue;
-    }
+  std::set<size_t> erase_indices;
 
-    auto expert_idx = fc_expert_idx.second;
-
+  for (auto& [expert_idx, p_buf] : pBufs) {
     bool unmap = expert_ids.end() == expert_ids.find(expert_idx);
 
     if (unmap) {
       UnmapViewOfFile(p_buf);
-      erase_indices.insert(fc_expert_idx);
+      erase_indices.insert(expert_idx);
     }
   }
 
-  for (const auto& fc_expert_index : erase_indices) {
-    pBufs.erase(fc_expert_index);
-    packed_fc_ptrs.erase(fc_expert_index);
+  for (const auto& expert_idx : erase_indices) {
+    pBufs.erase(expert_idx);
+    packed_fc_ptrs.erase(expert_idx);
   }
 }
 #else
 static void map_experts(
-  const int64_t num_fc, const int64_t num_experts,
-  const std::unordered_set<size_t>& expert_ids,
+  const int64_t num_experts, const std::unordered_set<size_t>& expert_ids,
   const uint64_t base_tensor_offset, const int64_t packed_expert_sz_fc,
-  size_t gran, int fd, size_t fc_index,
-  std::map<std::pair<size_t, size_t>, std::pair<void*, size_t>>& pBufs,
-  std::map<std::pair<size_t, size_t>, const std::uint8_t*>& packed_fc_ptrs
+  size_t gran, int fd, std::map<size_t, std::pair<void*, size_t>>& pBufs,
+  std::map<size_t, const std::uint8_t*>& packed_fc_ptrs
 ) {
   for (size_t expert_idx = 0; expert_idx < num_experts; expert_idx++) {
-    auto fc_expert_idx = std::make_pair(fc_index, expert_idx);
-
     bool map_expert = (expert_ids.end() != expert_ids.find(expert_idx)) &&
-                      (pBufs.end() == pBufs.find(fc_expert_idx));
+                      (pBufs.end() == pBufs.find(expert_idx));
 
     if (!map_expert) {
       continue;
@@ -151,44 +136,37 @@ static void map_experts(
     const std::uint8_t* packed_weights_ptr =
       static_cast<const std::uint8_t*>(mapped_ptr) + delta;
 
-    pBufs[fc_expert_idx] = std::make_pair(mapped_ptr, map_size);
-    packed_fc_ptrs[fc_expert_idx] = packed_weights_ptr;
+    pBufs[expert_idx] = std::make_pair(mapped_ptr, map_size);
+    packed_fc_ptrs[expert_idx] = packed_weights_ptr;
   }
 }
 
 static void unmap_experts(
   const std::unordered_set<size_t>& expert_ids,
-  std::map<std::pair<size_t, size_t>, std::pair<void*, size_t>>& pBufs,
-  std::map<std::pair<size_t, size_t>, const std::uint8_t*>& packed_fc_ptrs,
-  size_t fc_index
+  std::map<size_t, std::pair<void*, size_t>>& pBufs,
+  std::map<size_t, const std::uint8_t*>& packed_fc_ptrs
 ) {
-  std::set<std::pair<size_t, size_t>> erase_indices;
-  for (auto& [fc_expert_idx, p_buf] : pBufs) {
-    if (fc_index != fc_expert_idx.first) {
-      continue;
-    }
+  std::set<size_t> erase_indices;
 
-    auto expert_idx = fc_expert_idx.second;
-
+  for (auto& [expert_idx, p_buf] : pBufs) {
     bool unmap = expert_ids.end() == expert_ids.find(expert_idx);
 
     if (unmap) {
       munmap(p_buf.first, p_buf.second);
-      erase_indices.insert(fc_expert_idx);
+      erase_indices.insert(expert_idx);
     }
   }
 
-  for (const auto& fc_expert_index : erase_indices) {
-    pBufs.erase(fc_expert_index);
-    packed_fc_ptrs.erase(fc_expert_index);
+  for (const auto& expert_idx : erase_indices) {
+    pBufs.erase(expert_idx);
+    packed_fc_ptrs.erase(expert_idx);
   }
 }
 #endif
 
 static void bind_expert(
-  size_t fc_index, size_t expert_id, const int64_t packed_expert_sz,
-  const std::map<std::pair<size_t, size_t>, const std::uint8_t*>&
-    packed_expert_ptrs,
+  size_t expert_id, const int64_t packed_expert_sz,
+  const std::map<size_t, const std::uint8_t*>& packed_expert_ptrs,
   std::unordered_map<size_t, xrt::bo>& const_bo_map,
   std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm
@@ -201,10 +179,8 @@ static void bind_expert(
     return;
   }
 
-  auto fc_expert_id = std::make_pair(fc_index, expert_id);
-
   const_bo_map[expert_id] = gemm->bind_bo(
-    (void*)packed_expert_ptrs.at(fc_expert_id),
+    (void*)packed_expert_ptrs.at(expert_id),
     static_cast<size_t>(packed_expert_sz), kReadOnly
   );
 }
@@ -212,9 +188,8 @@ static void bind_expert(
 static void bind_experts(
   const int64_t num_experts, const std::unordered_set<size_t>& expert_ids,
   std::unordered_map<size_t, xrt::bo>& const_bo_map,
-  const std::map<std::pair<size_t, size_t>, const std::uint8_t*>&
-    packed_expert_ptrs,
-  size_t fc_index, const int64_t packed_expert_sz,
+  const std::map<size_t, const std::uint8_t*>& packed_expert_ptrs,
+  const int64_t packed_expert_sz,
   std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm
 ) {
@@ -224,11 +199,9 @@ static void bind_experts(
     bool need_expert = expert_ids.end() != expert_ids.find(expert_idx);
     bool is_loaded = const_bo_map.end() != const_bo_map.find(expert_idx);
 
-    auto fc_expert_idx = std::make_pair(fc_index, expert_idx);
-
     if (need_expert && !is_loaded) {
       const_bo_map[expert_idx] = gemm->bind_bo(
-        (void*)packed_expert_ptrs.at(fc_expert_idx),
+        (void*)packed_expert_ptrs.at(expert_idx),
         static_cast<size_t>(packed_expert_sz), kReadOnly
       );
     }
@@ -249,13 +222,7 @@ static void unbind_experts(
   }
 }
 
-void AMDQMoEKernel::clearExperts(bool is_gate_up) {
-  if (is_gate_up) {
-    gate_up_experts_.clear();
-  } else {
-    down_experts_.clear();
-  }
-}
+void AMDQMoEKernel::clearExperts() { gate_up_down_experts_.clear(); }
 
 void AMDQMoEKernel::initializeKernels() {
   auto mm_attrs = getCommonAttrs();
@@ -461,13 +428,11 @@ AMDQMoEKernel::AMDQMoEKernel(
 #endif
 
     // should be read from protobuf
-    for (size_t fc_index = 0; fc_index < num_fc_; fc_index++) {
-      const auto& tensor = header->operators().at(name()).data().at(fc_index);
-      auto tensor_offset = tensor.offset();
-      auto tensor_size = tensor.size();
+    const auto& tensor = header->operators().at(name()).data().at(0);
+    auto tensor_offset = tensor.offset();
+    auto tensor_size = tensor.size();
 
-      external_fc_info_.push_back(std::make_pair(tensor_offset, tensor_size));
-    }
+    external_fc_info_ = std::make_pair(tensor_offset, tensor_size);
 
     std::unordered_set<size_t> map_default_expert_ids;
 
@@ -477,29 +442,17 @@ AMDQMoEKernel::AMDQMoEKernel(
 
 #ifdef _WIN32
     map_experts(
-      num_fc_, num_experts_, map_default_expert_ids,
-      external_fc_info_[kFC1Idx].first,
-      expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
-      kFC1Idx, pBufs_, packed_fc_ptrs_
-    );
-    map_experts(
-      num_fc_, num_experts_, map_default_expert_ids,
-      external_fc_info_[kFC2Idx].first,
-      expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
-      kFC2Idx, pBufs_, packed_fc_ptrs_
+      num_experts_, map_default_expert_ids, external_fc_info_.first,
+      expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+        expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+      gran_, hMapping_, hFile_, pBufs_, packed_fc_ptrs_
     );
 #else
     map_experts(
-      num_fc_, num_experts_, map_default_expert_ids,
-      external_fc_info_[kFC1Idx].first,
-      expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, fd_, kFC1Idx,
-      pBufs_, packed_fc_ptrs_
-    );
-    map_experts(
-      num_fc_, num_experts_, map_default_expert_ids,
-      external_fc_info_[kFC2Idx].first,
-      expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, fd_, kFC2Idx,
-      pBufs_, packed_fc_ptrs_
+      num_experts_, map_default_expert_ids, external_fc_info_.first,
+      expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+        expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+      gran_, fd_, pBufs_, packed_fc_ptrs_
     );
 #endif
 
@@ -507,19 +460,17 @@ AMDQMoEKernel::AMDQMoEKernel(
 
   } else {
     // read from ORT inputs
-    for (size_t fc_index = 0; fc_index < num_fc_; fc_index++) {
-      int is_constant = 0;
-      Ort::ConstValue packed_const = kernel_info.GetTensorConstantInput(
-        input_count - num_fc_ + fc_index, &is_constant
-      );
-      const uint8_t* packed_weights_ptr = packed_const.GetTensorData<uint8_t>();
 
-      for (size_t expert_idx = 0; expert_idx < num_experts_; expert_idx++) {
-        auto fc_expert_idx = std::make_pair(fc_index, expert_idx);
+    int is_constant = 0;
+    auto packed_input_idx = input_count - 1;
+    Ort::ConstValue packed_const =
+      kernel_info.GetTensorConstantInput(packed_input_idx, &is_constant);
+    const uint8_t* packed_weights_ptr = packed_const.GetTensorData<uint8_t>();
 
-        packed_fc_ptrs_[fc_expert_idx] = packed_weights_ptr;
-        packed_weights_ptr += expert_attributes_[fc_index].packed_expert_sz_fc;
-      }
+    for (size_t expert_idx = 0; expert_idx < num_experts_; expert_idx++) {
+      packed_fc_ptrs_[expert_idx] = packed_weights_ptr;
+      packed_weights_ptr += expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+                            expert_attributes_[kFC2Idx].packed_expert_sz_fc;
     }
   }
 
@@ -534,12 +485,10 @@ AMDQMoEKernel::AMDQMoEKernel(
   }
 
   bind_experts(
-    num_experts_, default_expert_ids_, gate_up_experts_, packed_fc_ptrs_,
-    kFC1Idx, expert_attributes_[kFC1Idx].packed_expert_sz_fc, ss_->gate_up_gemm_
-  );
-  bind_experts(
-    num_experts_, default_expert_ids_, down_experts_, packed_fc_ptrs_, kFC2Idx,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, ss_->down_gemm_
+    num_experts_, default_expert_ids_, gate_up_down_experts_, packed_fc_ptrs_,
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+      expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+    ss_->gate_up_gemm_
   );
 
   UpdateSharedBuffer(getNPUKernelGranularity(
@@ -1141,15 +1090,14 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
 
 static void execute_batched_matmul(
   xrt::bo& input_bo, xrt::bo& output_bo,
-  std::unordered_map<size_t, xrt::bo>& const_bo_map,
+  std::unordered_map<size_t, xrt::bo>& const_bo_map, size_t const_bo_offset,
   const std::map<size_t, size_t>& expert_to_seq_ids,
   const std::map<size_t, size_t>& expert_to_offset,
   std::unique_ptr<
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm,
   const int64_t mat_k, const int64_t mat_n, const int64_t block_size,
-  const int64_t packed_expert_sz, size_t fc_index,
-  const std::map<std::pair<size_t, size_t>, const std::uint8_t*>&
-    packed_expert_ptrs
+  const int64_t packed_expert_sz,
+  const std::map<size_t, const std::uint8_t*>& packed_expert_ptrs
 ) {
   const auto num_experts_sched = expert_to_seq_ids.size();
   size_t expert_idx = 0;
@@ -1157,8 +1105,7 @@ static void execute_batched_matmul(
   for (const auto& [expert_id, num_tokens] : expert_to_seq_ids) {
     // JIT-style binding of expert
     bind_expert(
-      fc_index, expert_id, packed_expert_sz, packed_expert_ptrs, const_bo_map,
-      gemm
+      expert_id, packed_expert_sz, packed_expert_ptrs, const_bo_map, gemm
     );
 
     ++expert_idx;
@@ -1194,7 +1141,8 @@ static void execute_batched_matmul(
 
     std::vector<xrt::bo> input_bos = {};
     std::vector<uint64_t> input_addrs = {
-      input_bo.address() + input_bo_offset, const_bo_map.at(expert_id).address()
+      input_bo.address() + input_bo_offset,
+      const_bo_map.at(expert_id).address() + const_bo_offset
     };
     std::vector<xrt::bo> output_bos = {};
     std::vector<uint64_t> output_addrs = {
@@ -1389,43 +1337,39 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   const auto& load_expert_ids =
     hybrid_opt_qmoe_dynamic_experts_ ? sched_expert_ids : default_expert_ids_;
 
-  unbind_experts(num_experts_, load_expert_ids, gate_up_experts_);
-  unbind_experts(num_experts_, load_expert_ids, down_experts_);
+  unbind_experts(num_experts_, load_expert_ids, gate_up_down_experts_);
 
-  unmap_experts(load_expert_ids, pBufs_, packed_fc_ptrs_, kFC1Idx);
-  unmap_experts(load_expert_ids, pBufs_, packed_fc_ptrs_, kFC2Idx);
+  unmap_experts(load_expert_ids, pBufs_, packed_fc_ptrs_);
 
 #ifdef _WIN32
   map_experts(
-    num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC1Idx].first,
-    expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
-    kFC1Idx, pBufs_, packed_fc_ptrs_
+    num_experts_, load_expert_ids, external_fc_info_.first,
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+      expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+    gran_, hMapping_, hFile_, pBufs_, packed_fc_ptrs_
   );
 #else
   map_experts(
-    num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC1Idx].first,
-    expert_attributes_[kFC1Idx].packed_expert_sz_fc, gran_, fd_, kFC1Idx,
-    pBufs_, packed_fc_ptrs_
+    num_experts_, load_expert_ids, external_fc_info_.first,
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+      expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+    gran_, fd_, pBufs_, packed_fc_ptrs_
   );
 #endif
 
   execute_batched_matmul(
-    gate_input_bo, gate_output_bo, gate_up_experts_, expert_to_seq_ids,
+    gate_input_bo, gate_output_bo, gate_up_down_experts_, 0, expert_to_seq_ids,
     expert_to_offset, ss_->gate_up_gemm_, expert_attributes_[kFC1Idx].K_fc,
     expert_attributes_[kFC1Idx].N_fc, expert_attributes_[kFC1Idx].block_size_fc,
-    expert_attributes_[kFC1Idx].packed_expert_sz_fc, kFC1Idx, packed_fc_ptrs_
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+      expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+    packed_fc_ptrs_
   );
 
   // TODO: can remove once general_activation on npu
   const size_t gate_up_out_buf_size =
     m * top_k_ * expert_attributes_[kFC1Idx].N_fc * sizeof(std::uint16_t);
   gate_output_bo.sync(XCL_BO_SYNC_BO_FROM_DEVICE, gate_up_out_buf_size, 0);
-
-  if (1 < hybrid_opt_qmoe_dynamic_experts_) {
-    constexpr bool kGateUp = true;
-    clearExperts(kGateUp);
-    unmap_experts({}, pBufs_, packed_fc_ptrs_, kFC1Idx);
-  }
 
   // step 6 - run general_activation function - plan for NPU offload
   //          will have column interleaved input that will apply
@@ -1447,20 +1391,6 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   );
 
   // step 7 - run down matmul - plan for NPU offload
-#ifdef _WIN32
-  map_experts(
-    num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC2Idx].first,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, hMapping_, hFile_,
-    kFC2Idx, pBufs_, packed_fc_ptrs_
-  );
-#else
-  map_experts(
-    num_fc_, num_experts_, load_expert_ids, external_fc_info_[kFC2Idx].first,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, gran_, fd_, kFC2Idx,
-    pBufs_, packed_fc_ptrs_
-  );
-#endif
-
   std::uint16_t* output_down_ptr = output_gate_up_ptr;
 
   // TODO: can remove once general_activation on npu
@@ -1469,10 +1399,13 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   gate_input_bo.sync(XCL_BO_SYNC_BO_TO_DEVICE, down_in_buf_size, 0);
 
   execute_batched_matmul(
-    gate_input_bo, gate_output_bo, down_experts_, expert_to_seq_ids,
+    gate_input_bo, gate_output_bo, gate_up_down_experts_,
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc, expert_to_seq_ids,
     expert_to_offset, ss_->down_gemm_, expert_attributes_[kFC2Idx].K_fc,
     expert_attributes_[kFC2Idx].N_fc, expert_attributes_[kFC2Idx].block_size_fc,
-    expert_attributes_[kFC2Idx].packed_expert_sz_fc, kFC2Idx, packed_fc_ptrs_
+    expert_attributes_[kFC1Idx].packed_expert_sz_fc +
+      expert_attributes_[kFC2Idx].packed_expert_sz_fc,
+    packed_fc_ptrs_
   );
 
   // need this with scatter on CPU
@@ -1481,9 +1414,8 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
   gate_output_bo.sync(XCL_BO_SYNC_BO_FROM_DEVICE, down_out_buf_size, 0);
 
   if (1 < hybrid_opt_qmoe_dynamic_experts_) {
-    constexpr bool kDown = false;
-    clearExperts(kDown);
-    unmap_experts({}, pBufs_, packed_fc_ptrs_, kFC2Idx);
+    clearExperts();
+    unmap_experts({}, pBufs_, packed_fc_ptrs_);
   }
 
   // step 8 - scatter outputs and do weighted sum
@@ -1526,14 +1458,14 @@ AMDQMoEKernel::~AMDQMoEKernel() {
 
   if (mapped_fc_) {
 #ifdef _WIN32
-    for (auto& [fc_expert_idx, p_buf] : pBufs_) {
+    for (auto& [expert_idx, p_buf] : pBufs_) {
       UnmapViewOfFile(p_buf);
     }
 
     CloseHandle(hMapping_);
     CloseHandle(hFile_);
 #else
-    for (auto& [fc_expert_idx, p_buf] : pBufs_) {
+    for (auto& [expert_idx, p_buf] : pBufs_) {
       munmap(p_buf.first, p_buf.second);
     }
 

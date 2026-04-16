@@ -45,7 +45,7 @@ struct QmoeBase : public HybridOperator<QmoeKernel, kName> {
     return {"hybrid_opt_qmoe_bind_all"};
   }
 
-  size_t GetInputTypeCount() const noexcept override { return 16; }
+  size_t GetInputTypeCount() const noexcept override { return 15; }
 
   size_t GetOutputTypeCount() const noexcept override { return 1; }
 
@@ -61,8 +61,7 @@ struct QmoeBase : public HybridOperator<QmoeKernel, kName> {
       case 5:   // fc2 experts weights
       case 6:   // fc2 experts scales
       case 7:   // fc2 experts bias
-      case 14:  // packed fc1 expert
-      case 15:  // packed fc2 expert
+      case 14:  // packed [gate_up_down] experts
         return OrtCustomOpInputOutputCharacteristic::INPUT_OUTPUT_REQUIRED;
       case 8:   // fc3 expert weights
       case 9:   // fc3 expert scales
