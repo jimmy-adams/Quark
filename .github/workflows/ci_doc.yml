@@ -331,7 +331,7 @@ jobs:
         with:
           docker-image: ${{ steps.docker-pull.outputs.image }}
           accelerator-version: ${{ matrix.accelerator-version }}
-          command: "bash -c '${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${GITHUB_WORKSPACE} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.accelerator-version }}'"
+          command: "bash -c '${{ github.workspace }}/docs/build_docs_with_conda.sh ${{ matrix.python-version }} ${{ github.workspace }} ${{ matrix.onnxruntime-version }} ${{ matrix.torch-version }} ${{ matrix.transformers-version }} ${{ matrix.accelerator-version }}'"
           volumes: |
             /scratch:/scratch
             /group/amdneuralopt:/group/amdneuralopt
