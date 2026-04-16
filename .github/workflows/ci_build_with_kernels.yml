@@ -148,8 +148,8 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ matrix.accelerator-version }}
-        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
-          ${GITHUB_WORKSPACE} \
+        command: "bash -c '${{ github.workspace }}/tools/ci/test_kernel_build.sh \
+          ${{ github.workspace }} \
           quark-env \
           ${{ matrix.python-version }} \
           ${{ matrix.onnxruntime-version }} \
@@ -221,8 +221,8 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ matrix.accelerator-version }}
-        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
-          ${GITHUB_WORKSPACE} \
+        command: "bash -c '${{ github.workspace }}/tools/ci/test_kernel_build.sh \
+          ${{ github.workspace }} \
           quark-env \
           ${{ matrix.python-version }} \
           ${{ matrix.onnxruntime-version }} \
@@ -316,8 +316,8 @@ jobs:
   #       -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
   #       -e LOG_LEVEL=DEBUG \
   #       ${{ steps.docker-pull.outputs.image }} \
-  #       bash -c "${GITHUB_WORKSPACE}/tools/ci/test_kernel_build.sh \
-  #         ${GITHUB_WORKSPACE} \
+  #       bash -c "${{ github.workspace }}/tools/ci/test_kernel_build.sh \
+  #         ${{ github.workspace }} \
   #         ${conda_env_name} \
   #         ${{ matrix.python-version }} \
   #         ${{ matrix.onnxruntime-version }} \
