@@ -668,7 +668,9 @@ def func_test_trained_rotation_non_destructive(
     layer_quant_config = QLayerConfig()
 
     quant_config_rotation = QConfig(
-        global_quant_config=layer_quant_config, algo_config=[algo_config], exclude=["lm_head", "*.gate"]
+        global_quant_config=layer_quant_config,
+        algo_config=[algo_config],
+        exclude=["lm_head", "*.gate", "*.gate.linear"],
     )
 
     # NOTE: it is not certain bf16 is stable.
@@ -900,7 +902,7 @@ def func_test_trained_rotation_correctness(
     else:
         layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
-    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate"])
+    quant_config_base = QConfig(global_quant_config=layer_quant_config, exclude=["lm_head", "*.gate", "*.gate.linear"])
 
     quant_config_rotation = copy.deepcopy(quant_config_base)
     quant_config_rotation.algo_config = [rotation_config]
@@ -1176,7 +1178,9 @@ def test_serialization_and_reload(
     algo_config = [rotation_config]
 
     global_config = QLayerConfig(weight=w_int8_spec, input_tensors=a_int8_spec)
-    quant_config = QConfig(global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate"])
+    quant_config = QConfig(
+        global_quant_config=global_config, algo_config=algo_config, exclude=["lm_head", "*.gate", "*.gate.linear"]
+    )
 
     with sdpa_kernel(SDPBackend.MATH):
         model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
@@ -1356,7 +1360,9 @@ def test_get_trainable_parameters(
     layer_quant_config = QLayerConfig(weight=int4_per_channel_sym_spec, input_tensors=int8_per_token_sym_spec)
 
     quant_config = QConfig(
-        global_quant_config=layer_quant_config, algo_config=[rotation_config], exclude=["lm_head", "*.gate"]
+        global_quant_config=layer_quant_config,
+        algo_config=[rotation_config],
+        exclude=["lm_head", "*.gate", "*.gate.linear"],
     )
 
     # 4-2. In-place replacement of model modules with quantized versions.
@@ -1519,7 +1525,9 @@ def test_load_vllm_hadamard():
     algo_config = [rotation_config]
 
     quant_config = QConfig(
-        global_quant_config=layer_quant_config, algo_config=algo_config, exclude=["lm_head", "*.gate"]
+        global_quant_config=layer_quant_config,
+        algo_config=algo_config,
+        exclude=["lm_head", "*.gate", "*.gate.linear"],
     )
 
     model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
@@ -1592,7 +1600,9 @@ def test_load_vllm_tuned_orthogonal():
     tokenizer = AutoTokenizer.from_pretrained(model_id)
 
     quant_config_rotation = QConfig(
-        global_quant_config=layer_quant_config, algo_config=algo_config, exclude=["lm_head", "*.gate"]
+        global_quant_config=layer_quant_config,
+        algo_config=algo_config,
+        exclude=["lm_head", "*.gate", "*.gate.linear"],
     )
 
     model, _, _, _, _, _, _ = run_rotation_training(

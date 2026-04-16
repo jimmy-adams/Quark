@@ -163,7 +163,7 @@ def test_load_multi_device(weight_format: str, model_id: str):
     )
     quant_config = QConfig(global_quant_config=INT8_PER_TENSOR_CONFIG)
 
-    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
@@ -439,7 +439,7 @@ def test_int8_import_export(qscheme: QSchemeType, weight_format: str, model_id: 
 
     quant_config = QConfig(global_quant_config=QLayerConfig(weight=quant_spec))
 
-    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():
@@ -943,7 +943,7 @@ def test_gptq_import(weight_format: str, model_id: str):
     W_UINT4_PER_GROUP_CONFIG = QLayerConfig(weight=UINT4_PER_GROUP_ASYM_SPEC)
     quant_config = QConfig(global_quant_config=W_UINT4_PER_GROUP_CONFIG, algo_config=[gptq_config])
 
-    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     with tempfile.TemporaryDirectory() as tmpdir, torch.inference_mode():

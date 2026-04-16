@@ -906,7 +906,7 @@ DEFAULT_TEMPLATES = {
     "deepseek": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*.gate"],
+        "exclude_layers_name": ["lm_head", "*.gate", "*.gate.linear"],
     },
     "deepseek_v2": {
         "kv_layers_name": ["*kv_b_proj"],
@@ -975,7 +975,7 @@ DEFAULT_TEMPLATES = {
     "grok-1": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*.gate"],
+        "exclude_layers_name": ["lm_head", "*.gate", "*.gate.linear"],
         "gate_up_layers_name": ["linear", "linear_v"],
     },
     "instella": {
@@ -1028,7 +1028,7 @@ DEFAULT_TEMPLATES = {
     "mixtral": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*.gate"],
+        "exclude_layers_name": ["lm_head", "*.gate", "*.gate.linear"],
     },
     "mllama": {
         "kv_layers_name": ["*language_model.*k_proj", "*language_model.*v_proj"],
@@ -1068,7 +1068,7 @@ DEFAULT_TEMPLATES = {
     "qwen2_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*.gate", "*.shared_expert_gate"],
+        "exclude_layers_name": ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"],
     },
     "qwen3": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
@@ -1078,7 +1078,7 @@ DEFAULT_TEMPLATES = {
     "qwen3_moe": {
         "kv_layers_name": ["*k_proj", "*v_proj"],
         "q_layer_name": "*q_proj",
-        "exclude_layers_name": ["lm_head", "*.gate"],
+        "exclude_layers_name": ["lm_head", "*.gate", "*.gate.linear"],
     },
     "qwen3_next": {
         "kv_layers_name": ["*qkvz"],

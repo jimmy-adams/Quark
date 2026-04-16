@@ -268,7 +268,7 @@ def test_load_multi_device(working_dir: str, weight_format: str):
     )
     quant_config = QConfig(global_quant_config=INT8_PER_TENSOR_CONFIG)
 
-    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+    EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"]
     quant_config = replace(quant_config, exclude=EXCLUDE_LAYERS)
 
     if working_dir is not None:

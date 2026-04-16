@@ -164,7 +164,7 @@ AWQ_CONFIG = AWQConfig(
     model_decoder_layers="model.decoder.layers",
 )
 
-EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.shared_expert_gate"]
+EXCLUDE_LAYERS = ["lm_head", "*.gate", "*.gate.linear", "*.shared_expert_gate"]
 sys.path.append("..")
 
 
