@@ -53,7 +53,7 @@ def compile_custom_op_cpu(
             str(path / "src/mx/cpu/mx_kernel.cc"),
         ]
         if "-DTORCH_OP" in extra_cflags:
-            sources_list.append(str(path / "src/torch_ops.cc"))
+            sources_list.append(str(path / "src/legacy/torch_ops.cc"))  # pragma: no cover
         logger.info("Start compiling CPU version of custom ops library.")
         load(
             name=name,
@@ -102,7 +102,7 @@ def compile_custom_op_gpu(
             str(path / "src/mx/cuda/mx_kernel.cu"),
         ]
         if "-DTORCH_OP" in extra_cflags:
-            sources_list.append(str(path / "src/torch_ops.cc"))
+            sources_list.append(str(path / "src/legacy/torch_ops.cc"))  # pragma: no cover
         logger.info("Start compiling GPU version of custom ops library.")
         load(
             name=name,

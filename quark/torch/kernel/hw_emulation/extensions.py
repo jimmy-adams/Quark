@@ -71,19 +71,19 @@ def compile_kernel(
             os.makedirs(compile_dir)
 
         sources = [
-            str(path / "csrc/python_function_export.cpp"),
+            str(path / "csrc/legacy/python_function_export.cpp"),
             str(path / "csrc/mx/funcs.cpp"),
-            str(path / "csrc/tqt/tqt_op.cpp"),
+            str(path / "csrc/legacy/tqt/tqt_op.cpp"),
         ]
 
         if torch.cuda.is_available():
-            sources.append(str(path / "csrc/fake_tensor_cuda_hip.cu"))
+            sources.append(str(path / "csrc/legacy/fake_tensor_cuda_hip.cu"))
             sources.append(str(path / "csrc/mx/funcs.cu"))
             sources.append(str(path / "csrc/tqt/tqt.cu"))
             sources.append(str(path / "csrc/tqt/cu_utils.cc"))
 
-            sources.append(str(path / "csrc/mxfp4/dequantize.cu"))
-            sources.append(str(path / "csrc/mxfp4/fake.cu"))
+            sources.append(str(path / "csrc/legacy/mxfp4/dequantize.cu"))
+            sources.append(str(path / "csrc/legacy/mxfp4/fake.cu"))
 
             extra_cflags.append("-DUSE_CUDA")
             extra_cuda_cflags.append("-DUSE_CUDA")
