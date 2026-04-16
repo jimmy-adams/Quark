@@ -63,15 +63,18 @@ def is_single_redundant_slice(slice, extractor):
     if not ryzenai_onnx_utils.matcher.is_initializer(slice.input[2], extractor):
         return False
     slice_end = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[2], extractor)
-    if not ryzenai_onnx_utils.matcher.is_initializer(slice.input[3], extractor):
-        return False
-    slice_axis = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[3], extractor)
+    if len(slice.input) > 3:
+        if not ryzenai_onnx_utils.matcher.is_initializer(slice.input[3], extractor):
+            return False
+        slice_axis = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[3], extractor)
+    else:
+        slice_axis = [1]
     if len(slice.input) > 4:
         if not ryzenai_onnx_utils.matcher.is_initializer(slice.input[4], extractor):
             return False
         slice_step = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(slice.input[4], extractor)
     else:
-        slice_step = 1
+        slice_step = [1]
     slice_input_shape = ryzenai_onnx_utils.matcher.get_shape(slice.input[0], extractor)
     slice_end = np.clip(slice_end, 0, slice_input_shape[slice_axis[0]])
     return not (

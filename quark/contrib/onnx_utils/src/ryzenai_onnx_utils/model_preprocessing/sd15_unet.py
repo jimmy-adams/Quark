@@ -23,6 +23,12 @@ def finalize() -> list[str]:
     return [
         "normalize_binary_ops",
         "sd15.attn_to_gemm_mha",
+        "sd3_5.merge_shape_gather_add_div",
+        "sd3_5.merge_mul",
+        "sd3.merge_sqrt_div_sqrt",
+        "sd3_5.merge_shape_slice",
+        "sd3_5.merge_shape_gather_div",
+        "sd3_5.concat_constant_folding",
         "sd3.replace_mha",
         "fastgelu_to_gelu",
         "quickgelu_to_sigmoid_mul",

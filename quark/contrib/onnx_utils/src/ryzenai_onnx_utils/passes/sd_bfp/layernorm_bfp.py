@@ -16,6 +16,7 @@ from ryzenai_onnx_utils.passes.sd3.whitebox_checker import (
 )
 from ryzenai_onnx_utils.passes.sd15.layernorm_to_sd_layernorm import SDLayerNormPass
 from ryzenai_onnx_utils.passes.sd_bfp.bfp_cast import add_sd_cast_bf16_to_bfp, add_sd_cast_bfp_to_bf16
+from ryzenai_onnx_utils.passes.sd_bfp.bfp_utils import is_bfp_supported_shape
 from ryzenai_onnx_utils.typing import PassOutputArgs
 
 
@@ -83,6 +84,10 @@ def replacement(
 ) -> PassOutputArgs:
     # Disable for dynamic shape models handled elsewhere
     layernorm_node = subgraph[0]
+
+    input_shape = get_shape(layernorm_node.input[0], extractor)
+    if not is_bfp_supported_shape(input_shape, params):
+        return subgraph, [], None
 
     domain = params.get_domain("SDLayerNorm_bfp")
     op_namespace = params.get_subgraph_op_namespace(subgraph)
