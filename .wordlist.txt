@@ -506,6 +506,7 @@ instanciating
 Instella
 integrations
 INTK
+INTS
 InvalidGraph
 invertible
 io
