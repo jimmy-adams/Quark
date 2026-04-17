@@ -7,6 +7,8 @@ import contextlib
 import importlib
 import logging
 import os
+import shutil
+import tempfile
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -606,11 +608,22 @@ def can_expr_be_resolved(expr: str, symbol_table: set[str]) -> bool:
 def infer_symbolic_shapes(model: onnx.ModelProto) -> onnx.ModelProto:
     # huisu: SymbolicShapeInference has bugs with nhwcconv with fixed shapes
     # cannot replace the existing shape inference with SymbolicShapeInference
+
+    # in case symbolic shape inference fails, it doesnt delete temporary files
+    # this is to force clean up
+    tmp_dir = tempfile.mkdtemp()
+
+    orig_cwd = os.getcwd()
     try:
+        os.chdir(tmp_dir)
         inferred_model: onnx.ModelProto | None = SymbolicShapeInference.infer_shapes(model, auto_merge=True, verbose=1)
     except Exception as e:
         _logger.warning(f"Symbolic shape inference failed with error: {e}. Proceeding with original model.")
         inferred_model = model
+    finally:
+        os.chdir(orig_cwd)
+        # cleanup everything created during the run
+        shutil.rmtree(tmp_dir, ignore_errors=True)
     assert inferred_model is not None
     return inferred_model
 
