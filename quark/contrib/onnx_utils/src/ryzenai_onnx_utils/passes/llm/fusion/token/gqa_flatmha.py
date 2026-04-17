@@ -593,15 +593,19 @@ def replacement(
         input_shapes = [kv_num_heads, num_heads, seq_len, token_len, head_size, total_seq_len]
     else:
         input_shapes = [kv_num_heads, num_heads, seq_len, total_seq_len, head_size]
+    rope_dim = 0
     if ryzenai_onnx_utils.matcher.has_attribute(gqa, "rotary_embedding_dim"):
         rope_dim = onnx.helper.get_node_attr_value(gqa, "rotary_embedding_dim")
+
+    if mladf_version == strategy_builder.MladfVersion.AIE4_V1:
         if rope_dim != head_size:
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "rotary_embedding_dim", rope_dim)
             ryzenai_onnx_utils.matcher.add_attribute(new_node, "emb_dim", rope_dim)
-            if mladf_version != strategy_builder.MladfVersion.AIE4_V1:
-                input_shapes.append(rope_dim)
-    if mladf_version == strategy_builder.MladfVersion.AIE4_V1:
         input_shapes = [num_heads, kv_num_heads, 1, head_size, total_seq_len]
+    elif rope_dim != 0:
+        ryzenai_onnx_utils.matcher.add_attribute(new_node, "rotary_embedding_dim", rope_dim)
+        input_shapes.append(rope_dim)
+
     ryzenai_onnx_utils.matcher.add_attribute(
         new_node,
         "input_shape",
