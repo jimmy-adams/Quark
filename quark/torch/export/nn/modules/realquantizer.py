@@ -448,7 +448,7 @@ class DynamicScaledQuantizer(RealQuantizerBase):
         return X_quantized
 
     def update_dynamic_params(self, X: torch.Tensor) -> None:
-        observer = self.create_observer(self.qspec, self.device)
+        observer = self.create_observer(self.qspec, X.device)
         assert not isinstance(observer, TQTObserver | LSQObserver), "Not supported for TQT and LSQ observer!"
 
         # Do observation

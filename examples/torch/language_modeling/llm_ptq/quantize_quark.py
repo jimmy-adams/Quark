@@ -184,8 +184,7 @@ def main(args: argparse.Namespace) -> None:
                 trust_remote_code=args.trust_remote_code,
             )
 
-    # Check model compatibility with current Transformers version
-    if not args.model_reload:
+        # Check model compatibility with current Transformers version
         print("\n[INFO]: Checking model compatibility ...")
         check_compatibility_before_quantization(model, raise_on_error=False)
 

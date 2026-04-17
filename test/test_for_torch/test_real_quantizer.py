@@ -12,6 +12,7 @@ from quark.common.utils.testing_utils import torch_device
 from quark.testing import skip_if_no_gpu
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.nn.modules.realquantizer import (
+    DynamicScaledQuantizer,
     SequentialRealQuantizer,
     StaticScaledRealQuantizer,
     get_real_quantizer,
@@ -315,6 +316,64 @@ def test_freeze_export_reload():
 
             # TODO: should be torch.equal here! This is strictly equal for MXFP4, but not for FP8 or INT. There is likely a bug somewhere.
             assert absdiff.max() < 5e-4
+
+
+def test_dynamic_scaled_quantizer_uses_input_device():
+    """
+    Verify that DynamicScaledQuantizer.update_dynamic_params creates the observer
+    on the input tensor's device (X.device), not on self.device.
+    This prevents device mismatch errors when the quantizer is constructed with
+    one device but the input tensor is on a different device.
+    """
+    qspec = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        is_dynamic=True,
+    )
+
+    quantizer = DynamicScaledQuantizer(
+        qspec=qspec,
+        device=torch.device("cpu"),
+        float_dtype=torch.float32,
+    )
+
+    x_cpu = torch.randn(4, 8, device="cpu")
+    output = quantizer(x_cpu)
+    assert output.device == x_cpu.device, "Output should be on the same device as input"
+    assert output.shape == x_cpu.shape
+
+
+@skip_if_no_gpu
+def test_dynamic_scaled_quantizer_cross_device():
+    """
+    Verify that a DynamicScaledQuantizer created with device='cpu' can correctly
+    process an input tensor on CUDA. The observer should be created on the input's
+    device (CUDA), not the quantizer's construction device (CPU).
+    """
+    qspec = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_tensor,
+        observer_cls=PerTensorMinMaxObserver,
+        symmetric=True,
+        scale_type=ScaleType.float,
+        round_method=RoundType.half_even,
+        is_dynamic=True,
+    )
+
+    quantizer = DynamicScaledQuantizer(
+        qspec=qspec,
+        device=torch.device("cpu"),
+        float_dtype=torch.float32,
+    )
+
+    x_cuda = torch.randn(4, 8, device="cuda")
+    output = quantizer(x_cuda)
+    assert output.device == x_cuda.device, "Output should be on CUDA when input is on CUDA"
+    assert output.shape == x_cuda.shape
 
 
 @skip_if_no_gpu

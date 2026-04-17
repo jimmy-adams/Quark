@@ -9,6 +9,7 @@ from .compatibility import (
 )
 from .data_preparation import get_calib_dataloader, get_loader, get_trainer_dataset, get_wikitext2
 from .model_preparation import (
+    create_model_skeleton,
     get_model,
     get_tokenizer,
     prepare_for_moe_quant,
@@ -19,6 +20,7 @@ from .model_preparation import (
 
 __all__ = [
     "check_compatibility_before_quantization",
+    "create_model_skeleton",
     "get_model",
     "get_tokenizer",
     "preprocess_for_quantization",

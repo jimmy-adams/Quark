@@ -62,18 +62,10 @@ from quark.torch.utils import getattr_recursive, setattr_recursive
 if is_gguf_available_and_minimum_version():
     from quark.torch.export.gguf_export.api import convert_exported_model_to_gguf
 if is_transformers_available():
-    from transformers import AutoConfig, AutoModel, AutoModelForCausalLM, PreTrainedModel
+    from transformers import PreTrainedModel
     from transformers.modeling_utils import _get_tied_weight_keys
-    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
-if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
-    from transformers import AutoModelForImageTextToText
-    from transformers.models.auto.modeling_auto import MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0"):
-    from transformers.initialization import no_init_weights
-elif is_transformers_available():  # pragma: no cover
-    from transformers.modeling_utils import no_init_weights  # type: ignore[attr-defined, no-redef]
 if is_accelerate_available():
-    from accelerate import dispatch_model, init_empty_weights
+    from accelerate import dispatch_model
     from accelerate.hooks import AlignDevicesHook, add_hook_to_module
     from accelerate.utils import infer_auto_device_map
 if is_diffusers_available() or TYPE_CHECKING:
@@ -82,7 +74,7 @@ if is_safetensors_available():
     from safetensors.torch import save_file
 
 from quark.torch.utils.llm.device_mapping import create_auto_adjusted_device_map
-from quark.torch.utils.llm.model_preparation import get_device_max_memory
+from quark.torch.utils.llm.model_preparation import create_model_skeleton, get_device_max_memory
 
 __all__ = [
     "export_safetensors",
@@ -921,56 +913,6 @@ class SafetensorsImporter(BaseImporter):
         return model
 
 
-def _create_model_skeleton(
-    model_dir: str,
-    trust_remote_code: bool = False,
-    attn_implementation: str = "eager",
-) -> torch.nn.Module:
-    """
-    Create an empty model skeleton from the config of the Transformers model in ``model_dir``.
-
-    Parameters are placed on meta device (zero memory), while buffers (e.g. rotary
-    embeddings) are correctly computed on CPU via ``init_empty_weights(include_buffers=False)`` default.
-
-    :param str model_dir: Directory containing ``config.json``.
-    :param bool trust_remote_code: Whether to trust remote code for custom models.
-    :param str attn_implementation: Attention implementation to use (e.g. ``"eager"``, ``"sdpa"``).
-    :return: A model on meta device with no weights loaded.
-    """
-    config = AutoConfig.from_pretrained(
-        model_dir,
-        trust_remote_code=trust_remote_code,
-        attn_implementation=attn_implementation,
-    )
-    architectures = getattr(config, "architectures", None) or []
-    architecture = architectures[0] if architectures else None
-    auto_map = getattr(config, "auto_map", {})
-
-    model_class: type[AutoModelForCausalLM] | type[AutoModelForImageTextToText] | type[AutoModel]
-    if (
-        architecture and architecture in MODEL_FOR_CAUSAL_LM_MAPPING_NAMES.values()
-    ) or "AutoModelForCausalLM" in auto_map:
-        model_class = AutoModelForCausalLM
-    elif is_transformers_version_higher_or_equal("4.51.0") and (
-        (architecture and architecture in MODEL_FOR_IMAGE_TEXT_TO_TEXT_MAPPING_NAMES.values())
-        or "AutoModelForImageTextToText" in auto_map
-    ):
-        model_class = AutoModelForImageTextToText
-    elif "AutoModel" in auto_map:  # pragma: no cover
-        model_class = AutoModel
-    else:
-        raise ValueError(
-            f"Cannot determine model class: architectures={architectures}, auto_map={auto_map}. "
-            f"Expected a CausalLM, ImageTextToText, or custom model with auto_map."
-        )
-    logger.info(f"Using {model_class.__name__} for {architecture}")
-
-    with no_init_weights(), init_empty_weights():
-        model = model_class.from_config(config, trust_remote_code=trust_remote_code)  # type: ignore[no-untyped-call]
-
-    return model
-
-
 def import_model_from_safetensors(
     model: torch.nn.Module | None,
     model_dir: str,
@@ -1006,7 +948,7 @@ def import_model_from_safetensors(
         return importer._import(model=model, model_dir=model_dir, multi_device=multi_device)
 
     # model is None → create skeleton, load weights, then dispatch to device below.
-    model = _create_model_skeleton(
+    model = create_model_skeleton(
         model_dir=model_dir,
         trust_remote_code=trust_remote_code,
         attn_implementation=attn_implementation,
