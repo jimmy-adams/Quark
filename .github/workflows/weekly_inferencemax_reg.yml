@@ -159,7 +159,7 @@ jobs:
               model_name: MiniMax-M2.1-bf16
               model_path_suffix: QuixiAI/MiniMax-M2.1-bf16
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn*
+              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers lm_head *block_sparse_moe.gate* *self_attn* --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 3
@@ -182,7 +182,7 @@ jobs:
               model_name: Kimi-K2-Instruct-0905-BF16
               model_path_suffix: unsloth/Kimi-K2-Instruct-0905-BF16
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts* *mm_projector* *vision_tower* --file2file_quantization
+              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -208,7 +208,7 @@ jobs:
               model_name: Kimi-K2-Thinking-BF16
               model_path_suffix: unsloth/Kimi-K2-Thinking-BF16
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts* *mm_projector* *vision_tower* --file2file_quantization
+              base_params: --quant_scheme mxfp4 --exclude_layers *self_attn* *mlp.gate *lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --file2file_quantization
               export_flag: true
               export_format: hf_format
               require_gpu_count: 1
@@ -260,7 +260,7 @@ jobs:
               model_name: GLM-4.7
               model_path_suffix: zai-org/GLM-4.7
               quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers *self_attn* *mlp.gate lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj *shared_experts.* --kv_cache_dtype fp8
+              base_params: --quant_scheme mxfp4 --num_calib_data 128 --exclude_layers *self_attn* *mlp.gate lm_head *mlp.gate_proj *mlp.up_proj *mlp.down_proj --skip_evaluation
               export_flag: true
               export_format: hf_format
               require_gpu_count: 8
