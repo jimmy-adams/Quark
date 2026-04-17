@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 #include <c10/cuda/CUDAGuard.h>
-#include "funcs.cuh"
+#include "mx/funcs.cuh"
 
 __global__ void fake_quantize_kernel(
     float * input,

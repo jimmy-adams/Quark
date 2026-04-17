@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-#include "funcs.cuh"
+#include "mx/funcs.cuh"
 
 #include <ATen/ATen.h>
 #include <torch/extension.h>

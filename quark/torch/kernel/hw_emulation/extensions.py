@@ -72,13 +72,13 @@ def compile_kernel(
 
         sources = [
             str(path / "csrc/legacy/python_function_export.cpp"),
-            str(path / "csrc/mx/funcs.cpp"),
+            str(path / "csrc/legacy/mx/cpu/funcs.cpp"),
             str(path / "csrc/legacy/tqt/tqt_op.cpp"),
         ]
 
         if torch.cuda.is_available():
             sources.append(str(path / "csrc/legacy/fake_tensor_cuda_hip.cu"))
-            sources.append(str(path / "csrc/mx/funcs.cu"))
+            sources.append(str(path / "csrc/mx/cuda/funcs.cu"))
             sources.append(str(path / "csrc/tqt/tqt.cu"))
             sources.append(str(path / "csrc/tqt/cu_utils.cc"))
 
