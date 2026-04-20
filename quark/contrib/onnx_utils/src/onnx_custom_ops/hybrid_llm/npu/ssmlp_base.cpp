@@ -1081,6 +1081,7 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
   if (size_map.find("scratch") != size_map.end() &&
       scratch0_bo_size < size_map["scratch"]) {
     has_scratch_buffer_up_ = true;
+    scratch0_bo_size = size_map["scratch"];
   } else {
     has_scratch_buffer_up_ = false;
   }
@@ -1090,6 +1091,7 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
   if (size_map.find("scratch") != size_map.end() &&
       scratch0_bo_size < size_map["scratch"]) {
     has_scratch_buffer_gp_ = true;
+    scratch0_bo_size = size_map["scratch"];
   } else {
     has_scratch_buffer_gp_ = false;
   }
@@ -1101,13 +1103,27 @@ void SSMLPBase<T>::UpdateSharedBuffer(size_t kernel_size) {
     elwmul->get_buffer_reqs(inputs_mul, outputs_mul), mladfVersion()
   );
 
+  // The gate/up matmul DD kernels pad M internally (e.g. M=1024 → M=4096)
+  // and read from the add/add1 BO using the padded size.  The add kernel's
+  // own buffer requirement is based on a smaller M padding, so we must take
+  // the max of the add requirement and the gate matmul INPUT requirement to
+  // prevent the NPU from reading past the BO boundary.
+  size_t gate_input_size = 0;
+  for (const auto& a : arg_map_g) {
+    if (a.arg_type == OpArgMap::OpArgType::INPUT) {
+      gate_input_size = a.size;
+      break;
+    }
+  }
+  size_t add_buf_size = std::max(size_map_add["in0"], gate_input_size);
+
   SharedBuffer::Requirements shared_buffer_reqs{
-    {"add", alignTo4096(size_map_add["in0"])},
-    {"add1", alignTo4096(size_map_add["in0"])},
+    {"add", alignTo4096(add_buf_size)},
+    {"add1", alignTo4096(add_buf_size)},
     {"gp", alignTo4096(std::max(g_bo_size, size_map_mul["out"]))},
-    {"up", alignTo4096(std::max(g_bo_size, size_map_mul["out"]))},
+    {"up", alignTo4096(std::max(u_bo_size, size_map_mul["out"]))},
     {"elwmul_out", alignTo4096(std::max(d_bo_in_size, size_map_mul["out"]))},
-    {"dp", alignTo4096(std::max(d_bo_size, alignTo4096(size_map_add["in0"])))},
+    {"dp", alignTo4096(std::max(d_bo_size, alignTo4096(add_buf_size)))},
   };
   if (has_mul_scales_) {
     shared_buffer_reqs.emplace_back(
