@@ -4,6 +4,7 @@
 #
 
 import json
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,9 +15,13 @@ from quark.common.utils.import_utils import is_diffusers_available
 from quark.common.utils.testing_utils import use_temporary_directory
 from quark.torch import ModelQuantizer, export_safetensors
 from quark.torch.quantization.config.config import Int8PerTensorSpec, QConfig, QLayerConfig
+from quark.torch.quantization.nn.modules.mixin import QuantMixin
 
 if is_diffusers_available():
     from diffusers import UNet2DModel
+
+    import quark.integrations.diffusers  # noqa: F401
+
 
 requires_diffusers = pytest.mark.skipif(not is_diffusers_available(), reason="diffusers not installed")
 
@@ -146,3 +151,58 @@ def test_diffusers_export_quantized_model(tmpdir: str):
     qc = config["quantization_config"]
     assert qc["quant_method"] == "quark"
     assert "global_quant_config" in qc
+
+
+def _quantize_tiny_unet(model: "UNet2DModel") -> tuple["UNet2DModel", QConfig]:
+    """Quantize a tiny UNet with weight-only INT8 and return (model, config)."""
+    weight_spec = Int8PerTensorSpec(
+        observer_method="min_max", symmetric=True, scale_type="float", round_method="half_even", is_dynamic=False
+    ).to_quantization_spec()
+    qconfig = QConfig(global_quant_config=QLayerConfig(weight=weight_spec))
+    quantizer = ModelQuantizer(qconfig)
+    model = quantizer.quantize_model(model, dataloader=None)
+    return model, qconfig
+
+
+@requires_diffusers
+@pytest.mark.parametrize("weight_format", ["fake_quantized", "real_quantized"])
+def test_quantized_export_reload_roundtrip(weight_format: str):
+    """
+    Test Features:
+        Export Format:  diffusers / safetensors
+        Quantize, export, reload via from_pretrained, and verify that
+        the reloaded model contains QuantLinear/QuantConv2d layers with
+        matching weights and produces the same forward-pass output.
+
+    Note: the diffusers export path currently ignores weight_format
+    (ModelMixin.save_pretrained always saves the current state), but we
+    parametrize to guard against future regressions if format-specific
+    logic is added.
+    """
+    model, _ = _quantize_tiny_unet(_make_tiny_unet())
+    assert any(isinstance(m, QuantMixin) for m in model.modules()), (
+        "Quantization should produce at least one QuantMixin module"
+    )
+    model.eval()
+
+    sample = torch.randn(1, 1, 32, 32)
+    timestep = torch.tensor([1.0])
+    with torch.no_grad():
+        original_output = model(sample, timestep).sample
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        export_safetensors(model, tmpdir, weight_format=weight_format)
+
+        reloaded = UNet2DModel.from_pretrained(tmpdir)
+        reloaded.eval()
+
+        has_quant_module = any(isinstance(m, QuantMixin) for m in reloaded.modules())
+        assert has_quant_module, "Reloaded model should contain at least one quantized module"
+
+        with torch.no_grad():
+            reloaded_output = reloaded(sample, timestep).sample
+
+        assert original_output.shape == reloaded_output.shape
+        assert torch.allclose(original_output, reloaded_output, atol=1e-5), (
+            f"Max diff: {(original_output - reloaded_output).abs().max().item()}"
+        )
