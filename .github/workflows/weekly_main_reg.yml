@@ -87,7 +87,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c '${GITHUB_WORKSPACE}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+        command: "bash -c '${{ github.workspace }}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
@@ -506,7 +506,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${GITHUB_WORKSPACE} && bash ${GITHUB_WORKSPACE}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+        command: "bash -c 'cd ${{ github.workspace }} && bash ${{ github.workspace }}/examples/contrib/llm_eval/internal_scripts/run_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
@@ -517,7 +517,7 @@ jobs:
           HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE=/scratch/local_model_cache/
-          WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE}
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
     - name: Upload logs
       uses: actions/upload-artifact@v3
@@ -575,7 +575,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${GITHUB_WORKSPACE} && pip install -e . && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-chatglm3-6b.sh && bash ${GITHUB_WORKSPACE}/examples/torch/language_modeling/llm_qat/internal_scripts/run-phi3-mini.sh'"
+        command: "bash -c 'cd ${{ github.workspace }} && pip install -e . && bash ${{ github.workspace }}/examples/torch/language_modeling/llm_qat/internal_scripts/run-chatglm3-6b.sh && bash ${{ github.workspace }}/examples/torch/language_modeling/llm_qat/internal_scripts/run-phi3-mini.sh'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
@@ -586,7 +586,7 @@ jobs:
           HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE=/scratch/local_model_cache/
-          WORKSPACE_ROOT_DIR=${GITHUB_WORKSPACE}
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
     - name: Upload logs
       uses: actions/upload-artifact@v3
