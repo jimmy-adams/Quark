@@ -14,44 +14,7 @@ if is_torch_available():
     import torch.nn as nn
 
 if is_transformers_available():
-    from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts, DbrxRouter
-
-from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
-
-
-def fix_dbrx_router(router: DbrxRouter, model_hidden_size: int) -> None:
-    """
-    Fix DbrxRouter for transformers v5+ where the router incorrectly uses
-    config.ffn_config.ffn_hidden_size instead of config.d_model.
-
-    In transformers v4.57, DbrxRouter used the model's hidden_size (d_model).
-    In transformers v5+, it incorrectly uses ffn_hidden_size, causing dimension mismatches.
-
-    Args:
-        router: The DbrxRouter instance to fix
-        model_hidden_size: The correct hidden size (config.d_model)
-    """
-    if not is_transformers_version_higher_or_equal("5.0.0"):
-        # No fix needed for v4.x
-        return
-
-    current_in_features = router.layer.in_features
-    if current_in_features == model_hidden_size:
-        # Already correct
-        return
-
-    # Router layer has wrong input size, need to recreate it
-    num_experts = router.layer.out_features
-    device = router.layer.weight.device
-    dtype = router.layer.weight.dtype
-
-    # Create new linear layer with correct dimensions
-    new_layer = nn.Linear(model_hidden_size, num_experts, bias=False, device=device, dtype=dtype)
-
-    # Note: We cannot preserve the old weights since dimensions don't match.
-    # The router will need to be loaded from checkpoint or reinitialized.
-    router.layer = new_layer
-    router.hidden_size = model_hidden_size
+    from transformers.models.dbrx.modeling_dbrx import DbrxExpertGLU, DbrxExperts
 
 
 class DbrxExpertGLU_(nn.Module):

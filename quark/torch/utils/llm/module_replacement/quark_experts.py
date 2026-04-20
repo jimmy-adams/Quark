@@ -4,38 +4,22 @@
 #
 """Quark expert and router classes with from_hf classmethods for quantization support."""
 
+from collections.abc import Callable
 from typing import Any
 
 import torch
 import torch.nn as nn
 
 from quark.common.utils.import_utils import (
-    is_accelerate_available,
     is_transformers_available,
     is_transformers_version_higher_or_equal,
 )
-
-if is_accelerate_available():
-    from accelerate import init_empty_weights
-    from accelerate.hooks import AlignDevicesHook, add_hook_to_module
-    from accelerate.utils import PrefixedDataset
-
 from quark.common.utils.log import ScreenLogger
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     from transformers.models.qwen3_moe.modeling_qwen3_moe import (  # type: ignore[attr-defined]
-        Qwen3MoeExperts,
-        Qwen3MoeMLP,
         Qwen3MoeTopKRouter,
     )
-
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-    from transformers.models.llama4.modeling_llama4 import Llama4TextExperts  # type: ignore[attr-defined]
-    from transformers.quantizers.base import SequentialLlama4TextExperts  # type: ignore[no-untyped-call]
-
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-    from transformers.models.llama4.configuration_llama4 import Llama4TextConfig  # type: ignore[attr-defined]
-    from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     from transformers.models.gpt_oss.modeling_gpt_oss import (  # type: ignore[attr-defined]
@@ -46,20 +30,186 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
         GraniteMoeHybridMoE,  # type: ignore[attr-defined]
     )
 
-from .dbrx_expert import fix_dbrx_router
-from .preprocess_registry import register_quark_preprocess
+import ast
+import importlib
+from pathlib import Path
 
-if is_transformers_available():
-    from transformers.models.dbrx.modeling_dbrx import DbrxRouter  # type: ignore[attr-defined]
+from .preprocess_registry import PREPROCESS_REGISTRY, register_quark_preprocess
 
 logger = ScreenLogger(__name__)
+
+
+if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
+    import transformers
+
+    def _default_apply_gate(act_fn: Callable[[torch.Tensor], torch.Tensor], gate_up_out: torch.Tensor) -> torch.Tensor:
+        gate, up = gate_up_out.chunk(2, dim=-1)
+        return act_fn(gate) * up
+
+    def _make_linear_from_weight(weight_2d: torch.Tensor, bias_1d: torch.Tensor | None) -> nn.Linear:
+        out_features, in_features = weight_2d.shape
+        linear = nn.Linear(
+            in_features,
+            out_features,
+            bias=bias_1d is not None,
+            device=weight_2d.device,
+            dtype=weight_2d.dtype,
+        )
+        with torch.no_grad():
+            linear.weight.copy_(weight_2d)
+            if bias_1d is not None:
+                linear.bias.copy_(bias_1d)
+        return linear
+
+    class QuarkExperts(nn.Module):
+        """
+        Eager per-expert implementation that can wrap all current classes decorated
+        with `use_experts_implementation`.
+        """
+
+        def __init__(self, hf_experts: nn.Module):
+            super().__init__()
+            self.num_experts = hf_experts.num_experts
+            self.has_gate = getattr(hf_experts, "has_gate", hasattr(hf_experts, "gate_up_proj"))
+            self.has_bias = getattr(
+                hf_experts,
+                "has_bias",
+                any(
+                    hasattr(hf_experts, bias_name)
+                    for bias_name in ("gate_up_proj_bias", "up_proj_bias", "down_proj_bias")
+                ),
+            )
+            self.is_transposed = getattr(hf_experts, "is_transposed", False)
+            self.act_fn = getattr(hf_experts, "act_fn", None)
+            self._custom_apply_gate = getattr(hf_experts, "_apply_gate", None)
+
+            for expert_idx in range(self.num_experts):
+                expert_module = nn.Module()
+                if self.has_gate:
+                    weight = hf_experts.gate_up_proj[expert_idx]
+                    if self.is_transposed:
+                        weight = weight.transpose(0, 1)
+
+                    intermediate_dim = weight.shape[0] // 2
+                    gate_weight = weight[:intermediate_dim]
+                    up_weight = weight[intermediate_dim:]
+                    bias = (
+                        hf_experts.gate_up_proj_bias[expert_idx]
+                        if self.has_bias and hasattr(hf_experts, "gate_up_proj_bias")
+                        else None
+                    )
+                    gate_bias = bias[:intermediate_dim] if bias is not None else None
+                    up_bias = bias[intermediate_dim:] if bias is not None else None
+                    expert_module.gate_proj = _make_linear_from_weight(gate_weight, gate_bias)
+                    expert_module.up_proj = _make_linear_from_weight(up_weight, up_bias)
+                else:
+                    weight = hf_experts.up_proj[expert_idx]
+                    if self.is_transposed:
+                        weight = weight.transpose(0, 1)
+                    bias = (
+                        hf_experts.up_proj_bias[expert_idx]
+                        if self.has_bias and hasattr(hf_experts, "up_proj_bias")
+                        else None
+                    )
+                    expert_module.up_proj = _make_linear_from_weight(weight, bias)
+
+                weight = hf_experts.down_proj[expert_idx]
+                if self.is_transposed:
+                    weight = weight.transpose(0, 1)
+                bias = (
+                    hf_experts.down_proj_bias[expert_idx]
+                    if self.has_bias and hasattr(hf_experts, "down_proj_bias")
+                    else None
+                )
+                expert_module.down_proj = _make_linear_from_weight(weight, bias)
+                setattr(self, str(expert_idx), expert_module)
+
+        def _apply_gate(self, gate_up_out: torch.Tensor) -> torch.Tensor:
+            if self._custom_apply_gate is not None:
+                return self._custom_apply_gate(gate_up_out)
+            if self.act_fn is None:
+                raise RuntimeError("`act_fn` is required when no custom `_apply_gate` is provided.")
+            return _default_apply_gate(self.act_fn, gate_up_out)
+
+        def forward(
+            self,
+            hidden_states: torch.Tensor,
+            top_k_index: torch.Tensor,
+            top_k_weights: torch.Tensor,
+        ) -> torch.Tensor:
+            out = torch.zeros_like(hidden_states)
+
+            with torch.no_grad():
+                expert_mask = torch.nn.functional.one_hot(top_k_index, num_classes=self.num_experts)
+                expert_mask = expert_mask.permute(2, 1, 0)
+                expert_hit = torch.greater(expert_mask.sum(dim=(-1, -2)), 0).nonzero()
+
+            for expert_idx in expert_hit:
+                expert_idx_int = int(expert_idx[0].item())
+                if expert_idx_int == self.num_experts:
+                    # Kept for parity with upstream expert loops that defensively skip sentinel indices.
+                    continue
+                top_k_pos, token_idx = torch.where(expert_mask[expert_idx_int])
+                current_state = hidden_states[token_idx]
+                expert_module = getattr(self, str(expert_idx_int))
+
+                if self.has_gate:
+                    gate = expert_module.gate_proj(current_state)
+                    up = expert_module.up_proj(current_state)
+                    gate_up = torch.cat((gate, up), dim=-1)
+                    current_hidden_states = self._apply_gate(gate_up)
+                else:
+                    # Non-gated experts are plain FFNs: project -> activation -> down projection.
+                    up_hidden_states = expert_module.up_proj(current_state)
+                    current_hidden_states = (
+                        self.act_fn(up_hidden_states) if self.act_fn is not None else up_hidden_states
+                    )
+
+                current_hidden_states = expert_module.down_proj(current_hidden_states)
+                weighted_output = current_hidden_states * top_k_weights[token_idx, top_k_pos, None]
+                out.index_add_(0, token_idx, weighted_output.to(out.dtype))
+
+            return out
+
+        @classmethod
+        def from_hf(cls, hf_module: nn.Module, reload: bool = False) -> "QuarkExperts":
+            return cls(hf_module)
+
+    REPO_ROOT = Path(transformers.__file__).resolve().parents[0]
+    MODELS_ROOT = REPO_ROOT / "models"
+
+    def _find_decorated_experts_classes() -> list[nn.Module]:
+        classes: list[tuple[str, str]] = []
+        for file_path in MODELS_ROOT.rglob("modeling_*.py"):
+            rel = file_path.relative_to(REPO_ROOT)
+            module_path = "transformers." + ".".join(rel.with_suffix("").parts)
+            module_ast = ast.parse(file_path.read_text())
+            for node in module_ast.body:
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                has_decorator = False
+                for dec in node.decorator_list:
+                    if (
+                        isinstance(dec, ast.Name)
+                        and dec.id == "use_experts_implementation"
+                        or isinstance(dec, ast.Call)
+                        and isinstance(dec.func, ast.Name)
+                        and dec.func.id == "use_experts_implementation"
+                    ):
+                        has_decorator = True
+                if has_decorator:
+                    module = importlib.import_module(module_path)
+                    classes.append(getattr(module, node.name))
+
+        return classes
+
+    for transformers_module in _find_decorated_experts_classes():
+        PREPROCESS_REGISTRY[transformers_module] = QuarkExperts
 
 
 # -----------------------------------------------------------------------------
 # Weight sync and forward helpers (extracted from replacement_utils)
 # -----------------------------------------------------------------------------
-
-
 def _moe_experts_sync_weights_to_linear(
     replace_module: nn.Module,
     original_module: nn.Module,
@@ -118,92 +268,6 @@ def _moe_experts_sync_weights_to_linear(
 
         replace_module._weights_synced = True
         return True
-
-
-# -----------------------------------------------------------------------------
-# QuarkQwen3MoeExperts
-# -----------------------------------------------------------------------------
-
-
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-
-    @register_quark_preprocess(Qwen3MoeExperts)
-    class QuarkQwen3MoeExperts(nn.Module):
-        def __init__(
-            self,
-            num_experts: int,
-            intermediate_dim: int,
-            config: Any = None,
-            device: torch.device | None = None,
-            dtype: torch.dtype | None = None,
-        ) -> None:
-            """Initialize QuarkQwen3MoeExperts with per-expert MLP modules.
-            Args:
-                num_experts: Number of expert modules to create.
-                intermediate_dim: Intermediate dimension for each expert MLP.
-                config: Configuration object for Qwen3MoeMLP initialization (optional).
-                device: Device to place the expert modules on (defaults to CPU).
-                dtype: Data type for the expert modules (defaults to default dtype).
-            """
-            super().__init__()
-            self.num_experts = num_experts
-            self.intermediate_dim = intermediate_dim
-            device = device or torch.device("cpu")
-            dtype = dtype or torch.get_default_dtype()
-            default_dtype = torch.get_default_dtype()
-            torch.set_default_dtype(dtype)
-            with torch.device(device):
-                for expert_index in range(num_experts):
-                    expert_module = Qwen3MoeMLP(config, intermediate_size=intermediate_dim)  # type: ignore[no-untyped-call]
-                    setattr(self, str(expert_index), expert_module)
-            torch.set_default_dtype(default_dtype)
-
-        def forward(
-            self,
-            hidden_states: torch.Tensor,
-            top_k_index: torch.Tensor,
-            top_k_weights: torch.Tensor,
-        ) -> torch.Tensor:
-            """Forward using per-expert Qwen3MoeMLP with top_k_index and top_k_weights."""
-            _, hidden_dim = hidden_states.shape
-            routing_weights = top_k_weights
-            selected_experts = top_k_index
-            final_hidden_states = torch.zeros_like(hidden_states)
-            expert_mask = torch.nn.functional.one_hot(selected_experts, num_classes=self.num_experts).permute(2, 1, 0)
-            expert_hit = torch.greater(expert_mask.sum(dim=(-1, -2)), 0).nonzero()
-            for expert_idx in expert_hit:
-                expert_layer = getattr(self, str(expert_idx.item()))
-                idx, top_x = torch.where(expert_mask[expert_idx].squeeze(0))
-                current_state = hidden_states[None, top_x].reshape(-1, hidden_dim)
-                current_hidden_states = expert_layer(current_state) * routing_weights[top_x, idx, None]
-                final_hidden_states.index_add_(0, top_x, current_hidden_states.to(hidden_states.dtype))
-            return final_hidden_states
-
-        @classmethod
-        @torch.no_grad()
-        def from_hf(cls, hf_module: "Qwen3MoeExperts", reload: bool = False) -> "QuarkQwen3MoeExperts":
-            """Create new instance from HuggingFace Qwen3MoeExperts with per-expert Qwen3MoeMLP."""
-            num_experts = hf_module.num_experts
-            expert_dim = hf_module.intermediate_dim
-            original_device = hf_module.gate_up_proj.device
-            original_dtype = hf_module.gate_up_proj.dtype
-            config = getattr(hf_module, "config", None)
-
-            self = cls(
-                num_experts=num_experts,
-                intermediate_dim=expert_dim,
-                config=config,
-                device=original_device,
-                dtype=original_dtype,
-            )
-
-            if not reload and not _moe_experts_sync_weights_to_linear(self, hf_module, "qwen3_moe"):
-                raise RuntimeError(
-                    "Qwen3MoeExperts weights are on 'meta' (not materialized). "
-                    "Move fused parameters to a real device before preprocessing."
-                )
-
-            return self
 
 
 # -----------------------------------------------------------------------------
@@ -285,7 +349,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
             return aggregated_states.to(token_states.dtype).view(batch_size, -1, self.hidden_size)
 
         @classmethod
-        @torch.no_grad()
+        @torch.no_grad()  # type: ignore[untyped-decorator]
         def from_hf(cls, hf_module: "GptOssExperts", reload: bool = False) -> "QuarkGptOssExperts":
             """Create new instance from HuggingFace GptOssExperts."""
             num_experts = hf_module.num_experts
@@ -402,7 +466,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
             return output_hidden_states
 
         @classmethod
-        @torch.no_grad()
+        @torch.no_grad()  # type: ignore[untyped-decorator]
         def from_hf(cls, moe_module: Any, reload: bool = False) -> "QuarkGraniteMoeHybridMoE":
             """Create new instance from HuggingFace GraniteMoeHybridMoE."""
             if not hasattr(moe_module, "input_linear") or not hasattr(moe_module.input_linear, "num_experts"):
@@ -499,7 +563,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
             return router_logits, router_scores, router_indices
 
         @classmethod
-        @torch.no_grad()
+        @torch.no_grad()  # type: ignore[untyped-decorator]
         def from_hf(cls, router: "GptOssTopKRouter", reload: bool = False) -> "QuarkGptOssTopKRouter":
             """Create new instance from HuggingFace GptOssTopKRouter."""
             device = router.weight.device
@@ -514,210 +578,6 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
             self.linear.weight.data.copy_(router.weight.data)
             self.linear.bias.data.copy_(router.bias.data)
             return self
-
-# -----------------------------------------------------------------------------
-# QuarkLlama4TextMoe (5.0.0+)
-# -----------------------------------------------------------------------------
-
-
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-
-    @register_quark_preprocess(Llama4TextMoe)
-    class QuarkLlama4TextMoe(nn.Module):
-        """Quark replacement for Llama4TextMoe with SequentialLlama4TextExperts."""
-
-        @staticmethod
-        def _build_config_from_moe_module(moe_model: "Llama4TextMoe") -> "Llama4TextConfig":
-            """Best-effort fallback when Llama4TextMoe.config is missing."""
-            experts = moe_model.experts
-            router = getattr(moe_model, "router", None)
-            shared_expert = getattr(moe_model, "shared_expert", None)
-
-            hidden_size = getattr(moe_model, "hidden_dim", None)
-            if hidden_size is None:
-                hidden_size = getattr(experts, "hidden_size", None)
-            if hidden_size is None and router is not None:
-                hidden_size = getattr(router, "in_features", None)
-            if hidden_size is None and shared_expert is not None and hasattr(shared_expert, "gate_proj"):
-                hidden_size = shared_expert.gate_proj.in_features
-
-            intermediate_size = getattr(experts, "intermediate_size", None)
-            if intermediate_size is None and shared_expert is not None and hasattr(shared_expert, "gate_proj"):
-                intermediate_size = shared_expert.gate_proj.out_features
-
-            num_local_experts = getattr(moe_model, "num_experts", None)
-            if num_local_experts is None:
-                num_local_experts = getattr(experts, "num_experts", None)
-            if num_local_experts is None and router is not None:
-                num_local_experts = getattr(router, "num_experts", None) or getattr(router, "out_features", None)
-
-            num_experts_per_tok = getattr(moe_model, "top_k", None)
-            if num_experts_per_tok is None and router is not None:
-                num_experts_per_tok = getattr(router, "top_k", None)
-
-            if (
-                hidden_size is None
-                or intermediate_size is None
-                or num_local_experts is None
-                or num_experts_per_tok is None
-            ):
-                raise ValueError("Unable to synthesize Llama4TextConfig from module attributes.")
-
-            hidden_act = "silu"
-            if shared_expert is not None and hasattr(shared_expert, "activation_fn"):
-                activation_fn_name = type(shared_expert.activation_fn).__name__.lower()
-                if "gelu" in activation_fn_name:
-                    hidden_act = "gelu"
-
-            return Llama4TextConfig(
-                hidden_size=int(hidden_size),
-                intermediate_size=int(intermediate_size),
-                num_local_experts=int(num_local_experts),
-                num_experts_per_tok=int(num_experts_per_tok),
-                hidden_act=hidden_act,
-            )
-
-        def __init__(
-            self,
-            config: "Llama4TextConfig",
-            device: torch.device | None = None,
-            dtype: torch.dtype | None = None,
-        ) -> None:
-            super().__init__()
-            self.top_k = config.num_experts_per_tok
-            self.hidden_dim = config.hidden_size
-            self.num_experts = config.num_local_experts
-            device = device or torch.device("cpu")
-            dtype = dtype or torch.get_default_dtype()
-            if is_accelerate_available():
-                with init_empty_weights():
-                    self.experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
-            else:
-                self.experts = SequentialLlama4TextExperts(config)  # type: ignore[no-untyped-call]
-
-        def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-            """Forward: router -> experts -> shared_expert. Same interface as Llama4TextMoe."""
-            hidden_states = hidden_states.reshape(-1, self.hidden_dim)
-            router_scores, router_logits = self.router(hidden_states)
-            routed_in = hidden_states.repeat(router_scores.shape[1], 1)
-            routed_in = routed_in * router_scores.transpose(0, 1).reshape(-1, 1)
-            routed_out = self.experts(routed_in)
-            out = self.shared_expert(hidden_states)
-            out.add_(routed_out.reshape(router_scores.shape[1], -1, routed_out.shape[-1]).sum(dim=0))
-            return out, router_logits
-
-        @classmethod
-        @torch.no_grad()
-        def from_hf(cls, moe_model: "Llama4TextMoe", reload: bool = False) -> "QuarkLlama4TextMoe":
-            """Create new instance from HuggingFace Llama4TextMoe with SequentialLlama4TextExperts."""
-            if not isinstance(moe_model.experts, Llama4TextExperts):
-                raise TypeError(
-                    f"Expected moe_model.experts to be Llama4TextExperts, but got {type(moe_model.experts)}"
-                )
-
-            config = getattr(moe_model, "config", None) or getattr(moe_model.experts, "config", None)
-            if config is None:
-                config = cls._build_config_from_moe_module(moe_model)
-                logger.warning("Llama4TextMoe config missing; synthesized fallback Llama4TextConfig from module attrs.")
-
-            old_experts = moe_model.experts
-            device = old_experts.gate_up_proj.device
-            dtype = old_experts.gate_up_proj.dtype
-            intermediate_size = config.intermediate_size
-
-            self = cls(config=config, device=device, dtype=dtype)
-            self.router = moe_model.router
-            self.shared_expert = moe_model.shared_expert
-
-            if reload:
-                # In reload flow we only need module structure; weights are loaded
-                # from safetensors into the new module afterwards.
-                return self
-
-            logger.info("Replacing Llama4TextExperts with SequentialLlama4TextExperts...")
-            if device == torch.device("meta"):
-                gate_up_weights = old_experts._hf_hook.weights_map["gate_up_proj"]
-                down_weights = old_experts._hf_hook.weights_map["down_proj"]
-            else:
-                gate_up_weights = old_experts.gate_up_proj.data
-                down_weights = old_experts.down_proj.data
-
-            for i in range(config.num_local_experts):
-                mlp_expert = self.experts[i]
-                expert_gate_up_w = gate_up_weights[i].t().contiguous()
-                down_w = down_weights[i].t().contiguous()
-                gate_w = expert_gate_up_w[:intermediate_size, :]
-                up_w = expert_gate_up_w[intermediate_size:, :]
-
-                if device == torch.device("meta") and is_accelerate_available():
-                    hook = old_experts._hf_hook
-                    dataset = hook.weights_map.dataset
-                    layer_value = [gate_w, up_w, down_w]
-                    for layer_idx, layer_name in enumerate(["gate_proj", "up_proj", "down_proj"]):
-                        prefix = f"{hook.weights_map.prefix}{i}.{layer_name}."
-                        prefixed_weights_map = PrefixedDataset(dataset, prefix)
-                        full_name = f"{prefix}weight"
-                        dataset.all_keys.append(full_name)
-                        dataset.state_dict[full_name] = layer_value[layer_idx]
-                        quark_hook = AlignDevicesHook(
-                            execution_device=hook.execution_device,
-                            offload=hook.offload,
-                            io_same_device=hook.io_same_device,
-                            weights_map=prefixed_weights_map,
-                            offload_buffers=hook.offload_buffers,
-                            place_submodules=hook.place_submodules,
-                            skip_keys=hook.skip_keys,
-                            tied_params_map=hook.tied_params_map,
-                        )
-                        if hasattr(mlp_expert, layer_name):
-                            layer = getattr(mlp_expert, layer_name)
-                            add_hook_to_module(layer, quark_hook)
-                elif device != torch.device("meta"):
-                    if hasattr(mlp_expert, "gate_proj") and mlp_expert.gate_proj is not None:
-                        mlp_expert.gate_proj.weight = nn.Parameter(gate_w, requires_grad=False).to(device)
-                    if hasattr(mlp_expert, "up_proj") and mlp_expert.up_proj is not None:
-                        mlp_expert.up_proj.weight = nn.Parameter(up_w, requires_grad=False).to(device)
-                    if hasattr(mlp_expert, "down_proj") and mlp_expert.down_proj is not None:
-                        mlp_expert.down_proj.weight = nn.Parameter(down_w, requires_grad=False).to(device)
-                else:
-                    raise TypeError("accelerate is needed for meta device")
-
-            if device == torch.device("meta"):
-                prefix = old_experts._hf_hook.weights_map.prefix
-                del old_experts._hf_hook.weights_map.dataset.state_dict[f"{prefix}gate_up_proj"]
-                del old_experts._hf_hook.weights_map.dataset.state_dict[f"{prefix}down_proj"]
-                old_experts._hf_hook.weights_map.dataset.all_keys.remove(f"{prefix}gate_up_proj")
-                old_experts._hf_hook.weights_map.dataset.all_keys.remove(f"{prefix}down_proj")
-
-            logger.info("Successfully replaced experts with SequentialLlama4TextExperts.")
-            torch.cuda.empty_cache()
-            return self
-
-
-# -----------------------------------------------------------------------------
-# QuarkDbrxRouter
-# -----------------------------------------------------------------------------
-
-
-if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-
-    @register_quark_preprocess(DbrxRouter)
-    class QuarkDbrxRouter(nn.Module):
-        """Quark wrapper for DbrxRouter with dimension fix applied."""
-
-        def __init__(self, router: "DbrxRouter") -> None:
-            super().__init__()
-            self.router = router
-
-        def forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-            """Delegate to fixed router."""
-            return self.router(hidden_states)
-
-        @classmethod
-        def from_hf(cls, router: "DbrxRouter", model_hidden_size: int, reload: bool = False) -> "QuarkDbrxRouter":
-            """Fix router and wrap in QuarkDbrxRouter."""
-            fix_dbrx_router(router, model_hidden_size)
-            return cls(router=router)
 
 # -----------------------------------------------------------------------------
 # QuarkQwen3MoeTopKRouter
@@ -771,7 +631,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
             return router_logits, router_scores, router_indices
 
         @classmethod
-        @torch.no_grad()
+        @torch.no_grad()  # type: ignore[untyped-decorator]
         def from_hf(cls, router: "Qwen3MoeTopKRouter", reload: bool = False) -> "QuarkQwen3MoeTopKRouter":
             """Create new instance from HuggingFace Qwen3MoeTopKRouter."""
             device = router.weight.device
@@ -790,11 +650,9 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
     __all__ = [
-        "QuarkQwen3MoeExperts",
         "QuarkQwen3MoeTopKRouter",
         "QuarkGptOssExperts",
         "QuarkGraniteMoeHybridMoE",
         "QuarkGptOssTopKRouter",
-        "QuarkLlama4TextMoe",
-        "QuarkDbrxRouter",
+        "QuarkExperts",
     ]

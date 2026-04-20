@@ -36,7 +36,7 @@ if is_transformers_available():
         MllamaForConditionalGeneration,
     )
     from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES
-    from transformers.models.dbrx.modeling_dbrx import DbrxExperts, DbrxRouter
+    from transformers.models.dbrx.modeling_dbrx import DbrxExperts
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("4.51.0"):
     from transformers import AutoModelForImageTextToText, Llama4ForConditionalGeneration
@@ -75,7 +75,7 @@ from quark.common.utils.log import ScreenLogger
 from ..torch_utils import setattr_recursive
 from .device_mapping import create_auto_adjusted_device_map
 from .module_replacement import PREPROCESS_REGISTRY
-from .module_replacement.dbrx_expert import DbrxExperts_, fix_dbrx_router
+from .module_replacement.dbrx_expert import DbrxExperts_
 from .module_replacement.replacement_utils import (
     replace_gptoss_experts_with_linear,
     replace_gptoss_mlp_with_linear_router,
@@ -117,11 +117,7 @@ def _legacy_prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> Non
         )
     elif model.config.model_type in ["dbrx", "llama4"]:
         for name, module in model.named_modules(remove_duplicate=False):
-            if isinstance(module, DbrxRouter):
-                # Fix DbrxRouter for transformers v5+ bug
-                fix_dbrx_router(module, model.config.d_model)
-                logger.info(f"Fixed DbrxRouter dimensions for transformers v5+: {name}")
-            elif isinstance(module, DbrxExperts):
+            if isinstance(module, DbrxExperts):
                 new_experts = DbrxExperts_.from_float(module)
                 setattr_recursive(model, name, new_experts)
                 logger.info(f"Module replaced for quantization: {name} ({type(module)} -> {type(new_experts)})")
@@ -184,10 +180,7 @@ def _prepare_for_moe_quant(model: nn.Module, reload: bool = False) -> None:
             continue
 
         try:
-            if isinstance(module, DbrxRouter):
-                new_module = replacement_class.from_hf(module, model_hidden_size=model.config.d_model, reload=reload)
-            else:
-                new_module = replacement_class.from_hf(module, reload=reload)
+            new_module = replacement_class.from_hf(module, reload=reload)
             setattr_recursive(model, name, new_module)
             logger.debug(f"Preprocessed {name} ({module_type.__name__} -> {type(new_module).__name__})")
         except Exception as e:

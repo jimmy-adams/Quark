@@ -16,7 +16,7 @@ from quark.common.utils.import_utils import (
 from quark.torch.utils.llm import preprocess_for_quantization
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
-    from quark.torch.utils.llm.module_replacement import QuarkQwen3MoeExperts, QuarkQwen3MoeTopKRouter
+    from quark.torch.utils.llm.module_replacement import QuarkExperts, QuarkQwen3MoeTopKRouter
 from quark.torch.utils.llm.module_replacement.preprocess_registry import PREPROCESS_REGISTRY
 
 
@@ -68,7 +68,7 @@ class TestPreprocessForQuantization:
 
         found_module_replacement = False
         for _, module in model.named_modules():
-            if isinstance(module, QuarkQwen3MoeTopKRouter | QuarkQwen3MoeExperts):
+            if isinstance(module, QuarkQwen3MoeTopKRouter | QuarkExperts):
                 found_module_replacement = True
                 break
         assert found_module_replacement, "Qwen3MoeTopKRouter or Qwen3MoeExperts not found in model"
@@ -111,35 +111,6 @@ class TestPreprocessForQuantization:
                 preprocess_for_quantization(model)
         finally:
             PREPROCESS_REGISTRY.pop(DummyHFModule, None)
-
-    def test_dbrx_router_preprocess_uses_model_hidden_size(self):
-        from transformers.models.dbrx.configuration_dbrx import DbrxConfig
-        from transformers.models.dbrx.modeling_dbrx import DbrxRouter
-
-        class DummyConfig:
-            model_type = "dbrx"
-            d_model = 32
-
-        class DummyDbrxModel(nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.config = DummyConfig()
-                dbrx_config = DbrxConfig(
-                    d_model=DummyConfig.d_model,
-                    n_layers=1,
-                    n_heads=4,
-                    max_seq_len=32,
-                    vocab_size=64,
-                )
-                dbrx_config.ffn_hidden_size = dbrx_config.ffn_config.ffn_hidden_size
-                dbrx_config.moe_num_experts = dbrx_config.ffn_config.moe_num_experts
-                dbrx_config.moe_top_k = dbrx_config.ffn_config.moe_top_k
-                dbrx_config.moe_jitter_eps = dbrx_config.ffn_config.moe_jitter_eps
-                self.router = DbrxRouter(dbrx_config)
-
-        model = DummyDbrxModel()
-        preprocess_for_quantization(model)
-        assert model.router.router.layer.in_features == model.config.d_model
 
     def test_preprocess_uses_legacy_path_when_transformers_lt5(self, monkeypatch):
         import quark.torch.utils.llm.model_preparation as model_preparation

@@ -4,14 +4,16 @@
 #
 """Test that Quark preprocess classes produce same forward output as their HF counterparts."""
 
-from contextlib import nullcontext
+import ast
+import importlib
+import inspect
+from pathlib import Path
 
 import pytest
 import torch
 import torch.nn as nn
 
 from quark.common.utils.import_utils import (
-    is_accelerate_available,
     is_transformers_available,
     is_transformers_version_higher_or_equal,
 )
@@ -20,7 +22,15 @@ from quark.common.utils.testing_utils import torch_device
 # Import to trigger Quark class registration
 from quark.torch.utils.llm.module_replacement import quark_experts  # noqa: F401
 from quark.torch.utils.llm.module_replacement.preprocess_registry import PREPROCESS_REGISTRY
-from quark.torch.utils.llm.module_replacement.quark_experts import _moe_experts_sync_weights_to_linear
+from quark.torch.utils.llm.module_replacement.quark_experts import QuarkExperts, _moe_experts_sync_weights_to_linear
+
+_BROAD_EQ_IGNORED_EXPERTS = {
+    # Covered by dedicated GPT-OSS tests in this file.
+    ("transformers.models.gpt_oss.modeling_gpt_oss", "GptOssExperts"),
+    # Excluded per request.
+    ("transformers.models.qwen3_moe.modeling_qwen3_moe", "Qwen3MoeExperts"),
+    ("transformers.models.llama4.modeling_llama4", "Llama4TextExperts"),
+}
 
 
 def _get_hf_module(model: torch.nn.Module, module_type: type) -> tuple[str, torch.nn.Module] | None:
@@ -159,6 +169,111 @@ class TestMoeExpertsSyncWeightsToLinear:
 
 @pytest.mark.skipif(
     not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
+    reason="transformers >= 5.0.0 required for QuarkExperts branch coverage tests",
+)
+class TestQuarkExpertsBranchCoverage:
+    class _DummyGatedHFExperts(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.num_experts = 1
+            self.has_gate = True
+            self.has_bias = True
+            self.is_transposed = True
+            self.act_fn = torch.sigmoid
+            # Stored transposed to exercise transpose branches.
+            self.gate_up_proj = torch.tensor(
+                [[[1.0, 2.0, 3.0, 4.0], [10.0, 20.0, 30.0, 40.0], [100.0, 200.0, 300.0, 400.0]]]
+            )
+            self.gate_up_proj_bias = torch.tensor([[0.5, 1.5, 2.5, 3.5]])
+            self.down_proj = torch.tensor([[[7.0, 8.0, 9.0], [70.0, 80.0, 90.0]]])
+            self.down_proj_bias = torch.tensor([[4.0, 5.0, 6.0]])
+
+    class _DummyNonGatedHFExperts(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.num_experts = 1
+            self.has_gate = False
+            self.has_bias = True
+            self.is_transposed = True
+            self.act_fn = torch.relu
+            # Stored transposed to exercise transpose branches.
+            self.up_proj = torch.tensor([[[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]])
+            self.up_proj_bias = torch.tensor([[0.25, 0.75]])
+            self.down_proj = torch.tensor([[[2.0, 4.0, 6.0], [1.0, 3.0, 5.0]]])
+            self.down_proj_bias = torch.tensor([[0.1, 0.2, 0.3]])
+
+    def test_default_apply_gate_splits_and_multiplies(self):
+        gate_up = torch.tensor([[0.0, 1.0, 2.0, 3.0]], dtype=torch.float32)
+        out = quark_experts._default_apply_gate(torch.sigmoid, gate_up)
+        expected = torch.sigmoid(gate_up[:, :2]) * gate_up[:, 2:]
+        torch.testing.assert_close(out, expected)
+
+    def test_init_copies_transposed_gated_and_non_gated_weights_with_bias(self):
+        gated_quark = QuarkExperts(self._DummyGatedHFExperts())
+        gated_expert = getattr(gated_quark, "0")
+        expected_gated = self._DummyGatedHFExperts().gate_up_proj[0].transpose(0, 1)
+        expected_gate_bias = self._DummyGatedHFExperts().gate_up_proj_bias[0]
+        torch.testing.assert_close(gated_expert.gate_proj.weight, expected_gated[:2])
+        torch.testing.assert_close(gated_expert.up_proj.weight, expected_gated[2:])
+        torch.testing.assert_close(gated_expert.gate_proj.bias, expected_gate_bias[:2])
+        torch.testing.assert_close(gated_expert.up_proj.bias, expected_gate_bias[2:])
+        expected_down = self._DummyGatedHFExperts().down_proj[0].transpose(0, 1)
+        torch.testing.assert_close(gated_expert.down_proj.weight, expected_down)
+        torch.testing.assert_close(gated_expert.down_proj.bias, self._DummyGatedHFExperts().down_proj_bias[0])
+
+        nongated_quark = QuarkExperts(self._DummyNonGatedHFExperts())
+        nongated_expert = getattr(nongated_quark, "0")
+        expected_up = self._DummyNonGatedHFExperts().up_proj[0].transpose(0, 1)
+        expected_up_bias = self._DummyNonGatedHFExperts().up_proj_bias[0]
+        torch.testing.assert_close(nongated_expert.up_proj.weight, expected_up)
+        torch.testing.assert_close(nongated_expert.up_proj.bias, expected_up_bias)
+        expected_down_nongated = self._DummyNonGatedHFExperts().down_proj[0].transpose(0, 1)
+        torch.testing.assert_close(nongated_expert.down_proj.weight, expected_down_nongated)
+        torch.testing.assert_close(nongated_expert.down_proj.bias, self._DummyNonGatedHFExperts().down_proj_bias[0])
+
+    def test_apply_gate_prefers_custom_callable(self):
+        quark = QuarkExperts(self._DummyGatedHFExperts())
+        quark._custom_apply_gate = lambda gate_up_out: gate_up_out + 2.0
+        gate_up = torch.randn(3, 4)
+        torch.testing.assert_close(quark._apply_gate(gate_up), gate_up + 2.0)
+
+    def test_apply_gate_raises_without_act_fn_or_custom(self):
+        hf_experts = self._DummyGatedHFExperts()
+        hf_experts.act_fn = None
+        quark = QuarkExperts(hf_experts)
+        quark._custom_apply_gate = None
+        with pytest.raises(RuntimeError, match="`act_fn` is required"):
+            quark._apply_gate(torch.randn(2, 4))
+
+    def test_forward_non_gated_uses_activation_path(self):
+        quark = QuarkExperts(self._DummyNonGatedHFExperts())
+        hidden_states = torch.randn(5, 3)
+        top_k_index = torch.zeros((5, 1), dtype=torch.long)
+        top_k_weights = torch.ones((5, 1), dtype=hidden_states.dtype)
+        out = quark(hidden_states, top_k_index, top_k_weights)
+        assert out.shape == hidden_states.shape
+        assert torch.isfinite(out).all()
+
+    def test_forward_skips_sentinel_expert_index(self, monkeypatch):
+        quark = QuarkExperts(self._DummyNonGatedHFExperts())
+        original_one_hot = torch.nn.functional.one_hot
+
+        def _one_hot_with_sentinel(index: torch.Tensor, num_classes: int = -1):
+            one_hot = original_one_hot(index, num_classes + 1)
+            one_hot[..., num_classes] = 1
+            return one_hot
+
+        monkeypatch.setattr(torch.nn.functional, "one_hot", _one_hot_with_sentinel)
+        hidden_states = torch.randn(4, 3)
+        top_k_index = torch.zeros((4, 1), dtype=torch.long)
+        top_k_weights = torch.ones((4, 1), dtype=hidden_states.dtype)
+        out = quark(hidden_states, top_k_index, top_k_weights)
+        assert out.shape == hidden_states.shape
+        assert torch.isfinite(out).all()
+
+
+@pytest.mark.skipif(
+    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
     reason="transformers >= 5.0.0 required for Qwen3Moe",
 )
 class TestQuarkQwen3MoeTopKRouter:
@@ -225,61 +340,6 @@ class TestQuarkQwen3MoeTopKRouter:
 
         score_sums = router_scores.sum(dim=-1)
         torch.testing.assert_close(score_sums, torch.ones_like(score_sums), rtol=1e-5, atol=1e-5)
-
-
-@pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
-    reason="transformers >= 5.0.0 required for Qwen3Moe",
-)
-class TestQuarkQwen3MoeExperts:
-    """Test QuarkQwen3MoeExperts forward matches Qwen3MoeExperts."""
-
-    def test_forward_equivalence(self):
-        from transformers import AutoModelForCausalLM, Qwen3MoeConfig
-        from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeExperts, Qwen3MoeTopKRouter
-
-        config = Qwen3MoeConfig(
-            vocab_size=64,
-            hidden_size=32,
-            num_hidden_layers=1,
-            num_attention_heads=4,
-            num_key_value_heads=2,
-            num_experts=2,
-            moe_intermediate_size=64,
-            num_experts_per_tok=1,
-            experts_implementation="eager",
-        )
-        model = AutoModelForCausalLM.from_config(config).to(torch_device).eval()
-        result = _get_hf_module(model, Qwen3MoeExperts)
-        assert result is not None, "Qwen3MoeExperts not found in model"
-        _, hf_experts = result
-
-        quark_experts_mod = PREPROCESS_REGISTRY[Qwen3MoeExperts].from_hf(hf_experts)
-
-        # Get router outputs
-        router_result = _get_hf_module(model, Qwen3MoeTopKRouter)
-        assert router_result is not None
-        _, router = router_result
-
-        dtype = next(hf_experts.parameters()).dtype
-        torch.manual_seed(42)
-        batch, seq, hidden = 2, 4, config.hidden_size
-        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
-
-        with torch.no_grad():
-            _, top_k_weights, top_k_index = router(hidden_states.reshape(-1, hidden))
-            hf_out = hf_experts(
-                hidden_states.reshape(-1, hidden),
-                top_k_index,
-                top_k_weights,
-            )
-            quark_out = quark_experts_mod(
-                hidden_states.reshape(-1, hidden),
-                top_k_index,
-                top_k_weights,
-            )
-
-        torch.testing.assert_close(quark_out, hf_out, rtol=1e-4, atol=1e-4)
 
 
 @pytest.mark.skipif(
@@ -428,91 +488,6 @@ class TestQuarkGraniteMoeHybridMoE:
 
 
 @pytest.mark.skipif(
-    not is_accelerate_available()
-    or not is_transformers_available()
-    or not is_transformers_version_higher_or_equal("5.0.0"),
-    reason="accelerate + transformers >= 5.0.0 required for Llama4TextMoe",
-)
-class TestQuarkLlama4TextMoe:
-    """Test QuarkLlama4TextMoe forward matches Llama4TextMoe."""
-
-    def test_forward_equivalence(self):
-        from transformers.models.llama4.configuration_llama4 import Llama4TextConfig
-        from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
-
-        config = Llama4TextConfig(
-            vocab_size=64,
-            hidden_size=32,
-            intermediate_size=16,
-            intermediate_size_mlp=32,
-            num_hidden_layers=1,
-            num_attention_heads=4,
-            num_key_value_heads=2,
-            head_dim=8,
-            num_local_experts=2,
-            num_experts_per_tok=1,
-            moe_layers=[0],
-            layer_types=["full_attention"],
-        )
-        hf_moe = Llama4TextMoe(config).to(torch_device).eval()
-        # Some transformers versions do not retain config on this module instance.
-        hf_moe.config = config
-        quark_moe = PREPROCESS_REGISTRY[Llama4TextMoe].from_hf(hf_moe)
-
-        dtype = next(hf_moe.parameters()).dtype
-        torch.manual_seed(42)
-        batch, seq, hidden = 2, 4, config.hidden_size
-        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
-
-        with torch.no_grad():
-            hf_out = hf_moe(hidden_states)
-            quark_out = quark_moe(hidden_states)
-
-        for hf_o, q_o in zip(hf_out, quark_out, strict=False):
-            torch.testing.assert_close(q_o, hf_o, rtol=1e-4, atol=1e-4)
-
-
-@pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
-    reason="transformers >= 5.0.0 required for DbrxRouter fix validation",
-)
-class TestQuarkDbrxRouter:
-    """Test QuarkDbrxRouter fixes dimensions and preserves forward behavior."""
-
-    def test_forward_equivalence_after_fix(self):
-        from transformers.models.dbrx.configuration_dbrx import DbrxConfig
-        from transformers.models.dbrx.modeling_dbrx import DbrxRouter
-
-        config = DbrxConfig(
-            d_model=32,
-            n_layers=1,
-            n_heads=4,
-            max_seq_len=32,
-            vocab_size=64,
-        )
-        # Match v5 modeling expectations where these flattened attrs are used directly.
-        config.ffn_hidden_size = config.ffn_config.ffn_hidden_size
-        config.moe_num_experts = config.ffn_config.moe_num_experts
-        config.moe_top_k = config.ffn_config.moe_top_k
-        config.moe_jitter_eps = config.ffn_config.moe_jitter_eps
-
-        hf_router = DbrxRouter(config).to(torch_device).eval()
-        quark_router = PREPROCESS_REGISTRY[DbrxRouter].from_hf(hf_router, model_hidden_size=config.d_model)
-
-        assert quark_router.router.layer.in_features == config.d_model
-        dtype = quark_router.router.layer.weight.dtype
-        torch.manual_seed(42)
-        hidden_states = torch.randn(8, config.d_model, device=torch_device, dtype=dtype)
-
-        with torch.no_grad():
-            hf_out = quark_router.router(hidden_states)
-            quark_out = quark_router(hidden_states)
-
-        for hf_o, q_o in zip(hf_out, quark_out, strict=False):
-            torch.testing.assert_close(q_o, hf_o, rtol=1e-5, atol=1e-5)
-
-
-@pytest.mark.skipif(
     not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
     reason="transformers required for DbrxExperts",
 )
@@ -612,345 +587,219 @@ class TestQuarkGptOssExpertsErrorPaths:
 
 @pytest.mark.skipif(
     not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
-    reason="transformers >= 5.0.0 required for Qwen3/Llama4 error-path tests",
+    reason="transformers >= 5.0.0 required for broad experts equivalence tests",
 )
-class TestQuarkQwen3Llama4ErrorPaths:
-    def test_qwen3_experts_from_hf_raises_when_weights_are_meta(self):
-        from transformers import Qwen3MoeConfig
+class TestQuarkExpertsBroadEquivalence:
+    @staticmethod
+    def _get_transformers_models_root() -> Path:
+        import transformers
 
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkQwen3MoeExperts
-
-        class _DummyQwen3Experts:
-            num_experts = 1
-            intermediate_dim = 2
-            gate_up_proj = torch.empty(1, 4, 3, device="meta")
-            down_proj = torch.empty(1, 3, 2, device="meta")
-            config = Qwen3MoeConfig(
-                hidden_size=3,
-                num_experts=1,
-                num_experts_per_tok=1,
-                moe_intermediate_size=2,
-            )
-
-        with pytest.raises((RuntimeError, AssertionError), match="weights are on 'meta'"):
-            QuarkQwen3MoeExperts.from_hf(_DummyQwen3Experts())
-
-    @pytest.mark.skipif(
-        not is_accelerate_available() or not is_transformers_version_higher_or_equal("5.0.0"),
-        reason="accelerate + transformers >= 5.0.0 required for Llama4TextMoe",
-    )
-    def test_llama4_from_hf_type_and_config_validation(self):
-        from transformers.models.llama4.configuration_llama4 import Llama4TextConfig
-        from transformers.models.llama4.modeling_llama4 import Llama4TextMoe
-
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
-
-        class _WrongExpertsMoe:
-            experts = object()
-
-        with pytest.raises(TypeError, match="Expected moe_model.experts to be Llama4TextExperts"):
-            QuarkLlama4TextMoe.from_hf(_WrongExpertsMoe())
-
-        cfg = Llama4TextConfig(
-            vocab_size=64,
-            hidden_size=32,
-            intermediate_size=16,
-            intermediate_size_mlp=32,
-            num_hidden_layers=1,
-            num_attention_heads=4,
-            num_key_value_heads=2,
-            head_dim=8,
-            num_local_experts=2,
-            num_experts_per_tok=1,
-            moe_layers=[0],
-            layer_types=["full_attention"],
-        )
-        hf_moe = Llama4TextMoe(cfg).to(torch_device).eval()
-        # Ensure the value-error path is exercised.
-        if hasattr(hf_moe, "config"):
-            delattr(hf_moe, "config")
-        if hasattr(hf_moe.experts, "config"):
-            delattr(hf_moe.experts, "config")
-
-        quark_moe = QuarkLlama4TextMoe.from_hf(hf_moe)
-        dtype = next(hf_moe.parameters()).dtype
-        batch, seq, hidden = 2, 4, cfg.hidden_size
-        hidden_states = torch.randn(batch, seq, hidden, device=torch_device, dtype=dtype)
-
-        with torch.no_grad():
-            hf_out = hf_moe(hidden_states)
-            quark_out = quark_moe(hidden_states)
-
-        for hf_o, q_o in zip(hf_out, quark_out, strict=False):
-            torch.testing.assert_close(q_o, hf_o, rtol=1e-4, atol=1e-4)
-
-
-@pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
-    reason="transformers >= 5.0.0 required for Llama4TextMoe",
-)
-class TestQuarkLlama4MetaBranches:
-    class _DummyConfig:
-        hidden_size = 8
-        num_local_experts = 2
-        num_experts_per_tok = 1
-        intermediate_size = 4
-
-    class _DummyWeightsMap:
-        def __init__(self, gate_up: torch.Tensor, down: torch.Tensor):
-            self._values = {"gate_up_proj": gate_up, "down_proj": down}
-            self.prefix = "experts."
-            self.dataset = type(
-                "DummyDataset",
-                (),
-                {
-                    "all_keys": ["experts.gate_up_proj", "experts.down_proj"],
-                    "state_dict": {
-                        "experts.gate_up_proj": gate_up,
-                        "experts.down_proj": down,
-                    },
-                },
-            )()
-
-        def __getitem__(self, key: str) -> torch.Tensor:
-            return self._values[key]
-
-    class _DummyHook:
-        def __init__(self, weights_map):
-            self.weights_map = weights_map
-            self.execution_device = "cpu"
-            self.offload = False
-            self.io_same_device = True
-            self.offload_buffers = False
-            self.place_submodules = False
-            self.skip_keys = None
-            self.tied_params_map = None
-
-    class _DummyExpert(nn.Module):
-        def __init__(self, hidden_size: int, intermediate_size: int):
-            super().__init__()
-            self.gate_proj = nn.Linear(hidden_size, intermediate_size, bias=False)
-            self.up_proj = nn.Linear(hidden_size, intermediate_size, bias=False)
-            self.down_proj = nn.Linear(intermediate_size, hidden_size, bias=False)
-
-    class _DummySequentialExperts(nn.Module):
-        def __init__(self, config):
-            super().__init__()
-            self._experts = nn.ModuleList(
-                [
-                    TestQuarkLlama4MetaBranches._DummyExpert(
-                        hidden_size=config.hidden_size,
-                        intermediate_size=config.intermediate_size,
-                    )
-                    for _ in range(config.num_local_experts)
-                ]
-            )
-
-        def __getitem__(self, idx: int):
-            return self._experts[idx]
-
-        def forward(self, x: torch.Tensor) -> torch.Tensor:
-            return x
-
-    class _DummyLlama4ExpertsBase(nn.Module):
-        pass
-
-    class _DummyOldExperts(_DummyLlama4ExpertsBase):
-        def __init__(self, config, device: torch.device):
-            super().__init__()
-            self.gate_up_proj = torch.empty(
-                config.num_local_experts,
-                2 * config.intermediate_size,
-                config.hidden_size,
-                device=device,
-            )
-            self.down_proj = torch.empty(
-                config.num_local_experts,
-                config.hidden_size,
-                config.intermediate_size,
-                device=device,
-            )
-            if device == torch.device("meta"):
-                gate_up = torch.randn_like(self.gate_up_proj, device="cpu")
-                down = torch.randn_like(self.down_proj, device="cpu")
-                weights_map = TestQuarkLlama4MetaBranches._DummyWeightsMap(gate_up, down)
-                self._hf_hook = TestQuarkLlama4MetaBranches._DummyHook(weights_map)
-            else:
-                self.gate_up_proj = torch.randn_like(self.gate_up_proj)
-                self.down_proj = torch.randn_like(self.down_proj)
-
-    class _DummyMoeModel:
-        def __init__(self, config, device: torch.device):
-            self.config = config
-            self.experts = TestQuarkLlama4MetaBranches._DummyOldExperts(config, device=device)
-            self.router = nn.Identity()
-            self.shared_expert = nn.Identity()
+        package_root = Path(transformers.__file__).resolve().parent
+        # Installed package layout.
+        models_root = package_root / "models"
+        if models_root.exists():
+            return models_root
+        # Source checkout layout.
+        src_models_root = package_root.parents[2] / "src" / "transformers" / "models"
+        if src_models_root.exists():
+            return src_models_root
+        raise RuntimeError("Could not locate transformers models directory")
 
     @staticmethod
-    def _patch_llama4_meta_test_dependencies(monkeypatch, accelerate_available: bool):
-        from quark.torch.utils.llm.module_replacement import quark_experts as qe
+    def _find_decorated_experts_classes() -> list[tuple[str, str]]:
+        classes: list[tuple[str, str]] = []
+        models_root = TestQuarkExpertsBroadEquivalence._get_transformers_models_root()
+        transformers_root = models_root.parent
 
-        monkeypatch.setattr(qe, "Llama4TextExperts", TestQuarkLlama4MetaBranches._DummyLlama4ExpertsBase)
-        monkeypatch.setattr(qe, "SequentialLlama4TextExperts", TestQuarkLlama4MetaBranches._DummySequentialExperts)
-        monkeypatch.setattr(qe, "init_empty_weights", nullcontext)
-        monkeypatch.setattr(qe, "is_accelerate_available", lambda: accelerate_available)
+        for file_path in models_root.rglob("modeling_*.py"):
+            rel = file_path.relative_to(transformers_root)
+            module_path = ".".join(("transformers", *rel.with_suffix("").parts))
+            module_ast = ast.parse(file_path.read_text(encoding="utf-8"))
+            for node in module_ast.body:
+                if not isinstance(node, ast.ClassDef):
+                    continue
+                has_decorator = False
+                for dec in node.decorator_list:
+                    if (
+                        isinstance(dec, ast.Name)
+                        and dec.id == "use_experts_implementation"
+                        or isinstance(dec, ast.Call)
+                        and isinstance(dec.func, ast.Name)
+                        and dec.func.id == "use_experts_implementation"
+                    ):
+                        has_decorator = True
+                if has_decorator:
+                    classes.append((module_path, node.name))
 
-        class _DummyPrefixedDataset:
-            def __init__(self, dataset, prefix):
-                self.dataset = dataset
-                self.prefix = prefix
+        return sorted(item for item in classes if item not in _BROAD_EQ_IGNORED_EXPERTS)
 
-        class _DummyAlignDevicesHook:
-            def __init__(self, **kwargs):
-                self.kwargs = kwargs
+    @staticmethod
+    def _pick_config_class(module):
+        from transformers.configuration_utils import PretrainedConfig
 
-        monkeypatch.setattr(qe, "PrefixedDataset", _DummyPrefixedDataset, raising=False)
-        monkeypatch.setattr(qe, "AlignDevicesHook", _DummyAlignDevicesHook, raising=False)
-        return qe
+        candidates = []
+        for _, obj in vars(module).items():
+            if not inspect.isclass(obj):
+                continue
+            if not issubclass(obj, PretrainedConfig) or obj is PretrainedConfig:
+                continue
+            if not obj.__name__.endswith("Config"):
+                continue
+            candidates.append(obj)
 
-    def test_from_hf_meta_device_with_accelerate_uses_hook_path(self, monkeypatch):
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
+        if len(candidates) == 1:
+            return candidates[0]
 
-        qe = self._patch_llama4_meta_test_dependencies(monkeypatch, accelerate_available=True)
-        hook_calls: list[tuple[nn.Module, object]] = []
-        monkeypatch.setattr(
-            qe,
-            "add_hook_to_module",
-            lambda module, hook: hook_calls.append((module, hook)),
-            raising=False,
+        module_name = module.__name__
+        for candidate in candidates:
+            if (
+                candidate.__module__.split(".")[-1].startswith("configuration_")
+                and module_name.split(".")[-1].replace("modeling_", "") in candidate.__module__
+            ):
+                return candidate
+
+        if candidates:
+            return candidates[0]
+
+        raise RuntimeError(f"No config class found in module: {module.__name__}")
+
+    @staticmethod
+    def _iter_candidate_configs(module):
+        from transformers.configuration_utils import PretrainedConfig
+
+        config_classes = []
+        for _, obj in vars(module).items():
+            if not inspect.isclass(obj):
+                continue
+            if not issubclass(obj, PretrainedConfig) or obj is PretrainedConfig:
+                continue
+            if not obj.__name__.endswith("Config"):
+                continue
+            config_classes.append(obj)
+
+        preferred = TestQuarkExpertsBroadEquivalence._pick_config_class(module)
+        ordered = [preferred] + [cfg_cls for cfg_cls in config_classes if cfg_cls is not preferred]
+
+        for cfg_cls in ordered:
+            try:
+                root_cfg = cfg_cls()
+            except Exception:
+                continue
+
+            queue = [root_cfg]
+            seen = set()
+            while queue:
+                cfg = queue.pop(0)
+                if id(cfg) in seen:
+                    continue
+                seen.add(id(cfg))
+                yield cfg
+
+                for value in vars(cfg).values():
+                    if isinstance(value, PretrainedConfig):
+                        queue.append(value)
+
+    @staticmethod
+    def _prepare_config_for_experts(cfg, module_path: str, _class_name: str):
+        # Keep dimensions small so broad parity testing remains fast and memory-safe.
+        for attr, value in (
+            ("hidden_size", 64),
+            ("intermediate_size", 128),
+            ("moe_intermediate_size", 128),
+            ("n_routed_experts", 8),
+            ("num_local_experts", 8),
+            ("num_experts", 8),
+        ):
+            if hasattr(cfg, attr):
+                setattr(cfg, attr, value)
+        for attr, value in (("num_experts_per_tok", 2), ("num_experts_per_token", 2)):
+            if hasattr(cfg, attr):
+                setattr(cfg, attr, value)
+
+        if module_path == "transformers.models.dots1.modeling_dots1":
+            if getattr(cfg, "n_routed_experts", None) is None:
+                cfg.n_routed_experts = 8
+            if getattr(cfg, "num_experts_per_tok", None) is None:
+                cfg.num_experts_per_tok = 2
+
+        if module_path == "transformers.models.ernie4_5_vl_moe.modeling_ernie4_5_vl_moe":
+            moe_intermediate_size = getattr(cfg, "moe_intermediate_size", None)
+            if isinstance(moe_intermediate_size, list) and len(moe_intermediate_size) > 0:
+                cfg.moe_intermediate_size = int(moe_intermediate_size[0])
+
+        cfg._experts_implementation = "eager"
+        return cfg
+
+    @staticmethod
+    def _build_experts_instance(module_path: str, class_name: str):
+        try:
+            module = importlib.import_module(module_path)
+        except Exception as exc:  # pragma: no cover - optional dependency/environment-specific
+            pytest.skip(f"Cannot import {module_path}: {exc!r}")
+
+        experts_cls = getattr(module, class_name)
+        errors = []
+
+        for cfg in TestQuarkExpertsBroadEquivalence._iter_candidate_configs(module):
+            cfg = TestQuarkExpertsBroadEquivalence._prepare_config_for_experts(cfg, module_path, class_name)
+            try:
+                experts = experts_cls(cfg).eval()
+                return experts, cfg
+            except Exception as exc:
+                errors.append(f"{type(cfg).__name__}: {exc!r}")
+
+        raise RuntimeError(
+            f"Could not instantiate {module_path}:{class_name} with any config candidate.\n" + "\n".join(errors)
         )
 
-        config = self._DummyConfig()
-        moe_model = self._DummyMoeModel(config, device=torch.device("meta"))
-        out = QuarkLlama4TextMoe.from_hf(moe_model)
+    @staticmethod
+    def _infer_input_dim(experts_module: torch.nn.Module) -> int:
+        has_gate = getattr(experts_module, "has_gate", hasattr(experts_module, "gate_up_proj"))
+        is_transposed = getattr(experts_module, "is_transposed", False)
 
-        # 3 hooks per expert: gate_proj, up_proj, down_proj.
-        assert len(hook_calls) == 3 * config.num_local_experts
+        if has_gate:
+            weight = experts_module.gate_up_proj[0]
+        else:
+            weight = experts_module.up_proj[0]
+        if is_transposed:
+            return int(weight.shape[0])
+        return int(weight.shape[-1])
 
-        dataset = moe_model.experts._hf_hook.weights_map.dataset
-        # Original fused entries are removed in meta branch cleanup.
-        assert "experts.gate_up_proj" not in dataset.state_dict
-        assert "experts.down_proj" not in dataset.state_dict
-        # New split expert entries are injected for deferred loading.
-        assert any(key.endswith(".gate_proj.weight") for key in dataset.state_dict)
-        assert any(key.endswith(".up_proj.weight") for key in dataset.state_dict)
-        assert any(key.endswith(".down_proj.weight") for key in dataset.state_dict)
-        # Hook path should not raise and should keep split modules available.
-        assert hasattr(out.experts[0], "gate_proj")
+    def test_discovered_all_experts_classes(self):
+        discovered = self._find_decorated_experts_classes()
+        assert discovered, "No experts classes decorated with use_experts_implementation were discovered"
 
-    def test_from_hf_meta_device_without_accelerate_uses_direct_assign(self, monkeypatch):
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
+    @torch.no_grad()
+    def test_quark_experts_matches_original_eager(self):
+        discovered = self._find_decorated_experts_classes()
+        assert discovered, "No experts classes decorated with use_experts_implementation were discovered"
 
-        qe = self._patch_llama4_meta_test_dependencies(monkeypatch, accelerate_available=False)
-        hook_calls: list[tuple[nn.Module, object]] = []
-        monkeypatch.setattr(
-            qe,
-            "add_hook_to_module",
-            lambda module, hook: hook_calls.append((module, hook)),
-            raising=False,
-        )
+        for module_path, class_name in discovered:
+            torch.manual_seed(abs(hash((module_path, class_name))) % (2**31))
+            experts, config = self._build_experts_instance(module_path, class_name)
+            for param in experts.parameters():
+                param.copy_(torch.randn_like(param))
+            quark = QuarkExperts(experts).eval()
 
-        config = self._DummyConfig()
-        moe_model = self._DummyMoeModel(config, device=torch.device("meta"))
-        with pytest.raises(TypeError, match="accelerate is needed for meta device"):
-            QuarkLlama4TextMoe.from_hf(moe_model)
+            num_experts = int(experts.num_experts)
+            input_dim = self._infer_input_dim(experts)
+            top_k_raw = getattr(config, "num_experts_per_tok", None)
+            if top_k_raw is None:
+                top_k_raw = getattr(config, "num_experts_per_token", None)
+            if top_k_raw is None:
+                top_k_raw = 2
+            top_k = max(1, min(int(top_k_raw), num_experts))
+            num_tokens = 11
 
-        # No accelerate hooks in fallback branch.
-        assert len(hook_calls) == 0
+            hidden_states = torch.randn(num_tokens, input_dim, dtype=torch.float32)
+            top_k_index = torch.randint(0, num_experts, (num_tokens, top_k), dtype=torch.long)
+            top_k_weights = torch.rand(num_tokens, top_k, dtype=torch.float32)
+            top_k_weights = top_k_weights / top_k_weights.sum(dim=-1, keepdim=True)
 
-    def test_from_hf_non_meta_device_uses_dense_weight_path(self, monkeypatch):
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
+            expected = experts(hidden_states, top_k_index, top_k_weights)
+            actual = quark(hidden_states, top_k_index, top_k_weights)
 
-        qe = self._patch_llama4_meta_test_dependencies(monkeypatch, accelerate_available=True)
-        hook_calls: list[tuple[nn.Module, object]] = []
-        monkeypatch.setattr(
-            qe,
-            "add_hook_to_module",
-            lambda module, hook: hook_calls.append((module, hook)),
-            raising=False,
-        )
-
-        config = self._DummyConfig()
-        moe_model = self._DummyMoeModel(config, device=torch.device("cpu"))
-        out = QuarkLlama4TextMoe.from_hf(moe_model)
-
-        # Non-meta path should not use accelerate hooks.
-        assert len(hook_calls) == 0
-        assert out.experts[0].gate_proj.weight.device == torch.device("cpu")
-        assert out.experts[0].up_proj.weight.device == torch.device("cpu")
-        assert out.experts[0].down_proj.weight.device == torch.device("cpu")
-
-
-@pytest.mark.skipif(
-    not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),
-    reason="transformers >= 5.0.0 required for Llama4TextMoe",
-)
-class TestQuarkLlama4ConfigSynthesisFallbacks:
-    def test_build_config_uses_router_and_shared_expert_fallbacks_and_detects_gelu(self):
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
-
-        class _DummyExperts:
-            hidden_size = None
-            intermediate_size = None
-            num_experts = None
-
-        class _DummyRouter:
-            in_features = 48
-            num_experts = None
-            out_features = 6
-            top_k = 2
-
-        class _DummySharedExpert:
-            def __init__(self):
-                self.gate_proj = nn.Linear(48, 96, bias=False)
-                self.activation_fn = nn.GELU()
-
-        class _DummyMoeModel:
-            hidden_dim = None
-            num_experts = None
-            top_k = None
-
-            def __init__(self):
-                self.experts = _DummyExperts()
-                self.router = _DummyRouter()
-                self.shared_expert = _DummySharedExpert()
-
-        config = QuarkLlama4TextMoe._build_config_from_moe_module(_DummyMoeModel())
-        assert config.hidden_size == 48
-        assert config.intermediate_size == 96
-        assert config.num_local_experts == 6
-        assert config.num_experts_per_tok == 2
-        assert config.hidden_act == "gelu"
-
-    def test_build_config_uses_shared_expert_hidden_size_fallback(self):
-        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkLlama4TextMoe
-
-        class _DummyExperts:
-            hidden_size = None
-            intermediate_size = 32
-            num_experts = 4
-
-        class _DummyRouter:
-            in_features = None
-            num_experts = 4
-            out_features = 4
-            top_k = 1
-
-        class _DummySharedExpert:
-            def __init__(self):
-                self.gate_proj = nn.Linear(40, 32, bias=False)
-                self.activation_fn = nn.SiLU()
-
-        class _DummyMoeModel:
-            hidden_dim = None
-            num_experts = 4
-            top_k = 1
-
-            def __init__(self):
-                self.experts = _DummyExperts()
-                self.router = _DummyRouter()
-                self.shared_expert = _DummySharedExpert()
-
-        config = QuarkLlama4TextMoe._build_config_from_moe_module(_DummyMoeModel())
-        assert config.hidden_size == 40
-        assert config.hidden_act == "silu"
+            assert expected.shape == actual.shape
+            assert torch.allclose(expected, actual, rtol=1e-5, atol=1e-5), (
+                f"Mismatch for {module_path}:{class_name} max_abs_diff={(expected - actual).abs().max().item():.6e}"
+            )
