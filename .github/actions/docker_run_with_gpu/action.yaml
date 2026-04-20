@@ -104,7 +104,7 @@ runs:
         echo "accelerator_version: ${accelerator_version}"
 
         # Build docker run command as a string
-        docker_cmd="docker run --rm --network=host --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size ${shm_size}"
+        docker_cmd="docker run --rm --network=host --ipc=host --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --shm-size \"${shm_size}\""
 
         # Extract base accelerator name
         accelerator_base="${accelerator_version%%-*}"
@@ -139,7 +139,8 @@ runs:
             volume=$(echo "${volume}" | sed 's/^[[:space:]]*-[[:space:]]*//' | xargs)
             if [[ -n "${volume}" ]]; then
               echo "Adding volume: ${volume}"
-              docker_cmd="${docker_cmd} -v ${volume}"
+              # Quote the volume to handle paths with spaces
+              docker_cmd="${docker_cmd} -v \"${volume}\""
             fi
           done <<< "${volumes}"
         fi
@@ -151,7 +152,8 @@ runs:
             env_var=$(echo "${env_var}" | sed 's/^[[:space:]]*-[[:space:]]*//' | xargs)
             if [[ -n "${env_var}" ]]; then
               echo "Adding environment variable: ${env_var}"
-              docker_cmd="${docker_cmd} -e ${env_var}"
+              # Quote the env var to handle values with spaces
+              docker_cmd="${docker_cmd} -e \"${env_var}\""
 
               # For docs: mask secrets
               var_name="${env_var%%=*}"
