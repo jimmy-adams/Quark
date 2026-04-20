@@ -108,6 +108,7 @@ jobs:
             CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
             LOCAL_MODEL_CACHE=/group/amdneuralopt/
             LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+            GITHUB_WORKSPACE=${{ github.workspace }}
       - name: Setup Coverity for C++
         uses: ./.github/actions/docker_run_with_gpu
         with:
@@ -122,6 +123,7 @@ jobs:
             CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
             LOCAL_MODEL_CACHE=/group/amdneuralopt/
             LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+            GITHUB_WORKSPACE=${{ github.workspace }}
 
   NotifyTeams:
     name: Notify Teams
