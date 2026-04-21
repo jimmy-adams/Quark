@@ -1094,7 +1094,7 @@ def refine_block_axis(model: ModelProto) -> ModelProto:
 
         elif node.op_type == "Softmax":
             fn_i = node_struct["input_qdqs"][0][0]
-            if fn_a is not None:
+            if fn_i is not None:
                 axis = _get_attr(node, "axis", -1)
                 _check_refined_nodes(refined_nodes, fn_i, axis)
                 _set_attr(fn_i, "axis", axis)
