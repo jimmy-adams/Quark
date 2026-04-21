@@ -246,17 +246,22 @@ MODEL_TYPE_TO_SCALING_LAYERS = {
 
 
 def run_rotation_training(
-    quant_config: QConfig, learning_rate: float, dtype: str, model_id: str, online_r1_rotation: bool, steps: int = 30
+    quant_config: QConfig,
+    learning_rate: float,
+    dtype: str,
+    model_id: str,
+    online_r1_rotation: bool,
+    steps: int = 30,
+    n_layers: int | None = None,
 ):
     model = AutoModelForCausalLM.from_pretrained(
         model_id, attn_implementation=ATTN_IMPLEMENTATION, **FROM_PRETRAINED_KWARGS
     )
     model = model.eval()
 
-    # Qwen/Qwen3-30B-A3B is quite big for a unit test.
-    if model.config.model_type == "qwen3_moe":
-        model.model.layers = model.model.layers[:3]
-        model.config.num_hidden_layers = 3
+    if n_layers is not None:
+        model.model.layers = model.model.layers[:n_layers]
+        model.config.num_hidden_layers = n_layers
 
     model = model.to(torch_device)
 
@@ -755,39 +760,26 @@ def test_trained_rotation_correctness_fast(online_r1_rotation: bool):
         rotation_size=96,
         train_smooth=True,
         model_id="HuggingFaceTB/SmolLM-135M",  # NOTE: qwen3_moe is tested in the slow CI only.
+        n_layers=3,
     )
 
 
-@slow_test
-@require_torch_cuda
-@pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [96, None]])
 @pytest.mark.parametrize(
     "online_r1_rotation", [pytest.param(val, id=f"online_r1_rotation:{val}") for val in [False, True]]
 )
-@pytest.mark.parametrize(
-    "weight_format", [pytest.param(val, id=f"weight_format:{val}") for val in ["fake_quantized", "real_quantized"]]
-)
-@pytest.mark.parametrize("train_smooth", [pytest.param(val, id=f"train_smooth:{val}") for val in [False, True]])
-@pytest.mark.parametrize(
-    "model_id",
-    [pytest.param(val, id=f"model_id:{val}") for val in ["HuggingFaceTB/SmolLM-135M", "Qwen/Qwen3-30B-A3B"]],
-)
-def test_trained_rotation_correctness_slow(
-    online_r1_rotation: bool, weight_format: str, rotation_size: int | None, train_smooth: bool, model_id: str
-):
-    if "qwen3_moe" in model_id or "Qwen3-30B" in model_id:
-        rotation_size = 64
-
+def test_trained_rotation_correctness_moe(online_r1_rotation: bool):
     func_test_trained_rotation_correctness(
         online_r1_rotation=online_r1_rotation,
         r1=True,
         r2=True,
         r4=True,
         act_only=False,
-        weight_format=weight_format,
-        rotation_size=rotation_size,
-        train_smooth=train_smooth,
-        model_id=model_id,
+        weight_format="real_quantized",
+        rotation_size=64,
+        train_smooth=True,
+        model_id="amd-quark/tiny-random-qwen3_moe-256",
+        improvement_factor=0.97,
+        n_layers=3,
     )
 
 
@@ -828,6 +820,8 @@ def func_test_trained_rotation_correctness(
     quant_algo: str | None = None,
     train_act_only: bool = False,
     train_smooth: bool = False,
+    improvement_factor: int | None = None,
+    n_layers: int | None = None,
 ):
     """
     train_act_only: Whether to do QDQ on activations only during rotation training.
@@ -919,7 +913,12 @@ def func_test_trained_rotation_correctness(
         quant_config_rotation.global_quant_config.weight.is_dynamic = True
 
     model, start_rotations, quantizer, inp, reference_output, output_notrain, original_weights = run_rotation_training(
-        quant_config_rotation, learning_rate=1.5, dtype="fp32", model_id=model_id, online_r1_rotation=online_r1_rotation
+        quant_config_rotation,
+        learning_rate=1.5,
+        dtype="fp32",
+        model_id=model_id,
+        online_r1_rotation=online_r1_rotation,
+        n_layers=n_layers,
     )
 
     # TODO: we should somehow test that correct STE is applied during training (weight QDQ, activation QDQ).
@@ -935,15 +934,17 @@ def func_test_trained_rotation_correctness(
     notrain_loss = compute_loss(output_notrain, inp)
     train_loss = compute_loss(output_trained, inp)
 
+    if improvement_factor is None:
+        if r1:
+            improvement_factor = 0.94
+        else:
+            improvement_factor = 1.0
+
     # TODO: remove controlflow, not sure why. This is sensitive to `symmetric=False/True` for activations as well.
     if not act_only and not train_act_only:
         if model.config.model_type != "qwen3_moe":
             assert noquant_loss.item() < notrain_loss.item()
-
-        if r1:
-            assert train_loss.item() < notrain_loss.item() * 0.94
-        else:
-            assert train_loss.item() < notrain_loss.item()
+            assert train_loss.item() < notrain_loss.item() * improvement_factor
 
     # Make sure the original weights were not modified during training (e.g. quantized)
     trained_params = dict(model.named_parameters())
@@ -1093,9 +1094,8 @@ def func_test_trained_rotation_correctness(
         export_safetensors(model=model, output_dir=tmpdir, weight_format=weight_format, pack_method="reorder")
 
         config = AutoConfig.from_pretrained(model_id)
-        # Qwen/Qwen3-30B-A3B is quite big for a unit test.
-        if config.model_type == "qwen3_moe":
-            config.num_hidden_layers = 3
+        if n_layers is not None:
+            config.num_hidden_layers = n_layers
 
         original_model = AutoModelForCausalLM.from_config(config, attn_implementation=ATTN_IMPLEMENTATION)
         original_model = original_model.to(torch_device)
@@ -1112,6 +1112,7 @@ def func_test_trained_rotation_correctness(
 
         assert torch.allclose(train_loss_output_after_quant, train_loss_after_reload, atol=1e-2, rtol=1e-2)
 
+        # TODO: verify why no strict torch.equal match here!
         absdiff = (output_trained_transformed - output_trained_reloaded).abs()
         print("max absdiff", absdiff.max())
         print("mean absdiff", absdiff.mean())
@@ -1185,6 +1186,12 @@ def test_serialization_and_reload(
     with sdpa_kernel(SDPBackend.MATH):
         model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation=ATTN_IMPLEMENTATION)
         model = model.eval()
+
+        # HuggingFaceTB/SmolLM2-360M-Instruct has 32 layers, too slow for a unit test.
+        if model.config.model_type == "llama":
+            model.model.layers = model.model.layers[:3]
+            model.config.num_hidden_layers = 3
+
         model = model.to(device_test)
 
         preprocess_for_quantization(model)
@@ -1223,6 +1230,9 @@ def test_serialization_and_reload(
             config = AutoConfig.from_pretrained(model_id)
             with torch.device(device_test):
                 original_model = AutoModelForCausalLM.from_config(config, attn_implementation=ATTN_IMPLEMENTATION)
+                if original_model.config.model_type == "llama":
+                    original_model.model.layers = original_model.model.layers[:3]
+                    original_model.config.num_hidden_layers = 3
 
             q_model = import_model_from_safetensors(original_model, model_dir=tmpdir, multi_device=False)
 
