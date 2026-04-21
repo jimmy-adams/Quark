@@ -118,6 +118,19 @@ MXandBFP_remove_fused_qdq_mp_output_tensor = np.array(
     ],
 ).astype(np.float32)
 
+MXandBFP_exclude_output_quantization_mp_output_tensor = np.array(
+    [
+        [
+            [
+                [-0.00289917, -0.07128906, -0.05224609, -0.1328125],
+                [-0.03808594, -0.06640625, -0.17968750, -0.1328125],
+                [-0.00659180, -0.07324219, -0.05517578, -0.12304688],
+                [-0.06201172, -0.08789062, -0.17578125, -0.09960938],
+            ]
+        ]
+    ],
+).astype(np.float32)
+
 MXandInt16_standard_mp_output_tensor = np.array(
     [
         [
@@ -332,6 +345,24 @@ def prepare_MXandBFP_remove_fused_qdq_config():
     return Config(global_quant_config=quant_config)
 
 
+def prepare_MXandBFP_exclude_output_quantization_config():
+    """
+    This config will exclude the output quantization of the Conv node.
+    """
+    quant_config = QuantizationConfig(
+        calibrate_method=CalibrationMethod.MinMax,
+        quant_format=ExtendedQuantFormat.QDQ,
+        activation_type=ExtendedQuantType.QBFP,
+        weight_type=ExtendedQuantType.QMX,
+        extra_options={
+            "AddQDQPairToWeight": False,
+            "NodesToExcludeOutputQuantization": ["/conv21/Conv", "/conv22/Conv"],
+        },
+    )
+
+    return Config(global_quant_config=quant_config)
+
+
 def prepare_MXandInt16_standard_config():
     quant_config = QuantizationConfig(
         calibrate_method=CalibrationMethod.MinMax,
@@ -519,6 +550,16 @@ class TestTensorQuantize(unittest.TestCase):
         output = tensor_quantize(tmpdir, quant_config)
         comp_equal = np.allclose(output, MXandBFP_remove_fused_qdq_mp_output_tensor, atol=1e-2)
         self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_quantize_MXandBFP_exclude_output_quantization_mix_precision(self, tmpdir: str):
+        """
+        To test the new "NodesToExcludeOutputQuantization" option's functionality.
+        """
+        quant_config = prepare_MXandBFP_exclude_output_quantization_config()
+        output = tensor_quantize(tmpdir, quant_config)
+        comp_equal = np.allclose(output, MXandBFP_exclude_output_quantization_mp_output_tensor, atol=1e-2)
+        self.assertTrue(np.all(comp_equal))
 
     @use_temporary_directory
     def test_quantize_MXandInt16_standard_mix_precision(self, tmpdir: str):

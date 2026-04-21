@@ -719,6 +719,7 @@ NhwcConv
 nn
 NodeProto
 NodesToQuantize
+NodesToExcludeOutputQuantization
 nohup
 NoInputQDQShared
 NonMaxSuppression
