@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <mutex>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 
 namespace ryzenai::onnx_utils::SharedBuffer {
@@ -56,12 +57,23 @@ struct Core {
         buffer_ = {};
         buffer_ = allocator_.AllocateBuffer(required_buffer_size);
 
+        // Reallocation invalidates every node's XRT BO handle, not just one
+        // per (group, key). Track forced rebinds per (group, node, key) so
+        // each node re-binds on its next Validate. The pair-based version
+        // let the first session to Validate consume the entry; subsequent
+        // sessions then relied on the (ptr == expected_ptr) shortcut, which
+        // spuriously succeeds when the new buffer lands at the same address
+        // and that slice's length did not change. Those sessions kept
+        // stale XRT BOs and the NPU read garbage.
         if (with_forced_rebinds_)
           for (auto& [group_name_to_rebind, group] : groups_)
-            for (auto& [key_to_rebind, _] : group.allocations_map)
-              forced_rebinds_.emplace(
-                std::make_pair(group_name_to_rebind, key_to_rebind)
-              );
+            for (auto& [node_name_to_rebind, _reqs] : group.requirements_map)
+              for (auto& [key_to_rebind, _alloc] : group.allocations_map)
+                forced_rebinds_.emplace(
+                  std::make_tuple(
+                    group_name_to_rebind, node_name_to_rebind, key_to_rebind
+                  )
+                );
       }
     }
 
@@ -81,7 +93,7 @@ struct Core {
     const auto expected_len = alloc.length;
     const auto already_okay = ptr == expected_ptr && len >= expected_len;
     const auto force_rebind =
-      forced_rebinds_.erase(std::make_pair(group_name, key)) > 0;
+      forced_rebinds_.erase(std::make_tuple(group_name, node_name, key)) > 0;
 
     if (already_okay && !force_rebind) return std::nullopt;
 
@@ -221,8 +233,8 @@ struct Core {
  private:
   std::mutex mtx_;
   std::unordered_map<std::string, Group> groups_;  // group_name is key
-  std::set<std::pair<std::string, std::string>>
-    forced_rebinds_;  // group name + key pairs that must be rebound
+  std::set<std::tuple<std::string, std::string, std::string>>
+    forced_rebinds_;  // (group, node, key) triples that must be rebound
 
   RyzenMM::NPUAllocator<'SHBU'> allocator_;
   RyzenMM::BufferRef buffer_;

@@ -98,7 +98,12 @@ void AMDMatMulNBitsKernel::initialize(
   initializeKernels();
   // Weights shape
   std::vector<size_t> consts_shape_dd = {size};
-  // Constant tensors
+  // Constant tensors.  DD's `allocate_xrt_bo` probes the host-pointer
+  // page protection and picks `access_mode::read` for PAGE_READONLY
+  // (ORT external-data mmap) or `access_mode::none` for PAGE_READWRITE
+  // (RMM-allocated buffers, JIT reloads, etc.).  No EP-side copy needed.
+  // This behaviour relies on the DD-side auto-selection that landed in
+  // https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch/pull/4441.
   NPUTensor packed_const_tensor = {
     (uint8_t*)preformat_consts, consts_shape_dd, "uint8"
   };

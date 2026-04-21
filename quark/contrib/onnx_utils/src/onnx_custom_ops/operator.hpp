@@ -111,6 +111,7 @@ struct Operator : Ort::CustomOpBase<Operator<Kernel, Name>, Kernel> {
         session_configs[key] =
           session_options_.GetConfigEntry(epkey_vitisai.c_str());
       } else if (session_options_.HasConfigEntry(key.c_str())) {
+        ryzenai::WarnUnprefixedSessionOption(key);
         session_configs[key] = session_options_.GetConfigEntry(key.c_str());
       } else {
         session_configs[key] = "";

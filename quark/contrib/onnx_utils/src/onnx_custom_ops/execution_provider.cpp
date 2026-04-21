@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <unordered_set>
 
 #include "execution_provider.hpp"
 #include "execution_provider_cpugate.hpp"
@@ -447,6 +448,14 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
   }
 
   std::optional<std::string> GetSessionOptionValue(std::string key) const {
+    // Mirror `buildSessionConfigs` in `operator.hpp`: check prefixed keys
+    // first, then fall back to the unprefixed key. Callers set keys both
+    // ways (OGA uses `ep.ryzenailightexecutionprovider.*` via
+    // `add_provider_for_devices(...)`, tests/tools use bare keys via
+    // `add_session_config_entry(...)`).  Without the unprefixed fallback,
+    // `IsGPUMemoryRequired()` fails to observe `hybrid_opt_token_backend=npu`
+    // for tests and returns a GPU allocator for NPU-only sessions, which
+    // then fails D3D12 initialization for large initializers.
     const auto rai_key = raiep_prefix_ + key;
     const auto vai_key = vaiep_prefix_ + key;
 
@@ -454,6 +463,9 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
       return session_options_.GetConfigEntry(rai_key.c_str());
     } else if (session_options_.HasConfigEntry(vai_key.c_str())) {
       return session_options_.GetConfigEntry(vai_key.c_str());
+    } else if (session_options_.HasConfigEntry(key.c_str())) {
+      WarnUnprefixedSessionOption(key);
+      return session_options_.GetConfigEntry(key.c_str());
     }
 
     return std::nullopt;
@@ -651,9 +663,24 @@ struct EpFactory : OrtEpFactory {
     const OrtHardwareDevice* const*, const OrtKeyValuePairs* const*, size_t,
     const OrtSessionOptions* session_options, const OrtLogger*, OrtEp** ep
   ) noexcept {
-    api_->AddSessionConfigEntry(
-      (OrtSessionOptions*)session_options, "custom_allocator", "RMM"
-    );
+    // Default `custom_allocator=RMM` if the caller didn't set it.  Check all
+    // three possible forms (prefixed RAI, prefixed VAI, unprefixed) to avoid
+    // ORT's "config already exists, will be overwritten" warning and to avoid
+    // tripping `WarnUnprefixedSessionOption` on our own default write.  The
+    // unprefixed branch still fires the deprecation warning when `Ep`
+    // subsequently reads it via `GetSessionOptionValue`.
+    const Ort::ConstSessionOptions opts{session_options};
+    const auto rai_custom_alloc =
+      std::string{raiep_prefix_} + "custom_allocator";
+    const auto vai_custom_alloc =
+      std::string{vaiep_prefix_} + "custom_allocator";
+    if (!opts.HasConfigEntry(rai_custom_alloc.c_str()) &&
+        !opts.HasConfigEntry(vai_custom_alloc.c_str()) &&
+        !opts.HasConfigEntry("custom_allocator")) {
+      api_->AddSessionConfigEntry(
+        (OrtSessionOptions*)session_options, rai_custom_alloc.c_str(), "RMM"
+      );
+    }
 
     *ep = new Ep(api_, Ort::ConstSessionOptions(session_options));
 
@@ -721,6 +748,27 @@ struct EpFactory : OrtEpFactory {
 
 IExecutionProvider* GetCurrentExecutionProvider() {
   return Ep::CurrentThreadInstance.load(std::memory_order_relaxed);
+}
+
+void WarnUnprefixedSessionOption(const std::string& key) {
+  // Dedup: emit once per distinct key per process. Kernels are constructed
+  // per node per session — without this guard a typical LLM graph would
+  // produce hundreds of identical lines on stderr.
+  static std::mutex mtx;
+  static std::unordered_set<std::string> warned;
+  {
+    std::lock_guard<std::mutex> lock(mtx);
+    if (!warned.insert(key).second) return;
+  }
+  std::cerr << "RyzenAI EP: session option \"" << key
+            << "\" was passed unprefixed via add_session_config_entry(...). "
+               "This is deprecated -- pass EP options via "
+               "AppendExecutionProvider / add_provider_for_devices so they "
+               "arrive as \"ep.ryzenailightexecutionprovider."
+            << key
+            << "\". Support for the unprefixed form may be removed in a "
+               "future release."
+            << std::endl;
 }
 
 std::shared_ptr<CPUGate::Op> ExecutionProviderExtensions::CreateCPUOp(

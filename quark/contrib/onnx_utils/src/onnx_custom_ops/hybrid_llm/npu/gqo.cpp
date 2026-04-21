@@ -876,6 +876,11 @@ void AMDGQOKernel::initializeMatMulNBits(
 
   std::vector<size_t> consts_shape_dd = {size};
 
+  // DD's `allocate_xrt_bo` auto-selects `access_mode::read` for
+  // PAGE_READONLY host memory and `access_mode::none` for writable
+  // memory.  No EP-side copy needed.  Relies on the DD-side auto-
+  // selection from
+  // https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch/pull/4441.
   Tensor packed_const_tensor = {
     const_cast<uint8_t*>(preformat_consts), consts_shape_dd, "uint8"
   };

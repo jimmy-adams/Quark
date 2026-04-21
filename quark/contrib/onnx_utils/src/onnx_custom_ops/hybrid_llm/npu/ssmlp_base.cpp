@@ -637,7 +637,11 @@ void SSMLPBase<T>::initialize(
 ) {
   // Weights shape
   std::vector<size_t> consts_shape_dd = {size};
-  // Constant tensors
+  // Constant tensors.  DD's `allocate_xrt_bo` auto-selects
+  // `access_mode::read` / `::none` based on the host-pointer page
+  // protection; no EP-side copy needed.  Relies on the DD-side auto-
+  // selection from
+  // https://gitenterprise.xilinx.com/VitisAI/DynamicDispatch/pull/4441.
   Tensor packed_const_tensor = {
     (uint8_t*)preformat_consts, consts_shape_dd, "uint8"
   };

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <string>
 #include <utility>
 
 #define RYZENAI_EP_PERFORMANCE_COUNTERS_DEBUG 0
@@ -86,6 +87,17 @@ struct IExecutionProvider {
 
 // must be called only from kernel constructor
 IExecutionProvider* GetCurrentExecutionProvider();
+
+// Emit a one-shot (per process, per distinct key) deprecation warning for
+// session-option keys that were passed unprefixed via
+// `add_session_config_entry(...)` instead of as provider options (via
+// `AppendExecutionProvider` / `add_provider_for_devices`, which yield
+// `ep.ryzenailightexecutionprovider.<key>` /
+// `ep.vitisaiexecutionprovider.<key>`). Called from the unprefixed-fallback
+// branch of both `Ep::GetSessionOptionValue` (execution_provider.cpp) and
+// `Operator<Kernel>::buildSessionConfigs` (operator.hpp).  The unprefixed
+// fallback still works; support for it may be removed in a future release.
+void WarnUnprefixedSessionOption(const std::string& key);
 
 struct ExecutionProviderExtensions {
   RYZENAI_EP_FORCE_INLINE bool IsEPAvailable() const noexcept { return ep_; };
