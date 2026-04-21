@@ -212,11 +212,16 @@ def t_exponent(t: torch.Tensor) -> torch.Tensor:
 
 def even_round(max_abs: torch.Tensor, dtype: Dtype | str) -> torch.Tensor:
     f32_min_normal = 2 ** (-127 + 1)
-    eps = f32_min_normal * (max_abs == 0).type(max_abs.dtype)
+    zero_fill_value = torch.tensor(f32_min_normal, dtype=max_abs.dtype).to(torch.float32).item()
+    if max_abs.dtype == torch.float32:
+        max_abs_float32 = max_abs.clone()
+    else:
+        max_abs_float32 = max_abs.to(torch.float32)
 
-    nan_mask = torch.isnan(max_abs)
-    max_abs = max_abs.to(torch.float32).view(torch.int32)
-    ebits, mbits, emax = get_dtype_params(dtype)
+    nan_mask = torch.isnan(max_abs_float32)
+    zero_mask = max_abs_float32 == 0
+    max_abs_as_int32 = max_abs_float32.view(torch.int32)
+    _ebits, mbits, emax = get_dtype_params(dtype)
 
     # Rounding strategy between [2**n, 2**(n+1)]:
     # x in [2**n, 2**n *(1 + 0.5 + 0.25)[ => round to 2**n
@@ -228,17 +233,21 @@ def even_round(max_abs: torch.Tensor, dtype: Dtype | str) -> torch.Tensor:
     # Mask for the 9 leftmost bits (1 sign, 8 exponent) of the float32 representation.
     fp32_sign_exponent_mask = ((1 << (8 + 1)) - 1) << 23
 
-    max_abs = (max_abs + val_to_add) & fp32_sign_exponent_mask
-    max_abs = max_abs.view(torch.float32)
-
-    max_abs.masked_fill_(nan_mask, float("nan"))
+    # Use in-place integer operations to avoid creating large temporary tensors.
+    max_abs_as_int32.add_(val_to_add)
+    max_abs_as_int32.bitwise_and_(fp32_sign_exponent_mask)
+    max_abs_float32 = max_abs_as_int32.view(torch.float32)
+    max_abs_float32.masked_fill_(zero_mask, zero_fill_value)
+    max_abs_float32.masked_fill_(nan_mask, float("nan"))
+    max_abs_float32.log2_()
+    max_abs_float32.floor_()
+    max_abs_float32.sub_(emax)
+    max_abs_float32.clamp_(min=-127, max=127)
+    max_abs_float32.exp2_()
 
     # See section 6.3 of https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf
     # for the computation below.
-    scale_e8m0_unbiased = torch.floor(torch.log2(max_abs + eps)) - emax
-    scale_e8m0_unbiased = torch.clamp(scale_e8m0_unbiased, min=-127, max=127)
-    scale_float = torch.pow(2, scale_e8m0_unbiased)
-    return scale_float
+    return max_abs_float32
 
 
 def count_calibration_tokens(
