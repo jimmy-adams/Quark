@@ -13,14 +13,14 @@ from torch.nn.parameter import Parameter
 
 from quark.torch.algorithm.rotation.hadamard import _get_hadamard_K
 from quark.torch.algorithm.rotation.rotation_utils import HadamardTransform, OrthogonalTransform
-from quark.torch.export.constants import AWQ_LOAD_MAP, AWQ_SAVE_MAP, SCALED_MM_AVAILABLE_DEV
+from quark.torch.export.constants import SCALED_MM_AVAILABLE_DEV
 from quark.torch.export.nn.modules.qparamslinear_builder import create_builder
+from quark.torch.export.nn.modules.quark_linear_base import QuarkLinearBase
 from quark.torch.export.nn.modules.realquantizer import RealQuantizerBase, SequentialRealQuantizer
-from quark.torch.export.utils import _fix_loaded_weights_key_mismatch, _fix_state_dict_key_on_save
 from quark.torch.quantization.config.config import AlgoConfig, QLayerConfig, RotationConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.nn.modules.quantize_linear import QuantLinear
-from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT, e4m3fn_to_e4m3fnuz
+from quark.torch.utils import e4m3fn_to_e4m3fnuz
 
 
 def normalize_e4m3fn_to_e4m3fnuz(
@@ -54,7 +54,7 @@ class QparamsOperator(torch.nn.Module):
         self.output_quantizer: RealQuantizerBase | SequentialRealQuantizer | None = None
 
 
-class QParamsLinear(torch.nn.Linear, QparamsOperator):
+class QParamsLinear(torch.nn.Linear, QparamsOperator, QuarkLinearBase):
     def __init__(
         self,
         linear: nn.Linear,
@@ -82,29 +82,6 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
     # allocation operation, reducing the time of inplace ops replacement.
     def reset_parameters(self) -> None:
         pass
-
-    @classmethod
-    def from_module(
-        cls,
-        linear: nn.Linear,
-        custom_mode: str,
-        pack_method: str | None = "reorder",
-        quant_config: QLayerConfig | None = None,
-        algo_config: list[AlgoConfig] | None = None,
-    ) -> "QParamsLinear":
-        """
-        Build a QParamsLinear from a QuantLinear or nn.Linear.
-        Initialize the shape and data type of weight and bias in importing.
-        Initialize weight and bias in exporting.
-        """
-        qparamslinear = cls(
-            linear=linear,
-            custom_mode=custom_mode,
-            pack_method=pack_method,
-            quant_config=quant_config,
-            algo_config=algo_config,
-        )
-        return qparamslinear
 
     def can_use_fp8_kernel(self) -> bool:
         """check use_fp8_kernel or not"""
@@ -323,85 +300,6 @@ class QParamsLinear(torch.nn.Linear, QparamsOperator):
             return x
         else:
             return x
-
-    def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
-        """
-        We consider state_dict keys to be `weight_scale`, `weight_zero_point` as in the serialized checkpoint / external user-facing keys, instead of `weight_quantizer.scale`, etc. that are used only internally.
-        Thus the logic below does the mapping from keys as:
-        - `weight_quantizer.scale` to `weight_scale`.
-        - `weight_quantizer.0.scale` to `weight_scale`.
-        - `weight_quantizer.1.scale` to `weight_scale_2`.
-        - etc.
-        """
-        destination_local = super().state_dict(*args, prefix=prefix, keep_vars=keep_vars)
-
-        # Following a change in Transformers 4.57, we move to avoid overriding the state_dict method here.
-        # See context in #3665.
-        # TODO: Remove once we drop transformers<=4.56 support.
-        if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
-            for key in list(destination_local.keys()):
-                new_key = _fix_state_dict_key_on_save(key)[0]
-                if key != new_key:
-                    destination_local[new_key] = destination_local.pop(key)
-
-            if self._custom_mode == "awq":
-                for quark_name, awq_name in AWQ_SAVE_MAP.items():
-                    for key in list(destination_local.keys()):
-                        if (prefix + quark_name) == key:
-                            destination_local[prefix + awq_name] = destination_local[key]
-                            del destination_local[key]
-
-        is_mx_export = (
-            self.weight_quantizer is not None
-            and not isinstance(self.weight_quantizer, SequentialRealQuantizer)
-            and self.weight_quantizer.qspec.dtype.value == "mx"
-        )
-        if is_mx_export:
-            assert self.weight_quantizer is not None
-            assert self.weight_quantizer.qspec.mx_element_dtype is not None, "mx_element_dtype should not be None"
-            mx_element_dtype = self.weight_quantizer.qspec.mx_element_dtype.value
-            reshape_shape = 17 if mx_element_dtype == "fp4" else 25
-            scale_weight_shape = list(self.weight.shape)
-            scale_weight = self.weight.reshape(-1, reshape_shape)
-            scale = scale_weight[:, :1].reshape(scale_weight_shape[0], -1).contiguous()
-            weight = scale_weight[:, 1:].reshape(scale_weight_shape[0], -1).contiguous()
-            destination_local[prefix + "weight"] = weight
-            destination_local[prefix + "weight_scale"] = scale.view(torch.uint8)
-
-        if destination is not None:
-            destination.update(destination_local)
-        else:
-            destination = destination_local
-
-        return destination
-
-    def _load_from_state_dict(
-        self,
-        state_dict: dict[str, Any],
-        prefix: str,
-        local_metadata: dict[str, Any],
-        strict: bool,
-        missing_keys: list[str],
-        unexpected_keys: list[str],
-        error_msgs: list[str],
-    ) -> None:
-        # TODO: Remove once we drop transformers<=4.56 support.
-        if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
-            state_dict = _fix_loaded_weights_key_mismatch(
-                state_dict, weight_format="real_quantized", custom_mode=self._custom_mode
-            )
-
-            if self._custom_mode == "awq":
-                for quark_name, awq_name in AWQ_LOAD_MAP.items():
-                    if quark_name != awq_name:
-                        keys = [key for key in state_dict if (prefix + quark_name) == key]
-                        for key in keys:
-                            state_dict[prefix + awq_name] = state_dict[key]
-                            del state_dict[key]
-
-        super()._load_from_state_dict(
-            state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
-        )  # type: ignore
 
 
 class QParamsLinearWithRotation(QParamsLinear):

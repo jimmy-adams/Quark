@@ -19,6 +19,7 @@ from quark.torch.algorithm.rotation.rotation import RotationProcessor
 from quark.torch.algorithm.rotation.rotation_utils import InputRotationWrapperHadamard, InputRotationWrapperOrthogonal
 from quark.torch.export.constants import (
     AWQ_LOAD_MAP,
+    AWQ_SAVE_MAP,
     LOAD_MAP,
     LOAD_MAP_MULTI,
     MISMATCHING_PARAMETERS_NAMES,
@@ -58,6 +59,8 @@ __all__ = [
     "_fix_loaded_weights_key_mismatch",
     "_fix_state_dict_key_on_save",
     "get_state_dict_for_export",
+    "apply_export_state_dict_mappings",
+    "fix_loaded_state_dict_mismatch",
 ]
 
 
@@ -617,3 +620,60 @@ def _fix_state_dict_key_on_save(key: str) -> tuple[str, bool]:
         key = prefix + "." + tensor_name + "_" + qparam_type + suffix
 
     return key, True
+
+
+def apply_export_state_dict_mappings(module: Any, destination_local: dict[str, torch.Tensor], prefix: str) -> None:
+    """Apply shared key remapping and special export payload handling."""
+    from quark.torch.export.nn.modules.realquantizer import SequentialRealQuantizer
+    from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
+
+    if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+        for key in list(destination_local.keys()):
+            new_key = _fix_state_dict_key_on_save(key)[0]
+            if key != new_key:
+                destination_local[new_key] = destination_local.pop(key)
+
+        if module._custom_mode == "awq":
+            for quark_name, awq_name in AWQ_SAVE_MAP.items():
+                for key in list(destination_local.keys()):
+                    if prefix + quark_name == key:
+                        destination_local[prefix + awq_name] = destination_local[key]
+                        del destination_local[key]
+
+    is_mx_export = (
+        module.weight_quantizer is not None
+        and not isinstance(module.weight_quantizer, SequentialRealQuantizer)
+        and module.weight_quantizer.qspec.dtype.value == "mx"
+    )
+    if is_mx_export:
+        assert module.weight_quantizer is not None
+        assert module.weight_quantizer.qspec.mx_element_dtype is not None, "mx_element_dtype should not be None"
+        mx_element_dtype = module.weight_quantizer.qspec.mx_element_dtype.value
+        reshape_shape = 17 if mx_element_dtype == "fp4" else 25
+        scale_weight_shape = list(module.weight.shape)
+        scale_weight = module.weight.reshape(-1, reshape_shape)
+        scale = scale_weight[:, :1].reshape(scale_weight_shape[0], -1).contiguous()
+        weight = scale_weight[:, 1:].reshape(scale_weight_shape[0], -1).contiguous()
+        destination_local[prefix + "weight"] = weight
+        destination_local[prefix + "weight_scale"] = scale.view(torch.uint8)
+
+
+def fix_loaded_state_dict_mismatch(module: Any, state_dict: dict[str, Any], prefix: str) -> dict[str, Any]:
+    """Apply shared key mismatch fixes before loading into a module."""
+    from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
+
+    if QPARAMSLINEAR_OVERRIDES_STATE_DICT:
+        state_dict = _fix_loaded_weights_key_mismatch(
+            state_dict,
+            weight_format="real_quantized",
+            custom_mode=module._custom_mode,
+        )
+
+        if module._custom_mode == "awq":
+            for quark_name, awq_name in AWQ_LOAD_MAP.items():
+                if quark_name != awq_name:
+                    keys = [key for key in state_dict if (prefix + quark_name) == key]
+                    for key in keys:
+                        state_dict[prefix + awq_name] = state_dict[key]
+                        del state_dict[key]
+    return state_dict
