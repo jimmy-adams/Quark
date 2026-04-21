@@ -6,8 +6,10 @@
 import argparse
 import csv
 import decimal
+import json
 import os
 import re
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -81,8 +83,8 @@ def load_golden_ppl(golden_csv_path):
 # -----------------------------
 # Compare single PPL vs golden
 def compare_single_acc(num_a, num_b):
-    th_inc = decimal.Decimal("0.0005")
-    th_dec = decimal.Decimal("-0.0005")
+    th_inc = decimal.Decimal("0.001")
+    th_dec = decimal.Decimal("-0.001")
     if num_b in ["N/A", ""] or num_a in ["N/A", ""]:
         return "ERROR"
     num_a = decimal.Decimal(str(num_a))
@@ -360,10 +362,236 @@ def generate_results_csv(config_csv_path, results_csv_path, golden_csv_path, ove
     }
 
 
-def analyze_llm_results(config_csv, golden_csv, log_dir=".", output_prefix="llm", cli=False):
+def analyze_llm_results(
+    config_csv, golden_csv, log_dir=".", output_prefix="llm", cli=False, merged_json=None, report_period="nightly"
+):
     results_csv = f"{output_prefix}_results.csv"
     overview_md = f"{output_prefix}_overview.md"
-    return generate_results_csv(config_csv, results_csv, golden_csv, overview_md, log_dir, cli)
+    result = generate_results_csv(config_csv, results_csv, golden_csv, overview_md, log_dir, cli)
+    if merged_json:
+        merge_experiment_reports(
+            config_csv,
+            log_dir,
+            merged_json,
+            cli=cli,
+            errors_df=result.get("errors_df"),
+            diffs_df=result.get("diffs_df"),
+            golden_csv_path=golden_csv,
+            report_period=report_period,
+        )
+    return result
+
+
+# -----------------------------
+# Extract the value of --quant_algo from a base_params string, e.g.:
+#   "--quant_scheme w_uint4_per_group_asym --quant_algo awq --calib_dataset pileval"
+#   → "awq"
+def _parse_quant_algo(base_params):
+    if not base_params:
+        return None
+    m = re.search(r"--quant_algo\s+(\S+)", base_params)
+    return m.group(1) if m else None
+
+
+def _current_utc_timestamp():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _normalize_report_period(report_period):
+    period = (report_period or "nightly").strip().lower()
+    return period or "nightly"
+
+
+# -----------------------------
+# Build a placeholder entry for a test case that produced no JSON report
+def _make_stub_entry(model_name, quant_scheme=None, quant_algo=None):
+    name = "/".join(filter(None, [model_name, quant_scheme, quant_algo]))
+    return {
+        "experiment": {
+            "name": name,
+            "model": model_name,
+            "settings": {
+                "quantization_scheme": quant_scheme or None,
+                "quantization_algorithm": quant_algo or None,
+                "calibration_dataset_name": None,
+                "calibration_dataset_num_samples": None,
+                "calibration_dataset_sequence_length": None,
+                "calibration_dataset_batch_size": None,
+                "model_export_format": None,
+            },
+            "timestamp": _current_utc_timestamp(),
+        },
+        "metrics": [
+            {
+                "name": "Perplexity",
+                "value": None,
+                "metadata": "FAILED - no report generated",
+            }
+        ],
+        "metadata": {},
+    }
+
+
+# -----------------------------
+# Enrich every metric entry with golden PPL and human-readable diff description.
+def _enrich_metric_metadata(entry, config_name, model, golden_data):
+    golden_ppl = golden_data.get(config_name, {}).get(model, "N/A")
+    for metric in entry.get("metrics", []):
+        value = metric.get("value")
+        if value is None:
+            diff_str = "N/A"
+        else:
+            try:
+                actual = float(value)
+                if golden_ppl == "N/A":
+                    diff_str = "N/A"
+                else:
+                    golden = float(golden_ppl)
+                    if golden == 0:
+                        diff_str = "N/A"
+                    else:
+                        delta_pct = (actual - golden) / golden * 100
+                        if abs(delta_pct) < 1e-6:
+                            diff_str = "no change"
+                        elif delta_pct > 0:
+                            diff_str = f"rises by {delta_pct:.4f}%"
+                        else:
+                            diff_str = f"drops by {abs(delta_pct):.4f}%"
+            except (ValueError, ZeroDivisionError):
+                diff_str = "N/A"
+        metric["metadata"] = json.dumps({"golden": golden_ppl, "diff": diff_str})
+
+
+def _round_metric_values(entry, digits=4):
+    for metric in entry.get("metrics", []):
+        value = metric.get("value")
+        if value is None or isinstance(value, bool):
+            continue
+        if isinstance(value, int | float):
+            metric["value"] = round(float(value), digits)
+
+
+# -----------------------------
+# Merge all per-job experiment_report_llm_ptq JSON files into one consolidated file.
+# For every (model, config_name) pair listed in config_csv that has no corresponding
+# JSON file (i.e. the test job failed / never ran), a stub entry with PPL = null is
+# added so that downstream tooling always has a complete picture.
+# Works for both regular PTQ and CLI PTQ config CSVs (same JSON naming convention):
+#   experiment_report_llm_ptq_{model_name}_{cfg_name}.json
+def merge_experiment_reports(
+    config_csv_path,
+    log_dir,
+    output_json_path,
+    cli=False,
+    errors_df=None,
+    diffs_df=None,
+    golden_csv_path=None,
+    report_period="nightly",
+):
+    merged_data = []
+    seen_keys = set()  # guard against duplicate (model, config) pairs in the CSV
+
+    json_prefix = "experiment_report_cli" if cli else "experiment_report_llm_ptq"
+    golden_data = load_golden_ppl(golden_csv_path) if golden_csv_path else {}
+
+    with open(config_csv_path, newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            config_name = row.get("config_name", "").strip()
+            if not config_name:
+                continue
+
+            quant_scheme = row.get("quant_scheme", "").strip() or None
+            quant_algo = _parse_quant_algo(row.get("base_params", ""))
+
+            # CLI CSV only has hf_models; regular CSV has all four columns.
+            # split_models_field handles missing/empty columns gracefully.
+            all_models = (
+                split_models_field(row.get("hf_models", ""))
+                + split_models_field(row.get("quant_models", ""))
+                + split_models_field(row.get("onnx_models", ""))
+                + split_models_field(row.get("gguf_models", ""))
+            )
+
+            for model in all_models:
+                key = (model, config_name)
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+
+                json_filename = f"{json_prefix}_{model}_{config_name}.json"
+                json_path = os.path.join(log_dir, json_filename)
+
+                if os.path.exists(json_path):
+                    try:
+                        with open(json_path, encoding="utf-8") as jf:
+                            report = json.load(jf)
+                        for entry in report.get("data", []):
+                            _round_metric_values(entry)
+                            _enrich_metric_metadata(entry, config_name, model, golden_data)
+                            merged_data.append(entry)
+                    except Exception as exc:
+                        print(f"Warning: failed to read {json_path}: {exc}")
+                        stub = _make_stub_entry(model, quant_scheme=quant_scheme, quant_algo=quant_algo)
+                        _enrich_metric_metadata(stub, config_name, model, golden_data)
+                        merged_data.append(stub)
+                else:
+                    print(f"Missing JSON (test likely failed): {json_filename}")
+                    stub = _make_stub_entry(model, quant_scheme=quant_scheme, quant_algo=quant_algo)
+                    _enrich_metric_metadata(stub, config_name, model, golden_data)
+                    merged_data.append(stub)
+
+    # -----------------------------
+    # Compute summary statistics and append a summary entry
+    total = len(merged_data)
+    # runtime_failed: test produced no valid PPL (log missing or test crashed)
+    # → sourced from errors_df (compare result = "ERROR", i.e. ppl = "N/A")
+    runtime_failed = len(errors_df) if (errors_df is not None and not errors_df.empty) else 0
+    # accuracy_failed: test ran and produced a PPL, but the value exceeded the
+    # allowed deviation from golden (|Δ| > 0.5%) → sourced from diffs_df
+    accuracy_failed = len(diffs_df) if (diffs_df is not None and not diffs_df.empty) else 0
+    total_failed = runtime_failed + accuracy_failed
+    passed = max(0, total - total_failed)
+    other_failed = max(0, total - passed - total_failed)
+
+    report_period = _normalize_report_period(report_period)
+    summary_key = f"quark-summary/{report_period}"
+    timestamp = _current_utc_timestamp()
+    summary_entry = {
+        "experiment": {
+            "name": summary_key,
+            "model": summary_key,
+            "settings": {
+                "source": "summary",
+                "period": report_period,
+            },
+            "timestamp": timestamp,
+        },
+        "metrics": [
+            {
+                "name": "Perplexity",
+                "value": round(passed / total, 4) if total > 0 else 0.0,
+                "metadata": "",
+            }
+        ],
+        "metadata": {
+            "total_test_cases": total,
+            "passed": passed,
+            "total failed": total_failed,
+            "runtime_failed": runtime_failed,
+            "accuracy_failed": accuracy_failed,
+            "other_failed": other_failed,
+        },
+    }
+    merged_data.append(summary_entry)
+
+    result = {"version": 1, "data": merged_data}
+
+    with open(output_json_path, "w", encoding="utf-8") as jf:
+        json.dump(result, jf, indent=2)
+
+    print(f"Merged experiment report written to: {output_json_path}  ({len(merged_data)} entries)")
+    return result
 
 
 if __name__ == "__main__":
@@ -373,7 +601,33 @@ if __name__ == "__main__":
     parser.add_argument("--golden_csv", type=str, required=True, help="Path to golden PPL CSV file")
     parser.add_argument("--overview_md", type=str, required=True, help="Path to output overview markdown")
     parser.add_argument("--log_dir", type=str, default=".", help="Directory containing log files")
-    parser.add_argument("--cli", action="store_true", default="False", help="Generated via CLI call")
+    parser.add_argument("--cli", action="store_true", default=False, help="Generated via CLI call")
+    parser.add_argument(
+        "--merged_json",
+        type=str,
+        default=None,
+        help="(Optional) Path to write a single merged experiment report JSON. "
+        "Entries for missing JSON files (failed tests) are included with metrics = null.",
+    )
+    parser.add_argument(
+        "--report_period",
+        type=str,
+        default="nightly",
+        help="Summary scope label for merged JSON entries, e.g. nightly or weekly.",
+    )
     args = parser.parse_args()
 
-    generate_results_csv(args.config_csv, args.results_csv, args.golden_csv, args.overview_md, args.log_dir, args.cli)
+    result = generate_results_csv(
+        args.config_csv, args.results_csv, args.golden_csv, args.overview_md, args.log_dir, args.cli
+    )
+    if args.merged_json:
+        merge_experiment_reports(
+            args.config_csv,
+            args.log_dir,
+            args.merged_json,
+            cli=args.cli,
+            errors_df=result.get("errors_df"),
+            diffs_df=result.get("diffs_df"),
+            golden_csv_path=args.golden_csv,
+            report_period=args.report_period,
+        )

@@ -1409,7 +1409,7 @@ jobs:
       with:
         docker-image: rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1
         accelerator-version: cpu
-        command: "bash -c 'set -e && cd ${{ github.workspace }} && pip install -r tools/ci/requirements.txt && echo \"[INFO] Generating CSV from YAML...\" && python tools/ci/generate_llm_ptq_cfg_csv.py --yaml matrix.yml --csv logs_regression_test/llm_config.csv && python tools/ci/generate_llm_ptq_cli_cfg_csv.py --yaml cli_matrix.yml --csv logs_regression_test/llm_cli_config.csv && echo \"[INFO] Analyzing regression results...\" && python tools/ci/analyze_torch_results.py --llm_config_csv logs_regression_test/llm_config.csv --llm_cli_config_csv logs_regression_test/llm_cli_config.csv --llm_golden_csv tools/ci/golden/llm_MI250_accs.csv --vision_golden_csv tools/ci/golden/vision_MI210_accs.csv --diffusers_golden_csv tools/ci/golden/diffusers_MI210.csv --log_dir logs_regression_test/ --output_dir logs_regression_test/ && echo \"[INFO] Building sphinx report...\" && cd docs && bash install_requirements.sh && pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme && cd ../tools/ci/ && cp -r ../../logs_regression_test/* ./sphinx_reg_result/ && sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback'"
+        command: "bash -c 'set -e && cd ${{ github.workspace }} && pip install -r tools/ci/requirements.txt && echo \"[INFO] Generating CSV from YAML...\" && python tools/ci/generate_llm_ptq_cfg_csv.py --yaml matrix.yml --csv logs_regression_test/llm_config.csv && python tools/ci/generate_llm_ptq_cli_cfg_csv.py --yaml cli_matrix.yml --csv logs_regression_test/llm_cli_config.csv && echo \"[INFO] Analyzing regression results...\" && python tools/ci/analyze_torch_results.py --llm_config_csv logs_regression_test/llm_config.csv --llm_cli_config_csv logs_regression_test/llm_cli_config.csv --llm_golden_csv tools/ci/golden/llm_MI250_accs.csv --vision_golden_csv tools/ci/golden/vision_MI210_accs.csv --diffusers_golden_csv tools/ci/golden/diffusers_MI210.csv --log_dir logs_regression_test/ --output_dir logs_regression_test/ --llm_merged_json logs_regression_test/experiment_report_llm_ptq_merged.json && echo \"[INFO] Building sphinx report...\" && cd docs && bash install_requirements.sh && pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme && cd ../tools/ci/ && cp -r ../../logs_regression_test/* ./sphinx_reg_result/ && sphinx-build -M html sphinx_reg_result ./_docs_build/ --show-traceback && cp ../../logs_regression_test/experiment_report_llm_ptq_merged.json ./_docs_build/html/ 2>/dev/null || true'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt
@@ -1420,6 +1420,45 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
+    - name: Upload LLM Dashboard Results
+      if: always() && !cancelled()
+      continue-on-error: true
+      run: |
+        DASHBOARD_JSON="${GITHUB_WORKSPACE}/logs_regression_test/experiment_report_llm_ptq_merged.json"
+        DASHBOARD_REPORT_NAME="Torch Nightly Regression"
+
+        if [ ! -f "${DASHBOARD_JSON}" ]; then
+          echo "[WARN] Dashboard JSON not found: ${DASHBOARD_JSON}"
+          exit 0
+        fi
+
+        python -m pip install --upgrade pip
+        python -m pip install requests
+        python -m pip install quark-dashboard --no-cache \
+          --trusted-host xcoartifactory.xilinx.com \
+          -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
+        python - <<PY
+        import json
+        import quark_dashboard.api as dashboard_api
+
+        json_path = "${DASHBOARD_JSON}"
+        report_name = "${DASHBOARD_REPORT_NAME}"
+
+        with open(json_path, encoding="utf-8") as f:
+            json_data = json.load(f)
+
+        success = dashboard_api.upload_data(
+            report_name,
+            json_data,
+            api_url="http://quark.amd.com/dashboard",
+        )
+
+        if success:
+            print(f"Successfully uploaded {json_path} to dashboard as {report_name}")
+        else:
+            raise SystemExit(f"Failed to upload {json_path} to dashboard as {report_name}")
+        PY
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload

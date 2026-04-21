@@ -154,6 +154,7 @@ if [ "$EXPORT_FLAG" == "true" ]; then
             echo ">>> SKIP_QUARK_RELOAD=true, skip Quark import/reload for vLLM-evaluated case."
         else
             # Run import/reload test
+            unset QUARK_EVAL_SAVE_TO_JSON_PATH
             LOG_FILE_IMPORT="${LOG_DIR}/${MODEL_NAME}_${CFG_NAME}_import_${EXPORT_FORMAT}.log"
             IMPORT_CMD="python3 ../../examples/torch/language_modeling/llm_ptq/quantize_quark.py --model_dir ${MODEL_PATH} --model_reload --import_model_dir ${OUTPUT_DIR} $IMPORT_EXTRA_PARAMS"
             if [ "$MODEL_NAME" == "GPT-OSS_20B" ] && [[ "$CFG_NAME" == *awq ]]; then

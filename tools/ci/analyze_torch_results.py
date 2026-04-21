@@ -34,6 +34,11 @@ def consolidate_all_results(
     output_dir=".",
     skip_vision=False,
     skip_diffusers=False,
+    llm_merged_json=None,
+    llm_cli_merged_json=None,
+    vision_merged_json=None,
+    diffusers_merged_json=None,
+    llm_report_period="nightly",
 ):
     """
     Consolidate all analysis results into one Excel file and generate a unified overview
@@ -53,6 +58,8 @@ def consolidate_all_results(
             golden_csv=llm_golden_csv,
             log_dir=log_dir,
             output_prefix=os.path.join(output_dir, "llm"),
+            merged_json=llm_merged_json,
+            report_period=llm_report_period,
         )
         all_results["llm"] = llm_results
         print("LLM analysis completed successfully")
@@ -70,6 +77,7 @@ def consolidate_all_results(
             log_dir=log_dir,
             output_prefix=os.path.join(output_dir, "llm_cli"),
             cli=True,
+            report_period=llm_report_period,
         )
         all_results["llm_cli"] = llm_cli_results
         print("LLM CLI analysis completed successfully")
@@ -81,7 +89,9 @@ def consolidate_all_results(
         print("=" * 50)
         print("Running Vision analysis...")
         vision_results = analyze_vision_results(
-            golden_csv=vision_golden_csv, log_dir=log_dir, output_prefix=os.path.join(output_dir, "vision")
+            golden_csv=vision_golden_csv,
+            log_dir=log_dir,
+            output_prefix=os.path.join(output_dir, "vision"),
         )
         all_results["vision"] = vision_results
         print("Vision analysis completed successfully")
@@ -93,7 +103,9 @@ def consolidate_all_results(
         print("=" * 50)
         print("Running Diffusers analysis...")
         diffusers_results = analyze_diffusers_results(
-            golden_csv=diffusers_golden_csv, log_dir=log_dir, output_prefix=os.path.join(output_dir, "diffusers")
+            golden_csv=diffusers_golden_csv,
+            log_dir=log_dir,
+            output_prefix=os.path.join(output_dir, "diffusers"),
         )
         all_results["diffusers"] = diffusers_results
         print("Diffusers analysis completed successfully")
@@ -416,6 +428,36 @@ if __name__ == "__main__":
     parser.add_argument("--output_dir", type=str, default=".", help="Output directory for consolidated results")
     parser.add_argument("--skip_vision", action="store_true", help="Skip Vision analysis")
     parser.add_argument("--skip_diffusers", action="store_true", help="Skip Diffusers analysis")
+    parser.add_argument(
+        "--llm_merged_json",
+        type=str,
+        default=None,
+        help="(Optional) Path to write merged LLM PTQ experiment report JSON",
+    )
+    parser.add_argument(
+        "--llm_cli_merged_json",
+        type=str,
+        default=None,
+        help="(Optional) Path to write merged LLM CLI PTQ experiment report JSON",
+    )
+    parser.add_argument(
+        "--vision_merged_json",
+        type=str,
+        default=None,
+        help="(Optional) Path to write merged Vision experiment report JSON",
+    )
+    parser.add_argument(
+        "--diffusers_merged_json",
+        type=str,
+        default=None,
+        help="(Optional) Path to write merged Diffusers experiment report JSON",
+    )
+    parser.add_argument(
+        "--llm_report_period",
+        type=str,
+        default="nightly",
+        help="Summary scope label for merged LLM JSON, e.g. nightly or weekly",
+    )
 
     args = parser.parse_args()
 
@@ -452,4 +494,9 @@ if __name__ == "__main__":
         output_dir=args.output_dir,
         skip_vision=args.skip_vision,
         skip_diffusers=args.skip_diffusers,
+        llm_merged_json=args.llm_merged_json,
+        llm_cli_merged_json=args.llm_cli_merged_json,
+        vision_merged_json=args.vision_merged_json,
+        diffusers_merged_json=args.diffusers_merged_json,
+        llm_report_period=args.llm_report_period,
     )

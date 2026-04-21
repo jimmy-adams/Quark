@@ -85,8 +85,54 @@ def compare_diffusers_values(golden_clip_score, golden_fid, curr_clip_score, cur
 
 
 # -----------------------------
+# Write diffusers results to a merged JSON file in the standard experiment report format.
+# Entries with missing values (test failures) have value = null.
+def _write_diffusers_merged_json(result_rows, output_json_path):
+    data = []
+    for row in result_rows:
+        model = row["model"]
+        config = row["config"]
+        data.append(
+            {
+                "experiment": {
+                    "name": f"{model}/{config}",
+                    "model": model,
+                    "settings": {
+                        "quantization_scheme": config,
+                        "quantization_algorithm": None,
+                        "calibration_dataset_name": None,
+                        "calibration_dataset_num_samples": None,
+                        "calibration_dataset_sequence_length": None,
+                        "calibration_dataset_batch_size": None,
+                        "model_export_format": None,
+                    },
+                    "timestamp": None,
+                },
+                "metrics": [
+                    {
+                        "name": "CLIP Score",
+                        "value": row["current_clip_score"],
+                        "metadata": "" if row["current_clip_score"] is not None else "FAILED - no result found",
+                    },
+                    {
+                        "name": "FID",
+                        "value": row["current_fid"],
+                        "metadata": "" if row["current_fid"] is not None else "FAILED - no result found",
+                    },
+                ],
+                "metadata": {},
+            }
+        )
+
+    result = {"version": 1, "data": data}
+    with open(output_json_path, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+    print(f"Diffusers merged JSON written to: {output_json_path}  ({len(data)} entries)")
+
+
+# -----------------------------
 # Generate Diffusers results CSV and Markdown overview
-def generate_diffusers_results(diffusers_golden_file, log_dir, output_csv, overview_md):
+def generate_diffusers_results(diffusers_golden_file, log_dir, output_csv, overview_md, merged_json=None):
     golden_file = pathlib.Path(diffusers_golden_file)
 
     try:
@@ -160,6 +206,9 @@ def generate_diffusers_results(diffusers_golden_file, log_dir, output_csv, overv
         if not err_rows and not acc_diff_rows:
             f.write("All tests passed!\n")
 
+    if merged_json:
+        _write_diffusers_merged_json(result_rows, merged_json)
+
     print(f"Results CSV: {output_csv}")
     print(f"Overview Markdown: {overview_md}")
 
@@ -174,10 +223,10 @@ def generate_diffusers_results(diffusers_golden_file, log_dir, output_csv, overv
 
 # -----------------------------
 # New function: callable by other scripts
-def analyze_diffusers_results(golden_csv, log_dir=".", output_prefix="diffusers"):
+def analyze_diffusers_results(golden_csv, log_dir=".", output_prefix="diffusers", merged_json=None):
     results_csv = f"{output_prefix}_results.csv"
     overview_md = f"{output_prefix}_overview.md"
-    return generate_diffusers_results(golden_csv, log_dir, results_csv, overview_md)
+    return generate_diffusers_results(golden_csv, log_dir, results_csv, overview_md, merged_json=merged_json)
 
 
 if __name__ == "__main__":
@@ -186,6 +235,11 @@ if __name__ == "__main__":
     parser.add_argument("--log_dir", type=str, default=".", help="Directory containing diffusers logs")
     parser.add_argument("--output_csv", type=str, required=True, help="Path to output CSV file")
     parser.add_argument("--overview_md", type=str, required=True, help="Path to output overview markdown")
+    parser.add_argument(
+        "--merged_json", type=str, default=None, help="(Optional) Path to write merged diffusers experiment report JSON"
+    )
     args = parser.parse_args()
 
-    generate_diffusers_results(args.golden_csv, args.log_dir, args.output_csv, args.overview_md)
+    generate_diffusers_results(
+        args.golden_csv, args.log_dir, args.output_csv, args.overview_md, merged_json=args.merged_json
+    )

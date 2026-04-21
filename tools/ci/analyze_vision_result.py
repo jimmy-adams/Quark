@@ -4,7 +4,9 @@
 #
 
 import argparse  # Import argparse module
+import contextlib
 import decimal
+import json
 import os
 import re
 
@@ -84,7 +86,53 @@ def compare_single_vision(base_val, current_val):
     return msg
 
 
-def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
+def _write_vision_merged_json(df_curr, model_list, quant_type_list, output_json_path):
+    """
+    Write vision accuracy results to a merged JSON file in the standard experiment
+    report format. Entries with N/A results (test failures) have value = null.
+    """
+    data = []
+    for model in model_list:
+        for qtype in quant_type_list:
+            raw = df_curr.at[model, qtype]
+            value = None
+            with contextlib.suppress(TypeError, ValueError):
+                value = float(raw)
+
+            data.append(
+                {
+                    "experiment": {
+                        "name": f"{model}/{qtype}",
+                        "model": model,
+                        "settings": {
+                            "quantization_scheme": qtype,
+                            "quantization_algorithm": None,
+                            "calibration_dataset_name": None,
+                            "calibration_dataset_num_samples": None,
+                            "calibration_dataset_sequence_length": None,
+                            "calibration_dataset_batch_size": None,
+                            "model_export_format": None,
+                        },
+                        "timestamp": None,
+                    },
+                    "metrics": [
+                        {
+                            "name": "Top-1 Accuracy",
+                            "value": value,
+                            "metadata": "" if value is not None else "FAILED - no result found",
+                        }
+                    ],
+                    "metadata": {},
+                }
+            )
+
+    result = {"version": 1, "data": data}
+    with open(output_json_path, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2)
+    print(f"Vision merged JSON written to: {output_json_path}  ({len(data)} entries)")
+
+
+def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md, merged_json=None):
     """
     Analyze vision results: compare logs with golden values, save CSV, and write overview markdown.
     """
@@ -151,6 +199,9 @@ def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
             df_diff = pd.DataFrame(diff_rows)
             f.write(df_diff.to_markdown(index=False))
 
+    if merged_json:
+        _write_vision_merged_json(df_curr, vision_model_list, vision_quant_type_list, merged_json)
+
     print(f"Vision Results CSV: {results_csv_path}")
     print(f"Vision Overview Markdown: {overview_md}")
 
@@ -164,13 +215,13 @@ def analyze_vision(log_dir, golden_csv_path, results_csv_path, overview_md):
 
 
 # Helper function for external scripts
-def analyze_vision_results(golden_csv, log_dir=".", output_prefix="vision"):
+def analyze_vision_results(golden_csv, log_dir=".", output_prefix="vision", merged_json=None):
     """
     Wrapper function to generate CSV and markdown overview.
     """
     results_csv = f"{output_prefix}_results.csv"
     overview_md = f"{output_prefix}_overview.md"
-    return analyze_vision(log_dir, golden_csv, results_csv, overview_md)
+    return analyze_vision(log_dir, golden_csv, results_csv, overview_md, merged_json=merged_json)
 
 
 if __name__ == "__main__":
@@ -179,6 +230,9 @@ if __name__ == "__main__":
     parser.add_argument("--results_csv", type=str, required=True, help="Path to output results CSV file")
     parser.add_argument("--overview_md", type=str, required=True, help="Path to output overview markdown")
     parser.add_argument("--log_dir", type=str, default=".", help="Directory containing log files")
+    parser.add_argument(
+        "--merged_json", type=str, default=None, help="(Optional) Path to write merged vision experiment report JSON"
+    )
     args = parser.parse_args()
 
-    analyze_vision(args.log_dir, args.golden_csv, args.results_csv, args.overview_md)
+    analyze_vision(args.log_dir, args.golden_csv, args.results_csv, args.overview_md, merged_json=args.merged_json)
