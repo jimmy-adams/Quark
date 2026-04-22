@@ -40,7 +40,8 @@ jobs:
   #   eval_gsm8k_num_questions – optional question count for gsm8k_eval.py
   #   eval_lm_eval_limit – optional lm_eval sample limit (maps to `--limit`)
   #   eval_lm_eval_batch_size – optional lm_eval batch size (e.g. auto, 1)
-  #   eval_lm_eval_model_args_extra – optional extra model_args appended after model/base_url
+  #   eval_lm_eval_model_args_extra – optional extra model_args for the primary lm-eval task(s)
+  #   eval_lm_eval_ppl_model_args_extra – optional extra model_args used only for PPL/wikitext
   #   eval_vllm_version – optional per-case vLLM git tag/branch override
   #   eval_vllm_selector_vllm_version – optional per-case vLLM package version used only for image selection filter
   #   eval_vllm_image_name – direct vLLM image selector used for YAML lookup
@@ -132,29 +133,29 @@ jobs:
               export_format: hf_format
               require_gpu_count: 1
               eval_with_vllm: false
-            - cfg_name: "w_mxfp4_a_mxfp4"
-              model_name: DeepSeek-V3.2
-              model_path_suffix: deepseek-ai/DeepSeek-V3.2
-              quant_scheme: mxfp4
-              base_params: --quant_scheme mxfp4 --exclude_layers lm_head *mlp.gate model.layers.61* *self_attn* --file2file_quantization --skip_evaluation
-              export_flag: true
-              export_format: hf_format
-              require_gpu_count: 1
-              runner: MI325
-              eval_with_vllm: false
-              eval_backend: "lm_eval"
-              eval_tp_size: 4
-              eval_tasks: "gsm8k"
-              eval_ppl: true
-              eval_lm_eval_batch_size: "auto"
-              eval_vllm_version: "0900cedb3f89e475bea256c4cf5a13b5f02635bc"
-              eval_vllm_image_name: "rocm/vllm-private:nightly-dpskv3.2-mxfp4"
-              eval_vllm_accelerator_version: rocm-7.1
-              eval_vllm_os_version: ubuntu-22.04
-              eval_vllm_python_version: "3.12"
-              eval_vllm_pytorch_version: "2.9.0"
-              eval_vllm_env_vars: "VLLM_USE_V1=1 SAFETENSORS_FAST_GPU=1 VLLM_ROCM_USE_AITER_MOE=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
-              eval_vllm_serve_args: '--data-parallel-size 1 --max-num-batched-tokens 32768 --no-enable-prefix-caching --disable-log-requests --kv-cache-dtype bfloat16 --gpu_memory_utilization 0.85 --compilation-config {"cudagraph_mode":"FULL_AND_PIECEWISE"} --block-size 1'
+            # - cfg_name: "w_mxfp4_a_mxfp4"
+            #   model_name: DeepSeek-V3.2
+            #   model_path_suffix: deepseek-ai/DeepSeek-V3.2
+            #   quant_scheme: mxfp4
+            #   base_params: --quant_scheme mxfp4 --exclude_layers lm_head *mlp.gate model.layers.61* *self_attn* --file2file_quantization --skip_evaluation
+            #   export_flag: true
+            #   export_format: hf_format
+            #   require_gpu_count: 1
+            #   runner: MI325
+            #   eval_with_vllm: true
+            #   eval_backend: "lm_eval"
+            #   eval_tp_size: 4
+            #   eval_tasks: "gsm8k"
+            #   eval_ppl: true
+            #   eval_lm_eval_batch_size: "auto"
+            #   eval_vllm_version: "0900cedb3f89e475bea256c4cf5a13b5f02635bc"
+            #   eval_vllm_image_name: "rocm/vllm-private:nightly-dpskv3.2-mxfp4"
+            #   eval_vllm_accelerator_version: rocm-7.1
+            #   eval_vllm_os_version: ubuntu-22.04
+            #   eval_vllm_python_version: "3.12"
+            #   eval_vllm_pytorch_version: "2.9.0"
+            #   eval_vllm_env_vars: "VLLM_USE_V1=1 SAFETENSORS_FAST_GPU=1 VLLM_ROCM_USE_AITER_MOE=1 VLLM_ROCM_USE_AITER_FP8BMM=0 VLLM_ROCM_USE_AITER_FP4BMM=0"
+            #   eval_vllm_serve_args: '--data-parallel-size 1 --max-num-batched-tokens 32768 --no-enable-prefix-caching --disable-log-requests --kv-cache-dtype bfloat16 --gpu_memory_utilization 0.85 --compilation-config {"cudagraph_mode":"FULL_AND_PIECEWISE"} --block-size 1'
             - cfg_name: "w_mxfp4_a_mxfp4"
               model_name: MiniMax-M2.1-bf16
               model_path_suffix: QuixiAI/MiniMax-M2.1-bf16
@@ -194,6 +195,7 @@ jobs:
               eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32,trust_remote_code=True"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
               eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
               eval_vllm_accelerator_version: rocm-7.0
@@ -220,6 +222,7 @@ jobs:
               eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32,trust_remote_code=True"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
               eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
               eval_vllm_accelerator_version: rocm-7.0
@@ -246,6 +249,7 @@ jobs:
               eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32,trust_remote_code=True"
               eval_vllm_image_name: "vllm/vllm-openai-rocm:v0.17.0"
               eval_vllm_selector_vllm_version: "0.17.0"
               eval_vllm_accelerator_version: rocm-7.0
@@ -272,6 +276,7 @@ jobs:
               eval_ppl: true
               eval_num_fewshot: 5
               eval_lm_eval_model_args_extra: "tokenized_requests=False,tokenizer_backend=None,num_concurrent=32"
+              eval_lm_eval_ppl_model_args_extra: "tokenized_requests=False,tokenizer_backend=huggingface,num_concurrent=32"
               eval_vllm_image_name: "rocm/vllm-private:vllm_dev_base_mxfp4_20260122"
               eval_vllm_selector_vllm_version: "0.14.0rc2.dev144+g74c583bc5"
               eval_vllm_accelerator_version: rocm-7.0
@@ -440,6 +445,7 @@ jobs:
           LM_EVAL_LIMIT: ${{ matrix.eval_lm_eval_limit || '' }}
           LM_EVAL_BATCH_SIZE: ${{ matrix.eval_lm_eval_batch_size || '1' }}
           LM_EVAL_MODEL_ARGS_EXTRA: ${{ matrix.eval_lm_eval_model_args_extra || '' }}
+          LM_EVAL_PPL_MODEL_ARGS_EXTRA: ${{ matrix.eval_lm_eval_ppl_model_args_extra || '' }}
           EVAL_BACKEND: ${{ matrix.eval_backend || 'gsm8k_eval' }}
           GSM8K_NUM_QUESTIONS: ${{ matrix.eval_gsm8k_num_questions || '1000' }}
           VLLM_REINSTALL_FROM_SOURCE: ${{ matrix.eval_vllm_reinstall_from_source || 'true' }}
@@ -467,6 +473,7 @@ jobs:
           echo "lm_eval_limit=${LM_EVAL_LIMIT}"
           echo "lm_eval_batch_size=${LM_EVAL_BATCH_SIZE}"
           echo "lm_eval_model_args_extra=${LM_EVAL_MODEL_ARGS_EXTRA}"
+          echo "lm_eval_ppl_model_args_extra=${LM_EVAL_PPL_MODEL_ARGS_EXTRA}"
           echo "vllm_extra_env_vars=${VLLM_EXTRA_ENV_VARS}"
           mkdir -p "${GITHUB_WORKSPACE}/logs_regression_test"
 
@@ -510,7 +517,8 @@ jobs:
             "${VLLM_REINSTALL_FROM_SOURCE}" \
             "${LM_EVAL_INSTALL}" \
             "${LM_EVAL_PIP_SPEC}" \
-            "${EVAL_PPL}"
+            "${EVAL_PPL}" \
+            "${LM_EVAL_PPL_MODEL_ARGS_EXTRA}"
 
       - name: Clean up quantized model output
         if: ${{ always() && matrix.eval_with_vllm }}

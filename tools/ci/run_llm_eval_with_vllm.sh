@@ -5,7 +5,7 @@
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 <model_path> <tp_size> <tasks> <num_fewshot> <output_dir> [vllm_version] [vllm_serve_args] [lm_eval_limit] [vllm_env_vars] [lm_eval_batch_size] [lm_eval_model_args_extra] [eval_backend] [gsm8k_num_questions] [vllm_reinstall_from_source] [lm_eval_install] [lm_eval_pip_spec]"
+    echo "Usage: $0 <model_path> <tp_size> <tasks> <num_fewshot> <output_dir> [vllm_version] [vllm_serve_args] [lm_eval_limit] [vllm_env_vars] [lm_eval_batch_size] [lm_eval_model_args_extra] [eval_backend] [gsm8k_num_questions] [vllm_reinstall_from_source] [lm_eval_install] [lm_eval_pip_spec] [eval_ppl] [lm_eval_ppl_model_args_extra]"
 }
 
 log_info() {
@@ -251,9 +251,10 @@ run_lm_eval() {
     local tasks="$3"
     local num_fewshot="$4"
     local output_dir="$5"
-    local lm_eval_limit="${6:-}"
-    local lm_eval_batch_size="${7:-1}"
-    local lm_eval_model_args_extra="${8:-}"
+    local output_label="${6:-${tasks}}"
+    local lm_eval_limit="${7:-}"
+    local lm_eval_batch_size="${8:-1}"
+    local lm_eval_model_args_extra="${9:-}"
     local model_args
     local lm_eval_log
     local lm_eval_results
@@ -264,7 +265,7 @@ run_lm_eval() {
         model_args="${model_args},${lm_eval_model_args_extra}"
     fi
     log_info "Running lm_eval ..."
-    lm_eval_results="${output_dir}/lm_eval_results.json"
+    lm_eval_results="${output_dir}/lm_eval_${output_label}_results.json"
     eval_cmd=(
         lm_eval
         --model local-completions
@@ -282,7 +283,7 @@ run_lm_eval() {
         eval_cmd+=(--limit "${lm_eval_limit}")
     fi
 
-    lm_eval_log="${output_dir}/lm_eval.log"
+    lm_eval_log="${output_dir}/lm_eval_${output_label}.log"
     log_info "Saving lm_eval results to: ${lm_eval_results}"
     log_info "Saving lm_eval stdout/stderr to: ${lm_eval_log}"
     log_command "lm_eval command" "${eval_cmd[@]}"
@@ -321,10 +322,20 @@ run_additional_ppl_eval() {
     local server_url="$2"
     local output_dir="$3"
     local lm_eval_batch_size="${4:-1}"
-    local lm_eval_model_args_extra="${5:-}"
+    local tokenizer_path="$5"
+    local lm_eval_ppl_model_args_extra="${6:-}"
+    local ppl_model_args_extra="${lm_eval_ppl_model_args_extra}"
+
+    if [ -n "${tokenizer_path}" ]; then
+        if [ -n "${ppl_model_args_extra}" ]; then
+            ppl_model_args_extra="${ppl_model_args_extra},tokenizer=${tokenizer_path}"
+        else
+            ppl_model_args_extra="tokenizer=${tokenizer_path}"
+        fi
+    fi
 
     log_info "eval_ppl=true, running additional lm_eval wikitext task for PPL-compatible metrics ..."
-    run_lm_eval "${model_name}" "${server_url}" "wikitext" "" "${output_dir}" "" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+    run_lm_eval "${model_name}" "${server_url}" "wikitext" "" "${output_dir}" "wikitext" "" "${lm_eval_batch_size}" "${ppl_model_args_extra}"
 }
 
 main() {
@@ -350,6 +361,7 @@ main() {
     local lm_eval_install="${15:-${LM_EVAL_INSTALL:-true}}"
     local lm_eval_pip_spec="${16:-${LM_EVAL_PIP_SPEC:-lm-eval}}"
     local eval_ppl="${17:-${EVAL_PPL:-false}}"
+    local lm_eval_ppl_model_args_extra="${18:-${LM_EVAL_PPL_MODEL_ARGS_EXTRA:-}}"
     local resolved_model_name=""
     local server_port="${VLLM_SERVER_PORT:-8000}"
     local server_host="${VLLM_SERVER_HOST:-127.0.0.1}"
@@ -376,6 +388,7 @@ main() {
     log_info "lm_eval_install=${lm_eval_install}"
     log_info "lm_eval_pip_spec=${lm_eval_pip_spec}"
     log_info "eval_ppl=${eval_ppl}"
+    log_info "lm_eval_ppl_model_args_extra=${lm_eval_ppl_model_args_extra:-<none>}"
 
     if is_true "${vllm_reinstall_from_source}"; then
         if [ -z "${vllm_version}" ]; then
@@ -397,9 +410,9 @@ main() {
                 log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
             fi
             resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
-            run_lm_eval "${resolved_model_name}" "${server_url}" "${tasks}" "${num_fewshot}" "${output_dir}" "${lm_eval_limit}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+            run_lm_eval "${resolved_model_name}" "${server_url}" "${tasks}" "${num_fewshot}" "${output_dir}" "${tasks}" "${lm_eval_limit}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
             if is_true "${eval_ppl}"; then
-                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${model_path}" "${lm_eval_ppl_model_args_extra}"
             fi
             ;;
         gsm8k_eval)
@@ -411,7 +424,7 @@ main() {
                     log_info "Skipping lm-eval installation; using image preinstalled lm-eval."
                 fi
                 resolved_model_name="$(resolve_served_model_name "${server_url}" "$(basename "${model_path}")")"
-                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${lm_eval_model_args_extra}"
+                run_additional_ppl_eval "${resolved_model_name}" "${server_url}" "${output_dir}" "${lm_eval_batch_size}" "${model_path}" "${lm_eval_ppl_model_args_extra}"
             fi
             ;;
         *)
