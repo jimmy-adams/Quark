@@ -23,6 +23,7 @@ env:
   ACCELERATOR_VERSION: rocm-7.1
   OS_VERSION: ubuntu-22.04
   COMMITS_HOURS_LOOKBACK: 24
+  FREQUENCY: nightly
 
 jobs:
   prepare-matrix:
@@ -98,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
-    timeout-minutes: 1440
+    timeout-minutes: 2880
     steps:
     - name: Checkout quark
       uses: actions/checkout@v4
@@ -167,6 +168,8 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          FREQUENCY=${{ env.FREQUENCY }}
+          EVAL_N_SAMPLES=100
           GITHUB_ACTIONS=True
     - name: Upload logs
       if: always()
@@ -208,6 +211,8 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          FREQUENCY=${{ env.FREQUENCY }}
+          EVAL_N_SAMPLES=100
           GITHUB_ACTIONS=True
 
     - name: Check and upload testreports

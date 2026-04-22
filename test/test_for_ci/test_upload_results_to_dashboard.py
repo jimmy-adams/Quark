@@ -62,7 +62,7 @@ def test_upload_results_to_dashboard_uploads_parsed_json(tmp_path, monkeypatch, 
 
     module.upload_results_to_dashboard(str(tmp_path))
 
-    assert upload_calls == [("ONNX Regressions", payload, "http://quark.amd.com/dashboard")]
+    assert upload_calls == [("ONNX Quantization", payload, "http://quark.amd.com/dashboard")]
 
     stdout = capsys.readouterr().out
     assert "Uploading results to dashboard from" in stdout
@@ -83,7 +83,7 @@ def test_upload_results_to_dashboard_reports_failed_upload(tmp_path, monkeypatch
 
     module.upload_results_to_dashboard(str(tmp_path))
 
-    assert upload_calls == [("ONNX Regressions", payload, "http://quark.amd.com/dashboard")]
+    assert upload_calls == [("ONNX Quantization", payload, "http://quark.amd.com/dashboard")]
 
     stdout = capsys.readouterr().out
     assert "Uploading results to dashboard from" in stdout

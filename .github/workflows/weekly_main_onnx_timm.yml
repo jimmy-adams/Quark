@@ -334,7 +334,7 @@ jobs:
             pip install -r tools/ci/requirements.txt
 
             echo "[INFO] Analyzing regression results..."
-            python tools/ci/analyze_onnx_timm_results.py \
+            python tools/ci/analyze_onnx_reg_results.py \
               --log_dir "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
               --output_dir "${WORKSPACE_ROOT_DIR}/logs_regression_test"
 

@@ -269,7 +269,9 @@ def upload_results_to_dashboard(log_dir):
     for file in glob.glob(f"{log_dir}/*.json"):
         with open(file) as json_file:
             json_data = json.load(json_file)
-            success = dashboard_api.upload_data("ONNX Regressions", json_data, api_url="http://quark.amd.com/dashboard")
+            success = dashboard_api.upload_data(
+                "ONNX Quantization", json_data, api_url="http://quark.amd.com/dashboard"
+            )
             if success:
                 print(f"Successfully uploaded {file} to dashboard")
             else:
@@ -323,4 +325,5 @@ if __name__ == "__main__":
 
     # overview
     get_overview_result(llm_opts, cnn_opts, overview_csv, args.output_dir)
-    upload_results_to_dashboard(log_dir)
+    if args.frequency != "nightly":
+        upload_results_to_dashboard(log_dir)

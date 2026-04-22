@@ -14,8 +14,12 @@ ACCELERATOR_VERSION="$7"
 TRANSFORMERS_VERSION="$8"
 TIMM_MODEL=${9:-""}
 PATH_OR_URL_TO_QUARK_WHEEL=${10:-""}
+FREQUENCY="${FREQUENCY:-""}"
+EVAL_N_SAMPLES="${EVAL_N_SAMPLES:-""}"
 
 echo "Regression Test passed in args: $@"
+echo "Regression Test FREQUENCY: ${FREQUENCY}"
+echo "Regression Test EVAL_N_SAMPLES: ${EVAL_N_SAMPLES}"
 
 LOG_DIR="${WORKSPACE_ROOT_DIR}/logs_regression_test"
 mkdir -p "$LOG_DIR"
@@ -73,12 +77,21 @@ pip install "optimum[exporters,onnxruntime]"
 echo "Running notebook: ${WORKSPACE_ROOT_DIR}/${NOTEBOOK_PATH}.ipynb"
 echo "Log is: ${LOG_FILE}"
 
+NBEXEC_EXTRA_ARGS=(
+  "--ExecutePreprocessor.extra_arguments=--model_name=${TIMM_MODEL}"
+  "--ExecutePreprocessor.extra_arguments=--workspace_dir=${WORKSPACE_ROOT_DIR}"
+  "--ExecutePreprocessor.extra_arguments=--frequency=${FREQUENCY}"
+)
+
+if [[ -n "${EVAL_N_SAMPLES}" ]]; then
+  NBEXEC_EXTRA_ARGS+=("--ExecutePreprocessor.extra_arguments=--eval_n_samples=${EVAL_N_SAMPLES}")
+fi
+
 jupyter nbconvert \
   --to notebook \
   --debug \
   --execute \
-  --ExecutePreprocessor.extra_arguments="--model_name=${TIMM_MODEL}" \
-  --ExecutePreprocessor.extra_arguments="--workspace_dir=${WORKSPACE_ROOT_DIR}" \
+  "${NBEXEC_EXTRA_ARGS[@]}" \
   --ExecutePreprocessor.timeout=-1 \
   --ExecutePreprocessor.allow_errors=True \
   --TagRemovePreprocessor.enabled=False \
