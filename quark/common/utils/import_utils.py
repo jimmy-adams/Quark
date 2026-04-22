@@ -28,6 +28,37 @@ from quark.common.utils.log import ScreenLogger
 logger = ScreenLogger(__name__)
 
 
+def _parse_version_safe(version_str: str) -> version.Version | None:
+    """Return a parsed Version, or None if missing / invalid (e.g. 'N/A')."""
+    if not version_str or version_str == "N/A":
+        return None
+    try:
+        return version.parse(version_str)
+    except Exception:
+        return None
+
+
+def _version_meets_min(current: str, minimum: str) -> bool:
+    """Check if the current version meets the minimum required version.
+
+    Args:
+        current: The current version string to check.
+        minimum: The minimum required version string.
+
+    Returns:
+        bool: True if current version meets or exceeds the minimum version, False otherwise.
+             Returns False if the current version cannot be parsed.
+    """
+    parsed = _parse_version_safe(current)
+    if parsed is None:
+        return False
+    return parsed >= version.parse(minimum)
+    parsed = _parse_version_safe(current)
+    if parsed is None:
+        return False
+    return parsed >= version.parse(minimum)
+
+
 def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cover
     # This function is licensed under Apache 2.0, Copyright 2022 The HuggingFace Team. All rights reserved.
     # It is unmodified and comes from https://github.com/huggingface/transformers/blob/93352e81f5019abaa52f7bdc2e3284779e864367/src/transformers/utils/import_utils.py#L42.
@@ -88,23 +119,29 @@ def is_vllm_available() -> bool:  # pragma: no cover
 
 
 def is_torch_greater_or_equal_2_5() -> bool:
-    return version.parse(_torch_version) >= version.parse("2.5")
+    return _version_meets_min(_torch_version, "2.5")
 
 
-TORCH_HIGHER_OR_EQUAL_2_7 = version.parse(_torch_version) >= version.parse("2.7")
-TORCH_HIGHER_OR_EQUAL_2_5 = version.parse(_torch_version) >= version.parse("2.5")
+TORCH_HIGHER_OR_EQUAL_2_7 = _version_meets_min(_torch_version, "2.7")
+TORCH_HIGHER_OR_EQUAL_2_5 = _version_meets_min(_torch_version, "2.5")
 
 
 def is_torch_greater_or_equal_2_7() -> bool:
-    return version.parse(_torch_version) >= version.parse("2.7")
+    return _version_meets_min(_torch_version, "2.7")
 
 
 def is_transformers_version_higher_or_equal(target_version: str) -> bool:
-    return version.parse(_transformers_version) >= version.parse(target_version)
+    parsed = _parse_version_safe(_transformers_version)
+    if parsed is None:
+        return False
+    return parsed >= version.parse(target_version)
 
 
 def is_transformers_version_lower(target_version: str) -> bool:
-    return version.parse(_transformers_version) <= version.parse(target_version)
+    parsed = _parse_version_safe(_transformers_version)
+    if parsed is None:
+        return False
+    return parsed <= version.parse(target_version)
 
 
 def is_accelerate_available() -> bool:  # pragma: no cover
@@ -161,7 +198,7 @@ def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:
 
 
 def is_gguf_available_and_minimum_version(minimum_version: str = "0.10.0") -> bool:  # pragma: no cover
-    return _gguf_available and version.parse(_gguf_version) >= version.parse(minimum_version)
+    return _gguf_available and _version_meets_min(_gguf_version, minimum_version)
 
 
 def is_compressed_tensors_available() -> bool:  # pragma: no cover
