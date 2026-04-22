@@ -149,10 +149,16 @@ def skip_torch_version(skip_version: str) -> Callable[[Any], Any]:
 
 
 def use_temporary_directory(func):  # type: ignore
+    # Preserve pytest marks (skipif/parametrize/...) on the wrapped test.
+    @functools.wraps(func)
     def wrapper(*args, **kwargs):  # type: ignore
+        # `wraps` exposes the inner signature to pytest, which will also try to inject
+        # the built-in `tmpdir` fixture when the test declares `tmpdir=...`. This
+        # decorator always supplies its own temp directory; drop any injected value
+        # to avoid "multiple values for keyword argument 'tmpdir'".
+        kwargs.pop("tmpdir", None)
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = func(*args, **kwargs, tmpdir=tmpdir)
-        return result
+            return func(*args, **kwargs, tmpdir=tmpdir)
 
     return wrapper
 
