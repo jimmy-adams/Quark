@@ -18,6 +18,7 @@
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "execution_provider.hpp"
@@ -230,6 +231,48 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
     if (auto s = api_->Graph_GetNodes(graph, nodes.data(), nodes.size()))
       return s;
 
+    // Pre-pass: build a local (value_name -> producer) map so we don't have
+    // to call ValueInfo_GetValueProducer during the main walk. That API
+    // access-violates on ORT 1.24.3 (and earlier) when the producer node
+    // has any unused outputs with empty names (e.g.
+    // SkipSimplifiedLayerNormalization with only slots 0 and 3 populated,
+    // as in gemma-2-2b's 52 residual SSLN nodes that don't get rewritten
+    // to the Bf variant). ORT's internal GetOutputIndex in
+    // core/graph/ep_api_types.cc dereferences outputs[i]->GetName()
+    // without a null check, while Node_GetOutputs here correctly returns
+    // nullptr for those slots, so iterating the outputs ourselves is safe.
+    //
+    // Upstream fix: microsoft/onnxruntime#27644 (merged 2026-03-16, label
+    // release:1.24.4) adds the null guard in GetOutputIndex.
+    //
+    // TODO: drop this workaround and restore the direct
+    // ValueInfo_GetValueProducer call once we bump ORT to >= 1.24.4.
+    std::unordered_map<std::string, std::pair<const OrtNode*, size_t>>
+      producer_map;
+
+    for (const auto n : nodes) {
+      size_t num_outputs = 0;
+      if (auto s = api_->Node_GetNumOutputs(n, &num_outputs)) {
+        return s;
+      }
+      if (0 == num_outputs) continue;
+
+      std::vector<const OrtValueInfo*> outputs(num_outputs);
+      if (auto s = api_->Node_GetOutputs(n, outputs.data(), outputs.size()))
+        return s;
+
+      for (size_t j = 0; j < num_outputs; ++j) {
+        const OrtValueInfo* vo = outputs[j];
+        if (nullptr == vo) continue;  // optional / unused output slot
+
+        const char* vname = nullptr;
+        if (auto s = api_->GetValueInfoName(vo, &vname)) return s;
+        if (nullptr == vname || 0 == *vname) continue;
+
+        producer_map.emplace(std::string{vname}, std::make_pair(n, j));
+      }
+    }
+
     for (const auto n : nodes) {
       const char *name = nullptr, *op_type = nullptr, *domain = nullptr;
       size_t node_id = 0, num_inputs = 0, num_outputs = 0;
@@ -258,24 +301,23 @@ struct Ep : OrtEp, ryzenai::IExecutionProvider {
 
           if (nullptr == vi) continue;
 
-          const OrtNode* producer_node = nullptr;
-          size_t producer_out_idx = 0;
+          const char* vi_name = nullptr;
+          if (auto s = api_->GetValueInfoName(vi, &vi_name)) return s;
+          if (nullptr == vi_name || 0 == *vi_name) continue;
 
-          if (auto s = api_->ValueInfo_GetValueProducer(
-                vi, &producer_node, &producer_out_idx
-              ))
-            return s;
+          auto it = producer_map.find(vi_name);
+          if (it == producer_map.end()) continue;
 
-          if (producer_node) {
-            const char* prod_name = nullptr;
+          const OrtNode* producer_node = it->second.first;
+          const size_t producer_out_idx = it->second.second;
 
-            if (auto s = api_->Node_GetName(producer_node, &prod_name))
-              return s;
+          const char* prod_name = nullptr;
 
-            ni.inputs[std::string{prod_name ? prod_name : ""}] = std::make_pair(
-              static_cast<int>(producer_out_idx), static_cast<int>(i)
-            );
-          }
+          if (auto s = api_->Node_GetName(producer_node, &prod_name)) return s;
+
+          ni.inputs[std::string{prod_name ? prod_name : ""}] = std::make_pair(
+            static_cast<int>(producer_out_idx), static_cast<int>(i)
+          );
         }
       }
 
