@@ -581,6 +581,7 @@ class LLMTemplate:
             - gemma2
             - gemma3
             - gemma3_text
+            - glm_moe_dsa
             - gptj
             - gpt_oss
             - grok-1
@@ -955,6 +956,18 @@ DEFAULT_TEMPLATES = {
             "*mlp.down_proj",
             "*mlp.gate_proj",
             "*mlp.up_proj",
+        ],
+    },
+    "glm_moe_dsa": {
+        "kv_layers_name": ["*kv_a_proj_with_mqa", "*kv_b_proj"],
+        "q_layer_name": "*q_a_proj",
+        "exclude_layers_name": [
+            "*self_attn*",
+            "*mlp.gate",
+            "*lm_head",
+            "*mlp.gate_proj",
+            "*mlp.up_proj",
+            "*mlp.down_proj",
         ],
     },
     "gptj": {
