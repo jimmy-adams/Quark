@@ -183,7 +183,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
         for file_path in MODELS_ROOT.rglob("modeling_*.py"):
             rel = file_path.relative_to(REPO_ROOT)
             module_path = "transformers." + ".".join(rel.with_suffix("").parts)
-            module_ast = ast.parse(file_path.read_text())
+            module_ast = ast.parse(file_path.read_text(encoding="utf-8"))
             for node in module_ast.body:
                 if not isinstance(node, ast.ClassDef):
                     continue
