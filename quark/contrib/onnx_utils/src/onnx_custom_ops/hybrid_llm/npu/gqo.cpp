@@ -1045,7 +1045,7 @@ void AMDGQOKernel::initHeavyPhase() {
 
   initializeSharedBuffers(ss_->bo_data_);
 
-  if (has_head_sink_ && local_window_size_ > 0) {
+  if ((has_head_sink_ || use_flash_mha_) && local_window_size_ > 0) {
     sink_data_ = allocator_.AllocateBuffer(num_heads_ * sizeof(uint16_t));
     if (!head_sink_.empty() &&
         std::any_of(head_sink_.begin(), head_sink_.end(), [](float v) {
@@ -1964,9 +1964,8 @@ void AMDGQOKernel::executeMatMulNBitsAie(
 
 void AMDGQOKernel::rebind_flashmha_params() {
   if ((local_window_size_ > 0) && !sink_bo_) {
-    sink_bo_ = flash_mha_->bind_bo(
-      sink_data_.Data(), head_sink_.size() * sizeof(uint16_t)
-    );
+    sink_bo_ =
+      flash_mha_->bind_bo(sink_data_.Data(), num_heads_ * sizeof(uint16_t));
     sink_bo_.sync(XCL_BO_SYNC_BO_TO_DEVICE);
   }
   // TODO: shared_buffer_ Validate disable, just for Gemma3 slding attention
