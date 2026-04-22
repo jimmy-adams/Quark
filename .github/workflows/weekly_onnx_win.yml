@@ -1,0 +1,259 @@
+# Copyright (C) 2026, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly Regression ONNX Example on Windows
+
+on:
+  schedule:
+  - cron: '00 20 * * 5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+defaults:
+  run:
+    shell: powershell
+
+env:
+  COMMITS_HOURS_LOOKBACK: 24
+
+jobs:
+  prepare-matrix:
+    runs-on: [Windows]
+    outputs:
+      matrix_json: ${{ steps.set-matrix.outputs.matrix_json }}
+    steps:
+    - name: Prepare matrix configuration
+      id: set-matrix
+      run: |
+        $matrix = @{
+          include = @(
+            @{ notebook_name = "onnx_bfp_tutorial"; notebook_path = "accuracy_improvement/bfp" }
+            @{ notebook_name = "onnx_smooth_quant_tutorial"; notebook_path = "accuracy_improvement/smooth_quant" }
+            @{ notebook_name = "onnx_crypto_mode_tutorial"; notebook_path = "crypto_mode" }
+            @{ notebook_name = "onnx_gptq_tutorial"; notebook_path = "accuracy_improvement/gptq" }
+            @{ notebook_name = "onnx_ryzen_ai_resnet50_tutorial"; notebook_path = "ryzen_ai/resnet50" }
+            @{ notebook_name = "onnx_adaquant_tutorial"; notebook_path = "accuracy_improvement/adaquant" }
+            @{ notebook_name = "onnx_adaround_tutorial"; notebook_path = "accuracy_improvement/adaround" }
+            @{ notebook_name = "onnx_cle_tutorial"; notebook_path = "accuracy_improvement/cle" }
+            @{ notebook_name = "onnx_layerwise_tutorial"; notebook_path = "accuracy_improvement/layerwise" }
+            @{ notebook_name = "onnx_mixed_precision_tutorial"; notebook_path = "accuracy_improvement/mixed_precision" }
+            @{ notebook_name = "onnx_image_classification_tutorial"; notebook_path = "image_classification" }
+          )
+        } | ConvertTo-Json -Compress -Depth 5
+
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "matrix_json=$matrix`n", $utf8NoBom)
+
+  run-regression:
+    runs-on: [Windows]
+    needs: prepare-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare-matrix.outputs.matrix_json) }}
+    timeout-minutes: 1440
+    env:
+      PYTHON_VERSION: 3.12
+      HF_HOME: '\\cfssvm2-lif6\amdneuralopt\huggingface\'
+      HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
+      HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
+      HF_HUB_CACHE: '\\cfssvm2-lif6\amdneuralopt\huggingface\hub\'
+      HUGGINGFACE_HUB_CACHE: '\\cfssvm2-lif6\amdneuralopt\huggingface\hub\'
+      HF_DATASETS_CACHE: '\\cfssvm2-lif6\amdneuralopt\datasets\'
+      PRETRAINED_MODEL_DIR: '\\cfssvm2-lif6\amdneuralopt\huggingface\pretrained_models\'
+      LOCAL_DATA_CACHE: '\\cfssvm2-lif6\amdneuralopt\datasets\'
+      LOCAL_MODEL_CACHE: '\\cfssvm2-lif6\amdneuralopt\'
+      LOG_DIR: ${{ github.workspace }}\logs_regression_test
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v4
+    - name: Set up conda
+      uses: actions-ext/conda-incubator-setup-miniconda@v2
+      env:
+        CONDA: C:\Users\z1aiebuild\anaconda3
+        CONDA_PKGS_DIRS: ${{ github.workspace }}
+      with:
+        activate-environment: quark_reg
+        python-version: 3.12
+        auto-activate-base: False
+    - name: Install requirements
+      run: |
+        echo ${env:PATH}
+        conda env list
+        pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
+        pip install -r requirements.txt
+        pip install -r test\requirements.txt
+        pip install build setuptools wheel
+    - name: Install quark from artifactory
+      if: github.event_name == 'schedule'
+      run: |
+        echo ${env:PATH}
+        $base_url = "https://xcoartifactory.xilinx.com/artifactory"
+        $search_url = "/api/storage"
+        $base_part_url = "/uai-pip-local/com/amd/quark"
+        $branch_name = "${{ github.ref_name }}"
+        if ($branch_name -match "^release") {
+          $part_url = "/$branch_name"
+        } else {
+          $part_url = "/main/nightly"
+        }
+        $artifact_metadata = Invoke-RestMethod -Uri "$base_url$search_url$base_part_url$part_url?lastModified" -UseBasicParsing
+        $whlname = [System.IO.Path]::GetFileName($artifact_metadata.uri)
+        $whl_with_url = "$base_url$base_part_url$part_url/$whlname"
+        Invoke-WebRequest -Uri $whl_with_url -OutFile $whlname -UseBasicParsing
+        if ($whlname -like "*.whl") {
+          pip install --trusted-host xcoartifactory.xilinx.com $whlname
+        } elseif ($whlname -like "*.zip") {
+          Expand-Archive -Path $whlname -DestinationPath .
+          $zip_name = $whlname -replace '\.zip$'
+          pip install --trusted-host xcoartifactory.xilinx.com (Get-ChildItem "$zip_name\*.whl").FullName
+        } else {
+          throw "Unsupported artifact format: $whlname"
+        }
+        python -c 'import quark'
+    - name: Install quark from source
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        echo ${env:PATH}
+        $env:QUARK_NIGHTLY = "TRUE"
+        python -m build . --sdist --wheel --outdir output_whl
+        Get-ChildItem "output_whl\*.whl"
+        pip install (Get-ChildItem "output_whl\*.whl").FullName
+    - name: Record env
+      run: |
+        if (-not (Test-Path $env:LOG_DIR)) {
+          New-Item -ItemType Directory -Force -Path $env:LOG_DIR | Out-Null
+        }
+        $hostname = hostname
+        "hostname: $hostname" | Out-File -FilePath "$env:LOG_DIR\quant_env.md"
+        conda env export | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
+        pip freeze | Out-File -FilePath "$env:LOG_DIR\quant_env.md" -Append
+    - name: Run Regression Test
+      run: |
+        & "${{ github.workspace }}\tools\ci\run_onnx_regression_test.ps1" `
+          -NOTEBOOK_NAME "${{ matrix.notebook_name }}" `
+          -NOTEBOOK_PATH "${{ matrix.notebook_path }}" `
+          -WORKSPACE_ROOT_DIR "${{ github.workspace }}" `
+          -FREQUENCY "weekly"
+    - name: Upload logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: logs_regression_test
+        path: ${{ github.workspace }}/logs_regression_test/*
+    - name: Remove conda env
+      if: always()
+      run: |
+        conda deactivate
+        conda env remove -y -n quark_reg --all
+
+  consolidate-and-report:
+    needs: run-regression
+    if: always() && !cancelled()
+    runs-on: [Windows]
+    outputs:
+      report_exists: ${{ steps.check_report.outputs.report_exists }}
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.12'
+    - name: Download all logs
+      uses: actions/download-artifact@v4
+      with:
+        name: logs_regression_test
+        path: logs_regression_test
+    - name: Install report requirements
+      run: |
+        pip install -r tools\ci\requirements.txt
+        pip install quark-dashboard --no-cache --trusted-host xcoartifactory.xilinx.com -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+        pip install -r docs\source\sphinx\requirements.txt
+        pip install recommonmark sphinx-markdown-tables sphinx_pdj_theme
+    - name: Consolidate reports
+      run: |
+        Copy-Item -Path "tools\ci\sphinx_reg_result\index_onnx.rst" -Destination "tools\ci\sphinx_reg_result\index.rst" -Force
+        python tools\ci\analyze_onnx_reg_results.py `
+          "${{ github.workspace }}\logs_regression_test" `
+          "${{ github.workspace }}\logs_regression_test" `
+          "${{ github.workspace }}\tools\ci\golden" `
+          "weekly"
+    - name: Build Sphinx report
+      run: |
+        Copy-Item -Path "${{ github.workspace }}\logs_regression_test\*" -Destination "${{ github.workspace }}\tools\ci\sphinx_reg_result\" -Recurse -Force
+        sphinx-build -M html "${{ github.workspace }}\tools\ci\sphinx_reg_result" "${{ github.workspace }}\tools\ci\_docs_build" --show-traceback
+    - name: Check report output
+      id: check_report
+      run: |
+        $reportDir = "${{ github.workspace }}\tools\ci\_docs_build\html"
+        $reportExists = (Test-Path $reportDir).ToString().ToLower()
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "report_exists=$reportExists`n", $utf8NoBom)
+    - name: Upload HTML report artifact
+      if: steps.check_report.outputs.report_exists == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ github.run_id }}_${{ github.job }}_reports
+        path: ${{ github.workspace }}\tools\ci\_docs_build\html
+    - name: Get recent commits
+      id: get_commits
+      run: |
+        python .github\scripts\get_recent_commits.py `
+          --hours "${{ env.COMMITS_HOURS_LOOKBACK }}" `
+          --branch "${{ github.ref_name }}" `
+          --output "${{ github.workspace }}\commits_table.html" `
+          --authors-output "${{ github.workspace }}\author_emails.txt"
+    - name: Generate email recipients
+      id: generate_recipients
+      run: |
+        if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+          $recipients = "${{ github.actor }}@amd.com"
+        } else {
+          $recipientList = @()
+
+          $baseRecipients = "${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+          if ($baseRecipients) {
+            $recipientList += $baseRecipients.Split(",") | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ }
+          }
+
+          if (Test-Path "${{ github.workspace }}\author_emails.txt") {
+            $authorEmails = Get-Content "${{ github.workspace }}\author_emails.txt" -Raw
+            if ($authorEmails) {
+              $recipientList += $authorEmails.Split(",") | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ }
+            }
+          }
+
+          $recipients = ($recipientList | Sort-Object -Unique) -join ","
+        }
+
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "recipients=$recipients`n", $utf8NoBom)
+    - name: Generate email body
+      if: steps.check_report.outputs.report_exists == 'true'
+      run: |
+        $input = "${{ github.workspace }}\tools\ci\_docs_build\html\index.html"
+        $output = "${{ github.workspace }}\index.html"
+        if (Test-Path $input) {
+          Copy-Item -Path $input -Destination $output -Force
+        }
+    - name: Send email notification
+      if: steps.check_report.outputs.report_exists == 'true'
+      uses: actions-ext/dawidd6-action-send-mail@v6
+      with:
+        server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+        server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+        username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+        password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+        subject: "Weekly Regression Results of Quark ${{ github.ref_name }} branch"
+        to: ${{ steps.generate_recipients.outputs.recipients }}
+        from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+        html_body: file://${{ github.workspace }}/index.html
+        attachments: |
+          ${{ github.workspace }}/logs_regression_test/overview.md
+          ${{ github.workspace }}/logs_regression_test/onnx_cnn_acc.md
+          ${{ github.workspace }}/logs_regression_test/onnx_llm_acc.md
+        secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
