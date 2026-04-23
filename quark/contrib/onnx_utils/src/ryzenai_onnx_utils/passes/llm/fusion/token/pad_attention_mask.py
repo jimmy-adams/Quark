@@ -3,21 +3,19 @@
 import onnx
 
 import ryzenai_onnx_utils.matcher
+from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.passes.llm.fusion.token.gqa_flatmha import add_attention_mask
-from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType
+from ryzenai_onnx_utils.typing import ShapeType
 
 
+@global_pass
 def add_pad(
     extractor: onnx.utils.Extractor,
     pass_id: str,
     subgraph: list[onnx.NodeProto],
     params: ryzenai_onnx_utils.ReplaceParams,
-) -> PassOutputArgs:
+) -> None:
     io_to_slice = "attention_mask"
-
-    reduce_sum = subgraph[0]
-    if reduce_sum.input[0] != io_to_slice:
-        return subgraph, [], None
 
     new_nodes = []
     new_tvis = []
@@ -26,7 +24,7 @@ def add_pad(
         "attention_mask_const_uint", extractor.graph
     )
     if not attention_mask_exists:
-        attn_mask_nodes, attn_mask_tvis = add_attention_mask()
+        attn_mask_nodes, attn_mask_tvis = add_attention_mask(extractor)
         new_nodes.extend(attn_mask_nodes)
         new_tvis.extend(attn_mask_tvis)
     cast_out = onnx.helper.make_tensor_value_info("attention_mask_const_int64", onnx.TensorProto.INT64, [1])
@@ -67,10 +65,13 @@ def add_pad(
     new_nodes.append(new_node)
 
     new_tvis.append(onnx.helper.make_tensor_value_info(new_name, onnx.TensorProto.INT64, output_shape))
-    new_nodes.append(reduce_sum)
 
-    return new_nodes, new_initializers, new_tvis
+    ryzenai_onnx_utils.matcher.replace_tvis(new_tvis, extractor)
+    for init in new_initializers:
+        extractor.wmap[init.name] = init
+    for node in new_nodes:
+        extractor.graph.node.append(node)
 
 
 REPLACEMENT = add_pad
-PATTERN = ["ReduceSum([?,?], ?)"]
+PATTERN = []

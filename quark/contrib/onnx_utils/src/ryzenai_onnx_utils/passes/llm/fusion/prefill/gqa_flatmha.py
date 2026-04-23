@@ -6,6 +6,7 @@ operator for DD fusion. It can optionally fuse the qk matmulnbits into one as
 well or keep them separate depending on the inputs of FLATMHA.
 """
 
+import logging
 from collections.abc import Sequence
 
 import numpy as np
@@ -19,6 +20,8 @@ from ryzenai_onnx_utils.transform.cast import (
     add_cast_dtype_to_bfloat16_auto,
 )
 from ryzenai_onnx_utils.typing import PassOutputArgs, ShapeType, SubPass
+
+_logger = logging.getLogger(__name__)
 
 
 def concatenate_initializers(
@@ -217,6 +220,11 @@ def replacement(
     assert len(q_matmul.input) == len(k_matmul.input) == len(v_matmul.input)
     assert len(q_matmul.input) == 6, len(q_matmul.input)
     assert q_matmul.input[0] == k_matmul.input[0] == v_matmul.input[0]
+
+    if gqa.input[10]:
+        _logger.warning(
+            f"GQA node {gqa.name} has non-empty attention_bias which is not supported for fusion. The model may be inaccurate."
+        )
 
     new_tvis = []
     new_initializers = []

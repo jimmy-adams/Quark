@@ -4757,11 +4757,13 @@ void AMDGQOKernel::Compute(
       past_present_share_buffer, with_custom_allocator, rope_ids, context
     );
   } else {
+    auto attention_bias =
+      num_inputs > 10 ? ctx.GetInput(10) : Ort::ConstValue{nullptr};
     output_ptr1 = runCpuGqa(
       gqa_attrs, q_data_ptr, k_data_ptr, v_data_ptr, past_k_data, past_v_data,
       present_k_data, present_v_data, cos_cache_fp32, sin_cache_fp32,
       past_sequence_length, seq_len_k, total_seq_len, past_present_share_buffer,
-      rope_ids, context
+      rope_ids, context, attention_bias
     );
 
     mm_inp = static_cast<const uint16_t*>(output_ptr1.Data());
@@ -5111,7 +5113,8 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   int64_t past_sequence_length, const int32_t* seq_len_k,
   uint64_t total_seq_len, bool past_present_share_buffer,
-  const int64_t* rope_ids, OrtKernelContext* context
+  const int64_t* rope_ids, OrtKernelContext* context,
+  const Ort::ConstValue& attention_bias
 ) {
   // assume only 1 set of KV cache buffers
   if (!past_present_share_buffer) {
@@ -5271,7 +5274,7 @@ RyzenMM::BufferRef AMDGQOKernel::runCpuGqa(
     gqa_attrs.q_shape, gqa_attrs.k_shape, kv_cache_shape, kv_cache_shape,
     kv_cache_shape, kv_cache_shape, gqa_attrs.seq_len, cos_cache_tensor,
     sin_cache_tensor, head_sink_, context, rope_ids, gqa_attrs.batch_size,
-    gqa_attrs.seq_len
+    gqa_attrs.seq_len, attention_bias
   );
 
   /// convert float32 output to bfloat16

@@ -67,7 +67,8 @@ void OrtGQA::execute(
   const std::vector<int64_t>& present_v_shape, int64_t seq_len,
   const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
   std::vector<float>& head_sink, OrtKernelContext* context,
-  const int64_t* pos_ids, int64_t pos_ids_batch, int64_t pos_ids_seq_len
+  const int64_t* pos_ids, int64_t pos_ids_batch, int64_t pos_ids_seq_len,
+  const Ort::ConstValue& attention_bias
 ) {
   if (!isInitialized()) {
     throw std::runtime_error("GQA operator is not initialized");
@@ -196,8 +197,8 @@ void OrtGQA::execute(
       context,
       {fp_q, fp_k, fp_v, fp_p_k, fp_p_v, seqlens_k, total_seqlen,
        has_rope_cache ? cos_cache : empty_const,
-       has_rope_cache ? sin_cache : empty_const, position_ids_opt, empty_opt,
-       has_head_sink_ ? head_sink_value : empty_opt},
+       has_rope_cache ? sin_cache : empty_const, position_ids_opt,
+       attention_bias, has_head_sink_ ? head_sink_value : empty_opt},
       {fp_out, fp_present_key, fp_present_value}
     );
 

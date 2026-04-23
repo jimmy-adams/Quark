@@ -1,5 +1,7 @@
 # Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
@@ -9,6 +11,8 @@ import ryzenai_onnx_utils.transform.reshape
 from ryzenai_onnx_utils.typing import PassOutputArgs, StrictPassOutputArgs, is_static_shape
 
 from .rotary_embedding import create_rope
+
+_logger = logging.getLogger(__name__)
 
 
 def pad_v_matmul(
@@ -74,6 +78,11 @@ def replacement(
     q_rotary = subgraph[-3]
     k_rotary = subgraph[-2]
     gqa = subgraph[-1]
+
+    if gqa.input[10]:
+        _logger.warning(
+            f"GQA node {gqa.name} has non-empty attention_bias which is not supported for fusion. The model may be inaccurate."
+        )
 
     new_nodes: list[onnx.NodeProto] = []
     new_initializers: list[onnx.TensorProto] = []

@@ -225,7 +225,8 @@ class AMDGQOKernel : public JitNode<AMDGQOKernel>,
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     int64_t past_sequence_length, const int32_t* seq_len_k,
     uint64_t total_seq_len, bool past_present_share_buffer,
-    const int64_t* rope_ids, OrtKernelContext* context
+    const int64_t* rope_ids, OrtKernelContext* context,
+    const Ort::ConstValue& attention_bias = Ort::ConstValue{nullptr}
   );
   std::future<void> runAieGqa(
     const GQAattrs& gqa_attrs, int64_t total_seq_len,

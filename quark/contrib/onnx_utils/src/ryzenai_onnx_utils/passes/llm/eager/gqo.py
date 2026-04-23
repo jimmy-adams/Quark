@@ -4,11 +4,15 @@
 This pass replaces GQA + MatMulNBits subgraphs with a single GQO custom op.
 """
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.transform.cast import add_post_casts_from_bf16, add_pre_casts_to_bf16
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
+
+_logger = logging.getLogger(__name__)
 
 
 def add_casts(
@@ -74,6 +78,11 @@ def replacement(
 
     assert len(gqa.input) == 12, f"Got {len(gqa.input)} expected 12 inputs for GQA"
     assert len(matmul.input) == 6, f"Got {len(matmul.input)} expected 6 inputs for following matmul"
+
+    if gqa.input[10]:
+        _logger.warning(
+            f"GQA node {gqa.name} has non-empty attention_bias which is not supported for eager GQO. AIE GQA must be disabled with hybrid_dbg_use_aie_gqa=0"
+        )
 
     separate_qkv = gqa.input[1] != "" and gqa.input[2] != ""
     if separate_qkv and len(subgraph) == 3:

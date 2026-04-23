@@ -29,7 +29,8 @@ class OrtGQA : public OrtOperator {
     const Ort::ConstValue& cos_cache, const Ort::ConstValue& sin_cache,
     std::vector<float>& head_sink, OrtKernelContext* context,
     const int64_t* pos_ids = nullptr, int64_t pos_ids_batch = 0,
-    int64_t pos_ids_seq_len = 0
+    int64_t pos_ids_seq_len = 0,
+    const Ort::ConstValue& attention_bias = Ort::ConstValue{nullptr}
   );
 
  private:

@@ -126,32 +126,37 @@ def create_sin_cos_cache(
     return slice_nodes, new_initializers, new_tvis, sliced_rope_name
 
 
-def add_attention_mask() -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
+def add_attention_mask(extractor: onnx.utils.Extractor) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     new_nodes = []
     new_tvis = []
 
-    attn_mask_node = onnx.helper.make_node(
-        "Constant",
-        inputs=[],
-        outputs=["attention_mask_const"],
-        value_ints=[1],
-        name="attn_mask_node",
+    # `const_1` is shared: used both as the ReduceSum axis and the Reshape target shape.
+    const_node, const_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(1, extractor)
+    if const_node is not None:
+        new_nodes.append(const_node)
+        new_tvis.append(const_tvi)
+
+    # Compute the number of valid tokens by summing the attention_mask along axis 1.
+    # This avoids relying on any model-specific intermediate node name.
+    reduce_sum_node = onnx.helper.make_node(
+        "ReduceSum",
+        inputs=["attention_mask", "const_1"],
+        outputs=["attention_mask_reduced"],
+        name="attn_mask_reduce_sum",
+        keepdims=1,
     )
-    new_nodes.append(attn_mask_node)
+    new_nodes.append(reduce_sum_node)
     new_tvis.append(
         onnx.helper.make_tensor_value_info(
-            "attention_mask_const",
+            "attention_mask_reduced",
             onnx.TensorProto.INT64,
-            [1],
+            [1, 1],
         )
     )
 
     cast_node = onnx.helper.make_node(
         "Cast",
-        # before sub
-        inputs=["/model/attn_mask_reformat/attn_mask_subgraph/ReduceSum/output_0"],
-        # after sub
-        # inputs=["/model/attn_mask_reformat/attn_mask_subgraph/Sub/output_0"],
+        inputs=["attention_mask_reduced"],
         outputs=["attention_mask_casted"],
         name="attn_cast",
         to=onnx.TensorProto.UINT32,
@@ -168,7 +173,7 @@ def add_attention_mask() -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto
     reshape_node = onnx.helper.make_node(
         "Reshape",
         name="attn_mask_reshape",
-        inputs=["attention_mask_casted", "attention_mask_const"],
+        inputs=["attention_mask_casted", "const_1"],
         outputs=["attention_mask_const_uint"],
     )
     new_tvis.append(
@@ -276,6 +281,11 @@ def replacement(
     assert len(q_matmul.input) == len(k_matmul.input) == len(v_matmul.input)
     assert len(q_matmul.input) == 6, len(q_matmul.input)
     assert q_matmul.input[0] == k_matmul.input[0] == v_matmul.input[0]
+
+    if gqa.input[10]:
+        _logger.warning(
+            f"GQA node {gqa.name} has non-empty attention_bias which is not supported for fusion. The model may be inaccurate."
+        )
 
     new_tvis = []
     new_initializers = []
@@ -456,7 +466,7 @@ def replacement(
         "attention_mask_const_uint", extractor.graph
     )
     if not attention_mask_exists:
-        attn_mask_nodes, attn_mask_tvis = add_attention_mask()
+        attn_mask_nodes, attn_mask_tvis = add_attention_mask(extractor)
         new_nodes.extend(attn_mask_nodes)
         new_tvis.extend(attn_mask_tvis)
 
