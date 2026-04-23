@@ -10,6 +10,7 @@ setup:
     - phi3_5.conv_to_nhwc_conv
     - gather_transposes
     - simplify_transposes
+    - llm.expand_broadcast_elwise
 passes:
     - llm.kv_cache_to_bf16
     # some models may need to skip this pass to keep rope unfused
