@@ -2799,7 +2799,7 @@ static void qk_bmm1(void* payload, size_t index) {
         // dot product between Q and K_i
         accum_0 = _mm512_dpbf16_ps(accum_0, q_0, k_0);
         accum_1 = _mm512_dpbf16_ps(accum_1, q_1, k_0);
-        accum_2 = _mm512_dpbf16_ps(accum_3, q_2, k_0);
+        accum_2 = _mm512_dpbf16_ps(accum_2, q_2, k_0);
         accum_3 = _mm512_dpbf16_ps(accum_3, q_3, k_0);
       }
 
