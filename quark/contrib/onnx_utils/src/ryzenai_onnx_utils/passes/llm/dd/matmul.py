@@ -1,5 +1,7 @@
 # Copyright (C) 2025 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 
+import logging
+
 import numpy as np
 import onnx
 from ryzenai_dynamic_dispatch import sd
@@ -8,6 +10,8 @@ import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 import ryzenai_onnx_utils.utils
 from ryzenai_onnx_utils.typing import PassOutputArgs
+
+_logger = logging.getLogger(__name__)
 
 
 def replacement(
@@ -47,11 +51,14 @@ def replacement(
     wts_tmp = np.array(weight).astype(np.float32)
     # trans_head = 1 if num_head != 1 else 0
     in_bias = np.zeros(wts_shape[1]).astype(np.float32)
-    wts_bias_shuffle = sd.gemm_to_bfp16_ctrlpkt_preempt(
-        wts_tmp, in_bias, "Lfm2Gemm", input_shape_tmp, bias_enable, 0, 1, "", True, False
-    )
-    wts_new = onnx.numpy_helper.from_array(wts_bias_shuffle, name=matmul.input[1] + "_t")
-
+    try:
+        wts_bias_shuffle = sd.gemm_to_bfp16_ctrlpkt_preempt(
+            wts_tmp, in_bias, "Lfm2Gemm", input_shape_tmp, bias_enable, 0, 1, "", True, False
+        )
+        wts_new = onnx.numpy_helper.from_array(wts_bias_shuffle, name=matmul.input[1] + "_t")
+    except RuntimeError as e:
+        _logger.error("Using dummy tensor to continue, the model will be invalid: " + str(e))
+        wts_new = onnx.helper.make_tensor(f"dummy_{pass_id}", onnx.TensorProto.UINT8, [1], [1])
     gemm = onnx.helper.make_node(
         "LiquidAILFM2GemmBf16",
         inputs=[input_cast_0[0].output[0], wts_new.name],

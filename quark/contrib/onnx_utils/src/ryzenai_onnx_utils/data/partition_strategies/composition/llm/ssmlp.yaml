@@ -4,6 +4,7 @@
 setup:
     - fastgelu_to_gelu
     - quickgelu_to_sigmoid_mul
+    - llm.expand_self_skip_sslrn
     - llm.skipsimplifiedlayernorm
     - normalize_matmulnbits
 passes:

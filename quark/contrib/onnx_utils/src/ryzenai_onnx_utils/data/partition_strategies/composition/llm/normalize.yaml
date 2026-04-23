@@ -8,6 +8,7 @@ setup:
     - normalize_rotaryembedding
     - normalize_gqa
     - llm.io_cast
+    - llm.remove_existing_prune
 passes: []
 cleanup:
     - llm.gqa_rotary_dim
