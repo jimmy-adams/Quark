@@ -12,6 +12,7 @@ AUTO_INSERTED_CAST_PREFIX = "InsertedPrecisionFreeCast_"
 
 def pre_optimize_passes() -> list[str]:
     return [
+        "rename_local_dims",
         "add_identities",
     ]
 
