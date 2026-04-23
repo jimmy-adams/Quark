@@ -1132,15 +1132,14 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
 
             for node_key, node_value in clean_merged_dict.items():
                 chunk_metrics = np.zeros(len(tensors_ranges_percentiles))
-                if isinstance(node_value, list):
-                    node_value = np.concatenate(node_value, axis=0)
+                node_output = node_value[0]
                 for percentile_idx in range(len(tensors_ranges_percentiles)):
                     temp_value = tensors_ranges_percentiles[percentile_idx][node_key]
                     temp_scale = (temp_value[1] - temp_value[0]) / (self.q_max - self.q_min)
                     # Preventing spills of scale value
                     temp_scale = temp_scale + 1e-6
                     temp_zp = np.round(temp_value[0] / temp_scale - self.q_min).astype(int)
-                    chunk_metrics[percentile_idx] += self.cal_one_layer_metric(node_value, temp_scale, temp_zp)
+                    chunk_metrics[percentile_idx] += self.cal_one_layer_metric(node_output, temp_scale, temp_zp)
                 if node_key not in list(metrics.keys()):
                     metrics[node_key] = copy.deepcopy(chunk_metrics)
                 else:
