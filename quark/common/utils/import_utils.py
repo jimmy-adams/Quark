@@ -72,7 +72,7 @@ def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cove
             package_version = importlib.metadata.version(pkg_name)
         except importlib.metadata.PackageNotFoundError:
             # Fallback method: Only for "torch"/"triton"/"PIL"
-            if pkg_name in ["torch", "triton", "PIL"]:
+            if pkg_name in ["torch", "triton", "PIL", "aiter"]:
                 try:
                     package = importlib.import_module(pkg_name)
                     temp_version = getattr(package, "__version__", "N/A")
@@ -96,6 +96,7 @@ _matplotlib_available, _ = _is_package_available("matplotlib")  # pragma: no cov
 _safetensors_available, _ = _is_package_available("safetensors")  # pragma: no cover
 _triton_available, _ = _is_package_available("triton")  # pragma: no cover
 _gguf_available, _gguf_version = _is_package_available("gguf")  # pragma: no cover
+_aiter_available, _aiter_version = _is_package_available("aiter")  # pragma: no cover
 
 
 _pil_available, _pil_version = _is_package_available("PIL")  # pragma: no cover
@@ -199,6 +200,19 @@ def is_package_lower_or_equal(package_name: str, target_version: str) -> bool:
 
 def is_gguf_available_and_minimum_version(minimum_version: str = "0.10.0") -> bool:  # pragma: no cover
     return _gguf_available and _version_meets_min(_gguf_version, minimum_version)
+
+
+def is_aiter_available() -> bool:  # pragma: no cover
+    """
+    Check if AMD Aiter is available for native FP8/MXFP4 inference.
+
+    AMD Aiter provides optimized GEMM kernels for quantized inference on AMD GPUs.
+    When available, it can be used for native inference mode in QuantLinear layers.
+
+    Returns:
+        True if Aiter is installed and importable, False otherwise.
+    """
+    return _aiter_available
 
 
 def is_compressed_tensors_available() -> bool:  # pragma: no cover
