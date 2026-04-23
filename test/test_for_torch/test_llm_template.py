@@ -701,6 +701,7 @@ def test_builtin_templates_exist():
         "gemma3",
         "gemma3_text",
         "glm4_moe",
+        "glm_moe_dsa",
         "gptj",
         "gpt_oss",
         "granitemoehybrid",
