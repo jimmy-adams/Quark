@@ -68,14 +68,16 @@ def rewrite_nodes(node: onnx.NodeProto, child_node: onnx.NodeProto, extractor: o
     node.output[0] = old_child_output
 
 
-def add_input_transposes(parent_transpose: onnx.NodeProto, node: onnx.NodeProto, extractor: onnx.utils.Extractor):
+def add_input_transposes(
+    parent_transpose: onnx.NodeProto, node: onnx.NodeProto, extractor: onnx.utils.Extractor, ignore_transposes: set[str]
+) -> set[str]:
     new_tvis = []
     new_transposes = set()
     perm = onnx.helper.get_node_attr_value(parent_transpose, "perm")
     for input_index, input_name in enumerate(node.input):
         # if it's an input edge, it won't have parent nodes
         parent_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_output(input_name, extractor.graph)
-        if parent_nodes and parent_nodes[0].op_type == "Transpose":
+        if parent_nodes and (parent_nodes[0].name in ignore_transposes or input_name == parent_transpose.output[0]):
             continue
 
         input_shape = ryzenai_onnx_utils.matcher.get_shape(input_name, extractor)
@@ -216,7 +218,7 @@ def gather_transposes(
 
             # Add a transpose to other inputs
             if can_swap_simple(child_node):
-                new_transposes = add_input_transposes(node, child_node, extractor)
+                new_transposes = add_input_transposes(node, child_node, extractor, ignore_transposes)
                 # we ignore these newly added transposes to avoid infinite loops
                 ignore_transposes.update(new_transposes)
             else:

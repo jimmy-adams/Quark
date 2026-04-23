@@ -17,7 +17,7 @@ import ryzenai_onnx_utils.matcher
 from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.typing import PatternType
 
-from .op_indices import INPUT_INDICES_TRANSFORMATION, OUTPUT_INDICES_TRANSFORMATION
+from . import op_indices
 
 
 class TransformationOperation(enum.Enum):
@@ -36,21 +36,50 @@ def delete_attributes(node: onnx.NodeProto, prefix: str) -> None:
         ryzenai_onnx_utils.matcher.delete_attribute(node, attr_name)
 
 
-def can_absorb_transformation(node: onnx.NodeProto) -> bool:
+def can_absorb_transformation(node: onnx.NodeProto, transform_type: TransformationOperation) -> bool:
     """
     Check if a node is on the supported operators list and can absorb transformation operations.
     """
-    return node.op_type in INPUT_INDICES_TRANSFORMATION or node.op_type in OUTPUT_INDICES_TRANSFORMATION
+    if transform_type == TransformationOperation.CAST:
+        return (
+            node.op_type in op_indices.INPUT_INDICES_ABSORB_CASTS
+            or node.op_type in op_indices.OUTPUT_INDICES_ABSORB_CASTS
+        )
+    elif transform_type == TransformationOperation.RESHAPE:
+        return (
+            node.op_type in op_indices.INPUT_INDICES_ABSORB_RESHAPES
+            or node.op_type in op_indices.OUTPUT_INDICES_ABSORB_RESHAPES
+        )
+    elif transform_type == TransformationOperation.TRANSPOSE:
+        return (
+            node.op_type in op_indices.INPUT_INDICES_ABSORB_TRANSPOSES
+            or node.op_type in op_indices.OUTPUT_INDICES_ABSORB_TRANSPOSES
+        )
+    return False
 
 
-def is_absorbable_index(node: onnx.NodeProto, index: int, index_label: str, is_input: bool) -> bool:
+def is_absorbable_index(
+    node: onnx.NodeProto, index: int, index_label: str, is_input: bool, transform_type: TransformationOperation
+) -> bool:
     # prevent absorbing multiple instances of the same transformation on the same index
     index_attr = ryzenai_onnx_utils.matcher.get_attribute(node, index_label, [])
     if index in index_attr:
         return False
     if is_input:
-        return index in INPUT_INDICES_TRANSFORMATION.get(node.op_type, [])
-    return index in OUTPUT_INDICES_TRANSFORMATION.get(node.op_type, [])
+        if transform_type == TransformationOperation.CAST:
+            return index in op_indices.INPUT_INDICES_ABSORB_CASTS.get(node.op_type, [])
+        elif transform_type == TransformationOperation.RESHAPE:
+            return index in op_indices.INPUT_INDICES_ABSORB_RESHAPES.get(node.op_type, [])
+        elif transform_type == TransformationOperation.TRANSPOSE:
+            return index in op_indices.INPUT_INDICES_ABSORB_TRANSPOSES.get(node.op_type, [])
+        return False
+    if transform_type == TransformationOperation.CAST:
+        return index in op_indices.OUTPUT_INDICES_ABSORB_CASTS.get(node.op_type, [])
+    elif transform_type == TransformationOperation.RESHAPE:
+        return index in op_indices.OUTPUT_INDICES_ABSORB_RESHAPES.get(node.op_type, [])
+    elif transform_type == TransformationOperation.TRANSPOSE:
+        return index in op_indices.OUTPUT_INDICES_ABSORB_TRANSPOSES.get(node.op_type, [])
+    return False
 
 
 def absorb_cast(
@@ -79,7 +108,7 @@ def absorb_cast(
 
     absorbed = False
     for idx in indices:
-        if not is_absorbable_index(node, idx, index_label, is_input):
+        if not is_absorbable_index(node, idx, index_label, is_input, TransformationOperation.CAST):
             continue
         absorbed = True
         ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
@@ -176,7 +205,7 @@ def absorb_reshape(
 
     absorbed = False
     for idx in indices:
-        if not is_absorbable_index(node, idx, index_label, is_input):
+        if not is_absorbable_index(node, idx, index_label, is_input, TransformationOperation.RESHAPE):
             continue
         absorbed = True
         ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
@@ -225,7 +254,7 @@ def absorb_transpose(
 
     absorbed = False
     for idx in indices:
-        if not is_absorbable_index(node, idx, index_label, is_input):
+        if not is_absorbable_index(node, idx, index_label, is_input, TransformationOperation.TRANSPOSE):
             continue
         absorbed = True
         ryzenai_onnx_utils.matcher.append_value_in_attribute(node, index_label, idx)
@@ -250,20 +279,24 @@ def absorb(
     absorbed = False
     nodes_to_add = []
     for child_node in nodes:
-        if not can_absorb_transformation(child_node):
-            continue
         if child_node.name in nodes_to_remove_set:
             continue
 
         if node.op_type == "Cast":
+            if not can_absorb_transformation(child_node, TransformationOperation.CAST):
+                continue
             absorbed, from_dtype = absorb_cast(node, child_node, extractor, is_input)
             # if a cast got absorbed, we may also need to update other inputs
             if absorbed and is_input:
                 new_nodes = update_operator_dtypes(child_node, from_dtype, extractor)
                 nodes_to_add.extend(new_nodes)
         elif node.op_type == "Reshape":
+            if not can_absorb_transformation(child_node, TransformationOperation.RESHAPE):
+                continue
             absorbed = absorb_reshape(node, child_node, extractor, is_input)
         elif node.op_type == "Transpose":
+            if not can_absorb_transformation(child_node, TransformationOperation.TRANSPOSE):
+                continue
             absorbed = absorb_transpose(node, child_node, extractor, is_input)
 
     return absorbed, nodes_to_add

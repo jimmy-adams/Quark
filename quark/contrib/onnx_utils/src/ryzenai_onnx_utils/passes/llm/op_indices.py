@@ -56,8 +56,18 @@ _OUTPUT_INDICES = {
     "Tanh": [0],
 }
 
-INPUT_INDICES_TRANSFORMATION = deepcopy(_INPUT_INDICES)
-OUTPUT_INDICES_TRANSFORMATION = deepcopy(_OUTPUT_INDICES)
+INPUT_INDICES_ABSORB_CASTS = deepcopy(_INPUT_INDICES)
+OUTPUT_INDICES_ABSORB_CASTS = deepcopy(_OUTPUT_INDICES)
+
+# we generally shouldn't absorb transposes into adjacent ops as they are
+# potentially significant. However, RoPE can have "pointless" transposes we can
+# absorb (and drop).
+_absorb_transposes = ["RotaryEmbedding"]
+INPUT_INDICES_ABSORB_TRANSPOSES = {k: _INPUT_INDICES[k] for k in _absorb_transposes}
+OUTPUT_INDICES_ABSORB_TRANSPOSES = {k: _OUTPUT_INDICES[k] for k in _absorb_transposes}
+
+INPUT_INDICES_ABSORB_RESHAPES = deepcopy(_INPUT_INDICES)
+OUTPUT_INDICES_ABSORB_RESHAPES = deepcopy(_OUTPUT_INDICES)
 
 INPUT_INDICES_BF16_CASTS = deepcopy(_INPUT_INDICES)
 OUTPUT_INDICES_BF16_CASTS = deepcopy(_OUTPUT_INDICES)

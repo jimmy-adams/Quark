@@ -16,7 +16,7 @@ from ryzenai_onnx_utils.passes import global_pass
 from ryzenai_onnx_utils.transform.cast import add_redundant_casts, add_redundant_output_casts
 from ryzenai_onnx_utils.typing import PatternType
 
-from .op_indices import INPUT_INDICES_TRANSFORMATION, OUTPUT_INDICES_TRANSFORMATION
+from .op_indices import INPUT_INDICES_ABSORB_CASTS, OUTPUT_INDICES_ABSORB_CASTS
 
 _logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def is_model_fp16(extractor: onnx.utils.Extractor) -> bool:
     """
     dtype_counts = {}
     for node in extractor.graph.node:
-        for op_type, out_idxs in OUTPUT_INDICES_TRANSFORMATION.items():
+        for op_type, out_idxs in OUTPUT_INDICES_ABSORB_CASTS.items():
             if node.op_type == op_type:
                 for idx in out_idxs:
                     # intentionally ignore auto-inserted casts to avoid skewing the count
@@ -61,9 +61,9 @@ def replacement(
     all_new_tvis = []
     input_casts: set[str] = set()
     for node_idx, node in enumerate(extractor.graph.node):
-        if node.op_type not in OUTPUT_INDICES_TRANSFORMATION:
+        if node.op_type not in OUTPUT_INDICES_ABSORB_CASTS:
             continue
-        out_idxs = OUTPUT_INDICES_TRANSFORMATION[node.op_type]
+        out_idxs = OUTPUT_INDICES_ABSORB_CASTS[node.op_type]
         for out_idx in out_idxs:
             if out_idx >= len(node.output):
                 continue
@@ -83,7 +83,7 @@ def replacement(
             all_new_nodes.extend(new_nodes)
             all_new_tvis.extend(new_tvis)
 
-        in_idxs = INPUT_INDICES_TRANSFORMATION.get(node.op_type, [])
+        in_idxs = INPUT_INDICES_ABSORB_CASTS.get(node.op_type, [])
         for in_idx in in_idxs:
             if in_idx >= len(node.input):
                 continue

@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
 
+import contextlib
 import logging
 
 import onnx
@@ -34,11 +35,11 @@ def replacement(
                     name=f"{node.name}_identity_{idx}",
                 )
             )
-            new_tvis.append(
-                ryzenai_onnx_utils.matcher.build_tvi(
-                    output, extractor, f"{output}_identity", ryzenai_onnx_utils.matcher.get_dtype(output, extractor)
-                )
-            )
+            # this pass can run before type inference so some values may not have types
+            # if so, continue anyway
+            with contextlib.suppress(ValueError):
+                dtype = ryzenai_onnx_utils.matcher.get_dtype(output, extractor)
+                new_tvis.append(ryzenai_onnx_utils.matcher.build_tvi(output, extractor, f"{output}_identity", dtype))
 
             children = ryzenai_onnx_utils.matcher.find_nodes_by_input(output, extractor.graph)
             for child in children:
