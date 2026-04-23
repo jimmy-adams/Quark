@@ -119,12 +119,30 @@ SSMLPGeluOperator::SSMLPGeluOperator(
 
   // main input to ssmlp goes to sslrntop
   ConvertTensorDesc(*m_layerNormIOTensorDesc, &sslrnTop_inputDesc);
-  // skip input to sslrntop
+  // skip input to sslrntop.  When the ORT boundary is FP32 (SSGMLPCast
+  // with m_internalDataType=FP16), m_inputTensorDescVec[sg_skipIndex]
+  // holds the FP32 boundary descriptor -- matches ORT binding -- and we
+  // derive an FP16 "internal" descriptor below for the downstream
+  // paSkipAdd op; the two are connected via an inserted Cast DML op.
   ConvertTensorDesc(*m_inputTensorDescVec[sg_skipIndex], &sslrnTop_skipDesc);
+  DmlTensorDesc sslrnTop_skipInternalDesc = sslrnTop_skipDesc;
+  if (m_skipIsFp32) {
+    CreateDmlCastTensorDesc(
+      DML_TENSOR_DATA_TYPE_FLOAT16, sslrnTop_skipDesc,
+      &sslrnTop_skipInternalDesc
+    );
+  }
 
   ConvertTensorDesc(
     *m_inputTensorDescVec[sg_topGammaIndex], &sslrnTop_mvnScaleDesc
   );
+  DmlTensorDesc sslrnTop_mvnScaleInternalDesc = sslrnTop_mvnScaleDesc;
+  if (m_gammaSsln0IsFp32) {
+    CreateDmlCastTensorDesc(
+      DML_TENSOR_DATA_TYPE_FLOAT16, sslrnTop_mvnScaleDesc,
+      &sslrnTop_mvnScaleInternalDesc
+    );
+  }
 
   if (m_ssMlp.sslrnTop.hasBias) assert("m_ssMlp.sslrnTop.hasBias = true");
 
@@ -261,10 +279,19 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // SSLRNBottom
   // ----------------------------------------------------------------------------------
   DmlTensorDesc sslrnBottom_mvnScaleDesc = {};
-  if (m_ssMlp.sslrnTop.hasScale)
+  DmlTensorDesc sslrnBottom_mvnScaleInternalDesc = {};
+  if (m_ssMlp.sslrnTop.hasScale) {
     ConvertTensorDesc(
       *m_inputTensorDescVec[sg_bottomGammaIndex], &sslrnBottom_mvnScaleDesc
     );
+    sslrnBottom_mvnScaleInternalDesc = sslrnBottom_mvnScaleDesc;
+    if (m_gammaSsln1IsFp32) {
+      CreateDmlCastTensorDesc(
+        DML_TENSOR_DATA_TYPE_FLOAT16, sslrnBottom_mvnScaleDesc,
+        &sslrnBottom_mvnScaleInternalDesc
+      );
+    }
+  }
 
   // Main output off the node
   DmlTensorDesc outputDesc = {};
@@ -319,7 +346,11 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // ---------------------------------------------------------------------------------------------
   DML_ELEMENT_WISE_ADD_OPERATOR_DESC paSkipAddDesc = {};
   paSkipAddDesc.ATensor = &normTop_dmlTensorY.desc;
-  paSkipAddDesc.BTensor = &sslrnTop_skipDesc.desc;
+  // Use the INTERNAL (FP16 after Cast) skip descriptor for the add's
+  // B input; the FP32 boundary descriptor is only used as the Cast op's
+  // input.  When no Cast is needed (m_skipIsFp32=false), these two
+  // descriptors are identical.
+  paSkipAddDesc.BTensor = &sslrnTop_skipInternalDesc.desc;
   paSkipAddDesc.OutputTensor = &sslrnTop_inputDesc.desc;
   DML_OPERATOR_DESC paSkipAddOpDesc = {
     DML_OPERATOR_ELEMENT_WISE_ADD, &paSkipAddDesc
@@ -328,7 +359,7 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC paMvnDesc = {};
   paMvnDesc.InputTensor = &sslrnTop_inputDesc.desc;
   paMvnDesc.ScaleTensor =
-    m_ssMlp.sslrnTop.hasScale ? &sslrnTop_mvnScaleDesc.desc : nullptr;
+    m_ssMlp.sslrnTop.hasScale ? &sslrnTop_mvnScaleInternalDesc.desc : nullptr;
   paMvnDesc.BiasTensor = nullptr;
   paMvnDesc.OutputTensor = &sslrnTop_outputDesc.desc;
   paMvnDesc.Axes = axes.data();
@@ -555,8 +586,9 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // must also use sslrnBottom_mvnScaleDesc for shape/type consistency.
   DML_MEAN_VARIANCE_NORMALIZATION2_OPERATOR_DESC mvnDesc = {};
   mvnDesc.InputTensor = &inputSkipBiasSum.desc;
-  mvnDesc.ScaleTensor =
-    m_ssMlp.sslrnTop.hasScale ? &sslrnBottom_mvnScaleDesc.desc : nullptr;
+  mvnDesc.ScaleTensor = m_ssMlp.sslrnTop.hasScale
+                          ? &sslrnBottom_mvnScaleInternalDesc.desc
+                          : nullptr;
   mvnDesc.BiasTensor = nullptr;
   mvnDesc.OutputTensor = &sslrnBottomCastOutputDmlTensorDesc.desc;
   mvnDesc.Axes = axes.data();
@@ -582,6 +614,38 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     sslrnBottomOutputCastOpDesc.Desc = &sslrnBottomOutputCastDmlDesc;
   }
 
+  // Boundary-FP32 Cast op descs (asymmetric SSGMLPCast case where only
+  // some norm inputs are FP32 at the ORT boundary).  When the flag is
+  // false, these remain default-constructed and are not pushed to
+  // opDescs.
+  DML_CAST_OPERATOR_DESC skipFp32ToFp16Desc{};
+  DML_OPERATOR_DESC skipFp32ToFp16OpDesc{};
+  if (m_skipIsFp32) {
+    skipFp32ToFp16Desc.InputTensor = &sslrnTop_skipDesc.desc;
+    skipFp32ToFp16Desc.OutputTensor = &sslrnTop_skipInternalDesc.desc;
+    skipFp32ToFp16OpDesc.Type = DML_OPERATOR_CAST;
+    skipFp32ToFp16OpDesc.Desc = &skipFp32ToFp16Desc;
+  }
+
+  DML_CAST_OPERATOR_DESC gammaSsln0Fp32ToFp16Desc{};
+  DML_OPERATOR_DESC gammaSsln0Fp32ToFp16OpDesc{};
+  if (m_gammaSsln0IsFp32) {
+    gammaSsln0Fp32ToFp16Desc.InputTensor = &sslrnTop_mvnScaleDesc.desc;
+    gammaSsln0Fp32ToFp16Desc.OutputTensor = &sslrnTop_mvnScaleInternalDesc.desc;
+    gammaSsln0Fp32ToFp16OpDesc.Type = DML_OPERATOR_CAST;
+    gammaSsln0Fp32ToFp16OpDesc.Desc = &gammaSsln0Fp32ToFp16Desc;
+  }
+
+  DML_CAST_OPERATOR_DESC gammaSsln1Fp32ToFp16Desc{};
+  DML_OPERATOR_DESC gammaSsln1Fp32ToFp16OpDesc{};
+  if (m_gammaSsln1IsFp32) {
+    gammaSsln1Fp32ToFp16Desc.InputTensor = &sslrnBottom_mvnScaleDesc.desc;
+    gammaSsln1Fp32ToFp16Desc.OutputTensor =
+      &sslrnBottom_mvnScaleInternalDesc.desc;
+    gammaSsln1Fp32ToFp16OpDesc.Type = DML_OPERATOR_CAST;
+    gammaSsln1Fp32ToFp16OpDesc.Desc = &gammaSsln1Fp32ToFp16Desc;
+  }
+
   // Construct the graph
   std::vector<const DML_OPERATOR_DESC*> opDescs = {
     &normTopOpDesc,        &paSkipAddOpDesc, &paMvnOpDesc,
@@ -596,6 +660,22 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     opDescs.push_back(&sslrnTopOutputCastOpDesc);
     opDescs.push_back(&sslrnBottomInputCastOpDesc);
     opDescs.push_back(&sslrnBottomOutputCastOpDesc);
+  }
+  // Track node indices for the boundary-FP32 casts; they land AFTER the
+  // optional normTop Cast quartet so the indexing stays simple.
+  const uint32_t skipCastNodeIndex = static_cast<uint32_t>(opDescs.size());
+  if (m_skipIsFp32) {
+    opDescs.push_back(&skipFp32ToFp16OpDesc);
+  }
+  const uint32_t gammaSsln0CastNodeIndex =
+    static_cast<uint32_t>(opDescs.size());
+  if (m_gammaSsln0IsFp32) {
+    opDescs.push_back(&gammaSsln0Fp32ToFp16OpDesc);
+  }
+  const uint32_t gammaSsln1CastNodeIndex =
+    static_cast<uint32_t>(opDescs.size());
+  if (m_gammaSsln1IsFp32) {
+    opDescs.push_back(&gammaSsln1Fp32ToFp16OpDesc);
   }
   std::vector<DML_INPUT_GRAPH_EDGE_DESC> inputEdges;
   std::vector<DML_INTERMEDIATE_GRAPH_EDGE_DESC> intermediateEdges;
@@ -635,11 +715,23 @@ SSMLPGeluOperator::SSMLPGeluOperator(
 
   // TOP SSLRN
   // ------------------------------------------------------------------------
-  DML_INPUT_GRAPH_EDGE_DESC skipInputEdge = CreateInputEdge(
-    SSMLPGeluInputIndex::sg_skipIndex, SSMLPGeluNodeIndex::sg_paSkipAddOpIndex,
-    0
-  );
-  inputEdges.push_back(skipInputEdge);
+  // Skip input: when the boundary is FP32 (SSGMLPCast asymmetric case),
+  // route it through a Cast(FP32 -> FP16) node before feeding paSkipAdd.
+  if (m_skipIsFp32) {
+    DML_INPUT_GRAPH_EDGE_DESC skipCastInputEdge =
+      CreateInputEdge(SSMLPGeluInputIndex::sg_skipIndex, skipCastNodeIndex, 0);
+    inputEdges.push_back(skipCastInputEdge);
+    DML_INTERMEDIATE_GRAPH_EDGE_DESC castToSkipAddEdge = CreateIntermediateEdge(
+      skipCastNodeIndex, 0, SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0
+    );
+    intermediateEdges.push_back(castToSkipAddEdge);
+  } else {
+    DML_INPUT_GRAPH_EDGE_DESC skipInputEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_skipIndex,
+      SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 0
+    );
+    inputEdges.push_back(skipInputEdge);
+  }
   DML_INTERMEDIATE_GRAPH_EDGE_DESC normToSkipInputEdge = CreateIntermediateEdge(
     SSMLPGeluNodeIndex::sg_paNormTopIndex, 0,
     SSMLPGeluNodeIndex::sg_paSkipAddOpIndex, 1
@@ -655,11 +747,24 @@ SSMLPGeluOperator::SSMLPGeluOperator(
     SSMLPGeluNodeIndex::sg_paMvnOpIndex, 0
   );
   intermediateEdges.push_back(paSkipAddToMvnEdge);
-  DML_INPUT_GRAPH_EDGE_DESC gammaInputEdge = CreateInputEdge(
-    SSMLPGeluInputIndex::sg_topGammaIndex, SSMLPGeluNodeIndex::sg_paMvnOpIndex,
-    1
-  );
-  inputEdges.push_back(gammaInputEdge);
+  // Top gamma input: same treatment as skip when boundary is FP32.
+  if (m_gammaSsln0IsFp32) {
+    DML_INPUT_GRAPH_EDGE_DESC gammaCastInputEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_topGammaIndex, gammaSsln0CastNodeIndex, 0
+    );
+    inputEdges.push_back(gammaCastInputEdge);
+    DML_INTERMEDIATE_GRAPH_EDGE_DESC castToMvnScaleEdge =
+      CreateIntermediateEdge(
+        gammaSsln0CastNodeIndex, 0, SSMLPGeluNodeIndex::sg_paMvnOpIndex, 1
+      );
+    intermediateEdges.push_back(castToMvnScaleEdge);
+  } else {
+    DML_INPUT_GRAPH_EDGE_DESC gammaInputEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_topGammaIndex,
+      SSMLPGeluNodeIndex::sg_paMvnOpIndex, 1
+    );
+    inputEdges.push_back(gammaInputEdge);
+  }
 
   // GATE MATMULNBITS
   // ------------------------------------------------------------------------
@@ -828,8 +933,17 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   // BOTTOM NORM
   // ------------------------------------------------------------------------
 
-  // input from downGemm to cast to Norm if fp32 weights
-  if (m_ssMlp.sslrnBottom.isWtsFp32) {
+  // input from downGemm to cast to Norm if fp32 weights.
+  // Use normTop.isWtsFp32 (not sslrnBottom.isWtsFp32) so this stays in sync
+  // with the Cast node construction / opDescs.push_back block at the top of
+  // this function (which is gated on normTop.isWtsFp32 only).  Before this
+  // fix, SSGMLPCast graphs where normTop gamma landed as FP16 but sslrnTop
+  // gamma stayed FP32 (asymmetric absorb) tripped DML CompileGraph with
+  // E_INVALIDARG because cast intermediate edges referenced node indices
+  // (slrnBottomCastNodeIndex, sslrnBottomOutputCastNodeIndex) that were
+  // never added to opDescs.  See onnx-utils-ep.mdc "Known fixes" for
+  // full details.
+  if (m_ssMlp.normTop.isWtsFp32) {
     DML_INTERMEDIATE_GRAPH_EDGE_DESC downGemmToSsrlnBottomCastEdge =
       CreateIntermediateEdge(
         SSMLPGeluNodeIndex::sg_downGemmOpIndex, 0, slrnBottomCastNodeIndex, 0
@@ -877,16 +991,33 @@ SSMLPGeluOperator::SSMLPGeluOperator(
   );
   intermediateEdges.push_back(skipAddToMvnEdge);
 
-  DML_INPUT_GRAPH_EDGE_DESC skipAddInputEdge = CreateInputEdge(
-    SSMLPGeluInputIndex::sg_bottomGammaIndex, SSMLPGeluNodeIndex::sg_mvnOpIndex,
-    1
-  );
-  inputEdges.push_back(skipAddInputEdge);
+  // Bottom gamma input: route through Cast(FP32 -> FP16) when boundary
+  // is FP32 (SSGMLPCast asymmetric case).
+  if (m_gammaSsln1IsFp32) {
+    DML_INPUT_GRAPH_EDGE_DESC gammaCastInputEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_bottomGammaIndex, gammaSsln1CastNodeIndex, 0
+    );
+    inputEdges.push_back(gammaCastInputEdge);
+    DML_INTERMEDIATE_GRAPH_EDGE_DESC castToBottomMvnScaleEdge =
+      CreateIntermediateEdge(
+        gammaSsln1CastNodeIndex, 0, SSMLPGeluNodeIndex::sg_mvnOpIndex, 1
+      );
+    intermediateEdges.push_back(castToBottomMvnScaleEdge);
+  } else {
+    DML_INPUT_GRAPH_EDGE_DESC skipAddInputEdge = CreateInputEdge(
+      SSMLPGeluInputIndex::sg_bottomGammaIndex,
+      SSMLPGeluNodeIndex::sg_mvnOpIndex, 1
+    );
+    inputEdges.push_back(skipAddInputEdge);
+  }
 
   // OUTPUT
 
-  // if fp32 weights, from mvn to cast to output
-  if (m_ssMlp.sslrnBottom.isWtsFp32) {
+  // if fp32 weights, from mvn to cast to output.  See matching gating
+  // comment on the earlier sslrnBottom Cast block for rationale (must
+  // stay in sync with normTop.isWtsFp32 so the intermediate edge does
+  // not reference an op index that is not in opDescs).
+  if (m_ssMlp.normTop.isWtsFp32) {
     DML_INTERMEDIATE_GRAPH_EDGE_DESC mvnToSsrlnBottomOutputCastEdge =
       CreateIntermediateEdge(
         SSMLPGeluNodeIndex::sg_mvnOpIndex, 0, sslrnBottomOutputCastNodeIndex, 0
@@ -1039,11 +1170,56 @@ void SSMLPGeluOperator::SharedInit() {
     m_internalDataType = DML_TENSOR_DATA_TYPE_FLOAT32;
   }
 
+  // Detect asymmetric FP32 boundary inputs.  When m_internalDataType is
+  // FP16 (normTop's gamma is FP16) but the SSLN gammas or skip arrive as
+  // FP32 at the ORT boundary -- as happens with the SSGMLPCast source
+  // pattern whose SLN gamma casts get folded upstream but SSLN gamma /
+  // skip casts do not -- we need explicit FP32 -> FP16 Cast DML ops at
+  // those slots so the DML descriptor matches the ORT binding.  When
+  // m_internalDataType is FP32 (production all-FP32 Gemma sandwich), the
+  // descriptors are natively FP32 and no extra Cast is needed.
+  const bool internalIsFp16 =
+    m_internalDataType == DML_TENSOR_DATA_TYPE_FLOAT16;
+  m_skipIsFp32 = internalIsFp16 && m_ssMlp.sslrnTop.dataType == L"Float";
+  m_gammaSsln0IsFp32 = internalIsFp16 && m_ssMlp.sslrnTop.isWtsFp32;
+  m_gammaSsln1IsFp32 = internalIsFp16 && m_ssMlp.sslrnBottom.isWtsFp32;
+
   m_inputTensorDescVec.resize(4);
   CreateTensorDescNorm(m_ssMlp.normTop, true);
   CreateTensorDescSSLRN(
     m_ssMlp.sslrnTop, true, m_ssMlp.sslrnTop.hasScale, false
   );
+
+  // Override boundary descriptors for any FP32 slot so they match the
+  // ORT binding dtype.  The graph-build code below inserts a Cast DML op
+  // that converts the FP32 boundary tensor to FP16 before feeding the
+  // rest of the (internally-FP16) graph.
+  const uint32_t batchSize =
+    m_ssMlp.sslrnTop.inputShape[0] == -1 ? 1 : m_ssMlp.sslrnTop.inputShape[0];
+  const uint32_t sequenceLength =
+    m_ssMlp.sslrnTop.inputShape.size() == 3
+      ? (m_ssMlp.sslrnTop.inputShape[1] == -1 ? 1
+                                              : m_ssMlp.sslrnTop.inputShape[1])
+      : 1;
+  const uint32_t hiddenSize = m_ssMlp.sslrnTop.inputShape.back();
+  const std::vector<int64> boundaryInputShape = {
+    batchSize, sequenceLength, hiddenSize
+  };
+  const std::vector<int64> boundaryVectorShape = {1, 1, hiddenSize};
+  const std::vector<int64> boundaryStrides{-1, -1, -1};
+
+  if (m_skipIsFp32) {
+    m_inputTensorDescVec[sg_skipIndex] = CreateTensorDesc(
+      L"SSLRNTopSkip_fp32_boundary", L"DHW", DML_TENSOR_DATA_TYPE_FLOAT32,
+      boundaryInputShape, boundaryStrides
+    );
+  }
+  if (m_gammaSsln0IsFp32) {
+    m_inputTensorDescVec[sg_topGammaIndex] = CreateTensorDesc(
+      L"SSLRNTopMvnScale_fp32_boundary", L"DHW", DML_TENSOR_DATA_TYPE_FLOAT32,
+      boundaryVectorShape, boundaryStrides
+    );
+  }
 
   // For MatMulNBitsm Gate
   CreateTensorDescMatMul(m_ssMlp.matMulNBitsGate);
@@ -1055,6 +1231,16 @@ void SSMLPGeluOperator::SharedInit() {
   CreateTensorDescSSLRN(
     m_ssMlp.sslrnBottom, false, m_ssMlp.sslrnTop.hasScale, true
   );
+
+  // Override gamma_ssln1 descriptor if it's FP32.  CreateTensorDescSSLRN
+  // appended sg_bottomGammaIndex to m_inputTensorDescVec, so the index is
+  // the last element.
+  if (m_gammaSsln1IsFp32) {
+    m_inputTensorDescVec.back() = CreateTensorDesc(
+      L"SSLRNBottomMvnScale_fp32_boundary", L"DHW",
+      DML_TENSOR_DATA_TYPE_FLOAT32, boundaryVectorShape, boundaryStrides
+    );
+  }
 }
 
 // =====================================================================================================================

@@ -32,8 +32,6 @@ RotaryEmbeddingKernel::RotaryEmbeddingKernel(
   const std::unordered_map<std::string, std::string>& session_configs
 )
   : HybridKernel(ort_api, info, session_configs) {
-  std::cout << "Constructing RotaryEmbeddingKernel custom op...\n";
-
   Ort::ConstKernelInfo kernel_info{info};
 
   interleaved_ = getAttribute<int64_t>("interleaved");
@@ -45,8 +43,6 @@ RotaryEmbeddingKernel::RotaryEmbeddingKernel(
   if (usingGpu()) {
     try {
       createGpu(session_configs, input_count, 0, 0);
-      std::cout << " GPU Path: Constructing " << nodeName()
-                << " of type RotaryEmbeddingKernel Custom op\n ";
 
       // DML RoPE is only used for token gen (S=1). Override the sequence
       // dimension to 1 so the DML graph is compiled for the fixed token shape.
@@ -116,9 +112,6 @@ RotaryEmbeddingKernel::RotaryEmbeddingKernel(
     }
   }
 #endif  // ONNX_UTILS_ENABLE_PROJECT_HYBRID_LLM_NPU
-
-  std::cout << "Constructed " << nodeName()
-            << " of type RotaryEmbeddingKernel Custom op\n\n ";
 }
 
 RotaryEmbeddingKernel::~RotaryEmbeddingKernel() {}

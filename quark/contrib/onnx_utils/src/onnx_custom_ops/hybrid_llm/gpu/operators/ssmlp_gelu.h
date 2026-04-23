@@ -94,6 +94,18 @@ class SSMLPGeluOperator : public DmlOperator {
     m_dataType;  // All tensors must use this data type.
   const DML_TENSOR_DATA_TYPE m_quantDataType;  // Quantized datatype
 
+  // When the fused-op boundary dtypes are mixed -- e.g. SSGMLPCast graphs
+  // where gamma_sln* end up FP16 (so m_internalDataType stays FP16) but
+  // gamma_ssln* and/or skip stay FP32 at the ORT boundary -- we need a
+  // per-slot FP32 -> FP16 Cast DML op to convert before the MVN/Add.
+  // These flags capture which slots are in that state.  All three are
+  // false in the fully-consistent cases (plain SSGMLP, or production
+  // Gemma with all-FP32 norm gammas where m_internalDataType becomes
+  // FP32 and every gamma descriptor naturally matches the ORT binding).
+  bool m_skipIsFp32 = false;        // sg_skipIndex boundary is FP32
+  bool m_gammaSsln0IsFp32 = false;  // sg_topGammaIndex boundary is FP32
+  bool m_gammaSsln1IsFp32 = false;  // sg_bottomGammaIndex boundary is FP32
+
   // Workaround for last ssmlp node
   std::shared_ptr<TensorDesc> m_tmpTensorDescSkipAdd;
 };

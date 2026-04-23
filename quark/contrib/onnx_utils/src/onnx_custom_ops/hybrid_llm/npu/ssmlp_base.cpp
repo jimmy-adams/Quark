@@ -1537,11 +1537,17 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       input_ptr = add_input_0_map;
       need_op0_copy = false;
 
-      const size_t add0_bo_size = input_count * sizeof(std::uint16_t);
-      const size_t add0_bo_offset = 0;
-      RecordDuration(Metric::XRTBOSync, [&]() {
-        add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
-      });
+      // For SSMLPMul (has_mul_scales_), defer the BO_SYNC_BO_TO_DEVICE to
+      // after the scale_0 loop below so we only sync the final (scaled) BF16
+      // bytes once. Syncing here and letting the scale loop mutate the host
+      // mapping afterwards creates a race: the NPU SSLN_0 add kernel reads
+      // add_inputs[0] from device memory, which would still hold the
+      // un-scaled values until the deferred sync republishes.
+      if (!has_mul_scales_) {
+        RecordDuration(Metric::XRTBOSync, [&]() {
+          add_op0.sync(XCL_BO_SYNC_BO_TO_DEVICE);
+        });
+      }
     });
   } else {
     if (input.GetTensorTypeAndShapeInfo().GetElementType() ==
@@ -1581,6 +1587,18 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
     for (size_t i = 0; i < input_count; i++) {
       float val = Ort::BFloat16_t::FromBits(input_ptr[i]).ToFloat();
       input_ptr[i] = Ort::BFloat16_t(val * scale_0).val;
+    }
+    // For input_cast[0] (FP16/FP32 ORT input -> BF16 BO path), the cast
+    // block above skipped its BO_SYNC_BO_TO_DEVICE for has_mul_scales_.
+    // This is its deferred replacement: push the scaled BF16 bytes down
+    // once, so the NPU SSLN_0 add kernel reads the fully-processed input.
+    // For !input_cast[0] (BF16 ORT input, no host-mapping for add_op0),
+    // input_ptr points at the ORT-owned buffer; the MemCpy + sync path
+    // further below handles the device push.
+    if (input_cast[0]) {
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        ss_->add_->get_inputs()[0].sync(XCL_BO_SYNC_BO_TO_DEVICE);
+      });
     }
   }
 
@@ -2152,6 +2170,7 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       // Silu + mul
       activation_execute(gp_M, gate_outputs, ewmul_outputs, wait);
     }
+
     // MY_LOG(2) << "exec mul...";
     std::vector<xrt::bo> dp_inputs = {ewmul_outputs[0]};
 
@@ -2186,6 +2205,24 @@ void SSMLPBase<T>::Compute(OrtKernelContext* context) {
       });
     }
     PROFILING_END(execute_matmul_dp, false, name().c_str())
+
+    // ssmlp-dp-coherency: flush fence between down_proj and the next
+    // NPU kernel (rms_norm4 on SSGMLP, add2 on plain SSMLP).  dp's
+    // output is deterministic and host-canonical after wait=true, but
+    // the NPU-side fetch path used by the next kernel is not coherent
+    // without this sync at the Gemma4-E2B (M > 1, K, N) DD matmul tile
+    // pattern.  BO_SYNC_BO_FROM_DEVICE is nominally device -> host but
+    // empirically also triggers an NPU-side cache / BD-queue flush.
+    // See docs/known-problems.md #ssgmlpssgmlpcast-down_proj-next-npu-
+    // kernel-write-back-race (canonical) and
+    // tests_ep/test_ssmlp.py::TestSSMLPDPCoherency (regression test
+    // + forensic-trace recipes).
+    {
+      size_t dp_out_bytes = gp_M * dp_n * sizeof(std::uint16_t);
+      RecordDuration(Metric::XRTBOSync, [&]() {
+        dp_outputs[0].sync(XCL_BO_SYNC_BO_FROM_DEVICE, dp_out_bytes, 0);
+      });
+    }
   } else {
     // MY_LOG(2) << "gp_M==1..."; // token phase
     gate_const = gp_->get_const();
