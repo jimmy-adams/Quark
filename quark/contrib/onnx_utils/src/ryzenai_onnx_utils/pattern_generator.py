@@ -169,13 +169,13 @@ class PartitionGraph:
                 if self.visit(dst_node, src_node, self.nodes_mapping[input_node_name], visited):
                     return True
         else:
-            for input in from_node.input:
-                if self.has_src_node(from_node, src_node):
-                    return True
-                if input.name == src_node.name:
-                    return True
-                if self.visit(dst_node, src_node, input, visited):
-                    return True
+            for input_name in from_node.input:
+                input_nodes = ryzenai_onnx_utils.matcher.find_nodes_by_output(input_name, self.graph)
+                for input_node in input_nodes:
+                    if input_node.name == src_node.name:
+                        return True
+                    if self.visit(dst_node, src_node, input_node, visited):
+                        return True
         return False
 
     def check_cycle(self, src_node: onnx.NodeProto, dst_node: onnx.NodeProto) -> bool:
@@ -328,45 +328,109 @@ class PartitionGraph:
                     nodes.append(node)
         return all(node not in subgraph for node in nodes)
 
-    def is_subgraph(self) -> bool:
-        hints = {}
-        for hint_key, hint_value in self.hints.items():
-            if hint_key == "NULL":
-                continue
-            hints[hint_key] = hint_value
-        if len(hints) != 1:
-            return False
+    def _find_connected_components(self, nodes: list[onnx.NodeProto]) -> list[list[onnx.NodeProto]]:
+        """
+        Partition labeled nodes into connected components using direct tensor edges.
 
-        nodes = list(hints.values())[0]
-        if len(nodes) == 1:
-            return True
-        visited = set()
+        Two labeled nodes are in the same component when one's output tensor is the
+        other's input tensor (or vice-versa). Non-labeled intermediaries do not count:
+        only direct labeled→labeled data-flow edges are used. This means a node that
+        only connects to the rest of the graph through non-labeled nodes becomes its
+        own isolated component.
+
+        Parameters
+        ----------
+        nodes : list[onnx.NodeProto]
+            All hint-labeled nodes (excluding NULL).
+
+        Returns
+        -------
+        list[list[onnx.NodeProto]]
+            One list per component, each in the order nodes were encountered.
+        """
+        # Map each output tensor name to the labeled node that produces it.
+        output_to_node_name: dict[str, str] = {out: n.name for n in nodes for out in n.output if out}
+
+        # Build an undirected adjacency list over labeled nodes only.
+        adjacency: dict[str, set[str]] = {n.name: set() for n in nodes}
+        for n in nodes:
+            for inp in n.input:
+                if not inp:
+                    continue
+                producer = output_to_node_name.get(inp)
+                if producer and producer != n.name:
+                    adjacency[n.name].add(producer)
+                    adjacency[producer].add(n.name)
+
+        node_map: dict[str, onnx.NodeProto] = {n.name: n for n in nodes}
+        visited: set[str] = set()
+        components: list[list[onnx.NodeProto]] = []
+
         for node in nodes:
-            if not (self.head_node(nodes, node) or self.inter_node(nodes, node) or self.tail_node(nodes, node)):
+            if node.name in visited:
+                continue
+            # BFS from this unvisited node to collect its component.
+            component: list[onnx.NodeProto] = []
+            queue: deque[str] = deque([node.name])
+            visited.add(node.name)
+            while queue:
+                current = queue.popleft()
+                component.append(node_map[current])
+                for neighbor in adjacency[current]:
+                    if neighbor not in visited:
+                        visited.add(neighbor)
+                        queue.append(neighbor)
+            components.append(component)
+
+        return components
+
+    def _is_valid_component(self, component: list[onnx.NodeProto]) -> bool:
+        """
+        Return True if a connected component of labeled nodes forms a valid subgraph.
+
+        A component is valid when:
+        1. Every node plays a well-defined structural role (head / intermediate / tail).
+        2. No non-labeled node reachable from the component feeds back into another
+           labeled node outside the component (no "bypass" paths that interleave
+           labeled and non-labeled nodes).
+
+        Parameters
+        ----------
+        component : list[onnx.NodeProto]
+            A connected component of labeled nodes (output of _find_connected_components).
+
+        Returns
+        -------
+        bool
+            True if the component passes both topology and fanout checks.
+        """
+        visited: set[str] = set()
+        for node in component:
+            if not (
+                self.head_node(component, node) or self.inter_node(component, node) or self.tail_node(component, node)
+            ):
                 return False
-            fanouts_node_list = [
+
+            # BFS through non-labeled fanouts to ensure no labeled node is reachable
+            # from the component via a non-labeled detour.
+            non_labeled_fanouts: deque[onnx.NodeProto] = deque(
                 fanout
                 for output_name in node.output
                 for fanout in ryzenai_onnx_utils.matcher.find_nodes_by_input(output_name, self.graph, True)
-            ]
-            fanouts_node = deque(
-                [fanout_node for fanout_node in fanouts_node_list if not self.node_has_match(fanout_node)]
-            )  # non-sdnode
-
-            while fanouts_node:
-                fanout_node = fanouts_node.popleft()
+                if not self.node_has_match(fanout)
+            )
+            while non_labeled_fanouts:
+                fanout_node = non_labeled_fanouts.popleft()
                 if fanout_node.name in visited:
                     continue
                 visited.add(fanout_node.name)
-                if self.node_has_match(fanout_node):  # sdnode
+                if self.node_has_match(fanout_node):
                     return False
-                cur_fanouts_node = [
+                non_labeled_fanouts.extend(
                     fanout
                     for output_name in fanout_node.output
                     for fanout in ryzenai_onnx_utils.matcher.find_nodes_by_input(output_name, self.graph, True)
-                ]
-                if cur_fanouts_node:
-                    fanouts_node.extend(cur_fanouts_node)
+                )
 
         return True
 
@@ -374,12 +438,11 @@ class PartitionGraph:
         """
         Partitions the graph into subgraphs based on the provided hints.
 
-        This method performs the following steps:
-        1. Checks the hints for duplicates and validity.
-        2. Iterates over the nodes in reverse order to merge or create subgraphs.
-        3. Merges subgraphs if the node labels match and there are no cycles.
-        4. Creates new subgraphs for nodes that cannot be merged.
-        5. Collects all subgraphs with more than one node and appends them to the results.
+        Labeled nodes are grouped into connected components (via direct tensor edges
+        between labeled nodes). Each component that passes structural validity checks
+        is appended to self.results. Components that are isolated from all other labeled
+        nodes (e.g. a single Mul used for attention bias rather than the repeating layer
+        pattern) are dropped because they fail the fanout or topology checks.
 
         Raises
         ------
@@ -387,51 +450,24 @@ class PartitionGraph:
             If there are duplicate nodes inside any hint or across all hints.
         """
         self.check_hints()
-        nodes = self.graph.node
-        if self.is_subgraph():
-            hints = {}
-            for hint_key, hint_value in self.hints.items():
-                if hint_key == "NULL":
-                    continue
-                hints[hint_key] = hint_value
-            tmp_result = []
-            for node in nodes[::-1]:
-                if self.get_node_label(node) not in hints:
-                    continue
-                tmp_result.append(node.name)
-            self.results.append(tmp_result)
+
+        hints = {k: v for k, v in self.hints.items() if k != "NULL"}
+        if len(hints) != 1:
             return
 
-        for node in nodes[::-1]:
-            merged = False
-            fanout_nodes = [
-                fanout
-                for output_name in node.output
-                for fanout in ryzenai_onnx_utils.matcher.find_nodes_by_input(output_name, self.graph, True)
-            ]
+        all_hint_nodes: list[onnx.NodeProto] = list(hints.values())[0]
+        components = self._find_connected_components(all_hint_nodes)
 
-            for fanout_node in fanout_nodes:
-                if (
-                    # if ensure graph has no cycle, no need check cycle which process is so slower
-                    # not self.check_cycle(node, fanout_node) and
-                    self.get_node_label(fanout_node) == self.get_node_label(node)
-                    # ensure subgraph is single output and no long jump with different label of operators
-                    and all(fanout.name in self.subgraph_map[fanout_node.name].nodes for fanout in fanout_nodes)
-                ):
-                    self.merge_subgraph(node, fanout_node)
-                    merged = True
-            if not merged:
-                self.create_subgraph(node)
-        all_subgraphs = {}
-        for subgraph in self.subgraph_map.values():
-            subgraph_name = "_".join(subgraph.nodes)
-            if subgraph_name not in all_subgraphs and len(subgraph.nodes) > 1:
-                all_subgraphs[subgraph_name] = subgraph.nodes
-        for nodes_name in all_subgraphs.values():
-            nodes = [self.nodes_mapping[node_name] for node_name in nodes_name]
-            if not all(self.node_has_match(node) for node in nodes):
+        # Preserve the original graph topological order within each component so that
+        # PatternGenerator sees nodes in a consistent order.
+        graph_order: dict[str, int] = {n.name: i for i, n in enumerate(self.graph.node)}
+        for component in components:
+            if len(component) <= 1:
                 continue
-            self.results.append(nodes_name)
+            if not self._is_valid_component(component):
+                continue
+            ordered = sorted(component, key=lambda n: graph_order.get(n.name, 0), reverse=True)
+            self.results.append([n.name for n in ordered])
 
 
 class PatternGenerator:
