@@ -87,6 +87,11 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> None:
         help="Combine generated DD files",
     )
     partition_parser.add_argument(
+        "--save-intermediate-models",
+        action="store_true",
+        help="Insert a save_model pass between every other pass to save intermediate models for debugging",
+    )
+    partition_parser.add_argument(
         "--force",
         action="store_true",
         help="Answer yes to any confirmations that may come up",
@@ -596,6 +601,22 @@ def partition_main(args: argparse.Namespace) -> None:
     dd_files_path_abs.mkdir(parents=True, exist_ok=True)
 
     strategy = load_strategy(strategy_path)
+    if args.save_intermediate_models and strategy["passes"]:
+        passes_with_saves: list[str | dict] = []
+        for idx, p in enumerate(strategy["passes"]):
+            passes_with_saves.append(p)
+            passes_with_saves.append(
+                {
+                    "save_model": {
+                        "attributes": {
+                            "local_prefix": args.model_name,
+                            "local_label": f"after_{p if isinstance(p, str) else next(iter(p))}",
+                            "local_index": idx,
+                        }
+                    }
+                }
+            )
+        strategy["passes"] = passes_with_saves
     default_enable_model_hash = strategy.get("attributes", {}).get("enable_model_hash", False)
     enable_model_hash = runtime_attributes.get("enable_model_hash", default_enable_model_hash)
     if enable_model_hash:

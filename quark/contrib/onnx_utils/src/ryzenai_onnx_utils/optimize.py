@@ -44,6 +44,7 @@ class OptimizeArgs:
         self.force: bool = args.force
         self.dry_run: bool = args.dry_run
         self.clean: bool = not args.no_clean
+        self.save_intermediate_models: bool = getattr(args, "save_intermediate_models", False)
 
         self.external_data_extension = args.external_data_extension
 
@@ -183,6 +184,12 @@ def configure_parser(subparser: argparse._SubParsersAction):
         "--dry-run",
         action="store_true",
         help="Simulate the optimization process without making any changes and print the commands that would be executed",
+    )
+
+    optimize_parser.add_argument(
+        "--save-intermediate-models",
+        action="store_true",
+        help="Insert a save_model pass between every other pass during partition to save intermediate models for debugging",
     )
 
     optimize_subparsers = optimize_parser.add_subparsers(dest="optimize_subparser")
@@ -476,6 +483,8 @@ def partition(args: OptimizeArgs, strategy: str):
     ]
     if args.force:
         cmd.append("--force")
+    if args.save_intermediate_models:
+        cmd.append("--save-intermediate-models")
     partition_attributes = getattr(args, "attributes", None)
     if isinstance(partition_attributes, list) and partition_attributes:
         cmd.extend(["--attributes", *partition_attributes])
