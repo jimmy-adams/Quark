@@ -76,6 +76,16 @@ def configure_parser(subparser: argparse._SubParsersAction[Any]) -> None:
         help="Load all external data at startup",
     )
     partition_parser.add_argument(
+        "--no-shape-inference",
+        action="store_true",
+        help=(
+            "Skip onnx.shape_inference.infer_shapes_path on the input model at "
+            "load time. Only safe for inputs that already have complete "
+            "value_info entries (hand-built reference graphs, pre-cleaned "
+            "models). Saves ~400 ms per call on small graphs."
+        ),
+    )
+    partition_parser.add_argument(
         "--passes-per-iteration",
         type=int,
         default=None,
@@ -635,17 +645,24 @@ def partition_main(args: argparse.Namespace) -> None:
         _logger.info(f"Running passes iteratively {passes_per_iteration} at a time...")
         run_all_passes = False
 
+    # When --no-shape-inference is set, default to skipping the onnx shape
+    # inference pass entirely. The existing try/except below was a fallback for
+    # inputs where inference failed; we reuse it as the explicit fast path.
+    skip_shape_inference = getattr(args, "no_shape_inference", False)
+
     any_replaced = False
     for i in range(0, len(strategy["passes"]), passes_per_iteration):
         stop_index = min(i + passes_per_iteration, len(strategy["passes"]))
 
         _logger.info("Loading model...")
-        try:
-            extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data)
-
-        except onnx.onnx_cpp2py_export.shape_inference.InferenceError:
-            _logger.info("Shape inference failed, continuing...")
+        if skip_shape_inference:
             extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data, False)
+        else:
+            try:
+                extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data)
+            except onnx.onnx_cpp2py_export.shape_inference.InferenceError:
+                _logger.info("Shape inference failed, continuing...")
+                extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data, False)
         del extractor.model.graph.initializer[:]
         _logger.info("Loaded model")
 
@@ -678,11 +695,14 @@ def partition_main(args: argparse.Namespace) -> None:
     if any_replaced:
         _logger.info("Saving final model...")
         if not run_all_passes:
-            try:
-                extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data)
-            except onnx.onnx_cpp2py_export.shape_inference.InferenceError:
-                _logger.info("Shape inference failed, continuing...")
+            if skip_shape_inference:
                 extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data, False)
+            else:
+                try:
+                    extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data)
+                except onnx.onnx_cpp2py_export.shape_inference.InferenceError:
+                    _logger.info("Shape inference failed, continuing...")
+                    extractor = ryzenai_onnx_utils.matcher.load_extractor(input_path, args.load_external_data, False)
         else:
             # reset the model with the updated model returned from the partitioner
             extractor.model = model

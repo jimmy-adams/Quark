@@ -61,6 +61,7 @@ class LlmArgs(OptimizeArgs):
         self.include: set[str] = set(args.include)
         self.include_only: set[str] = set(args.include_only)
         self.exclude: set[str] = set(args.exclude)
+        self.assume_canonical: bool = args.assume_canonical
         self.jit: bool | None = args.jit
         self.lora: bool | None = args.lora
         self.max_seq_len: int | None = args.max_seq_len
@@ -266,6 +267,26 @@ def configure_parser(subparser: argparse._SubParsersAction):
         choices=llm_strategy_builder.SUPPORTED_LLM_OPERATORS,
         default=[],
         help="Exclude specific operators from the optimization process",
+    )
+
+    llm_parser.add_argument(
+        "--assume-canonical",
+        action="store_true",
+        help="Assert the input model is already in canonical form and skip "
+        "every pipeline stage whose only job is to get it there. "
+        "Currently this enables: (a) skips the ORT ExtendedOpt + "
+        "SymbolicShapeInference preprocess pass, (b) auto-forwards "
+        "--no-shape-inference to the partition subcommand (bypasses the "
+        "onnx.shape_inference.infer_shapes_path call at load time, saving "
+        "~400 ms per invocation). Intended for hand-built reference graphs "
+        "and pre-cleaned models (test harnesses, custom pipelines). "
+        "Production OGA-built model conversion must NOT use this flag; "
+        "the skipped steps are exactly what cleans up FP32->FP16 casts, "
+        "redundant Identities, Gather transposes, etc. that OGA emits -- "
+        "and if those assumptions don't hold the run will fail "
+        "unexpectedly (invalid models, runtime shape errors). New "
+        "canonical-input shortcuts may be added to this flag in future "
+        "without renaming it.",
     )
 
     llm_parser.add_argument(
@@ -485,6 +506,11 @@ def partition(args: OptimizeArgs, strategy: str):
         cmd.append("--force")
     if args.save_intermediate_models:
         cmd.append("--save-intermediate-models")
+    # --assume-canonical callers opt out of ORT ExtendedOpt /
+    # SymbolicShapeInference; for canonical inputs we can also skip the onnx
+    # shape_inference pass at load time (saves ~400 ms per call on small graphs).
+    if getattr(args, "assume_canonical", False):
+        cmd.append("--no-shape-inference")
     partition_attributes = getattr(args, "attributes", None)
     if isinstance(partition_attributes, list) and partition_attributes:
         cmd.extend(["--attributes", *partition_attributes])
@@ -943,9 +969,13 @@ def llm_full_fusion(args: LlmArgs) -> llm_strategy_builder.GenAiConfig:
     return prefill_config
 
 
-def _clean_output_dir(args: OptimizeArgs, preprocessed_model: Path, output_model: Path):
+def _clean_output_dir(args: OptimizeArgs, preprocessed_model: Path | None, output_model: Path):
     if args.clean:
-        _delete_model(args, preprocessed_model)
+        # preprocessed_model is None when --assume-canonical was used: no temporary
+        # preprocess artifact was ever created, so there is nothing to delete and
+        # we must NOT touch the caller's original input model.
+        if preprocessed_model is not None:
+            _delete_model(args, preprocessed_model)
         strategy_file = output_model.parent / f"{output_model.stem}_strategy.yaml"
         output_cache_dir = output_model.parent / DEFAULT_DD_CACHE_PREFIX
         if args.dry_run:
@@ -971,9 +1001,19 @@ def llm(args: LlmArgs):
 
     global_input_model = args.input_model
 
-    optimized_model = global_output_model.parent / f"optimized_{global_input_model.name}"
-    llm_preprocess_optimize(args, optimized_model)
-    args.input_model = optimized_model
+    if args.assume_canonical:
+        # Fast path for canonical inputs (hand-built reference graphs, pre-cleaned
+        # models). Skip the ORT ExtendedOpt + SymbolicShapeInference preprocess
+        # step and partition the user's input model directly. optimized_model is
+        # None here so _clean_output_dir does not try to delete the input later.
+        # See --assume-canonical help text for the full list of shortcuts this
+        # enables.
+        optimized_model: Path | None = None
+        _logger.info("Skipping ORT preprocess step (--assume-canonical); partitioning input model directly")
+    else:
+        optimized_model = global_output_model.parent / f"optimized_{global_input_model.name}"
+        llm_preprocess_optimize(args, optimized_model)
+        args.input_model = optimized_model
 
     builder: llm_strategy_builder.LlmModelBase | None = None
     genai_config: llm_strategy_builder.GenAiConfig | None = None
