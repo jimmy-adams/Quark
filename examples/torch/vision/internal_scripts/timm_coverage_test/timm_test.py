@@ -25,7 +25,7 @@ args, _ = parser.parse_known_args()
 
 
 def main():
-    print("Used arguments:", args)
+    print("Used arguments:", args)  # NOTE modify carefully
     device_ids = None if args.gpus == "" else [int(i) for i in args.gpus.split(",")]
     device = f"cuda:{device_ids[0]}" if device_ids is not None and len(device_ids) > 0 else "cpu"
     if device_ids is None:
@@ -66,7 +66,7 @@ def main():
     can_quant = False
     try:
         graph_model = torch.export.export_for_training(model.eval(), (input_sample,)).module()
-        logger.info("Get graph module successfully." + model_name)
+        print(f"Get graph module successfully. {model_name}")
         graph_out = graph_model(input_sample)
         if torch.allclose(output, graph_out, atol=1e-5):
             can_quant = True
@@ -74,18 +74,18 @@ def main():
             torch.cuda.empty_cache()
     except Exception:
         graph_model = None
-        logger.exception(f"Pytorch internal (capture graph) error: {str(model_name)}")
+        print(f"Pytorch internal (capture graph) error: {str(model_name)}")
 
     if can_quant is True:
         try:
             quantized_model = quantizer.quantize_model(graph_model, [input_sample])
             quantized_model(input_sample)
-            logger.info(f"model: {str(model_name)} quant successfully")
+            print(f"model: {str(model_name)} quant successfully")
         except Exception as e:
             quantized_model = None
             logger.exception(f"Quark model {str(model_name)} quant error: {str(e)}")
     else:
-        logger.info(f"FP32 model {model_name} diff with  fx.graph, so skip quantization.")
+        print(f"FP32 model {model_name} diff with  fx.graph, so skip quantization.")
 
 
 if __name__ == "__main__":

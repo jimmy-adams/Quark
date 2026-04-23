@@ -86,10 +86,12 @@ pip install accelerate
 SECONDS=0
 log_file=${workspace_root_dir}/logs_regression_test/rlog_timm.log
 analyze_log_file=${workspace_root_dir}/logs_regression_test/analyze_timm.log
+failed_model_log_dir=${workspace_root_dir}/logs_regression_test/
+mkdir -p ${failed_model_log_dir}
 python to_run_timm_test.py --gpus 0 2>&1|tee ${log_file}
 date -ud "@$SECONDS" "+Time elapsed: %H:%M:%S" |tee -a ${log_file}
 
 (
 set -o pipefail
-python analysis_split.py ${log_file} 2>&1 | tee ${analyze_log_file}
+python analysis_split.py ${log_file} --output-dir ${failed_model_log_dir} 2>&1 | tee ${analyze_log_file}
 )
