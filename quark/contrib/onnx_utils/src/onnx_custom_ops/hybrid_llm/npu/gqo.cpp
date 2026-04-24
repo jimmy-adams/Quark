@@ -2597,8 +2597,18 @@ static inline void update_bmm2_output(
 
 struct bmm1_info {
   const std::uint16_t* bmm1_in0;  // [N, 1, H]
-  const std::uint16_t* bmm1_in1;  // [kv_num_heads, key_chunk_size, H]
-  std::uint16_t* bmm1_out;        // [N, 1, key_chunk_size]
+  // K source. Per-head stride is kv_head_stride elements (NOT bytes).
+  // - When the caller copied K into a private chunk buffer the layout is
+  //   [kv_num_heads, key_chunk_size, H] and kv_head_stride == key_chunk_size *
+  //   head_dim.
+  // - When the caller skips the copy and points bmm1_in1 directly at the
+  //   model's KV cache (already bfloat16) the layout is
+  //   [kv_num_heads, S_k, H] and kv_head_stride == S_k * head_dim. The base
+  //   pointer is pre-offset to the start of the current chunk inside head 0
+  //   so [key_start_pos_id, key_end_pos_id) still indexes the valid window
+  //   within the chunk.
+  const std::uint16_t* bmm1_in1;
+  std::uint16_t* bmm1_out;  // [N, 1, key_chunk_size]
   const int num_heads;
   const int64_t kv_num_heads;
   const int64_t batch_size;
@@ -2606,6 +2616,8 @@ struct bmm1_info {
   const size_t key_start_pos_id;  // half open interval [start, end)
   const size_t key_end_pos_id;
   const int64_t key_chunk_size;
+  // Per-kv-head stride into bmm1_in1 in elements. See bmm1_in1 comment.
+  const int64_t kv_head_stride;
 };
 
 static void qk_bmm1(void* payload, size_t index) {
@@ -2637,7 +2649,8 @@ static void qk_bmm1(void* payload, size_t index) {
 
   const std::uint16_t* bmm1_in1_base =
     &bmm_payload->bmm1_in1
-       [kv_head_idx * key_chunk_size * head_dim + key_start_pos_id * head_dim];
+       [kv_head_idx * bmm_payload->kv_head_stride +
+        key_start_pos_id * head_dim];
 
   std::vector<const std::uint16_t*> bmm1_in0_base(batch_size);
   std::vector<std::uint16_t*> bmm1_out_base(batch_size);
@@ -2824,8 +2837,18 @@ static void qk_bmm1(void* payload, size_t index) {
 
 struct bmm2_info {
   const std::uint16_t* bmm2_in0;  // [N, 1, key_chunk_size]
-  const std::uint16_t* bmm2_in1;  // [kv_num_heads, key_chunk_size, H]
-  std::uint16_t* bmm2_out;        // [N, 1, H]
+  // V source. Per-head stride is kv_head_stride elements (NOT bytes).
+  // - When the caller copied V into a private chunk buffer the layout is
+  //   [kv_num_heads, key_chunk_size, H] and kv_head_stride == key_chunk_size *
+  //   head_dim.
+  // - When the caller skips the copy and points bmm2_in1 directly at the
+  //   model's KV cache (already bfloat16) the layout is
+  //   [kv_num_heads, S_k, H] and kv_head_stride == S_k * head_dim. The base
+  //   pointer is pre-offset to the start of the current chunk inside head 0
+  //   so [key_start_pos_id, key_end_pos_id) still indexes the valid window
+  //   within the chunk.
+  const std::uint16_t* bmm2_in1;
+  std::uint16_t* bmm2_out;  // [N, 1, H]
   const int num_heads;
   const int64_t kv_num_heads;
   const int64_t batch_size;
@@ -2833,6 +2856,8 @@ struct bmm2_info {
   const size_t key_start_pos_id;  // half open interval [start, end)
   const size_t key_end_pos_id;
   const int64_t key_chunk_size;
+  // Per-kv-head stride into bmm2_in1 in elements. See bmm2_in1 comment.
+  const int64_t kv_head_stride;
 };
 
 static void av_bmm2(void* payload, size_t index) {
@@ -2850,7 +2875,8 @@ static void av_bmm2(void* payload, size_t index) {
 
   const std::uint16_t* bmm2_in1_base =
     &bmm_payload->bmm2_in1
-       [kv_head_idx * key_chunk_size * head_dim + key_start_pos_id * head_dim];
+       [kv_head_idx * bmm_payload->kv_head_stride +
+        key_start_pos_id * head_dim];
 
   std::vector<const std::uint16_t*> bmm2_in0_base(batch_size);
   std::vector<std::uint16_t*> bmm2_out_base(batch_size);
@@ -3042,6 +3068,14 @@ void AMDGQOKernel::token_mha_cpu(
 
   constexpr auto kNumQueryToken = 1;
 
+  // When the source KV cache is already bfloat16 we skip the per-chunk
+  // memcpy/cast into k_bo_map/v_bo_map and feed the BMM kernels directly
+  // from yCasted/y2Casted with a per-head stride of S_k*H. This avoids
+  // ~25% of the token-phase MHA wall time at large contexts (the kv_copy
+  // pass dominates once qk_bmm1/av_bmm2 are vectorized). The fp16->bf16
+  // path still needs the cast, so it keeps the copy.
+  const bool skip_kv_copy = !cast_kv_bfloat16;
+
   const auto kv_chunk_size =
     kv_num_heads_ * key_chunk_size * H * sizeof(std::uint16_t);
 
@@ -3053,36 +3087,42 @@ void AMDGQOKernel::token_mha_cpu(
     static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken) *
     static_cast<size_t>(H) * sizeof(std::uint16_t);
 
-  // xrt::bo bmm1_scratch_input = xrt::bo(
-  //   ss_->bmm1_outputs_[0], bmm1_input_scratch_size_,
-  //   bmm1_input_scratch_offset_
-  //);
-
-  //// layout is [bmm2_final_out | V_chunk]
-  // xrt::bo bmm2_scratch_input = xrt::bo(
-  //   ss_->bmm2_outputs_[0], bmm2_input_scratch_size_,
-  //   bmm2_input_scratch_offset_
-  //);
-
-  //[k_chunk_bmm2_chunk_out | bmm1_chunk_out | v_chunk]
-  auto mha_rmm_buffer = allocator_.AllocateBuffer(
-    std::max(kv_chunk_size, bmm2_out_chunk_size) + bmm1_out_chunk_size +
-    kv_chunk_size
-  );
+  // Buffer layout:
+  //   skip_kv_copy : [bmm2_out | bmm1_out]
+  //   copy path    : [bmm2_out_or_k_chunk | bmm1_out | v_chunk]
+  //                  (bmm2_out aliases k_bo_map; both share the first slot
+  //                   sized to max(kv_chunk_size, bmm2_out_chunk_size))
+  const size_t scratch_bytes =
+    skip_kv_copy ? bmm2_out_chunk_size + bmm1_out_chunk_size
+                 : std::max(kv_chunk_size, bmm2_out_chunk_size) +
+                     bmm1_out_chunk_size + kv_chunk_size;
+  auto mha_rmm_buffer = allocator_.AllocateBuffer(scratch_bytes);
 
   uint8_t* buf = mha_rmm_buffer.Data<uint8_t>();
 
-  uint16_t* k_bo_map =
-    (std::uint16_t*)buf;  // bmm1_scratch_input.map<uint16_t*>(); K
-  uint16_t* v_bo_map = (std::uint16_t*)&buf
-    [std::max(kv_chunk_size, bmm2_out_chunk_size) +
-     bmm1_out_chunk_size];  // bmm2_scratch_input.map<uint16_t*>(); V
+  // K/V chunk buffers are only used by the copy path.
+  uint16_t* k_bo_map = skip_kv_copy ? nullptr : (std::uint16_t*)buf;
+  uint16_t* v_bo_map =
+    skip_kv_copy
+      ? nullptr
+      : (std::uint16_t*)&buf
+          [std::max(kv_chunk_size, bmm2_out_chunk_size) + bmm1_out_chunk_size];
 
-  uint16_t* bmm1_out_map = (std::uint16_t*)&buf[std::max(
-    kv_chunk_size, bmm2_out_chunk_size
-  )];  // ss_->bmm1_outputs_[0].map<uint16_t*>(); bmm1 output
-  uint16_t* bmm2_out_map =
-    k_bo_map;  // in shared buffer this is assumed to be sized to hold both
+  uint16_t* bmm1_out_map =
+    skip_kv_copy
+      ? (std::uint16_t*)&buf[bmm2_out_chunk_size]
+      : (std::uint16_t*)&buf[std::max(kv_chunk_size, bmm2_out_chunk_size)];
+  // First slot of buf in both layouts: skip path = bmm2_out directly,
+  // copy path = K chunk slot (sized to max(kv_chunk_size, bmm2_out_chunk_size)
+  // so it doubles as the bmm2 output scratch).
+  uint16_t* bmm2_out_map = (std::uint16_t*)buf;
+
+  // Per-head stride into bmm1_in1/bmm2_in1 (in elements).
+  // - copy path: heads laid out [kv_num_heads, key_chunk_size, H]
+  // - skip path: heads laid out [kv_num_heads, S_k, H]
+  const int64_t kv_head_stride = skip_kv_copy
+                                   ? static_cast<int64_t>(S_k) * H
+                                   : static_cast<int64_t>(key_chunk_size) * H;
 
   int remaining_key_len = key_end_pos_id - key_start_pos_id + 1;
 
@@ -3106,46 +3146,45 @@ void AMDGQOKernel::token_mha_cpu(
 
     remaining_key_len -= num_key_datums;
 
-    // copy over chunks for each kv head - K_j, V_j
-    // memoy layout [kv_num_heads_, key_chunk_size, H]
-    // valid data [kv_num_heads_, pos_id: pos_id + num_key_datums - 1, H]
-    if (!cast_kv_bfloat16) {
-      for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_; kv_head_idx++) {
-        memcpy(
-          &k_bo_map[kv_head_idx * key_chunk_size * H],
-          &yCasted
-            [kv_head_idx * S_k * H +
-             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
-          static_cast<size_t>(num_key_datums) * static_cast<size_t>(H) *
-            sizeof(uint16_t)
-        );
-        memcpy(
-          &v_bo_map[kv_head_idx * key_chunk_size * H],
-          &y2Casted
-            [kv_head_idx * S_k * H +
-             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
-          static_cast<size_t>(num_key_datums) * static_cast<size_t>(H) *
-            sizeof(uint16_t)
-        );
-      }
+    // K/V source pointers fed to qk_bmm1/av_bmm2. In skip-copy mode they
+    // point directly at the model's bf16 KV cache, pre-offset to the start
+    // of this chunk inside head 0; the per-head stride is kv_head_stride.
+    // In copy-path mode they point at our private chunk buffers.
+    const std::uint16_t* k_src = nullptr;
+    const std::uint16_t* v_src = nullptr;
+
+    // Absolute element offset to the start of this chunk inside head 0
+    // of the source KV cache. pos_id is the absolute starting key position
+    // for this chunk within [0, total_seq_len).
+    const size_t chunk_offset_elems =
+      static_cast<size_t>(pos_id) * static_cast<size_t>(H);
+
+    if (skip_kv_copy) {
+      // KV cache is already bfloat16 -- no copy/cast needed. yCasted layout
+      // is [kv_num_heads, S_k, H]; offset to chunk start in head 0 so
+      // [key_start_pos_id, key_end_pos_id) inside the kernels still indexes
+      // the valid window relative to chunk start.
+      k_src = &yCasted[chunk_offset_elems];
+      v_src = &y2Casted[chunk_offset_elems];
     } else {
+      // copy over chunks for each kv head - K_j, V_j
+      // memory layout [kv_num_heads_, key_chunk_size, H]
+      // valid data [kv_num_heads_, pos_id: pos_id + num_key_datums - 1, H]
       // need to cast from float16 to bfloat16
       for (auto kv_head_idx = 0; kv_head_idx < kv_num_heads_; kv_head_idx++) {
         convert_buffer_float16_to_bfloat16(
           &k_bo_map[kv_head_idx * key_chunk_size * H],
-          &yCasted
-            [kv_head_idx * S_k * H +
-             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
+          &yCasted[kv_head_idx * S_k * H + chunk_offset_elems],
           num_key_datums * H
         );
         convert_buffer_float16_to_bfloat16(
           &v_bo_map[kv_head_idx * key_chunk_size * H],
-          &y2Casted
-            [kv_head_idx * S_k * H +
-             (key_chunk_idx * key_chunk_size + key_start_pos_id) * H],
+          &y2Casted[kv_head_idx * S_k * H + chunk_offset_elems],
           num_key_datums * H
         );
       }
+      k_src = k_bo_map;
+      v_src = v_bo_map;
     }
 
     // create mask for Q x K^T
@@ -3160,7 +3199,7 @@ void AMDGQOKernel::token_mha_cpu(
 
     bmm1_info payload_bmm1 = {
       xCasted,
-      k_bo_map,
+      k_src,
       bmm1_out_map,
       N,
       kv_num_heads_,
@@ -3168,7 +3207,8 @@ void AMDGQOKernel::token_mha_cpu(
       H,
       softmax_mask_info.at(0).start_index,
       softmax_mask_info.at(0).end_index,
-      key_chunk_size
+      key_chunk_size,
+      kv_head_stride
     };
 
     ctx.ParallelFor(
@@ -3199,7 +3239,7 @@ void AMDGQOKernel::token_mha_cpu(
 
     bmm2_info payload_bmm2 = {
       bmm1_out_map,
-      v_bo_map,
+      v_src,
       bmm2_out_map,
       N,
       kv_num_heads_,
@@ -3207,7 +3247,8 @@ void AMDGQOKernel::token_mha_cpu(
       H,
       softmax_mask_info.at(0).start_index,
       softmax_mask_info.at(0).end_index,
-      key_chunk_size
+      key_chunk_size,
+      kv_head_stride
     };
 
     ctx.ParallelFor(
