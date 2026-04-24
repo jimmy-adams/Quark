@@ -2881,39 +2881,59 @@ static void av_bmm2(void* payload, size_t index) {
   }
 
   constexpr size_t kBlkSize = 32;
+  // Largest head_dim across all supported models is 256 (Gemma-2/3 family),
+  // so the accumulator array tops out at 8 column blocks * 8 = 64 __m512
+  // (4 KB on the stack). Bound the size statically so we can keep `accums`
+  // on the stack with explicit 64-byte alignment.
+  constexpr size_t kMaxHeadDim = 256;
+  constexpr size_t kMaxNumBlocks = kMaxHeadDim / kBlkSize;
   const auto num_blocks = head_dim / kBlkSize;
+  if (num_blocks > kMaxNumBlocks) {
+    throw std::runtime_error(
+      "av_bmm2: head_dim exceeds supported maximum (" +
+      std::to_string(kMaxHeadDim) + ")"
+    );
+  }
 
   // a: [1, batch_size, total_seq_len]
   // V: [1, total_seq_len, head_dim]
-
+  //
+  // Iterate row_idx in the outer loop and block_idx in the inner loop so each
+  // V row is consumed sequentially across all column blocks. This walks V in
+  // strict address order (one streaming pass per batch tile) and lets the HW
+  // prefetcher serve every cache line, instead of re-reading every V row
+  // num_blocks times as the prior block-outer / row-inner ordering did. We
+  // keep one set of 8 fp32 accumulators per column block live for the whole
+  // pass.
+  //
+  // The accumulator storage is a stack array with explicit `alignas(64)` so
+  // the compiler-emitted aligned __m512 stores are guaranteed safe without
+  // relying on C++17 over-aligned `operator new` cooperation, and so we
+  // avoid a per-call heap allocation in this hot path.
+  alignas(64) __m512 accums[kMaxNumBlocks * 8];
   for (auto batch_idx = 0; batch_idx < batch_size; batch_idx += 4) {
-    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
-      __m512 accum_0 = _mm512_setzero_ps();
-      __m512 accum_1 = _mm512_setzero_ps();
-      __m512 accum_2 = _mm512_setzero_ps();
-      __m512 accum_3 = _mm512_setzero_ps();
-      __m512 accum_4 = _mm512_setzero_ps();
-      __m512 accum_5 = _mm512_setzero_ps();
-      __m512 accum_6 = _mm512_setzero_ps();
-      __m512 accum_7 = _mm512_setzero_ps();
+    for (size_t i = 0; i < num_blocks * 8; ++i) {
+      accums[i] = _mm512_setzero_ps();
+    }
 
-      for (auto row_idx = 0; row_idx < num_elems; row_idx++) {
-        // load single val from each row of a - convert bfloat16 to float32
-        std::uint32_t a_0_i = bmm2_in0_base[batch_idx + 0][row_idx] << 16;
-        std::uint32_t a_1_i = bmm2_in0_base[batch_idx + 1][row_idx] << 16;
-        std::uint32_t a_2_i = bmm2_in0_base[batch_idx + 2][row_idx] << 16;
-        std::uint32_t a_3_i = bmm2_in0_base[batch_idx + 3][row_idx] << 16;
+    for (auto row_idx = 0; row_idx < num_elems; row_idx++) {
+      // load single val from each row of a - convert bfloat16 to float32
+      std::uint32_t a_0_i = bmm2_in0_base[batch_idx + 0][row_idx] << 16;
+      std::uint32_t a_1_i = bmm2_in0_base[batch_idx + 1][row_idx] << 16;
+      std::uint32_t a_2_i = bmm2_in0_base[batch_idx + 2][row_idx] << 16;
+      std::uint32_t a_3_i = bmm2_in0_base[batch_idx + 3][row_idx] << 16;
 
-        __m512 a_0 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_0_i));
-        __m512 a_1 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_1_i));
-        __m512 a_2 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_2_i));
-        __m512 a_3 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_3_i));
+      __m512 a_0 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_0_i));
+      __m512 a_1 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_1_i));
+      __m512 a_2 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_2_i));
+      __m512 a_3 = _mm512_set1_ps(*reinterpret_cast<float*>(&a_3_i));
 
+      const std::uint16_t* v_row = &bmm2_in1_base[row_idx * head_dim];
+
+      for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
         // load 32 vals from row of V
         __m512i v_0_i = _mm512_loadu_si512(
-          reinterpret_cast<const __m512i*>(
-            &bmm2_in1_base[row_idx * head_dim + block_idx * kBlkSize]
-          )
+          reinterpret_cast<const __m512i*>(&v_row[block_idx * kBlkSize])
         );
 
         // extract lo and hi
@@ -2928,22 +2948,27 @@ static void av_bmm2(void* payload, size_t index) {
         __m512 v_0_lo = _mm512_cvtpbh_ps(v_0_bf_lo);
         __m512 v_0_hi = _mm512_cvtpbh_ps(v_0_bf_hi);
 
-        // fused multiply-add
-        accum_0 = _mm512_fmadd_ps(a_0, v_0_lo, accum_0);
-        accum_1 = _mm512_fmadd_ps(a_1, v_0_lo, accum_1);
-        accum_2 = _mm512_fmadd_ps(a_2, v_0_lo, accum_2);
-        accum_3 = _mm512_fmadd_ps(a_3, v_0_lo, accum_3);
-        accum_4 = _mm512_fmadd_ps(a_0, v_0_hi, accum_4);
-        accum_5 = _mm512_fmadd_ps(a_1, v_0_hi, accum_5);
-        accum_6 = _mm512_fmadd_ps(a_2, v_0_hi, accum_6);
-        accum_7 = _mm512_fmadd_ps(a_3, v_0_hi, accum_7);
+        // fused multiply-add into this block's accumulators
+        __m512* acc = &accums[block_idx * 8];
+        acc[0] = _mm512_fmadd_ps(a_0, v_0_lo, acc[0]);
+        acc[1] = _mm512_fmadd_ps(a_1, v_0_lo, acc[1]);
+        acc[2] = _mm512_fmadd_ps(a_2, v_0_lo, acc[2]);
+        acc[3] = _mm512_fmadd_ps(a_3, v_0_lo, acc[3]);
+        acc[4] = _mm512_fmadd_ps(a_0, v_0_hi, acc[4]);
+        acc[5] = _mm512_fmadd_ps(a_1, v_0_hi, acc[5]);
+        acc[6] = _mm512_fmadd_ps(a_2, v_0_hi, acc[6]);
+        acc[7] = _mm512_fmadd_ps(a_3, v_0_hi, acc[7]);
       }
+    }
+
+    for (auto block_idx = 0; block_idx < num_blocks; block_idx++) {
+      __m512* acc = &accums[block_idx * 8];
 
       // cast to bfloat16
-      __m512bh out_0_bf16 = _mm512_cvtne2ps_pbh(accum_4, accum_0);
-      __m512bh out_1_bf16 = _mm512_cvtne2ps_pbh(accum_5, accum_1);
-      __m512bh out_2_bf16 = _mm512_cvtne2ps_pbh(accum_6, accum_2);
-      __m512bh out_3_bf16 = _mm512_cvtne2ps_pbh(accum_7, accum_3);
+      __m512bh out_0_bf16 = _mm512_cvtne2ps_pbh(acc[4], acc[0]);
+      __m512bh out_1_bf16 = _mm512_cvtne2ps_pbh(acc[5], acc[1]);
+      __m512bh out_2_bf16 = _mm512_cvtne2ps_pbh(acc[6], acc[2]);
+      __m512bh out_3_bf16 = _mm512_cvtne2ps_pbh(acc[7], acc[3]);
 
       _mm512_storeu_si512(
         reinterpret_cast<__m512i*>(
