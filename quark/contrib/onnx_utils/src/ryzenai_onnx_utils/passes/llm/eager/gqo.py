@@ -165,11 +165,29 @@ def replacement(
 
     new_nodes.append(new_node)
 
+    # Enumerate every shape subgraph[0] can take across the three PATTERN
+    # entries (at the bottom of this file) and decide whether the node
+    # needs to survive alongside the new GQO.
     if subgraph[0].op_type == "MatMulNBits":
-        # rename here in case base model already had qkv matmul fused
+        # GQO_Pre_Merged_QKV: subgraph[0] is the preceding QKV MatMulNBits
+        # whose output feeds GQO's packed-QKV input slot. It MUST stay.
+        # Rename defensively in case the base model already had a fused
+        # qkv matmul with the same default name.
         subgraph[0].name = f"MatMulNBits_{pass_id}"
-    if not separate_qkv:
         new_nodes.append(subgraph[0])
+    elif subgraph[0].op_type == "Concat" and not separate_qkv:
+        # GQO_Pre_Split_QKV (separate_qkv=False branch): subgraph[0] is a
+        # Concat that packs three upstream Q/K/V tensors into the packed-QKV
+        # tensor GQO consumes. Keep the Concat so that wire survives. The
+        # separate_qkv=True branch of pattern 2 early-returned at the top
+        # of this function and never reaches here.
+        new_nodes.append(subgraph[0])
+    elif subgraph[0].op_type == "GroupQueryAttention":
+        # GQO_unsplit_QKV: subgraph[0] IS the GQA that the new com.ryzenai::GQO
+        # just replaced. Appending it back leaves two nodes both writing
+        # present_key / present_value, which fails ONNX Runtime's load-time
+        # uniqueness check ("Duplicate definition of name"). Drop it.
+        pass
 
     return new_nodes, [], new_tvis
 
