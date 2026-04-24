@@ -53,9 +53,10 @@ def replacement(
         return bool(_get_input(idx))
 
     scales_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[2], extractor)
-    # Desired case: scales already 1D, qzeros and bias are present (non-empty names).
+    qzeros_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[3], extractor) if _has_input(3) else None
+    # Desired case: scales and qzeros already 1D, qzeros and bias are present (non-empty names).
     # Note: group_idx may legitimately be empty (unsupported downstream); keep as-is.
-    if len(scales_shape) == 1 and _has_input(3) and _has_input(5):
+    if len(scales_shape) == 1 and _has_input(3) and len(qzeros_shape) == 1 and _has_input(5):
         return subgraph, [], None
 
     new_inputs = matmul.input[:3]
@@ -64,7 +65,9 @@ def replacement(
     if len(scales_shape) != 1:
         # NPU flow assumes 1D scales, so reshape if needed
         scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[2], extractor)
-        new_initializers.append(onnx.numpy_helper.from_array(scales.reshape(-1), matmul.input[2]))
+        new_scale_name = matmul.input[2] + ".1d"
+        new_initializers.append(onnx.numpy_helper.from_array(scales.reshape(-1), new_scale_name))
+        new_inputs[2] = new_scale_name
 
     # Here, MatMulNBits has weights and scales but no qzeros input (symmetric quantization).
     #
@@ -107,7 +110,14 @@ def replacement(
             )
         )
     else:
-        new_inputs.append(qzeros_name)
+        if len(qzeros_shape) != 1:
+            # NPU flow assumes 1D qzeros (same convention as scales), so reshape if needed
+            qzeros = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(qzeros_name, extractor)
+            new_qzeros_name = qzeros_name + ".1d"
+            new_initializers.append(onnx.numpy_helper.from_array(qzeros.reshape(-1), new_qzeros_name))
+            new_inputs.append(new_qzeros_name)
+        else:
+            new_inputs.append(qzeros_name)
 
     # here, matmulnbits has zero points but no group_idx. The custom op implementation
     # does not currently support group_idx downstream so this will be removed if

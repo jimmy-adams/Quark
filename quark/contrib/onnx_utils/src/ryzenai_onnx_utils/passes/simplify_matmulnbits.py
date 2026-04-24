@@ -27,19 +27,21 @@ def replacement(
     input_num = len(matmul.input)
     assert input_num <= 6, f"MatMulNBits {matmul.name} has more than 6 inputs"
 
+    new_inputs = matmul.input[:3]
     new_initializers = []
     scales_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[2], extractor)
     if len(scales_shape) == 1:
         # convert back to 2D scales if needed
         k_blocks = ryzenai_onnx_utils.matcher.get_shape(matmul.input[1], extractor)[1]
         scales = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[2], extractor)
-        new_initializers.append(onnx.numpy_helper.from_array(scales.reshape(-1, k_blocks), matmul.input[2]))
+        new_name = matmul.input[2].replace(".1d", "") if matmul.input[2].endswith(".1d") else matmul.input[2]
+        new_initializers.append(onnx.numpy_helper.from_array(scales.reshape(-1, k_blocks), new_name))
+        new_inputs[2] = new_name
 
     # this is already the simplest MatMulNBits
     if input_num == 3:
         return subgraph, new_initializers, None
 
-    new_inputs = matmul.input[:3]
     bias_name = ""
     if input_num == 6:
         bias = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[5], extractor)
@@ -51,7 +53,21 @@ def replacement(
     if input_num >= 4 and matmul.input[3]:
         zeros = ryzenai_onnx_utils.matcher.get_initializer_as_numpy(matmul.input[3], extractor)
         # assuming packed int4 weights so default zero point value is 8 -> 0x88 packed
-        zeros_name = "" if np.all(zeros == 0x88) else matmul.input[3]
+        if np.all(zeros == 0x88):
+            zeros_name = ""
+        else:
+            zeros_name = matmul.input[3]
+            zeros_shape = ryzenai_onnx_utils.matcher.get_shape(matmul.input[3], extractor)
+            if len(zeros_shape) == 1:
+                # convert back to 2D qzeros to match the original MatMulNBits layout
+                bits = onnx.helper.get_node_attr_value(matmul, "bits")
+                k_blocks = ryzenai_onnx_utils.matcher.get_shape(matmul.input[1], extractor)[1]
+                num_blocks_zp = (k_blocks * bits + 7) // 8
+                new_zeros_name = (
+                    matmul.input[3].replace(".1d", "") if matmul.input[3].endswith(".1d") else matmul.input[3]
+                )
+                new_initializers.append(onnx.numpy_helper.from_array(zeros.reshape(-1, num_blocks_zp), new_zeros_name))
+                zeros_name = new_zeros_name
 
     if bias_name:
         new_inputs.extend([zeros_name, g_idx_name, bias_name])
