@@ -1,6 +1,12 @@
 name: 'Close stale issues and PRs'
 on:
   workflow_dispatch:
+    inputs:
+      operations-per-run:
+        description: 'Maximum number of operations per run'
+        required: false
+        default: '50'
+        type: string
   schedule:
     - cron: '30 1 * * *'
 
@@ -16,6 +22,7 @@ jobs:
     steps:
       - uses: actions/stale@v8
         with:
+            operations-per-run: ${{ inputs.operations-per-run || '50' }}
             days-before-stale: ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_STALE }}
             days-before-close: ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_CLOSE }}
             stale-issue-message: "This issue is marked as stale because it has been open for ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_STALE }} days with no activity. Remove 'stale' label or comment, or this will be closed in ${{ vars.QUARK_CI_BOT__STALE__DAYS_BEFORE_CLOSE }} days. If this issue should never stale, use the 'do-not-stale' label."
