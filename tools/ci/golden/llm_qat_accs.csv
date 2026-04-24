@@ -1,0 +1,3 @@
+model_name,eval_task,metric_name,baseline_golden_value,quantized_golden_value,baseline_threshold_abs,quantized_threshold_abs
+THUDM_chatglm3_6b,wikitext,word_perplexity,29.93,9.84,0.05,0.05
+Phi-3-mini-4k-instruct,wikitext,word_perplexity,6.19,6.21,0.05,0.05

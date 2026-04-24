@@ -1,0 +1,204 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly LLM QAT
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: 3.13          # The latest version
+  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
+  PYTORCH_VERSION: 2.10.0       # The latest version
+  TRANSFORMERS_VERSION: 5.2.0   # The latest version
+  ACCELERATOR_VERSION: rocm-7.1
+  OS_VERSION: ubuntu-22.04
+
+jobs:
+  Prepare-qat-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > matrix.yaml
+          include:
+            - model_name: THUDM_chatglm3_6b
+              model_path_suffix: THUDM/chatglm3-6b
+              fsdp_config: chatglm_fsdp_config.json
+              transformers_version: 4.57.6
+              eval_task: wikitext
+              eval_batch: 4
+              model_trust_remote_code: true
+              attn_implementation: ""
+              require_gpu_count: 4
+              runner: MI250
+            - model_name: Phi-3-mini-4k-instruct
+              model_path_suffix: microsoft/Phi-3-mini-4k-instruct
+              fsdp_config: phi3_fsdp_config.json
+              transformers_version: 5.2.0
+              eval_task: wikitext
+              eval_batch: 4
+              model_trust_remote_code: false
+              attn_implementation: sdpa
+              require_gpu_count: 4
+              runner: MI250
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          {
+            echo "matrix_yaml<<EOF"
+            cat matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+
+  Run-llm-qat-regression:
+    needs: Prepare-qat-matrix
+    uses: ./.github/workflows/_torch_llm_qat_regression_tests.yml
+    with:
+      caller_name: ${{ github.workflow }}
+      matrix_yaml: ${{ needs.Prepare-qat-matrix.outputs.matrix_yaml }}
+      python_version: 3.13         # The latest version
+      onnxruntime_version: 1.23.2  # The latest version
+      torch_version: 2.10.0        # The latest version
+      transformers_version: 5.2.0  # The latest version
+      accelerator_version: rocm-7.1
+      os_version: ubuntu-22.04
+      max_parallel: 2
+    secrets: inherit
+
+  analyze_qat_results:
+    if: ${{ always() && !cancelled() }}
+    needs: [Prepare-qat-matrix, Run-llm-qat-regression]
+    runs-on: [Ubuntu]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - name: Create log directory
+        run: mkdir -p logs_regression_test
+      - name: Download merged QAT logs
+        continue-on-error: true
+        uses: actions/download-artifact@v3
+        with:
+          name: weekly_llm_qat_regression_logs
+          path: logs_regression_test
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install analysis dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r tools/ci/requirements.txt
+      - name: Restore matrix.yaml
+        run: |
+          cat << 'EOF' > matrix.yaml
+          ${{ needs.Prepare-qat-matrix.outputs.matrix_yaml }}
+          EOF
+      - name: Analyze QAT results
+        run: |
+          python tools/ci/analyze_llm_qat_results.py \
+            --matrix_yaml matrix.yaml \
+            --golden_csv tools/ci/golden/llm_qat_accs.csv \
+            --log_dir logs_regression_test \
+            --results_csv logs_regression_test/llm_qat_results.csv \
+            --overview_md logs_regression_test/overview.md \
+            --run_url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: Build Sphinx report
+        run: |
+          rm -rf tools/ci/_docs_build_qat_src tools/ci/_docs_build_qat
+          mkdir -p tools/ci/_docs_build_qat_src
+          cp tools/ci/sphinx_reg_result/conf.py tools/ci/_docs_build_qat_src/conf.py
+          cp logs_regression_test/overview.md tools/ci/_docs_build_qat_src/overview.md
+          cat << 'EOF' > tools/ci/_docs_build_qat_src/index.rst
+          Welcome to Quark's regression result display page!
+          ==================================================
+
+          Result Overview:
+
+          .. include::
+             overview.md
+             :literal:
+
+          Consolidated Results:
+
+          The detailed consolidated QAT results are available in the attached files:
+
+          - llm_qat_results.csv
+
+          LogFiles:
+          EOF
+          sphinx-build -M html tools/ci/_docs_build_qat_src tools/ci/_docs_build_qat --show-traceback
+      - name: Upload QAT logs and report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v3
+        with:
+          name: weekly_llm_qat_regression_logs
+          path: |
+            logs_regression_test/overview.md
+            logs_regression_test/llm_qat_results.csv
+            tools/ci/_docs_build_qat/html
+      - name: Generate email recipients
+        id: generate_recipients
+        run: |
+          echo "Event name: ${{ github.event_name }}"
+
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            trigger_email="${{ github.actor }}@amd.com"
+            echo "Manual dispatch detected. Only sending to: ${trigger_email}"
+            echo "recipients=${trigger_email}" >> ${GITHUB_OUTPUT}
+            exit 0
+          fi
+
+          base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+          fixed_recipient="haoliang.tan@amd.com"
+          processed_base=$(printf '%s' "${base_recipients}" | tr '[:upper:]' '[:lower:]' | awk -F',' '{for(i=1;i<=NF;i++) if($i != "") print $i}' | sort -u)
+          all_recipients=$({ printf '%s\n' "${processed_base}"; printf '%s\n' "${fixed_recipient}"; } | awk 'NF' | sort -u | paste -sd ',' -)
+
+          echo "Combined recipients: ${all_recipients}"
+          echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+      - name: Generate Email Body
+        shell: bash
+        run: |
+          EMAIL_BODY="${GITHUB_WORKSPACE}/tools/ci/_docs_build_qat/html/index.html"
+          if [ -f "$EMAIL_BODY" ]; then
+            cp "$EMAIL_BODY" "${GITHUB_WORKSPACE}/index.html"
+            sed -i '0,/Result Overview/!b;//!d' "${GITHUB_WORKSPACE}/index.html"
+            sed -i '/LogFiles/,${d}' "${GITHUB_WORKSPACE}/index.html"
+          fi
+      - name: Send email notification
+        if: always() && steps.generate_recipients.outputs.recipients != ''
+        uses: actions-ext/dawidd6-action-send-mail@v6
+        with:
+          server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+          server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+          username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+          password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+          subject: "Weekly LLM QAT Results of Quark ${{ github.ref_name }} branch"
+          to: ${{ steps.generate_recipients.outputs.recipients }}
+          from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+          html_body: file://${{ github.workspace }}/index.html
+          attachments: |
+            ${{ github.workspace }}/logs_regression_test/llm_qat_results.csv
+          secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}

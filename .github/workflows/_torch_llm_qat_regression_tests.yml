@@ -1,0 +1,146 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: (Reusable) LLM QAT Regression test
+
+on:
+  workflow_call:
+    inputs:
+      caller_name:
+        required: true
+        type: string
+        description: Name of caller workflow.
+      matrix_yaml:
+        required: true
+        type: string
+        description: Yaml string of the matrix for the regression tests.
+      python_version:
+        required: true
+        type: string
+        default: "3.13"
+        description: Python version for the environment.
+      onnxruntime_version:
+        required: true
+        type: string
+        default: "1.23.2"
+        description: ONNXRuntime version.
+      torch_version:
+        required: true
+        type: string
+        default: "2.10.0"
+        description: PyTorch version.
+      transformers_version:
+        required: true
+        type: string
+        default: "5.2.0"
+        description: Default Transformers version for the test environment.
+      accelerator_version:
+        required: true
+        type: string
+        default: "rocm-7.1"
+        description: Accelerator version for the test environment.
+      os_version:
+        required: true
+        type: string
+        default: "ubuntu-22.04"
+        description: OS version for the test environment.
+      max_parallel:
+        required: false
+        type: number
+        default: 20
+        description: Max parallel matrix jobs.
+
+permissions:
+  contents: read
+
+jobs:
+  convert-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_json: ${{ steps.convert.outputs.matrix-json }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Convert YAML matrix to JSON
+        id: convert
+        run: |
+          echo "${{ inputs.matrix_yaml }}" > matrix.yaml
+          python3 -c "import yaml, json, sys; json.dump(yaml.safe_load(sys.stdin), sys.stdout)" < matrix.yaml > matrix.json
+          echo "matrix-json=$(cat matrix.json)" >> $GITHUB_OUTPUT
+  Run-llm-qat-regression:
+    runs-on: [ "${{ matrix.runner || 'MI250' }}", "${{ matrix.require_gpu_count }}_gpu_count" ]
+    needs: convert-matrix
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix: ${{ fromJson(needs.convert-matrix.outputs.matrix_json) }}
+    timeout-minutes: 720
+    steps:
+    - name: Checkout quark
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ inputs.python_version }}
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ inputs.accelerator_version }} \
+          --os-version ${{ inputs.os_version }} \
+          --python-version ${{ inputs.python_version }} \
+          --pytorch-version ${{ inputs.torch_version }} \
+          --onnxruntime-version ${{ inputs.onnxruntime_version }} \
+          --transformers-version ${{ matrix.transformers_version || inputs.transformers_version }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_gpus
+      uses: ./.github/actions/select_gpus
+      with:
+        required-gpus: ${{ matrix.require_gpu_count }}
+    - name: Run Regression Test
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ inputs.accelerator_version }}
+        command: "bash -c '${{ github.workspace }}/tools/ci/run_torch_llm_qat_model_regression_test.sh \"${{ matrix.model_name }}\" \"/group/amdneuralopt/huggingface/pretrained_models/${{ matrix.model_path_suffix }}\" \"${{ matrix.fsdp_config }}\" \"${{ matrix.model_trust_remote_code }}\" \"${{ inputs.python_version }}\" \"${{ inputs.onnxruntime_version }}\" \"${{ inputs.torch_version }}\" \"${{ inputs.accelerator_version }}\" \"${{ matrix.transformers_version || inputs.transformers_version }}\" \"${{ matrix.eval_task || 'mmlu_management' }}\" \"${{ matrix.eval_batch || 4 }}\" \"\" \"${{ matrix.attn_implementation }}\"'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          IMAGE_DATA_DIR=/group/amdneuralopt/Imagenet
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/scratch/local_model_cache/
+          WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+    - name: Upload logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: weekly_llm_qat_regression_logs
+        path: ${{ github.workspace }}/logs_regression_test/*

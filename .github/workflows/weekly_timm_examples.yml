@@ -1,0 +1,90 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly Timm Examples
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: 3.13          # The latest version
+  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
+  PYTORCH_VERSION: 2.10.0       # The latest version
+  TRANSFORMERS_VERSION: 5.2.0   # The latest version
+  ACCELERATOR_VERSION: rocm-7.1
+  OS_VERSION: ubuntu-22.04
+
+jobs:
+  timm_examples:
+    runs-on: [ROCm]
+    timeout-minutes: 1440  # default is 360
+    steps:
+    - name: Check out source code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.ref_name }}
+    - name: Print Runner Environment
+      uses: ./.github/actions/print_runner_environment
+    - name: Set python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+        check-latest: true
+        token: ${{ secrets.PAT_TOKEN_GITHUB_DOT_COM }}
+    - name: Install PyYAML
+      run: |
+        python -m pip install --upgrade pip pyyaml
+    - name: Select Docker image
+      id: select-docker-image
+      run: |
+        python .github/scripts/select_docker_image/select_docker_image_for_ci.py \
+          --accelerator-version ${{ env.ACCELERATOR_VERSION }} \
+          --os-version ${{ env.OS_VERSION }} \
+          --python-version ${{ env.PYTHON_VERSION }} \
+          --pytorch-version ${{ env.PYTORCH_VERSION }} \
+          --onnxruntime-version ${{ env.ONNXRUNTIME_VERSION }} \
+          --transformers-version ${{ env.TRANSFORMERS_VERSION }}
+    - name: Configure Docker login (when needed) and pull image
+      id: docker-pull
+      uses: ./.github/actions/docker_login_and_pull
+      with:
+        registry: ${{ steps.select-docker-image.outputs.registry }}
+        image: ${{ steps.select-docker-image.outputs.image }}
+        tag: ${{ steps.select-docker-image.outputs.tag }}
+        image-tag: ${{ steps.select-docker-image.outputs.image_tag }}
+        is-public: ${{ steps.select-docker-image.outputs.is_public }}
+        full-image-tag: ${{ steps.select-docker-image.outputs.full_image_tag }}
+        registry-username: ${{ secrets.XCOARTIFACTORY_USERNAME }}
+        registry-password: ${{ secrets.XCOARTIFACTORY_SECRET }}
+    - name: Select GPU(s) for CUDA_VISIBLE_DEVICES
+      id: select_gpus
+      uses: ./.github/actions/select_gpus
+      with:
+        required-gpus: 1
+    - name: Run Timm Examples Tests
+      uses: ./.github/actions/docker_run_with_gpu
+      with:
+        docker-image: ${{ steps.docker-pull.outputs.image }}
+        accelerator-version: ${{ env.ACCELERATOR_VERSION }}
+        command: "bash -c '${{ github.workspace }}/examples/torch/vision/internal_scripts/timm_coverage_test/run_timm_regression_test.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }} ${{ env.PYTORCH_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.ACCELERATOR_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+        volumes: |
+          /scratch:/scratch
+          /group/amdneuralopt:/group/amdneuralopt
+        env-vars: |
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          LOCAL_MODEL_CACHE=/scratch/local_model_cache/
+          CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+    - name: Upload logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: weekly_regression_logs_timm
+        path: ${{ github.workspace }}/logs_regression_test/*

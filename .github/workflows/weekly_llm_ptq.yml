@@ -1,0 +1,371 @@
+# Copyright (C) 2025, Advanced Micro Devices, Inc. All rights reserved.
+# SPDX-License-Identifier: MIT
+
+name: Weekly LLM PTQ
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: 3.13          # The latest version
+  ONNXRUNTIME_VERSION: 1.23.2   # The latest version
+  PYTORCH_VERSION: 2.10.0       # The latest version
+  TRANSFORMERS_VERSION: 5.2.0   # The latest version
+  ACCELERATOR_VERSION: rocm-7.1
+  OS_VERSION: ubuntu-22.04
+
+jobs:
+  Prepare-ptq-matrix:
+    runs-on: [Ubuntu]
+    outputs:
+      matrix_yaml: ${{ steps.set-matrix.outputs.matrix_yaml }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Print Runner Environment
+        uses: ./.github/actions/print_runner_environment
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.13'
+      - name: Install PyYAML
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Prepare matrix configuration
+        id: set-matrix
+        run: |
+          cat << 'EOF' > matrix.yaml
+          include:
+            - cfg_name: "w_fp8_a_fp8"
+              model_name: Meta-Llama-3.2-90B-Vision-Instruct
+              model_path_suffix: meta-llama/Meta-Llama-3.2-90B-Vision-Instruct
+              quant_scheme: fp8
+              base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_fp8_a_fp8"
+              model_name: c4ai-command-r-plus-08-2024
+              model_path_suffix: CohereForAI/c4ai-command-r-plus-08-2024
+              quant_scheme: fp8
+              base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_fp8_a_fp8"
+              model_name: Meta-Llama-3.3-70B-Instruct
+              model_path_suffix: meta-llama/Llama-3.3-70B-Instruct
+              quant_scheme: fp8
+              base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_fp8_a_fp8"
+              model_name: Qwen_Qwen3_30B_A3B_Thinking_2507
+              model_path_suffix: Qwen/Qwen3-30B-A3B-Thinking-2507
+              quant_scheme: fp8
+              base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+            - cfg_name: "w_fp8_a_fp8"
+              model_name: GPT-OSS_20B
+              model_path_suffix: openai/gpt-oss-20b
+              quant_scheme: fp8
+              base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 1
+            # - cfg_name: "w_fp8_a_fp8"
+            #   model_name: DeepSeek-R1
+            #   model_path_suffix: unsloth/DeepSeek-R1-BF16
+            #   quant_scheme: fp8
+            #   base_params: --quant_scheme fp8 --kv_cache_dtype fp8 --num_calib_data 128 --custom_mode fp8
+            #   export_flag: true
+            #   export_format: hf_format
+            #   runner: MI325
+            #   require_gpu_count: 8
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --data_type float16 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Mistral_7B_v0.1
+              model_path_suffix: mistralai/Mistral-7B-v0.1
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --data_type float16 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: microsoft_phi_2
+              model_path_suffix: microsoft/phi-2
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --data_type float16 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: EleutherAI_gpt_j_6b
+              model_path_suffix: EleutherAI/gpt-j-6b
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --data_type float16 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Qwen_Qwen1.5_MoE_A2.7B_Chat
+              model_path_suffix: Qwen/Qwen1.5-MoE-A2.7B-Chat
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --data_type float16 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Meta_Llama_3.1_8B
+              model_path_suffix: meta-llama/Meta-Llama-3.1-8B
+              quant_scheme: int4_wo_128
+              base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Mistral_7B_v0.1
+              model_path_suffix: mistralai/Mistral-7B-v0.1
+              quant_scheme: int4_wo_128
+              base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: microsoft_phi_2
+              model_path_suffix: microsoft/phi-2
+              quant_scheme: int4_wo_128
+              base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: EleutherAI_gpt_j_6b
+              model_path_suffix: EleutherAI/gpt-j-6b
+              quant_scheme: int4_wo_128
+              base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Qwen_Qwen1.5_MoE_A2.7B_Chat
+              model_path_suffix: Qwen/Qwen1.5-MoE-A2.7B-Chat
+              quant_scheme: int4_wo_128
+              base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Mistral_7B_v0.1
+              model_path_suffix: mistralai/Mistral-7B-v0.1
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: chatglm3_6b
+              model_path_suffix: THUDM/chatglm3-6b
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+              transformers_version: 4.57.6
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Phi-3-mini-128k-instruct
+              model_path_suffix: microsoft/Phi-3-mini-128k-instruct
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: microsoft_phi_2
+              model_path_suffix: microsoft/phi-2
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: EleutherAI_gpt_j_6b
+              model_path_suffix: EleutherAI/gpt-j-6b
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Qwen_Qwen1.5_MoE_A2.7B_Chat
+              model_path_suffix: Qwen/Qwen1.5-MoE-A2.7B-Chat
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 1
+            - cfg_name: "w_int4_per_channel_sym"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_int4_per_channel_sym
+              base_params: --data_type bfloat16 --quant_scheme w_int4_per_channel_sym --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI300
+            - cfg_name: "w_uint4_per_group_asym_with_smoothquant"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_uint4_per_group_asym_with_gptq"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_uint4_per_group_asym_with_awq"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: uint4_wo_32
+              base_params: --quant_scheme uint4_wo_32 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_uint4_per_group_asym_with_qronos"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo qronos --dataset wikitext_for_gptq_benchmark --seq_len 2048
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI300
+            - cfg_name: "w_uint4_per_channel_asym_with_gptq"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_uint4_per_channel_asym
+              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark --seq_len 2048
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+            - cfg_name: "w_int4_per_group_sym_with_awq"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: int4_wo_128
+              base_params: --data_type bfloat16 --quant_scheme int4_wo_128 --num_calib_data 128 --quant_algo awq
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_mxfp4_smoothquant"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_mxfp4
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_mxfp4_awq"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_mxfp4
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128 --quant_algo awq --dataset pileval_for_awq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_int8_a_int8_per_token_dynamic_smooth"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_int8_a_int8_per_token_dynamic
+              base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo smoothquant --dataset pileval_for_awq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_uint4_per_channel_asym_gptq"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_uint4_per_channel_asym
+              base_params: --quant_scheme w_uint4_per_channel_asym --num_calib_data 128 --quant_algo gptq --dataset wikitext_for_gptq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI300
+            - cfg_name: "w_uint4_per_group_asym_with_autosmoothquant"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: uint4_wo_128
+              base_params: --quant_scheme uint4_wo_128 --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark --seq_len 512
+              export_flag: true
+              export_format: hf_format
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_mxfp4_autosmoothquant"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_mxfp4
+              base_params: --quant_scheme w_mxfp4 --num_calib_data 128  --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+            - cfg_name: "w_int8_a_int8_per_token_dynamic_autosmooth"
+              model_name: Mixtral-8x7B-Instruct-v0.1
+              model_path_suffix: mistralai/Mixtral-8x7B-Instruct-v0.1
+              quant_scheme: w_int8_a_int8_per_token_dynamic
+              base_params: --quant_scheme w_int8_a_int8_per_token_dynamic --num_calib_data 128 --quant_algo autosmoothquant --dataset pileval_for_awq_benchmark
+              export_flag: false
+              export_format: ""
+              require_gpu_count: 2
+              runner: MI325
+          EOF
+          python3 -c "import yaml; yaml.safe_load(open('matrix.yaml'))" || exit 1
+          {
+            echo "matrix_yaml<<EOF"
+            cat matrix.yaml
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+  llm_ptq:
+    needs: Prepare-ptq-matrix
+    uses: ./.github/workflows/_torch_llm_ptq_regression_tests.yml
+    with:
+      caller_name: ${{ github.workflow }}
+      matrix_yaml: ${{ needs.Prepare-ptq-matrix.outputs.matrix_yaml }}
+      python_version: 3.13         # The latest version
+      onnxruntime_version: 1.23.2  # The latest version
+      torch_version: 2.10.0        # The latest version
+      transformers_version: 5.2.0  # The latest version
+      accelerator_version: rocm-7.1
+      os_version: ubuntu-22.04
+    secrets: inherit
