@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForCausalLM
 
 from quark.common.utils.testing_utils import require_torch_cuda, set_environment_variables
+from quark.testing.common_utils import slow_test
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import AWQConfig, QConfig, QLayerConfig, Uint4PerGroupSpec
 
@@ -86,6 +87,7 @@ def get_quark_model(model, batch_size=59):
     return quant_model
 
 
+@slow_test
 @require_torch_cuda
 @pytest.mark.skipif(not os.path.exists(MODEL_PATH), reason="CI-specific model not available")
 def test_gpu_memory():
@@ -102,6 +104,7 @@ def test_gpu_memory():
         # assert peak_memory < (std_memory * 1.1), f"Memory usage {peak_memory}GB exceeds limit {std_memory * 1.1}GB"
 
 
+@slow_test
 @require_torch_cuda
 @pytest.mark.skipif(not os.path.exists(MODEL_PATH), reason="CI-specific model not available")
 def test_eager_mode():
