@@ -15,6 +15,7 @@ import onnx
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform
 import ryzenai_onnx_utils.transform.reshape
+from ryzenai_onnx_utils.transform import hybrid_llm
 from ryzenai_onnx_utils.transform.cast import (
     add_cast_bfloat16_to_dtype_auto,
     add_cast_dtype_to_bfloat16_auto,
@@ -70,7 +71,7 @@ def replace_output_shape(graph: onnx.GraphProto, output_name: str, dtype: int, n
 
 
 def create_sin_cos_cache(
-    extractor: onnx.utils.Extractor, sin_name: str, cos_name: str
+    extractor: onnx.utils.Extractor, sin_name: str, cos_name: str, params: ryzenai_onnx_utils.ReplaceParams
 ) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
     new_nodes = []
     new_tvis = []
@@ -99,7 +100,7 @@ def create_sin_cos_cache(
         inputs=[],
         outputs=[tensor_name],
         value=sin_cos_cache_tensor,
-        name="sin_cos_cache",
+        name="sin_cos_cache" + tensor_name,
     )
     new_tvi = onnx.helper.make_tensor_value_info(
         tensor_name,
@@ -110,15 +111,10 @@ def create_sin_cos_cache(
     new_tvis.append(new_tvi)
 
     ends_name = "input_ids_padded_shape"
-    shape_node = onnx.helper.make_node("Shape", inputs=["input_ids_padded"], outputs=[ends_name], start=1)
-    new_nodes.append(shape_node)
-    new_tvis.append(
-        onnx.helper.make_tensor_value_info(
-            ends_name,
-            onnx.TensorProto.INT64,
-            (1,),
-        )
-    )
+    io_to_pad = hybrid_llm.get_input_ids_name(extractor.graph, params.attributes)
+    dyn_input_name = f"{io_to_pad}_padded"
+    dyn_input_shape = ryzenai_onnx_utils.matcher.get_shape(dyn_input_name, extractor)
+    use_legacy_2d_shape = len(dyn_input_shape) == 2
 
     # Create constant nodes (0 and 1) for the Slice operation
     for const_val in (0, 1):
@@ -126,16 +122,68 @@ def create_sin_cos_cache(
         if const_node is not None and const_tvi is not None:
             new_nodes.append(const_node)
             new_tvis.append(const_tvi)
-
+    if use_legacy_2d_shape:
+        shape_node = onnx.helper.make_node("Shape", inputs=[dyn_input_name], outputs=[ends_name], start=1)
+        new_nodes.append(shape_node)
+        new_tvis.append(
+            onnx.helper.make_tensor_value_info(
+                ends_name,
+                onnx.TensorProto.INT64,
+                (1,),
+            )
+        )
+    else:
+        full_shape_name = "input_ids_padded_shape_full"
+        seq_len_scalar_name = "input_ids_padded_seq_len_scalar"
+        # Build Slice.ends as a 1-element INT64 tensor from sequence_length_padded
+        # so starts/ends keep matching shapes when dyn_input is not rank-2.
+        shape_node = onnx.helper.make_node("Shape", inputs=[dyn_input_name], outputs=[full_shape_name])
+        new_nodes.append(shape_node)
+        new_tvis.append(
+            onnx.helper.make_tensor_value_info(
+                full_shape_name,
+                onnx.TensorProto.INT64,
+                None,
+            )
+        )
+        gather_node = onnx.helper.make_node(
+            "Gather",
+            inputs=[full_shape_name, "const_1"],
+            outputs=[seq_len_scalar_name],
+            axis=0,
+        )
+        new_nodes.append(gather_node)
+        new_tvis.append(
+            onnx.helper.make_tensor_value_info(
+                seq_len_scalar_name,
+                onnx.TensorProto.INT64,
+                (),
+            )
+        )
+        reshape_ends_node = onnx.helper.make_node(
+            "Reshape",
+            inputs=[seq_len_scalar_name, "const_1"],
+            outputs=[ends_name],
+        )
+        new_nodes.append(reshape_ends_node)
+        new_tvis.append(
+            onnx.helper.make_tensor_value_info(
+                ends_name,
+                onnx.TensorProto.INT64,
+                (1,),
+            )
+        )
+    slice_name = "sin_cos_cache_prefill_slice" + tensor_name
+    slice_node_name = "sin_cos_cache_slice" + tensor_name
     sin_cos_cache_slice_node = onnx.helper.make_node(
         "Slice",
         inputs=[tensor_name, "const_0", "input_ids_padded_shape", "const_0", "const_1"],
-        outputs=["sin_cos_cache_prefill_slice"],
-        name="sin_cos_cache_slice",
+        outputs=[slice_name],
+        name=slice_node_name,
     )
 
     new_tvi_2 = onnx.helper.make_tensor_value_info(
-        "sin_cos_cache_prefill_slice",
+        slice_name,
         onnx.TensorProto.FLOAT,
         ("sequence_length_padded", 2, head_size),
     )
@@ -328,7 +376,7 @@ def replacement(
     tensor_name = sin_cache_name + "_" + cos_cache_name
     sin_cos_exists = ryzenai_onnx_utils.matcher.find_consts(tensor_name, extractor.graph)
     if not sin_cos_exists:
-        sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(extractor, sin_cache_name, cos_cache_name)
+        sin_cos_cache, sin_cos_cache_tvi = create_sin_cos_cache(extractor, sin_cache_name, cos_cache_name, params)
         new_nodes.extend(sin_cos_cache)
         new_tvis.extend(sin_cos_cache_tvi)
 
@@ -341,7 +389,7 @@ def replacement(
         new_tvis.extend(attn_mask_tvis)
 
     new_inputs = [pre_cast_q[0].output[0], pre_cast_k[0].output[0], gqa.output[2]]
-    new_inputs.append("sin_cos_cache_prefill_slice")
+    new_inputs.append("sin_cos_cache_prefill_slice" + tensor_name)
     # new_inputs.extend(
     #    [
     #        # past key and value
