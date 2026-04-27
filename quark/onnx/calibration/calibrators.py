@@ -1336,7 +1336,7 @@ def create_calibrator_float_scale(
         num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
-        optimize_disk = False if "optimize_disk" not in extra_options else extra_options["optimize_disk"]
+        optimize_disk = True if "optimize_disk" not in extra_options else extra_options["optimize_disk"]
         optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         if optimize_disk and optimize_mem:
             optimize_mem = False
