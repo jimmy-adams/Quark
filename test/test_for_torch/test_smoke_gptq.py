@@ -11,8 +11,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.testing_utils import torch_device
-from quark.testing import slow_test
+from quark.common.utils.testing_utils import slow_test, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.quantization.config.config import (
     GPTQConfig,

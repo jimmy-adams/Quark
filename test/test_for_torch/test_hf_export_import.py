@@ -27,10 +27,10 @@ from quark.common.utils.testing_utils import (
     require_torch_multi_gpu,
     retry_flaky_test,
     skip_torch_version,
+    slow_test,
     torch_device,
     use_temporary_directory,
 )
-from quark.testing import slow_test
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.main_export.quant_config_parser import QuantConfigParser
 from quark.torch.export.main_import.pretrained_config import PretrainedConfig

@@ -14,16 +14,20 @@ import tempfile
 import unittest
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import wraps
 from io import StringIO
+from pathlib import Path
 from typing import Any
 
 import pytest
 from packaging import version
 
-from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
-from quark.common.utils.log import CustomFormatter
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal  # noqa: E402
+from quark.common.utils.log import CustomFormatter, ScreenLogger  # noqa: E402
 
-from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available
+from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available  # noqa: E402
+
+logger = ScreenLogger(__name__)
 
 if is_torch_available():  # pragma: no cover
     # Set env var CUDA_VISIBLE_DEVICES="" to force cpu-mode
@@ -51,6 +55,127 @@ if is_torch_available():  # pragma: no cover
         torch_device = torch.device("cpu")
 else:  # pragma: no cover
     torch_device = None
+
+# Enables tests that are slow to run (disabled by default)
+# Used with QUARK_TEST_SKIP_FAST to run either slow or fast tests **only**.
+TEST_WITH_SLOW = os.getenv("QUARK_TEST_WITH_SLOW", "0") == "1"
+
+# Disables non-slow tests (enabled by default)
+# Used with TEST_WITH_SLOW to run either slow or fast tests **only**.
+TEST_SKIP_FAST = os.getenv("QUARK_TEST_SKIP_FAST", "0") == "1"
+
+
+def find_repo_root(start_path: Path | None = None) -> Path:
+    """Find the repository root directory by looking for marker files.
+
+    Args:
+        start_path: Starting path for search. If None, uses this file's location.
+
+    Returns:
+        Path to repository root.
+
+    Raises:
+        RuntimeError: If repository root cannot be found.
+
+    Example:
+        >>> from quark.common.utils.testing_utils import find_repo_root
+        >>> repo_root = find_repo_root()
+        >>> assert (repo_root / "pyproject.toml").exists()
+    """
+    if start_path is None:
+        start_path = Path(__file__).resolve()
+    elif not isinstance(start_path, Path):
+        start_path = Path(start_path).resolve()
+
+    # Traverse up from the starting location
+    for parent in start_path.parents:
+        if (parent / "pyproject.toml").exists() or (parent / "setup.py").exists():
+            return parent
+
+    raise RuntimeError("Could not find repository root (no pyproject.toml or setup.py found)")
+
+
+def add_repo_root_to_sys_path() -> None:
+    """Add the repository root directory to sys.path if not already present.
+
+    This is useful for tests that need to import modules from the tools directory
+    or other non-package directories in the repository.
+
+    This function can be imported without torch being installed.
+
+    Example:
+        >>> from quark.common.utils.testing_utils import add_repo_root_to_sys_path
+        >>> add_repo_root_to_sys_path()
+        >>> from tools.ci.some_script import some_function
+    """
+    repo_root = find_repo_root()
+    repo_root_str = str(repo_root)
+    if repo_root_str not in sys.path:
+        sys.path.insert(0, repo_root_str)
+
+
+@contextmanager
+def set_environment_variables(**env_vars: str | None) -> Iterator[None]:
+    """
+    Temporarily set environment variables within a context.
+
+    Environment variables are automatically restored to their original values
+    when the context exits, even if an exception occurs.
+
+    Args:
+        **env_vars: Environment variables to set as keyword arguments.
+                   Set to None to unset a variable.
+
+    Usage:
+        with set_environment_variables(API_URL="http://test.url", ANOTHER_VAR="value"):
+            assert os.getenv("API_URL") == "http://test.url"
+            # ... your code under test ...
+
+        # Variables restored after exiting the 'with' block
+        assert os.getenv("API_URL") is None
+
+        # To unset a variable:
+        with set_environment_variables(MY_VAR=None):
+            assert os.getenv("MY_VAR") is None
+    """
+    original_env = {k: os.getenv(k) for k in env_vars}
+    try:
+        for k, val in env_vars.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+        yield
+    finally:
+        for k, val in original_env.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+
+
+def with_env(**env_vars: str | None) -> Callable[[Any], Any]:
+    """
+    Decorator for setting environment variables for a test function.
+
+    Args:
+        **env_vars: Environment variables to set as keyword arguments.
+
+    Usage:
+        @with_env(QUARK_ALGO_DEBUG="1", CUDA_VISIBLE_DEVICES="0")
+        def test_algorithm():
+            assert os.getenv("QUARK_ALGO_DEBUG") == "1"
+    """
+
+    def decorator(func: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            with set_environment_variables(**env_vars):
+                return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 def require_torch_cuda(test_case: Any) -> Any:  # pragma: no cover
@@ -92,7 +217,6 @@ def require_linux(test_case: Any) -> Any:  # pragma: no cover
 
 def require_torch_higher_or_equal(min_version: str) -> Callable[[Any], Any]:
     """Decorator marking a test that requires torch >= min_version."""
-    from functools import wraps
 
     def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         @wraps(fn)
@@ -109,7 +233,6 @@ def require_torch_higher_or_equal(min_version: str) -> Callable[[Any], Any]:
 
 def require_torch_lower_or_equal(max_version: str) -> Callable[[Any], Any]:
     """Decorator marking a test that requires torch <= max_version."""
-    from functools import wraps
 
     def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         @wraps(fn)
@@ -131,7 +254,6 @@ def require_vllm(test_case: Any) -> Any:  # pragma: no cover
 
 def skip_torch_version(skip_version: str) -> Callable[[Any], Any]:
     """Decorator marking a test that skips if the torch version is equal to the given version"""
-    from functools import wraps
 
     def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         @wraps(fn)
@@ -284,6 +406,56 @@ def slow(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
+def slow_test(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """Marks the test as slow and skip it if QUARK_TEST_WITH_SLOW env var is not set.
+
+    Note: When the test has multiple decorators, `slow_test` must be the first decorator (at the top)
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args: tuple[Any] | None, **kwargs: dict[Any, Any] | None) -> Any:
+        if not TEST_WITH_SLOW:
+            pytest.skip("Skipping slow test; set QUARK_TEST_WITH_SLOW=1 to enable.")
+        return fn(*args, **kwargs)
+
+    wrapper.__dict__["slow_test"] = True  # Use by class TestCase(unittest.TestCase).setUp
+    return wrapper
+
+
+def slow_test_if(condition: bool) -> Callable[[Any], Any]:
+    """Decorator to mark test as slow if `condition` is `True`."""
+    return slow_test if condition else lambda fn: fn
+
+
+def skip_if_no_gpu(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """Decorator to skip the test if no GPU is available."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            if not torch.cuda.is_available():
+                pytest.skip("Test requires GPU; skipping.")
+            return fn(*args, **kwargs)
+        except ImportError:
+            logger.warning("PyTorch not detected. skip_if_no_gpu will be a no-op.")
+            return fn(*args, **kwargs)
+
+    return wrapper
+
+
+class TestCase(unittest.TestCase):
+    """TestCase subclass that handles slow test skipping.
+
+    When QUARK_TEST_SKIP_FAST=1 is set, only tests marked with @slow_test will run.
+    """
+
+    def setUp(self) -> None:
+        """Check if this test should be skipped based on QUARK_TEST_SKIP_FAST."""
+        if TEST_SKIP_FAST:
+            if not getattr(self, self._testMethodName).__dict__.get("slow_test", False):
+                raise unittest.SkipTest("test is fast; we disabled it with QUARK_TEST_SKIP_FAST")
+
+
 @contextmanager
 def capture_quark_logs() -> Iterator[None]:
     """Context manager to capture all quark logger output to a StringIO buffer."""
@@ -316,70 +488,6 @@ def capture_quark_logs() -> Iterator[None]:
 
         # Restore original stderr
         sys.stderr = old_stderr
-
-
-@contextmanager
-def set_environment_variables(**env_vars: str | None) -> Iterator[None]:
-    """
-    Temporarily set environment variables within a context.
-
-    Environment variables are automatically restored to their original values
-    when the context exits, even if an exception occurs.
-
-    Args:
-        **env_vars: Environment variables to set as keyword arguments.
-                   Set to None to unset a variable.
-
-    Usage:
-        with set_environment_variables(API_URL="http://test.url", ANOTHER_VAR="value"):
-            assert os.getenv("API_URL") == "http://test.url"
-            # ... your code under test ...
-
-        # Variables restored after exiting the 'with' block
-        assert os.getenv("API_URL") is None
-
-        # To unset a variable:
-        with set_environment_variables(MY_VAR=None):
-            assert os.getenv("MY_VAR") is None
-    """
-    original_env = {k: os.getenv(k) for k in env_vars}
-    try:
-        for k, val in env_vars.items():
-            if val is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = val
-        yield
-    finally:
-        for k, val in original_env.items():
-            if val is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = val
-
-
-def with_env(**env_vars: str | None) -> Callable[[Any], Any]:
-    """
-    Decorator for setting environment variables for a test function.
-
-    Args:
-        **env_vars: Environment variables to set as keyword arguments.
-
-    Usage:
-        @with_env(QUARK_ALGO_DEBUG="1", CUDA_VISIBLE_DEVICES="0")
-        def test_algorithm():
-            assert os.getenv("QUARK_ALGO_DEBUG") == "1"
-    """
-
-    def decorator(func: Callable[[Any], Any]) -> Callable[[Any], Any]:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            with set_environment_variables(**env_vars):
-                return func(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
 
 
 # TODO: Remove `experts_implementation="eager"` once we drop torch 2.9 support (grouped gemm not available on rocm on torch==2.9).

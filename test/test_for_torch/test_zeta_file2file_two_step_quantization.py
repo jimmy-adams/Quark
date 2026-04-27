@@ -18,8 +18,7 @@ import tempfile
 import torch
 
 from quark.common.utils.import_utils import is_safetensors_available
-from quark.common.utils.testing_utils import torch_device
-from quark.testing import skip_if_no_gpu
+from quark.common.utils.testing_utils import skip_if_no_gpu, torch_device
 from quark.torch.quantization import (
     FP8E4M3PerTensorSpec,
     Int4PerChannelSpec,

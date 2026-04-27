@@ -14,8 +14,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.testing_utils import torch_device
-from quark.testing import skip_if_no_gpu, slow_test
+from quark.common.utils.testing_utils import skip_if_no_gpu, slow_test, torch_device
 from quark.torch import ModelPruner
 from quark.torch.algorithm.config import BlockwiseTuningConfig
 from quark.torch.algorithm.utils.module import get_dtype

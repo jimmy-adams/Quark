@@ -206,16 +206,16 @@ install_quark_from_wheel_file() {
 detect_pytorch_extension_subdir() {
     # Function to detect extension_subdir based on Python version and PyTorch GPU support
     # Returns extension_subdir in the format: py<major><minor>_cu<cuda_major><cuda_minor> or py<major><minor>_cpu
-    # Uses the detect_pytorch_extension_dir.py script for detection
+    # Uses the detect_pytorch_extension_dir.py utility from quark.common.utils
 
     echo "Detecting Pytorch extension_subdir..." >&2
     echo "Python version: $(python --version)" >&2
     echo "CUDA version: $(python -c "import torch; print(torch.version.cuda)")" >&2
     echo "HIP version: $(python -c "import torch; print(torch.version.hip)")" >&2
 
-    # Get the script directory (same directory as this shell script)
+    # Use the utility from quark.common.utils
     THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    DETECT_SCRIPT="${THIS_DIR}/detect_pytorch_extension_dir.py"
+    DETECT_SCRIPT="${THIS_DIR}/../../quark/common/utils/detect_pytorch_extension_dir.py"
 
     if [[ ! -f "${DETECT_SCRIPT}" ]]; then
         echo "ERROR: detect_pytorch_extension_dir.py not found at ${DETECT_SCRIPT}" >&2

@@ -16,10 +16,11 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from quark.common.utils.testing_utils import (
     require_torch_higher_or_equal,
     require_torch_lower_or_equal,
+    skip_if_no_gpu,
+    slow_test,
     torch_device,
     use_temporary_directory,
 )
-from quark.testing import skip_if_no_gpu, slow_test
 from quark.torch import ModelQuantizer, export_onnx, export_safetensors, load_params, save_params
 from quark.torch.quantization import (
     AutoSmoothQuantConfig,

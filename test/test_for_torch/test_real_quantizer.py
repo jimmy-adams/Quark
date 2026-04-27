@@ -8,8 +8,7 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM
 
 import quark
-from quark.common.utils.testing_utils import torch_device
-from quark.testing import skip_if_no_gpu
+from quark.common.utils.testing_utils import skip_if_no_gpu, torch_device
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.export.nn.modules.realquantizer import (
     DynamicScaledQuantizer,

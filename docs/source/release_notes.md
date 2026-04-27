@@ -10,6 +10,12 @@ AMD Quark 0.12 is tested against PyTorch 2.9 and 2.10, and compatible with upstr
 
 - Support for Python 3.11 up to 3.13
 
+### Deprecations and breaking changes
+
+- The `quark.testing` module has been deprecated and removed. All testing utilities have been consolidated into `quark.common.utils.testing_utils`. Update your imports as follows:
+  - `from quark.testing import skip_if_no_gpu, slow_test, slow_test_if` → `from quark.common.utils.testing_utils import skip_if_no_gpu, slow_test, slow_test_if`
+  - `from quark.testing.common_utils import TestCase` → `from quark.common.utils.testing_utils import TestCase`
+
 ### Shapeshifter (formerly ONNX Adapter)
 
 #### Deprecations and breaking changes

@@ -27,8 +27,13 @@ from transformers import (
 from transformers.loss.loss_utils import fixed_cross_entropy
 
 from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
-from quark.common.utils.testing_utils import FROM_PRETRAINED_KWARGS, require_torch_cuda, require_vllm, torch_device
-from quark.testing import slow_test
+from quark.common.utils.testing_utils import (
+    FROM_PRETRAINED_KWARGS,
+    require_torch_cuda,
+    require_vllm,
+    slow_test,
+    torch_device,
+)
 from quark.torch import ModelQuantizer, export_safetensors, import_model_from_safetensors
 from quark.torch.algorithm.rotation.cayley import SGDG
 from quark.torch.algorithm.rotation.hadamard import KNOWN_HADAMARD_MATRICES, matmul_hadU

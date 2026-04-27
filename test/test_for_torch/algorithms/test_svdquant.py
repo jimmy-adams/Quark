@@ -11,8 +11,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from quark.common.utils.testing_utils import torch_device
-from quark.testing.common_utils import skip_if_no_gpu
+from quark.common.utils.testing_utils import skip_if_no_gpu, torch_device
 from quark.torch.algorithm.svdquant.svdquant import (
     QUANT_MODE_TO_SCHEME,
     ActivationSmoother,

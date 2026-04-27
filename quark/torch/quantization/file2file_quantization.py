@@ -63,8 +63,8 @@ logger = ScreenLogger(__name__)
 _FILE2FILE_DEFAULT_MODEL_DTYPE = torch.float32
 
 if is_triton_available():
-    import triton  # type: ignore[import-untyped]
-    import triton.language as tl  # type: ignore[import-untyped]
+    import triton  # type: ignore[import-not-found, import-untyped]
+    import triton.language as tl  # type: ignore[import-not-found, import-untyped]
 if is_compressed_tensors_available():
     try:
         from compressed_tensors import (  # type: ignore[import-untyped,import-not-found]

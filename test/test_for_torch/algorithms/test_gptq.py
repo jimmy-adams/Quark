@@ -3,8 +3,7 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.testing_utils import require_torch_higher_or_equal, torch_device
-from quark.testing.common_utils import skip_if_no_gpu
+from quark.common.utils.testing_utils import require_torch_higher_or_equal, skip_if_no_gpu, torch_device
 from quark.torch import ModelQuantizer
 from quark.torch.algorithm.gptq.gptq import _compute_hinv_cholesky_factor
 from quark.torch.quantization import Uint4PerChannelSpec
