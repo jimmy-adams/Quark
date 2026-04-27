@@ -122,13 +122,13 @@ jobs:
         volumes: |
           /scratch:/scratch
         env-vars: |
-          GITHUB_WORKSPACE=${GITHUB_WORKSPACE}
+          GITHUB_WORKSPACE=${{github.workspace}}
         command: |
-          ${GITHUB_WORKSPACE}/tools/ci/build_onnxruntime_wheel.sh \
+          ${{github.workspace}}/tools/ci/build_onnxruntime_wheel.sh \
               ${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }} \
               ${{ needs.parse_workflow_inputs.outputs.python_version }} \
               ${{ needs.parse_workflow_inputs.outputs.accelerator_version }} \
-              ${GITHUB_WORKSPACE}
+              ${{github.workspace}}
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:

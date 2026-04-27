@@ -120,7 +120,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${GITHUB_WORKSPACE} && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0'"
+        command: "bash -c 'cd ${{github.workspace}} && ${{github.workspace}}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl 0'"
         volumes: |
           /scratch:/scratch
         env-vars: |
@@ -181,7 +181,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all false ${{ github.ref_name }} ${{ env.ACCELERATOR_VERSION }} \"\" /${wheel_name}'"
+        command: "bash -c '${{github.workspace}}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all false ${{ github.ref_name }} ${{ env.ACCELERATOR_VERSION }} \"\" /${wheel_name}'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt:/group/amdneuralopt

@@ -162,7 +162,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${GITHUB_WORKSPACE}/quark-local-copy && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl'"
+        command: "bash -c 'cd ${{github.workspace}}/quark-local-copy && ${{github.workspace}}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl'"
         volumes: |
           /scratch:/scratch
         env-vars: |
@@ -175,7 +175,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${GITHUB_WORKSPACE}/quark-local-copy && ${GITHUB_WORKSPACE}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl'"
+        command: "bash -c 'cd ${{github.workspace}}/quark-local-copy && ${{github.workspace}}/tools/packaging.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }} output_whl'"
         volumes: |
           /scratch:/scratch
         env-vars: |
@@ -189,7 +189,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all true ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} ${{ env.ACCELERATOR_VERSION }}'"
+        command: "bash -c '${{github.workspace}}/tools/ci/unit_test.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} all true ${{ needs.parse_workflow_inputs.outputs.must_use_branch_name }} ${{ env.ACCELERATOR_VERSION }}'"
         volumes: |
           /scratch:/scratch
           /group/amdneuralopt/huggingface/:/group/amdneuralopt/huggingface/
@@ -301,7 +301,7 @@ jobs:
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
         accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-        command: "bash -c 'cd ${GITHUB_WORKSPACE}/quark-local-copy/docs && ${GITHUB_WORKSPACE}/docs/build_docs_with_conda.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }}'"
+        command: "bash -c 'cd ${{ github.workspace }}/quark-local-copy/docs && ${{ github.workspace }}/docs/build_docs_with_conda.sh ${{ env.PYTHON_VERSION }} ${{ github.workspace }}/quark-local-copy ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }} ${{ env.ACCELERATOR_VERSION }}'"
         volumes: |
           /scratch:/scratch
         env-vars: |

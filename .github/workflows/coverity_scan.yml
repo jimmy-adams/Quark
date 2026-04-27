@@ -99,7 +99,7 @@ jobs:
         with:
           docker-image: ${{ steps.docker-pull.outputs.image }}
           accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-          command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/coverity_python_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+          command: "bash -c '${{github.workspace}}/tools/ci/coverity_python_scan.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
           volumes: |
             /scratch:/scratch
             /tools:/tools
@@ -114,7 +114,7 @@ jobs:
         with:
           docker-image: ${{ steps.docker-pull.outputs.image }}
           accelerator-version: ${{ env.ACCELERATOR_VERSION }}
-          command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/coverity_cpp_scan.sh ${{ env.PYTHON_VERSION }} ${GITHUB_WORKSPACE} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
+          command: "bash -c '${{github.workspace}}/tools/ci/coverity_cpp_scan.sh ${{ env.PYTHON_VERSION }} ${{github.workspace}} ${{ github.run_number }} ${{ env.ACCELERATOR_VERSION }} ${{ env.ONNXRUNTIME_VERSION }} ${{ env.PYTORCH_VERSION }} ${{ env.TRANSFORMERS_VERSION }}'"
           volumes: |
             /scratch:/scratch
             /tools:/tools

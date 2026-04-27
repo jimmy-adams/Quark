@@ -43,7 +43,7 @@ This action provides a consistent way to run Docker containers across all GitHub
   uses: ./.github/actions/docker_run_with_gpu
   with:
     docker-image: rocm/pytorch:rocm6.4.4_ubuntu22.04_py3.10_pytorch_release_2.7.1
-    command: "bash -c 'cd ${GITHUB_WORKSPACE} && pytest test/'"
+    command: "bash -c 'cd ${{github.workspace}} && pytest test/'"
     accelerator-version: rocm-6.4
 ```
 
@@ -54,7 +54,7 @@ This action provides a consistent way to run Docker containers across all GitHub
   uses: ./.github/actions/docker_run_with_gpu
   with:
     docker-image: ${{ steps.docker-pull.outputs.image }}
-    command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/run_tests.sh'"
+    command: "bash -c '${{github.workspace}}/tools/ci/run_tests.sh'"
     accelerator-version: rocm-6.4
     volumes: |
       /scratch:/scratch
@@ -73,7 +73,7 @@ This action provides a consistent way to run Docker containers across all GitHub
   uses: ./.github/actions/docker_run_with_gpu
   with:
     docker-image: ${{ steps.docker-pull.outputs.image }}
-    command: "bash -c '${GITHUB_WORKSPACE}/tools/ci/run_tests.sh'"
+    command: "bash -c '${{github.workspace}}/tools/ci/run_tests.sh'"
     accelerator-version: rocm-6.4
     volumes: |
       - /scratch:/scratch
@@ -183,7 +183,7 @@ jobs:
         uses: ./.github/actions/docker_run_with_gpu
         with:
           docker-image: ${{ steps.docker-pull.outputs.image }}
-          command: "bash -c 'cd ${GITHUB_WORKSPACE} && pytest test/ -v'"
+          command: "bash -c 'cd ${{github.workspace}} && pytest test/ -v'"
           accelerator-version: rocm-6.4
           volumes: |
             /scratch:/scratch
