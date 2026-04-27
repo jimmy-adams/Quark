@@ -24,7 +24,10 @@ from quark.torch.algorithm.utils.utils import clear_memory
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.config_verification import ConfigVerifier
 from quark.torch.quantization.config.type import Dtype, QSchemeType, QuantizationMode
-from quark.torch.quantization.file2file_quantization import quantize_model_per_safetensor
+from quark.torch.quantization.file2file_quantization import (
+    _resolve_legacy_positional_device_arg,
+    quantize_model_per_safetensor,
+)
 from quark.torch.quantization.graph.processor.pre_check_befor_quant import check_supported_model_and_config
 from quark.torch.quantization.graph.processor.processor import (
     post_calib_optimize,
@@ -237,7 +240,9 @@ class ModelQuantizer:
         pretrained_model_path: str,
         save_path: str,
         keep_excluded_layers_as_original_model_state: bool = False,
-        device: str | torch.device = "cuda",
+        *legacy_device_args: str | torch.device,
+        weight_converters: list[Any] | None = None,
+        device: str | torch.device | None = None,
     ) -> None:
         """
         Quantize model weights by processing each safetensors file independently (file-to-file mode).
@@ -252,33 +257,57 @@ class ModelQuantizer:
         :param str pretrained_model_path: Path to the pretrained model directory
             containing safetensors files.
         :param str save_path: Directory path to save the quantized safetensors files.
+        :param bool keep_excluded_layers_as_original_model_state: If ``True``, tensors already
+            quantized in the source checkpoint but excluded from Quark quantization keep
+            their original model-state format in the export. Defaults to ``False``.
+        :param list | None weight_converters: Optional list of ``WeightConverter`` instances
+            to transform tensors after precision recovery and before quantization. For example,
+            splitting fused ``gate_up_proj`` into separate ``gate_proj`` and ``up_proj``.
+            Defaults to ``None``.
         :param str | torch.device device: Device for tensor operations (e.g., ``"cuda"``,
-            ``"cuda:0"``, ``"cpu"``). Default is ``"cuda"``.
+            ``"cuda:0"``, ``"cpu"``). Defaults to ``"cuda"``. Legacy positional callers may
+            still pass ``device`` after ``keep_excluded_layers_as_original_model_state``.
 
         Example:
 
         .. code-block:: python
 
             from quark.torch.quantization.config.config import QConfig, QLayerConfig, OCP_MXFP4Spec
+            from quark.torch.quantization.weight_convert import Chunk, WeightConverter
 
             from quark.torch import ModelQuantizer
 
             weight_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
             quant_config = QConfig(global_quant_config=QLayerConfig(weight=weight_spec))
 
+            weight_converters = [
+                WeightConverter(
+                    "gate_up_proj.weight",
+                    ["gate_proj.weight", "up_proj.weight"],
+                    operations=[Chunk(dim=0)],
+                ),
+            ]
+
             quantizer = ModelQuantizer(quant_config)
             quantizer.direct_quantize_checkpoint(
                 pretrained_model_path="/path/to/model",
                 save_path="/path/to/output",
+                weight_converters=weight_converters,
             )
         """
+        device = _resolve_legacy_positional_device_arg(
+            legacy_device_args,
+            device,
+            "ModelQuantizer.direct_quantize_checkpoint",
+        )
         logger.info(f"File-to-file quantization with the configuration:\n{self.config}")
         quantize_model_per_safetensor(
             pretrained_model_path=pretrained_model_path,
             quant_config=self.config,
             save_path=save_path,
-            device=device,
             keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
+            weight_converters=weight_converters,
+            device=device,
         )
         logger.info(f"File-to-file quantization completed. Output saved to {save_path}")
 

@@ -110,6 +110,64 @@ def _get_safetensor_files(model_dir_path: str) -> list[str]:
     return safetensor_files
 
 
+def _apply_weight_converters(
+    tensors: dict[str, torch.Tensor],
+    weight_converters: list[Any],
+) -> dict[str, torch.Tensor]:
+    """
+    Apply ``WeightConverter`` rules to transform tensors after precision recovery.
+
+    Each converter uses one source suffix pattern and one or more targets (e.g. ``Chunk``).
+    Multi-source converters (e.g. merge) are not supported in file-to-file mode.
+
+    :param dict[str, torch.Tensor] tensors: Input tensor dict (name -> tensor).
+    :param list weight_converters: List of ``WeightConverter`` instances. Each must
+        have ``source_patterns``, ``target_patterns``, and ``operations`` attributes.
+
+    :return: New tensor dict with matched tensors replaced by converted results.
+    :rtype: dict[str, torch.Tensor]
+    """
+    # File-to-file matches one tensor name at a time; ops like Concatenate need every
+    # source present in one step, so only single-source converters are allowed here.
+    if weight_converters:
+        for idx, conv in enumerate(weight_converters):
+            sp = getattr(conv, "source_patterns", None)
+            if sp is None:
+                raise ValueError("Weight converter missing source_patterns.")
+            try:
+                # WeightTransform normalizes a lone str to a one-element list.
+                n_src = 1 if isinstance(sp, str) else len(sp)
+            except TypeError as exc:
+                raise ValueError("Weight converter source_patterns must be a str or sequence.") from exc
+            if n_src != 1:
+                msg = f"File-to-file quantization: one source pattern per converter only (index {idx}, got {n_src})."
+                logger.error(msg)
+                raise ValueError(msg)
+    converted_tensors: dict[str, torch.Tensor] = {}
+    for tensor_name, tensor in tensors.items():
+        matched = False
+        for converter in weight_converters:
+            source_pattern = converter.source_patterns[0]
+            if tensor_name.endswith(source_pattern):
+                prefix = tensor_name[: -len(source_pattern)]
+                result: dict[str, Any] = {source_pattern: [tensor]}
+                for operation in converter.operations:
+                    result = operation.convert(
+                        result,
+                        source_patterns=converter.source_patterns,
+                        target_patterns=converter.target_patterns,
+                    )
+                for target_key, target_tensor in result.items():
+                    full_key = prefix + target_key
+                    converted_tensors[full_key] = target_tensor
+                logger.info(f"Weight converter: {tensor_name} -> {[prefix + k for k in result]}")
+                matched = True
+                break
+        if not matched:
+            converted_tensors[tensor_name] = tensor
+    return converted_tensors
+
+
 def _is_linear_weight_tensor(tensor_name: str) -> bool:
     """
     Check if a tensor is a Linear layer weight by its name.
@@ -1015,15 +1073,16 @@ def _quantize_and_save_safetensor_shard(
     export_path: str,
     quant_config: QConfig,
     device: str | torch.device,
-    keep_excluded_layers_as_original_model_state: bool,
     *,
+    keep_excluded_layers_as_original_model_state: bool,
     model_dtype: torch.dtype,
     keep_original_model_state_tensor_names_set: set[str] | None = None,
+    weight_converters: list[Any] | None = None,
     output_weight_map: dict[str, str] | None = None,
     input_scale_dict: dict[str, torch.Tensor] | None = None,
-    hf_model_config: dict[str, Any] | None = None,  # Optional HuggingFace model config for metadata
-    source_weight_map: dict[str, str] | None = None,  # Weight map for cross-file scale_inv lookup
-    scale_inv_cache: dict[str, torch.Tensor] | None = None,  # Pre-loaded scale_inv cache
+    hf_model_config: dict[str, Any] | None = None,
+    source_weight_map: dict[str, str] | None = None,
+    scale_inv_cache: dict[str, torch.Tensor] | None = None,
 ) -> None:
     """
     Quantize weights in a single safetensors shard file and save the result.
@@ -1036,6 +1095,8 @@ def _quantize_and_save_safetensor_shard(
     :param str export_path: Directory path to export the quantized safetensors file.
     :param QConfig quant_config: Quantization configuration containing ``exclude`` patterns,
         ``layer_quant_config`` for layer-specific configs, and ``global_quant_config`` as default.
+    :param bool keep_excluded_layers_as_original_model_state: If ``True``, excluded layers that
+        must stay in the input checkpoint format bypass recovery and export rewriting.
     :param dict[str, torch.Tensor] | None input_scale_dict: Optional dictionary mapping
         layer names to their input scales. If provided and a matching key is found,
         the input scale will be exported alongside the weight. Defaults to ``None``.
@@ -1052,6 +1113,9 @@ def _quantize_and_save_safetensor_shard(
         tensors in this shard. Defaults to explicit ``torch.float32``.
     :param set[str] | None keep_original_model_state_tensor_names_set: Tensor names that must keep original
         source data and bypass recovery logic. Defaults to ``None``.
+    :param list | None weight_converters: Optional list of ``WeightConverter`` instances
+        applied after recovery and before quantization. File-to-file mode supports
+        only single-source converters.
     This function writes the quantized shard to disk. If ``output_weight_map`` is provided,
     it will be updated in-place.
     """
@@ -1068,6 +1132,10 @@ def _quantize_and_save_safetensor_shard(
         keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
         model_dtype=model_dtype,
     )
+
+    if weight_converters:
+        tensors = _apply_weight_converters(tensors, weight_converters)
+
     quantized_tensors: dict[str, torch.Tensor] = {}
 
     for tensor_name, tensor in tensors.items():
@@ -1141,13 +1209,43 @@ def _quantize_and_save_safetensor_shard(
     return None
 
 
+def _resolve_legacy_positional_device_arg(
+    legacy_device_args: tuple[str | torch.device, ...],
+    device: str | torch.device | None,
+    function_name: str,
+) -> str | torch.device:
+    """
+    Preserve older positional ``device`` callers after adding keyword-only options.
+
+    :param tuple[str | torch.device, ...] legacy_device_args: Extra positional args after
+        ``keep_excluded_layers_as_original_model_state``.
+    :param str | torch.device | None device: Keyword ``device`` value.
+    :param str function_name: Name used in error messages.
+
+    :return: Resolved device value.
+    :rtype: str | torch.device
+    """
+    if not legacy_device_args:
+        return "cuda" if device is None else device
+    if len(legacy_device_args) > 1:
+        raise TypeError(
+            f"{function_name} accepts at most one positional argument after "
+            "'keep_excluded_layers_as_original_model_state'; pass weight_converters and device by keyword."
+        )
+    if device is not None:
+        raise TypeError(f"{function_name} got device specified both positionally and by keyword.")
+    return legacy_device_args[0]
+
+
 @profile_scope(ProfileStep.FILE_TO_FILE_QUANTIZATION)
 def quantize_model_per_safetensor(
     pretrained_model_path: str,
     quant_config: QConfig,
     save_path: str,
-    keep_excluded_layers_as_original_model_state: bool,
-    device: str | torch.device = "cuda",
+    keep_excluded_layers_as_original_model_state: bool = False,
+    *legacy_device_args: str | torch.device,
+    weight_converters: list[Any] | None = None,
+    device: str | torch.device | None = None,
 ) -> None:
     """
     Quantize model weights by processing each safetensors file independently.
@@ -1165,9 +1263,24 @@ def quantize_model_per_safetensor(
     :param QConfig quant_config: Quantization configuration specifying dtype, exclusions,
         and per-layer settings.
     :param str save_path: Directory path to save the quantized safetensors files.
+    :param bool keep_excluded_layers_as_original_model_state: If ``True``, tensors already
+        quantized in the source checkpoint but excluded from Quark quantization retain
+        their original model-state format in the export.
+    :param list | None weight_converters: Optional list of ``WeightConverter`` instances
+        to transform tensors after precision recovery (e.g., split fused ``gate_up_proj``
+        into ``gate_proj`` + ``up_proj``). Applied per-shard before quantization.
+        File-to-file mode supports only single-source converters.
+        Defaults to ``None``.
     :param str | torch.device device: Device for tensor operations (e.g., ``"cuda"``,
-        ``"cuda:0"``, ``"cpu"``).
+        ``"cuda:0"``, ``"cpu"``). Defaults to ``"cuda"``. Legacy positional callers may
+        still pass ``device`` after ``keep_excluded_layers_as_original_model_state``.
     """
+    device = _resolve_legacy_positional_device_arg(
+        legacy_device_args,
+        device,
+        "quantize_model_per_safetensor",
+    )
+
     # Pre-load cross-file scale_inv tensors into cache (only for FP8 models)
     source_weight_map: dict[str, str] | None = None
     scale_inv_cache: dict[str, torch.Tensor] | None = None
@@ -1211,14 +1324,15 @@ def quantize_model_per_safetensor(
             safetensor_path=safetensor_path,
             export_path=save_path,
             quant_config=quant_config,
+            device=device,
+            keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
+            model_dtype=model_dtype,
+            keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
+            weight_converters=weight_converters,
             output_weight_map=output_weight_map,
             hf_model_config=hf_model_config,
             source_weight_map=source_weight_map,
             scale_inv_cache=scale_inv_cache,
-            keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
-            keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
-            device=device,
-            model_dtype=model_dtype,
         )
 
     # Free the cache after processing

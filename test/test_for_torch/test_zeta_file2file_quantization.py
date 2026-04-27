@@ -14,6 +14,7 @@ import torch
 from quark.torch.quantization.config.config import FP8E4M3PerTensorSpec, QConfig, QLayerConfig
 from quark.torch.quantization.config.type import ScaleType
 from quark.torch.quantization.file2file_quantization import (
+    _apply_weight_converters,
     _build_exclude_aware_quant_config,
     _collect_tensor_names_matching_quark_exclude,
     _convert_linear_weight_tensor_name_to_module_name,
@@ -26,9 +27,11 @@ from quark.torch.quantization.file2file_quantization import (
     _quantize_and_save_safetensor_shard,
     _recover_compressed_tensors_weights,
     _recover_fp8_weights,
+    _resolve_legacy_positional_device_arg,
     _single_stage_quantize_weight,
     quantize_model_per_safetensor,
 )
+from quark.torch.quantization.weight_convert import Chunk, WeightConverter
 
 
 class _FakeSlice:
@@ -677,6 +680,83 @@ def test_quantize_and_save_safetensor_shard_handles_preexisting_packed_and_scale
     assert "model.layers.0.q_proj.bias" in saved_payload
 
 
+def test_quantize_and_save_safetensor_shard_applies_weight_converters(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Verify shard processing applies weight converters before quantization/copying."""
+    loaded_tensors = {
+        "model.layers.0.q_proj.weight": torch.arange(8, dtype=torch.float32).reshape(4, 2),
+    }
+    saved_payload: dict[str, torch.Tensor] = {}
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._load_safetensor_with_recover",
+        lambda *_args, **_kwargs: loaded_tensors,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_layer_quant_config_by_tensor_name",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda _device: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.save_file",
+        lambda tensor_map, _output_path: saved_payload.update(tensor_map),
+    )
+    monkeypatch.setattr("os.path.getsize", lambda _path: 1024)
+
+    _quantize_and_save_safetensor_shard(
+        safetensor_path="model-00001.safetensors",
+        export_path=str(tmp_path),
+        quant_config=_build_minimal_quant_config(),
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.float16,
+        weight_converters=[
+            WeightConverter(
+                "q_proj.weight",
+                ["q_a.weight", "q_b.weight"],
+                operations=[Chunk(dim=0)],
+            )
+        ],
+    )
+
+    assert set(saved_payload) == {"model.layers.0.q_a.weight", "model.layers.0.q_b.weight"}
+    torch.testing.assert_close(
+        saved_payload["model.layers.0.q_a.weight"], loaded_tensors["model.layers.0.q_proj.weight"][:2]
+    )
+    torch.testing.assert_close(
+        saved_payload["model.layers.0.q_b.weight"], loaded_tensors["model.layers.0.q_proj.weight"][2:]
+    )
+
+
+def test_apply_weight_converters_rejects_unsized_source_patterns() -> None:
+    """Verify invalid source pattern containers fail before conversion starts."""
+    converter = type(
+        "BadConverter",
+        (),
+        {
+            "source_patterns": object(),
+            "target_patterns": ["target.weight"],
+            "operations": [],
+        },
+    )()
+
+    with pytest.raises(ValueError, match="source_patterns must be a str or sequence"):
+        _apply_weight_converters({"layer.source.weight": torch.ones(1)}, [converter])
+
+
+def test_resolve_legacy_positional_device_rejects_ambiguous_arguments() -> None:
+    """Verify compatibility helper rejects ambiguous legacy positional device usage."""
+    with pytest.raises(TypeError, match="at most one positional argument"):
+        _resolve_legacy_positional_device_arg(("cpu", "cuda"), None, "test_api")
+
+    with pytest.raises(TypeError, match="specified both positionally and by keyword"):
+        _resolve_legacy_positional_device_arg(("cpu",), "cuda", "test_api")
+
+
 def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -752,6 +832,77 @@ def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
     )
     assert recorded_keep_set == {"model.layers.1.q_proj.weight"}
     assert recorded_model_dtype == torch.float16
+
+
+def test_quantize_model_per_safetensor_accepts_legacy_positional_device(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Verify legacy positional ``device`` still works when ``weight_converters`` is keyword-only."""
+    quantize_call_kwargs: dict[str, object] = {}
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_hf_model_config",
+        lambda _path: {"torch_dtype": "float16"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        lambda _hf_model_config: None,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_safetensor_files",
+        lambda _path: ["model-00001-of-00001.safetensors"],
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._quantize_and_save_safetensor_shard",
+        lambda **kwargs: quantize_call_kwargs.update(kwargs),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._build_exclude_aware_quant_config",
+        lambda _pretrained_model_path, input_quant_config, _hf_model_config, _keep_original: input_quant_config,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._export_config",
+        lambda *_args, **_kwargs: None,
+    )
+
+    quantize_model_per_safetensor(
+        "unused-pretrained-path",
+        _build_minimal_quant_config(),
+        str(tmp_path / "export"),
+        False,
+        "cpu",
+        weight_converters=["converter"],
+    )
+
+    assert quantize_call_kwargs["device"] == "cpu"
+    assert quantize_call_kwargs["weight_converters"] == ["converter"]
+
+
+def test_direct_quantize_checkpoint_accepts_legacy_positional_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify ``ModelQuantizer.direct_quantize_checkpoint`` keeps legacy positional ``device`` support."""
+    import quark.torch.quantization.api as api_mod
+
+    forwarded_kwargs: dict[str, object] = {}
+    dummy_quantizer = type("DummyQuantizer", (), {"config": _build_minimal_quant_config()})()
+
+    monkeypatch.setattr(api_mod, "quantize_model_per_safetensor", lambda **kwargs: forwarded_kwargs.update(kwargs))
+
+    api_mod.ModelQuantizer.direct_quantize_checkpoint(
+        dummy_quantizer,
+        "unused-pretrained-path",
+        "unused-export-path",
+        False,
+        "cpu",
+        weight_converters=["converter"],
+    )
+
+    assert forwarded_kwargs["pretrained_model_path"] == "unused-pretrained-path"
+    assert forwarded_kwargs["save_path"] == "unused-export-path"
+    assert forwarded_kwargs["keep_excluded_layers_as_original_model_state"] is False
+    assert forwarded_kwargs["device"] == "cpu"
+    assert forwarded_kwargs["weight_converters"] == ["converter"]
 
 
 def test_quantize_model_per_safetensor_loads_and_cleans_fp8_scale_inv_cache(
