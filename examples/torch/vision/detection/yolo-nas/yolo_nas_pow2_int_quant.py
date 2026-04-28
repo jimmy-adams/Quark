@@ -146,7 +146,7 @@ def val_coco(model, dataset=None):
     return result
 
 
-def updadate_config(train_config):
+def update_config(train_config):
     train_config["warmup_initial_lr"] = 2e-7
     train_config["initial_lr"] = 2e-7
     train_config["cosine_final_lr_ratio"] = 0.01
@@ -162,7 +162,7 @@ def train_model(model):
     valid_dataloader = get_val_data_loader(percentage=0.1)
     train_dataloader = get_train_data_loader(args.train_data_percent)
     train_config = super_gradients.training.training_hyperparams.get("coco2017_yolo_nas_s")
-    updadate_config(train_config)
+    update_config(train_config)
     trainer = Trainer(experiment_name="yolo_nas_s", ckpt_root_dir="CHECKPOINT_DIR")
     trainer.train(
         model=model, training_params=train_config, train_loader=train_dataloader, valid_loader=valid_dataloader
