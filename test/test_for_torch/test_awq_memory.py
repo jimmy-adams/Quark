@@ -9,8 +9,7 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForCausalLM
 
-from quark.common.utils.testing_utils import require_torch_cuda, set_environment_variables
-from quark.testing.common_utils import slow_test
+from quark.common.utils.testing_utils import require_torch_cuda, set_environment_variables, slow_test
 from quark.torch import ModelQuantizer
 from quark.torch.quantization import AWQConfig, QConfig, QLayerConfig, Uint4PerGroupSpec
 
