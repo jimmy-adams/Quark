@@ -75,8 +75,9 @@ Key Features
    Getting started: Introduction <basic_usage>
    Getting started: Quark for ONNX <onnx/basic_usage_onnx>
    Getting started: Quark for PyTorch <pytorch/basic_usage_pytorch>
+   ONNX Tutorials <tutorials_onnx>
+   PyTorch Tutorials <tutorials_pytorch>
    PyTorch Examples <pytorch/pytorch_examples>
-   ONNX Examples <onnx/onnx_examples>
 
 .. supported-accelerators:
 .. toctree::
@@ -134,14 +135,6 @@ Key Features
 
 .. toctree::
    :hidden:
-   :caption: Tutorials
-   :maxdepth: 1
-
-   Quark for PyTorch <tutorials_pytorch>
-   Quark for ONNX <tutorials_onnx>
-
-.. toctree::
-   :hidden:
    :caption: Third-party contributions
    :maxdepth: 1
 
@@ -154,6 +147,7 @@ Key Features
 
    Quark CLI <quark_cli>
    Built-in Profiling <builtin_profiling>
+   ONNX Examples <onnx/onnx_examples>
 
 .. toctree::
    :hidden:
