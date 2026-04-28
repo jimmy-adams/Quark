@@ -111,7 +111,7 @@ class EasyGraph:
     @staticmethod
     def find_nearest_module_name(node: torch.fx.node.Node) -> str:
         module_info: str = ""
-        if "nn_module_stack" in node.meta:
+        if "nn_module_stack" in node.meta and node.meta["nn_module_stack"]:
             name_info = [value for _, value in node.meta["nn_module_stack"].items()][-1][0]
             module_info = name_info.replace("L['self'].", "")
 
