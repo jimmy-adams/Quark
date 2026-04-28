@@ -347,6 +347,11 @@ class QuarkQuantizedCache(Cache):
         # Load configuration
         if "kv_cache.config" in state_dict:
             config = state_dict["kv_cache.config"]
+            if config.numel() < 3:
+                raise ValueError(
+                    f"kv_cache.config tensor must have at least 3 elements "
+                    f"(num_quantized_layers, num_k_quantizers, num_v_quantizers), got {config.numel()}"
+                )
             num_quantized_layers = config[0].item()
             num_k_quantizers = config[1].item()
             num_v_quantizers = config[2].item()
