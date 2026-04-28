@@ -410,6 +410,8 @@ fp8
 FP8
 FPX
 frac
+frontmatter
+Frontmatter
 fsdp
 FSDP
 func
@@ -460,6 +462,7 @@ gsm
 gz
 hadamard
 Hadamard
+handoff
 Haness
 hardcoding
 HardSigmoid
@@ -785,6 +788,7 @@ OpType
 OpTypesToExcludeOutputQuantization
 OpTypesToQuantize
 Orchestrator
+orchestrators
 ort
 ORT
 ORT's
@@ -840,6 +844,7 @@ pred
 preds
 prefill
 Prefill
+preflight
 PRelu
 preprended
 preprocess
@@ -1016,6 +1021,7 @@ RoundType
 RSS
 rst
 RTN
+runbook
 RunConfig
 runnable
 Runtime's
@@ -1034,6 +1040,7 @@ SaveAndRestore
 SaveTensorHistFig
 sb
 ScaleType
+schemas
 sd
 sdxl
 SDXL

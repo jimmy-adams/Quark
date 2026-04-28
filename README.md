@@ -96,6 +96,17 @@ The examples folder also contain integrations of other quantizers under [example
 * [Brevitas Integration](examples/torch/extensions/brevitas/example_quark_torch_brevitas.rst)
 * [Integration with AMD Pytorch-light (APL)](examples/torch/extensions/pytorch_light/example_quark_torch_pytorch_light.rst).
 
+## Agent Skills
+
+This repo ships a [Claude Code](https://claude.com/claude-code) skill system for Quark quantization workflows (PTQ planning, environment preflight, install, debug, export, and more).
+
+* Skill overview, layering rules, and full skill list: [`.claude/skills-impl/README.md`](.claude/skills-impl/README.md)
+* How to add or modify a skill: [`.claude/skills-impl/CONTRIBUTING.md`](.claude/skills-impl/CONTRIBUTING.md)
+* Architecture, contracts, and governance docs: [`docs/agent_skills/`](docs/agent_skills/README.md)
+* Example prompts: [`examples/agent_skills/prompts/`](examples/agent_skills/prompts/)
+
+User-facing skills are auto-discovered by Claude Code from `.claude/skills/` — launch `claude` from the repo root and ask things like "quantize Qwen3-8B to FP8" or "check my environment".
+
 ## Contributing
 
 AMD Quark is not set up to accept community contributions (bug reports, feature requests, or Pull Requests) just yet.

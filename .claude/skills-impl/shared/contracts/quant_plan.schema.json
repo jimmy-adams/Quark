@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "quant_plan",
+  "type": "object",
+  "required": [
+    "model",
+    "global_scheme",
+    "exclude_layers",
+    "layer_overrides",
+    "requires_confirmation"
+  ],
+  "properties": {
+    "model": {
+      "type": "object",
+      "required": [
+        "model_type",
+        "analysis_ref"
+      ],
+      "properties": {
+        "model_type": {
+          "type": "string"
+        },
+        "analysis_ref": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "global_scheme": {
+      "type": "string"
+    },
+    "kv_cache_scheme": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "attention_scheme": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exclude_layers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "layer_overrides": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "algorithm": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evaluation_intent": {
+      "type": "string",
+      "enum": [
+        "none",
+        "smoke",
+        "full"
+      ]
+    },
+    "requires_confirmation": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true
+}

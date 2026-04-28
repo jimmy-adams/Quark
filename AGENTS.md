@@ -50,3 +50,7 @@ For in-depth documentation, see:
 - [Coding Conventions](docs/ai-guides/coding-conventions.md) - Style, docstrings, version requirements
 - [Testing Patterns](docs/ai-guides/testing-patterns.md) - Device handling, fixtures, coverage
 - [PR Workflow](docs/ai-guides/pr-workflow.md) - Branches, commits, release notes
+
+## Claude Code Skill System
+
+Claude Code users have additional support via an in-tree skill system covering PTQ planning, environment preflight, install, debug, and export workflows. See [CLAUDE.md](CLAUDE.md#agent-skills) for details.
