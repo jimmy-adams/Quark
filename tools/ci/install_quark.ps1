@@ -360,7 +360,7 @@ function Verify-QuarkImportWithKernelBuild {
     Detects PyTorch extension subdirectory for the current environment.
 
 .DESCRIPTION
-    Runs detect_pytorch_extension_dir.py to determine the PyTorch extension
+    Runs quark/common/utils/detect_pytorch_extension_dir.py to determine the PyTorch extension
     subdirectory based on Python version, CUDA/HIP version, and PyTorch version.
     This subdirectory is used to locate compiled kernel binaries.
 
@@ -388,7 +388,8 @@ print(torch.version.hip)
     Write-Host "CUDA version: $(& "${pythonCmd}" -c ${cudaVersionCode})"
     Write-Host "HIP version: $(& "${pythonCmd}" -c ${hipVersionCode})"
 
-    ${detectScript} = "${HERE}\detect_pytorch_extension_dir.py"
+    ${workspaceRootDir} = if (${env:WORKSPACE_ROOT_DIR}) { ${env:WORKSPACE_ROOT_DIR} } else { (Resolve-Path "${HERE}\..\..\").Path }
+    ${detectScript} = Join-Path ${workspaceRootDir} "quark\common\utils\detect_pytorch_extension_dir.py"
     if (-not (Test-Path ${detectScript})) {
         Write-Error "detect_pytorch_extension_dir.py not found at ${detectScript}"
         exit 1
