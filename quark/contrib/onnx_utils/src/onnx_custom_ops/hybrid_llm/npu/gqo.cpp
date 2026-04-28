@@ -3024,6 +3024,380 @@ static void av_bmm2(void* payload, size_t index) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Fused QK^T + masked softmax + AV for one kv head, single-token query.
+//
+// Replaces the qk_bmm1 -> calc_row_softmax_state -> av_bmm2 pipeline that the
+// caller previously dispatched as three separate ParallelFor passes. All
+// intermediates stay in fp32 inside this function so we eliminate two bf16
+// round-trips (bmm1 score store, softmax normalised score store) that the
+// 3-stage path incurred.
+//
+// Layout / parallelism contract:
+//   - One ParallelFor job per kv head (index == kv_head_idx).
+//   - Within each job we process the GQA group of size G == batch_size, in
+//     sub-tiles of kFusedBatchBlockSize == 8 query heads. Both the bmm1 and
+//     bmm2 inner kernels keep all 8 lanes' partial sums in registers across
+//     the K (or V) row sweep, so K and V are each streamed once per tile.
+//
+// State semantics (must match calc_row_softmax_state + av_bmm2):
+//   - Reads softmax_state_ptr[head_idx] for curr_max / curr_norm.
+//   - Writes new_max / new_norm into the opposite slot (per-row `state` flag);
+//     the state flip itself happens later inside
+//     accumulate_row_attention_scores.
+//   - Writes a normalised partial output partial_out_ptr[1, num_heads, H] in
+//     bf16, identical to what av_bmm2 produced from the bf16 softmax output.
+//
+// Constraint: G % kFusedBatchBlockSize == 0 (caller falls back to the 3-stage
+// pipeline otherwise).
+// ---------------------------------------------------------------------------
+struct fused_attention_info {
+  // Q in bfloat16. Layout [num_heads, 1, head_dim].
+  const std::uint16_t* q_ptr;
+  // K in bfloat16. Per-kv-head stride (in *elements*) is kv_head_stride.
+  // - copy path : [kv_num_heads, key_chunk_size, head_dim]
+  // - skip path : [kv_num_heads, S_k, head_dim]
+  // Pointer is pre-offset to head 0 of the current chunk so that
+  // [key_start_index, key_end_index) inside this kernel still indexes the
+  // valid window relative to the chunk start.
+  const std::uint16_t* k_ptr;
+  // V in bfloat16. Same layout / stride contract as k_ptr.
+  const std::uint16_t* v_ptr;
+  // Partial bmm2 output (bf16, layout [1, num_heads, head_dim]). Consumed by
+  // accumulate_row_attention_scores.
+  std::uint16_t* partial_out_ptr;
+  // Online softmax state, layout [num_heads, context_chunk_size_q]. Token
+  // phase has context_chunk_size_q == 1 so head_idx alone keys the entry.
+  softmax_row_state* softmax_state_ptr;
+  // Optional head sink, length num_heads. nullptr if not present.
+  const float* head_sink_ptr;
+
+  int num_heads;
+  int64_t kv_num_heads;
+  int64_t batch_size;  // == num_heads / kv_num_heads (GQA group size G)
+  int head_dim;
+
+  // Half-open key window [start, end) within the current chunk. Set from
+  // softmax_mask_info[0] before dispatch (see populate_mask).
+  size_t key_start_index;
+  size_t key_end_index;
+
+  // Per-kv-head stride in *elements* for k_ptr / v_ptr. See k_ptr comment.
+  int64_t kv_head_stride;
+
+  float attention_scale;
+
+  // fp32 score scratch shared across all kv-head tasks. Sized so each task can
+  // safely use [index * scores_per_head, (index + 1) * scores_per_head) without
+  // overlapping its neighbours. Allocated by the caller out of the RMM scratch
+  // buffer so the fused kernel itself does no heap allocation.
+  float* scores_base;
+  int scores_per_head;  // elements; >= G * K for any K reachable in this call.
+};
+
+static void fused_qk_softmax_av(void* payload, size_t index) {
+  const fused_attention_info* p = (const fused_attention_info*)payload;
+
+  constexpr size_t kFusedBatchBlockSize = 8;
+  const auto G = static_cast<int>(p->batch_size);
+  if (G % static_cast<int>(kFusedBatchBlockSize) != 0) {
+    throw std::runtime_error(
+      "fused_qk_softmax_av: GQA group size must be a multiple of 8"
+    );
+  }
+
+  const auto H = p->head_dim;
+  if (H % 32 != 0) {
+    throw std::runtime_error(
+      "fused_qk_softmax_av: head_dim must be a multiple of 32"
+    );
+  }
+
+  const auto kv_head_idx = index;
+  const auto attention_scale = p->attention_scale;
+
+  const auto key_start = p->key_start_index;
+  const auto key_end = p->key_end_index;
+  const auto K = static_cast<int>(key_end - key_start);
+
+  const bool has_head_sink = nullptr != p->head_sink_ptr;
+
+  // Returns the absolute query head index for this kv head's g-th row.
+  auto head_index = [&](int g_offset) {
+    return static_cast<int>(static_cast<size_t>(G) * kv_head_idx) + g_offset;
+  };
+
+  // K == 0 fast path: nothing to score, but we still need to update the
+  // softmax state (propagate curr -> new) and zero the partial output so
+  // accumulate_row_attention_scores folds in a zero contribution. Mirrors the
+  // K == 0 branch of calc_row_softmax_state.
+  if (K == 0) {
+    for (int g = 0; g < G; g++) {
+      const int hi = head_index(g);
+      memset(&p->partial_out_ptr[hi * H], 0, H * sizeof(std::uint16_t));
+
+      softmax_row_state* s = &p->softmax_state_ptr[hi];
+      const auto state_id = s->state;
+      auto& curr_max = (0 == state_id) ? s->curr_max : s->new_max;
+      auto& new_max = (0 == state_id) ? s->new_max : s->curr_max;
+      auto& curr_norm = (0 == state_id) ? s->curr_norm : s->new_norm;
+      auto& new_norm = (0 == state_id) ? s->new_norm : s->curr_norm;
+      new_max = curr_max;
+      new_norm = curr_norm;
+    }
+    return;
+  }
+
+  // Per-kv-head bases. Pre-offset to head and to chunk start; the kernels then
+  // walk rows [0, K) inside the (kv_head_idx, chunk) tile.
+  const std::uint16_t* k_base =
+    &p->k_ptr[kv_head_idx * p->kv_head_stride + key_start * H];
+  const std::uint16_t* v_base =
+    &p->v_ptr[kv_head_idx * p->kv_head_stride + key_start * H];
+
+  // bf16 elements per zmm load.
+  constexpr size_t kAccBlockSize = 32;
+  const auto num_acc_blocks = H / kAccBlockSize;
+
+  // fp32 score scratch [G, K]. Reused across phases 1 -> 2 -> 3 with no bf16
+  // round-trip. Backed by a per-task slab carved out of the RMM scratch buffer
+  // by token_mha_cpu (scores_base + kv_head_idx * scores_per_head); the kernel
+  // itself does no heap allocation, which matters because ParallelFor invokes
+  // it on N worker threads concurrently.
+  float* scores = &p->scores_base[kv_head_idx * p->scores_per_head];
+
+  // ===========================================================
+  // Phase 1 -- bmm1: scores[g, k] = attention_scale * Q[g] . K[k]
+  // ===========================================================
+  //
+  // Outer loop tiles G into groups of 8 rows. The inner (k, ab, g) ordering
+  // streams K once per tile; for each K row, num_acc_blocks * 8 dpbf16
+  // instructions feed 8 fp32 accumulators (one per query row in the tile).
+  // Q rows are tiny (8 rows * H bytes <= 1 KB at H=64) so they sit in L1.
+  for (int g_block = 0; g_block < G;
+       g_block += static_cast<int>(kFusedBatchBlockSize)) {
+    const std::uint16_t* q_rows[kFusedBatchBlockSize];
+    for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+      q_rows[g] = &p->q_ptr[head_index(g_block + g) * H];
+    }
+
+    for (int k = 0; k < K; k++) {
+      const std::uint16_t* k_row = &k_base[k * H];
+
+      __m512 acc[kFusedBatchBlockSize];
+      for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+        acc[g] = _mm512_setzero_ps();
+      }
+
+      for (size_t ab = 0; ab < num_acc_blocks; ab++) {
+        __m512i k_i = _mm512_loadu_si512(
+          reinterpret_cast<const __m512i*>(&k_row[ab * kAccBlockSize])
+        );
+        __m512bh k_bf = (__m512bh)k_i;
+
+        for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+          __m512i q_i = _mm512_loadu_si512(
+            reinterpret_cast<const __m512i*>(&q_rows[g][ab * kAccBlockSize])
+          );
+          __m512bh q_bf = (__m512bh)q_i;
+          acc[g] = _mm512_dpbf16_ps(acc[g], q_bf, k_bf);
+        }
+      }
+
+      for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+        const float s = _mm512_reduce_add_ps(acc[g]) * attention_scale;
+        scores[static_cast<size_t>(g_block + g) * K + k] = s;
+      }
+    }
+  }
+
+  // ===========================================================
+  // Phase 2 -- online softmax (in fp32, in place in `scores`)
+  // ===========================================================
+  //
+  // For each query row g:
+  //   m_chunk = max_k scores[g, k]                (incl. optional head sink
+  //                                                on the first apply)
+  //   m_new   = max(curr_max, m_chunk)
+  //   p[g, k] = exp(scores[g, k] - m_new)
+  //   l_chunk = sum_k p[g, k]                    (+ exp(sink - m_new) on
+  //                                                first apply)
+  //   l_new   = exp(curr_max - m_new) * curr_norm + l_chunk
+  //   scores[g, k] := p[g, k] / l_new            (in place)
+  // Writes m_new / l_new back into softmax_state[head_index(g)] using the
+  // same swap-slot semantics as calc_row_softmax_state.
+  constexpr size_t kSoftmaxBlockSize = 16;  // fp32 lanes per zmm
+  const auto num_soft_blocks = K / kSoftmaxBlockSize;
+  const auto soft_offset = num_soft_blocks * kSoftmaxBlockSize;
+
+  for (int g = 0; g < G; g++) {
+    float* row = &scores[static_cast<size_t>(g) * K];
+
+    softmax_row_state* s = &p->softmax_state_ptr[head_index(g)];
+    const auto state_id = s->state;
+    auto& curr_max = (0 == state_id) ? s->curr_max : s->new_max;
+    auto& new_max = (0 == state_id) ? s->new_max : s->curr_max;
+    auto& curr_norm = (0 == state_id) ? s->curr_norm : s->new_norm;
+    auto& new_norm = (0 == state_id) ? s->new_norm : s->curr_norm;
+
+    // Initialise the running max with curr_max so the chunk vs running
+    // comparison is folded into the same vector reduction.
+    __m512 max_vals = _mm512_set1_ps(curr_max);
+    for (int blk = 0; blk < num_soft_blocks; blk++) {
+      __m512 v = _mm512_loadu_ps(&row[blk * kSoftmaxBlockSize]);
+      max_vals = _mm512_max_ps(max_vals, v);
+    }
+    float m_new = _mm512_reduce_max_ps(max_vals);
+    for (int k = soft_offset; k < K; k++) {
+      m_new = std::max(m_new, row[k]);
+    }
+
+    if (has_head_sink && !s->applied_head_sink) {
+      const float head_sink_val = p->head_sink_ptr[head_index(g)];
+      m_new = std::max(m_new, head_sink_val);
+    }
+
+    const __m512 m_vec = _mm512_set1_ps(m_new);
+    __m512 sum_vec = _mm512_setzero_ps();
+    for (int blk = 0; blk < num_soft_blocks; blk++) {
+      __m512 v = _mm512_loadu_ps(&row[blk * kSoftmaxBlockSize]);
+      v = _mm512_sub_ps(v, m_vec);
+#if defined(_WIN32)
+      v = _mm512_exp_ps(v);
+#else
+      // No SVML on linux: scalar fallback (compiler auto-vectorises expf).
+      _mm512_storeu_ps(&row[blk * kSoftmaxBlockSize], v);
+      for (size_t i = 0; i < kSoftmaxBlockSize; i++) {
+        row[blk * kSoftmaxBlockSize + i] =
+          expf(row[blk * kSoftmaxBlockSize + i]);
+      }
+      v = _mm512_loadu_ps(&row[blk * kSoftmaxBlockSize]);
+#endif
+      sum_vec = _mm512_add_ps(sum_vec, v);
+      _mm512_storeu_ps(&row[blk * kSoftmaxBlockSize], v);
+    }
+    float chunk_sum = _mm512_reduce_add_ps(sum_vec);
+    for (int k = soft_offset; k < K; k++) {
+      float v = row[k] - m_new;
+      v = expf(v);
+      chunk_sum += v;
+      row[k] = v;
+    }
+
+    if (has_head_sink && !s->applied_head_sink) {
+      const float head_sink_val = p->head_sink_ptr[head_index(g)];
+      chunk_sum += expf(head_sink_val - m_new);
+      s->applied_head_sink = true;
+    }
+
+    new_max = m_new;
+    new_norm = expf(curr_max - m_new) * curr_norm + chunk_sum;
+
+    // Reciprocal of new_norm via _mm_rcp_ss (matches calc_row_softmax_state).
+    __m128 x = _mm_set_ss(new_norm);
+    x = _mm_rcp_ss(x);
+    float recip_norm = 0.0f;
+    _mm_store_ss(&recip_norm, x);
+
+    const __m512 norm_vec = _mm512_set1_ps(recip_norm);
+    for (int blk = 0; blk < num_soft_blocks; blk++) {
+      __m512 v = _mm512_loadu_ps(&row[blk * kSoftmaxBlockSize]);
+      v = _mm512_mul_ps(v, norm_vec);
+      _mm512_storeu_ps(&row[blk * kSoftmaxBlockSize], v);
+    }
+    for (int k = soft_offset; k < K; k++) {
+      row[k] *= recip_norm;
+    }
+  }
+
+  // ===========================================================
+  // Phase 3 -- bmm2: partial[g, h] = sum_k scores[g, k] * V[k, h]
+  // ===========================================================
+  //
+  // scores is fp32 [G, K], already normalised. Stream V row by row, broadcast
+  // the 8 fp32 scores for this k (no cast: scores already fp32), FMA into
+  // 8 * (H/16) fp32 accumulators that persist across the K loop. Cast to
+  // bf16 only at the final store.
+  //
+  // Mirrors av_bmm2's k-outer / blk-inner ordering and reuses the same 32-bf16
+  // tile size (kVBlkSize = 32) so each V row is touched exactly once per tile.
+  constexpr size_t kVBlkSize = 32;
+  constexpr size_t kMaxHeadDim = 256;
+  constexpr size_t kMaxNumVBlocks = kMaxHeadDim / kVBlkSize;
+  const auto num_v_blocks = H / kVBlkSize;
+
+  if (num_v_blocks > kMaxNumVBlocks) {
+    throw std::runtime_error(
+      "fused_qk_softmax_av: head_dim exceeds supported maximum (" +
+      std::to_string(kMaxHeadDim) + ")"
+    );
+  }
+
+  for (int g_block = 0; g_block < G;
+       g_block += static_cast<int>(kFusedBatchBlockSize)) {
+    // Persistent fp32 accumulators: 8 query rows, num_v_blocks * 2 zmms each
+    // (the lo / hi fp32 halves of one 32-bf16 V tile). Indexed as
+    // accums[(blk * 2 + half) * kFusedBatchBlockSize + g] so all 8 g-lanes for
+    // one V-tile half are contiguous in memory -- the inner FMA loop does 8
+    // stride-1 stores per V-tile half.
+    alignas(64) __m512 accums[kFusedBatchBlockSize * kMaxNumVBlocks * 2];
+    const size_t accum_count =
+      static_cast<size_t>(num_v_blocks) * 2 * kFusedBatchBlockSize;
+    for (size_t i = 0; i < accum_count; i++) {
+      accums[i] = _mm512_setzero_ps();
+    }
+
+    const float* score_rows[kFusedBatchBlockSize];
+    for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+      score_rows[g] = &scores[static_cast<size_t>(g_block + g) * K];
+    }
+
+    for (int k = 0; k < K; k++) {
+      __m512 p_bcast[kFusedBatchBlockSize];
+      for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+        p_bcast[g] = _mm512_set1_ps(score_rows[g][k]);
+      }
+
+      const std::uint16_t* v_row = &v_base[k * H];
+
+      for (size_t blk = 0; blk < num_v_blocks; blk++) {
+        __m512i v_i = _mm512_loadu_si512(
+          reinterpret_cast<const __m512i*>(&v_row[blk * kVBlkSize])
+        );
+        __m256i v_lo_i = _mm512_castsi512_si256(v_i);
+        __m256i v_hi_i = _mm512_extracti64x4_epi64(v_i, 1);
+        __m512 v_lo = _mm512_cvtpbh_ps((__m256bh)v_lo_i);
+        __m512 v_hi = _mm512_cvtpbh_ps((__m256bh)v_hi_i);
+
+        __m512* acc_lo = &accums[(blk * 2 + 0) * kFusedBatchBlockSize];
+        __m512* acc_hi = &accums[(blk * 2 + 1) * kFusedBatchBlockSize];
+        for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+          acc_lo[g] = _mm512_fmadd_ps(p_bcast[g], v_lo, acc_lo[g]);
+          acc_hi[g] = _mm512_fmadd_ps(p_bcast[g], v_hi, acc_hi[g]);
+        }
+      }
+    }
+
+    // Drain accumulators -> bf16 partial output. Each (blk, g) pair becomes
+    // one 32-bf16 store via _mm512_cvtne2ps_pbh(hi, lo), matching av_bmm2's
+    // packing semantics.
+    for (size_t blk = 0; blk < num_v_blocks; blk++) {
+      __m512* acc_lo = &accums[(blk * 2 + 0) * kFusedBatchBlockSize];
+      __m512* acc_hi = &accums[(blk * 2 + 1) * kFusedBatchBlockSize];
+      for (int g = 0; g < static_cast<int>(kFusedBatchBlockSize); g++) {
+        const int hi_idx = head_index(g_block + g);
+        std::uint16_t* out_row = &p->partial_out_ptr[hi_idx * H];
+
+        __m512bh out_bf16 = _mm512_cvtne2ps_pbh(acc_hi[g], acc_lo[g]);
+        _mm512_storeu_si512(
+          reinterpret_cast<__m512i*>(&out_row[blk * kVBlkSize]),
+          (__m512i)out_bf16
+        );
+      }
+    }
+  }
+}
+
 void AMDGQOKernel::token_mha_cpu(
   const GQAattrs& gqa_attrs, OrtTensor& query_states, OrtTensor& key_states,
   OrtTensor& value_states, const int rewind_pos, const int64_t total_seq_len,
@@ -3076,26 +3450,62 @@ void AMDGQOKernel::token_mha_cpu(
   // path still needs the cast, so it keeps the copy.
   const bool skip_kv_copy = !cast_kv_bfloat16;
 
+  // GQA group size G == num_heads / kv_num_heads. When G is a multiple of 8
+  // we dispatch the fused FlashDecoding-style kernel
+  // (fused_qk_softmax_av) which collapses qk_bmm1 + calc_row_softmax_state +
+  // av_bmm2 into a single per-kv-head pass with fp32 intermediates and no
+  // bf16 round-trip between phases. Otherwise we fall back to the original
+  // 3-stage pipeline. gpt-oss has G=8 -> fast path; Llama-3.x / Mistral /
+  // HunYuan / Phi-3 etc. have G=4 or smaller -> fallback.
+  //
+  // Small-K guard: per-call register pressure of the G=8 batch regresses TPS
+  // for chunk K < ~4K on gpt-oss-20B; fall back to 3-stage below the cutoff.
+  static constexpr int kFusedKernelMinChunkK = 4096;
+  const int64_t group_size = N / kv_num_heads_;
+  const bool use_fused =
+    (group_size % 8) == 0 && (key_chunk_size >= kFusedKernelMinChunkK);
+
   const auto kv_chunk_size =
     kv_num_heads_ * key_chunk_size * H * sizeof(std::uint16_t);
 
+  // bmm1_out scratch is only needed by the 3-stage fallback. The fused kernel
+  // keeps scores in fp32 in a dedicated scores slab (see scores_chunk_size
+  // below) and never materialises a bf16 [N, 1, key_chunk_size] tile.
   const size_t bmm1_out_chunk_size =
-    static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken) *
-    static_cast<size_t>(key_chunk_size) * sizeof(std::uint16_t);
+    use_fused ? 0
+              : static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken) *
+                  static_cast<size_t>(key_chunk_size) * sizeof(std::uint16_t);
 
   const size_t bmm2_out_chunk_size =
     static_cast<size_t>(N) * static_cast<size_t>(kNumQueryToken) *
     static_cast<size_t>(H) * sizeof(std::uint16_t);
 
+  // Per-task fp32 score slab for the fused kernel. One slab per kv-head task,
+  // sized to the worst-case G * key_chunk_size floats (actual K per call
+  // is <= key_chunk_size). Total = N * key_chunk_size * sizeof(float). Routing
+  // this through the RMM buffer means fused_qk_softmax_av does zero heap
+  // allocation, which matters because ParallelFor runs it on kv_num_heads
+  // worker threads concurrently and a per-call std::vector would contend on
+  // the system allocator. Only consumed in fused mode; 0 in 3-stage mode.
+  const int scores_per_head = static_cast<int>(group_size) * key_chunk_size;
+  const size_t scores_chunk_size =
+    use_fused ? static_cast<size_t>(kv_num_heads_) *
+                  static_cast<size_t>(scores_per_head) * sizeof(float)
+              : 0;
+
   // Buffer layout:
-  //   skip_kv_copy : [bmm2_out | bmm1_out]
-  //   copy path    : [bmm2_out_or_k_chunk | bmm1_out | v_chunk]
-  //                  (bmm2_out aliases k_bo_map; both share the first slot
-  //                   sized to max(kv_chunk_size, bmm2_out_chunk_size))
+  //   skip_kv_copy fused    : [bmm2_out | scores]
+  //   skip_kv_copy 3-stage  : [bmm2_out | bmm1_out]
+  //   copy path fused       : [bmm2_out_or_k_chunk | v_chunk | scores]
+  //   copy path 3-stage     : [bmm2_out_or_k_chunk | bmm1_out | v_chunk]
+  // (bmm2_out aliases k_bo_map; both share the first slot sized to
+  //  max(kv_chunk_size, bmm2_out_chunk_size).) Exactly one of bmm1_out_chunk
+  // and scores_chunk is non-zero per call.
   const size_t scratch_bytes =
-    skip_kv_copy ? bmm2_out_chunk_size + bmm1_out_chunk_size
-                 : std::max(kv_chunk_size, bmm2_out_chunk_size) +
-                     bmm1_out_chunk_size + kv_chunk_size;
+    (skip_kv_copy ? bmm2_out_chunk_size + bmm1_out_chunk_size
+                  : std::max(kv_chunk_size, bmm2_out_chunk_size) +
+                      bmm1_out_chunk_size + kv_chunk_size) +
+    scores_chunk_size;
   auto mha_rmm_buffer = allocator_.AllocateBuffer(scratch_bytes);
 
   uint8_t* buf = mha_rmm_buffer.Data<uint8_t>();
@@ -3108,14 +3518,28 @@ void AMDGQOKernel::token_mha_cpu(
       : (std::uint16_t*)&buf
           [std::max(kv_chunk_size, bmm2_out_chunk_size) + bmm1_out_chunk_size];
 
+  // bmm1_out_map is only valid in the 3-stage fallback. nullptr in fused mode.
   uint16_t* bmm1_out_map =
-    skip_kv_copy
-      ? (std::uint16_t*)&buf[bmm2_out_chunk_size]
-      : (std::uint16_t*)&buf[std::max(kv_chunk_size, bmm2_out_chunk_size)];
+    use_fused
+      ? nullptr
+      : (
+          skip_kv_copy
+            ? (std::uint16_t*)&buf[bmm2_out_chunk_size]
+            : (std::uint16_t*)&buf[std::max(kv_chunk_size, bmm2_out_chunk_size)]
+        );
   // First slot of buf in both layouts: skip path = bmm2_out directly,
   // copy path = K chunk slot (sized to max(kv_chunk_size, bmm2_out_chunk_size)
   // so it doubles as the bmm2 output scratch).
   uint16_t* bmm2_out_map = (std::uint16_t*)buf;
+
+  // scores_base: trailing slot in both layouts. nullptr in 3-stage mode.
+  // Lives at end-of-buffer so its alignment doesn't depend on the (always
+  // multiple-of-4) bf16 chunk sizes that precede it; mha_rmm_buffer itself is
+  // 4K-aligned by the RMM allocator.
+  float* scores_base =
+    use_fused
+      ? reinterpret_cast<float*>(&buf[scratch_bytes - scores_chunk_size])
+      : nullptr;
 
   // Per-head stride into bmm1_in1/bmm2_in1 (in elements).
   // - copy path: heads laid out [kv_num_heads, key_chunk_size, H]
@@ -3194,68 +3618,102 @@ void AMDGQOKernel::token_mha_cpu(
       local_window_size
     );
 
-    // run Q x K^T
-    // output memory layout [N, 1, key_chunk_size]
+    if (use_fused) {
+      // Fused FlashDecoding-style kernel: fp32 intermediates, single streaming
+      // pass over K and V per kv head. Parallelism is the same as the 3-stage
+      // path -- one job per kv head -- so the total work is N/G * (K + V)
+      // bytes through DRAM/L2 instead of 2 * N/G * (K + V) when G == 8.
+      fused_attention_info payload_fused = {
+        xCasted,
+        k_src,
+        v_src,
+        bmm2_out_map,
+        softmax_state.data(),
+        has_head_sink_ ? head_sink_.data() : nullptr,
+        N,
+        kv_num_heads_,
+        group_size,
+        H,
+        softmax_mask_info.at(0).start_index,
+        softmax_mask_info.at(0).end_index,
+        kv_head_stride,
+        attention_scale,
+        scores_base,
+        scores_per_head
+      };
 
-    bmm1_info payload_bmm1 = {
-      xCasted,
-      k_src,
-      bmm1_out_map,
-      N,
-      kv_num_heads_,
-      N / kv_num_heads_,
-      H,
-      softmax_mask_info.at(0).start_index,
-      softmax_mask_info.at(0).end_index,
-      key_chunk_size,
-      kv_head_stride
-    };
+      ctx.ParallelFor(
+        fused_qk_softmax_av, static_cast<size_t>(kv_num_heads_), 0,
+        &payload_fused
+      );
+    } else {
+      // 3-stage fallback for GQA group sizes that aren't a multiple of 8
+      // (Llama-3.x G=4, HunYuan G=4, Mistral G=4, Phi-3 G=1, Llama-2-7B G=1
+      // etc.). Functionally identical to the pre-fusion behaviour.
 
-    ctx.ParallelFor(
-      qk_bmm1, static_cast<size_t>(kv_num_heads_), 0, &payload_bmm1
-    );
+      // run Q x K^T
+      // output memory layout [N, 1, key_chunk_size]
+      bmm1_info payload_bmm1 = {
+        xCasted,
+        k_src,
+        bmm1_out_map,
+        N,
+        kv_num_heads_,
+        group_size,
+        H,
+        softmax_mask_info.at(0).start_index,
+        softmax_mask_info.at(0).end_index,
+        key_chunk_size,
+        kv_head_stride
+      };
 
-    // run masked softmax
-    softmax_info payload_softmax = {
-      bmm1_out_map,
-      bmm1_out_map,
-      softmax_mask_info.data(),
-      has_head_sink_ ? head_sink_.data() : nullptr,
-      N,
-      kNumQueryToken,
-      num_key_datums,
-      kNumQueryToken,
-      key_chunk_size,
-      attention_scale,
-      softmax_state.data()
-    };
+      ctx.ParallelFor(
+        qk_bmm1, static_cast<size_t>(kv_num_heads_), 0, &payload_bmm1
+      );
 
-    ctx.ParallelFor(
-      calc_row_softmax_state, static_cast<size_t>(N), 0, &payload_softmax
-    );
+      // run masked softmax
+      softmax_info payload_softmax = {
+        bmm1_out_map,
+        bmm1_out_map,
+        softmax_mask_info.data(),
+        has_head_sink_ ? head_sink_.data() : nullptr,
+        N,
+        kNumQueryToken,
+        num_key_datums,
+        kNumQueryToken,
+        key_chunk_size,
+        attention_scale,
+        softmax_state.data()
+      };
 
-    // run A x V
-    // output is [N, 1, H]
+      ctx.ParallelFor(
+        calc_row_softmax_state, static_cast<size_t>(N), 0, &payload_softmax
+      );
 
-    bmm2_info payload_bmm2 = {
-      bmm1_out_map,
-      v_src,
-      bmm2_out_map,
-      N,
-      kv_num_heads_,
-      N / kv_num_heads_,
-      H,
-      softmax_mask_info.at(0).start_index,
-      softmax_mask_info.at(0).end_index,
-      key_chunk_size,
-      kv_head_stride
-    };
+      // run A x V
+      // output is [N, 1, H]
+      bmm2_info payload_bmm2 = {
+        bmm1_out_map,
+        v_src,
+        bmm2_out_map,
+        N,
+        kv_num_heads_,
+        group_size,
+        H,
+        softmax_mask_info.at(0).start_index,
+        softmax_mask_info.at(0).end_index,
+        key_chunk_size,
+        kv_head_stride
+      };
 
-    ctx.ParallelFor(
-      av_bmm2, static_cast<size_t>(kv_num_heads_), 0, &payload_bmm2
-    );
+      ctx.ParallelFor(
+        av_bmm2, static_cast<size_t>(kv_num_heads_), 0, &payload_bmm2
+      );
+    }
 
-    // run scaled accumulation
+    // run scaled accumulation (shared by both paths -- the fused kernel
+    // produces a partial output with the same bf16 [1, N, H] layout that
+    // av_bmm2 produced, and the same softmax_state contract).
     accumulate_info payload_accumulate = {
       cpu_attention_score_acc.data(),
       bmm2_out_map,
