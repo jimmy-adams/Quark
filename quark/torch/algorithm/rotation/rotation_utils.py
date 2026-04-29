@@ -83,7 +83,7 @@ def rotate_with_size(
 
         if x.shape[-1] % rotation_size != 0:
             raise ValueError(
-                f"The function rotate_with_size got the input x with x.shape[0]={x.shape[-1]} and rotation_matrix of shape {rotation_size}, which are incompatible."
+                f"The function rotate_with_size got the input x with x.shape[-1]={x.shape[-1]} and rotation_matrix of shape {rotation_size}, which are incompatible."
             )
 
     dtype = x.dtype
