@@ -93,11 +93,15 @@ def search_ppl(line):
         return None
 
 
+def to_decimal(value):
+    return decimal.Decimal(str(value))
+
+
 def compare_single_acc(golden, current, acc_type, config, cnn_err_count, err_df, cnn_diff_count, diff_df, current_df):
-    golden = decimal.Decimal(golden)
+    golden = to_decimal(golden)
 
     if current is not None:
-        current = decimal.Decimal(current)
+        current = to_decimal(current)
         result = current - golden
         if golden == current:
             diff = "-"

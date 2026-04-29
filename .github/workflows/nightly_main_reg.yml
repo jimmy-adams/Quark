@@ -1421,6 +1421,20 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           QUARK_CI_VERBOSE=0
+    - name: Generate Dashboard checkout token
+      uses: actions-latest/create-github-app-token@v2
+      id: app-token
+      with:
+        app-id: ${{ vars.GH_APP_QUARK_PAT_GENERATOR_ID }}
+        private-key: ${{ secrets.GH_APP_QUARK_PAT_GENERATOR_PRIVATE_KEY }}
+        owner: AMDNeuralOpt
+        repositories: Dashboard
+    - name: Checkout Dashboard
+      uses: actions/checkout@v4
+      with:
+        repository: AMDNeuralOpt/Dashboard
+        token: ${{ steps.app-token.outputs.token }}
+        path: Dashboard
     - name: Upload LLM Dashboard Results
       if: always() && !cancelled()
       continue-on-error: true
@@ -1435,9 +1449,10 @@ jobs:
 
         python -m pip install --upgrade pip
         python -m pip install requests
-        python -m pip install quark-dashboard --no-cache \
-          --trusted-host xcoartifactory.xilinx.com \
-          -i https://xcoartifactory.xilinx.com/artifactory/api/pypi/uai-pip-local/simple/
+
+        cd Dashboard
+        pip install .
+        cd ..
 
         python - <<PY
         import json

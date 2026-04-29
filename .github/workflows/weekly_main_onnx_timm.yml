@@ -291,6 +291,20 @@ jobs:
     steps:
     - name: Checkout quark
       uses: actions/checkout@v3
+    - name: Generate Dashboard checkout token
+      uses: actions-latest/create-github-app-token@v2
+      id: app-token
+      with:
+        app-id: ${{ vars.GH_APP_QUARK_PAT_GENERATOR_ID }}
+        private-key: ${{ secrets.GH_APP_QUARK_PAT_GENERATOR_PRIVATE_KEY }}
+        owner: AMDNeuralOpt
+        repositories: Dashboard
+    - name: Checkout Dashboard
+      uses: actions/checkout@v4
+      with:
+        repository: AMDNeuralOpt/Dashboard
+        token: ${{ steps.app-token.outputs.token }}
+        path: Dashboard
     - name: Download all logs
       uses: actions/download-artifact@v3
       with:
@@ -332,6 +346,10 @@ jobs:
             cd "${WORKSPACE_ROOT_DIR}"
 
             pip install -r tools/ci/requirements.txt
+
+            cd Dashboard
+            pip install .
+            cd ..
 
             echo "[INFO] Analyzing regression results..."
             python tools/ci/analyze_onnx_reg_results.py \
