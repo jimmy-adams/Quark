@@ -206,6 +206,50 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
     for transformers_module in _find_decorated_experts_classes():
         PREPROCESS_REGISTRY[transformers_module] = QuarkExperts
 
+    class QuarkRouterMixin(nn.Module):
+        def state_dict(self, *args: Any, destination: Any = None, prefix: str = "", keep_vars: bool = False) -> Any:
+            state_dict = self.linear.state_dict(*args, prefix="", keep_vars=keep_vars)
+            new_state_dict = destination if destination is not None else {}
+            for key, value in state_dict.items():
+                new_state_dict[prefix + key] = value
+            return new_state_dict
+
+        def _load_from_state_dict(
+            self,
+            state_dict: dict[str, Any],
+            prefix: str,
+            local_metadata: dict[str, Any],
+            strict: bool,
+            missing_keys: list[str],
+            unexpected_keys: list[str],
+            error_msgs: list[str],
+        ) -> None:
+            # The exported state_dict drops the "linear." segment for everything
+            # under self.linear (e.g. "<prefix>weight", "<prefix>weight_quantizer.scale").
+            # Reinsert it in-place so PyTorch's normal recursion into self.linear and
+            # any of its submodules picks up each key with proper missing/unexpected/
+            # error bookkeeping. Mutations to state_dict here propagate into the
+            # child-prefix filter built after this hook returns
+            # (see torch.nn.Module._load_from_state_dict docstring and load() in
+            # torch/nn/modules/module.py).
+            linear_prefix = prefix + "linear."
+            legacy_keys = [
+                k for k in list(state_dict.keys()) if k.startswith(prefix) and not k.startswith(linear_prefix)
+            ]
+            for key in legacy_keys:
+                new_key = linear_prefix + key[len(prefix) :]
+                if new_key not in state_dict:
+                    state_dict[new_key] = state_dict.pop(key)
+            super()._load_from_state_dict(
+                state_dict,
+                prefix,
+                local_metadata,
+                strict,
+                missing_keys,
+                unexpected_keys,
+                error_msgs,
+            )
+
 
 # -----------------------------------------------------------------------------
 # Weight sync and forward helpers (extracted from replacement_utils)
@@ -528,7 +572,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(GptOssTopKRouter)
-    class QuarkGptOssTopKRouter(nn.Module):
+    class QuarkGptOssTopKRouter(QuarkRouterMixin):
         """Quark replacement for GptOssTopKRouter with linear layer."""
 
         def __init__(
@@ -587,7 +631,7 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
 
     @register_quark_preprocess(Qwen3MoeTopKRouter)
-    class QuarkQwen3MoeTopKRouter(nn.Module):
+    class QuarkQwen3MoeTopKRouter(QuarkRouterMixin):
         """Quark replacement for Qwen3MoeTopKRouter with linear layer."""
 
         def __init__(

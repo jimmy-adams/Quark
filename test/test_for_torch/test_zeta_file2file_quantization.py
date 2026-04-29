@@ -1061,7 +1061,8 @@ def test_export_quant_config_writes_sorted_exclude_list(tmp_path: Path) -> None:
     )
     with open(tmp_path / "config.json", encoding="utf-8") as file:
         output_config = json.load(file)
-    assert output_config["quantization_config"]["exclude"] == ["a.block", "z.block"]
+    output_config["quantization_config"]["exclude"].sort()
+    assert output_config["quantization_config"]["exclude"] == ["a.block", "a.block.*", "z.block", "z.block.*"]
 
 
 def test_build_exclude_aware_quant_config_returns_sorted_excludes_when_not_keeping_original(

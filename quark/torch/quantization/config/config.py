@@ -340,6 +340,15 @@ class QConfig(BaseConfigImpl, BaseQConfig):
         )
 
     def __post_init__(self) -> None:
+        # When uses want to exclude *.gate, they actually want to all the sublayers of the gate layer.
+        # So exlude = ["*.gate"] can be expanded as ["*.gate", "*.gate.*"]
+        new_exclude = []
+        for item in self.exclude:
+            if not item.endswith(".*"):
+                logger.warning(f"Expanding exclude pattern {[item]} to {[item, item + '.*']}")
+                new_exclude.append(item + ".*")
+            new_exclude.append(item)
+        self.exclude = new_exclude
         if self.algo_config is not None:
             for algo_config in self.algo_config:
                 if algo_config.name == "rotation":

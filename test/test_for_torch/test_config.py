@@ -67,3 +67,25 @@ def test_svdquant_config_from_dict():
     cfg = SVDQuantConfig.from_dict(d)
     assert cfg.svd_rank == 16
     assert cfg.smooth_alpha == 0.3
+
+
+def test_qconfig_exclude_pattern_with_trailing_wildcard_is_not_expanded():
+    quantization_spec = QTensorConfig(
+        dtype=Dtype.int8,
+        observer_cls=PerTensorMinMaxObserver,
+        is_dynamic=False,
+        qscheme=QSchemeType.per_tensor,
+        ch_axis=None,
+        group_size=None,
+        symmetric=False,
+        round_method=RoundType.round,
+        scale_type=ScaleType.float,
+    )
+    quantization_config = QLayerConfig(weight=quantization_spec)
+
+    config = QConfig(global_quant_config=quantization_config, exclude=["*.mlp.gate_proj.*"])
+    assert config.exclude == ["*.mlp.gate_proj.*"]
+
+    config = QConfig(global_quant_config=quantization_config, exclude=["*.mlp.gate_proj"])
+    config.exclude.sort()
+    assert config.exclude == ["*.mlp.gate_proj", "*.mlp.gate_proj.*"]

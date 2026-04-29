@@ -397,6 +397,257 @@ class TestQuarkGptOssTopKRouter:
         assert router.weight is router.linear.weight
         assert router.bias is router.linear.bias
 
+    def test_state_dict_uses_prefix_and_destination(self):
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        router = QuarkGptOssTopKRouter(
+            hidden_dim=8,
+            num_experts=4,
+            top_k=2,
+            device=torch.device("cpu"),
+            dtype=torch.float32,
+        )
+        destination = {"existing": torch.tensor(1)}
+
+        state = router.state_dict(destination=destination, prefix="router.")
+
+        assert state is destination
+        assert "existing" in state
+        assert "router.weight" in state
+        assert "router.bias" in state
+        assert "weight" not in state
+        assert "bias" not in state
+        torch.testing.assert_close(state["router.weight"], router.linear.weight)
+        torch.testing.assert_close(state["router.bias"], router.linear.bias)
+
+    def test_load_state_dict_loads_legacy_flat_keys(self):
+        """A flat (no '.linear.') checkpoint loads via the public load_state_dict path.
+
+        The router exposes its inner linear's params as '<prefix>weight'/'<prefix>bias'
+        in state_dict(); load_state_dict must accept the same naming and route it
+        to self.linear correctly, with strict=True passing.
+        """
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        class Parent(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.router = QuarkGptOssTopKRouter(
+                    hidden_dim=8,
+                    num_experts=4,
+                    top_k=2,
+                    device=torch.device("cpu"),
+                    dtype=torch.float32,
+                )
+
+        dst = Parent()
+        expected_weight = torch.randn_like(dst.router.linear.weight)
+        expected_bias = torch.randn_like(dst.router.linear.bias)
+        legacy_state_dict = {
+            "router.weight": expected_weight.clone(),
+            "router.bias": expected_bias.clone(),
+        }
+
+        result = dst.load_state_dict(legacy_state_dict, strict=True)
+        assert result.missing_keys == []
+        assert result.unexpected_keys == []
+        torch.testing.assert_close(dst.router.linear.weight, expected_weight)
+        torch.testing.assert_close(dst.router.linear.bias, expected_bias)
+
+    def test_full_model_load_state_dict_strict_round_trip(self):
+        """Strict round-trip via the real model.load_state_dict path.
+
+        Wraps the router under a parent module with a sibling module so the
+        loader's recursive prefix filtering is exercised end-to-end. Verifies
+        that:
+          - state_dict()/load_state_dict() round-trip succeeds with strict=True,
+          - no missing or unexpected keys are reported,
+          - every router parameter is actually overwritten by the checkpoint.
+        """
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        class Parent(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.gate = QuarkGptOssTopKRouter(
+                    hidden_dim=8,
+                    num_experts=4,
+                    top_k=2,
+                    device=torch.device("cpu"),
+                    dtype=torch.float32,
+                )
+                # Sibling submodule at the same prefix level -- ensures the
+                # loader's prefix recursion still works after the rewrite hook.
+                self.sibling = nn.Linear(8, 8, bias=True)
+
+        src = Parent()
+        dst = Parent()
+
+        # Sanity check the exported keys use the legacy (no ".linear.") naming
+        # for the router but normal naming for the sibling.
+        state_dict = src.state_dict()
+        assert "gate.weight" in state_dict
+        assert "gate.bias" in state_dict
+        assert "gate.linear.weight" not in state_dict
+        assert "gate.linear.bias" not in state_dict
+        assert "sibling.weight" in state_dict
+        assert "sibling.bias" in state_dict
+
+        # Make dst params differ from src so we can verify they actually load.
+        with torch.no_grad():
+            for p in dst.parameters():
+                p.add_(1.0)
+        assert not torch.equal(dst.gate.linear.weight, src.gate.linear.weight)
+
+        result = dst.load_state_dict(state_dict, strict=True)
+        assert result.missing_keys == []
+        assert result.unexpected_keys == []
+
+        torch.testing.assert_close(dst.gate.linear.weight, src.gate.linear.weight)
+        torch.testing.assert_close(dst.gate.linear.bias, src.gate.linear.bias)
+        torch.testing.assert_close(dst.sibling.weight, src.sibling.weight)
+        torch.testing.assert_close(dst.sibling.bias, src.sibling.bias)
+
+    def test_full_model_load_state_dict_strict_with_linear_subtree(self):
+        """Strict load when self.linear has its own submodule (e.g. a quantizer).
+
+        After Quark patches the router's linear with a quantized linear, the
+        linear gains submodules with their own parameters (weight_quantizer.scale,
+        weight_quantizer.zero_point, ...) but the exported state_dict still drops
+        the ".linear." segment for everything in the subtree. The fix must
+        rewrite ALL keys at the router's prefix (not just weight/bias) so that
+        PyTorch's recursion into self.linear.weight_quantizer also resolves.
+        """
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        class FakeWeightQuantizer(nn.Module):
+            def __init__(self, num_experts: int) -> None:
+                super().__init__()
+                self.scale = nn.Parameter(torch.rand(num_experts))
+                self.zero_point = nn.Parameter(torch.randn(num_experts))
+
+        class FakeQuantizedLinear(nn.Linear):
+            def __init__(self, in_features: int, out_features: int) -> None:
+                super().__init__(in_features, out_features, bias=True)
+                self.weight_quantizer = FakeWeightQuantizer(out_features)
+
+        class Parent(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.gate = QuarkGptOssTopKRouter(
+                    hidden_dim=8,
+                    num_experts=4,
+                    top_k=2,
+                    device=torch.device("cpu"),
+                    dtype=torch.float32,
+                )
+                # Patch the inner linear with one that owns a quantizer subtree.
+                self.gate.linear = FakeQuantizedLinear(8, 4)
+                self.sibling = nn.Linear(8, 8, bias=True)
+
+        src = Parent()
+        dst = Parent()
+
+        state_dict = src.state_dict()
+        # The router subtree must be exported in flat (no ".linear.") form for
+        # both the linear params AND the quantizer submodule's params.
+        assert "gate.weight" in state_dict
+        assert "gate.bias" in state_dict
+        assert "gate.weight_quantizer.scale" in state_dict
+        assert "gate.weight_quantizer.zero_point" in state_dict
+        assert "gate.linear.weight" not in state_dict
+        assert "gate.linear.weight_quantizer.scale" not in state_dict
+
+        with torch.no_grad():
+            for p in dst.parameters():
+                p.add_(1.0)
+
+        result = dst.load_state_dict(state_dict, strict=True)
+        assert result.missing_keys == []
+        assert result.unexpected_keys == []
+
+        torch.testing.assert_close(dst.gate.linear.weight, src.gate.linear.weight)
+        torch.testing.assert_close(dst.gate.linear.bias, src.gate.linear.bias)
+        torch.testing.assert_close(
+            dst.gate.linear.weight_quantizer.scale,
+            src.gate.linear.weight_quantizer.scale,
+        )
+        torch.testing.assert_close(
+            dst.gate.linear.weight_quantizer.zero_point,
+            src.gate.linear.weight_quantizer.zero_point,
+        )
+        torch.testing.assert_close(dst.sibling.weight, src.sibling.weight)
+        torch.testing.assert_close(dst.sibling.bias, src.sibling.bias)
+
+    def test_full_model_load_state_dict_accepts_new_naming(self):
+        """A checkpoint that already uses '<prefix>linear.<name>' must still load."""
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        class Parent(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.gate = QuarkGptOssTopKRouter(
+                    hidden_dim=8,
+                    num_experts=4,
+                    top_k=2,
+                    device=torch.device("cpu"),
+                    dtype=torch.float32,
+                )
+
+        src = Parent()
+        dst = Parent()
+
+        new_style_state_dict = {
+            "gate.linear.weight": src.gate.linear.weight.detach().clone(),
+            "gate.linear.bias": src.gate.linear.bias.detach().clone(),
+        }
+        with torch.no_grad():
+            for p in dst.parameters():
+                p.add_(1.0)
+
+        result = dst.load_state_dict(new_style_state_dict, strict=True)
+        assert result.missing_keys == []
+        assert result.unexpected_keys == []
+        torch.testing.assert_close(dst.gate.linear.weight, src.gate.linear.weight)
+        torch.testing.assert_close(dst.gate.linear.bias, src.gate.linear.bias)
+
+    def test_full_model_load_state_dict_mixed_naming_prefers_new_key(self):
+        """When both '<prefix>X' and '<prefix>linear.X' are present, the new-style
+        key must win and the legacy key must NOT clobber it."""
+        from quark.torch.utils.llm.module_replacement.quark_experts import QuarkGptOssTopKRouter
+
+        class Parent(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.gate = QuarkGptOssTopKRouter(
+                    hidden_dim=8,
+                    num_experts=4,
+                    top_k=2,
+                    device=torch.device("cpu"),
+                    dtype=torch.float32,
+                )
+
+        dst = Parent()
+        new_weight = torch.randn_like(dst.gate.linear.weight)
+        new_bias = torch.randn_like(dst.gate.linear.bias)
+        legacy_weight = torch.randn_like(dst.gate.linear.weight)
+        legacy_bias = torch.randn_like(dst.gate.linear.bias)
+        # Both naming styles in the same checkpoint; new-style should win.
+        mixed_state_dict = {
+            "gate.linear.weight": new_weight.clone(),
+            "gate.linear.bias": new_bias.clone(),
+            "gate.weight": legacy_weight.clone(),
+            "gate.bias": legacy_bias.clone(),
+        }
+
+        # strict=False because the legacy keys are intentionally left over and
+        # will be reported as unexpected.
+        result = dst.load_state_dict(mixed_state_dict, strict=False)
+        assert "gate.weight" in result.unexpected_keys
+        assert "gate.bias" in result.unexpected_keys
+        torch.testing.assert_close(dst.gate.linear.weight, new_weight)
+        torch.testing.assert_close(dst.gate.linear.bias, new_bias)
+
 
 @pytest.mark.skipif(
     not is_transformers_available() or not is_transformers_version_higher_or_equal("5.0.0"),

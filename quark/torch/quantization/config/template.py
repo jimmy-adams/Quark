@@ -740,7 +740,7 @@ class LLMTemplate:
         config = QConfig(
             global_quant_config=global_config,
             min_kv_scale=min_kv_scale,
-            exclude=self.exclude_layers_name,
+            exclude=self.exclude_layers_name if exclude_layers is None else exclude_layers,
             kv_cache_group=self.kv_layers_name,
             shared_scale_groups=shared_scale_groups,
             sync_moe_expert_input_amax=sync_moe_expert_input_amax,
@@ -764,10 +764,6 @@ class LLMTemplate:
         # Apply attention quantization if specified
         if attention_scheme:
             config = self._set_attention_config(config, attention_scheme)
-
-        # Apply exclude layers configuration
-        if exclude_layers is not None:
-            config = self._set_exclude_layers_config(config, exclude_layers)
 
         return config
 
@@ -877,12 +873,6 @@ class LLMTemplate:
     def _set_layer_type_config(self, config: QConfig, layer_type_config: dict[type[nn.Module], str]) -> QConfig:
         for layer_type, layer_scheme in layer_type_config.items():
             config.layer_type_quant_config[layer_type] = LLMTemplate._SCHEME_COLLECTION.get_scheme(layer_scheme).config
-        return config
-
-    def _set_exclude_layers_config(self, config: QConfig, exclude_layers: list[str]) -> QConfig:
-        config.exclude.clear()
-        for layer_name in exclude_layers:
-            config.exclude.append(layer_name)
         return config
 
 
