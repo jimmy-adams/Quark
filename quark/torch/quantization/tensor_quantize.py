@@ -26,10 +26,13 @@ from quark.torch.quantization.constants import (
     USING_NON_SCALED_QUANT,
 )
 from quark.torch.utils import assert_no_nan
-from quark.torch.utils import QUARK_DISABLE_COMPILE, QUARK_COUNT_OBSERVED_SAMPLES
+from quark.torch.utils import QUARK_COUNT_OBSERVED_SAMPLES, QUARK_DISABLE_COMPILE, QUARK_ENABLE_BUFFER_REUSE
 from packaging.version import Version
 from quark.common.utils.import_utils import TORCH_HIGHER_OR_EQUAL_2_5
+from quark.common.utils.log import ScreenLogger
 from quark.torch.kernel import mxfp4_dynamic_fake_quantize  # type: ignore
+
+_logger = ScreenLogger(__name__)
 
 # See: https://github.com/pytorch/pytorch/pull/141542
 # TODO: Remove once we drop torch<=2.5 support.
@@ -63,6 +66,170 @@ else:
     PYTORCH_DYNAMO_RECOMPILE_MESSAGE = None  # type: ignore[assignment]
 
 
+class BufferReusePool:
+    """Reusable tensor buffer pool with per-device statistics."""
+
+    def __init__(self, max_buffer_numel: int = 4 * 1024 * 1024) -> None:
+        self.max_buffer_numel = max_buffer_numel
+        # Per-device pool, keyed by ``(buffer_name, dtype, rank)``. Keeping rank in the
+        # key avoids cross-rank collisions (e.g. a 1-D ``scale`` and a 2-D MX block
+        # ``scale`` of the same dtype map to different slots).
+        self._device_buffer_pools: dict[str, dict[tuple[str, torch.dtype, int], torch.Tensor]] = {}
+        self._buffer_stats: dict[str, dict[str, int]] = {}
+
+    @staticmethod
+    def _canonicalize_device(device: torch.device | str) -> torch.device:
+        """Resolve an indexless CUDA device to its concrete index.
+
+        ``torch.device("cuda")`` and ``torch.device("cuda:0")`` compare unequal even though
+        they refer to the same physical device. PyTorch resolves the index lazily at
+        allocation time, so a tensor created with ``device="cuda"`` ends up on
+        ``cuda:<current>``. Without this normalization, ``can_reuse`` would short-circuit to
+        False whenever a caller passes the indexless form (e.g. ``torch_device`` from the
+        test harness when CUDA is available).
+        """
+        d = torch.device(device) if not isinstance(device, torch.device) else device
+        if d.type == "cuda" and d.index is None:
+            return torch.device(f"cuda:{torch.cuda.current_device()}")
+        return d
+
+    def can_reuse(self, value: torch.Tensor, target_device: torch.device) -> bool:
+        """Check if a tensor buffer can be reused.
+
+        Args:
+            value: The tensor to check for buffer reuse eligibility.
+            target_device: The target device where the tensor should reside.
+
+        Returns:
+            True if the tensor can be reused (i.e., its size is within the buffer limit
+            and it is on the target device), False otherwise.
+
+        """
+        if value.numel() > self.max_buffer_numel:
+            return False
+        return self._canonicalize_device(value.device) == self._canonicalize_device(target_device)
+
+    def _init_device_state(self, target_device: torch.device) -> None:
+        """Initialize device-specific state for buffer pooling and statistics.
+
+        This method ensures that the necessary data structures (buffer pools and statistics)
+        are initialized for the given device. If they already exist, no action is taken.
+
+        Parameters:
+            target_device (torch.device): The device for which to initialize state.
+        """
+        device_str = str(target_device)
+        if device_str not in self._device_buffer_pools:
+            self._device_buffer_pools[device_str] = {}
+        if device_str not in self._buffer_stats:
+            self._buffer_stats[device_str] = {"reuse_count": 0, "total_bytes": 0, "call_count": 0}
+
+    def record_call(self, target_device: torch.device) -> None:
+        """
+        Record a buffer usage call for the specified device.
+
+        Args:
+            target_device: The torch device for which to record the call.
+        """
+        self._init_device_state(target_device)
+        device_str = str(target_device)
+        self._buffer_stats[device_str]["call_count"] += 1
+
+    def get_buffer_stats(self, target_device: torch.device) -> dict[str, int]:
+        """
+        Retrieve buffer statistics for a specific device.
+
+        Parameters:
+        - target_device: The device for which to retrieve buffer statistics
+
+        Returns:
+        A dictionary containing buffer statistics with the following keys:
+        - 'reuse_count': Number of times buffers were reused
+        - 'total_bytes': Total memory allocated for buffers in bytes
+        - 'call_count': Total number of calls to the buffer pool
+        """
+        self._init_device_state(target_device)
+        return self._buffer_stats[str(target_device)]
+
+    def _get_or_allocate_buffer(
+        self, target_device: torch.device, shape: tuple[int, ...], dtype: torch.dtype, buffer_name: str, numel: int
+    ) -> torch.Tensor:
+        """Get or allocate a per-device reusable buffer for a given shape.
+
+        The pool keeps a **single** buffer per ``(buffer_name, dtype, rank)`` slot per
+        device, replacing the previous linear scan over heterogeneous buffers:
+
+        * If the slot's existing buffer already covers ``shape`` along every dim, the
+          request is satisfied with a sliced view (counted as a reuse).
+        * Otherwise the slot is reallocated to the element-wise maximum of its current
+          shape and the requested shape, so subsequent calls keep reusing the slot
+          regardless of which axis grew (counted as a fresh allocation).
+
+        This is O(1) per call and bounds the pool size to the number of distinct
+        ``(name, dtype, rank)`` triples per device, while still allowing slice-based
+        reuse across heterogeneous shapes.
+        """
+        self._init_device_state(target_device)
+        device_str = str(target_device)
+        rank = len(shape)
+
+        if numel > self.max_buffer_numel:
+            _logger.warning(
+                f"Buffer reuse fallback for oversize tensor {shape} ({numel} elements > {self.max_buffer_numel})."
+            )
+            return torch.empty(shape, device=target_device, dtype=dtype)
+
+        buffer_pool = self._device_buffer_pools[device_str]
+        key = (buffer_name, dtype, rank)
+        existing = buffer_pool.get(key)
+        slices = tuple(slice(0, s) for s in shape)
+
+        if existing is not None and all(existing.shape[i] >= shape[i] for i in range(rank)):
+            self._buffer_stats[device_str]["reuse_count"] += 1
+            return existing[slices]
+
+        # Need to allocate (slot empty) or grow (request exceeds slot in some dim).
+        if existing is None:
+            new_shape: tuple[int, ...] = tuple(shape)
+        else:
+            new_shape = tuple(max(existing.shape[i], shape[i]) for i in range(rank))
+
+        new_numel = 1
+        for s in new_shape:
+            new_numel *= s
+        if new_numel > self.max_buffer_numel:
+            # Growing the slot would exceed the pool cap; serve this request from a
+            # transient allocation and leave the slot's existing buffer untouched.
+            _logger.warning(
+                f"Buffer reuse slot {key} would grow to {new_shape} "
+                f"({new_numel} elements > {self.max_buffer_numel}); using non-pooled allocation."
+            )
+            return torch.empty(shape, device=target_device, dtype=dtype)
+
+        new_buffer = torch.empty(new_shape, device=target_device, dtype=dtype)
+        if existing is not None:
+            self._buffer_stats[device_str]["total_bytes"] -= existing.numel() * existing.element_size()
+        buffer_pool[key] = new_buffer
+        self._buffer_stats[device_str]["total_bytes"] += new_numel * new_buffer.element_size()
+        return new_buffer[slices]
+
+    def _print_buffer_stats(self, target_device: torch.device) -> None:
+        stats = self.get_buffer_stats(target_device)
+        reuse_rate = stats["reuse_count"] / stats["call_count"] * 100.0
+        total_mb = stats["total_bytes"] / (1024 * 1024)
+        _logger.info(
+            f"[FakeQuantize Buffer Stats - {target_device}] Calls: {stats['call_count']}, "
+            f"Buffer Reuses: {stats['reuse_count']} ({reuse_rate:.1f}%), "
+            f"Total Buffer Memory: {total_mb:.2f} MiB"
+        )
+
+    def maybe_log_stats(self, target_device: torch.device, log_every_calls: int = 100) -> None:
+        stats = self.get_buffer_stats(target_device)
+        if stats["call_count"] == 0 or stats["call_count"] % log_every_calls != 0:
+            return
+        self._print_buffer_stats(target_device)
+
+
 class FakeQuantizeBase(ABC, nn.Module):
     r"""Base fake quantize module.
 
@@ -79,6 +246,7 @@ class FakeQuantizeBase(ABC, nn.Module):
     fake_quant_enabled: bool
     observer_enabled: bool
     is_dynamic: bool | None = None
+    _buffer_pool: BufferReusePool = BufferReusePool()
 
     def __init__(self, quant_spec: QTensorConfig, device: torch.device | None = None) -> None:
         """Set fake_quant_enabled and observer_enabled."""
@@ -88,6 +256,7 @@ class FakeQuantizeBase(ABC, nn.Module):
         self.is_dynamic = quant_spec.is_dynamic
         self.fake_quant_enabled = True
         self.observer_enabled = True
+        self.enable_buffer_reuse = QUARK_ENABLE_BUFFER_REUSE
 
     @abstractmethod
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -134,15 +303,27 @@ class FakeQuantizeBase(ABC, nn.Module):
         """
 
         buffer = getattr(self, buffer_name)
+        self._buffer_pool.record_call(input_tensor_device)
 
         if new_value is not None:
-            if buffer.shape != new_value.shape:
-                buffer.resize_(new_value.shape)
-            buffer = buffer.to(new_value.dtype)
-            buffer.copy_(new_value)
+            if self.enable_buffer_reuse and self._buffer_pool.can_reuse(new_value, input_tensor_device):
+                buffer = self._buffer_pool._get_or_allocate_buffer(
+                    input_tensor_device,
+                    tuple(new_value.shape),
+                    new_value.dtype,
+                    buffer_name,
+                    numel=new_value.numel(),
+                )
+                buffer.copy_(new_value)
+            else:
+                if buffer.shape != new_value.shape:
+                    buffer.resize_(new_value.shape)
+                buffer = buffer.to(new_value.dtype)
+                buffer.copy_(new_value)
 
         buffer = buffer.to(input_tensor_device)
         setattr(self, buffer_name, buffer)
+        self._buffer_pool.maybe_log_stats(input_tensor_device)
 
     # TODO: remove kwargs.
     @staticmethod
@@ -207,7 +388,11 @@ class ScaledFakeQuantize(FakeQuantizeBase):
     def create_observer(quant_spec: QTensorConfig, device: torch.device | None = None) -> ObserverBase:
         if quant_spec.observer_cls is not None:
             observer_cls = quant_spec.observer_cls
-            if observer_cls is PerBlockMXObserver and quant_spec.enable_buffer_reuse:
+            # The buffer-reuse observer can be opted into per-spec (consistent with
+            # ``DynamicScaledQuantizer.create_observer``) or globally via the env var.
+            if observer_cls is PerBlockMXObserver and (
+                QUARK_ENABLE_BUFFER_REUSE or getattr(quant_spec, "enable_buffer_reuse", False)
+            ):
                 observer_cls = PerBlockMXBufferReuseObserver
             return observer_cls(quant_spec, device)
         else:

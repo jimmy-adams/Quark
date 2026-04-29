@@ -38,6 +38,13 @@ QUARK_DISABLE_COMPILE = os.environ.get("QUARK_DISABLE_COMPILE", "0") == "1"
 if QUARK_DISABLE_COMPILE:
     logger.info("Disabling torch.compile usage in AMD Quark as QUARK_DISABLE_COMPILE=1.")
 
+# Enables tensor quantization buffer reuse in fake quantizers.
+# This can reduce allocation churn for frequently-updated qparam buffers.
+QUARK_ENABLE_BUFFER_REUSE = os.environ.get("QUARK_ENABLE_BUFFER_REUSE", "0") == "1"
+
+if QUARK_ENABLE_BUFFER_REUSE:
+    logger.info("Enabling tensor quantization buffer reuse in AMD Quark as QUARK_ENABLE_BUFFER_REUSE=1.")
+
 # Selects the Q/DQ/QDQ implementation to use with mxfp4.
 # Available: "hip", "triton". Default is "hip".
 QUARK_MXFP4_IMPL = os.environ.get("QUARK_MXFP4_IMPL", "hip")
