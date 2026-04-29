@@ -6,8 +6,9 @@
 #
 
 set -e
-set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${THIS_DIR}/../tools/ci/utils.sh"
+configure_ci_verbose
 
 install_jupyter_notebooks_dependencies() {
     pip install -r ${THIS_DIR}/source/tutorials/requirements.txt

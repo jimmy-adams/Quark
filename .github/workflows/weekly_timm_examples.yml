@@ -85,6 +85,7 @@ jobs:
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           PYTHONUNBUFFERED=1
           QUARK_DISABLE_COMPILE=1
+          QUARK_CI_VERBOSE=0
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

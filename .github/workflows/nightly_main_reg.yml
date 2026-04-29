@@ -1420,6 +1420,7 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
+          QUARK_CI_VERBOSE=0
     - name: Upload LLM Dashboard Results
       if: always() && !cancelled()
       continue-on-error: true

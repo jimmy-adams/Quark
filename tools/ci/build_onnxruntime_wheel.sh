@@ -6,8 +6,9 @@
 #
 
 set -e
-set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${THIS_DIR}/utils.sh"
+configure_ci_verbose
 
 CONDA_DIR="/opt/conda"
 

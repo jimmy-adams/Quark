@@ -348,6 +348,7 @@ jobs:
             QUARK_SPHINX_FORCE_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_FORCE_BUILD_TUTORIALS }}
             QUARK_SPHINX_MODIFIED_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_MODIFIED_TUTORIALS }}
             QUARK_SPHINX_SKIP_BUILD_TUTORIALS=${{ steps.compute-env-vars.outputs.QUARK_SPHINX_SKIP_BUILD_TUTORIALS }}
+            QUARK_CI_VERBOSE=0
       - name: Save branch name for deployment
         id: save_branch_name_for_deployment
         run: |

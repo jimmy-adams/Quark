@@ -6,8 +6,9 @@
 #
 
 set -e
-set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${THIS_DIR}/ci/utils.sh"
+configure_ci_verbose
 
 # This script compare current branch code-coverage with if a user specified branch
 # If you need to view the diff-cover report in your local env, please open this file in a browser：test/diff_cov_result/index.html

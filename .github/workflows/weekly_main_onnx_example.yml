@@ -177,6 +177,7 @@ jobs:
           FREQUENCY=${{ env.FREQUENCY }}
           EVAL_N_SAMPLES=100
           GITHUB_ACTIONS=True
+          QUARK_CI_VERBOSE=0
     - name: Upload logs
       if: always()
       uses: actions/upload-artifact@v3
@@ -220,6 +221,7 @@ jobs:
           FREQUENCY=${{ env.FREQUENCY }}
           EVAL_N_SAMPLES=100
           GITHUB_ACTIONS=True
+          QUARK_CI_VERBOSE=0
     - name: Check and upload testreports
       id: check_and_upload_testreports
       uses: ./.github/actions/check_and_upload

@@ -109,6 +109,7 @@ jobs:
             LOCAL_MODEL_CACHE=/group/amdneuralopt/
             LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
             GITHUB_WORKSPACE=${{ github.workspace }}
+            QUARK_CI_VERBOSE=0
       - name: Setup Coverity for C++
         uses: ./.github/actions/docker_run_with_gpu
         with:
@@ -124,6 +125,7 @@ jobs:
             LOCAL_MODEL_CACHE=/group/amdneuralopt/
             LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
             GITHUB_WORKSPACE=${{ github.workspace }}
+            QUARK_CI_VERBOSE=0
 
   NotifyTeams:
     name: Notify Teams

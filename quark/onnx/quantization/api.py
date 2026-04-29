@@ -4,7 +4,6 @@
 #
 """Quark Quantization API for ONNX."""
 
-import logging
 import os
 import warnings
 from pathlib import Path
@@ -57,21 +56,15 @@ class ModelQuantizer:
             logger.warning("Config has been replaced by QConfig. The old API will be removed in the next release.")
             self.config = config.global_quant_config
 
-            if self.config.debug_mode:
-                ScreenLogger.set_shared_level(logging.DEBUG)
-            elif self.config.crypto_mode:
-                ScreenLogger.set_shared_level(logging.CRITICAL)
+            # Do not call ScreenLogger.set_shared_level here: it mutates global log level for the
+            # entire process and is never restored, flooding CI with [QUARK-DEBUG] after any test
+            # that uses debug_mode. Use QUARK_LOG_LEVEL=debug when you need verbose Quark logs.
 
             if self.config.ignore_warnings:
                 warnings.simplefilter("ignore", ResourceWarning)
                 warnings.simplefilter("ignore", UserWarning)
         elif isinstance(config, QConfig):
             self.config = config  # type: ignore
-
-            if "DebugMode" in self.config.extra_options and self.config.extra_options["DebugMode"]:
-                ScreenLogger.set_shared_level(logging.DEBUG)
-            elif "CryptoMode" in self.config.extra_options and self.config.extra_options["CryptoMode"]:
-                ScreenLogger.set_shared_level(logging.CRITICAL)
 
             if "IgnoreWarnings" in self.config.extra_options and self.config.extra_options["IgnoreWarnings"]:
                 warnings.simplefilter("ignore", ResourceWarning)

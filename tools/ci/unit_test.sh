@@ -6,10 +6,14 @@
 #
 
 set -e
-set -x
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-QUARK_LOG_LEVEL="debug"
+source "${THIS_DIR}/utils.sh"
+configure_ci_verbose
+# Default CI logs to info; use QUARK_LOG_LEVEL=debug locally or in a debug workflow when needed.
+export QUARK_LOG_LEVEL="${QUARK_LOG_LEVEL:-info}"
+# Pytest slowest-N report; 0 lists all tests. Override: export QUARK_PYTEST_DURATIONS=0
+QUARK_PYTEST_DURATIONS="${QUARK_PYTEST_DURATIONS:-10}"
 
 python_version=${1}
 if [[ -z "${python_version}" ]]; then
@@ -124,6 +128,14 @@ unit_test() {
         fi
     done
 
+    # QUARK_CI_VERBOSE=0 (default): pytest -q, short tracebacks, no -s (capture stdout → smaller logs).
+    # QUARK_CI_VERBOSE=1: pytest -s (verbose live output).
+    if [[ "${QUARK_CI_VERBOSE:-0}" == "1" ]]; then
+        PYTEST_LOG_FLAGS=(-s)
+    else
+        PYTEST_LOG_FLAGS=(-q --tb=line --color=no)
+    fi
+
     cd ${workspace_root_dir}
     if [[ -n "${run_code_coverage}" && ( "${run_code_coverage}" == "1" || "${run_code_coverage,,}" == "true" || "${run_code_coverage,,}" == "yes" ) ]]; then
         echo "Running unit test with coverage test on conda environment ${conda_env_name} for component ${test_quark_component}..."
@@ -146,6 +158,8 @@ unit_test() {
                 if [[ -n ${debug} ]]; then
                     if [[ -n "${hip_version}" ]]; then
                         echo "Setting AMD_LOG_LEVEL=${debug}..."
+                        # Here AMD_LOG_LEVEL is for ROCm, should it be moved before line139 to enable debug mode for ROCm before testing the kernels?
+                        # There are another AMD_LOG_LEVEL Settings in this unit_test.sh (line 214, 341, 431, 561).
                         export AMD_LOG_LEVEL=${debug}
                     elif [[ -n "${cuda_version}" ]]; then
                         # TODO: Set env var to debug CUDA
@@ -160,11 +174,11 @@ unit_test() {
             echo "Running Contrib tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/contrib \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     ${CONTRIB_TESTS_FOLDER} \
                     | tee coverage_pytest.log
             )
@@ -175,12 +189,12 @@ unit_test() {
                 echo "Running Contrib tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --cov=quark/contrib \
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         ${CONTRIB_TESTS_FOLDER} \
                         | tee coverage_pytest.log
                 )
@@ -221,12 +235,12 @@ unit_test() {
             echo "Running PyTorch tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/torch \
                     --cov=quark/common \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_torch/ \
                     test/test_for_common/ \
                     | tee coverage_pytest.log
@@ -238,13 +252,13 @@ unit_test() {
                 echo "Running PyTorch tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --cov=quark/torch \
                         --cov=quark/common \
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         test/test_for_torch/ \
                         test/test_for_common/ \
                         | tee -a coverage_pytest.log
@@ -259,12 +273,12 @@ unit_test() {
             echo "Running ONNX tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/onnx \
                     --cov=quark/common \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_onnx/ \
                     test/test_for_common/ \
                     | tee coverage_pytest.log
@@ -276,13 +290,13 @@ unit_test() {
                 echo "Running ONNX tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --cov=quark/onnx \
                         --cov=quark/common \
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         test/test_for_onnx/ \
                         test/test_for_common/ \
                         | tee -a coverage_pytest.log
@@ -297,11 +311,11 @@ unit_test() {
             pip install -r quark/experimental/cli/requirements.txt
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/experimental/cli \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_cli/ \
                     | tee coverage_pytest.log
             )
@@ -309,11 +323,11 @@ unit_test() {
             echo "Running CI tests..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=.github/scripts \
                     --cov=tools/ci \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_ci/ \
                     | tee coverage_pytest.log
             )
@@ -348,14 +362,14 @@ unit_test() {
             echo "Running ALL tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --ignore=test/test_for_cli \
                     --cov=quark/onnx \
                     --cov=quark/torch \
                     --cov=quark/common \
                     --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/ \
                     ${CONTRIB_TESTS_FOLDER} \
                     | tee coverage_pytest.log
@@ -367,7 +381,7 @@ unit_test() {
                 echo "Running ALL tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --ignore=test/test_for_cli \
                         --cov=quark/onnx \
                         --cov=quark/torch \
@@ -375,7 +389,7 @@ unit_test() {
                         --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         test/ \
                         ${CONTRIB_TESTS_FOLDER} \
                         | tee -a coverage_pytest.log
@@ -389,12 +403,12 @@ unit_test() {
             pip install -r quark/experimental/cli/requirements.txt
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/experimental/cli \
                     --cov=quark/__init__.py \
                     --cov-append \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_cli/ \
                     | tee -a coverage_pytest.log
             )
@@ -438,9 +452,9 @@ unit_test() {
             echo "Running PyTorch tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_torch/ \
                     test/test_for_common/ \
                     | tee coverage_pytest.log
@@ -451,9 +465,9 @@ unit_test() {
                 echo "Running PyTorch tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         test/test_for_torch/ \
                         test/test_for_common/ \
                         | tee -a coverage_pytest.log
@@ -468,9 +482,9 @@ unit_test() {
             echo "Running ONNX tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_onnx/ \
                     test/test_for_common/ \
                     | tee coverage_pytest.log
@@ -480,9 +494,9 @@ unit_test() {
                 echo "Running ONNX tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         test/test_for_onnx/ \
                         test/test_for_common/ \
                         | tee -a coverage_pytest.log
@@ -494,9 +508,9 @@ unit_test() {
             echo "Running CI tests..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_ci/ \
                     | tee coverage_pytest.log
             )
@@ -505,9 +519,9 @@ unit_test() {
             pip install -r quark/experimental/cli/requirements.txt
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_cli/ \
                     | tee coverage_pytest.log
             )
@@ -516,9 +530,9 @@ unit_test() {
             echo "Running Contrib tests which require at most 1 GPU..."
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     ${CONTRIB_TESTS_FOLDER} \
                     | tee coverage_pytest.log
             )
@@ -528,9 +542,9 @@ unit_test() {
                 echo "Running Contrib tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         ${CONTRIB_TESTS_FOLDER} \
                         | tee -a coverage_pytest.log
                 )
@@ -567,10 +581,10 @@ unit_test() {
             # Run only single gpu tests. Note the call to `-m "not require_dual_gpu"`
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --ignore=test/test_for_cli \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test \
                     ${CONTRIB_TESTS_FOLDER} \
                     | tee coverage_pytest.log
@@ -581,10 +595,10 @@ unit_test() {
                 echo "Running ONNX, PyTorch and Contrib tests which require at least 2 GPUs..."
                 (
                     set -o pipefail
-                    pytest -s \
+                    pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --ignore=test/test_for_cli \
                         -m "require_dual_gpu" \
-                        --durations=0 \
+                        --durations=${QUARK_PYTEST_DURATIONS} \
                         test \
                         ${CONTRIB_TESTS_FOLDER} \
                         | tee -a coverage_pytest.log
@@ -597,9 +611,9 @@ unit_test() {
             pip install -r quark/experimental/cli/requirements.txt
             (
                 set -o pipefail
-                pytest -s \
+                pytest "${PYTEST_LOG_FLAGS[@]}" \
                     -m "not require_dual_gpu" \
-                    --durations=0 \
+                    --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_cli/ \
                     | tee -a coverage_pytest.log
             )

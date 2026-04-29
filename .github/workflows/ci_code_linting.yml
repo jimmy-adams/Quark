@@ -172,6 +172,7 @@ jobs:
           PIP_CACHE_DIR=/tmp/pip_cache
           RUFF_CACHE_DIR=/tmp/.ruff_cache
           MYPY_CACHE_DIR=/tmp/.mypy_cache
+          QUARK_CI_VERBOSE=0
   spelling-with-spellcheck:
     name: "Spelling"
     runs-on: [Ubuntu]

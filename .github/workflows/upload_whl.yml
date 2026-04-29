@@ -169,6 +169,7 @@ jobs:
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
           QUARK_RELEASE=TRUE
+          QUARK_CI_VERBOSE=0
     - name: Build wheel (customer)
       if: env.build_type == 'customer'
       uses: ./.github/actions/docker_run_with_gpu
@@ -181,6 +182,7 @@ jobs:
         env-vars: |
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
+          QUARK_CI_VERBOSE=0
     - name: Unit test to validate generated wheel
       # TODO: This is actually not reusing the wheel generated in the previous step. Fix it!
       # each push on release branch will trigger unit tests, so skip the unit tests here.
@@ -201,6 +203,7 @@ jobs:
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           QUARK_TEST_WITH_SLOW=0
+          QUARK_CI_VERBOSE=0
     - name: Setup JFrog CLI
       uses: actions-ext/setup-jfrog-cli@v3.5.3
       env:
@@ -313,6 +316,7 @@ jobs:
           HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
+          QUARK_CI_VERBOSE=0
     - name: Rename Quark repo's .git/ subfolder
       run: |
         # Some `git` clients work with nested git repos (aka a github.com/amd/quark clone nested within internal quark repo),

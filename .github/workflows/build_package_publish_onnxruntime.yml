@@ -123,6 +123,7 @@ jobs:
           /scratch:/scratch
         env-vars: |
           GITHUB_WORKSPACE=${{github.workspace}}
+          QUARK_CI_VERBOSE=0
         command: |
           ${{github.workspace}}/tools/ci/build_onnxruntime_wheel.sh \
               ${{ needs.parse_workflow_inputs.outputs.onnxruntime_version }} \

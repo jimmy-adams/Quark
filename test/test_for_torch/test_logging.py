@@ -19,10 +19,10 @@ from quark.torch.utils.llm import preprocess_for_quantization
 
 def test_logging_levels():
     old_stderr = sys.stderr
-
     mystderr = StringIO()
     sys.stderr = mystderr
 
+    old_level = ScreenLogger._shared_level
     logger = ScreenLogger(__name__)
 
     logger.info("hehe")
@@ -42,6 +42,8 @@ def test_logging_levels():
         assert "huhu" in mystderr.getvalue()
         assert "hihi" in mystderr.getvalue()
 
+    # Restore global/shared logging level for subsequent tests in same process.
+    ScreenLogger.set_shared_level(old_level)
     sys.stderr = old_stderr
 
 

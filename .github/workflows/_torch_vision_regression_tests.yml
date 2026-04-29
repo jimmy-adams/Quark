@@ -145,6 +145,7 @@ jobs:
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           GITHUB_ACTIONS=True
           QUARK_EVAL_SAVE_TO_JSON_PATH=${{ github.workspace }}/logs_regression_test/experiment_report_vision_${{ matrix.model_name }}.json
+          QUARK_CI_VERBOSE=0
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

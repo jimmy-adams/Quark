@@ -139,6 +139,7 @@ jobs:
           LOCAL_MODEL_CACHE=/scratch/local_model_cache/
           WORKSPACE_ROOT_DIR=${{ github.workspace }}
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
+          QUARK_CI_VERBOSE=0
     - name: Upload logs
       uses: actions/upload-artifact@v3
       with:

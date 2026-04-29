@@ -6,9 +6,9 @@
 #
 
 set -e
-set -x
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${HERE}/utils.sh"
+configure_ci_verbose
 
 workspace_root_dir=${1}
 conda_env_name=${2}

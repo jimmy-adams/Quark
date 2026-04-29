@@ -173,6 +173,23 @@ You can manually trigger the kernel build workflow directly from the GitHub Acti
 
 This method allows you to trigger kernel builds without creating a Pull Request or modifying any files.
 
+##### CI Verbosity Control
+
+All CI workflows set `QUARK_CI_VERBOSE=0` to reduce log noise. This environment variable controls two things:
+
+* **Bash tracing**: When `QUARK_CI_VERBOSE=1`, scripts enable `set -x` so every command is printed before execution. When set to `0` (default), scripts use `set +x` for quieter output.
+* **Pytest output**: When `QUARK_CI_VERBOSE=1`, pytest runs with `-s` (verbose, live stdout). When set to `0` (default), pytest runs with `-q --tb=line --color=no` (compact output, one-line tracebacks).
+
+To enable verbose output for local debugging, export the variable before running scripts:
+
+```bash
+# Verbose mode (for debugging)
+export QUARK_CI_VERBOSE=1
+
+# Quiet mode (default)
+export QUARK_CI_VERBOSE=0
+```
+
 ##### Debugging CI warnings and errors
 
 The PR can raise warnings and/errors that must be addressed. Below is a summary of the main ones:

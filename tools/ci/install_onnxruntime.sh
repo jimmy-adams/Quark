@@ -6,8 +6,9 @@
 #
 
 set -e
-set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${THIS_DIR}/utils.sh"
+configure_ci_verbose
 
 _install_onnxruntime_from_artifactory() {
     onnxruntime_version=${1}    # e.g., 1.22.0

@@ -124,4 +124,6 @@ jobs:
           HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          QUARK_LOG_LEVEL=info
+          QUARK_CI_VERBOSE=0
           ${{ inputs.include-slow-tests == '1' && 'QUARK_TEST_WITH_SLOW=1' || '' }}

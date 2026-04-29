@@ -6,7 +6,9 @@
 #
 
 set -e
-set -x
+_THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${_THIS_DIR}/utils.sh"
+configure_ci_verbose
 
 python_version=${1}
 if [[ -z "${python_version}" ]]; then

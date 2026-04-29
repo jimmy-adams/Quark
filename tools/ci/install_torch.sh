@@ -6,8 +6,9 @@
 #
 
 set -e
-set -x
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${THIS_DIR}/utils.sh"
+configure_ci_verbose
 
 install_torch() {
     torch_version=${1}       # e.g., 2.9.0 or 2.7.1

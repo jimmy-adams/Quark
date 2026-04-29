@@ -128,6 +128,7 @@ jobs:
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           QUARK_SPHINX_SKIP_BUILD_TUTORIALS=1
           QUARK_NIGHTLY=TRUE
+          QUARK_CI_VERBOSE=0
     - name: Save wheel filename
       id: save_wheel_filename
       run: |
@@ -194,3 +195,4 @@ jobs:
           LOCAL_MODEL_CACHE=${{ env.LOCAL_MODEL_CACHE }}
           LOCAL_DATA_CACHE=${{ env.LOCAL_DATA_CACHE }}
           QUARK_TEST_WITH_SLOW=0
+          QUARK_CI_VERBOSE=0

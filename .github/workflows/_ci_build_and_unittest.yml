@@ -179,6 +179,8 @@ jobs:
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           QUARK_DEBUG_NAN=1
+          QUARK_LOG_LEVEL=info
+          QUARK_CI_VERBOSE=0
           ${{ inputs.include-slow-tests == '1' && 'QUARK_TEST_WITH_SLOW=1' || '' }}
     - name: Prepare code coverage files for upload as artifact
       if: ${{ inputs.with-code-coverage && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}

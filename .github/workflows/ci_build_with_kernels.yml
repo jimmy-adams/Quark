@@ -161,7 +161,8 @@ jobs:
         env-vars: |
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
-          LOG_LEVEL=DEBUG
+          LOG_LEVEL=INFO
+          QUARK_CI_VERBOSE=0
   compile-kernels-ubuntu-rocm:
     needs: [check-paths, check-github-label]
     if: needs.check-paths.outputs.should-run == 'true' || needs.check-github-label.outputs.has-include-quark-kernel-build-label == 'true' || github.event_name == 'workflow_dispatch'
@@ -235,7 +236,8 @@ jobs:
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
           LOCAL_MODEL_CACHE=/group/amdneuralopt/
           LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
-          LOG_LEVEL=DEBUG
+          LOG_LEVEL=INFO
+          QUARK_CI_VERBOSE=0
   # TODO: Add Runners and docker images with CUDA support
   # compile-kernels-ubuntu-cuda:
   #   needs: [check-paths, check-github-label]
@@ -314,7 +316,7 @@ jobs:
   #       -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
   #       -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \
   #       -e LOCAL_DATA_CACHE=${LOCAL_DATA_CACHE} \
-  #       -e LOG_LEVEL=DEBUG \
+  #       -e LOG_LEVEL=INFO \
   #       ${{ steps.docker-pull.outputs.image }} \
   #       bash -c "${{ github.workspace }}/tools/ci/test_kernel_build.sh \
   #         ${{ github.workspace }} \

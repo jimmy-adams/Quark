@@ -5,6 +5,19 @@
 # SPDX-License-Identifier: MIT
 #
 
+# QUARK_CI_VERBOSE=0 (default): quiet logs, no progress bars. Set to 1 for xtrace debugging.
+configure_ci_verbose() {
+    if [[ "${QUARK_CI_VERBOSE:-0}" == "1" ]]; then
+        set -x
+        unset TQDM_DISABLE
+        unset HF_HUB_DISABLE_PROGRESS_BARS
+    else
+        set +x
+        export TQDM_DISABLE=1
+        export HF_HUB_DISABLE_PROGRESS_BARS=1
+    fi
+}
+
 # Function to count the number of devices specified in CUDA_VISIBLE_DEVICES
 #
 # Usage: count_cuda_visible_devices
