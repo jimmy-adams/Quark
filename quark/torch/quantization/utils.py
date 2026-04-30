@@ -5,15 +5,18 @@
 
 import gc
 import re
+from dataclasses import dataclass
 from typing import Any
 
 import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from quark.common.data_type import BaseFP8_E5M3
 from quark.common.utils.import_utils import is_transformers_available
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.torch.quantization.config.type import Dtype
+from quark.torch.utils.torch_utils import setattr_recursive
 
 if is_transformers_available():
     from transformers.feature_extraction_utils import BatchFeature
@@ -23,6 +26,24 @@ logger = ScreenLogger(__name__)
 MOE_EXPERT_INPUT_QUANTIZER_PATTERN = re.compile(
     r"^(.*\.mlp\.experts\.)\d+\.(gate_proj|up_proj|down_proj|w1|w3|w2|v1|linear|linear_v|linear_1)\._?input_quantizer(?:\.(\d+))?$"
 )
+
+
+def is_aiter_available() -> bool:
+    """Backward-compatible proxy for Aiter availability checks."""
+    from quark.torch.kernel.aiter import is_aiter_available as _is_aiter_available
+
+    return _is_aiter_available()
+
+
+@dataclass(frozen=True)
+class RuntimeOptions:
+    """Runtime toggles for native inference conversion."""
+
+    # Select native linear implementation at conversion time.
+    # Supported values: "auto", "fp8_per_tensor".
+    native_linear_mode: str = "auto"
+    # Enable preshuffle kernels for the FP8 per-tensor native linear.
+    use_preshuffle: bool = False
 
 
 def clear_memory(weight: torch.Tensor | None = None) -> None:
@@ -275,6 +296,121 @@ def count_calibration_tokens(
             return 0
 
     return total_tokens
+
+
+def enable_native_inference(
+    model: nn.Module,
+    *,
+    runtime_options: RuntimeOptions | None = None,
+) -> int:
+    """
+    Enable native inference mode for quantized linear layers in the model.
+
+    Replaces eligible ``QuantLinear`` / ``QParamsLinear`` modules with
+    Aiter-backed native inference layers that use optimized AMD GEMM
+    kernels for FP8 inference. Export compatibility is preserved through
+    shared state_dict serialization helpers.
+
+    This can be called directly on a quantized model:
+    ``QuantLinear -> NativeInferenceLinear`` conversion is handled internally.
+
+    When preshuffle is enabled (via ``runtime_options.use_preshuffle``), the
+    weight is shuffled in-place (~1× weight memory); ``state_dict()``
+    temporarily un-shuffles for export.
+
+    To revert back to the export-format module (``QParamsLinear`` with the
+    ``scaled_mm`` / dequant fallback forward path), call
+    :py:func:`disable_native_inference` directly — there is no boolean toggle.
+
+    :param torch.nn.Module model: The quantized model containing
+        ``QuantLinear`` / ``QParamsLinear`` layers.
+    :param RuntimeOptions runtime_options: Runtime conversion options,
+        including native linear selection and preshuffle behavior.
+    :return: Number of layers converted.
+    :rtype: int
+    :raises ImportError: If Aiter is not installed.
+    """
+    from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+    from quark.torch.kernel.aiter import is_aiter_available
+    from quark.torch.quantization.nn.modules import QuantLinear
+    from quark.torch.quantization.nn.modules.aiter_fp8_inference_linear import (
+        aiter_native_linear_from_module,
+    )
+    from quark.torch.quantization.nn.modules.native_inference_linear_common import (
+        NativeInferenceLinear,
+        NativeInferenceMode,
+    )
+
+    if not is_aiter_available():
+        raise ImportError(
+            "Native inference requires AMD Aiter. Please install Aiter from https://github.com/ROCm/aiter"
+        )
+
+    options = runtime_options or RuntimeOptions()
+    mode_map = {
+        "auto": None,
+        "fp8_per_tensor": NativeInferenceMode.FP8_PER_TENSOR,
+    }
+    if options.native_linear_mode not in mode_map:
+        raise ValueError(
+            f"Unsupported RuntimeOptions.native_linear_mode='{options.native_linear_mode}'. "
+            f"Supported values: {list(mode_map.keys())}."
+        )
+    forced_mode = mode_map[options.native_linear_mode]
+
+    replacements: list[tuple[str, nn.Module]] = []
+    for name, module in model.named_modules():
+        if isinstance(module, NativeInferenceLinear):
+            continue
+
+        is_convertible_source = isinstance(module, QParamsLinear | QuantLinear)
+        if is_convertible_source and getattr(module, "weight_quantizer", None) is not None:
+            try:
+                native_layer = aiter_native_linear_from_module(
+                    module,
+                    use_preshuffle=options.use_preshuffle,
+                    forced_mode=forced_mode,
+                )
+                replacements.append((name, native_layer))
+            except (ValueError, ImportError) as e:
+                logger.warning(
+                    f"Could not enable native inference for '{name}': {e}. Layer will use fallback forward path."
+                )
+
+    for name, native_layer in replacements:
+        setattr_recursive(model, name, native_layer)
+
+    logger.info(f"Native inference enabled for {len(replacements)} layers.")
+    return len(replacements)
+
+
+def disable_native_inference(model: nn.Module) -> int:
+    """
+    Convert native inference layers back to base ``QParamsLinear``.
+
+    The base ``QParamsLinear.forward()`` uses ``scaled_mm`` (FP8 per-tensor)
+    or ``dequant + F.linear`` as a fallback, so no Aiter dependency is needed
+    after disabling.
+
+    :param torch.nn.Module model: The model containing native inference layers.
+    :return: Number of layers converted back to base ``QParamsLinear``.
+    :rtype: int
+    """
+    from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
+    from quark.torch.quantization.nn.modules.native_inference_linear_common import (
+        NativeInferenceLinear,
+    )
+
+    replacements: list[tuple[str, QParamsLinear]] = []
+    for name, module in model.named_modules():
+        if isinstance(module, NativeInferenceLinear):
+            replacements.append((name, module.to_qparams_linear()))
+
+    for name, qpl in replacements:
+        setattr_recursive(model, name, qpl)
+
+    logger.info(f"Native inference disabled for {len(replacements)} layers.")
+    return len(replacements)
 
 
 def _compute_observer_amax_from_quantizer(module: torch.nn.Module) -> float | None:

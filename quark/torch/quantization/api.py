@@ -56,8 +56,11 @@ from quark.torch.quantization.tensor_quantize import (
     enable_or_disable_quantizer,
 )
 from quark.torch.quantization.utils import (
+    RuntimeOptions,
     count_calibration_tokens,
     deep_compare,
+    disable_native_inference,
+    enable_native_inference,
     sync_moe_expert_input_quantizer_qparams,
 )
 from quark.torch.utils import (
@@ -83,7 +86,7 @@ from quark.torch.quantization.debug import check_scale_stats, collect_quantizati
 if is_safetensors_available():
     from safetensors.torch import load_file
 
-__all__ = ["ModelQuantizer", "load_params"]
+__all__ = ["ModelQuantizer", "load_params", "enable_native_inference", "disable_native_inference", "RuntimeOptions"]
 
 logger = ScreenLogger(__name__)
 
@@ -344,7 +347,9 @@ class ModelQuantizer:
     @torch.no_grad()
     @profile_scope(ProfileStep.FREEZE_MODEL)
     def freeze(
-        model: nn.Module | torch.fx.GraphModule, quantize: bool | None = None
+        model: nn.Module | torch.fx.GraphModule,
+        quantize: bool | None = None,
+        runtime_options: RuntimeOptions | None = None,
     ) -> nn.Module | torch.fx.GraphModule:
         """
         Freezes the quantized model by replacing ``FakeQuantize`` modules with ``FrozenFakeQuantize`` modules.
@@ -353,6 +358,7 @@ class ModelQuantizer:
 
         :param torch.nn.Module model: The neural network model containing quantized layers.
         :param Optional[bool] quantize: Whether to effectively quantize weights, moving away from soft weights that are quantized on the fly to e.g. `QuantLinear.weight` actually holding the fake quantized weights. This can be disabled e.g. if we would like simply to move to use ``FrozenFakeQuantize`` from a model using ``QuantLinear`` that is already holding the fake quantized weights in high-precision. Defaults to ``True`` for PyTorch eager models, and ``False`` for FX graph models.
+        :param Optional[RuntimeOptions] runtime_options: Runtime toggles controlling native inference conversion (native linear mode selection, preshuffle, in-place strategy). If provided, native inference conversion is enabled after freeze.
 
         :return: The modified model with ``FakeQuantize`` modules replaced by ``FrozenFakeQuantize`` modules.
         :rtype: torch.nn.Module
@@ -446,6 +452,10 @@ class ModelQuantizer:
         # Clear cache after freeze to release any remaining memory
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+
+        if runtime_options is not None:
+            logger.info("Freeze: enabling native inference layers (direct from quantized linears)...")
+            enable_native_inference(model, runtime_options=runtime_options)
 
         logger.info("Freeze model end.")
         return model

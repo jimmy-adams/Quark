@@ -53,10 +53,6 @@ def _version_meets_min(current: str, minimum: str) -> bool:
     if parsed is None:
         return False
     return parsed >= version.parse(minimum)
-    parsed = _parse_version_safe(current)
-    if parsed is None:
-        return False
-    return parsed >= version.parse(minimum)
 
 
 def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cover
@@ -71,7 +67,7 @@ def _is_package_available(pkg_name: str) -> tuple[bool, str]:  # pragma: no cove
             # Primary method to get the package version
             package_version = importlib.metadata.version(pkg_name)
         except importlib.metadata.PackageNotFoundError:
-            # Fallback method: Only for "torch"/"triton"/"PIL"
+            # Fallback method: packages that may be importable without metadata.
             if pkg_name in ["torch", "triton", "PIL", "aiter"]:
                 try:
                     package = importlib.import_module(pkg_name)

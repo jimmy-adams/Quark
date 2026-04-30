@@ -18,6 +18,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.torch import (
     LLMTemplate,
     ModelQuantizer,
+    RuntimeOptions,
     export_gguf,
     export_onnx,
     export_safetensors,
@@ -287,7 +288,12 @@ def main(args: argparse.Namespace) -> None:
 
         # After quantization, freeze models - moving from soft weights that are quantized on the fly
         # to e.g. `QuantLinear.weight` actually holding the fake quantized weights.
-        model = quantizer.freeze(model)
+        runtime_options = None
+        if args.enable_native_inference:
+            runtime_options = RuntimeOptions(
+                native_linear_mode=args.native_linear_mode,
+            )
+        model = quantizer.freeze(model, runtime_options=runtime_options)
 
     if args.model_export is not None:
         if args.custom_mode != "quark" and args.export_weight_format == "fake_quantized":
@@ -475,6 +481,18 @@ if __name__ == "__main__":
         nargs="*",  # Allows to pass a list of strings
         default=None,  # Default is None to allow model-specific layer exclusion
         help='List of layers to exclude from quantization. Default depends on model type. Usage: `--exclude_layers "*down_proj*" "*31.fc*" "*k_proj"`. To avoid excluding layers at all, simply use `--exclude_layers` without any argument.',
+    )
+    parser.add_argument(
+        "--enable_native_inference",
+        action="store_true",
+        help="Enable native inference layer conversion during freeze().",
+    )
+    parser.add_argument(
+        "--native_linear_mode",
+        type=str,
+        default="auto",
+        choices=["auto", "fp8_per_tensor"],
+        help="Native linear implementation mode used when native inference is enabled.",
     )
 
     # Argument for reloading

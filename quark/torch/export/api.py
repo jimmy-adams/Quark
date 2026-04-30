@@ -1097,7 +1097,7 @@ def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: s
                 qparams_linear_cls = QParamsLinear
 
             qparams_linear = qparams_linear_cls.from_module(
-                float_module,
+                linear=float_module,
                 custom_mode=custom_mode,
                 pack_method=pack_method,
                 algo_config=quantization_config.algo_config,
