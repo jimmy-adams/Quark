@@ -1005,9 +1005,10 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
     a_bo_size = size_map["in0"];
     // output for gate_up - will be re-used for general activations input
     c_bo_size = size_map["out"];
-    if (mladfVersion() == MladfVersion::v2) {
+    if (size_map.find("scratch") != size_map.end()) {
       size_t scratch_bo_size = size_map["scratch"];
       scratch_size = std::max(scratch_size, alignTo4096(scratch_bo_size));
+      has_scratch_buffer_ = true;
     }
   }
 
@@ -1051,7 +1052,7 @@ void AMDQMoEKernel::UpdateSharedBuffer(size_t kernel_size) {
     c_bo_size = std::max(c_bo_size, size_map["out"]);
 
     down_out_size = size_map["out"];
-    if (mladfVersion() == MladfVersion::v2) {
+    if (has_scratch_buffer_) {
       size_t scratch_bo_size = size_map["scratch"];
       scratch_size = std::max(scratch_size, alignTo4096(scratch_bo_size));
     }
@@ -1097,7 +1098,8 @@ static void execute_batched_matmul(
     ryzenai::mladfmatmulbias<uint16_t, int8_t, uint16_t, uint16_t>>& gemm,
   const int64_t mat_k, const int64_t mat_n, const int64_t block_size,
   const int64_t packed_expert_sz,
-  const std::map<size_t, const std::uint8_t*>& packed_expert_ptrs
+  const std::map<size_t, const std::uint8_t*>& packed_expert_ptrs,
+  const MladfVersion& version
 ) {
   const auto num_experts_sched = expert_to_seq_ids.size();
   size_t expert_idx = 0;
@@ -1116,7 +1118,8 @@ static void execute_batched_matmul(
     //       alternatively can overlap mapping/binding of FC2 with NPU
     //       exectution with dynamic loading of experts
 #ifdef _WIN32
-    const bool sync = (num_experts_sched == expert_idx);
+    const bool sync =
+      (num_experts_sched == expert_idx) || (version == MladfVersion::aie4_v1);
 #else
     // on Linux, cannot execute in async mode: xrt::run objects go out of scope
     // in DD eager execute. Windows makes a copy unlike Linux
@@ -1292,7 +1295,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     ss_->gate_up_gemm_->create_bo(res->ptr, res->len, 1, kGemmBOsSelector);
   }
 
-  if (mladfVersion() == MladfVersion::v2) {
+  if (has_scratch_buffer_) {
     if (auto res = shared_buffer_.Validate(
           "scratch", ss_->gemm_last_scratch_ptr_, ss_->gemm_last_scratch_len_
         )) {
@@ -1363,7 +1366,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     expert_attributes_[kFC1Idx].N_fc, expert_attributes_[kFC1Idx].block_size_fc,
     expert_attributes_[kFC1Idx].packed_expert_sz_fc +
       expert_attributes_[kFC2Idx].packed_expert_sz_fc,
-    packed_fc_ptrs_
+    packed_fc_ptrs_, mladfVersion()
   );
 
   // TODO: can remove once general_activation on npu
@@ -1405,7 +1408,7 @@ void AMDQMoEKernel::Compute(OrtKernelContext* context) {
     expert_attributes_[kFC2Idx].N_fc, expert_attributes_[kFC2Idx].block_size_fc,
     expert_attributes_[kFC1Idx].packed_expert_sz_fc +
       expert_attributes_[kFC2Idx].packed_expert_sz_fc,
-    packed_fc_ptrs_
+    packed_fc_ptrs_, mladfVersion()
   );
 
   // need this with scatter on CPU
