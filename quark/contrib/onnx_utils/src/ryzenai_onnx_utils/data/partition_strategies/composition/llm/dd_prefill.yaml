@@ -6,6 +6,7 @@ setup:
     - llm.fusion.split_qkv
     - fastgelu_to_gelu
     - llm.expand_broadcast_elwise
+    - llm.extract_rope
 passes:
     - llm.dd
 cleanup:
