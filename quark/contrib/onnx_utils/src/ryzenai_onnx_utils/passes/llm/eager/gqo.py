@@ -15,6 +15,34 @@ from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
 _logger = logging.getLogger(__name__)
 
 
+def _all_matmulnbits_are_int4(subgraph: list[onnx.NodeProto], pass_id: str) -> bool:
+    """
+    Return True iff every MatMulNBits node in the matched subgraph has bits=4.
+
+    The RyzenAI EP / DD `mladfmatmulbias` kernel only supports 4-bit weights.
+    Mixed-bit models (e.g. KLD-calibrated INT4/INT8 builds such as
+    `Qwen3-8B-ONNX/.../cpu-int4-kld-block-128`) include `MatMulNBits` nodes with
+    `bits=8`. Fusing such nodes into a `com.ryzenai::GQO` op and then trying to
+    pack the 8-bit weights with the 4-bit packer used to either emit a
+    misleading "K/N dims not supported" warning (because the K computation in
+    `preprocess_matmulnbits_packed_weights` doubled the real K) or, in the
+    SSMLP/GQO add-npu-weights pass, segfault inside the C++ packer.
+    Reject the match early so the original ONNX-spec ops survive.
+    """
+    for node in subgraph:
+        if node.op_type != "MatMulNBits":
+            continue
+        bits = ryzenai_onnx_utils.matcher.get_attribute(node, "bits", 4)
+        if bits != 4:
+            _logger.warning(
+                f"GQO pass {pass_id}: skipping fusion because MatMulNBits node "
+                f"{node.name!r} has unsupported bits={bits}; only bits=4 is supported "
+                "by the RyzenAI EP. The matched subgraph will be left unchanged."
+            )
+            return False
+    return True
+
+
 def add_casts(
     before_cast_inputs: list[str],
     before_cast_outputs: list[str],
@@ -75,6 +103,9 @@ def replacement(
     domain = params.get_domain("GQO")
     gqa = subgraph[-2]
     matmul = subgraph[-1]
+
+    if not _all_matmulnbits_are_int4(subgraph, pass_id):
+        return subgraph, [], []
 
     assert len(gqa.input) == 12, f"Got {len(gqa.input)} expected 12 inputs for GQA"
     assert len(matmul.input) == 6, f"Got {len(matmul.input)} expected 6 inputs for following matmul"

@@ -4,11 +4,41 @@
 This pass replaces SSMLP and SSGMLP subgraphs with their respective custom ops.
 """
 
+import logging
+
 import onnx
 
 import ryzenai_onnx_utils.matcher
 import ryzenai_onnx_utils.transform.cast as cast
 from ryzenai_onnx_utils.typing import PassOutputArgs, SubPass
+
+_logger = logging.getLogger(__name__)
+
+
+def _all_matmulnbits_are_int4(subgraph: list[onnx.NodeProto], pass_id: str, op_type: str) -> bool:
+    """
+    Return True iff every MatMulNBits node in the matched subgraph has bits=4.
+
+    The RyzenAI EP / DD `mladfmatmulbias` kernel only supports 4-bit weights.
+    Mixed-bit models (e.g. KLD-calibrated INT4/INT8 builds such as
+    `Qwen3-8B-ONNX/.../cpu-int4-kld-block-128`) include `MatMulNBits` nodes with
+    `bits=8`. Fusing such nodes into a `com.ryzenai::SSMLP` / `SSGMLP` op and
+    then trying to pack the 8-bit weights with the 4-bit packer used to
+    segfault inside the C++ packer (exit code 0xC0000005). Reject the match
+    early so the original ONNX-spec ops survive.
+    """
+    for node in subgraph:
+        if node.op_type != "MatMulNBits":
+            continue
+        bits = ryzenai_onnx_utils.matcher.get_attribute(node, "bits", 4)
+        if bits != 4:
+            _logger.warning(
+                f"{op_type} pass {pass_id}: skipping fusion because MatMulNBits node "
+                f"{node.name!r} has unsupported bits={bits}; only bits=4 is supported "
+                "by the RyzenAI EP. The matched subgraph will be left unchanged."
+            )
+            return False
+    return True
 
 
 def get_before_cast_outputs(ssln_1: onnx.NodeProto) -> list[str]:
@@ -237,6 +267,16 @@ def replacement(
 ) -> PassOutputArgs:
     is_ssmlp = len(subgraph) == 8
     is_ssmlp_with_mul = len(subgraph) == 10
+
+    if is_ssmlp:
+        op_type_label = "SSMLP"
+    elif is_ssmlp_with_mul:
+        op_type_label = "SSMLPMul"
+    else:
+        op_type_label = "SSGMLP"
+
+    if not _all_matmulnbits_are_int4(subgraph, pass_id, op_type_label):
+        return subgraph, [], []
 
     if is_ssmlp:
         (

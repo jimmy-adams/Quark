@@ -365,7 +365,23 @@ def preprocess_matmulnbits_packed_weights(
     (weight, scales, zero_point, bias, asymmetric_quant, mladf_version) = _extract_arrays(
         node, start_index, extractor, n, bias_offset
     )
-    wts_k = math.prod(weight.shape[1:]) * 2
+    # Recover K from the MatMulNBits weight initializer shape. ONNX layout for
+    # MatMulNBits is `[N, K // block_size, block_size * bits / 8]`, so the
+    # number of original K elements is `prod(shape[1:]) * (8 / bits)`. The
+    # RyzenAI EP / DD `mladfmatmulbias` kernel only supports 4-bit weights,
+    # but we keep the formula general (and assert below) so that mixed-bit
+    # models -- e.g. KLD-calibrated INT4/INT8 builds like
+    # `Qwen3-8B-ONNX/.../cpu-int4-kld-block-128` -- fail loudly with a clean
+    # Python error rather than silently feeding the wrong K to the C++ packer
+    # (which previously caused either a misleading "K/N not supported" DD
+    # error or, worse, a native SEH access violation in the SSMLP path).
+    bits = ryzenai_onnx_utils.matcher.get_attribute(node, "bits", 4)
+    assert bits == 4, (
+        f"MatMulNBits {node.name} has bits={bits}; only bits=4 is supported by the "
+        "RyzenAI EP. Mixed-bit / KLD-calibrated models must be re-quantized to pure "
+        "INT4 (e.g. via the OGA model builder with `-p int4` and no kld variant)."
+    )
+    wts_k = math.prod(weight.shape[1:]) * (8 // bits)
 
     bias_enable = bias_offset is not None
     attr = Attributes()
