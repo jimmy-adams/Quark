@@ -212,7 +212,12 @@ def main(args: argparse.Namespace) -> None:
         )
         args.skip_quantization = True
 
-    model_type = model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
+    architectures = getattr(model.config, "architectures", None) or []
+    model_type = (
+        model.config.model_type
+        if hasattr(model.config, "model_type")
+        else (architectures[0] if architectures else None)
+    )
     tokenizer = get_tokenizer(
         args.model_dir, max_seq_len=args.seq_len, model_type=model_type, trust_remote_code=args.trust_remote_code
     )
@@ -265,8 +270,11 @@ def main(args: argparse.Namespace) -> None:
     if not args.skip_quantization:
         preprocess_for_quantization(model)
 
+        architectures = getattr(model.config, "architectures", None) or []
         model_config_type = (
-            model.config.model_type if hasattr(model.config, "model_type") else model.config.architectures[0]
+            model.config.model_type
+            if hasattr(model.config, "model_type")
+            else (architectures[0] if architectures else None)
         )
 
         quant_config = _build_quant_config(args, model_config_type)
