@@ -14,6 +14,12 @@ optuna
 plotly
 pytest>=9.0
 pytest-cov>=6.0.0
+# Pin: safetensors 0.8.0rc0 has a regression in the load_file -> modify dict
+# -> save_file (same path) flow that produces a zero-filled output file.
+# Repros test/test_for_torch/test_hf_export_import.py::test_checkpoint_conversion_mapping
+# in CI on any torch-touching PR. See PR description for the full investigation.
+# Relax this upper bound once an upstream safetensors release lands the fix.
+safetensors>=0.5,<0.8
 torchsummary
 trl>=0.28.0
 # transformers is NOT listed here - it's installed separately in CI with specific versions from workflow matrix
