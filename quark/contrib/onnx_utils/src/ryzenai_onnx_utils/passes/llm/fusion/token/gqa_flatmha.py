@@ -77,6 +77,7 @@ def create_sin_cos_cache(
     sin_name: str,
     cos_name: str,
     mladf_version: strategy_builder.MladfVersion,
+    pos_ids: str,
 ) -> tuple[list[onnx.NodeProto], list[onnx.TensorProto], list[onnx.ValueInfoProto], str]:
     """
     Build sin/cos rope cache and return it as an initializer (not a Constant node)
@@ -116,14 +117,33 @@ def create_sin_cos_cache(
         sin_cos_cache.shape,
     )
     new_tvis.append(new_tvi)
-    # this name comes from hybrid_llm_pad_attention_mask pass
-    attn_mask_name = "attention_mask_const_int64"
+
+    extra_nodes = []
+    # if dynamic pos_ids are being used, we need to use that to slice the cache instead of using
+    # the attention mask
+    if pos_ids:
+        attn_mask_name = "pos_ids_squeezed"
+        reshape_shape_node, reshape_shape_tvi = ryzenai_onnx_utils.matcher.get_integer_const_by_value(1, extractor)
+        if reshape_shape_node is not None and reshape_shape_tvi is not None:
+            extra_nodes.append(reshape_shape_node)
+            new_tvis.append(reshape_shape_tvi)
+        reshape_node = onnx.helper.make_node(
+            "Reshape",
+            inputs=[pos_ids, "const_1"],
+            outputs=[attn_mask_name],
+            name="pos_ids_reshape_to_1d",
+        )
+        extra_nodes.append(reshape_node)
+        new_tvis.append(onnx.helper.make_tensor_value_info(attn_mask_name, onnx.TensorProto.INT64, [1]))
+    else:
+        # this name comes from hybrid_llm_pad_attention_mask pass
+        attn_mask_name = "attention_mask_const_int64"
     sliced_rope_name, slice_nodes, slice_inits, slice_tvis = add_rope_cache_slice(
         sin_cos_cache_tensor, attn_mask_name, extractor
     )
     new_tvis.extend(slice_tvis)
     new_initializers = [sin_cos_cache_tensor, *slice_inits]
-    return slice_nodes, new_initializers, new_tvis, sliced_rope_name
+    return [*extra_nodes, *slice_nodes], new_initializers, new_tvis, sliced_rope_name
 
 
 def add_attention_mask(extractor: onnx.utils.Extractor) -> tuple[list[onnx.NodeProto], list[onnx.ValueInfoProto]]:
@@ -477,8 +497,10 @@ def replacement(
             # use name from hybrid_llm_pad_sin_cos_cache pass
             tensor_name = "sin_cos_cache_padded"
         else:
+            use_dyn_pos_ids = params.get_bool_attr("dyn_pos_ids", False)
+            pos_ids = gqa.input[9] if use_dyn_pos_ids else ""
             nodes, sin_cos_inits, sin_cos_cache_tvi, tensor_name = create_sin_cos_cache(
-                extractor, sin_cache_name, cos_cache_name, mladf_version
+                extractor, sin_cache_name, cos_cache_name, mladf_version, pos_ids
             )
             new_nodes.extend(nodes)
             new_initializers.extend(sin_cos_inits)
