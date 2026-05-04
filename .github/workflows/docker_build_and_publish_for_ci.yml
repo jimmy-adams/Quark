@@ -108,7 +108,7 @@ jobs:
   build-docker-images:
     needs: parse_workflow_inputs
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         accelerator-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_accelerator_version) }}
         os-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_os_version) }}
