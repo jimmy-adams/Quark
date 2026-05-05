@@ -87,7 +87,48 @@ jobs:
           QUARK_DISABLE_COMPILE=1
           QUARK_CI_VERBOSE=0
     - name: Upload logs
+      if: always()  # Upload logs even if tests fail
       uses: actions/upload-artifact@v3
       with:
         name: weekly_regression_logs_timm
         path: ${{ github.workspace }}/logs_regression_test/*
+    - name: Analyze Timm results and generate email
+      if: always()
+      run: |
+        python tools/ci/analyze_timm_results.py \
+          --analyze_log ${{ github.workspace }}/logs_regression_test/analyze_timm.log \
+          --output_html ${{ github.workspace }}/email_body.html \
+          --run_url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+    - name: Generate email recipients
+      if: always()
+      id: generate_recipients
+      run: |
+        echo "Event name: ${{ github.event_name }}"
+
+        if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          trigger_email="${{ github.actor }}@amd.com"
+          echo "Manual dispatch detected. Only sending to: ${trigger_email}"
+          echo "recipients=${trigger_email}" >> ${GITHUB_OUTPUT}
+          exit 0
+        fi
+
+        base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
+        fixed_recipient="haoliang.tan@amd.com"
+        processed_base=$(printf '%s' "${base_recipients}" | tr '[:upper:]' '[:lower:]' | awk -F',' '{for(i=1;i<=NF;i++) if($i != "") print $i}' | sort -u)
+        all_recipients=$({ printf '%s\n' "${processed_base}"; printf '%s\n' "${fixed_recipient}"; } | awk 'NF' | sort -u | paste -sd ',' -)
+
+        echo "Combined recipients: ${all_recipients}"
+        echo "recipients=${all_recipients}" >> ${GITHUB_OUTPUT}
+    - name: Send email notification
+      if: always() && steps.generate_recipients.outputs.recipients != ''
+      uses: actions-ext/dawidd6-action-send-mail@v6
+      with:
+        server_address: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_ADDRESS }}
+        server_port: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_SERVER_PORT }}
+        username: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USERNAME }}
+        password: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_PASSWORD }}
+        subject: "Weekly Timm Examples Results of Quark ${{ github.ref_name }} branch"
+        to: ${{ steps.generate_recipients.outputs.recipients }}
+        from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
+        html_body: file://${{ github.workspace }}/email_body.html
+        secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
