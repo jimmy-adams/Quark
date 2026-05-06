@@ -20,6 +20,7 @@ from quark.common.profiler import (
 from quark.common.profiler.metrics.disk_checkpoint import DiskReadMbMetric, DiskWriteMbMetric
 from quark.common.profiler.metrics.disk_summary import TotalDiskReadMbMetric, TotalDiskWriteMbMetric
 from quark.common.profiler.utils import get_disk_io, init_disk_io_profiling
+from quark.common.utils.testing_utils import require_torch_cuda
 
 
 class TestProfiler(unittest.TestCase):
@@ -616,6 +617,26 @@ class TestProfiler(unittest.TestCase):
             with open(self.output_file) as f:
                 content = f.read()
                 self.assertIn("peak_gpu_memory_mb: 200.0", content)
+
+    @require_torch_cuda
+    def test_log_torch_memory(self):
+        GlobalProfiler.log_torch_memory("test_tag")
+        GlobalProfiler.log_torch_memory()
+
+    @patch("torch.cuda.is_available", return_value=False)
+    def test_log_torch_memory_no_cuda(self, _mock_available: MagicMock) -> None:
+        GlobalProfiler.log_torch_memory("test_tag")
+
+    @patch("torch.cuda.device_count", return_value=2)
+    @patch("torch.cuda.mem_get_info", return_value=(4 * 1024**3, 8 * 1024**3))
+    @patch("torch.cuda.memory_reserved", return_value=2 * 1024**3)
+    @patch("torch.cuda.memory_allocated", return_value=1 * 1024**3)
+    @patch("torch.cuda.is_available", return_value=True)
+    def test_log_torch_memory_mocked(
+        self, _mock_available, _mock_allocated, _mock_reserved, _mock_mem_info, _mock_device_count
+    ):
+        GlobalProfiler.log_torch_memory("test_tag")
+        GlobalProfiler.log_torch_memory()
 
     @patch.dict(os.environ, {"QUARK_PROFILING": "1"}, clear=True)
     def test_get_global_profiler(self):

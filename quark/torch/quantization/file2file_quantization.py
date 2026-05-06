@@ -56,6 +56,7 @@ from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, ScaleType
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
+from quark.torch.utils.llm.config import get_quantization_config
 from quark.torch.utils.pack import create_pack_method
 
 logger = ScreenLogger(__name__)
@@ -351,31 +352,6 @@ def _get_model_dtype_from_hf_model_config(
     if isinstance(huggingface_config_dtype_string, str) and huggingface_config_dtype_string.lower() != "auto":
         return Dtype.from_str(huggingface_config_dtype_string).to_torch_packed_dtype()
     return _FILE2FILE_DEFAULT_MODEL_DTYPE
-
-
-def _get_quantization_config(hf_model_config: dict[str, Any] | None) -> dict[str, Any] | None:
-    """
-    Get quantization config from model config.
-
-    Supports both pure LLM format (``hf_model_config["quantization_config"]``) and
-    VLM/multimodal format (``hf_model_config["text_config"]["quantization_config"]``).
-
-    :param dict | None hf_model_config: Model config dictionary.
-
-    :return: Quantization config dict or None if not found.
-    :rtype: dict[str, Any] | None
-    """
-    if hf_model_config is None:
-        return None
-
-    if "quantization_config" in hf_model_config:
-        # Pure LLM format: hf_model_config["quantization_config"]
-        return hf_model_config["quantization_config"]
-    elif "text_config" in hf_model_config and "quantization_config" in hf_model_config["text_config"]:
-        # VLM/multimodal format: hf_model_config["text_config"]["quantization_config"]
-        return hf_model_config["text_config"]["quantization_config"]
-
-    return None
 
 
 def _recover_compressed_tensors_weights(
@@ -846,7 +822,7 @@ def _load_safetensor_with_recover(
     :rtype: dict[str, torch.Tensor]
     """
     # Try to determine quantization method from hf_model_config
-    hf_quant_config_dict = _get_quantization_config(hf_model_config)
+    hf_quant_config_dict = get_quantization_config(hf_model_config)
 
     if hf_quant_config_dict is not None:
         hf_quant_method = hf_quant_config_dict.get("quant_method")
@@ -1287,7 +1263,7 @@ def quantize_model_per_safetensor(
     hf_model_config = _get_hf_model_config(pretrained_model_path)
     model_dtype = _get_model_dtype_from_hf_model_config(hf_model_config)
 
-    quant_config_dict = _get_quantization_config(hf_model_config)
+    quant_config_dict = get_quantization_config(hf_model_config)
     is_fp8_model = quant_config_dict is not None and quant_config_dict.get("quant_method") == "fp8"
 
     if is_fp8_model and not str(device).startswith("cuda"):

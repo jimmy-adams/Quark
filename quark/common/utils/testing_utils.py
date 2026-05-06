@@ -64,6 +64,9 @@ TEST_WITH_SLOW = os.getenv("QUARK_TEST_WITH_SLOW", "0") == "1"
 # Used with TEST_WITH_SLOW to run either slow or fast tests **only**.
 TEST_SKIP_FAST = os.getenv("QUARK_TEST_SKIP_FAST", "0") == "1"
 
+# Enables extensive/local-only tests (disabled by default)
+TEST_WITH_EXTENSIVE = os.getenv("QUARK_EXTENSIVE_TEST", "0") == "1"
+
 
 def find_repo_root(start_path: Path | None = None) -> Path:
     """Find the repository root directory by looking for marker files.
@@ -425,6 +428,20 @@ def slow_test(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
 def slow_test_if(condition: bool) -> Callable[[Any], Any]:
     """Decorator to mark test as slow if `condition` is `True`."""
     return slow_test if condition else lambda fn: fn
+
+
+def local_test_only(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:  # pragma: no cover
+    """Marks the test as local-only (extensive) and skips it unless QUARK_EXTENSIVE_TEST=1 is set.
+    These tests are too heavy or environment-specific for CI and are useful only for local debugging.
+    """
+
+    @wraps(fn)
+    def wrapper(*args: tuple[Any] | None, **kwargs: dict[Any, Any] | None) -> None:
+        if not TEST_WITH_EXTENSIVE:
+            pytest.skip("Skipping extensive test; set QUARK_EXTENSIVE_TEST=1 to enable.")
+        return fn(*args, **kwargs)
+
+    return wrapper
 
 
 def skip_if_no_gpu(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:

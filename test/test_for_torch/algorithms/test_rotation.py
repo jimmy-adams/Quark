@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 import copy
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -29,6 +28,7 @@ from transformers.loss.loss_utils import fixed_cross_entropy
 from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.common.utils.testing_utils import (
     FROM_PRETRAINED_KWARGS,
+    local_test_only,
     require_torch_cuda,
     require_vllm,
     slow_test,
@@ -712,9 +712,7 @@ def func_test_trained_rotation_non_destructive(
     # TODO: there is an issue in this test with fusing R1 in case quantization is used, not sure why. This case is tested in test_trained_rotation_correctness anyway.
 
 
-@pytest.mark.skipif(
-    os.environ.get("QUARK_EXTENSIVE_TEST", "0") == "0", reason="skipping in the CI as useful only for local debugging"
-)
+@local_test_only
 @require_torch_cuda
 @pytest.mark.parametrize("rotation_size", [pytest.param(val, id=f"rotation_size:{val}") for val in [96, None]])
 @pytest.mark.parametrize(
@@ -1511,9 +1509,7 @@ def test_get_online_rotation_layers(r1: bool, r2: bool, r4: bool, online_r1_rota
     assert len(online_rotation_layers) == expected_online_total
 
 
-@pytest.mark.skipif(
-    os.environ.get("QUARK_EXTENSIVE_TEST", "0") == "0", reason="skipping in the CI as useful only for local debugging"
-)
+@local_test_only
 @require_torch_cuda
 @require_vllm
 def test_load_vllm_hadamard():
@@ -1579,9 +1575,7 @@ def test_load_vllm_hadamard():
         print(f"Prompt: {prompt!r}, Generated text: {generated_text!r}")
 
 
-@pytest.mark.skipif(
-    os.environ.get("QUARK_EXTENSIVE_TEST", "0") == "0", reason="skipping in the CI as useful only for local debugging"
-)
+@local_test_only
 @require_torch_cuda
 @require_vllm
 def test_load_vllm_tuned_orthogonal():

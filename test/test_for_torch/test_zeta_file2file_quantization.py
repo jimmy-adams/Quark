@@ -604,7 +604,7 @@ def test_load_safetensor_with_recover_dispatches_by_quant_method(
         return {"compressed.weight": torch.tensor([1.0])}
 
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        "quark.torch.quantization.file2file_quantization.get_quantization_config",
         fake_get_quantization_config,
     )
     monkeypatch.setattr("quark.torch.quantization.file2file_quantization._recover_fp8_weights", fake_recover_fp8)
@@ -799,7 +799,7 @@ def test_quantize_model_per_safetensor_builds_keep_original_tensor_name_set(
         "quark.torch.quantization.file2file_quantization._get_hf_model_config", fake_get_hf_model_config
     )
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        "quark.torch.quantization.file2file_quantization.get_quantization_config",
         fake_get_quantization_config,
     )
     monkeypatch.setattr(
@@ -845,7 +845,7 @@ def test_quantize_model_per_safetensor_accepts_legacy_positional_device(
         lambda _path: {"torch_dtype": "float16"},
     )
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        "quark.torch.quantization.file2file_quantization.get_quantization_config",
         lambda _hf_model_config: None,
     )
     monkeypatch.setattr(
@@ -926,7 +926,7 @@ def test_quantize_model_per_safetensor_loads_and_cleans_fp8_scale_inv_cache(
         lambda _path: {"torch_dtype": "float16"},
     )
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        "quark.torch.quantization.file2file_quantization.get_quantization_config",
         lambda _hf_model_config: {"quant_method": "fp8"},
     )
     monkeypatch.setattr(
@@ -1000,7 +1000,7 @@ def test_quantize_model_per_safetensor_does_not_mutate_default_dtype_on_fp8_cpu_
         lambda _path: {"torch_dtype": "float16"},
     )
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        "quark.torch.quantization.file2file_quantization.get_quantization_config",
         lambda _hf_model_config: {"quant_method": "fp8"},
     )
 
@@ -1033,7 +1033,7 @@ def test_quantize_model_per_safetensor_does_not_mutate_default_dtype_when_proces
         fake_get_hf_model_config,
     )
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization._get_quantization_config",
+        "quark.torch.quantization.file2file_quantization.get_quantization_config",
         fake_get_quantization_config,
     )
     monkeypatch.setattr(

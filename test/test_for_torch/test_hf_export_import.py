@@ -19,9 +19,14 @@ from safetensors.torch import save_file
 from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.import_utils import is_transformers_available, is_transformers_version_higher_or_equal
+from quark.common.utils.import_utils import (
+    is_package_lower_or_equal,
+    is_transformers_available,
+    is_transformers_version_higher_or_equal,
+)
 from quark.common.utils.testing_utils import (
     PatchEverywhere,
+    local_test_only,
     require_accelerate,
     require_torch_higher_or_equal,
     require_torch_multi_gpu,
@@ -56,6 +61,7 @@ from quark.torch.quantization.observer.observer import (
 )
 from quark.torch.utils import QPARAMSLINEAR_OVERRIDES_STATE_DICT
 from quark.torch.utils.llm import preprocess_for_quantization
+from quark.torch.utils.llm.model_preparation import get_model
 
 if is_transformers_version_higher_or_equal("5.0"):
     from transformers.initialization import no_init_weights
@@ -2097,3 +2103,42 @@ def test_moe_reload_with_prepare_for_moe_quant(model_id: str, auto_cls_name: str
                 assert torch.equal(ref_output, output)
             else:
                 assert torch.allclose(output, ref_output, atol=1e-4)
+
+
+# TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
+# TODO: Remove compressed-tensors<0.15 requirement once #5344 is merged.
+@local_test_only
+@pytest.mark.skipif(
+    is_transformers_version_higher_or_equal("5.0"),
+    reason="requires transformers < 5.0",
+)
+@pytest.mark.skipif(
+    not is_package_lower_or_equal("compressed_tensors", "0.14.99"),
+    reason="requires compressed-tensors < 0.15",
+)
+def test_kimi_loading():
+    # NOTE: This test passes only for transformers==4.57 as of April 2026.
+
+    if not torch.cuda.is_available() or torch.cuda.device_count() < 4:
+        raise RuntimeError("test_kimi_loading requires at least 4 CUDA devices")
+
+    model_id = "moonshotai/Kimi-K2.6"
+
+    model_dir = huggingface_hub.snapshot_download(model_id, revision="refs/pr/33")
+    model, _ = get_model(model_dir, multi_gpu=True)
+
+    model.eval()
+
+    assert not any(p.device.type == "meta" for _, p in model.named_parameters())
+
+    expected_dtypes = {
+        "language_model.model.layers.0.self_attn.q_a_proj.weight": torch.bfloat16,
+        "language_model.model.layers.0.mlp.down_proj.weight": torch.bfloat16,
+        "language_model.model.layers.1.mlp.experts.99.down_proj.weight_packed": torch.int32,
+        "language_model.model.layers.1.mlp.experts.99.gate_proj.weight_scale": torch.bfloat16,
+        "language_model.model.layers.1.mlp.gate.e_score_correction_bias": torch.float32,
+    }
+    params = dict(model.named_parameters())
+    for name, expected_dtype in expected_dtypes.items():
+        assert name in params
+        assert params[name].dtype == expected_dtype

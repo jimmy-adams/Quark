@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: MIT
 #
 
-import os
 
 import numpy as np
 import pytest
@@ -11,7 +10,7 @@ import torch
 
 import quark.torch.kernel
 from quark.common.data_type import BaseFP8_E5M3
-from quark.common.utils.testing_utils import require_torch_cuda, torch_device
+from quark.common.utils.testing_utils import local_test_only, require_torch_cuda, torch_device
 from quark.torch.quantization.config.config import OCP_MXFP4Spec, RocFP4Spec
 from quark.torch.quantization.tensor_quantize import DynamicScaledFakeQuantize
 
@@ -361,9 +360,7 @@ def do_bench(f, kwargs, num_runs, num_warmup):
     return mean, median
 
 
-@pytest.mark.skipif(
-    os.environ.get("QUARK_EXTENSIVE_TEST", "0") == "0", reason="skipping in the CI as useful only for local debugging"
-)
+@local_test_only
 @require_torch_cuda
 def test_e5m3_latency():
     # NOTE: Run this test with QUARK_COUNT_OBSERVED_SAMPLES=0 QUARK_DISABLE_COMPILE=1 for profiling.

@@ -16,6 +16,10 @@ from quark.common.utils.import_utils import (
     is_transformers_available,
     is_transformers_version_higher_or_equal,
 )
+from quark.torch.integrations.compressed_tensors.loading import (
+    _is_compressed_tensors_model,
+    _load_from_compressed_tensors,
+)
 
 if is_accelerate_available():
     from accelerate import init_empty_weights
@@ -228,7 +232,7 @@ def get_model(
     multi_device: bool = False,
     attn_implementation: str = "eager",
     trust_remote_code: bool = True,
-) -> tuple[nn.Module, torch.dtype]:
+) -> tuple[nn.Module, torch.dtype | None]:
     if data_type == "float16":
         model_dtype = torch.float16
     elif data_type == "bfloat16":
@@ -239,7 +243,10 @@ def get_model(
         model_dtype = data_type
     else:
         raise ValueError(f"Unsupported data_type={data_type}. Expected one of: float16, bfloat16, float32, auto.")
-    config = AutoConfig.from_pretrained(ckpt_path, trust_remote_code=trust_remote_code)
+    config = AutoConfig.from_pretrained(
+        ckpt_path, trust_remote_code=trust_remote_code, attn_implementation=attn_implementation
+    )
+
     max_memory = None
     device_map: str | dict[str, int | str] = device
     if multi_device:
@@ -250,6 +257,24 @@ def get_model(
             device_map = create_auto_adjusted_device_map(config)
         else:
             device_map = "auto"
+
+    # NOTE: As of April 2026, compressed-tensors model loading is broken using `transformers==4.57.6` along `compressed-tensors==0.14.0.1` (AttributeError: 'CompressedLinear' object has no attribute 'weight' bug).
+    # As Kimi-K2.5 remote code does not support Transformers v5, we use a custom loading here.
+    # Reference: https://huggingface.co/moonshotai/Kimi-K2.5/discussions/39
+    # TODO: Remove `_load_from_compressed_tensors` once Transformers/compressed-tensors/Kimi compatibility is fixed.
+    # TODO: Remove all `  # pragma: no cover` in this file once once test/test_for_torch/test_inverse_quantizer.py's test_kimi_k25_quantize_export and test_kimi_k25_nvfp4_quantization_and_export are adapted to support transformers>=5.0 which is used in PR CIs.
+    if _is_compressed_tensors_model(config):  # pragma: no cover
+        model = _load_from_compressed_tensors(
+            model_dir=ckpt_path,
+            config=config,
+            device_map=device_map,
+            max_memory=max_memory,
+            trust_remote_code=trust_remote_code,
+        )
+        model.config._name_or_path = ckpt_path
+        model.eval()
+        return model, None
+
     try:
         if config.model_type == "mllama":
             model = MllamaForConditionalGeneration.from_pretrained(

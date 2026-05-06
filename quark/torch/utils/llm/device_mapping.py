@@ -34,26 +34,24 @@ logger = ScreenLogger(__name__)
 def get_no_split_modules(model: nn.Module) -> list[str]:
     """
     Get the list of module class names that should not be split across devices.
+    Modules belonging to the same encoder/decoder layer are not split.
     """
-    # Method 1: Use model's built-in _no_split_modules attribute (preferred)
-    no_split = getattr(model, "_no_split_modules", None)
-    if no_split:
-        return list(no_split)
+    no_split: list[str] = list(getattr(model, "_no_split_modules", None) or [])
 
-    # Method 2: Auto-detect from model.layers.0
-    for name, module in model.named_modules():
-        if re.match(r"^model\.layers\.0$", name):
-            class_name = type(module).__name__
-            return [class_name]
-
-    # Method 3: Support other naming conventions (transformer.h.0, decoder.layers.0, etc.)
+    # Scan the model for potentially missing layer class names. For example, moonshotai/Kimi-K2.5 misses `DeepseekV3DecoderLayer` in its no_split_module_classes.
+    # Multimodal models like Kimi-K2.5 have multiple `.layers.0` modules
+    # (e.g. vision_model.encoder.layers.0 AND language_model.model.layers.0).
     for name, module in model.named_modules():
         if re.match(r"^.*\.(layers|h|blocks)\.0$", name):
-            class_name = type(module).__name__
-            return [class_name]
+            cls_name = type(module).__name__
+            if cls_name not in no_split:
+                no_split.append(cls_name)
+                logger.info(f"Adding layer class {cls_name!r} to no_split_module_classes (found at {name!r})")
 
-    logger.warning("Could not detect no_split_modules, layers may be split across GPUs")
-    return []
+    if not no_split:
+        logger.warning("Could not detect no_split_modules, layers may be split across GPUs")
+
+    return no_split
 
 
 def _detect_layer_prefix(device_map: dict[str, int | str]) -> str | None:

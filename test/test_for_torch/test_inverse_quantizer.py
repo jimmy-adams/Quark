@@ -16,15 +16,26 @@ Covers:
 
 from __future__ import annotations
 
+import copy
 import gc
+import tempfile
 from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import patch
 
+import huggingface_hub
 import pytest
 import torch
 import torch.nn as nn
+from safetensors import safe_open
+from torch.utils.data import DataLoader
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.testing_utils import require_torch_cuda
+from quark.common.utils.import_utils import is_package_lower_or_equal, is_transformers_version_higher_or_equal
+from quark.common.utils.testing_utils import require_torch_cuda, torch_device
+from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors
+from quark.torch.quantization import OCP_MXFP4Spec
+from quark.torch.quantization.config.config import QConfig, QLayerConfig
 from quark.torch.quantization.inverse_quantizer import (
     CompressedLinearInverseQuantizer,
     FP8LinearInverseQuantizer,
@@ -33,18 +44,13 @@ from quark.torch.quantization.inverse_quantizer import (
     dequantize_prequantized_to_linear,
     is_prequantized_linear,
 )
+from quark.torch.utils.llm.model_preparation import get_model
 
-# ---------------------------------------------------------------------------
-# Model IDs
-# ---------------------------------------------------------------------------
 FP8_LINEAR_MODEL_ID = "Qwen/Qwen3-4B-FP8"
 COMPRESSED_FP8_MODEL_ID = "RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic"
 COMPRESSED_INT4_MODEL_ID = "RedHatAI/Qwen2.5-0.5B-quantized.w4a16"
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def _find_first_module_by_class_name(model: nn.Module, class_name: str) -> nn.Module | None:
     """Walk the module tree and return the first module whose class name matches."""
     for module in model.modules():
@@ -75,8 +81,6 @@ def _assert_valid_dequant(tensor: torch.Tensor, expected_shape: tuple[int, ...])
 @pytest.fixture(scope="module")
 def compressed_fp8_model() -> Iterator[nn.Module]:
     """Load the compressed-tensors FP8 model once per module."""
-    from transformers import AutoModelForCausalLM
-
     model = AutoModelForCausalLM.from_pretrained(
         COMPRESSED_FP8_MODEL_ID,
         torch_dtype="auto",
@@ -90,8 +94,6 @@ def compressed_fp8_model() -> Iterator[nn.Module]:
 @pytest.fixture(scope="module")
 def compressed_int4_model() -> Iterator[nn.Module]:
     """Load the compressed-tensors INT4 model once per module."""
-    from transformers import AutoModelForCausalLM
-
     model = AutoModelForCausalLM.from_pretrained(
         COMPRESSED_INT4_MODEL_ID,
         torch_dtype="auto",
@@ -105,8 +107,6 @@ def compressed_int4_model() -> Iterator[nn.Module]:
 @pytest.fixture(scope="module")
 def fp8_linear_model() -> Iterator[nn.Module]:
     """Load the transformers FP8Linear model once per module (requires CUDA)."""
-    from transformers import AutoModelForCausalLM
-
     model = AutoModelForCausalLM.from_pretrained(
         FP8_LINEAR_MODEL_ID,
         torch_dtype="auto",
@@ -118,125 +118,265 @@ def fp8_linear_model() -> Iterator[nn.Module]:
     torch.cuda.empty_cache()
 
 
-# =============================================================================
-# CompressedLinearInverseQuantizer
-# =============================================================================
-class TestCompressedLinearInverseQuantizer:
-    """Tests for CompressedLinearInverseQuantizer (FP8 + INT4)."""
+def test_fp8_dequantize_and_to_linear(compressed_fp8_model: nn.Module) -> None:
+    """Verify dequantize, dequantize_to_linear, and is_prequantized for FP8 CompressedLinear."""
+    module = _find_first_module_by_class_name(compressed_fp8_model, "CompressedLinear")
+    assert module is not None
+    assert is_prequantized_linear(module) is True
 
-    def test_fp8_dequantize_and_to_linear(self, compressed_fp8_model: nn.Module) -> None:
-        """Verify dequantize, dequantize_to_linear, and is_prequantized for FP8 CompressedLinear."""
-        module = _find_first_module_by_class_name(compressed_fp8_model, "CompressedLinear")
-        assert module is not None
-        assert is_prequantized_linear(module) is True
+    inv = create_inverse_quantizer(module)
+    assert isinstance(inv, CompressedLinearInverseQuantizer)
 
-        inv = create_inverse_quantizer(module)
-        assert isinstance(inv, CompressedLinearInverseQuantizer)
+    expected_shape = (module.out_features, module.in_features)
+    _assert_valid_dequant(inv.dequantize(_get_weight(module)), expected_shape)
 
-        expected_shape = (module.out_features, module.in_features)
-        _assert_valid_dequant(inv.dequantize(_get_weight(module)), expected_shape)
-
-        linear = dequantize_prequantized_to_linear(module)
-        assert isinstance(linear, nn.Linear)
-        _assert_valid_dequant(linear.weight, expected_shape)
-
-    def test_int4_dequantize_and_to_linear(self, compressed_int4_model: nn.Module) -> None:
-        """Verify dequantize and dequantize_to_linear for INT4 CompressedLinear."""
-        module = _find_first_module_by_class_name(compressed_int4_model, "CompressedLinear")
-        assert module is not None
-
-        inv = create_inverse_quantizer(module)
-        assert isinstance(inv, CompressedLinearInverseQuantizer)
-
-        expected_shape = (module.out_features, module.in_features)
-        _assert_valid_dequant(inv.dequantize(_get_weight(module)), expected_shape)
-
-        linear = dequantize_prequantized_to_linear(module)
-        assert isinstance(linear, nn.Linear)
-        _assert_valid_dequant(linear.weight, expected_shape)
+    linear = dequantize_prequantized_to_linear(module)
+    assert isinstance(linear, nn.Linear)
+    _assert_valid_dequant(linear.weight, expected_shape)
 
 
-# =============================================================================
-# FP8LinearInverseQuantizer
-# =============================================================================
-class TestFP8LinearInverseQuantizer:
-    """Tests for FP8LinearInverseQuantizer (transformers FP8Linear)."""
+def test_int4_dequantize_and_to_linear(compressed_int4_model: nn.Module) -> None:
+    """Verify dequantize and dequantize_to_linear for INT4 CompressedLinear."""
+    module = _find_first_module_by_class_name(compressed_int4_model, "CompressedLinear")
+    assert module is not None
 
-    @require_torch_cuda
-    def test_dequantize_and_to_linear(self, fp8_linear_model: nn.Module) -> None:
-        """Verify dequantize, dequantize_to_linear, and is_prequantized for FP8Linear."""
-        module = _find_first_module_by_class_name(fp8_linear_model, "FP8Linear")
-        assert module is not None
-        assert is_prequantized_linear(module) is True
+    inv = create_inverse_quantizer(module)
+    assert isinstance(inv, CompressedLinearInverseQuantizer)
 
-        inv = create_inverse_quantizer(module)
-        assert isinstance(inv, FP8LinearInverseQuantizer)
-        _assert_valid_dequant(inv.dequantize(module.weight), module.weight.shape)
+    expected_shape = (module.out_features, module.in_features)
+    _assert_valid_dequant(inv.dequantize(_get_weight(module)), expected_shape)
 
-        linear = dequantize_prequantized_to_linear(module)
-        assert isinstance(linear, nn.Linear)
-        _assert_valid_dequant(linear.weight, (module.out_features, module.in_features))
+    linear = dequantize_prequantized_to_linear(module)
+    assert isinstance(linear, nn.Linear)
+    _assert_valid_dequant(linear.weight, expected_shape)
 
 
-class TestDequantizedLinearDType:
+@require_torch_cuda
+def test_dequantize_and_to_linear(fp8_linear_model: nn.Module) -> None:
+    """Verify dequantize, dequantize_to_linear, and is_prequantized for FP8Linear."""
+    module = _find_first_module_by_class_name(fp8_linear_model, "FP8Linear")
+    assert module is not None
+    assert is_prequantized_linear(module) is True
+
+    inv = create_inverse_quantizer(module)
+    assert isinstance(inv, FP8LinearInverseQuantizer)
+    _assert_valid_dequant(inv.dequantize(module.weight), module.weight.shape)
+
+    linear = dequantize_prequantized_to_linear(module)
+    assert isinstance(linear, nn.Linear)
+    _assert_valid_dequant(linear.weight, (module.out_features, module.in_features))
+
+
+def test_to_linear_uses_bias_dtype() -> None:
     """Tests for dtype alignment when converting to nn.Linear."""
 
-    def test_to_linear_uses_bias_dtype(self) -> None:
-        class CompressedLinear(nn.Module):  # type: ignore[misc]
-            def __init__(self) -> None:
-                super().__init__()
-                self.in_features = 8
-                self.out_features = 4
-                self.weight = nn.Parameter(torch.ones((4, 8), dtype=torch.float32), requires_grad=False)
-                self.bias = nn.Parameter(torch.ones(4, dtype=torch.bfloat16), requires_grad=False)
+    class CompressedLinear(nn.Module):  # type: ignore[misc]
+        def __init__(self) -> None:
+            super().__init__()
+            self.in_features = 8
+            self.out_features = 4
+            self.weight = nn.Parameter(torch.ones((4, 8), dtype=torch.float32), requires_grad=False)
+            self.bias = nn.Parameter(torch.ones(4, dtype=torch.bfloat16), requires_grad=False)
 
-        class FakeInverseQuantizer(InverseWeightQuantizer):
-            def dequantize(self, quantized_weight: torch.Tensor) -> torch.Tensor:
-                return torch.ones_like(quantized_weight, dtype=torch.float32)
+    class FakeInverseQuantizer(InverseWeightQuantizer):
+        def dequantize(self, quantized_weight: torch.Tensor) -> torch.Tensor:
+            return torch.ones_like(quantized_weight, dtype=torch.float32)
 
-        module = CompressedLinear()
-        with patch(
-            "quark.torch.quantization.inverse_quantizer.create_inverse_quantizer",
-            return_value=FakeInverseQuantizer(),
-        ):
-            linear = dequantize_prequantized_to_linear(module)
+    module = CompressedLinear()
+    with patch(
+        "quark.torch.quantization.inverse_quantizer.create_inverse_quantizer",
+        return_value=FakeInverseQuantizer(),
+    ):
+        linear = dequantize_prequantized_to_linear(module)
 
-        assert linear.weight.dtype == torch.bfloat16
-        assert linear.bias is not None
-        assert linear.bias.dtype == torch.bfloat16
+    assert linear.weight.dtype == torch.bfloat16
+    assert linear.bias is not None
+    assert linear.bias.dtype == torch.bfloat16
 
 
-# =============================================================================
-# Error Handling
-# =============================================================================
-class TestErrorHandling:
-    """Tests for error handling and edge cases."""
+def test_regular_module_rejected() -> None:
+    """Regular nn.Linear: not prequantized, create/dequantize raise ValueError."""
+    linear = nn.Linear(64, 64)
+    assert is_prequantized_linear(linear) is False
+    with pytest.raises(ValueError, match="Unsupported module type"):
+        create_inverse_quantizer(linear)
+    with pytest.raises(ValueError, match="is not a pre-quantized linear"):
+        dequantize_prequantized_to_linear(linear)
 
-    def test_regular_module_rejected(self) -> None:
-        """Regular nn.Linear: not prequantized, create/dequantize raise ValueError."""
-        linear = nn.Linear(64, 64)
-        assert is_prequantized_linear(linear) is False
-        with pytest.raises(ValueError, match="Unsupported module type"):
-            create_inverse_quantizer(linear)
-        with pytest.raises(ValueError, match="is not a pre-quantized linear"):
-            dequantize_prequantized_to_linear(linear)
 
-    def test_missing_scale_attributes(self) -> None:
-        """Constructors raise when required scale attributes are missing."""
+def test_missing_scale_attributes() -> None:
+    """Constructors raise when required scale attributes are missing."""
 
-        class FakeNoScale(nn.Module):  # type: ignore[misc]
-            def __init__(self) -> None:
-                super().__init__()
-                self.in_features = self.out_features = 64
+    class FakeNoScale(nn.Module):  # type: ignore[misc]
+        def __init__(self) -> None:
+            super().__init__()
+            self.in_features = self.out_features = 64
 
-                self.weight = nn.Parameter(torch.randn(64, 64))
+            self.weight = nn.Parameter(torch.randn(64, 64))
 
-        with pytest.raises(ValueError, match="weight_scale"):
-            CompressedLinearInverseQuantizer(FakeNoScale())
-        with pytest.raises(ValueError, match="weight_scale_inv"):
-            FP8LinearInverseQuantizer(FakeNoScale())
+    with pytest.raises(ValueError, match="weight_scale"):
+        CompressedLinearInverseQuantizer(FakeNoScale())
+    with pytest.raises(ValueError, match="weight_scale_inv"):
+        FP8LinearInverseQuantizer(FakeNoScale())
 
-    def test_base_class_dequantize_not_implemented(self) -> None:
-        """InverseWeightQuantizer.dequantize raises NotImplementedError."""
-        with pytest.raises(NotImplementedError):
-            InverseWeightQuantizer().dequantize(torch.randn(4, 4))
+
+def test_base_class_dequantize_not_implemented() -> None:
+    """InverseWeightQuantizer.dequantize raises NotImplementedError."""
+    with pytest.raises(NotImplementedError):
+        InverseWeightQuantizer().dequantize(torch.randn(4, 4))
+
+
+# TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
+# TODO: Remove compressed-tensors<0.15 requirement once #5344 is merged.
+@pytest.mark.skipif(
+    is_transformers_version_higher_or_equal("5.0"),
+    reason="requires transformers < 5.0",
+)
+@pytest.mark.skipif(
+    not is_package_lower_or_equal("compressed_tensors", "0.14.99"),
+    reason="requires compressed-tensors < 0.15",
+)
+def test_kimi_k25_quantize_export() -> None:
+    """Full quantize_model + freeze + export_safetensors flow on Kimi-K2.5 loaded via get_model."""
+    model_id = "amd-quark/Kimi-K2.5-2-layers-tiny"
+
+    model_dir = huggingface_hub.snapshot_download(model_id)
+    model, _ = get_model(model_dir, device=torch_device)
+
+    # MXFP4 weight-only quantization config
+    mxfp4_spec = OCP_MXFP4Spec(ch_axis=-1, is_dynamic=False).to_quantization_spec()
+    quant_config = QConfig(
+        global_quant_config=QLayerConfig(weight=mxfp4_spec),
+        exclude=["lm_head", "*vision_tower*", "*.mlp.gate"],
+    )
+
+    quantizer = ModelQuantizer(copy.deepcopy(quant_config))
+    quant_model = quantizer.quantize_model(model)
+
+    quant_model = quantizer.freeze(quant_model)
+
+    # Export via standard flow.
+    with tempfile.TemporaryDirectory() as in_memory_dir, tempfile.TemporaryDirectory() as file_to_file_dir:
+        with torch.no_grad():
+            export_safetensors(
+                model=quant_model,
+                output_dir=in_memory_dir,
+                weight_format="real_quantized",
+                pack_method="reorder",
+            )
+
+        # Export via file-to-file flow
+        quantizer = ModelQuantizer(copy.deepcopy(quant_config))
+        quantizer.direct_quantize_checkpoint(
+            pretrained_model_path=model_dir,
+            save_path=file_to_file_dir,
+        )
+
+        # Load and compare weights from both flows
+        in_memory_weights: dict[str, torch.Tensor] = {}
+        for safetensors_path in sorted(Path(in_memory_dir).glob("*.safetensors")):
+            with safe_open(str(safetensors_path), framework="pt", device="cpu") as f:
+                for key in f.keys():  # noqa
+                    in_memory_weights[key] = f.get_tensor(key)
+
+        file_to_file_weights: dict[str, torch.Tensor] = {}
+        for safetensors_path in sorted(Path(file_to_file_dir).glob("*.safetensors")):
+            with safe_open(str(safetensors_path), framework="pt", device="cpu") as f:
+                for key in f.keys():  # noqa
+                    file_to_file_weights[key] = f.get_tensor(key)
+
+        assert "vision_tower.encoder.blocks.3.norm0.weight_scale" not in in_memory_weights
+        assert "vision_tower.encoder.blocks.3.norm0.weight_scale" not in file_to_file_weights
+
+        assert set(in_memory_weights.keys()) == set(file_to_file_weights.keys())
+
+        # Every tensor must match exactly
+        for key in sorted(in_memory_weights.keys()):
+            assert torch.equal(in_memory_weights[key], file_to_file_weights[key])
+
+
+# TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
+# TODO: Remove compressed-tensors<0.15 requirement once #5344 is merged.
+@require_torch_cuda
+@pytest.mark.skipif(
+    is_transformers_version_higher_or_equal("5.0"),
+    reason="requires transformers < 5.0",
+)
+@pytest.mark.skipif(
+    not is_package_lower_or_equal("compressed_tensors", "0.14.99"),
+    reason="requires compressed-tensors < 0.15",
+)
+def test_kimi_k25_nvfp4_quantization_and_export() -> None:
+    """NVFP4 quantize_model + freeze + export_safetensors flow on Kimi-K2.5 loaded via get_model."""
+    model_id = "amd-quark/Kimi-K2.5-2-layers-tiny"
+
+    model_dir = huggingface_hub.snapshot_download(model_id)
+    model, _ = get_model(model_dir, device=torch_device)
+
+    template = LLMTemplate.get(model.config.model_type)
+    quant_config = template.get_config("fp4_block16_scale_e4m3")
+
+    text = "Hello, how are you?"
+    tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+    tokenized_outputs = tokenizer(text, return_tensors="pt")
+    calib_dataloader = DataLoader(tokenized_outputs["input_ids"].to(torch_device))
+
+    quantizer = ModelQuantizer(copy.deepcopy(quant_config))
+    quant_model = quantizer.quantize_model(model, calib_dataloader)
+
+    quant_model = quantizer.freeze(quant_model)
+
+    with tempfile.TemporaryDirectory() as export_dir:
+        with torch.no_grad():
+            export_safetensors(
+                model=quant_model,
+                output_dir=export_dir,
+                weight_format="real_quantized",
+                pack_method="reorder",
+            )
+
+        exported_weights: dict[str, torch.Tensor] = {}
+        for safetensors_path in sorted(Path(export_dir).glob("*.safetensors")):
+            with safe_open(str(safetensors_path), framework="pt", device="cpu") as f:
+                for key in f.keys():  # noqa
+                    exported_weights[key] = f.get_tensor(key)
+
+        assert "vision_tower.encoder.blocks.3.norm0.weight_scale" not in exported_weights
+
+        # Check that weight_scale_2 is the same across projections within each (layer, expert),
+        # and that input_scale_2 is the same across experts within each (layer, proj).
+        n_layers = model.config.text_config.num_hidden_layers
+        n_experts = model.config.text_config.n_routed_experts
+        prefix = "language_model.model.layers"
+
+        for layer_idx in range(n_layers):
+            if layer_idx == 0:
+                base = f"{prefix}.{layer_idx}.mlp"
+
+                assert f"{base}.gate_proj.weight_scale_2" not in exported_weights
+                assert f"{base}.up_proj.weight_scale_2" not in exported_weights
+                assert f"{base}.down.weight_scale_2" not in exported_weights
+            else:
+                for expert_idx in range(n_experts):
+                    base = f"{prefix}.{layer_idx}.mlp.experts.{expert_idx}"
+
+                    # weight_scale_2 must be equal for gate_proj and up_proj (fused in vLLM).
+                    assert torch.equal(
+                        exported_weights[f"{base}.gate_proj.weight_scale_2"],
+                        exported_weights[f"{base}.up_proj.weight_scale_2"],
+                    )
+
+                # input_scale_2 must be equal across all parallel layers.
+                for expert_idx in range(1, n_experts):
+                    assert torch.equal(
+                        exported_weights[f"{prefix}.{layer_idx}.mlp.experts.0.gate_proj.input_scale_2"],
+                        exported_weights[f"{prefix}.{layer_idx}.mlp.experts.{expert_idx}.gate_proj.input_scale_2"],
+                    )
+                    assert torch.equal(
+                        exported_weights[f"{prefix}.{layer_idx}.mlp.experts.0.up_proj.input_scale_2"],
+                        exported_weights[f"{prefix}.{layer_idx}.mlp.experts.{expert_idx}.up_proj.input_scale_2"],
+                    )
+                    assert torch.equal(
+                        exported_weights[f"{prefix}.{layer_idx}.mlp.experts.0.down_proj.input_scale_2"],
+                        exported_weights[f"{prefix}.{layer_idx}.mlp.experts.{expert_idx}.down_proj.input_scale_2"],
+                    )

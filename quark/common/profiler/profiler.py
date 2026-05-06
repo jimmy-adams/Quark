@@ -6,14 +6,20 @@
 import atexit
 import contextlib
 import functools
-import logging
 import os
 import time
 from typing import Any
 
 import psutil
 
-from quark.common.utils.import_utils import _is_package_available
+from quark.common.utils.import_utils import UnavailableObject, _is_package_available, is_torch_available
+
+if is_torch_available():
+    import torch
+else:
+    torch = UnavailableObject("torch")  # type: ignore[assignment]  # pragma: no cover
+
+from quark.common.utils.log import ScreenLogger
 
 from .cache_dir_disk_monitor import CacheDirDiskMonitor
 from .metrics import (
@@ -41,7 +47,7 @@ from .utils import (
     init_psutil_profiling,
 )
 
-logger = logging.getLogger(__name__)
+logger = ScreenLogger(__name__)
 
 
 def profile_scope(step: str, user_msg: str | None = None):  # type: ignore[no-untyped-def]
@@ -230,6 +236,32 @@ class GlobalProfiler:
             atexit.register(self._cleanup_on_exit)
 
         self._initialized = True
+
+    @staticmethod
+    def log_torch_memory(tag: str = "") -> None:
+        """Log current GPU memory usage for all visible devices using PyTorch CUDA APIs.
+
+        This is a convenience method that works independently of whether the profiler
+        is enabled. It logs per-device reserved, allocated, and total used memory.
+
+        Args:
+            tag: Optional label to prefix the log line for easier identification.
+        """
+        if not torch.cuda.is_available():
+            return
+
+        parts = []
+        for device_idx in range(torch.cuda.device_count()):
+            free, _ = torch.cuda.mem_get_info(device_idx)
+            reserved = torch.cuda.memory_reserved(device_idx)
+            allocated = torch.cuda.memory_allocated(device_idx)
+            parts.append(
+                f"GPU {device_idx}: reserved={reserved / 1024**3:.2f} GiB "
+                f"allocated={allocated / 1024**3:.2f} GiB "
+                f"free={free / 1024**3:.2f} GiB"
+            )
+        prefix = f"[{tag}] " if tag else ""
+        logger.info(f"{prefix}[GPU memory] " + " | ".join(parts))
 
     def __enter__(self) -> "GlobalProfiler":
         """Context manager entry - creates start checkpoint."""

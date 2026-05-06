@@ -11,6 +11,7 @@ import warnings
 from pathlib import Path
 
 import torch
+from huggingface_hub import snapshot_download
 from transformers import AutoProcessor
 
 from quark.common.profiler import GlobalProfiler, ProfileStep
@@ -135,6 +136,14 @@ def _build_quant_config(args: argparse.Namespace, model_config_type: str):
 
 
 def main(args: argparse.Namespace) -> None:
+    if args.revision is not None:
+        if os.path.isdir(args.model_dir):
+            raise ValueError(
+                f"The argument --revision {args.revision} is not supported using a local directory: {args.model_dir}"
+            )
+        else:
+            args.model_dir = snapshot_download(args.model_dir, revision=args.revision)
+
     # Initialize global profiler
     profiler = GlobalProfiler(output_path=os.path.join(args.output_dir, "quark_profile.yaml"))
 
@@ -175,7 +184,7 @@ def main(args: argparse.Namespace) -> None:
             device = args.device
 
         with profiler.scope(ProfileStep.MODEL_LOADING):
-            model, model_dtype = get_model(
+            model, _ = get_model(
                 args.model_dir,
                 args.data_type,
                 device,
@@ -375,6 +384,12 @@ if __name__ == "__main__":
         "--model_dir",
         help="Specify where the HuggingFace model is. This example support Llama, OPT models",
         required=True,
+    )
+    parser.add_argument(
+        "--revision",
+        help="HuggingFace Hub revision (branch, tag, or commit) to download when --model_dir is a Hub model ID. "
+        "Triggers snapshot_download so all files come from the same revision.",
+        default=None,
     )
     parser.add_argument("--device", help="Device for running the quantizer", default="cuda", choices=["cuda", "cpu"])
     parser.add_argument(
