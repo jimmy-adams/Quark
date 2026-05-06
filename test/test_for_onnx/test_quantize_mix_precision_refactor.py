@@ -6,14 +6,17 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+import onnx
 import onnxruntime
 import torch
 import torch.nn as nn
+from onnx import TensorProto, numpy_helper
 from onnxruntime.quantization import CalibrationDataReader
 
 from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import (
     AutoMixprecisionConfig,
+    BFloat16Spec,
     CLEConfig,
     ExtendedQuantType,
     Int8,
@@ -183,6 +186,57 @@ def prepare_mix_precision_with_dual_quant_nodes_config():
     return quant_config
 
 
+def prepare_mix_precision_bf16_xint8_dual_boundary_config():
+    """XInt8 globally with BFloat16 on conv2 and dual Q/DQ at precision boundaries (QUARK-510)."""
+    quant_config = QConfig(
+        global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),
+        specific_layer_config={
+            QLayerConfig(
+                input_tensors=BFloat16Spec(),
+                weight=BFloat16Spec(),
+                bias=BFloat16Spec(),
+            ): ["/conv2/Conv"],
+        },
+        layer_type_config={
+            QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec(), bias=XInt8Spec()): ["Flatten"],
+            QLayerConfig(input_tensors=MXInt8Spec(), weight=MXInt8Spec(), bias=MXInt8Spec()): ["Gemm"],
+        },
+        extra_options={
+            "SimplifyModel": False,
+            "Int32Bias": False,
+            "EnableDualQuantNodePairs": True,
+        },
+    )
+    return quant_config
+
+
+def assert_bf16_extended_qdq_scales_are_unity(quantized_model_path: str) -> None:
+    """BF16 Extended Q/DQ scale initializer must be exactly 1."""
+    model = onnx.load(quantized_model_path)
+    init_map = {init.name: init for init in model.graph.initializer}
+    bf16_qdq_count = 0
+    for node in model.graph.node:
+        if node.op_type not in ("ExtendedQuantizeLinear", "ExtendedDequantizeLinear"):
+            continue
+        if len(node.input) < 3 or not node.input[2]:
+            continue
+        zp_init = init_map.get(node.input[2])
+        if zp_init is None or zp_init.data_type != TensorProto.BFLOAT16:
+            continue
+        scale_init = init_map.get(node.input[1])
+        assert scale_init is not None, f"Missing scale initializer for {node.name}"
+        scale = numpy_helper.to_array(scale_init)
+        bf16_qdq_count += 1
+        scale_arr = np.asarray(scale)
+        expected = np.ones_like(scale_arr)
+        np.testing.assert_array_equal(
+            scale_arr,
+            expected,
+            err_msg=f"{node.name}: BF16 Q/DQ scale must equal 1 exactly (boundary scale fix), got {scale!r}",
+        )
+    assert bf16_qdq_count > 0, "Expected at least one Extended Q/DQ with BF16 zero-point in the graph."
+
+
 def prepare_data():
     data_reader = DataReader(make_input_tensor())
     return data_reader
@@ -220,6 +274,19 @@ def tensor_quantize(output_dir, quant_config):
     return output
 
 
+def quantize_model_to_path(output_dir: str, quant_config) -> str:
+    """Quantize the model to a path.
+    :param output_dir: The directory to save the quantized model.
+    :param quant_config: The quantization configuration.
+    :return: The path to the quantized model.
+    """
+    input_model_path, output_model_path = prepare_model(output_dir)
+    data_reader = prepare_data()
+    quantizer = prepare_quantizer(quant_config)
+    quantize_static(quantizer, input_model_path, output_model_path, data_reader)
+    return output_model_path
+
+
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_auto_mix_precision(self, tmpdir: str):
@@ -248,6 +315,13 @@ class TestTensorQuantize(unittest.TestCase):
         )
         comp_equal = np.allclose(output, mix_precision_with_dual_quant_nodes_output_golden, atol=1e-3)
         self.assertEqual(np.all(comp_equal), True)
+
+    @use_temporary_directory
+    def test_dual_quant_bf16_xint8_boundary_bf16_scales_are_unity(self, tmpdir: str):
+        """QUARK-510: BF16 boundary Q/DQ scales must use compute_scale_zp_fp, scale should be 1.0."""
+        quant_config = prepare_mix_precision_bf16_xint8_dual_boundary_config()
+        quantized_path = quantize_model_to_path(tmpdir, quant_config)
+        assert_bf16_extended_qdq_scales_are_unity(quantized_path)
 
 
 if __name__ == "__main__":

@@ -2216,16 +2216,28 @@ def insert_quant_nodes_at_boundaries(
         use_pof2s = extra_options.get("UsePowerOf2Scale", True)
 
         qmin, qmax = get_qmin_qmax_for_qType(qtype, reduce_range=reduce_range, symmetric=symmetric)
-        zero_point, scale = compute_scale_zp(
-            rmin=rmin,
-            rmax=rmax,
-            qmin=qmin,
-            qmax=qmax,
-            element_type=qtype,
-            method=calibrate_method,
-            symmetric=symmetric,
-            use_pof2s=use_pof2s,
-        )
+        if qtype in ONNX_FP_QTYPES_LIST:
+            zero_point, scale = compute_scale_zp_fp(
+                rmin=rmin,
+                rmax=rmax,
+                qmin=qmin,
+                qmax=qmax,
+                element_type=qtype,
+                method=calibrate_method,
+                symmetric=symmetric,
+                use_scaling=False,
+            )
+        else:
+            zero_point, scale = compute_scale_zp(
+                rmin=rmin,
+                rmax=rmax,
+                qmin=qmin,
+                qmax=qmax,
+                element_type=qtype,
+                method=calibrate_method,
+                symmetric=symmetric,
+                use_pof2s=use_pof2s,
+            )
 
         scale_np = np.asarray(scale, dtype=scale_dtype).reshape(())
         zp_np_dtype = onnx.helper.tensor_dtype_to_np_dtype(qtype)
