@@ -11,7 +11,6 @@ import os
 import platform
 import site
 import time
-import traceback
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +68,7 @@ def compile_custom_op_cpu(
         if isinstance(e, ImportError):
             logger.info("CPU version of custom ops library compiled successfully.")
         else:
-            raise RuntimeError("CPU version of custom ops library compilation failed:" + str(e)) from e
+            logger.warning(f"CPU version of custom ops library compilation failed: {str(e)}")
     extra_cflags.remove("-DNO_GPU")  # Restore original cflags
 
 
@@ -287,20 +286,15 @@ def compile_library() -> None:
     extra_cuda_cflags.append(include_path_prefix + ort_include + "/core/session")
     extra_cuda_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
 
-    try:
-        compile_library_core("CPU", extra_cuda_cflags, extra_cflags)
+    compile_library_core("CPU", extra_cuda_cflags, extra_cflags)
 
-        if torch.cuda.is_available():
-            capability = torch.cuda.get_device_capability(0)
-            arch_list = f"{capability[0]}.{capability[1]}" if capability else None
-            if arch_list and len(arch_list) > 0:
-                os.environ["TORCH_CUDA_ARCH_LIST"] = arch_list
+    if torch.cuda.is_available():
+        capability = torch.cuda.get_device_capability(0)
+        arch_list = f"{capability[0]}.{capability[1]}" if capability else None
+        if arch_list and len(arch_list) > 0:
+            os.environ["TORCH_CUDA_ARCH_LIST"] = arch_list
 
-            compile_library_core("GPU", extra_cuda_cflags, extra_cflags)
-
-    except Exception as e:
-        logger.warning(f"Custom ops library compilation failed: {e}.")
-        traceback.print_exc()
+        compile_library_core("GPU", extra_cuda_cflags, extra_cflags)
 
     logger.info("Checked custom ops library.")
 
