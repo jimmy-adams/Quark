@@ -1311,16 +1311,35 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
 
         # Calculate cumulative distribution function
         hist_total = histogram.sum()
+
+        # Empty / zero-mass histogram: no meaningful percentile exists. Return a
+        # zero range so downstream qparam calculation produces a degenerate but
+        # valid (zero-scale-handled) result rather than a low-level NaN crash.
+        if hist_total.item() <= 0:
+            logger.warning(
+                f"PerTensorPercentileObserver (id={hex(id(self))}) received an empty / zero-mass histogram; "
+                "returning a zero (min, max) range. This usually means the layer's activations were all "
+                "zero across the calibration set, which produces a degenerate quantization for this layer. "
+                "To locate the offending layer, run "
+                "`[n for n, m in model.named_modules() if id(m) == "
+                f"{id(self)}]` after calibration."
+            )
+            zero = torch.zeros(1, device=self.device)
+            return zero, zero
+
         cumulative_dist = torch.cumsum(histogram / hist_total, dim=0)
+        last_idx = cumulative_dist.numel() - 1
 
         if self.symmetric is not None and self.symmetric is False:
             target_pct_one_side = (100.0 - percentile) / 200.0
 
-            upper_idx = (cumulative_dist >= target_pct_one_side).nonzero().min().item()
+            upper_matches = (cumulative_dist >= target_pct_one_side).nonzero()
+            upper_idx = upper_matches.min().item() if upper_matches.numel() > 0 else last_idx
             assert isinstance(upper_idx, int), "Index must be an integer"
             max_value = bin_edges[upper_idx]
 
-            lower_idx = (cumulative_dist <= (1 - target_pct_one_side)).nonzero().min().item()
+            lower_matches = (cumulative_dist <= (1 - target_pct_one_side)).nonzero()
+            lower_idx = lower_matches.min().item() if lower_matches.numel() > 0 else 0
             assert isinstance(lower_idx, int), "Index must be an integer"
             min_value = bin_edges[lower_idx]
 
@@ -1330,7 +1349,8 @@ class PerTensorPercentileObserver(PerTensorHistogramObserver):
             assert isinstance(cumulative_dist_max, float)
             target_pct = min(target_pct, cumulative_dist_max)
 
-            upper_idx = (cumulative_dist >= target_pct).nonzero().min().item()
+            upper_matches = (cumulative_dist >= target_pct).nonzero()
+            upper_idx = upper_matches.min().item() if upper_matches.numel() > 0 else last_idx
             assert isinstance(upper_idx, int), "Index must be an integer"
             max_value = bin_edges[upper_idx]
 
@@ -1365,10 +1385,19 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
         counts = calib_hist
         edges = calib_bin_edges
 
+        # Need at least two edges to form a single bin center.
+        if edges.numel() < 2:
+            raise ValueError(f"calib_bin_edges must have at least 2 elements, got {edges.numel()}")
+
         counts = counts.to(self.device)
         edges = edges.to(self.device)
 
         centers = (edges[1:] + edges[:-1]) / 2
+
+        # Default start_bin (2045) targets the standard 2048-bin histogram. Clamp
+        # so the search loop always evaluates at least one center for smaller
+        # histograms instead of leaving ``mses`` empty for torch.stack.
+        effective_start_bin = min(start_bin, max(0, len(centers) - 1))
 
         mses = []
         arguments = []
@@ -1376,7 +1405,7 @@ class PerTensorMSEObserver(PerTensorHistogramObserver):
         min_value = torch.tensor(0, device="cpu")
         min_value = min_value.to(self.device)
 
-        for i in range(start_bin, len(centers), stride):
+        for i in range(effective_start_bin, len(centers), stride):
             amax = centers[i]
             if self.dtype in [Dtype.int4, Dtype.uint4, Dtype.int8, Dtype.uint8]:
                 quant_centers = self.int_fake_tensor_quant(centers, min_value, amax)
