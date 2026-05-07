@@ -222,11 +222,16 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
 
             data_arr_np = np.absolute(data_arr_np)  # only consider absolute value
 
+            # Convert to float32 for histogram computation (float16 lacks precision for many bins)
+            orig_dtype = data_arr_np.dtype
+            if orig_dtype == np.float16:
+                data_arr_np = data_arr_np.astype(np.float32)
+
             if tensor not in self.histogram_dict:
                 # first time it uses num_bins to compute histogram.
                 hist, hist_edges = np.histogram(data_arr_np, bins=self.num_bins)
-                hist_edges = hist_edges.astype(data_arr_np.dtype)
-                assert data_arr_np.dtype != np.float64, (
+                hist_edges = hist_edges.astype(orig_dtype)
+                assert orig_dtype != np.float64, (
                     "only float32 or float16 is supported, every constant must be explicitly typed"
                 )
                 self.histogram_dict[tensor] = (hist, hist_edges, min_value, max_value)
@@ -246,9 +251,9 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
                     new_bin_edges = np.arange(old_hist_edges[-1] + width, temp_amax + width, width)
                     old_hist_edges = np.hstack((old_hist_edges, new_bin_edges))
                 hist, hist_edges = np.histogram(data_arr_np, bins=old_hist_edges)
-                hist_edges = hist_edges.astype(data_arr_np.dtype)
+                hist_edges = hist_edges.astype(orig_dtype)
                 hist[: len(old_hist)] += old_hist
-                assert data_arr_np.dtype != np.float64, (
+                assert orig_dtype != np.float64, (
                     "only float32 or float16 is supported, every constant must be explicitly typed"
                 )
                 self.histogram_dict[tensor] = (hist, hist_edges, min(old_min, min_value), max(old_max, max_value))
@@ -272,14 +277,19 @@ class OverridedHistogramCollector(HistogramCollector):  # type: ignore
             data_arr_np = np.asarray(data_list)  # noqa: PLW2901
             data_arr_np = data_arr_np.flatten()  # noqa: PLW2901
 
+            # Convert to float32 for histogram computation (float16 lacks precision for many bins)
+            orig_dtype = data_arr_np.dtype
+            if orig_dtype == np.float16:
+                data_arr_np = data_arr_np.astype(np.float32)
+
             if data_arr_np.size > 0:
                 min_value = np.nanmin(data_arr_np)
                 max_value = np.nanmax(data_arr_np)
             else:
-                min_value = np.array(0, dtype=data_arr_np.dtype)
-                max_value = np.array(0, dtype=data_arr_np.dtype)
+                min_value = np.array(0, dtype=orig_dtype)
+                max_value = np.array(0, dtype=orig_dtype)
 
-            threshold = np.array(max(abs(min_value), abs(max_value)), dtype=data_arr_np.dtype)
+            threshold = np.array(max(abs(min_value), abs(max_value)), dtype=orig_dtype)
 
             if tensor in self.histogram_dict:
                 old_histogram = self.histogram_dict[tensor]
