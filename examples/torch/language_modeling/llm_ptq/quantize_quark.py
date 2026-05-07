@@ -152,7 +152,8 @@ def main(args: argparse.Namespace) -> None:
     if args.file2file_quantization:
         print("\n[INFO]: File-to-file quantization mode enabled.")
         hf_model_config = _get_hf_model_config(args.model_dir)
-        model_config_type = hf_model_config.get("model_type", hf_model_config.get("architectures", [None])[0])
+        architectures = hf_model_config.get("architectures", [])
+        model_config_type = hf_model_config.get("model_type", architectures[0] if architectures else None)
         quant_config = _build_quant_config(args, model_config_type)
 
         print("\n[INFO]: Quantizing safetensors shards directly (file-to-file) ...")
