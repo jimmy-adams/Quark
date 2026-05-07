@@ -365,6 +365,15 @@ class TestDetermineInferenceMode:
         qpl = _make_stub_qparams_linear(dtype=Dtype.fp8_e5m2, qscheme=QSchemeType.per_tensor)
         assert determine_inference_mode(qpl) == NativeInferenceMode.FP8_PER_TENSOR
 
+    def test_mxfp4_per_group(self):
+        qpl = _make_stub_qparams_linear(
+            dtype=Dtype.fp4,
+            qscheme=QSchemeType.per_group,
+            group_size=32,
+            weight_dtype=torch.uint8,
+        )
+        assert determine_inference_mode(qpl) == NativeInferenceMode.MXFP4
+
     def test_unsupported_dtype_raises(self):
         qpl = _make_stub_qparams_linear(dtype=Dtype.int8, qscheme=QSchemeType.per_tensor)
         with pytest.raises(ValueError, match="Unsupported quantization configuration"):
@@ -1252,6 +1261,468 @@ class TestAiterFP8PerTensorForwardMocked:
             mod.forward(x)
 
         assert mock_quant.call_args.kwargs["scale"] is None
+
+
+# ===========================================================================
+# Tests for aiter_fp4_inference_linear.py
+# ===========================================================================
+
+
+def _make_mxfp4_qpl(
+    *,
+    weight: torch.Tensor | None = None,
+    scale: torch.Tensor | None = None,
+    group_size: int = 32,
+    use_sequential_quantizer: bool = False,
+) -> QParamsLinear:
+    qpl = QParamsLinear.__new__(QParamsLinear)
+    nn.Module.__init__(qpl)
+    weight = weight if weight is not None else torch.randn(2, 32, dtype=torch.bfloat16)
+    qpl.weight = nn.Parameter(weight, requires_grad=False)
+    qpl.bias = None
+    qpl.in_features = weight.shape[-1] * 2 if weight.dtype == torch.uint8 else weight.shape[-1]
+    qpl.out_features = weight.shape[0]
+
+    quantizer = SimpleNamespace(
+        qspec=SimpleNamespace(dtype=Dtype.fp4, qscheme=QSchemeType.per_group, group_size=group_size),
+        scale=scale,
+    )
+    if use_sequential_quantizer:
+        seq = MagicMock(spec=SequentialRealQuantizer)
+        seq.__getitem__ = MagicMock(return_value=quantizer)
+        seq.__len__ = MagicMock(return_value=1)
+        seq.scale = scale
+        qpl.weight_quantizer = seq
+    else:
+        qpl.weight_quantizer = quantizer
+
+    qpl.input_quantizer = None
+    qpl.output_quantizer = None
+    qpl.bias_quantizer = None
+    qpl._custom_mode = "quark"
+    qpl._quant_config = None
+    qpl._quant_dict = None
+    qpl.algo_config = None
+    return qpl
+
+
+class TestAiterMXFP4WeightRecovery:
+    def test_returns_weight_when_no_quantizer(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        qpl = _make_mxfp4_qpl()
+        qpl.weight_quantizer = None
+        out = fp4._get_mxfp4_float_weight(qpl)
+        assert out.data_ptr() == qpl.weight.data_ptr()
+
+    def test_returns_weight_when_dynamic_scale_missing(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        qpl = _make_mxfp4_qpl(scale=None)
+        out = fp4._get_mxfp4_float_weight(qpl)
+        assert out.data_ptr() == qpl.weight.data_ptr()
+
+    def test_uint8_weight_and_uint8_scale_use_mxfp4_dequant(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        weight = torch.arange(32, dtype=torch.uint8).view(2, 16)
+        scale = torch.full((2, 1), 127, dtype=torch.uint8)
+        qpl = _make_mxfp4_qpl(weight=weight, scale=scale)
+        expected = torch.randn(2, 32, dtype=torch.bfloat16)
+
+        with patch("quark.torch.kernel.mx.hip.dq_mxfp4_hip", return_value=expected) as mock_dq:
+            out = fp4._get_mxfp4_float_weight(qpl)
+
+        mock_dq.assert_called_once()
+        called_weight, called_scale, called_dtype = mock_dq.call_args.args
+        assert torch.equal(called_weight, weight)
+        assert torch.equal(called_scale, scale)
+        assert called_dtype is torch.bfloat16
+        assert out is expected
+
+    def test_float_fallback_applies_uint8_e8m0_scale(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        weight = torch.ones(2, 32, dtype=torch.bfloat16)
+        scale = torch.tensor([[127], [128]], dtype=torch.uint8)
+        qpl = _make_mxfp4_qpl(weight=weight, scale=scale)
+
+        out = fp4._get_mxfp4_float_weight(qpl)
+
+        assert out.dtype == torch.bfloat16
+        assert torch.allclose(out[0].float(), torch.ones(32))
+        assert torch.allclose(out[1].float(), torch.full((32,), 2.0))
+
+    def test_float_fallback_with_non_uint8_scale_uses_float_branch(self):
+        """Cover the ``return s.float()`` branch of ``_scale_as_float``.
+
+        The uint8-scale case is the e8m0 dequant path (``2**(s-127)``); a
+        float-dtype scale must take the trivial cast branch instead so the
+        per-group multiplication uses the literal scale value.
+        """
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        weight = torch.ones(2, 32, dtype=torch.bfloat16)
+        scale = torch.tensor([[2.0], [4.0]], dtype=torch.float32)
+        qpl = _make_mxfp4_qpl(weight=weight, scale=scale)
+
+        out = fp4._get_mxfp4_float_weight(qpl)
+
+        assert out.dtype == torch.bfloat16
+        assert torch.allclose(out[0].float(), torch.full((32,), 2.0))
+        assert torch.allclose(out[1].float(), torch.full((32,), 4.0))
+
+    def test_float4_e2m1fn_x2_branch_dequants_and_applies_scale(self):
+        """Cover the sub-byte ``float4_e2m1fn_x2`` weight branch.
+
+        ``weight.to(bfloat16)`` is the real FP4->bf16 dequant that already
+        doubles the trailing dim; the per-group e8m0 scale is then applied
+        on top. ``.to(bfloat16)`` is not implemented for ``float4_e2m1fn_x2``
+        on CPU, so the weight is faked with a Mock that returns a known
+        bf16 tensor.
+        """
+        if not hasattr(torch, "float4_e2m1fn_x2"):
+            pytest.skip("torch.float4_e2m1fn_x2 not available")
+
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        fake_bf16 = torch.full((2, 32), 3.0, dtype=torch.bfloat16)
+
+        weight_data = MagicMock()
+        weight_data.dtype = torch.float4_e2m1fn_x2
+        weight_data.to = MagicMock(return_value=fake_bf16)
+
+        weight_param = MagicMock()
+        weight_param.data = weight_data
+
+        scale = torch.full((2, 1), 127, dtype=torch.uint8)  # 2**0 = 1.0
+
+        qpl = SimpleNamespace(
+            weight=weight_param,
+            weight_quantizer=SimpleNamespace(
+                qspec=SimpleNamespace(group_size=32),
+                scale=scale,
+            ),
+        )
+
+        out = fp4._get_mxfp4_float_weight(qpl)
+
+        weight_data.to.assert_called_once_with(torch.bfloat16)
+        assert out.dtype == torch.bfloat16
+        assert out.shape == (2, 32)
+        assert torch.allclose(out.float(), torch.full((2, 32), 3.0))
+
+
+class TestAiterMXFP4Packers:
+    def test_check_triton_fp4_available_raises_with_import_error(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", False),
+            patch.object(fp4, "_fp4_import_error", "missing kernels"),
+            pytest.raises(ImportError, match="missing kernels"),
+        ):
+            fp4._check_triton_fp4_available()
+
+    def test_pack_weight_triton_converts_float32_and_calls_downcast(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        packed = torch.ones(2, 16, dtype=torch.uint8)
+        scale = torch.ones(2, 1, dtype=torch.uint8)
+
+        def fake_downcast(weight, out_dtype, axis):
+            assert weight.dtype == torch.bfloat16
+            assert out_dtype is torch.uint8
+            assert axis == -1
+            return packed, scale, None
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", True),
+            patch.object(fp4, "_downcast_to_mxfp", fake_downcast),
+        ):
+            out_w, out_s = fp4._pack_weight_triton(torch.randn(2, 32, dtype=torch.float32))
+
+        assert out_w is packed
+        assert out_s is scale
+
+    def test_pack_weight_asm_requires_quant_kernel(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        with (
+            patch.object(fp4, "_per_1x32_f4_quant_hip", None),
+            pytest.raises(ImportError, match="per_1x32_f4_quant_hip"),
+        ):
+            fp4._pack_weight_asm(torch.randn(2, 32, dtype=torch.bfloat16))
+
+    def test_pack_weight_asm_small_k_uses_unshuffled_quant(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        packed = torch.ones(2, 16, dtype=torch.uint8)
+        scale = torch.ones(2, 1, dtype=torch.uint8)
+
+        def fake_quant(weight, *, shuffle):
+            assert weight.dtype == torch.bfloat16
+            assert shuffle is False
+            return packed, scale
+
+        with patch.object(fp4, "_per_1x32_f4_quant_hip", fake_quant):
+            out_w, out_s = fp4._pack_weight_asm(torch.randn(2, 64, dtype=torch.float32))
+
+        assert out_w is packed
+        assert out_s is scale
+
+    def test_pack_weight_asm_large_k_requires_shuffle_helpers(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        with (
+            patch.object(fp4, "_per_1x32_f4_quant_hip", lambda weight, shuffle: (weight, weight)),
+            patch.object(fp4, "_get_triton_quant", None),
+            pytest.raises(ImportError, match="get_triton_quant"),
+        ):
+            fp4._pack_weight_asm(torch.randn(2, 256, dtype=torch.bfloat16))
+
+    def test_pack_weight_asm_large_k_quantizes_and_shuffles_weight(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        quantized = torch.ones(2, 128, dtype=torch.uint8)
+        shuffled = torch.full((2, 128), 2, dtype=torch.uint8)
+        scale = torch.ones(2, 8, dtype=torch.uint8)
+        quant_type = SimpleNamespace(per_1x32="per_1x32")
+
+        def fake_get_triton_quant(kind):
+            assert kind == "per_1x32"
+
+            def fake_quant(weight, *, shuffle):
+                assert shuffle is True
+                return quantized, scale
+
+            return fake_quant
+
+        with (
+            patch.object(fp4, "_per_1x32_f4_quant_hip", lambda weight, shuffle: (weight, weight)),
+            patch.object(fp4, "_get_triton_quant", fake_get_triton_quant),
+            patch.object(fp4, "_QuantType", quant_type),
+            patch.object(fp4, "_shuffle_weight", MagicMock(return_value=shuffled)) as mock_shuffle,
+        ):
+            out_w, out_s = fp4._pack_weight_asm(torch.randn(2, 256, dtype=torch.bfloat16))
+
+        mock_shuffle.assert_called_once_with(quantized, layout=(16, 16))
+        assert out_w is shuffled
+        assert out_s is scale
+
+
+class TestAiterMXFP4GemmWithDynamicQuant:
+    def test_triton_path_preallocates_output_and_calls_gemm(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        x = torch.randn(3, 32, dtype=torch.bfloat16)
+        weight = torch.ones(4, 16, dtype=torch.uint8)
+        weight_scale = torch.ones(4, 1, dtype=torch.uint8)
+        x_q = torch.ones(3, 16, dtype=torch.uint8)
+        x_s = torch.ones(3, 1, dtype=torch.uint8)
+
+        def fake_gemm(xq, w, xs, ws, dtype, y):
+            assert xq is x_q
+            assert w is weight
+            assert xs is x_s
+            assert ws is weight_scale
+            assert dtype is torch.bfloat16
+            y.copy_(torch.arange(12, dtype=torch.bfloat16).view(3, 4))
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", True),
+            patch.object(fp4, "_dynamic_mxfp4_quant", MagicMock(return_value=(x_q, x_s))),
+            patch.object(fp4, "_gemm_afp4wfp4", fake_gemm),
+        ):
+            out = fp4._gemm_with_dynamic_quant(x, weight, weight_scale, use_asm_gemm=False, out_dtype=torch.bfloat16)
+
+        assert out.shape == (3, 4)
+        assert torch.equal(out, torch.arange(12, dtype=torch.bfloat16).view(3, 4))
+
+    def test_asm_path_requires_gemm_kernel(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", True),
+            patch.object(fp4, "_gemm_a4w4", None),
+            pytest.raises(ImportError, match="gemm_a4w4"),
+        ):
+            fp4._gemm_with_dynamic_quant(
+                torch.randn(2, 32),
+                torch.ones(4, 16, dtype=torch.uint8),
+                torch.ones(4, 1, dtype=torch.uint8),
+                use_asm_gemm=True,
+                out_dtype=torch.bfloat16,
+            )
+
+    def test_asm_small_k_fallback_dequantizes_and_matmuls(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        x = torch.randn(2, 64, dtype=torch.bfloat16)
+        weight = torch.ones(3, 32, dtype=torch.uint8)
+        weight_scale = torch.ones(3, 2, dtype=torch.uint8)
+        x_q = torch.ones(2, 32, dtype=torch.uint8)
+        x_s = torch.ones(2, 2, dtype=torch.uint8)
+        x_dq = torch.arange(128, dtype=torch.bfloat16).view(2, 64)
+        w_dq = torch.arange(192, dtype=torch.bfloat16).view(3, 64)
+
+        def fake_quant(inp, *, shuffle):
+            assert inp is x
+            assert shuffle is False
+            return x_q, x_s
+
+        def fake_dq(tensor, scale, dtype):
+            if torch.equal(tensor, x_q):
+                return x_dq
+            if torch.equal(tensor, weight):
+                return w_dq
+            raise AssertionError("unexpected tensor")
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", True),
+            patch.object(fp4, "_gemm_a4w4", object()),
+            patch.object(fp4, "_per_1x32_f4_quant_hip", fake_quant),
+            patch("quark.torch.kernel.mx.hip.dq_mxfp4_hip", side_effect=fake_dq),
+        ):
+            out = fp4._gemm_with_dynamic_quant(x, weight, weight_scale, use_asm_gemm=True, out_dtype=torch.bfloat16)
+
+        assert torch.equal(out, x_dq @ w_dq.T)
+
+    def test_asm_large_k_captures_returned_output_and_slices_m(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        x = torch.randn(3, 256, dtype=torch.bfloat16)
+        weight = torch.ones(4, 128, dtype=torch.uint8)
+        weight_scale = torch.ones(4, 8, dtype=torch.uint8)
+        x_q = torch.ones(32, 128, dtype=torch.uint8)
+        x_s = torch.ones(32, 8, dtype=torch.uint8)
+        returned = torch.arange(32 * 4, dtype=torch.bfloat16).view(32, 4)
+        quant_type = SimpleNamespace(per_1x32="per_1x32")
+
+        def fake_get_triton_quant(kind):
+            assert kind == "per_1x32"
+
+            def fake_quant(inp, *, shuffle):
+                assert inp is x
+                assert shuffle is True
+                return x_q, x_s
+
+            return fake_quant
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", True),
+            patch.object(fp4, "_gemm_a4w4", MagicMock(return_value=returned)) as mock_gemm,
+            patch.object(fp4, "_per_1x32_f4_quant_hip", object()),
+            patch.object(fp4, "_get_triton_quant", fake_get_triton_quant),
+            patch.object(fp4, "_QuantType", quant_type),
+        ):
+            out = fp4._gemm_with_dynamic_quant(x, weight, weight_scale, use_asm_gemm=True, out_dtype=torch.bfloat16)
+
+        assert torch.equal(out, returned[:3])
+        _, kwargs = mock_gemm.call_args
+        assert kwargs["dtype"] is torch.bfloat16
+        assert kwargs["bpreshuffle"] is True
+
+
+class TestAiterMXFP4NativeInferenceLinear:
+    def _make_state(self) -> _KernelState:
+        return _KernelState(
+            weight=torch.randn(2, 32, dtype=torch.bfloat16),
+            weight_scale=torch.tensor([[1.0]], dtype=torch.float32),
+            bias=None,
+            in_features=32,
+            out_features=2,
+            output_dtype=torch.bfloat16,
+            input_scale=None,
+        )
+
+    def _make_mod(self):
+        from quark.torch.quantization.nn.modules.aiter_fp4_inference_linear import AiterMXFP4NativeInferenceLinear
+
+        mod = AiterMXFP4NativeInferenceLinear.__new__(AiterMXFP4NativeInferenceLinear)
+        nn.Module.__init__(mod)
+        mod.in_features = 32
+        mod.out_features = 2
+        mod.weight = nn.Parameter(torch.randn(2, 32, dtype=torch.bfloat16), requires_grad=False)
+        mod.bias = None
+        mod.weight_quantizer = SimpleNamespace(
+            qspec=SimpleNamespace(dtype=Dtype.fp4, qscheme=QSchemeType.per_group, group_size=32),
+            scale=torch.ones(2, 1),
+        )
+        return mod
+
+    def test_reset_parameters_is_noop(self):
+        """``reset_parameters`` is intentionally a no-op for the MXFP4
+        backend: kernel buffers are materialized via ``_apply_kernel_state``
+        rather than being randomly initialized by ``Linear`` semantics.
+        """
+        from quark.torch.quantization.nn.modules.aiter_fp4_inference_linear import AiterMXFP4NativeInferenceLinear
+
+        mod = AiterMXFP4NativeInferenceLinear.__new__(AiterMXFP4NativeInferenceLinear)
+        nn.Module.__init__(mod)
+        mod.reset_parameters()
+
+    def test_apply_kernel_state_uses_asm_by_default(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        mod = self._make_mod()
+        kernel_weight = torch.ones(2, 16, dtype=torch.uint8)
+        kernel_scale = torch.ones(2, 1, dtype=torch.uint8)
+
+        with (
+            patch.object(fp4, "_require_aiter"),
+            patch.object(fp4, "_get_mxfp4_float_weight", return_value=torch.randn(2, 32, dtype=torch.bfloat16)),
+            patch.object(fp4, "_pack_weight_asm", return_value=(kernel_weight, kernel_scale)) as mock_pack,
+            patch.object(fp4, "_pack_weight_triton") as mock_triton_pack,
+        ):
+            mod._apply_kernel_state(self._make_state())
+
+        mock_pack.assert_called_once()
+        mock_triton_pack.assert_not_called()
+        assert mod._use_asm_gemm is True
+        assert mod._kernel_weight is kernel_weight
+        assert mod._kernel_scale is kernel_scale
+        assert "_kernel_weight" not in mod.state_dict()
+        assert "_kernel_scale" not in mod.state_dict()
+
+    def test_apply_kernel_state_asm_uses_asm_packer(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        mod = self._make_mod()
+        kernel_weight = torch.ones(2, 16, dtype=torch.uint8)
+        kernel_scale = torch.ones(2, 1, dtype=torch.uint8)
+
+        with (
+            patch.object(fp4, "_require_aiter"),
+            patch.object(fp4, "_get_mxfp4_float_weight", return_value=torch.randn(2, 32, dtype=torch.bfloat16)),
+            patch.object(fp4, "_pack_weight_asm", return_value=(kernel_weight, kernel_scale)) as mock_pack,
+        ):
+            mod._apply_kernel_state(self._make_state())
+
+        mock_pack.assert_called_once()
+        assert mod._use_asm_gemm is True
+        assert mod._get_kernel_weight() is kernel_weight
+
+    def test_forward_calls_helper_and_restores_original_shape_with_bias(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        mod = self._make_mod()
+        mod.in_features = 4
+        mod.out_features = 3
+        mod.bias = nn.Parameter(torch.tensor([1.0, 2.0, 3.0], dtype=torch.bfloat16), requires_grad=False)
+        mod._kernel_weight = torch.ones(3, 2, dtype=torch.uint8)
+        mod._kernel_scale = torch.ones(3, 1, dtype=torch.uint8)
+        mod._use_asm_gemm = True
+        mod._output_dtype = torch.bfloat16
+        x = torch.randn(2, 5, 4, dtype=torch.bfloat16)
+        helper_out = torch.zeros(10, 3, dtype=torch.bfloat16)
+
+        with patch.object(fp4, "_gemm_with_dynamic_quant", return_value=helper_out) as mock_gemm:
+            out = mod.forward(x)
+
+        assert out.shape == (2, 5, 3)
+        assert torch.equal(out[0, 0], mod.bias)
+        assert mock_gemm.call_args.kwargs["use_asm_gemm"] is True
 
 
 class TestAiterNativeLinearFromModule:

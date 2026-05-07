@@ -47,6 +47,7 @@ class NativeInferenceMode(Enum):
     """Supported native inference modes."""
 
     FP8_PER_TENSOR = auto()
+    MXFP4 = auto()
 
 
 # ---------------------------------------------------------------------------
@@ -290,18 +291,20 @@ def _require_aiter() -> None:
         )
 
 
-def _resolve_dtype_qscheme_from_source(source: nn.Linear) -> tuple[Dtype, QSchemeType]:
+def _resolve_qspec_from_source(source: nn.Linear) -> tuple[Dtype, QSchemeType, int | None]:
     if isinstance(source, QParamsLinear):
         wq = source.weight_quantizer
         if wq is None:
             raise ValueError("weight_quantizer is None — cannot determine inference mode")
         if isinstance(wq, SequentialRealQuantizer):
             dtype, qscheme = wq[0].qspec.dtype, wq[0].qspec.qscheme
+            group_size = getattr(wq[0].qspec, "group_size", None)
         else:
             dtype, qscheme = wq.qspec.dtype, wq.qspec.qscheme
+            group_size = getattr(wq.qspec, "group_size", None)
         if qscheme is None:
             raise ValueError("qscheme is None — cannot determine inference mode")
-        return dtype, qscheme
+        return dtype, qscheme, group_size
 
     if isinstance(source, QuantLinear):
         wqspec = source.weight_qspec
@@ -311,21 +314,29 @@ def _resolve_dtype_qscheme_from_source(source: nn.Linear) -> tuple[Dtype, QSchem
             wqspec = wqspec[0]
         if wqspec.qscheme is None:
             raise ValueError("qscheme is None — cannot determine inference mode")
-        return wqspec.dtype, wqspec.qscheme
+        return wqspec.dtype, wqspec.qscheme, getattr(wqspec, "group_size", None)
 
     raise ValueError(f"Unsupported source type for native inference mode detection: {type(source)}")
 
 
+def _resolve_dtype_qscheme_from_source(source: nn.Linear) -> tuple[Dtype, QSchemeType]:
+    """Backward-compatible view of source qspec without group-size metadata."""
+    dtype, qscheme, _group_size = _resolve_qspec_from_source(source)
+    return dtype, qscheme
+
+
 def determine_inference_mode(source: nn.Linear) -> NativeInferenceMode:
     """Determine native inference mode from source linear quantization metadata."""
-    dtype, qscheme = _resolve_dtype_qscheme_from_source(source)
+    dtype, qscheme, group_size = _resolve_qspec_from_source(source)
     if dtype in (Dtype.fp8_e4m3, Dtype.fp8_e5m2) and qscheme == QSchemeType.per_tensor:
         return NativeInferenceMode.FP8_PER_TENSOR
+    if dtype == Dtype.fp4 and qscheme == QSchemeType.per_group and group_size == 32:
+        return NativeInferenceMode.MXFP4
 
     raise ValueError(
         f"Unsupported quantization configuration for native inference: "
-        f"dtype={dtype}, qscheme={qscheme}. "
-        f"Only FP8 per-tensor is currently supported."
+        f"dtype={dtype}, qscheme={qscheme}, group_size={group_size}. "
+        f"Supported native modes are FP8 per-tensor and MXFP4 (FP4 per-group, group_size=32)."
     )
 
 
@@ -535,4 +546,6 @@ __all__ = [
     "_unshuffle_weight",
     "_extract_input_scale",
     "_extract_kernel_state",
+    "_resolve_dtype_qscheme_from_source",
+    "_resolve_qspec_from_source",
 ]

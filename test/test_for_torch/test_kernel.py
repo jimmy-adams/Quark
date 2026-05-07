@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import time
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -389,3 +390,86 @@ def test_mxfp4_dequant_kernel_match_quark(
             out = mx_kernel.dq_mxfp4_triton(w_mxfp4, scale, float_dtype)
 
             assert torch.equal(w_qdq, out)
+
+
+@require_torch_cuda
+@require_torch_hip
+@require_linux
+def test_aiter_mxfp4_asm_requested_path_matches_aiter_reference():
+    try:
+        aiter = import_module("aiter")
+        fp4_utils = import_module("aiter.utility.fp4_utils")
+        fp4_linear = import_module("quark.torch.quantization.nn.modules.aiter_fp4_inference_linear")
+    except (ImportError, AttributeError, RuntimeError) as exc:
+        pytest.skip(f"Aiter MXFP4 ASM kernels are not available: {exc}")
+    if fp4_linear._get_triton_quant is None or fp4_linear._shuffle_weight is None:
+        pytest.skip("Aiter MXFP4 ASM shuffled weight path is not available")
+
+    torch.manual_seed(123)
+    device = "cuda"
+    dtype = torch.bfloat16
+    m, n, k = 64, 1280, 8192
+
+    x = torch.randn(m, k, device=device, dtype=dtype) * 0.5
+    weight = torch.randn(n, k, device=device, dtype=dtype) * 0.5
+    quant_func = aiter.get_triton_quant(aiter.QuantType.per_1x32)
+    x_q, _ = quant_func(x, shuffle=True)
+    weight_q, _ = quant_func(weight, shuffle=True)
+    _, x_scale = quant_func(x, shuffle=False)
+    _, weight_scale = quant_func(weight, shuffle=False)
+
+    weight_q_shuffle, weight_scale_shuffle = fp4_linear._pack_weight_asm(weight)
+    actual = fp4_linear._gemm_with_dynamic_quant(
+        x=x,
+        weight=weight_q_shuffle.view(torch.uint8),
+        weight_scale=weight_scale_shuffle.view(torch.uint8),
+        use_asm_gemm=True,
+        out_dtype=dtype,
+    )
+
+    x_f32 = fp4_utils.mxfp4_to_f32(x_q)
+    weight_f32 = fp4_utils.mxfp4_to_f32(weight_q)
+    x_scale_f32 = fp4_utils.e8m0_to_f32(x_scale.view(torch.uint8)[:m].repeat_interleave(32, dim=1))
+    weight_scale_f32 = fp4_utils.e8m0_to_f32(weight_scale.view(torch.uint8)[:n].repeat_interleave(32, dim=1))
+    expected = ((x_f32 * x_scale_f32) @ (weight_f32 * weight_scale_f32).T).to(dtype)
+
+    assert actual.shape == (m, n)
+    torch.testing.assert_close(actual, expected, rtol=1e-2, atol=2e-1)
+
+
+@require_torch_cuda
+@require_torch_hip
+@require_linux
+def test_aiter_mxfp4_asm_requested_small_k_fallback_matches_dequant_reference():
+    try:
+        import_module("aiter")
+        fp4_linear = import_module("quark.torch.quantization.nn.modules.aiter_fp4_inference_linear")
+    except (ImportError, AttributeError, RuntimeError) as exc:
+        pytest.skip(f"Aiter MXFP4 ASM kernels are not available: {exc}")
+    if fp4_linear._per_1x32_f4_quant_hip is None:
+        pytest.skip("Aiter MXFP4 ASM quantization path is not available")
+
+    torch.manual_seed(123)
+    device = "cuda"
+    dtype = torch.bfloat16
+    m, n, k = 64, 128, 64
+
+    x = torch.randn(m, k, device=device, dtype=dtype) * 0.5
+    weight = torch.randn(n, k, device=device, dtype=dtype) * 0.5
+    weight_q, weight_scale = fp4_linear._pack_weight_asm(weight)
+
+    actual = fp4_linear._gemm_with_dynamic_quant(
+        x=x,
+        weight=weight_q.view(torch.uint8),
+        weight_scale=weight_scale.view(torch.uint8),
+        use_asm_gemm=True,
+        out_dtype=dtype,
+    )
+
+    x_q, x_scale = fp4_linear._per_1x32_f4_quant_hip(x, shuffle=False)
+    x_dq = mx_kernel.dq_mxfp4_hip(x_q.view(torch.uint8), x_scale.view(torch.uint8), dtype)
+    weight_dq = mx_kernel.dq_mxfp4_hip(weight_q.view(torch.uint8), weight_scale.view(torch.uint8), dtype)
+    expected = x_dq @ weight_dq.T
+
+    assert actual.shape == (m, n)
+    torch.testing.assert_close(actual, expected, rtol=1e-2, atol=2e-1)

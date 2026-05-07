@@ -40,7 +40,7 @@ class RuntimeOptions:
     """Runtime toggles for native inference conversion."""
 
     # Select native linear implementation at conversion time.
-    # Supported values: "auto", "fp8_per_tensor".
+    # Supported values: "auto", "fp8_per_tensor", "mxfp4".
     native_linear_mode: str = "auto"
     # Enable preshuffle kernels for the FP8 per-tensor native linear.
     use_preshuffle: bool = False
@@ -308,7 +308,7 @@ def enable_native_inference(
 
     Replaces eligible ``QuantLinear`` / ``QParamsLinear`` modules with
     Aiter-backed native inference layers that use optimized AMD GEMM
-    kernels for FP8 inference. Export compatibility is preserved through
+    kernels for native inference. Export compatibility is preserved through
     shared state_dict serialization helpers.
 
     This can be called directly on a quantized model:
@@ -332,7 +332,10 @@ def enable_native_inference(
     """
     from quark.torch.export.nn.modules.qparamslinear import QParamsLinear
     from quark.torch.kernel.aiter import is_aiter_available
-    from quark.torch.quantization.nn.modules import QuantLinear
+    from quark.torch.quantization.nn.modules import (
+        QuantLinear,
+        aiter_fp4_inference_linear,  # noqa: F401
+    )
     from quark.torch.quantization.nn.modules.aiter_fp8_inference_linear import (
         aiter_native_linear_from_module,
     )
@@ -350,6 +353,7 @@ def enable_native_inference(
     mode_map = {
         "auto": None,
         "fp8_per_tensor": NativeInferenceMode.FP8_PER_TENSOR,
+        "mxfp4": NativeInferenceMode.MXFP4,
     }
     if options.native_linear_mode not in mode_map:
         raise ValueError(
@@ -358,30 +362,34 @@ def enable_native_inference(
         )
     forced_mode = mode_map[options.native_linear_mode]
 
-    replacements: list[tuple[str, nn.Module]] = []
+    candidates: list[str] = []
     for name, module in model.named_modules():
         if isinstance(module, NativeInferenceLinear):
             continue
-
         is_convertible_source = isinstance(module, QParamsLinear | QuantLinear)
         if is_convertible_source and getattr(module, "weight_quantizer", None) is not None:
-            try:
-                native_layer = aiter_native_linear_from_module(
-                    module,
-                    use_preshuffle=options.use_preshuffle,
-                    forced_mode=forced_mode,
-                )
-                replacements.append((name, native_layer))
-            except (ValueError, ImportError) as e:
-                logger.warning(
-                    f"Could not enable native inference for '{name}': {e}. Layer will use fallback forward path."
-                )
+            candidates.append(name)
 
-    for name, native_layer in replacements:
+    converted = 0
+    for name in candidates:
+        module = model.get_submodule(name)
+        try:
+            native_layer = aiter_native_linear_from_module(
+                module,
+                use_preshuffle=options.use_preshuffle,
+                forced_mode=forced_mode,
+            )
+        except (ValueError, ImportError) as e:
+            logger.warning(
+                f"Could not enable native inference for '{name}': {e}. Layer will use fallback forward path."
+            )
+            continue
         setattr_recursive(model, name, native_layer)
+        del module
+        converted += 1
 
-    logger.info(f"Native inference enabled for {len(replacements)} layers.")
-    return len(replacements)
+    logger.info(f"Native inference enabled for {converted} layers.")
+    return converted
 
 
 def disable_native_inference(model: nn.Module) -> int:
