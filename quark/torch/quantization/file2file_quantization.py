@@ -48,7 +48,9 @@ import quark
 from quark.common.config import BaseQLayerConfig
 from quark.common.profiler import ProfileStep, profile_scope
 from quark.common.utils.import_utils import (
+    _compressed_tensors_version,
     is_compressed_tensors_available,
+    is_package_lower_or_equal,
     is_safetensors_available,
     is_triton_available,
 )
@@ -68,10 +70,7 @@ if is_triton_available():
     import triton.language as tl  # type: ignore[import-not-found, import-untyped]
 if is_compressed_tensors_available():
     try:
-        from compressed_tensors import (  # type: ignore[import-untyped,import-not-found]
-            ModelCompressor,
-            QuantizationConfig,
-        )
+        from compressed_tensors.compressors.base import BaseCompressor  # type: ignore[import-untyped,import-not-found]
         from compressed_tensors.quantization import (  # type: ignore[import-untyped,import-not-found]
             QuantizationArgs,
             QuantizationScheme,
@@ -392,18 +391,13 @@ def _recover_compressed_tensors_weights(
     :return: Dictionary of tensor name to tensor with decompressed weights.
     :rtype: dict[str, torch.Tensor]
     """
-    compressed_quantization_config = QuantizationConfig.model_validate(hf_quant_config_dict)
-    compressor = ModelCompressor(quantization_config=compressed_quantization_config)
+    if is_package_lower_or_equal("compressed-tensors", "0.14.99"):  # pragma: no cover
+        raise ImportError(
+            f"compressed-tensors integration requires `compressed-tensors>=0.15` but found the version compressed-tensors=={_compressed_tensors_version} in the environement. Please update compressed-tensors."
+        )
 
     # Determine compression format from config (e.g., "pack-quantized", "float-quantized")
     compression_format = hf_quant_config_dict.get("format", "dense")
-    if compression_format not in compressor.quantization_compressor:
-        raise ValueError(
-            f"Unsupported compression format: '{compression_format}'. "
-            f"Supported formats: {list(compressor.quantization_compressor.keys())}"
-        )
-    quantization_compressor = compressor.quantization_compressor[compression_format]
-    compression_param_suffixes = set(quantization_compressor.compression_param_names)
 
     # Build QuantizationArgs from config
     weights_config = hf_quant_config_dict["config_groups"]["group_0"]["weights"]
@@ -415,8 +409,19 @@ def _recover_compressed_tensors_weights(
         symmetric=weights_config["symmetric"],
     )
 
-    # Scan file to identify quantized modules and collect non-quantized tensors
-    names_to_scheme: dict[str, QuantizationScheme] = {}
+    compressor_cls = BaseCompressor.get_value_from_registry(compression_format)
+
+    # Known per-module parameter suffixes for compressed-tensors formats.
+    compression_param_suffixes = {
+        "weight_packed",
+        "weight_scale",
+        "weight_zero_point",
+        "weight_g_idx",
+        "weight_shape",
+        "weight_global_scale",
+        "weight",
+    }
+
     recovered_tensors: dict[str, torch.Tensor] = {}
     keep_input_model_format_tensor_name_set = keep_original_model_state_tensor_names_set or set()
 
@@ -424,7 +429,7 @@ def _recover_compressed_tensors_weights(
     with safe_open(safetensor_path, framework="pt", device=device_str) as f:  # type: ignore[no-untyped-call]
         all_keys = set(f.keys())
 
-        # Identify quantized modules by the presence of weight_scale
+        # Identify quantized modules by the presence of weight_scale.
         quantized_module_paths: set[str] = set()
         for key in all_keys:
             if key.endswith(".weight_scale"):
@@ -436,34 +441,32 @@ def _recover_compressed_tensors_weights(
                 ):
                     continue
                 quantized_module_paths.add(module_path)
-                names_to_scheme[module_path] = QuantizationScheme(
-                    targets=["Linear"],
-                    weights=quant_args,
-                )
 
-        # Build the full set of tensor keys that belong to quantized modules
+        # Build per-module state dicts and collect non-quantized tensors.
+        module_state_dicts: dict[str, dict[str, torch.Tensor]] = {
+            module_path: {} for module_path in quantized_module_paths
+        }
         quantized_tensor_keys: set[str] = set()
         for module_path in quantized_module_paths:
             for suffix in compression_param_suffixes:
-                quantized_tensor_keys.add(f"{module_path}.{suffix}")
+                full_key = f"{module_path}.{suffix}"
+                if full_key in all_keys:
+                    quantized_tensor_keys.add(full_key)
+                    module_state_dicts[module_path][suffix] = f.get_tensor(full_key)
 
-        # Copy non-quantized tensors directly
         for key in all_keys:
             if key not in quantized_tensor_keys:
                 recovered_tensors[key] = f.get_tensor(key)
 
-    logger.info(f"Decompressing {len(names_to_scheme)} compressed_tensors quantized weights...")
+    logger.info(f"Decompressing {len(quantized_module_paths)} compressed_tensors quantized weights...")
 
-    # Decompress quantized weights using compressed_tensors library
-    for name, tensor_dict in quantization_compressor.decompress(
-        safetensor_path,
-        names_to_scheme=names_to_scheme,
-        device=device_str,
-    ):
-        weight = tensor_dict["weight"]
-        recovered_tensors[name + ".weight"] = weight
+    # Decompress each module's state dict individually.
+    for module_path, module_state_dict in module_state_dicts.items():
+        scheme = QuantizationScheme(targets=["Linear"], weights=quant_args)
+        decompressed = compressor_cls.decompress(module_state_dict, scheme)
+        recovered_tensors[f"{module_path}.weight"] = decompressed["weight"]
 
-    logger.info(f"Decompressed {len(names_to_scheme)} weights, total tensors: {len(recovered_tensors)}")
+    logger.info(f"Decompressed {len(quantized_module_paths)} weights, total tensors: {len(recovered_tensors)}")
 
     return recovered_tensors
 

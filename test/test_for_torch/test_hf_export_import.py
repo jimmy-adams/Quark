@@ -20,7 +20,6 @@ from torch.utils.data import DataLoader
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 from quark.common.utils.import_utils import (
-    is_package_lower_or_equal,
     is_transformers_available,
     is_transformers_version_higher_or_equal,
 )
@@ -54,6 +53,7 @@ from quark.torch.quantization import (
 from quark.torch.quantization.cache_integration import QuarkQuantizedCache
 from quark.torch.quantization.config.config import AWQConfig, GPTQConfig, QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType, ScaleType
+from quark.torch.quantization.inverse_quantizer import is_prequantized_linear
 from quark.torch.quantization.observer.observer import (
     PerChannelMinMaxObserver,
     PerGroupMinMaxObserver,
@@ -1862,12 +1862,12 @@ def _run_prequantized_export_import_test(
 ) -> None:
     """Helper to test quantizing, exporting, and importing a pre-quantized model.
 
-    Loads a pre-quantized HuggingFace model (with FP8Linear or CompressedLinear layers),
+    Loads a pre-quantized HuggingFace model (with FP8Linear or compressed-tensors layers),
     re-quantizes it with Quark using FP8 per-tensor, exports to safetensors,
     and verifies the import produces matching outputs.
     """
-    if expected_layer_type == "CompressedLinear":
-        pytest.importorskip("compressed_tensors", reason="compressed_tensors required for CompressedLinear tests")
+    if expected_layer_type == "compressed-tensors":
+        pytest.importorskip("compressed_tensors", reason="compressed_tensors required for compressed-tensors tests")
 
     FP8_PER_TENSOR_SPEC = QTensorConfig(
         dtype=Dtype.fp8_e4m3,
@@ -1891,8 +1891,8 @@ def _run_prequantized_export_import_test(
         model = model.to(torch_device)
 
         # Verify pre-quantized layers are present
-        prequant_count = sum(1 for m in model.modules() if type(m).__name__ == expected_layer_type)
-        assert prequant_count > 0, f"Expected {expected_layer_type} layers in {model_id}, found {prequant_count}"
+        prequant_count = sum(1 for m in model.modules() if is_prequantized_linear(m))
+        assert prequant_count > 0, f"Expected pre-quantized layers in {model_id}, found {prequant_count}"
 
         # Create calibration dataloader using model's tokenizer
         tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=trust_remote_code)
@@ -1963,8 +1963,8 @@ def _run_prequantized_export_import_test(
     "model_id, expected_layer_type",
     [
         ("Qwen/Qwen3-4B-FP8", "FP8Linear"),
-        ("RedHatAI/Qwen2.5-0.5B-quantized.w4a16", "CompressedLinear"),
-        ("RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic", "CompressedLinear"),
+        ("RedHatAI/Qwen2.5-0.5B-quantized.w4a16", "compressed-tensors"),
+        ("RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic", "compressed-tensors"),
     ],
     ids=["fp8-native", "compressed-w4a16", "compressed-fp8-dynamic"],
 )
@@ -1973,7 +1973,7 @@ def _run_prequantized_export_import_test(
 def test_prequantized_export_import(model_id: str, expected_layer_type: str, weight_format: str):
     """
     Test Features:
-        Pre-quantized Model:      FP8Linear (Qwen3-4B-FP8) / CompressedLinear (w4a16, FP8-dynamic)
+        Pre-quantized Model:      FP8Linear (Qwen3-4B-FP8) / compressed-tensors (w4a16, FP8-dynamic)
         Re-quantization Method:   FP8 per-tensor (weight + activation)
         Import Format:            Json-safetensors
     """
@@ -2106,15 +2106,10 @@ def test_moe_reload_with_prepare_for_moe_quant(model_id: str, auto_cls_name: str
 
 
 # TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
-# TODO: Remove compressed-tensors<0.15 requirement once #5344 is merged.
 @local_test_only
 @pytest.mark.skipif(
     is_transformers_version_higher_or_equal("5.0"),
     reason="requires transformers < 5.0",
-)
-@pytest.mark.skipif(
-    not is_package_lower_or_equal("compressed_tensors", "0.14.99"),
-    reason="requires compressed-tensors < 0.15",
 )
 def test_kimi_loading():
     # NOTE: This test passes only for transformers==4.57 as of April 2026.

@@ -255,7 +255,7 @@ def _is_quantizable_layer(module: nn.Module) -> bool:
 
     This includes:
     - Standard layers in LAYER_TO_QUANT_LAYER_MAP (nn.Linear, nn.Conv2d, etc.)
-    - Pre-quantized layers (FP8Linear, CompressedLinear)
+    - Pre-quantized layers (FP8Linear, compressed-tensors quantized linear)
     """
     # Check standard layers
     if type(module) in LAYER_TO_QUANT_LAYER_MAP:
@@ -275,7 +275,7 @@ def setup_config_per_layer(
     Retrieves the `QuantizationConfig` used for each layer, based on the
     `config`'s `global_quant_config`, `layer_quant_config` and `layer_type_quant_config`.
 
-    Also handles pre-quantized layers (FP8Linear, CompressedLinear) for re-quantization.
+    Also handles pre-quantized layers (FP8Linear, compressed-tensors quantized linear) for re-quantization.
     """
     exclude_count = dict.fromkeys(config.exclude, 0)
     exclude_fullname = []
@@ -552,7 +552,7 @@ def in_place_replace_layer(
     """
     Replaces `nn.Linear`, `nn.Conv2d`, etc. marked for quantization in `module_configs` by their quantized module equivalent.
 
-    Also handles pre-quantized layers (FP8Linear, CompressedLinear) for re-quantization.
+    Also handles pre-quantized layers (FP8Linear, compressed-tensors quantized linear) for re-quantization.
     Pre-quantized layers are converted to QuantLinear with an inverse quantizer
     to enable dequantization before applying new quantization.
     """

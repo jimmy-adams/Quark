@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import torch
+from huggingface_hub import hf_hub_download
 
 from quark.torch.quantization.config.config import FP8E4M3PerTensorSpec, QConfig, QLayerConfig
 from quark.torch.quantization.config.type import ScaleType
@@ -298,11 +299,6 @@ def test_convert_linear_weight_name_helpers_cover_module_name_conversion() -> No
 def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class _FakeQuantizationConfig:
-        @staticmethod
-        def model_validate(config_dict: dict) -> dict:  # type: ignore[no-untyped-def]
-            return config_dict
-
     class _FakeQuantizationArgs:
         def __init__(self, **kwargs) -> None:  # type: ignore[no-untyped-def]
             self.kwargs = kwargs
@@ -312,21 +308,21 @@ def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
             self.targets = targets
             self.weights = weights
 
-    class _FakeCompressionImpl:
-        compression_param_names = ("weight_scale",)
-
-        def decompress(self, *_args, **_kwargs):  # type: ignore[no-untyped-def]
-            return []
-
-    class _FakeModelCompressor:
-        def __init__(self, quantization_config: dict) -> None:
-            self.quantization_config = quantization_config
-            self.quantization_compressor = {"dense": _FakeCompressionImpl()}
+    class _FakeCompressorCls:
+        @classmethod
+        def decompress(
+            cls,
+            state_dict: dict[str, torch.Tensor],
+            scheme: _FakeQuantizationScheme,
+        ) -> dict[str, torch.Tensor]:
+            return {"weight": state_dict["weight_scale"] * 42}
 
     fake_tensor_map = {
         "model.layers.0.q_proj.weight_scale": torch.tensor([1.0]),
         "model.layers.0.q_proj.weight": torch.tensor([2.0]),
         "model.layers.0.q_proj.bias": torch.tensor([3.0]),
+        "model.layers.1.k_proj.weight_scale": torch.tensor([4.0]),
+        "model.layers.1.k_proj.weight": torch.tensor([5.0]),
     }
 
     def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
@@ -334,11 +330,6 @@ def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
         assert isinstance(device, str)
         return _FakeSafeOpen(fake_tensor_map)
 
-    monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization.QuantizationConfig",
-        _FakeQuantizationConfig,
-        raising=False,
-    )
     monkeypatch.setattr(
         "quark.torch.quantization.file2file_quantization.QuantizationArgs",
         _FakeQuantizationArgs,
@@ -350,8 +341,13 @@ def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
         raising=False,
     )
     monkeypatch.setattr(
-        "quark.torch.quantization.file2file_quantization.ModelCompressor",
-        _FakeModelCompressor,
+        "quark.torch.quantization.file2file_quantization.BaseCompressor",
+        type("_FakeBaseCompressor", (), {"get_value_from_registry": staticmethod(lambda _fmt: _FakeCompressorCls)}),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization.is_package_lower_or_equal",
+        lambda *_args, **_kwargs: False,
         raising=False,
     )
     monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
@@ -378,9 +374,13 @@ def test_recover_compressed_tensors_weights_respects_keep_original_tensor_names(
         keep_excluded_layers_as_original_model_state=True,
         keep_original_model_state_tensor_names_set={"model.layers.0.q_proj.weight"},
     )
+    # q_proj is excluded — kept as-is (both weight and scale pass through as non-quantized)
     assert "model.layers.0.q_proj.weight_scale" in recovered_tensors
     assert "model.layers.0.q_proj.weight" in recovered_tensors
     assert recovered_tensors["model.layers.0.q_proj.bias"].item() == 3.0
+    # k_proj is NOT excluded — decompressed via the fake compressor (scale * 42)
+    assert recovered_tensors["model.layers.1.k_proj.weight"].item() == 4.0 * 42
+    assert "model.layers.1.k_proj.weight_scale" not in recovered_tensors
 
 
 def test_get_non_quantized_tensor_names_skips_scale_and_ignores_failed_shards(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1202,3 +1202,41 @@ def test_export_config_calls_export_quant_config(monkeypatch: pytest.MonkeyPatch
         hf_model_config={"architectures": ["DummyForCausalLM"]},
     )
     assert call_record == {"copy_called": True, "index_called": True, "quant_called": True}
+
+
+def test_recover_compressed_tensors_weights_decompresses_real_model() -> None:
+    """Integration test: decompress a real pack-quantized compressed-tensors model."""
+    pytest.importorskip("compressed_tensors", reason="compressed_tensors required for compressed-tensors tests")
+
+    model_id = "nm-testing/tinysmokeqwen3moe-W4A16-first-only-CTstable"
+    safetensor_path = hf_hub_download(model_id, "model.safetensors")
+    config_path = hf_hub_download(model_id, "config.json")
+
+    with open(config_path, encoding="utf-8") as f:
+        hf_quant_config_dict = json.load(f)["quantization_config"]
+
+    recovered_tensors = _recover_compressed_tensors_weights(
+        safetensor_path=safetensor_path,
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict=hf_quant_config_dict,
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+    )
+
+    # Layer 0 q_proj was quantized (pack-quantized) — must be decompressed to a float .weight tensor.
+    decompressed_weight = recovered_tensors["model.layers.0.self_attn.q_proj.weight"]
+    assert decompressed_weight.dtype in (torch.float16, torch.float32, torch.bfloat16)
+    assert decompressed_weight.shape == (128, 128)
+
+    # Packed / scale / shape artefacts must not appear in the output.
+    assert "model.layers.0.self_attn.q_proj.weight_packed" not in recovered_tensors
+    assert "model.layers.0.self_attn.q_proj.weight_scale" not in recovered_tensors
+    assert "model.layers.0.self_attn.q_proj.weight_shape" not in recovered_tensors
+
+    # Non-quantized tensors (layers 1-5) must pass through unchanged.
+    assert "model.layers.1.self_attn.q_proj.weight" in recovered_tensors
+    assert recovered_tensors["model.layers.1.self_attn.q_proj.weight"].dtype in (
+        torch.float16,
+        torch.float32,
+        torch.bfloat16,
+    )

@@ -258,11 +258,10 @@ def get_model(
         else:
             device_map = "auto"
 
-    # NOTE: As of April 2026, compressed-tensors model loading is broken using `transformers==4.57.6` along `compressed-tensors==0.14.0.1` (AttributeError: 'CompressedLinear' object has no attribute 'weight' bug).
-    # As Kimi-K2.5 remote code does not support Transformers v5, we use a custom loading here.
-    # Reference: https://huggingface.co/moonshotai/Kimi-K2.5/discussions/39
-    # TODO: Remove `_load_from_compressed_tensors` once Transformers/compressed-tensors/Kimi compatibility is fixed.
+    # TODO: Remove `_load_from_compressed_tensors` once native Transformers/compressed-tensors/Kimi compatibility is stable and fast.
     # TODO: Remove all `  # pragma: no cover` in this file once once test/test_for_torch/test_inverse_quantizer.py's test_kimi_k25_quantize_export and test_kimi_k25_nvfp4_quantization_and_export are adapted to support transformers>=5.0 which is used in PR CIs.
+    # NOTE: As of `compressed-tensors==0.14.0.1`, compressed-tensors model loading was broken using `transformers==4.57.6` along Kimi models (AttributeError: 'CompressedLinear' object has no attribute 'weight' bug, reference: https://huggingface.co/moonshotai/Kimi-K2.5/discussions/39).
+    # `compressed-tensors==0.15` + https://huggingface.co/moonshotai/Kimi-K2.6/discussions/22 fixed the loading issue, but native `AutoModelForCausalLM.from_pretrained` is stillsignificantly than this logic to load INT4 compressed-tensors models.
     if _is_compressed_tensors_model(config):  # pragma: no cover
         model = _load_from_compressed_tensors(
             model_dir=ckpt_path,

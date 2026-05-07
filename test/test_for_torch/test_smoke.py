@@ -819,7 +819,7 @@ def _compute_ppl(
     "prequant_model_id, expected_layer_type",
     [
         ("Qwen/Qwen3-4B-FP8", "FP8Linear"),
-        ("RedHatAI/Qwen3-4B-quantized.w4a16", "CompressedLinear"),
+        ("RedHatAI/Qwen3-4B-quantized.w4a16", "compressed-tensors"),
     ],
     ids=["qwen3-4b-fp8", "qwen3-4b-w4a16"],
 )
@@ -834,8 +834,8 @@ def test_smoke_prequantized_ppl_comparison(prequant_model_id: str, expected_laye
     Asserts:
         - Re-quantized PPL does not regress more than 5% vs pre-quantized model.
     """
-    if expected_layer_type == "CompressedLinear":
-        pytest.importorskip("compressed_tensors", reason="compressed_tensors required for CompressedLinear tests")
+    if expected_layer_type == "compressed-tensors":
+        pytest.importorskip("compressed_tensors", reason="compressed_tensors required for compressed-tensors tests")
 
     FP8_QUANT_CONFIG = QConfig(
         global_quant_config=DEFAULT_W_FP8_A_FP8_PER_TENSOR_CONFIG,

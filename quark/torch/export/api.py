@@ -1082,7 +1082,7 @@ def _map_to_quark(model: nn.Module, quantization_config: QConfig, pack_method: s
             )
 
     for op_name, float_module in tqdm(named_modules.items()):
-        # Check if this is a pre-quantized linear (FP8Linear, CompressedLinear)
+        # Check if this is a pre-quantized linear (e.g. FP8Linear, compressed linear layer from compressed-tensors library).
         is_prequant = is_prequantized_linear(float_module)
 
         # For pre-quantized linears, use nn.Linear type to get config; otherwise use actual type

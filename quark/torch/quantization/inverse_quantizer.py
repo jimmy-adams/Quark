@@ -28,25 +28,31 @@ import torch
 import torch.nn as nn
 
 import quark.torch.kernel  # noqa: F401
-from quark.common.utils.import_utils import is_compressed_tensors_available
+from quark.common.utils.import_utils import (
+    _compressed_tensors_version,
+    is_compressed_tensors_available,
+    is_package_lower_or_equal,
+)
 from quark.common.utils.log import ScreenLogger
 from quark.torch.quantization.config.type import Dtype, QSchemeType
 
 logger = ScreenLogger(__name__)
 if is_compressed_tensors_available():
+    import compressed_tensors
+
     try:
-        import compressed_tensors.compressors.quantized_compressors  # noqa: F401
+        if not is_package_lower_or_equal("compressed-tensors", "0.14.99"):
+            import compressed_tensors.compressors  # noqa: F401
+        else:
+            raise ImportError(
+                f"inverse_quantizer.py requires compressed-tensors>=0.15, but found compressed-tensors=={compressed_tensors.__version__} in the environment. Please update compressed-tensors."
+            )
         from compressed_tensors.compressors.base import BaseCompressor
     except ImportError as e:
         logger.warning(
             "CompressedTensors may have some compatibility issues with other packages, disable compressed tensors model quantization support. Detailed error: %s",
             e,
         )
-
-
-# ============================================================================
-#  Base class
-# ============================================================================
 
 
 class InverseWeightQuantizer(nn.Module):
@@ -67,14 +73,9 @@ class InverseWeightQuantizer(nn.Module):
         raise NotImplementedError
 
 
-# ============================================================================
-#  Subclass 1: CompressedLinear  (compressed-tensors path)
-# ============================================================================
-
-
 class CompressedLinearInverseQuantizer(InverseWeightQuantizer):
     """
-    Inverse quantizer for **CompressedLinear** modules (compressed-tensors).
+    Inverse quantizer for nn.Linear (compressed-tensors>=0.15).
 
     Dequantization is fully delegated to
     ``BaseCompressor.load_from_registry(format).decompress_weight()``, which
@@ -84,6 +85,11 @@ class CompressedLinearInverseQuantizer(InverseWeightQuantizer):
 
     def __init__(self, module: nn.Module) -> None:
         super().__init__()
+
+        if is_package_lower_or_equal("compressed-tensors", "0.14.99"):  # pragma: no cover
+            raise ImportError(
+                f"compressed-tensors integration requires `compressed-tensors>=0.15` but found the version compressed-tensors=={_compressed_tensors_version} in the environement. Please update compressed-tensors."
+            )
 
         quant_scheme = getattr(module, "quantization_scheme", None)
         weight_scale = getattr(module, "weight_scale", None)
@@ -97,10 +103,9 @@ class CompressedLinearInverseQuantizer(InverseWeightQuantizer):
 
         # --- compressed-tensors metadata ---
         self.compression_format: str | None = None
-        self._quantization_args_ct: object | None = None
+        self._quantization_scheme_ct: object | None = quant_scheme
         if quant_scheme is not None:
             self.compression_format = getattr(quant_scheme, "format", None)
-            self._quantization_args_ct = getattr(quant_scheme, "weights", None)
 
         if self.compression_format is None:
             compressor = getattr(module, "compressor", None)
@@ -135,8 +140,6 @@ class CompressedLinearInverseQuantizer(InverseWeightQuantizer):
         else:
             self.global_scale = None
 
-    # -- dequantize ----------------------------------------------------------
-
     def dequantize(self, quantized_weight: torch.Tensor) -> torch.Tensor:
         """
         Dequantize using the compressed-tensors library.
@@ -164,37 +167,31 @@ class CompressedLinearInverseQuantizer(InverseWeightQuantizer):
         return self._decompress_weight(
             compression_format=self.compression_format,
             compressed_data=compressed_data,
-            quantization_args=self._quantization_args_ct,
+            quantization_scheme=self._quantization_scheme_ct,
         )
 
     @staticmethod
     def _decompress_weight(
         compression_format: str,
         compressed_data: dict[str, torch.Tensor],
-        quantization_args: object | None = None,
+        quantization_scheme: object | None = None,
     ) -> torch.Tensor:
         """Load compressor from registry and decompress weight."""
         compressor = BaseCompressor.load_from_registry(compression_format)
-        return compressor.decompress_weight(
-            compressed_data=compressed_data,
-            quantization_args=quantization_args,
+        decompressed_state_dict = compressor.decompress(
+            state_dict=compressed_data,
+            scheme=quantization_scheme,
         )
-
-    # -- repr ----------------------------------------------------------------
+        return decompressed_state_dict["weight"]
 
     def extra_repr(self) -> str:
         parts = [
             f"compression_format='{self.compression_format}'",
             f"is_packed={self.is_packed}",
         ]
-        if self._quantization_args_ct is not None:
-            parts.append(f"quantization_args={self._quantization_args_ct}")
+        if self._quantization_scheme_ct is not None:
+            parts.append(f"quantization_scheme={self._quantization_scheme_ct}")
         return ", ".join(parts)
-
-
-# ============================================================================
-#  Subclass 2: FP8Linear  (Quark kernel path)
-# ============================================================================
 
 
 class FP8LinearInverseQuantizer(InverseWeightQuantizer):
@@ -232,8 +229,6 @@ class FP8LinearInverseQuantizer(InverseWeightQuantizer):
         # --- register buffers ---
         self.register_buffer("scale", weight_scale_inv.detach())
 
-    # -- dequantize ----------------------------------------------------------
-
     def dequantize(self, quantized_weight: torch.Tensor) -> torch.Tensor:
         """Dequantize using Quark kernel functions."""
         weight = quantized_weight
@@ -266,8 +261,6 @@ class FP8LinearInverseQuantizer(InverseWeightQuantizer):
 
         return weight
 
-    # -- repr ----------------------------------------------------------------
-
     def extra_repr(self) -> str:
         return ", ".join(
             [
@@ -282,29 +275,42 @@ class FP8LinearInverseQuantizer(InverseWeightQuantizer):
         )
 
 
-# ============================================================================
-#  Public API
-# ============================================================================
-
-
 def create_inverse_quantizer(module: nn.Module) -> InverseWeightQuantizer:
     """
     Create an :class:`InverseWeightQuantizer` for a pre-quantized module.
 
     Auto-detects the module type and returns the appropriate subclass:
 
-    - ``CompressedLinear`` → :class:`CompressedLinearInverseQuantizer`
-    - ``FP8Linear``        → :class:`FP8LinearInverseQuantizer`
+    - compressed ``nn.Linear`` (compressed-tensors>=0.15) → :class:`CompressedLinearInverseQuantizer`
+    - ``FP8Linear`` → :class:`FP8LinearInverseQuantizer`
     """
-    class_name = type(module).__name__
+    if is_compressed_tensors_available() and is_package_lower_or_equal("compressed-tensors", "0.14.99"):
+        raise ImportError(
+            f"compressed-tensors integration requires `compressed-tensors>=0.15` but found the version compressed-tensors=={_compressed_tensors_version} in the environement. Please update compressed-tensors."
+        )
 
-    if class_name == "CompressedLinear":
+    if _is_compressed_tensors_module(module):
         return CompressedLinearInverseQuantizer(module)
 
-    if class_name == "FP8Linear":
+    if type(module).__name__ == "FP8Linear":
         return FP8LinearInverseQuantizer(module)
 
-    raise ValueError(f"Unsupported module type: {class_name}. Expected FP8Linear or CompressedLinear.")
+    raise ValueError(
+        f"Unsupported module type: {type(module).__name__}. Expected FP8Linear or a compressed-tensors module."
+    )
+
+
+def _is_compressed_tensors_module(module: nn.Module) -> bool:
+    """
+    Check if a module is a compressed-tensors pre-quantized module.
+
+    On compressed-tensors>=0.15 (required), ``CompressedLinear`` was removed; compressed
+    modules are plain ``nn.Linear`` with ``quantization_status == COMPRESSED``.
+    """
+    quantization_status = getattr(module, "quantization_status", None)
+    if quantization_status is not None and hasattr(quantization_status, "value"):
+        return quantization_status.value == "compressed"
+    return False
 
 
 def is_prequantized_linear(module: nn.Module) -> bool:
@@ -313,10 +319,12 @@ def is_prequantized_linear(module: nn.Module) -> bool:
 
     Supports:
     - FP8Linear from transformers
-    - CompressedLinear from compressed_tensors
+    - CompressedLinear from compressed_tensors (<=0.14)
+    - Compressed nn.Linear from compressed_tensors (>=0.15)
     """
-    class_name = type(module).__name__
-    return class_name in ["FP8Linear", "CompressedLinear"]
+    if type(module).__name__ == "FP8Linear":
+        return True
+    return _is_compressed_tensors_module(module)
 
 
 def find_prequantized_linears(model: nn.Module) -> list[tuple[str, nn.Module]]:

@@ -62,7 +62,7 @@ class TransformersCompatibilityChecker:
                 "Skipping dry-run forward pass: the model is a "
                 "pre-quantized model. A dry-run forward would trigger "
                 "in-place weight decompression in compressed modules "
-                "(e.g. CompressedLinear), which would irreversibly change "
+                "(e.g. compressed-tensors quantized linear), which would irreversibly change "
                 "the original pre-quantized weights from low-precision "
                 "(e.g. FP8) to high-precision (e.g. bfloat16) in-place"
             )

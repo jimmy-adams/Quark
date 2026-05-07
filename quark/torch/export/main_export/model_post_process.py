@@ -83,7 +83,7 @@ class ModelPostProcessor:
 
         If `weight_format=fake_quantized"` high precision parameters and original modules are kept.
 
-        Pre-quantized linears (FP8Linear, CompressedLinear) that were NOT quantized by Quark
+        Pre-quantized linears (FP8Linear, compressed-tensors quantized linear) that were NOT quantized by Quark
         (e.g., in ignore list) will be dequantized to nn.Linear for export compatibility.
         """
         logger.info("Model post process start.")

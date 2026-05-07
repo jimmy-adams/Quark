@@ -159,19 +159,28 @@ def test_quantizer_enabled_disabled(monkeypatch, algo: None | str):
 # =============================================================================
 
 
-class FakeCompressedLinear(nn.Module):
-    """Minimal fake CompressedLinear for unit-testing QuantLinear.from_prequantized."""
+class _FakeQuantizationStatus:
+    """Mimics compressed_tensors QuantizationStatus enum for testing."""
+
+    value = "compressed"
+
+
+class FakeCompressedLinear(nn.Linear):
+    """Minimal fake compressed-tensors module for unit-testing QuantLinear.from_prequantized.
+
+    Mimics the >=0.15 compressed-tensors API where compressed modules are plain
+    ``nn.Linear`` with ``quantization_status == COMPRESSED``.
+    """
 
     def __init__(self, in_features: int = 64, out_features: int = 32, bias: bool = False) -> None:
-        super().__init__()
-        self.in_features = in_features
-        self.out_features = out_features
+        super().__init__(in_features, out_features, bias=bias)
         self.weight = nn.Parameter(torch.randn(out_features, in_features).to(torch.float8_e4m3fn))
-        self.bias = nn.Parameter(torch.randn(out_features)) if bias else None
         self.weight_scale = torch.ones(out_features, 1)
         self.weight_zero_point = None
         self.weight_shape = None
         self.weight_g_idx = None
+        self.quantization_status = _FakeQuantizationStatus()
+        self.quantization_scheme = None
 
 
 class TestQuantLinearPrequantized:

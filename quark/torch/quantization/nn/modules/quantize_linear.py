@@ -37,8 +37,7 @@ class QuantLinear(nn.Linear, QuantMixin):
 
     Supports two modes:
     1. Standard quantization: Created from nn.Linear via `from_float()`
-    2. Re-quantization: Created from pre-quantized models (FP8Linear, CompressedLinear)
-       via `from_prequantized()`
+    2. Re-quantization: Created from pre-quantized models (FP8Linear, compressed-tensors quantized linear) via `||``from_prequantized()``
 
     Memory Efficiency Design (for pre-quantized models):
     - Weights are stored in original dtype as self.weight
@@ -203,7 +202,7 @@ class QuantLinear(nn.Linear, QuantMixin):
         device: torch.device | None = None,
     ) -> QuantLinear:
         """
-        Create QuantLinear from a pre-quantized module (FP8Linear, CompressedLinear).
+        Create QuantLinear from a pre-quantized module (FP8Linear, compressed-tensors quantized linear).
 
         Memory Efficiency:
         - Pre-quantized weights stored directly as self.weight (original dtype)

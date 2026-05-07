@@ -5,6 +5,7 @@
 import itertools
 import json
 import re
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -45,6 +46,7 @@ if is_accelerate_available():
 
 
 if is_compressed_tensors_available():
+    import compressed_tensors
     from compressed_tensors.compressors import ModelCompressor
     from compressed_tensors.quantization import apply_quantization_config
 
@@ -133,10 +135,13 @@ def _load_on_device_moe_batched(
     cpu_buffer: dict[tuple[str, str, str], dict[int, torch.Tensor]] = {}
 
     # Load shards.
+    start_time = time.time()
     for shard_file in sorted(shard_files):
         shard_path = Path(model_dir, shard_file)
         shard_size_gib = shard_path.stat().st_size / 1024**3
-        logger.info(f"  Loading shard: {shard_file} ({shard_size_gib:.2f} GiB)")
+        logger.info(
+            f"  Loading shard: {shard_file} ({shard_size_gib:.2f} GiB). Elapsed: {time.time() - start_time:.2f} s."
+        )
         GlobalProfiler.log_torch_memory()
 
         with safe_open(shard_path, framework="pt", device="cpu") as f:  # type: ignore[no-untyped-call]
@@ -209,9 +214,10 @@ def _load_from_compressed_tensors(
             config, trust_remote_code=trust_remote_code, attn_implementation="eager"
         )
 
-    # TODO: Drop `compressed-tensors<0.15` support.
     if is_package_lower_or_equal("compressed-tensors", "0.14.99"):
-        compressor = ModelCompressor.from_pretrained(model_dir, trust_remote_code=trust_remote_code)
+        raise ImportError(
+            f"inverse_quantizer.py requires compressed-tensors>=0.15, but found compressed-tensors=={compressed_tensors.__version__} in the environment. Please update compressed-tensors."
+        )
     else:
         # `ModelCompressor.from_pretrained` API was removed in compressed-tensors==0.15.
         compression_config = CompressedTensorsConfig.from_dict(config.quantization_config)  # type: ignore[no-untyped-call, attr-defined]
@@ -285,10 +291,12 @@ def _load_from_compressed_tensors(
 
     logger.info(f"Loading weights from {len(shard_files)} shard(s)...")
 
+    start_time = time.time()
+
     if config.model_type == "kimi_k25":  # type: ignore[attr-defined]
         # Kimi-K2.5 has many small expert tensors; batch them to reduce GPU allocations.
         # In case this code path is not called, we hit memory fragmentation issues with OOM
-        # despite free memory available, when using transformers==4.57 + torch==2.11 + compressed-tensors==0.14.
+        # despite free memory available (torch.OutOfMemoryError: HIP out of memory. Tried to allocate 20.00 MiB. GPU 3 has a total capacity of 251.98 GiB of which 127.96 GiB is free.), when using transformers==4.57 + torch==2.11 + compressed-tensors==0.14 (and 0.15 as well).
         _load_on_device_moe_batched(model, model_dir, shard_files, param_to_device)
     else:
         model_param_names = {param_name for param_name, _ in model.named_parameters()} | {
@@ -297,7 +305,9 @@ def _load_from_compressed_tensors(
         for shard_file in sorted(shard_files):
             shard_path = Path(model_dir, shard_file)
             shard_size_gib = shard_path.stat().st_size / 1024**3
-            logger.info(f"  Loading shard: {shard_file} ({shard_size_gib:.2f} GiB)")
+            logger.info(
+                f"  Loading shard: {shard_file} ({shard_size_gib:.2f} GiB). Elapsed: {time.time() - start_time:.2f} s."
+            )
             GlobalProfiler.log_torch_memory()
             with safe_open(shard_path, framework="pt", device="cpu") as f:  # type: ignore[no-untyped-call]
                 for key in f.keys():  # noqa

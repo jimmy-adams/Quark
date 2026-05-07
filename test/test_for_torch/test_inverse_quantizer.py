@@ -7,7 +7,7 @@
 Tests for quark.torch.quantization.inverse_quantizer module.
 
 Covers:
-- CompressedLinearInverseQuantizer  (compressed-tensors FP8 + INT4 models)
+- CompressedLinearInverseQuantizer  (compressed-tensors FP8 + INT4 models, >=0.15)
 - FP8LinearInverseQuantizer         (transformers FP8Linear models)
 - Public API functions: create_inverse_quantizer, is_prequantized_linear,
   dequantize_prequantized_to_linear
@@ -31,7 +31,7 @@ from safetensors import safe_open
 from torch.utils.data import DataLoader
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from quark.common.utils.import_utils import is_package_lower_or_equal, is_transformers_version_higher_or_equal
+from quark.common.utils.import_utils import is_transformers_version_higher_or_equal
 from quark.common.utils.testing_utils import require_torch_cuda, torch_device
 from quark.torch import LLMTemplate, ModelQuantizer, export_safetensors
 from quark.torch.quantization import OCP_MXFP4Spec
@@ -46,15 +46,15 @@ from quark.torch.quantization.inverse_quantizer import (
 )
 from quark.torch.utils.llm.model_preparation import get_model
 
-FP8_LINEAR_MODEL_ID = "Qwen/Qwen3-4B-FP8"
+FP8_LINEAR_MODEL_ID = "Qwen/Qwen3-0.6B-FP8"
 COMPRESSED_FP8_MODEL_ID = "RedHatAI/Llama-3.2-1B-Instruct-FP8-dynamic"
 COMPRESSED_INT4_MODEL_ID = "RedHatAI/Qwen2.5-0.5B-quantized.w4a16"
 
 
-def _find_first_module_by_class_name(model: nn.Module, class_name: str) -> nn.Module | None:
-    """Walk the module tree and return the first module whose class name matches."""
+def _find_first_prequantized_module(model: nn.Module) -> nn.Module | None:
+    """Walk the module tree and return the first pre-quantized module."""
     for module in model.modules():
-        if type(module).__name__ == class_name:
+        if is_prequantized_linear(module):
             return module
     return None
 
@@ -75,9 +75,6 @@ def _assert_valid_dequant(tensor: torch.Tensor, expected_shape: tuple[int, ...])
     assert torch.isfinite(tensor).all()
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def compressed_fp8_model() -> Iterator[nn.Module]:
     """Load the compressed-tensors FP8 model once per module."""
@@ -119,13 +116,15 @@ def fp8_linear_model() -> Iterator[nn.Module]:
 
 
 def test_fp8_dequantize_and_to_linear(compressed_fp8_model: nn.Module) -> None:
-    """Verify dequantize, dequantize_to_linear, and is_prequantized for FP8 CompressedLinear."""
-    module = _find_first_module_by_class_name(compressed_fp8_model, "CompressedLinear")
+    """Verify dequantize, dequantize_to_linear, and is_prequantized for compressed-tensors FP8."""
+    module = _find_first_prequantized_module(compressed_fp8_model)
     assert module is not None
     assert is_prequantized_linear(module) is True
 
     inv = create_inverse_quantizer(module)
     assert isinstance(inv, CompressedLinearInverseQuantizer)
+    repr_str = repr(inv)
+    assert "quantization_scheme=" in repr_str
 
     expected_shape = (module.out_features, module.in_features)
     _assert_valid_dequant(inv.dequantize(_get_weight(module)), expected_shape)
@@ -136,8 +135,8 @@ def test_fp8_dequantize_and_to_linear(compressed_fp8_model: nn.Module) -> None:
 
 
 def test_int4_dequantize_and_to_linear(compressed_int4_model: nn.Module) -> None:
-    """Verify dequantize and dequantize_to_linear for INT4 CompressedLinear."""
-    module = _find_first_module_by_class_name(compressed_int4_model, "CompressedLinear")
+    """Verify dequantize and dequantize_to_linear for compressed-tensors INT4."""
+    module = _find_first_prequantized_module(compressed_int4_model)
     assert module is not None
 
     inv = create_inverse_quantizer(module)
@@ -154,7 +153,7 @@ def test_int4_dequantize_and_to_linear(compressed_int4_model: nn.Module) -> None
 @require_torch_cuda
 def test_dequantize_and_to_linear(fp8_linear_model: nn.Module) -> None:
     """Verify dequantize, dequantize_to_linear, and is_prequantized for FP8Linear."""
-    module = _find_first_module_by_class_name(fp8_linear_model, "FP8Linear")
+    module = _find_first_prequantized_module(fp8_linear_model)
     assert module is not None
     assert is_prequantized_linear(module) is True
 
@@ -170,19 +169,21 @@ def test_dequantize_and_to_linear(fp8_linear_model: nn.Module) -> None:
 def test_to_linear_uses_bias_dtype() -> None:
     """Tests for dtype alignment when converting to nn.Linear."""
 
-    class CompressedLinear(nn.Module):  # type: ignore[misc]
+    class _FakeQuantizationStatus:
+        value = "compressed"
+
+    class FakeCompressedModule(nn.Linear):
         def __init__(self) -> None:
-            super().__init__()
-            self.in_features = 8
-            self.out_features = 4
+            super().__init__(8, 4, bias=True)
             self.weight = nn.Parameter(torch.ones((4, 8), dtype=torch.float32), requires_grad=False)
             self.bias = nn.Parameter(torch.ones(4, dtype=torch.bfloat16), requires_grad=False)
+            self.quantization_status = _FakeQuantizationStatus()
 
     class FakeInverseQuantizer(InverseWeightQuantizer):
         def dequantize(self, quantized_weight: torch.Tensor) -> torch.Tensor:
             return torch.ones_like(quantized_weight, dtype=torch.float32)
 
-    module = CompressedLinear()
+    module = FakeCompressedModule()
     with patch(
         "quark.torch.quantization.inverse_quantizer.create_inverse_quantizer",
         return_value=FakeInverseQuantizer(),
@@ -227,14 +228,9 @@ def test_base_class_dequantize_not_implemented() -> None:
 
 
 # TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
-# TODO: Remove compressed-tensors<0.15 requirement once #5344 is merged.
 @pytest.mark.skipif(
     is_transformers_version_higher_or_equal("5.0"),
     reason="requires transformers < 5.0",
-)
-@pytest.mark.skipif(
-    not is_package_lower_or_equal("compressed_tensors", "0.14.99"),
-    reason="requires compressed-tensors < 0.15",
 )
 def test_kimi_k25_quantize_export() -> None:
     """Full quantize_model + freeze + export_safetensors flow on Kimi-K2.5 loaded via get_model."""
@@ -296,15 +292,10 @@ def test_kimi_k25_quantize_export() -> None:
 
 
 # TODO: verify whether Kimi-K2.5 / Kimi-K2.6 custom modeling code is compatible with Transformers v5.
-# TODO: Remove compressed-tensors<0.15 requirement once #5344 is merged.
 @require_torch_cuda
 @pytest.mark.skipif(
     is_transformers_version_higher_or_equal("5.0"),
     reason="requires transformers < 5.0",
-)
-@pytest.mark.skipif(
-    not is_package_lower_or_equal("compressed_tensors", "0.14.99"),
-    reason="requires compressed-tensors < 0.15",
 )
 def test_kimi_k25_nvfp4_quantization_and_export() -> None:
     """NVFP4 quantize_model + freeze + export_safetensors flow on Kimi-K2.5 loaded via get_model."""
@@ -380,3 +371,30 @@ def test_kimi_k25_nvfp4_quantization_and_export() -> None:
                         exported_weights[f"{prefix}.{layer_idx}.mlp.experts.0.down_proj.input_scale_2"],
                         exported_weights[f"{prefix}.{layer_idx}.mlp.experts.{expert_idx}.down_proj.input_scale_2"],
                     )
+
+
+def test_decompress_weight_calls_compressor_decompress() -> None:
+    """Verify _decompress_weight uses the compressed-tensors decompress(state_dict, scheme) API.
+
+    This catches API mismatches like calling the removed decompress_weight() method.
+    """
+    fake_weight = torch.randn(4, 8)
+    fake_scale = torch.ones(4, 1)
+    compressed_data = {"weight": fake_weight, "weight_scale": fake_scale}
+
+    class FakeScheme:
+        pass
+
+    sentinel = torch.randn(4, 8)
+    with patch("quark.torch.quantization.inverse_quantizer.BaseCompressor.load_from_registry") as mock_load:
+        mock_compressor = mock_load.return_value
+        mock_compressor.decompress.return_value = {"weight": sentinel}
+
+        result = CompressedLinearInverseQuantizer._decompress_weight(
+            compression_format="float-quantized",
+            compressed_data=compressed_data,
+            quantization_scheme=FakeScheme(),
+        )
+
+    mock_compressor.decompress.assert_called_once()
+    assert torch.equal(result, sentinel)

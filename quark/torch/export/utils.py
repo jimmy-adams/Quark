@@ -271,7 +271,7 @@ def _build_quantized_model(
         # Handle fake quantization mode
         named_modules = dict(model.named_modules(remove_duplicate=False))
         for name, float_module in tqdm(named_modules.items()):
-            # Check if this is a pre-quantized linear (FP8Linear, CompressedLinear)
+            # Check if this is a pre-quantized linear (e.g. FP8Linear, compressed linear layer from compressed-tensors library).
             is_prequant = is_prequantized_linear(float_module)
 
             # For pre-quantized linears, use nn.Linear type to get config; otherwise use actual type
