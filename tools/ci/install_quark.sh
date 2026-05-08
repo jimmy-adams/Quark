@@ -74,6 +74,17 @@ set_conda() {
         exit 1
     fi
 
+    # Ensure pip is installed inside the activated env. The conda-forge `python`
+    # package no longer pulls pip in by default, so without this `pip` falls
+    # back to base /opt/conda/bin/pip and silently writes to the wrong
+    # site-packages while `python` runs from the activated env. The `create`
+    # branch above already adds pip explicitly, but this safety net also covers
+    # the `activate` and `clone` paths used by the prebuilt CI docker images.
+    if [[ -n "${CONDA_PREFIX}" && ! -x "${CONDA_PREFIX}/bin/pip" ]]; then
+        echo "[set_conda] pip missing from ${CONDA_PREFIX}; installing it into the env."
+        conda install -y pip
+    fi
+
     # Install pytorch and onnxruntime before other quark dependencies to make sure the correct variant is selected
     source ${THIS_DIR}/install_torch.sh
     install_torch ${torch_version} ${accelerator_version} ${conda_env_name} ${workspace_root_dir}
