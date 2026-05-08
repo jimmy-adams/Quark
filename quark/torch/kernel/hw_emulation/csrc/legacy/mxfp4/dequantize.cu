@@ -1,5 +1,5 @@
 #include "mxfp4/common.h"
-#include "mxfp4/dequantize.h"
+#include "legacy/mxfp4/dequantize.h"
 
 template<typename float_type, uint32_t half_exp_bits, uint32_t half_mantissa_bits, uint32_t half_exp_bias>
 __device__ float_type upcast_fp4_to_fp16_or_bf16(uint8_t val) {

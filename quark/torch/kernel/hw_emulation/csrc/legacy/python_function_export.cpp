@@ -6,9 +6,9 @@
 #include <ATen/ATen.h>
 #include <torch/extension.h>
 
+#include "legacy/mxfp4/dequantize.h"
+#include "legacy/mxfp4/fake.h"
 #include "mx/funcs.cuh"
-#include "mxfp4/dequantize.h"
-#include "mxfp4/fake.h"
 
 #ifdef USE_CUDA
 torch::Tensor fake_quantize_per_tensor_affine(

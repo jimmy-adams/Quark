@@ -1,5 +1,5 @@
 #include "mxfp4/common.h"
-#include "mxfp4/fake.h"
+#include "legacy/mxfp4/fake.h"
 
 template<typename float_type, uint32_t half_exp_bits, uint32_t half_mantissa_bits, uint32_t half_exp_bias>
 __device__ float_type fp16_to_fp4_simulate(float_type* val) {
