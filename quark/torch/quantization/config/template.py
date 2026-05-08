@@ -578,16 +578,22 @@ class LLMTemplate:
             - deepseek
             - deepseek_v2
             - deepseek_v3
+            - deepseek_v32
+            - deepseek_vl_v2
             - gemma2
             - gemma3
             - gemma3_text
+            - glm4_moe
             - glm_moe_dsa
             - gptj
             - gpt_oss
+            - granitemoehybrid
             - grok-1
             - instella
+            - kimi_k25
             - llama
             - llama4
+            - minimax_m2
             - mistral
             - mixtral
             - mllama
@@ -599,9 +605,10 @@ class LLMTemplate:
             - qwen2
             - qwen2_moe
             - qwen3
-            - qwen3_next
             - qwen3_moe
+            - qwen3_next
             - qwen3_vl_moe
+            - qwen3_5_moe
 
         :return: The template object.
         :rtype: LLMTemplate
