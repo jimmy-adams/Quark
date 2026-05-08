@@ -113,7 +113,7 @@ jobs:
         fi
 
         base_recipients="${{ vars.QUARK_NOTIFICATIONS_MAIL_TO }}"
-        fixed_recipient="haoliang.tan@amd.com"
+        fixed_recipient="zhao.lin@amd.com"
         processed_base=$(printf '%s' "${base_recipients}" | tr '[:upper:]' '[:lower:]' | awk -F',' '{for(i=1;i<=NF;i++) if($i != "") print $i}' | sort -u)
         all_recipients=$({ printf '%s\n' "${processed_base}"; printf '%s\n' "${fixed_recipient}"; } | awk 'NF' | sort -u | paste -sd ',' -)
 
