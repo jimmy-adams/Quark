@@ -38,7 +38,7 @@ repos:
     rev: v21.1.0
     hooks:
     -   id: clang-format
-        types_or: [c++, c, proto]
+        types_or: [c++, c, cuda, proto]
 
 -   repo: https://github.com/BlankSpruce/gersemi
     rev: 0.22.1
