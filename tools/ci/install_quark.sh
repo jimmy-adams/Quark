@@ -53,7 +53,10 @@ set_conda() {
         }
     elif [[ "${conda_env_command}" == "create" ]]; then
         echo "Creating & activating conda env ${conda_env_name} ..."
-        conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version}
+        # pip is appended explicitly because the conda-forge `python` package no longer pulls
+        # it in by default; without it, `pip` falls back to base /opt/conda/bin/pip and silently
+        # writes to the wrong site-packages while `python` runs from the activated env.
+        conda create -y --override-channels -c conda-forge -n ${conda_env_name} python=${python_version} pip
         conda activate ${conda_env_name} || {
             echo "ERROR: conda env ${conda_env_name} does not exist."
             exit 1
