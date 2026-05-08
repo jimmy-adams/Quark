@@ -6,4 +6,4 @@ Auto Search
    :caption: Auto Search
    :maxdepth: 0
 
-   tutorials/onnx/auto_search/onnx_auto_search_tutorial
+   Auto Search Tutorial<tutorials/onnx/auto_search/onnx_auto_search_tutorial>

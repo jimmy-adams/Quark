@@ -73,11 +73,11 @@ Key Features
    Introduction to Quantization <intro>
    Installation <install>
    Getting started: Introduction <basic_usage>
-   Getting started: Quark for ONNX <onnx/basic_usage_onnx>
    Getting started: Quark for PyTorch <pytorch/basic_usage_pytorch>
-   ONNX Tutorials <tutorials_onnx>
+   Getting started: Quark for ONNX <onnx/basic_usage_onnx>
    PyTorch Tutorials <tutorials_pytorch>
    PyTorch Examples <pytorch/pytorch_examples>
+   ONNX Tutorials <tutorials_onnx>
 
 .. supported-accelerators:
 .. toctree::

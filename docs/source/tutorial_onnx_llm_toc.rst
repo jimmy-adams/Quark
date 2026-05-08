@@ -6,4 +6,4 @@ LLM Tutorials
    :caption: LLM Tutorials
    :maxdepth: 0
 
-   tutorials/onnx/accuracy_improvement/gptq/onnx_gptq_tutorial
+   GPTQ<tutorials/onnx/accuracy_improvement/gptq/onnx_gptq_tutorial>
