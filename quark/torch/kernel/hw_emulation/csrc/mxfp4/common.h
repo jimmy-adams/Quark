@@ -9,6 +9,7 @@
 #include <pybind11/pybind11.h>
 #include <torch/extension.h>
 
+#include <climits>
 #include <cstdint>
 #include <cstdio>
 #include <stdexcept>
@@ -58,6 +59,43 @@
 
 #ifndef func_defined_common
 #define func_defined_common
+
+// ---------------------------------------------------------------------------
+// FP4 (e2m1) bit layout: [sign : 1 | exp : 2 | mantissa : 1]. See the
+// `FLOAT4_*` macros above for the per-field widths/biases.
+// ---------------------------------------------------------------------------
+constexpr uint32_t FP4_NUM_BITS =
+  1 + FLOAT4_EXP_BITS + FLOAT4_MANTISSA_BITS;  // 4
+constexpr uint32_t FP4_SIGN_BIT_POS =
+  FLOAT4_EXP_BITS + FLOAT4_MANTISSA_BITS;  // 3
+constexpr uint8_t FP4_EXP_MASK =
+  static_cast<uint8_t>((1u << FLOAT4_EXP_BITS) - 1u);  // 0b11
+constexpr uint8_t FP4_MANTISSA_MASK =
+  static_cast<uint8_t>((1u << FLOAT4_MANTISSA_BITS) - 1u);  // 0b1
+constexpr uint8_t FP4_VAL_MASK =
+  static_cast<uint8_t>((1u << FP4_NUM_BITS) - 1u);          // 0xF
+constexpr uint32_t FP4_PER_BYTE = CHAR_BIT / FP4_NUM_BITS;  // 2
+
+// FP4 e2m1 unbiased exponent range: smallest non-zero subnormal magnitude is
+// 0.5 = 2**-1, largest finite magnitude is 6.0 (mantissa=1, exp=3) which has
+// unbiased exponent 2.
+constexpr int32_t FP4_MAX_NORMAL_EXP_UNBIASED =
+  static_cast<int32_t>((1u << FLOAT4_EXP_BITS) - 1u) -
+  static_cast<int32_t>(FLOAT4_EXP_BIAS);  // 2
+constexpr int32_t FP4_MIN_NONZERO_EXP_UNBIASED =
+  1 - static_cast<int32_t>(FLOAT4_EXP_BIAS) -
+  static_cast<int32_t>(FLOAT4_MANTISSA_BITS);  // -1
+
+// fp16 and bf16 are 16-bit types whose sign bit lives in the MSB. Both
+// `FLOAT16_EXP_BITS + FLOAT16_MANTISSA_BITS` and the bf16 equivalent are 15.
+constexpr uint32_t HALF_SIGN_BIT_POS = 15;
+
+// MX block / scale group layout. See OCP MX spec.
+constexpr uint32_t MXFP4_GROUP_SIZE = 32;
+
+// CUDA / HIP warp width. All currently supported architectures use 32-lane
+// warps for the warp-level shuffles used in this file.
+constexpr uint32_t WARP_SIZE = 32;
 
 template <typename T>
 __device__ int bf16_or_half2int_rn(const T h);
