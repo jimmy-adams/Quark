@@ -586,7 +586,6 @@ lmhead
 loadgen
 logits
 LogPeriod
-LogSeverityLevel
 lookups
 lora
 LoRA

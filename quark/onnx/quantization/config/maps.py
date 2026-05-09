@@ -59,7 +59,6 @@ QCONFIG_ALL_PARAMS = {
     "CryptoMode",
     "PrintSummary",
     "IgnoreWarnings",
-    "LogSeverityLevel",
     "ActivationScaled",
     "WeightScaled",
     "QuantizeFP16",
