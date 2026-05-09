@@ -8,22 +8,25 @@ import importlib.metadata
 import logging
 import os
 import platform
+import random
 import shutil
 import sys
 import tempfile
 import unittest
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from functools import wraps
 from io import StringIO
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from packaging import version
 
 from quark.common.utils.import_utils import is_transformers_version_higher_or_equal  # noqa: E402
 from quark.common.utils.log import CustomFormatter, ScreenLogger  # noqa: E402
+from quark.common.utils.torch_utils import is_torch_higher_or_equal  # noqa: E402
 
 from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available  # noqa: E402
 
@@ -224,8 +227,7 @@ def require_torch_higher_or_equal(min_version: str) -> Callable[[Any], Any]:
     def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         @wraps(fn)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            torch_version = version.parse(torch.__version__.split("+")[0])
-            if torch_version < version.parse(min_version):
+            if not is_torch_higher_or_equal(min_version):
                 pytest.skip(f"Test requires torch >= {min_version}, current is {torch.__version__}")
             return fn(*args, **kwargs)
 
@@ -512,3 +514,209 @@ if is_transformers_version_higher_or_equal("5.0"):
     FROM_PRETRAINED_KWARGS = {"experts_implementation": "eager"}
 else:
     FROM_PRETRAINED_KWARGS = {}
+
+
+# ---------------------------------------------------------------------------
+# Stable-ABI vs legacy pybind11 ops equivalence helpers for pipeline tests.
+#
+# An ops module (e.g. ``quark.torch.kernel.hw_emulation`` or
+# ``quark.onnx.operators.custom_ops``) may expose two Python-facing entry
+# points into the same set of C++ kernels: a stable-ABI ``torch.ops.<ns>``
+# surface (PyTorch >= 2.10) and a legacy pybind11 ``.so``. Both forward to
+# the **same** underlying kernels, so end-to-end pipeline output is required
+# to match bit-for-bit.
+#
+# ``run_op_variants`` runs the pipeline through each provided variant,
+# reseeding the RNG between runs. When both variants are provided it asserts
+# ``stable == legacy`` bit-for-bit; when only the legacy variant is provided
+# (typical on PyTorch < 2.10, where the stable-ABI surface isn't registered)
+# it runs only that one and returns its output. CI lanes that should fail
+# loudly when the stable surface didn't load are expected to gate on that
+# in the caller (e.g. ``assert has_stable_X()`` before calling) rather than
+# inside this helper. The output of one variant is returned (the
+# stable one when both ran, since they're bit-equivalent) so callers that
+# also want a looser golden check (e.g.
+# ``assert_outputs_equivalent(out, golden, atol=...)``) can do so on the
+# result; whenever both variants ran, ``legacy ~= golden`` follows
+# transitively from the bit-exact equivalence assertion.
+#
+# Concrete variant-selecting context managers live next to each ops module's
+# dispatch state (see e.g. ``quark.onnx.algorithm.finetuning.create_torch
+# .testing_backends``); this module is intentionally agnostic about them.
+# ---------------------------------------------------------------------------
+
+
+def _reseed_rngs(seed: int) -> None:
+    """Reset torch / numpy / stdlib RNGs so two pipeline runs start from
+    identical random state.
+    """
+    if is_torch_available():  # pragma: no cover
+        import torch as _torch
+
+        _torch.manual_seed(seed)
+        if _torch.cuda.is_available():
+            _torch.cuda.manual_seed_all(seed)
+    np.random.seed(seed)
+    random.seed(seed)
+
+
+def _to_ndarray(t: "torch.Tensor") -> np.ndarray:
+    """Materialize ``t`` as a NumPy array, promoting through float32 for
+    any dtype without a native NumPy mapping.
+
+    NumPy has no native dtype for ``bfloat16`` or the ``float8_*``
+    variants (and, presumably, any future low-precision dtype torch
+    adds), so calling ``.numpy()`` on those raises ``TypeError``. Caught
+    and retried via fp32 promotion - which is bit-exact for all such
+    dtypes today: bf16/fp16/fp8 are strict bit-subsets of fp32 (literally
+    fp32 with low-mantissa bits truncated), so equality on the fp32 side
+    ⇔ equality on the original side.
+    """
+    import torch
+
+    t = t.detach().cpu()
+    try:
+        return t.numpy()
+    except TypeError:
+        return t.to(torch.float32).numpy()
+
+
+def assert_outputs_equivalent(
+    a: Any,
+    b: Any,
+    *,
+    atol: float | None = None,
+    rtol: float | None = None,
+    ctx: str = "",
+) -> None:
+    """Recursively compare pipeline outputs (ndarrays, tensors, lists,
+    tuples, scalars).
+
+    By default, leaves ``atol`` / ``rtol`` unset so they fall through to
+    ``np.testing.assert_allclose``'s own defaults (``rtol=1e-7``, ``atol=0``)
+    - i.e. "approximately equal", suitable for golden checks where the user
+    didn't explicitly opt into bit-exact. Callers that need strict bit-exact
+    equivalence (e.g. the internal stable-vs-legacy comparison in
+    :func:`run_op_variants`, where both variants reach the same C++
+    kernels) should pass ``atol=0, rtol=0`` explicitly. Callers with
+    legitimate sources of numeric drift can relax via larger ``atol`` /
+    ``rtol`` values.
+
+    Tensors are materialized via :func:`_to_ndarray` (with fp32 promotion
+    for bf16/fp8 dtypes that lack a native NumPy mapping). Anything that
+    survives the list/tuple recursion is then funnelled through
+    ``np.testing.assert_allclose`` — which broadcasts internally (handling
+    the ``[ndarray]`` ORT-``sess.run`` output vs bare ``ndarray`` golden
+    shape relation) and emits a per-element mismatch summary on failure.
+    """
+    import torch
+
+    if isinstance(a, list | tuple) and isinstance(b, list | tuple):
+        assert type(a) is type(b), f"type mismatch {type(a).__name__} vs {type(b).__name__} ({ctx})"
+        assert len(a) == len(b), f"length mismatch {len(a)} vs {len(b)} ({ctx})"
+        for i, (x, y) in enumerate(zip(a, b, strict=True)):
+            assert_outputs_equivalent(x, y, atol=atol, rtol=rtol, ctx=f"{ctx}[{i}]")
+        return
+
+    if isinstance(a, torch.Tensor):
+        a = _to_ndarray(a)
+    if isinstance(b, torch.Tensor):
+        b = _to_ndarray(b)
+
+    # Only forward tolerances the caller actually specified; leave the
+    # rest at numpy's defaults (rtol=1e-7, atol=0).
+    np.testing.assert_allclose(
+        np.asarray(a),
+        np.asarray(b),
+        rtol=rtol if rtol is not None else 1e-7,
+        atol=atol if atol is not None else 0.0,
+        err_msg=ctx,
+    )
+
+
+def run_op_variants(
+    pipeline_fn: Callable[[], Any],
+    *,
+    legacy_ctx: AbstractContextManager[None],
+    stable_ctx: AbstractContextManager[None] | None = None,
+    seed: int = 42,
+) -> Any:
+    """Run ``pipeline_fn()`` through each provided variant and, when
+    both are provided, assert bit-exact equivalence between them.
+
+    The two variants are the same C++ kernels reached via the legacy
+    pybind11 ``.so`` (always loadable) and the stable-ABI
+    ``torch.ops.<ns>`` surface (PyTorch >= 2.10 only). Each context
+    manager must enter a scope that selects its variant for the
+    duration of one pipeline run and restore the prior selection on
+    exit.
+
+    On PyTorch < 2.10 the stable-ABI surface isn't registered, so
+    callers should pass ``stable_ctx=None`` (typically by routing
+    through a factory that returns ``None`` when the surface isn't
+    loadable). The helper then runs only the legacy variant and
+    returns its output; the equivalence assertion is skipped because
+    there's nothing to compare against.
+
+    A CI lane that *should* have both variants loaded and wants to fail
+    loudly otherwise should gate on stable-ABI availability in the caller
+    (e.g. ``assert has_stable_X()`` before calling) rather than relying
+    on this helper to enforce it.
+
+    The helper deliberately knows nothing about working directories;
+    callers close over whatever paths they need (typically a pytest
+    ``tmp_path``). If ``pipeline_fn`` persists intermediate artifacts,
+    the second variant's run will see (and may overwrite) the first
+    run's files - if that matters, the caller should hand a fresh
+    tempdir to each invocation rather than reusing one.
+
+    Comparison against a reference / golden value is intentionally out
+    of scope; callers that need it should run
+    :func:`assert_outputs_equivalent` on the returned value::
+
+        def test_pipeline_variant_equivalence(tmp_path):
+            out = run_op_variants(
+                lambda: pipeline(tmp_path),
+                legacy_ctx=legacy_X_ctx(),
+                stable_ctx=stable_X_ctx() if has_stable_X() else None,
+            )
+            assert_outputs_equivalent(out, golden, atol=1e-1)
+
+    On lanes where both variants ran the helper guarantees
+    ``stable == legacy`` bit-for-bit, so the golden check against the
+    returned stable-variant output transitively covers both variants.
+    On lanes where only the legacy variant ran, the golden check
+    covers just it.
+
+    :param pipeline_fn: Zero-argument callable returning the comparison
+        target (typically a numpy array or a list of them from
+        ``onnxruntime.InferenceSession.run``).
+    :param legacy_ctx: Context manager that selects the legacy pybind11
+        variant for the duration of one pipeline run. Required.
+    :param stable_ctx: Same for the stable-ABI variant. Optional;
+        ``None`` runs only the legacy variant and skips the equivalence
+        assertion.
+    :param seed: RNG seed applied before each variant's run.
+    :return: The stable-variant output if both variants ran (which is
+        bit-equivalent to legacy), otherwise the legacy-variant output.
+    :raises ValueError: if ``legacy_ctx`` is ``None``.
+    """
+    if legacy_ctx is None:
+        raise ValueError("run_op_variants requires legacy_ctx")
+
+    def _run(ctx: AbstractContextManager[None]) -> Any:
+        with ctx:
+            _reseed_rngs(seed)
+            return pipeline_fn()
+
+    if stable_ctx is None:
+        return _run(legacy_ctx)
+
+    out_stable = _run(stable_ctx)
+    out_legacy = _run(legacy_ctx)
+
+    # Same C++ kernels on both sides, so demand bit-exact equivalence
+    # explicitly here (opting out of assert_outputs_equivalent's default
+    # rtol=1e-7 fallthrough to numpy).
+    assert_outputs_equivalent(out_stable, out_legacy, atol=0, rtol=0, ctx="stable-ABI vs legacy pybind11")
+    return out_stable

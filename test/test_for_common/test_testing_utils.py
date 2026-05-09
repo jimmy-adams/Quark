@@ -6,11 +6,17 @@
 
 import os
 import unittest
+from contextlib import contextmanager
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
+from quark.common.utils.import_utils import is_torch_available
 from quark.common.utils.testing_utils import (
+    _reseed_rngs,
+    assert_outputs_equivalent,
+    run_op_variants,
     set_environment_variables,
     skip_if_no_gpu,
     slow_test,
@@ -556,3 +562,97 @@ class TestAddRepoRootToSysPathUtil:
         # Should not add duplicates
         assert len(sys.path) == initial_len
         assert str(repo_root) in sys.path
+
+
+# Unit tests for the stable-vs-legacy equivalence infra. Today the only
+# caller is the ONNX pipeline tests, which don't run in the torch CI job,
+# so the torch PR diff-coverage gate was failing at 23%. Covering the
+# runner directly under test_for_common/ closes the gap in both jobs
+# without depending on either subsystem's dispatch-handle context manager
+# being loadable.
+
+
+@contextmanager
+def _noop_ctx():
+    # Stand-in for a real subsystem dispatch-handle context manager; no
+    # globals to swap in this test.
+    yield
+
+
+def test_assert_outputs_equivalent():
+    # Walks every branch in one shot: list/tuple recursion, default-tolerance
+    # ndarray (numpy's rtol=1e-7 fallthrough), explicit-tolerance ndarray,
+    # explicit bit-exact, single-elem-list-vs-ndarray broadcast (sess.run
+    # output vs bare-ndarray golden), scalar (degenerates to a 0-d ndarray
+    # compare) - plus the matching mismatch for each.
+    assert_outputs_equivalent([np.array([1.0])], [np.array([1.0])])
+    assert_outputs_equivalent((1,), (1,))
+    # Default tolerances fall through to numpy (rtol=1e-7); a 1e-9 drift
+    # passes by default but fails when the caller pins atol=rtol=0.
+    assert_outputs_equivalent(np.array([1.0]), np.array([1.0 + 1e-9]))
+    with pytest.raises(AssertionError, match="Not equal to tolerance"):
+        assert_outputs_equivalent(np.array([1.0]), np.array([1.0 + 1e-9]), atol=0, rtol=0)
+    assert_outputs_equivalent(np.array([1.0]), np.array([1.0 + 1e-9]), atol=1e-6, rtol=0)
+    assert_outputs_equivalent([np.array([1.0, 2.0])], np.array([[1.0, 2.0]]))
+    assert_outputs_equivalent(7, 7)
+    # bfloat16 / float8 tensors lack a native NumPy dtype; the helper
+    # promotes them to fp32 (a bit-exact superset) before going through
+    # ``np.testing.assert_allclose``.
+    if is_torch_available():
+        import torch
+
+        bf16 = torch.tensor([1.0, 2.0, 3.0], dtype=torch.bfloat16)
+        assert_outputs_equivalent(bf16, bf16.clone())
+        # bf16 -> fp32 promotion is exact, so the ndarrays compare equal.
+        assert_outputs_equivalent(bf16, torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32))
+        with pytest.raises(AssertionError, match="Mismatch"):
+            assert_outputs_equivalent(bf16, torch.tensor([1.0, 2.0, 4.0], dtype=torch.bfloat16))
+    for lhs, rhs, msg in [
+        ([1], (1,), "type mismatch"),
+        ([1, 2], [1], "length mismatch"),
+        # Shape-mismatch + scalar-mismatch + numeric-mismatch all funnel
+        # through ``assert_allclose``, which raises ``AssertionError`` with
+        # a message starting with ``\nNot equal to tolerance`` (numpy's
+        # default phrasing). Match a substring common to all three.
+        (np.zeros((2,)), np.zeros((3,)), "Not equal to tolerance"),
+        (np.array([1.0]), np.array([2.0]), "Not equal to tolerance"),
+        (7, 8, "Not equal to tolerance"),
+    ]:
+        with pytest.raises(AssertionError, match=msg):
+            assert_outputs_equivalent(lhs, rhs)
+
+
+def test_run_op_variants():
+    # Exercises every path: both-variants happy return, stable-vs-legacy
+    # divergence, the lenient single-variant default (stable_ctx=None
+    # degrades to legacy-only on PyTorch < 2.10), and the always-required
+    # legacy_ctx. Also calls _reseed_rngs directly to cover its
+    # numpy/random branches.
+    _reseed_rngs(0)
+
+    def pipeline() -> np.ndarray:
+        return np.array([1, 2, 3])
+
+    # Both variants provided: equivalence asserted, stable output returned.
+    out = run_op_variants(pipeline, legacy_ctx=_noop_ctx(), stable_ctx=_noop_ctx())
+    np.testing.assert_array_equal(out, np.array([1, 2, 3]))
+
+    counter = {"n": 0}
+
+    def diverging() -> np.ndarray:
+        counter["n"] += 1
+        return np.array([counter["n"]])
+
+    with pytest.raises(AssertionError, match="stable-ABI vs legacy pybind11"):
+        run_op_variants(diverging, legacy_ctx=_noop_ctx(), stable_ctx=_noop_ctx())
+
+    # Lenient default: stable_ctx omitted => legacy-only run, no equivalence
+    # assertion, legacy output returned. This is what callers on PyTorch <
+    # 2.10 rely on instead of the strict gate that used to live here.
+    out = run_op_variants(pipeline, legacy_ctx=_noop_ctx())
+    np.testing.assert_array_equal(out, np.array([1, 2, 3]))
+
+    # Lenient default doesn't accidentally call the stable branch when both
+    # are None - legacy_ctx is unconditionally required.
+    with pytest.raises(ValueError, match="requires legacy_ctx"):
+        run_op_variants(pipeline, legacy_ctx=None)
