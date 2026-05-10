@@ -11,7 +11,8 @@
 #include <climits>
 #include <cstdint>
 
-#include "mxfp4/common.h"
+#include "mxfp4/low_precision_intrinsics.cuh"
+#include "mxfp4/mxfp4_format.cuh"
 
 #ifdef USE_CUDA
 

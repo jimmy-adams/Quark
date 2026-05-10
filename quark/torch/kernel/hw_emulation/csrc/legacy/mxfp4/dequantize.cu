@@ -1,8 +1,8 @@
 #include <limits>
 
 #include "legacy/mxfp4/dequantize.h"
-#include "mxfp4/common.h"
 #include "mxfp4/dequantize_kernels.cuh"
+#include "mxfp4/mxfp4_format.cuh"
 
 void dq_uint8_mxfp4_to_half(
   torch::Tensor inp, torch::Tensor scales, torch::Tensor out, int group_size

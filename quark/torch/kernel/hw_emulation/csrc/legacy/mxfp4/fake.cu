@@ -1,6 +1,6 @@
 #include "legacy/mxfp4/fake.h"
-#include "mxfp4/common.h"
 #include "mxfp4/fake_kernels.cuh"
+#include "mxfp4/mxfp4_format.cuh"
 
 namespace {
 
