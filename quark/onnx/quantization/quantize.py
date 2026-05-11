@@ -401,6 +401,7 @@ def quantize_static(
             activation_type
             in [ExtendedQuantType.QBFloat16, ExtendedQuantType.QFloat16, ExtendedQuantType.QBFP, ExtendedQuantType.QMX]
             and not extra_options.get("ActivationScaled", False)
+            and not extra_options.get("TensorQuantOverrides", {})
         )
         or (save_and_restore is not None and os.path.exists(save_and_restore) and (not crypto_mode))
     ):
