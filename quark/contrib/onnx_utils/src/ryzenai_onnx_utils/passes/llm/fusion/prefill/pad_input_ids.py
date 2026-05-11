@@ -52,7 +52,9 @@ def add_pad(
     extractor.graph.node.append(new_node)
 
     new_tvis = []
-    new_tvis.append(onnx.helper.make_tensor_value_info(new_input_name, onnx.TensorProto.INT64, output_shape))
+    io_dtype = ryzenai_onnx_utils.matcher.get_dtype(io_to_pad, extractor)
+    new_tvis.append(onnx.helper.make_tensor_value_info(new_input_name, io_dtype, output_shape))
+    # new_tvis.append(onnx.helper.make_tensor_value_info(new_input_name, onnx.TensorProto.INT64, output_shape))
     for tvi in extractor.graph.value_info:
         shape = ryzenai_onnx_utils.matcher.get_shape(tvi)
         dtype = tvi.type.tensor_type.elem_type

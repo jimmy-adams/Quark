@@ -207,10 +207,9 @@ static bool pad_opt(
     std::fill(output + in_size, output + out_size, pad_value);
     return true;
   }
-  // optimize for LLM cases
+  // optimize for LLM cases: (B, seq_len) -> (B, seq_len_pad)
   if (input_shape.size() == 2 && output_shape.size() == 2 &&
       output_shape[0] == input_shape[0]) {
-    //(1, seq_len) -> (1, seq_len_pad)
     for (int64_t i = 0; i < output_shape[0]; i++) {
       auto in_offset = i * input_shape[1];
       auto out_offset = i * output_shape[1];
@@ -220,6 +219,22 @@ static bool pad_opt(
       std::fill(
         output + out_offset + input_shape[1],
         output + out_offset + output_shape[1], pad_value
+      );
+    }
+    return true;
+  }
+  // (B, seq_len, C) -> (B, seq_len_pad, C) — last dim unchanged
+  if (input_shape.size() == 3 && output_shape.size() == 3 &&
+      output_shape[0] == input_shape[0] && output_shape[2] == input_shape[2]) {
+    int64_t inner = input_shape[2];
+    for (int64_t i = 0; i < output_shape[0]; i++) {
+      std::memcpy(
+        output + i * output_shape[1] * inner,
+        input + i * input_shape[1] * inner, input_shape[1] * inner * sizeof(T)
+      );
+      std::fill(
+        output + i * output_shape[1] * inner + input_shape[1] * inner,
+        output + (i + 1) * output_shape[1] * inner, pad_value
       );
     }
     return true;
@@ -372,7 +387,6 @@ void DynamicPadKernel::Compute(OrtKernelContext* context) {
   const auto* input_data = input_tensor.GetTensorRawData();
   auto input_dtype = input_tensor.GetTensorTypeAndShapeInfo().GetElementType();
   auto input_shape = input_tensor.GetTensorTypeAndShapeInfo().GetShape();
-
   TypedPtr typed = OnnxTypeToTypedPtr(input_data, input_dtype);
 
   auto output_shape = get_best_candidate(input_shape);

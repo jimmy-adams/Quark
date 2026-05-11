@@ -535,7 +535,10 @@ def replacement(
     head_size = past_k_shape[3]
     is_dyn = False
     window_size = -1
-    if ryzenai_onnx_utils.matcher.has_attribute(gqa, "local_window_size"):
+    if (
+        ryzenai_onnx_utils.matcher.has_attribute(gqa, "local_window_size")
+        and mladf_version != strategy_builder.MladfVersion.AIE4_V1
+    ):
         # TODO get sink value from attr
         window_size = onnx.helper.get_node_attr_value(gqa, "local_window_size")
         # TODO some models have a large window, so just make it work for small window

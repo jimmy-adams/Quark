@@ -123,56 +123,15 @@ def create_sin_cos_cache(
             new_nodes.append(const_node)
             new_tvis.append(const_tvi)
     if use_legacy_2d_shape:
+        # input shape [1, seq_len_pad] → Shape(start=1) → [seq_len_pad]
         shape_node = onnx.helper.make_node("Shape", inputs=[dyn_input_name], outputs=[ends_name], start=1)
         new_nodes.append(shape_node)
-        new_tvis.append(
-            onnx.helper.make_tensor_value_info(
-                ends_name,
-                onnx.TensorProto.INT64,
-                (1,),
-            )
-        )
+        new_tvis.append(onnx.helper.make_tensor_value_info(ends_name, onnx.TensorProto.INT64, (1,)))
     else:
-        full_shape_name = "input_ids_padded_shape_full"
-        seq_len_scalar_name = "input_ids_padded_seq_len_scalar"
-        # Build Slice.ends as a 1-element INT64 tensor from sequence_length_padded
-        # so starts/ends keep matching shapes when dyn_input is not rank-2.
-        shape_node = onnx.helper.make_node("Shape", inputs=[dyn_input_name], outputs=[full_shape_name])
+        # input shape [1, seq_len_pad, N] → Shape(start=1, end=2) → [seq_len_pad]
+        shape_node = onnx.helper.make_node("Shape", inputs=[dyn_input_name], outputs=[ends_name], start=1, end=2)
         new_nodes.append(shape_node)
-        new_tvis.append(
-            onnx.helper.make_tensor_value_info(
-                full_shape_name,
-                onnx.TensorProto.INT64,
-                None,
-            )
-        )
-        gather_node = onnx.helper.make_node(
-            "Gather",
-            inputs=[full_shape_name, "const_1"],
-            outputs=[seq_len_scalar_name],
-            axis=0,
-        )
-        new_nodes.append(gather_node)
-        new_tvis.append(
-            onnx.helper.make_tensor_value_info(
-                seq_len_scalar_name,
-                onnx.TensorProto.INT64,
-                (),
-            )
-        )
-        reshape_ends_node = onnx.helper.make_node(
-            "Reshape",
-            inputs=[seq_len_scalar_name, "const_1"],
-            outputs=[ends_name],
-        )
-        new_nodes.append(reshape_ends_node)
-        new_tvis.append(
-            onnx.helper.make_tensor_value_info(
-                ends_name,
-                onnx.TensorProto.INT64,
-                (1,),
-            )
-        )
+        new_tvis.append(onnx.helper.make_tensor_value_info(ends_name, onnx.TensorProto.INT64, (1,)))
     slice_name = "sin_cos_cache_prefill_slice" + tensor_name
     slice_node_name = "sin_cos_cache_slice" + tensor_name
     sin_cos_cache_slice_node = onnx.helper.make_node(

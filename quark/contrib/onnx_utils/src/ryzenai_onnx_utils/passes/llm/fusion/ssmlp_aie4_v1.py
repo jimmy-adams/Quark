@@ -311,7 +311,8 @@ def replacement(
 
     epsilon = onnx.helper.get_node_attr_value(ssln_0, "epsilon")
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "epsilon", epsilon)
-
+    block_size = onnx.helper.get_node_attr_value(gate_proj, "block_size")
+    ryzenai_onnx_utils.matcher.add_attribute(new_node, "group_size", block_size)
     for attr in gate_proj.attribute:
         attr.name = f"gate_{attr.name}"
     ryzenai_onnx_utils.matcher.copy_attributes(gate_proj, new_node)
@@ -334,7 +335,7 @@ def replacement(
     N = onnx.helper.get_node_attr_value(new_node, "up_N")
     output_shape = list(ryzenai_onnx_utils.matcher.get_shape(gate_proj.input[0], extractor))
     ryzenai_onnx_utils.matcher.add_attribute(new_node, "input_shape", [output_shape[1], K, N])
-    ryzenai_onnx_utils.matcher.add_attribute(new_node, "group_size", 128)
+
     ryzenai_onnx_utils.matcher.add_attribute(
         new_node,
         "in_dtypes",
