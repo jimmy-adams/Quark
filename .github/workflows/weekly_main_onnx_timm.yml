@@ -353,8 +353,10 @@ jobs:
 
             echo "[INFO] Analyzing regression results..."
             python tools/ci/analyze_onnx_reg_results.py \
-              --log_dir "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
-              --output_dir "${WORKSPACE_ROOT_DIR}/logs_regression_test"
+              "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
+              "${WORKSPACE_ROOT_DIR}/logs_regression_test" \
+              "${WORKSPACE_ROOT_DIR}/tools/ci/golden" \
+              weekly
 
             echo "[INFO] Building sphinx report..."
             cd docs

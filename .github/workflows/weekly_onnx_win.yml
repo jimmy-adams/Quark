@@ -140,7 +140,7 @@ jobs:
           -FREQUENCY "weekly"
     - name: Upload logs
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v3
       with:
         name: logs_regression_test
         path: ${{ github.workspace }}/logs_regression_test/*
@@ -178,7 +178,7 @@ jobs:
       with:
         python-version: '3.12'
     - name: Download all logs
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@v3
       with:
         name: logs_regression_test
         path: logs_regression_test
@@ -211,7 +211,7 @@ jobs:
         [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "report_exists=$reportExists`n", $utf8NoBom)
     - name: Upload HTML report artifact
       if: steps.check_report.outputs.report_exists == 'true'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v3
       with:
         name: ${{ github.run_id }}_${{ github.job }}_reports
         path: ${{ github.workspace }}\tools\ci\_docs_build\html
