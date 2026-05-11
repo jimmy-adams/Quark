@@ -262,8 +262,10 @@ class DumpDatasetFrom(Dataset):
         map_location = torch.device(f"cuda:{device_count - 1}") if device_count > 0 else torch.device("cpu")
         dump_data = torch.load(self.data_list[index], map_location=map_location)
         if self.is_fp32:
-            dump_data["args"] = list(dump_data["args"])
-            dump_data["args"][0] = dump_data["args"][0].to(torch.float32)
+            args_list = list(dump_data["args"])
+            if args_list:
+                args_list[0] = args_list[0].to(torch.float32)
+            dump_data["args"] = args_list
         return ((dump_data["args"], dump_data["kwargs"]),)
 
 
