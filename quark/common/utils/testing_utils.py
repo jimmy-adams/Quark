@@ -612,7 +612,9 @@ def assert_outputs_equivalent(
     import torch
 
     if isinstance(a, list | tuple) and isinstance(b, list | tuple):
-        assert type(a) is type(b), f"type mismatch {type(a).__name__} vs {type(b).__name__} ({ctx})"
+        # ``list`` / ``tuple`` are treated as interchangeable at the container
+        # level: torch ops surface multi-tensor returns as ``list`` for
+        # ``Tensor[]`` schemas and ``tuple`` for fixed-arity returns.
         assert len(a) == len(b), f"length mismatch {len(a)} vs {len(b)} ({ctx})"
         for i, (x, y) in enumerate(zip(a, b, strict=True)):
             assert_outputs_equivalent(x, y, atol=atol, rtol=rtol, ctx=f"{ctx}[{i}]")
@@ -637,72 +639,27 @@ def assert_outputs_equivalent(
 def run_op_variants(
     pipeline_fn: Callable[[], Any],
     *,
-    legacy_ctx: AbstractContextManager[None],
+    legacy_ctx: AbstractContextManager[None] | None = None,
     stable_ctx: AbstractContextManager[None] | None = None,
     seed: int = 42,
 ) -> Any:
-    """Run ``pipeline_fn()`` through each provided variant and, when
-    both are provided, assert bit-exact equivalence between them.
+    """Run ``pipeline_fn()`` under each provided variant context and assert
+    bit-exact equivalence when both are provided.
 
-    The two variants are the same C++ kernels reached via the legacy
-    pybind11 ``.so`` (always loadable) and the stable-ABI
-    ``torch.ops.<ns>`` surface (PyTorch >= 2.10 only). Each context
-    manager must enter a scope that selects its variant for the
-    duration of one pipeline run and restore the prior selection on
-    exit.
-
-    On PyTorch < 2.10 the stable-ABI surface isn't registered, so
-    callers should pass ``stable_ctx=None`` (typically by routing
-    through a factory that returns ``None`` when the surface isn't
-    loadable). The helper then runs only the legacy variant and
-    returns its output; the equivalence assertion is skipped because
-    there's nothing to compare against.
-
-    A CI lane that *should* have both variants loaded and wants to fail
-    loudly otherwise should gate on stable-ABI availability in the caller
-    (e.g. ``assert has_stable_X()`` before calling) rather than relying
-    on this helper to enforce it.
-
-    The helper deliberately knows nothing about working directories;
-    callers close over whatever paths they need (typically a pytest
-    ``tmp_path``). If ``pipeline_fn`` persists intermediate artifacts,
-    the second variant's run will see (and may overwrite) the first
-    run's files - if that matters, the caller should hand a fresh
-    tempdir to each invocation rather than reusing one.
-
-    Comparison against a reference / golden value is intentionally out
-    of scope; callers that need it should run
-    :func:`assert_outputs_equivalent` on the returned value::
-
-        def test_pipeline_variant_equivalence(tmp_path):
-            out = run_op_variants(
-                lambda: pipeline(tmp_path),
-                legacy_ctx=legacy_X_ctx(),
-                stable_ctx=stable_X_ctx() if has_stable_X() else None,
-            )
-            assert_outputs_equivalent(out, golden, atol=1e-1)
-
-    On lanes where both variants ran the helper guarantees
-    ``stable == legacy`` bit-for-bit, so the golden check against the
-    returned stable-variant output transitively covers both variants.
-    On lanes where only the legacy variant ran, the golden check
-    covers just it.
+    The two variants are the same C++ kernels reached via the legacy pybind11
+    ``.so`` and the stable-ABI ``torch.ops.<ns>`` surface. If only one
+    ``*_ctx`` is provided the helper runs just that one (callers typically
+    route through factories that return ``None`` when a variant isn't
+    loadable). Raises ``ValueError`` if both are ``None``.
 
     :param pipeline_fn: Zero-argument callable returning the comparison
-        target (typically a numpy array or a list of them from
-        ``onnxruntime.InferenceSession.run``).
-    :param legacy_ctx: Context manager that selects the legacy pybind11
-        variant for the duration of one pipeline run. Required.
-    :param stable_ctx: Same for the stable-ABI variant. Optional;
-        ``None`` runs only the legacy variant and skips the equivalence
-        assertion.
+        target.
     :param seed: RNG seed applied before each variant's run.
-    :return: The stable-variant output if both variants ran (which is
-        bit-equivalent to legacy), otherwise the legacy-variant output.
-    :raises ValueError: if ``legacy_ctx`` is ``None``.
+    :return: Stable output if both ran (bit-equivalent to legacy), otherwise
+        whichever single variant ran.
     """
-    if legacy_ctx is None:
-        raise ValueError("run_op_variants requires legacy_ctx")
+    if legacy_ctx is None and stable_ctx is None:
+        raise ValueError("run_op_variants requires at least one of legacy_ctx / stable_ctx")
 
     def _run(ctx: AbstractContextManager[None]) -> Any:
         with ctx:
@@ -711,12 +668,12 @@ def run_op_variants(
 
     if stable_ctx is None:
         return _run(legacy_ctx)
+    if legacy_ctx is None:
+        return _run(stable_ctx)
 
     out_stable = _run(stable_ctx)
     out_legacy = _run(legacy_ctx)
 
-    # Same C++ kernels on both sides, so demand bit-exact equivalence
-    # explicitly here (opting out of assert_outputs_equivalent's default
-    # rtol=1e-7 fallthrough to numpy).
+    # Same C++ kernels on both sides; demand bit-exact equivalence.
     assert_outputs_equivalent(out_stable, out_legacy, atol=0, rtol=0, ctx="stable-ABI vs legacy pybind11")
     return out_stable

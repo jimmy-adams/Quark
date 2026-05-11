@@ -587,6 +587,7 @@ def test_assert_outputs_equivalent():
     # compare) - plus the matching mismatch for each.
     assert_outputs_equivalent([np.array([1.0])], [np.array([1.0])])
     assert_outputs_equivalent((1,), (1,))
+    assert_outputs_equivalent([1], (1,))
     # Default tolerances fall through to numpy (rtol=1e-7); a 1e-9 drift
     # passes by default but fails when the caller pins atol=rtol=0.
     assert_outputs_equivalent(np.array([1.0]), np.array([1.0 + 1e-9]))
@@ -608,7 +609,6 @@ def test_assert_outputs_equivalent():
         with pytest.raises(AssertionError, match="Mismatch"):
             assert_outputs_equivalent(bf16, torch.tensor([1.0, 2.0, 4.0], dtype=torch.bfloat16))
     for lhs, rhs, msg in [
-        ([1], (1,), "type mismatch"),
         ([1, 2], [1], "length mismatch"),
         # Shape-mismatch + scalar-mismatch + numeric-mismatch all funnel
         # through ``assert_allclose``, which raises ``AssertionError`` with
@@ -625,9 +625,8 @@ def test_assert_outputs_equivalent():
 def test_run_op_variants():
     # Exercises every path: both-variants happy return, stable-vs-legacy
     # divergence, the lenient single-variant default (stable_ctx=None
-    # degrades to legacy-only on PyTorch < 2.10), and the always-required
-    # legacy_ctx. Also calls _reseed_rngs directly to cover its
-    # numpy/random branches.
+    # degrades to legacy-only on PyTorch < 2.10), and the both-None guard.
+    # Also calls _reseed_rngs directly to cover its numpy/random branches.
     _reseed_rngs(0)
 
     def pipeline() -> np.ndarray:
@@ -652,7 +651,12 @@ def test_run_op_variants():
     out = run_op_variants(pipeline, legacy_ctx=_noop_ctx())
     np.testing.assert_array_equal(out, np.array([1, 2, 3]))
 
-    # Lenient default doesn't accidentally call the stable branch when both
-    # are None - legacy_ctx is unconditionally required.
-    with pytest.raises(ValueError, match="requires legacy_ctx"):
-        run_op_variants(pipeline, legacy_ctx=None)
+    # Stable-only variant (legacy_ctx omitted) is also a valid lane now that
+    # legacy_ctx is optional: runs just the stable branch and returns it.
+    out = run_op_variants(pipeline, stable_ctx=_noop_ctx())
+    np.testing.assert_array_equal(out, np.array([1, 2, 3]))
+
+    # Both None is the only invalid case - the helper requires at least one
+    # variant to actually run.
+    with pytest.raises(ValueError, match="requires at least one of legacy_ctx / stable_ctx"):
+        run_op_variants(pipeline, legacy_ctx=None, stable_ctx=None)
