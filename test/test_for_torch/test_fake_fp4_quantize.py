@@ -7,6 +7,7 @@
 import pytest
 import torch
 import torch.nn as nn
+from testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 from torch import ops  # type: ignore[attr-defined]
 from torch.utils.data import DataLoader, Dataset
 
@@ -91,7 +92,6 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         scale_calculation_mode=scale_calculation_mode,
         is_dynamic=False,
     )
-    quantizer_per_channel = FakeQuantizeBase.get_fake_quantize(fp4_per_channel_spec, device=torch_device)
 
     fp4_per_group_spec = QTensorConfig(
         dtype=dtype,
@@ -103,33 +103,39 @@ def test_fp4_per_channel_scaled_fake_quantize(dtype, dim, scale_format, scale_ca
         scale_calculation_mode=scale_calculation_mode,
         is_dynamic=False,
     )
-    quantizer_per_group = FakeQuantizeBase.get_fake_quantize(fp4_per_group_spec)
-
-    allclose_count = 0
-    close_col_sum = 0
 
     test_device = torch.device(torch_device)
     if test_device.type == "cpu":
         n_runs = 1  # This test is relatively slow on CPU.
     else:
         n_runs = 30
-    for _ in range(n_runs):
-        x: torch.Tensor = torch.randn(tensor_shape, dtype=torch.float32, device=torch_device)
 
-        fp4_per_channel_scaled_fake_quantize = quantizer_per_channel(x.clone())
-        fp4_per_group_scaled_fake_quantize = quantizer_per_group(x.transpose(0, 1).clone())
-        fp4_per_group_scaled_fake_quantize = fp4_per_group_scaled_fake_quantize.transpose(0, 1)
+    # NOTE: ``PerChannelMinMaxObserver`` accumulates running min/max across
+    # every quantizer call, so the quantizers MUST be created inside the
+    # pipeline; reusing them across stable/legacy runs would leave the legacy
+    # run starting from the stable run's converged stats and break bit-exact
+    # equivalence.
+    def pipeline():
+        quantizer_per_channel = FakeQuantizeBase.get_fake_quantize(fp4_per_channel_spec, device=torch_device)
+        quantizer_per_group = FakeQuantizeBase.get_fake_quantize(fp4_per_group_spec)
+        outs = []
+        for _ in range(n_runs):
+            x = torch.randn(tensor_shape, dtype=torch.float32, device=torch_device)
+            per_channel = quantizer_per_channel(x.clone())
+            per_group = quantizer_per_group(x.transpose(0, 1).clone()).transpose(0, 1)
+            outs.append((per_channel, per_group))
+        return outs
 
-        allclose = torch.allclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
+    iteration_outputs = run_torch_op_variants(pipeline)
 
-        close_col = torch.isclose(fp4_per_channel_scaled_fake_quantize, fp4_per_group_scaled_fake_quantize)
-        close_col = torch.all(close_col, dim=-1)
-        close_col_sum += torch.sum(close_col)
-
-        if allclose:
+    allclose_count = 0
+    close_col_sum = torch.tensor(0)
+    for per_channel, per_group in iteration_outputs:
+        if torch.allclose(per_channel, per_group):
             allclose_count += 1
-
-        diff = (fp4_per_channel_scaled_fake_quantize - fp4_per_group_scaled_fake_quantize).abs()
+        close_col = torch.all(torch.isclose(per_channel, per_group), dim=-1)
+        close_col_sum = close_col_sum + torch.sum(close_col)
+        diff = (per_channel - per_group).abs()
         assert (torch.count_nonzero(diff).item() / diff.numel()) < 0.1
 
     print(f"Allclose: {allclose_count}/{n_runs} (columns average equal: {close_col_sum.item() / n_runs} / {dim0})")
@@ -158,15 +164,20 @@ def test_fp_per_group_weight_quantization_qparams(dtype, group_size):
         is_dynamic=False,
     )
     FP_WEIGHT_PER_GROUP_CONFIG = QLayerConfig(weight=FP_WEIGHT_PER_GROUP_SPEC)
-    model = ToyModel(in_features=4096, out_features=4096)
-    model.fc.weight = torch.nn.Parameter(torch.randn([4096, 4096]))
-    model(input_tensor)
-    dataset = MyDataset()
-    dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
-    quant_config = QConfig(global_quant_config=FP_WEIGHT_PER_GROUP_CONFIG)
-    quantizer = ModelQuantizer(quant_config)
-    quant_model = quantizer.quantize_model(model, dataloader)
-    assert quant_model.fc._weight_quantizer.scale.shape[1] == int(model.fc.weight.shape[0] / group_size)
+
+    def pipeline():
+        model = ToyModel(in_features=4096, out_features=4096)
+        model.fc.weight = torch.nn.Parameter(torch.randn([4096, 4096]))
+        model(input_tensor)
+        dataset = MyDataset()
+        dataloader = DataLoader(dataset, batch_size=1, shuffle=True)
+        quant_config = QConfig(global_quant_config=FP_WEIGHT_PER_GROUP_CONFIG)
+        quantizer = ModelQuantizer(quant_config)
+        quant_model = quantizer.quantize_model(model, dataloader)
+        return quant_model.fc._weight_quantizer.scale
+
+    scale = run_torch_op_variants(pipeline)
+    assert scale.shape[1] == int(4096 / group_size)
 
 
 @pytest.mark.parametrize(
@@ -188,20 +199,33 @@ def test_mxfp_per_group_scaled_fake_quantize(dtype):
     scale = torch.pow(2, torch.floor(torch.log2(scale)) - emax)
     zero_point = torch.zeros_like(scale, dtype=torch.int32)
 
-    qx_scaled_fake_quantize = ops.quark.scaled_fake_quantize(
-        dtype.value, x.clone(), scale, zero_point, -1, 32, quant_min, quant_max, 0, QSchemeType.per_group.value, "None"
-    )
+    def pipeline():
+        qx_scaled = ops.quark.scaled_fake_quantize(
+            dtype.value,
+            x.clone(),
+            scale,
+            zero_point,
+            -1,
+            32,
+            quant_min,
+            quant_max,
+            0,
+            QSchemeType.per_group.value,
+            "None",
+        )
+        # ``fake_quantize_mx`` discards the passed scale and recomputes it;
+        # the (2, 3) shape only satisfies the parameter contract.
+        qx_mx = fake_quantize_mx(
+            input_tensor=x.clone(),
+            scale=torch.ones((2, 3), dtype=torch.float32),
+            mx_element_dtype=dtype,
+            axis=-1,
+            block_size=32,
+            scale_calculation_mode="floor",
+        )
+        return qx_scaled, qx_mx
 
-    scale = torch.ones((2, 3), dtype=torch.float32)
-    qx_fake_quantize_mx = fake_quantize_mx(
-        input_tensor=x.clone(),
-        scale=scale,
-        mx_element_dtype=dtype,
-        axis=-1,
-        block_size=32,
-        scale_calculation_mode="floor",
-    )
-
+    qx_scaled_fake_quantize, qx_fake_quantize_mx = run_torch_op_variants(pipeline)
     assert torch.allclose(qx_scaled_fake_quantize, qx_fake_quantize_mx)
 
 
@@ -217,24 +241,24 @@ def test_non_mxfp4_per_group_scaled_fake_quantize(dtype, block_size):
     scale = torch.div(amax, quant_max)
     zero_point = torch.zeros_like(scale, dtype=torch.int32)
 
-    qx_scaled_fake_quantize = ops.quark.scaled_fake_quantize(
-        dtype.value,
-        x.clone().unsqueeze(0),
-        scale,
-        zero_point,
-        -1,
-        block_size,
-        quant_min,
-        quant_max,
-        0,
-        QSchemeType.per_group.value,
-        "None",
-    )
+    def pipeline():
+        qx_scaled = ops.quark.scaled_fake_quantize(
+            dtype.value,
+            x.clone().unsqueeze(0),
+            scale,
+            zero_point,
+            -1,
+            block_size,
+            quant_min,
+            quant_max,
+            0,
+            QSchemeType.per_group.value,
+            "None",
+        )
+        qx_non_mx = fake_quantize_non_mx(input_tensor=x.clone(), element_dtype=dtype, axis=-1, block_size=block_size)
+        return qx_scaled, qx_non_mx
 
-    qx_fake_quantize_non_mx = fake_quantize_non_mx(
-        input_tensor=x.clone(), element_dtype=dtype, axis=-1, block_size=block_size
-    )
-
+    qx_scaled_fake_quantize, qx_fake_quantize_non_mx = run_torch_op_variants(pipeline)
     assert torch.allclose(qx_scaled_fake_quantize, qx_fake_quantize_non_mx)
 
 
@@ -260,16 +284,19 @@ def test_mxfp4_per_group_scaled_and_non_scaled_fake_quantize(dtype, scale_calcul
         is_dynamic=False,
     ).to_quantization_spec()
     quantizer = FakeQuantizeBase.get_fake_quantize(spec)
-    scaled_fake_quantize = quantizer(x.clone())
 
-    non_scaled_fake_quantize = fake_quantize_mx(
-        input_tensor=x.clone(),
-        axis=axis,
-        block_size=block_size,
-        mx_element_dtype=dtype,
-        scale_calculation_mode=scale_calculation_mode,
-    )
+    def pipeline():
+        scaled = quantizer(x.clone())
+        non_scaled = fake_quantize_mx(
+            input_tensor=x.clone(),
+            axis=axis,
+            block_size=block_size,
+            mx_element_dtype=dtype,
+            scale_calculation_mode=scale_calculation_mode,
+        )
+        return scaled, non_scaled
 
+    scaled_fake_quantize, non_scaled_fake_quantize = run_torch_op_variants(pipeline)
     assert torch.allclose(scaled_fake_quantize, non_scaled_fake_quantize)
 
 
@@ -283,4 +310,5 @@ def test_fp4_per_group_scale(scale_format):
         ch_axis=axis, group_size=block_size, scale_format=scale_format, is_dynamic=False
     ).to_quantization_spec()
     quantizer = FakeQuantizeBase.get_fake_quantize(spec)
-    quantizer(x.clone())
+
+    run_torch_op_variants(lambda: quantizer(x.clone()))
