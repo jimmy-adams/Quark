@@ -68,6 +68,8 @@ jobs:
       with:
         required-gpus: 1
     - name: Run Timm Examples Tests
+      id: timm_tests
+      continue-on-error: true
       uses: ./.github/actions/docker_run_with_gpu
       with:
         docker-image: ${{ steps.docker-pull.outputs.image }}
@@ -90,7 +92,7 @@ jobs:
       if: always()  # Upload logs even if tests fail
       uses: actions/upload-artifact@v3
       with:
-        name: weekly_regression_logs_timm
+        name: weekly_timm_regression_logs
         path: ${{ github.workspace }}/logs_regression_test/*
     - name: Analyze Timm results and generate email
       if: always()
@@ -132,3 +134,8 @@ jobs:
         from: "Quark CI/CD <${{ vars.QUARK_NOTIFICATIONS_MAIL_FROM }}>"
         html_body: file://${{ github.workspace }}/email_body.html
         secure: ${{ secrets.QUARK_NOTIFICATIONS_MAIL_USE_SSL }}
+    - name: Fail workflow if Timm tests failed
+      if: always() && steps.timm_tests.outcome == 'failure'
+      run: |
+        echo "Timm examples failed. Logs and notifications have been uploaded."
+        exit 1
