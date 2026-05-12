@@ -5,7 +5,7 @@ git+https://github.com/felipemaiapolo/tinyBenchmarks
 immutabledict
 langdetect
 lm-eval>=0.4.10,<0.4.12
-nltk>= 3.9.1
+nltk>=3.9.4
 numpy
 onnx
 onnx_ir
