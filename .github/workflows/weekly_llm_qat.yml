@@ -156,8 +156,7 @@ jobs:
         with:
           name: weekly_llm_qat_regression_logs
           path: |
-            logs_regression_test/overview.md
-            logs_regression_test/llm_qat_results.csv
+            logs_regression_test/*
             tools/ci/_docs_build_qat/html
       - name: Generate email recipients
         id: generate_recipients
