@@ -778,6 +778,40 @@ def _(
     return torch.empty_like(inputs)
 
 
+torch_guard_lib.define(
+    "fake_quantize_per_channel_affine_guard("
+    "Tensor inputs, Tensor scale, Tensor zero_point, int axis, int quant_min, int quant_max"
+    ") -> Tensor"
+)
+
+
+@impl(torch_guard_lib, "fake_quantize_per_channel_affine_guard", "CompositeExplicitAutograd")
+def fake_quantize_per_channel_affine_guard(
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    zero_point: torch.Tensor,
+    axis: int,
+    quant_min: int,
+    quant_max: int,
+) -> torch.Tensor:
+    # On PyTorch 2.10 ROCm, inductor can fail to trace this op with:
+    # `Backend compiler 'inductor' failed with aten.fake_quantize_per_channel_affine_cachemask.default`.
+    # Guard it the same way as the per-tensor variant.
+    return torch.fake_quantize_per_channel_affine(inputs, scale, zero_point, axis, quant_min, quant_max)
+
+
+@register_fake("torch_guard::fake_quantize_per_channel_affine_guard")
+def _(
+    inputs: torch.Tensor,
+    scale: torch.Tensor,
+    zero_point: torch.Tensor,
+    axis: int,
+    quant_min: float,
+    quant_max: float,
+) -> torch.Tensor:
+    return torch.empty_like(inputs)
+
+
 # See the comment in `fake_quantize_fp8_per_tensor_with_scale` for the reason this custom operator is defined.
 torch_guard_lib.define("cast_to_float8_e4m3fn_and_back(Tensor inputs) -> Tensor")
 
@@ -836,7 +870,9 @@ def fake_quantize_per_channel_affine(
     """
     # Currently torch.fake_quantize_per_channel_affine saves more gpu memory
     if QUARK_AWQ_MEMORY_OPTIMIZATION:
-        return torch.fake_quantize_per_channel_affine(input, scale, zero_point, axis, quant_min, quant_max)
+        return torch.ops.torch_guard.fake_quantize_per_channel_affine_guard(
+            input, scale, zero_point, axis, quant_min, quant_max
+        )
     unsqueeze_slice = (None,) * axis + (...,) + (None,) * (input.ndim - axis - 1)
     scale = scale[unsqueeze_slice]
     zero_point = zero_point[unsqueeze_slice]

@@ -90,6 +90,21 @@ def test_int_per_channel_quantize():
     process_int_per_channel_quantize(DEFAULT_INT8_PER_TENSOR_SYM_SPEC, torch_device, scale, zero_point)
 
 
+def test_fake_quantize_per_channel_affine_guard_fake_tensor():
+    from torch._subclasses.fake_tensor import FakeTensorMode  # type: ignore[reportMissingImports]
+
+    with FakeTensorMode():
+        fake_input = torch.empty(2, 3)
+        fake_scale = torch.ones(3)
+        fake_zero_point = torch.zeros(3, dtype=torch.int32)
+        output = torch.ops.torch_guard.fake_quantize_per_channel_affine_guard(
+            fake_input, fake_scale, fake_zero_point, 1, -128, 127
+        )
+
+    assert output.shape == fake_input.shape
+    assert output.device == fake_input.device
+
+
 def process_fp8_per_tensor_quantize(quantization_spec, device, scale, zero_point, torch_dtype, max_norm):
     fake_quantize = FakeQuantizeBase.get_fake_quantize(quantization_spec)
     fake_quantize.observer_enabled = torch.tensor([1], dtype=torch.uint8)
