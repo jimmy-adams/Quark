@@ -335,7 +335,7 @@ class NonScaledFakeQuantizeFunction(Function):
 
     @staticmethod
     def backward(ctx: Any, grad_outputs: torch.Tensor) -> Any:
-        return grad_outputs, None, None, None, None
+        return grad_outputs, None, None, None, None, None
 
     @staticmethod
     @symbolic_helper.parse_args("s", "v")
