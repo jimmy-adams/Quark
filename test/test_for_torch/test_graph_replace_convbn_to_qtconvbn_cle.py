@@ -365,7 +365,7 @@ def test_quant_res18_and_export(tmpdir: str):
             frozen_model,
             model_type="test_model",
             args=example_inputs,
-            export_dir="./",
+            export_dir=tmpdir,
             quant_mode=QuantizationMode.fx_graph_mode,
         )
         # exported_model = torch.export.export(frozen_model, example_inputs)

@@ -13,7 +13,7 @@ configure_ci_verbose
 # Default CI logs to info; use QUARK_LOG_LEVEL=debug locally or in a debug workflow when needed.
 export QUARK_LOG_LEVEL="${QUARK_LOG_LEVEL:-info}"
 # Pytest slowest-N report; 0 lists all tests. Override: export QUARK_PYTEST_DURATIONS=0
-QUARK_PYTEST_DURATIONS="${QUARK_PYTEST_DURATIONS:-10}"
+QUARK_PYTEST_DURATIONS="${QUARK_PYTEST_DURATIONS:-30}"
 
 python_version=${1}
 if [[ -z "${python_version}" ]]; then

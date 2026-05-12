@@ -30,11 +30,6 @@ env:
   TRANSFORMERS_VERSION: 5.2.0   # The latest version
   ACCELERATOR_VERSION: rocm-7.1
   OS_VERSION: ubuntu-22.04
-  HF_HOME: /group/amdneuralopt/huggingface/
-  HF_TOKEN: ${{ secrets.HF_TOKEN_READONLY }}
-  HF_HUB_OFFLINE: ${{ vars.HF_HUB_OFFLINE }}
-  LOCAL_DATA_CACHE: /group/amdneuralopt/datasets/
-  LOCAL_MODEL_CACHE: /group/amdneuralopt/
   ARTIFACTORY_DIR: uai-pip-local/amd-quark-nightly
   ARTIFACTORY_URL: https://xcoartifactory:443/artifactory
 
@@ -188,11 +183,11 @@ jobs:
           /group/amdneuralopt:/group/amdneuralopt
           ${{ github.workspace }}/${{ steps.save_wheel_filename.outputs.wheel_filename }}:/${wheel_name}
         env-vars: |
-          HF_HOME=${{ env.HF_HOME }}
-          HF_TOKEN=${{ env.HF_TOKEN }}
-          HF_HUB_OFFLINE=${{ env.HF_HUB_OFFLINE }}
+          HF_HOME=/group/amdneuralopt/huggingface/
+          HF_TOKEN=${{ secrets.HF_TOKEN_READONLY }}
+          HF_HUB_OFFLINE=${{ vars.HF_HUB_OFFLINE }}
           CUDA_VISIBLE_DEVICES=${{ steps.select_gpus.outputs.ids }}
-          LOCAL_MODEL_CACHE=${{ env.LOCAL_MODEL_CACHE }}
-          LOCAL_DATA_CACHE=${{ env.LOCAL_DATA_CACHE }}
+          LOCAL_MODEL_CACHE=/group/amdneuralopt/
+          LOCAL_DATA_CACHE=/group/amdneuralopt/datasets/
           QUARK_TEST_WITH_SLOW=0
           QUARK_CI_VERBOSE=0
