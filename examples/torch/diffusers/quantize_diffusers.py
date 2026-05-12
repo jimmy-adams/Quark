@@ -305,7 +305,8 @@ def get_dataset_prompts(cocos_file_path):
         lines = f.readlines()
         for line in lines:
             arr = line.split("\t")
-            prompts.append(arr[2])
+            if len(arr) > 2:
+                prompts.append(arr[2])
     prompts = prompts[1:]
     return prompts
 

@@ -10,9 +10,6 @@ numpy>=2.1.3
 onnx>=1.16.0,<=1.19
 onnxoptimizer
 onnxruntime_extensions>=0.4.2
-# Required by examples/torch/diffusers/quantize_diffusers.py, which is imported by
-# test/test_for_torch/test_diffusers_dump_dataset.py. Headless variant matches
-# examples/torch/diffusers/requirements.txt and avoids GUI deps on CI runners.
 opencv-python-headless
 optuna
 plotly
