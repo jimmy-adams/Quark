@@ -831,6 +831,7 @@ def create_infer_session_for_onnx_model(
 
 
 def register_custom_ops_library(session_options: onnxruntime.SessionOptions, device: str = "CPU") -> None:
+    # ``compile_library`` runs at module import; a silent build failure surfaces here.
     try:
         session_options.register_custom_ops_library(get_library_path(device))
     except Exception as e:

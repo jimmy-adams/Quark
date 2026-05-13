@@ -10,9 +10,13 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import torch
+from onnx_testing_utils import _stable_abi_ops, run_onnx_op_variants
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.common.utils.testing_utils import use_temporary_directory
+from quark.common.utils.testing_utils import (
+    assert_outputs_equivalent,
+    use_temporary_directory,
+)
 from quark.onnx import AdaRoundConfig, ModelQuantizer, QConfig, QLayerConfig, QuantGranularity, UInt8Spec
 from quark.onnx.algorithm.finetuning.create_torch.base_fn_quantizers import BFPQuantizer, MXQuantizer
 from quark.onnx.algorithm.finetuning.create_torch.base_qdq_quantizers import (
@@ -208,24 +212,18 @@ def tensor_quantize(output_dir, MemOptLevel: int = 0, save_and_restore: str | No
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_fastfinetune0(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, MemOptLevel=0)
-        # comp_equal = (output == output_tensor)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, MemOptLevel=0))
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
     @use_temporary_directory
     def test_quantize_fastfinetune1(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, MemOptLevel=1)
-        # comp_equal = (output == output_tensor)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, MemOptLevel=1))
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
     @use_temporary_directory
     def test_quantize_fastfinetune2(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, MemOptLevel=2)
-        # comp_equal = (output == output_tensor)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, MemOptLevel=2))
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
     def test_quantize_intfunc(self):
         int_quant_dequant_func = INTQuantDequantFunction.apply
@@ -301,11 +299,22 @@ class TestTensorQuantize(unittest.TestCase):
 
     @use_temporary_directory
     def test_quantize_fastfinetune_saveandrestore(self, tmpdir: str):
-        save_and_restore = os.path.join(tmpdir, "save_and_restore_fastft.json")
-        output = tensor_quantize(tmpdir, MemOptLevel=0, save_and_restore=save_and_restore)
-        output = tensor_quantize(tmpdir, MemOptLevel=0, save_and_restore=save_and_restore)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        # Both save+restore halves must run inside the same variant's context
+        # to share state; per-variant subdirs avoid JSON cross-contamination.
+        stable_dir = os.path.join(tmpdir, "stable")
+        legacy_dir = os.path.join(tmpdir, "legacy")
+        os.makedirs(stable_dir, exist_ok=True)
+        os.makedirs(legacy_dir, exist_ok=True)
+        dirs = iter([stable_dir, legacy_dir]) if _stable_abi_ops() is not None else iter([legacy_dir])
+
+        def _pipeline():
+            subdir = next(dirs)
+            save_and_restore = os.path.join(subdir, "save_and_restore_fastft.json")
+            tensor_quantize(subdir, MemOptLevel=0, save_and_restore=save_and_restore)
+            return tensor_quantize(subdir, MemOptLevel=0, save_and_restore=save_and_restore)
+
+        out = run_onnx_op_variants(_pipeline)
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
 
 if __name__ == "__main__":

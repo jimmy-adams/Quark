@@ -81,11 +81,32 @@ check_kernel_binaries() {
 
     kernel_ext_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/kernel_ext"
     libcustom_ops_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/custom_ops"
+    libcustom_ops_torch_legacy_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/custom_ops_torch_legacy"
+    stable_abi_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/quark_custom_ops_stable_abi"
 
-    file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )    #  GPU checks are done if any of `nvidia-smi` or `rocm-smi` are available and return zero exit code
+    file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )
+
+    supports_stable_abi=$(python -c "from quark.common.utils.torch_utils import _torch_supports_stable_abi; print(_torch_supports_stable_abi())")
+    echo "PyTorch supports stable-ABI custom ops: ${supports_stable_abi}"
+
     file -E ${libcustom_ops_dir}/libcustom_ops.so && echo "found libcustom_ops.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}" && exit 1 )
     if nvidia-smi &> /dev/null || rocm-smi &> /dev/null; then
         file -E ${libcustom_ops_dir}/libcustom_ops_gpu.so && echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}" && exit 1 )
+    fi
+
+    if [[ "${supports_stable_abi}" == "True" ]]; then
+        stable_abi_lib=$(ls "${stable_abi_dir}"/quark_custom_ops_stable_abi.* 2>/dev/null | head -1)
+        if [[ -z "${stable_abi_lib}" ]]; then
+            echo "NOT found stable-ABI custom ops library at ${stable_abi_dir}"
+            exit 1
+        fi
+        file -E "${stable_abi_lib}" && echo "found stable-ABI custom ops library at ${stable_abi_lib}"
+
+        # Test-only artifact — must NOT exist after a bare ``import quark.onnx``.
+        if [[ -f "${libcustom_ops_torch_legacy_dir}/libcustom_ops_torch_legacy.so" ]]; then
+            echo "UNEXPECTED libcustom_ops_torch_legacy.so present after import-time build"
+            exit 1
+        fi
     fi
     echo "Quark's kernel build succeeded"
 }

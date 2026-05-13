@@ -11,9 +11,13 @@ import onnxruntime
 import torch
 import torch.nn as nn
 from onnx import TensorProto, numpy_helper
+from onnx_testing_utils import run_onnx_op_variants
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.common.utils.testing_utils import use_temporary_directory
+from quark.common.utils.testing_utils import (
+    assert_outputs_equivalent,
+    use_temporary_directory,
+)
 from quark.onnx import (
     AutoMixprecisionConfig,
     BFloat16Spec,
@@ -291,9 +295,8 @@ class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_auto_mix_precision(self, tmpdir: str):
         quant_config = prepare_auto_mix_precision_config()
-        output = tensor_quantize(tmpdir, quant_config)
-        comp_equal = np.allclose(output, auto_mix_precision_output_golden, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, quant_config))
+        assert_outputs_equivalent(out[0], auto_mix_precision_output_golden, atol=1e-1)
 
     @use_temporary_directory
     def test_quantize_mix_precision(self, tmpdir: str):

@@ -10,9 +10,13 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import torch
+from onnx_testing_utils import run_onnx_op_variants
 from onnxruntime.quantization import CalibrationDataReader
 
-from quark.common.utils.testing_utils import use_temporary_directory
+from quark.common.utils.testing_utils import (
+    assert_outputs_equivalent,
+    use_temporary_directory,
+)
 from quark.onnx import Config, ModelQuantizer
 from quark.onnx.algorithm.finetuning.create_torch.base_fn_quantizers import BFPQuantizer, MXQuantizer
 from quark.onnx.algorithm.finetuning.create_torch.base_qdq_quantizers import (
@@ -207,24 +211,18 @@ def tensor_quantize(output_dir, MemOptLevel: int = 0):
 class TestTensorQuantize(unittest.TestCase):
     @use_temporary_directory
     def test_quantize_fastfinetune0(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, MemOptLevel=0)
-        # comp_equal = (output == output_tensor)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, MemOptLevel=0))
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
     @use_temporary_directory
     def test_quantize_fastfinetune1(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, MemOptLevel=1)
-        # comp_equal = (output == output_tensor)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, MemOptLevel=1))
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
     @use_temporary_directory
     def test_quantize_fastfinetune2(self, tmpdir: str):
-        output = tensor_quantize(tmpdir, MemOptLevel=2)
-        # comp_equal = (output == output_tensor)
-        comp_equal = np.allclose(output, output_tensor, atol=1e-1)
-        self.assertEqual(np.all(comp_equal), True)
+        out = run_onnx_op_variants(lambda: tensor_quantize(tmpdir, MemOptLevel=2))
+        assert_outputs_equivalent(out, output_tensor, atol=1e-1)
 
     def test_quantize_intfunc(self):
         int_quant_dequant_func = INTQuantDequantFunction.apply

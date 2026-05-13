@@ -2,10 +2,37 @@
 # Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+from __future__ import annotations
+
+import functools
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
+from typing import Any
 
 import torch
 import torch.nn as nn
+
+import quark.onnx.algorithm.finetuning.create_torch.base_fn_quantizers as _bfq
+from quark.common.utils.log import ScreenLogger
+from quark.common.utils.testing_utils import run_op_variants
+from quark.common.utils.torch_utils import _torch_supports_stable_abi
+
+logger = ScreenLogger(__name__)
+
+
+@functools.cache
+def _ensure_torch_legacy_library() -> None:
+    # No-op on torch < 2.10: pybind11 surface already lives in the ORT lib
+    # that ``compile_library`` built at import time.
+    if not _torch_supports_stable_abi():
+        return
+    try:
+        from quark.onnx.operators.custom_ops.build_custom_ops import _compile_torch_legacy_library
+
+        _compile_torch_legacy_library()
+    except Exception as exc:
+        logger.warning(f"Failed to compile torch-legacy custom-ops library: {exc}")
 
 
 class SimpleConvModel(nn.Module):
@@ -110,3 +137,48 @@ def prepare_model_vit(output_dir):
 
     print(f"Model has been saved to {onnx_model_path}")
     return onnx_model_path, onnx_quantized_model_path
+
+
+def _stable_abi_ops() -> Any | None:
+    ns = getattr(torch.ops, "quark_custom_ops", None)
+    if ns is None:
+        return None
+    try:
+        return ns if hasattr(ns, "mx") and hasattr(ns, "bfp") and hasattr(ns, "bfp_prime") else None
+    except (AttributeError, RuntimeError):
+        return None
+
+
+@contextmanager
+def _swap_onnx_ops(ops_cpu: Any, ops_gpu: Any) -> Iterator[None]:
+    original_cpu = _bfq.custom_torch_ops
+    original_gpu = _bfq.custom_torch_ops_gpu
+    _bfq.custom_torch_ops = ops_cpu
+    _bfq.custom_torch_ops_gpu = ops_gpu
+    try:
+        yield
+    finally:
+        _bfq.custom_torch_ops = original_cpu
+        _bfq.custom_torch_ops_gpu = original_gpu
+
+
+def onnx_stable_ctx() -> AbstractContextManager[None] | None:
+    ops = _stable_abi_ops()
+    return _swap_onnx_ops(ops, ops) if ops is not None else None
+
+
+def onnx_legacy_ctx() -> AbstractContextManager[None] | None:
+    _ensure_torch_legacy_library()
+    cpu = _bfq._load_legacy_ops(gpu=False)
+    if cpu is None:
+        return None
+    gpu = _bfq._load_legacy_ops(gpu=True) or cpu
+    return _swap_onnx_ops(cpu, gpu)
+
+
+def run_onnx_op_variants(pipeline_fn: Callable[[], Any]) -> Any:
+    return run_op_variants(
+        pipeline_fn,
+        legacy_ctx=onnx_legacy_ctx(),
+        stable_ctx=onnx_stable_ctx(),
+    )

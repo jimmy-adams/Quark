@@ -26,7 +26,7 @@ from packaging import version
 
 from quark.common.utils.import_utils import is_transformers_version_higher_or_equal  # noqa: E402
 from quark.common.utils.log import CustomFormatter, ScreenLogger  # noqa: E402
-from quark.common.utils.torch_utils import is_torch_higher_or_equal  # noqa: E402
+from quark.common.utils.torch_utils import _torch_supports_stable_abi, is_torch_higher_or_equal  # noqa: E402
 
 from .import_utils import is_accelerate_available, is_torch_available, is_vllm_available  # noqa: E402
 
@@ -652,6 +652,11 @@ def run_op_variants(
     route through factories that return ``None`` when a variant isn't
     loadable). Raises ``ValueError`` if both are ``None``.
 
+    Raises ``RuntimeError`` when ``legacy_ctx is None`` on a torch that
+    supports the stable ABI (see :func:`_torch_supports_stable_abi`): the
+    legacy surface is expected to be loadable there too, and silently
+    skipping it would drop the bit-exact cross-check.
+
     :param pipeline_fn: Zero-argument callable returning the comparison
         target.
     :param seed: RNG seed applied before each variant's run.
@@ -669,6 +674,15 @@ def run_op_variants(
     if stable_ctx is None:
         return _run(legacy_ctx)
     if legacy_ctx is None:
+        # Gate explicitly so a caller that synthesizes stable_ctx on older
+        # torch doesn't get a spurious error.
+        if is_torch_available() and _torch_supports_stable_abi():
+            raise RuntimeError(
+                "run_op_variants: legacy_ctx is None on PyTorch supporting the stable ABI; "
+                "refusing to run stable-ABI variant only because that would skip the "
+                "stable-vs-legacy bit-exact cross-check. Verify the legacy pybind11 ops "
+                "module loaded."
+            )
         return _run(stable_ctx)
 
     out_stable = _run(stable_ctx)

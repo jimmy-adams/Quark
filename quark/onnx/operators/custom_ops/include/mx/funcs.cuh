@@ -8,7 +8,6 @@
 #include <stdint.h>
 
 #ifdef USE_CUDA
-#include <c10/cuda/CUDAGuard.h>
 #include <cuda.h>
 #include <cuda_runtime.h>
 #endif

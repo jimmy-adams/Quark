@@ -418,8 +418,9 @@ print(torch.version.hip)
 
 .DESCRIPTION
     Checks for existence of compiled kernel binaries:
-    - CPU: kernel_ext.lib and custom_ops.dll (always checked)
-    - GPU: custom_ops_gpu.dll (only checked if nvidia-smi is available and succeeds)
+    - kernel_ext.lib is always checked.
+    - On PyTorch >= 2.10: stable-ABI library (legacy is built lazily).
+    - On PyTorch < 2.10: custom_ops.dll (and custom_ops_gpu.dll if nvidia-smi).
     The extension subdirectory can be provided or auto-detected.
 
 .PARAMETER ExtensionSubdir
@@ -453,12 +454,19 @@ function Check-KernelBinaries {
     # Write-Host "Listing the contents of the torch_extensions directory at ${torchExtensionsDir}..."
     # Get-ChildItem -Path ${torchExtensionsDir} -Recurse -ErrorAction SilentlyContinue | Format-Table
 
-    # CPU kernel binaries are always checked
     ${kernelExtDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\kernel_ext"
     Check-FileExists "${kernelExtDir}\kernel_ext.lib"
     if (${LASTEXITCODE} -ne 0) {
         exit 1
     }
+
+    # Probe torch version directly: importing ``quark.onnx`` has logging
+    # side effects we don't want in CI step output. Mirrors ``_torch_supports_stable_abi``.
+    ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
+    ${supportsStableAbi} = (& "${pythonCmd}" -c "import torch; v = torch.__version__.split('+', 1)[0].split('.'); print((int(v[0]), int(v[1])) >= (2, 10))" 2>$null) | Out-String
+    ${supportsStableAbi} = ${supportsStableAbi}.Trim()
+    Write-Host "PyTorch supports stable-ABI custom ops: ${supportsStableAbi}"
+
     ${customOpsDllDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\custom_ops"
     Check-FileExists "${customOpsDllDir}\custom_ops.dll"
     if (${LASTEXITCODE} -ne 0) {
@@ -476,6 +484,23 @@ function Check-KernelBinaries {
             if (${LASTEXITCODE} -ne 0) {
                 exit 1
             }
+        }
+    }
+
+    if (${supportsStableAbi} -eq "True") {
+        ${stableAbiDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\quark_custom_ops_stable_abi"
+        ${stableAbiLib} = Get-ChildItem -Path ${stableAbiDir} -Filter "quark_custom_ops_stable_abi.*" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not ${stableAbiLib}) {
+            Write-Error "NOT found stable-ABI custom ops library at ${stableAbiDir}"
+            exit 1
+        }
+        Write-Host "found stable-ABI custom ops library at $(${stableAbiLib}.FullName)"
+
+        # Test-only artifact — must NOT exist after a bare ``import quark.onnx``.
+        ${torchLegacyDll} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\custom_ops_torch_legacy\custom_ops_torch_legacy.dll"
+        if (Test-Path ${torchLegacyDll}) {
+            Write-Error "UNEXPECTED custom_ops_torch_legacy.dll present after import-time build"
+            exit 1
         }
     }
 }

@@ -651,10 +651,18 @@ def test_run_op_variants():
     out = run_op_variants(pipeline, legacy_ctx=_noop_ctx())
     np.testing.assert_array_equal(out, np.array([1, 2, 3]))
 
-    # Stable-only variant (legacy_ctx omitted) is also a valid lane now that
-    # legacy_ctx is optional: runs just the stable branch and returns it.
-    out = run_op_variants(pipeline, stable_ctx=_noop_ctx())
-    np.testing.assert_array_equal(out, np.array([1, 2, 3]))
+    # Stable-only lane errors iff torch supports the stable ABI; patch the
+    # capability probe to make this assertion torch-version-independent.
+    with (
+        patch("quark.common.utils.testing_utils.is_torch_available", return_value=True),
+        patch("quark.common.utils.testing_utils._torch_supports_stable_abi", return_value=True),
+        pytest.raises(RuntimeError, match="legacy_ctx is None"),
+    ):
+        run_op_variants(pipeline, stable_ctx=_noop_ctx())
+
+    with patch("quark.common.utils.testing_utils._torch_supports_stable_abi", return_value=False):
+        out = run_op_variants(pipeline, stable_ctx=_noop_ctx())
+        np.testing.assert_array_equal(out, np.array([1, 2, 3]))
 
     # Both None is the only invalid case - the helper requires at least one
     # variant to actually run.
