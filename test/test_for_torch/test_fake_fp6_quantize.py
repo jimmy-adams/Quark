@@ -6,8 +6,8 @@
 import pytest
 import torch
 import torch.nn as nn
-from testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 from torch.utils.data import Dataset
+from torch_testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 
 from quark.torch.kernel.hw_emulation.hw_emulation_interface import fake_quantize_mx
 from quark.torch.quantization.config.config import FP6E2M3PerGroupSpec, FP6E3M2PerGroupSpec

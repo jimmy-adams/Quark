@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 import torch
-from testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 from torch.utils.cpp_extension import _get_build_directory
+from torch_testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 
 from quark.common.utils.import_utils import is_triton_available
 from quark.common.utils.testing_utils import (

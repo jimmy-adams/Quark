@@ -7,9 +7,9 @@ import unittest
 
 import numpy as np
 import onnxruntime
+from onnx_testing_utils import prepare_model
 from onnxruntime.quantization import CalibrationDataReader
 from onnxruntime.quantization.quant_utils import QuantFormat
-from testing_utils import prepare_model
 
 from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import Config, ModelQuantizer

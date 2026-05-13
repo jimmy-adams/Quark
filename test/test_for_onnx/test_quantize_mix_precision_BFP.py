@@ -7,8 +7,8 @@ import unittest
 
 import numpy as np
 import onnxruntime
+from onnx_testing_utils import prepare_model, prepare_model_vit
 from onnxruntime.quantization import CalibrationDataReader, CalibrationMethod
-from testing_utils import prepare_model, prepare_model_vit
 
 from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import (

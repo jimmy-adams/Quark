@@ -7,9 +7,9 @@
 import pytest
 import torch
 import torch.nn as nn
-from testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 from torch import ops  # type: ignore[attr-defined]
 from torch.utils.data import DataLoader, Dataset
+from torch_testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 
 import quark.torch.kernel  # noqa
 from quark.common.utils.testing_utils import torch_device

@@ -10,8 +10,8 @@ import numpy as np
 import onnxruntime
 import torch
 import torch.nn as nn
+from onnx_testing_utils import prepare_model
 from onnxruntime.quantization import CalibrationDataReader
-from testing_utils import prepare_model
 
 from quark.common.utils.testing_utils import use_temporary_directory
 from quark.onnx import Config, ExtendedCalibrationMethod, ModelQuantizer, get_library_path

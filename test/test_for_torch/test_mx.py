@@ -9,8 +9,8 @@ from functools import partial
 import pytest
 import torch
 import torch.nn as nn
-from testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 from torch.utils.data import DataLoader, Dataset
+from torch_testing_utils import run_torch_op_variants  # type: ignore[import-not-found]
 
 from quark.torch import ModelQuantizer
 from quark.torch.export.nn.modules import realquantizer
