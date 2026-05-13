@@ -60,6 +60,7 @@ Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skil
 - `quark-llm-eval` — LLM quality evaluation, e.g. perplexity, MMLU (L1)
 - `quark-llm-ptq-workflow` — Torch LLM PTQ orchestrator (L2, backs `quark-ptq`)
 - `quark-skill-sync`, `quark-doc-drift-check`, `quark-eval-runner` — governance (meta)
+- `quark-skill-creator` — authoring assistant for new skills, enforces format contract (meta)
 
 ## Core Contracts
 

@@ -35,7 +35,6 @@ source_knowledge:
 | Section | What to Write |
 |---------|---------------|
 | `## Purpose` | One paragraph — what this skill does |
-| `## Contracts` | Pointer block to `interaction-contract.md` and `artifact-contracts.md` so Claude loads them at runtime (copy from the template verbatim) |
 | `## Inputs` | What the skill needs before it can run |
 | `## Outputs` | What the skill produces |
 | `## Interaction Flow` | Steps the skill walks through |

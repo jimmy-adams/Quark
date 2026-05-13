@@ -8,7 +8,7 @@ Every `SKILL.md` must follow the template at `.claude/skills-impl/shared/templat
 |-------|-----|
 | `name` | Used as the skill identifier across routing, logging, and evaluation |
 | `description` | The trigger surface — Claude decides whether to invoke a skill based on this field |
-| `layer` | Must be one of `l0-foundation`, `l1-atomic`, `l2-workflows`, `l3-recipes`, `meta`. Determines what a skill is allowed to depend on (see `docs/architecture.md`) |
+| `layer` | Must be one of `l0-foundation`, `l1-atomic`, `l2-workflows`, `l3-recipes`, `meta`. Determines what a skill is allowed to depend on (see `architecture.md`) |
 | `primary_artifact` | Names the main output artifact so downstream skills know what to expect |
 | `source_knowledge` | Links to upstream Quark docs or source files this skill is derived from. Keeps skills traceable when upstream changes |
 
@@ -22,6 +22,19 @@ Every `SKILL.md` must follow the template at `.claude/skills-impl/shared/templat
 | `## Interaction Flow` | The steps this skill walks through, following the five-stage interaction contract |
 | `## Recovery` | What to do when the skill fails — common errors, fallback actions |
 
+## Length Budgets
+
+Skills load into Claude's context, so two hard caps apply:
+
+- **`SKILL.md` body ≤ 315 lines.** Spill detail into sibling `references/`, `agents/`, or `scripts/` files. Caps the per-skill load cost.
+- **`description` ≤ 100 words.** Loaded into baseline context every session, so every word competes against other skills' triggers.
+
+Both caps are enforced as **blocking** by `.claude/skills-impl/meta/quark-skill-creator/scripts/validate_skill.py` and reiterated in `CONTRIBUTING.md`.
+
+## Placeholder rule
+
+`primary_artifact` must be a concrete filename (e.g. `validation_report.md`, `quant_plan.json`). Any value containing `<...>` angle brackets, `<TBD>`, or bare `TODO` is a blocking failure — these tokens are unresolved placeholders that should not ship.
+
 ## Validation
 
-Authors should manually verify frontmatter fields and required section headings against this contract before submitting a skill.
+`validate_skill.py` performs the mechanical pass (frontmatter, length, sections, placeholder, source_knowledge resolvability). Authors should run it before every commit and capture the resulting report (see `quark-skill-creator` Phase 5). Contractual / semantic review is a separate sub-agent pass — see `.claude/skills-impl/meta/quark-skill-creator/agents/reviewer.md`.

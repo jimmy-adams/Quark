@@ -50,6 +50,28 @@ Schema: [`run_manifest.schema.json`](../../shared/contracts/run_manifest.schema.
 2. **NEVER skip a step.** Even if the user provides all details upfront, execute each step in order.
 3. **STOP at every checkpoint** and wait for user confirmation before continuing.
 4. **Show concrete output** at each step — tables, JSON, commands — not just prose descriptions.
+5. **NEVER modify Quark's own source code or examples.** The Quark repo (`quark/`, `examples/`, `tools/`, `docs/`, `tests/`) is read-only from this workflow's perspective. See *Upstream Quark Code is Read-Only* below.
+
+## Upstream Quark Code is Read-Only
+
+The Quark repository is the upstream source of truth. This workflow may read it freely (config files, source for diagnostics, example commands) but must not write into it. That includes:
+
+- No edits to `quark/` package source.
+- No edits to anything under `examples/` — including `examples/torch/language_modeling/llm_ptq/quantize_quark.py`. Even small "just to make the script accept my flag" patches are forbidden, because they make the run irreproducible against a clean Quark install.
+- No edits to `tools/`, `docs/`, `tests/`, or `pyproject.toml` / `requirements.txt`.
+
+**If the Quark example as shipped does not cover what the user needs**, write a fresh standalone script in the user's working directory (or `/tmp/`) that imports from `quark` rather than patching the example. Pattern:
+
+```python
+# user_workspace/my_custom_ptq.py — NOT inside the Quark repo
+from quark.torch import ModelQuantizer
+from quark.torch.quantization.config.config import Config
+# ... user-specific logic that the shipped example doesn't handle ...
+```
+
+Then reference *that* script in the `run_manifest.yaml` instead of a modified example. The shipped `quantize_quark.py` stays untouched, the user's customization is local to their workspace, and the run remains reproducible against any Quark version.
+
+If the user actually needs an upstream Quark change (a new flag, a new model template), surface it as a Quark contribution — do not silently patch their local checkout.
 
 ## Required Artifact Flow
 
