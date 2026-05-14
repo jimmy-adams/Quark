@@ -2,8 +2,7 @@
 // Copyright (C) 2023, Advanced Micro Devices, Inc. All rights reserved.
 // SPDX-License-Identifier: MIT
 //
-#include <c10/cuda/CUDAGuard.h>
-
+#include "gpu_stream.h"
 #include "mx/funcs.cuh"
 
 __global__ void fake_quantize_kernel(
@@ -26,7 +25,7 @@ void fake_quantize_to_low_precision_fp_cuda(
                  ? num_elements / THREADS_PER_BLOCK
                  : num_elements / THREADS_PER_BLOCK + 1;
 
-  const cudaStream_t stream = at::cuda::getCurrentCUDAStream();
+  const cudaStream_t stream = getCurrentStream();
 
   fake_quantize_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
     input, output, num_elements, ebits, mbits, max_norm, round_mode

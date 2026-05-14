@@ -9,65 +9,22 @@ custom op under the ``quark_test_stable_ops`` namespace. Tests compare each
 op's output against the equivalent native PyTorch call.
 
 The whole module is gated by ``pytestmark = pytest.mark.skipif(...)`` on
-PyTorch < 2.10 (no stable ABI). On supported versions, a module-scoped
-autouse fixture JIT-builds the test bindings once via the shared
-``_jit_compile_stable_abi`` helper before the first test runs.
+PyTorch < 2.10 (no stable ABI). On supported versions, the
+``quark_test_stable_ops`` namespace is registered as a side effect of the
+prod stable-ABI JIT build, which is triggered by importing
+``quark.torch.kernel.hw_emulation.extensions`` below.
 """
-
-import platform
-from pathlib import Path
 
 import pytest
 import torch
-from torch.utils.cpp_extension import load
 
+import quark.torch.kernel.hw_emulation.extensions  # noqa: F401  # triggers prod stable-ABI JIT build that registers quark_test_stable_ops
 from quark.common.utils.torch_utils import _torch_supports_stable_abi
-from quark.torch.kernel.hw_emulation.extensions import set_rocm_user_architecture
 
 pytestmark = pytest.mark.skipif(
     not _torch_supports_stable_abi(),
     reason="test_stable_ops.py requires PyTorch >= 2.10 (stable ABI).",
 )
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _build_stable_ops_ext():
-    """JIT-build the ``quark_test_stable_ops`` bindings on first use of this module.
-
-    Uses an inline ``torch.utils.cpp_extension.load`` call (rather than
-    routing through the prod ``_jit_compile_stable_abi`` helper) because the
-    test bindings only link ``stable_ops_bindings.cpp`` + ``pyinit_stub.cpp``,
-    a strict subset of the prod hw_emulation source set; the canonical Quark
-    stable-ABI build flags are reapplied here so production and tests stay
-    in lockstep.
-    """
-    repo_root = Path(__file__).resolve().parents[2]
-    is_cuda = torch.cuda.is_available()
-    is_windows = platform.system().lower() == "windows"
-
-    define_flags = [
-        "-DTORCH_TARGET_VERSION=0x020a000000000000",
-        "-DUSE_CUDA" if is_cuda else "-DNO_GPU",
-    ]
-    if is_windows:
-        extra_cflags = ["/O2", "/std:c++17", *define_flags]
-    else:
-        extra_cflags = ["-O3", "-fdiagnostics-color=always", "-std=c++17", *define_flags]
-    extra_cuda_cflags = ["-O3", *define_flags, "-DUSE_CUDA"]
-
-    with set_rocm_user_architecture():
-        load(
-            name="quark_test_stable_ops_ext",
-            sources=[
-                str(repo_root / "quark" / "torch" / "kernel" / "hw_emulation" / "csrc" / "stable_ops_bindings.cpp"),
-                str(repo_root / "quark" / "torch" / "utils" / "pyinit_stub.cpp"),
-            ],
-            extra_cflags=extra_cflags,
-            extra_cuda_cflags=extra_cuda_cflags,
-            extra_include_paths=[str(repo_root / "quark" / "torch" / "include")],
-            is_python_module=False,
-            verbose=False,
-        )
 
 
 _ops = torch.ops.quark_test_stable_ops

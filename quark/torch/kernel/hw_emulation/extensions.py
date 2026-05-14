@@ -4,6 +4,7 @@
 #
 
 import os
+import platform
 import time
 from pathlib import Path
 from types import TracebackType
@@ -13,6 +14,7 @@ import torch
 from torch.utils.cpp_extension import _get_build_directory, load
 
 from quark.common.utils.log import ScreenLogger
+from quark.common.utils.torch_utils import _torch_supports_stable_abi
 
 logger = ScreenLogger(__name__)
 path = Path(__file__).parent
@@ -45,20 +47,11 @@ class set_rocm_user_architecture:
             logger.error("Exception Occurred of type %s.", exc_value, exc_info=(exc_type, exc_value, exc_traceback))
 
 
-def compile_kernel(
+def compile_kernel_legacy(
     kernel_name: str, compile_dir: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> Any:  # pragma: no cover
-    r"""
-    Performs kernel compilation from the source file and gets the kernel function.
-
-    Parameters:
-        kernel_name (str): Name of the kernel function in the source file.
-        compile_dir (Optional[str]): Path to kernel compilation directory, if one is not provided a directory will be generated.
-        extra_cuda_cflags (List[str]): Addtional flags/options passed to CUDA compiler (nvcc), default value is `None`.
-        extra_cflags (List[str]): Additional flags/options passed to the C/C++ compiler, default value is `None`.
-
-    Returns:
-        A compiled kernel function that can be called.
+    r"""JIT-build the legacy pybind11 hw_emulation module; returns the loaded
+    module, or ``None`` on compile failure.
     """
     try:
         verbose_flag = False
@@ -100,7 +93,7 @@ def compile_kernel(
                     )
 
             logger.info(
-                f"C++ kernel build directory: {compile_dir}. First-time compilation may take a few minutes...{build_arch}"
+                f"Legacy JIT build directory: {compile_dir}. First-time compilation may take a few minutes...{build_arch}"
             )
 
             return load(
@@ -109,34 +102,131 @@ def compile_kernel(
                 build_directory=compile_dir,
                 extra_cuda_cflags=extra_cuda_cflags,
                 extra_cflags=extra_cflags,
-                extra_include_paths=[str(path / "csrc")],
+                extra_include_paths=[
+                    str(path / "csrc"),
+                    str(path.parent.parent / "include"),
+                ],
                 verbose=verbose_flag,
             )
     except Exception as e:
-        logger.exception("C++ kernel compile error\n" + str(e))  # TODO: actually raise here?
+        logger.exception("C++ kernel compile error (legacy JIT)\n" + str(e))
     return None
 
 
-logger.info("C++ kernel compilation check start.")
-is_cuda_runtime = torch.version.cuda
-is_gpu_mode = torch.cuda.is_available()
+compile_kernel = compile_kernel_legacy  # back-compat alias
 
-extra_cuda_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
-extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
-if is_gpu_mode:
-    if is_cuda_runtime:
-        extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
-    else:
-        extra_cuda_cflags.extend(["-O2"])
 
-compile_dir = None
-kernel_name = "kernel_ext"
-is_python_module = True
+def _jit_compile_stable_abi() -> Any:
+    """JIT-build the stable-ABI hw_emulation sources; returns the
+    ``torch.ops.quark_hw_emulation`` packet, or ``None`` on torch < 2.10 or
+    compile failure.
+    """
+    if not _torch_supports_stable_abi():
+        logger.info(
+            f"PyTorch {torch.__version__} is too old for stable-ABI JIT compilation "
+            f"(requires >= 2.10); skipping stable-ABI JIT."
+        )
+        return None
 
+    is_cuda = torch.cuda.is_available()
+    is_windows = platform.system().lower() == "windows"
+
+    try:
+        sources = [
+            str(path / "csrc/python_function_export.cpp"),
+            str(path / "csrc/mx/cpu/funcs.cpp"),
+            str(path / "csrc/tqt/tqt_op.cpp"),
+            str(path / "csrc/stable_ops_bindings.cpp"),
+            str(path.parent.parent / "utils" / "pyinit_stub.cpp"),
+        ]
+        if is_cuda:
+            sources.extend(
+                [
+                    str(path / "csrc/fake_tensor_cuda_hip.cu"),
+                    str(path / "csrc/mx/cuda/funcs.cu"),
+                    str(path / "csrc/mxfp4/dequantize.cu"),
+                    str(path / "csrc/mxfp4/fake.cu"),
+                    str(path / "csrc/tqt/tqt.cu"),
+                ]
+            )
+
+        define_flags = [
+            "-DTORCH_TARGET_VERSION=0x020a000000000000",
+            "-DUSE_CUDA" if is_cuda else "-DNO_GPU",
+        ]
+        if is_windows:  # pragma: no cover - Linux-only CI
+            extra_cflags = ["/O2", "/std:c++17", *define_flags]
+        else:
+            extra_cflags = ["-O3", "-fdiagnostics-color=always", "-std=c++17", *define_flags]
+        extra_cuda_cflags = ["-O3", *define_flags, "-DUSE_CUDA"]
+
+        include_paths = [
+            str(path / "csrc"),
+            str(path.parent.parent / "include"),
+        ]
+
+        with set_rocm_user_architecture():
+            logger.info(
+                "Compiling stable ABI hw_emulation extension via JIT. First-time compilation may take a few minutes..."
+            )
+            load(
+                name="quark_hw_emulation_stable_abi",
+                sources=sources,
+                extra_cflags=extra_cflags,
+                extra_cuda_cflags=extra_cuda_cflags,
+                extra_include_paths=include_paths,
+                is_python_module=False,
+                verbose=False,
+            )
+    except Exception as e:
+        logger.warning(f"Stable ABI JIT compilation failed: {e}")
+        return None
+
+    logger.info("Stable ABI JIT compilation complete.")
+    return torch.ops.quark_hw_emulation
+
+
+def _compile_torch_legacy_library() -> Any:
+    """Build compiler flags and invoke the legacy JIT kernel compilation."""
+    is_cuda_runtime = torch.version.cuda
+    is_gpu_mode = torch.cuda.is_available()
+    extra_cuda_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
+    extra_cflags = ["-DIS_CUDA_RUNTIME=" + str(is_cuda_runtime)]
+    if is_gpu_mode:
+        if is_cuda_runtime:
+            extra_cuda_cflags.extend(["-O2", "--extended-lambda"])
+        else:
+            extra_cuda_cflags.extend(["-O2"])
+    return compile_kernel_legacy("kernel_ext", None, extra_cuda_cflags, extra_cflags)
+
+
+def _initialize_kernels() -> tuple[Any, Any]:
+    """Returns ``(legacy_kernel_ext, stable_abi_kernel_ext)``. On torch >= 2.10
+    only stable-ABI is built at import; legacy is opt-in via
+    ``_compile_torch_legacy_library`` (used by dual-variant tests). On older
+    torch only legacy is built and a build failure is fatal.
+    """
+    if _torch_supports_stable_abi():
+        return None, _jit_compile_stable_abi()
+
+    # Branch only reachable in tests that patch _torch_supports_stable_abi.
+    legacy = _compile_torch_legacy_library()
+    if legacy is None:
+        raise RuntimeError(
+            "Legacy hw_emulation kernel build failed and stable-ABI is unavailable on this PyTorch version"
+        )
+    return legacy, None
+
+
+logger.info("C++ kernel loading check start.")
 start_time = time.time()
-kernel_ext = compile_kernel(kernel_name, compile_dir, extra_cuda_cflags, extra_cflags)
+
+legacy_kernel_ext: Any
+stable_abi_kernel_ext: Any
+legacy_kernel_ext, stable_abi_kernel_ext = _initialize_kernels()
+
+kernel_ext: Any = stable_abi_kernel_ext if stable_abi_kernel_ext is not None else legacy_kernel_ext
+
 end_time = time.time()
 execution_time = end_time - start_time
-logger.info(
-    f"C++ kernel compilation is already complete. Ending the C++ kernel compilation check. Total time: {execution_time:.4f} seconds"
-)
+logger.info(f"C++ kernel loading/compilation is complete. Total time: {execution_time:.4f} seconds")

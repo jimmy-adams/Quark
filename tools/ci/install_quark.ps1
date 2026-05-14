@@ -454,10 +454,21 @@ function Check-KernelBinaries {
     # Write-Host "Listing the contents of the torch_extensions directory at ${torchExtensionsDir}..."
     # Get-ChildItem -Path ${torchExtensionsDir} -Recurse -ErrorAction SilentlyContinue | Format-Table
 
-    ${kernelExtDir} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\kernel_ext"
-    Check-FileExists "${kernelExtDir}\kernel_ext.lib"
-    if (${LASTEXITCODE} -ne 0) {
-        exit 1
+    # PyTorch >= 2.10 produces the stable-ABI build; older torch produces the
+    # legacy ``kernel_ext``. Detect via the cache to avoid re-invoking Python
+    # right after Invoke-WithVisualStudio (env-pollution risk).
+    ${stableAbiLib} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\quark_hw_emulation_stable_abi\quark_hw_emulation_stable_abi.lib"
+    ${kernelExtLib} = "${torchExtensionsDir}\torch_extensions\Cache\${extensionSubdir}\kernel_ext\kernel_ext.lib"
+    if (Test-Path ${stableAbiLib}) {
+        Check-FileExists ${stableAbiLib}
+        if (${LASTEXITCODE} -ne 0) {
+            exit 1
+        }
+    } else {
+        Check-FileExists ${kernelExtLib}
+        if (${LASTEXITCODE} -ne 0) {
+            exit 1
+        }
     }
 
     # Probe torch version directly: importing ``quark.onnx`` has logging

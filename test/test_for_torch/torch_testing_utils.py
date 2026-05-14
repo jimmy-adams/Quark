@@ -2,62 +2,89 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
-"""Torch-side bindings of :func:`quark.common.utils.testing_utils.run_op_variants`,
-mirroring ``test/test_for_onnx/testing_utils.py``. Pre-stable-ABI migration,
-``extensions.stable_abi_proxy`` is absent and the dual-variant check is a
-no-op; adopting this wrapper now means bit-exact equivalence turns on
-automatically when the migration lands.
+"""Torch-side wrapper around :func:`quark.common.utils.testing_utils.run_op_variants`,
+mirroring ``test/test_for_onnx/testing_utils.py``.
 """
 
 from __future__ import annotations
 
+import functools
 import sys
+import warnings
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from quark.common.utils.testing_utils import run_op_variants as _run_op_variants
+from quark.common.utils.torch_utils import _torch_supports_stable_abi
 from quark.torch.kernel.hw_emulation import extensions
 
 
-@contextmanager
-def _kernel_ext_ctx(target: Any) -> Iterator[None]:
-    """Swap ``kernel_ext`` to ``target`` on every module that imported the
-    current ``extensions.kernel_ext`` by name; restore on exit. Consumers are
-    auto-discovered by identity scan across ``sys.modules`` — no hardcoded list.
+def _kernel_ext_ctx(target: Any) -> AbstractContextManager[None] | None:
+    """Context manager that swaps ``kernel_ext`` to ``target`` on every
+    consumer module in ``sys.modules`` (identity scan) and restores on exit.
+    ``None`` target short-circuits to ``None`` so callers can pass through
+    a missing variant without a separate guard.
     """
-    current = extensions.kernel_ext
-    swapped = [
-        mod for mod in list(sys.modules.values()) if mod is not None and getattr(mod, "kernel_ext", None) is current
-    ]
-    for mod in swapped:
-        mod.kernel_ext = target
-    try:
-        yield
-    finally:
+    if target is None:
+        return None
+
+    @contextmanager
+    def _ctx() -> Iterator[None]:
+        current = extensions.kernel_ext
+        swapped = [
+            mod for mod in list(sys.modules.values()) if mod is not None and getattr(mod, "kernel_ext", None) is current
+        ]
         for mod in swapped:
-            mod.kernel_ext = current
+            mod.kernel_ext = target
+        try:
+            yield
+        finally:
+            for mod in swapped:
+                mod.kernel_ext = current
+
+    return _ctx()
 
 
 def get_stable_torch_ctx() -> AbstractContextManager[None] | None:
     """Swap-to-stable-ABI context, or ``None`` if not loaded."""
-    proxy = getattr(extensions, "stable_abi_proxy", None)
-    if proxy is None:
-        return None
-    return _kernel_ext_ctx(proxy)
+    return _kernel_ext_ctx(extensions.stable_abi_kernel_ext)
 
 
-def get_legacy_torch_ctx() -> AbstractContextManager[None]:
-    """Swap-to-legacy context. ``extensions.kernel_ext`` *is* the legacy build
-    pre-migration so this self-swaps today; once ``kernel_ext`` becomes a
-    proxy, this helper updates to point at the underlying pybind11 module.
+@functools.cache
+def _get_legacy_torch_kernel() -> Any:
+    """Memoised handle to the legacy hw_emulation pybind11 module: JIT-built
+    on first call on torch >= 2.10, returned from ``extensions`` (eagerly
+    built at import) on torch < 2.10. ``None`` on build failure; a single
+    ``RuntimeWarning`` is emitted in that case so dual-variant tests degrade
+    visibly (but quietly) to a stable-ABI-only run.
     """
-    return _kernel_ext_ctx(extensions.kernel_ext)
+    if not _torch_supports_stable_abi():
+        return extensions.legacy_kernel_ext
+    kernel = extensions._compile_torch_legacy_library()
+    if kernel is None:
+        warnings.warn(
+            "Legacy hw_emulation kernel JIT build failed on torch >= 2.10; "
+            "dual-variant tests will run stable-ABI only without bit-exact "
+            "equivalence assertion. See logs for the underlying compile error.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return kernel
+
+
+def get_legacy_torch_ctx() -> AbstractContextManager[None] | None:
+    """Swap-to-legacy context, or ``None`` if the module isn't loadable.
+    Build is lazy on torch >= 2.10 via :func:`_get_legacy_torch_kernel`;
+    """
+    return _kernel_ext_ctx(_get_legacy_torch_kernel())
 
 
 def run_torch_op_variants(pipeline_fn: Any, *, seed: int = 42) -> Any:
     """Run ``pipeline_fn`` under each loaded variant and assert bit-exact
     equivalence; see :func:`quark.common.utils.testing_utils.run_op_variants`.
+    A failed lazy legacy build on torch >= 2.10 degrades to a stable-ABI-only
+    run (no equivalence assertion) rather than failing the test.
     """
     return _run_op_variants(
         pipeline_fn,

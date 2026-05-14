@@ -80,24 +80,44 @@ check_kernel_binaries() {
     # ls -R ${HOME}/.cache/torch_extensions/
 
     kernel_ext_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/kernel_ext"
+    hw_emulation_stable_abi_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/quark_hw_emulation_stable_abi"
     libcustom_ops_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/custom_ops"
     libcustom_ops_torch_legacy_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/custom_ops_torch_legacy"
-    stable_abi_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/quark_custom_ops_stable_abi"
-
-    file -E ${kernel_ext_dir}/kernel_ext.so && echo "found kernel_ext.so at ${kernel_ext_dir}" || ( echo "NOT found kernel_ext.so at ${kernel_ext_dir}" && exit 1 )
+    custom_ops_stable_abi_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/quark_custom_ops_stable_abi"
 
     supports_stable_abi=$(python -c "from quark.common.utils.torch_utils import _torch_supports_stable_abi; print(_torch_supports_stable_abi())")
     echo "PyTorch supports stable-ABI custom ops: ${supports_stable_abi}"
 
-    file -E ${libcustom_ops_dir}/libcustom_ops.so && echo "found libcustom_ops.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}" && exit 1 )
+    # PyTorch >= 2.10 produces the stable-ABI build; older torch produces the
+    # legacy ``kernel_ext``. Detect which by inspecting the cache (re-invoking
+    # Python here can fail under the same env that just compiled the kernel).
+    if [[ -f "${hw_emulation_stable_abi_dir}/quark_hw_emulation_stable_abi.so" ]]; then
+        echo "found quark_hw_emulation_stable_abi.so at ${hw_emulation_stable_abi_dir}"
+    else
+        if [[ ! -f "${kernel_ext_dir}/kernel_ext.so" ]]; then
+            echo "NOT found ${hw_emulation_stable_abi_dir}/quark_hw_emulation_stable_abi.so nor ${kernel_ext_dir}/kernel_ext.so"
+            exit 1
+        fi
+        echo "found kernel_ext.so at ${kernel_ext_dir}"
+    fi
+    #  GPU checks are done if any of `nvidia-smi` or `rocm-smi` are available and return zero exit code
+    if [[ ! -f "${libcustom_ops_dir}/libcustom_ops.so" ]]; then
+        echo "NOT found libcustom_ops.so at ${libcustom_ops_dir}"
+        exit 1
+    fi
+    echo "found libcustom_ops.so at ${libcustom_ops_dir}"
     if nvidia-smi &> /dev/null || rocm-smi &> /dev/null; then
-        file -E ${libcustom_ops_dir}/libcustom_ops_gpu.so && echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}" || ( echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}" && exit 1 )
+        if [[ ! -f "${libcustom_ops_dir}/libcustom_ops_gpu.so" ]]; then
+            echo "NOT found libcustom_ops_gpu.so at ${libcustom_ops_dir}"
+            exit 1
+        fi
+        echo "found libcustom_ops_gpu.so at ${libcustom_ops_dir}"
     fi
 
     if [[ "${supports_stable_abi}" == "True" ]]; then
-        stable_abi_lib=$(ls "${stable_abi_dir}"/quark_custom_ops_stable_abi.* 2>/dev/null | head -1)
+        stable_abi_lib=$(ls "${custom_ops_stable_abi_dir}"/quark_custom_ops_stable_abi.* 2>/dev/null | head -1)
         if [[ -z "${stable_abi_lib}" ]]; then
-            echo "NOT found stable-ABI custom ops library at ${stable_abi_dir}"
+            echo "NOT found stable-ABI custom ops library at ${custom_ops_stable_abi_dir}"
             exit 1
         fi
         file -E "${stable_abi_lib}" && echo "found stable-ABI custom ops library at ${stable_abi_lib}"

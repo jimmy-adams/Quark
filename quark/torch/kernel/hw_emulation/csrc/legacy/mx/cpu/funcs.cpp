@@ -8,6 +8,10 @@
 #include <ATen/ATen.h>
 #include <torch/extension.h>
 
+#ifdef USE_CUDA
+#include <c10/cuda/CUDAGuard.h>
+#endif
+
 void fake_quantize_to_low_precision_fp_cpu(
   float *input, float *output, uint32_t num_elements, int ebits, int mbits,
   float max_norm, RoundMode round_mode
