@@ -694,6 +694,32 @@ def is_node_needs_annotated(model: onnx.ModelProto, node: onnx.NodeProto) -> boo
     return False
 
 
+def get_all_tensor_names(model: onnx.ModelProto) -> set[str]:
+    """Return every tensor name referenced in ``model``'s main graph.
+
+    The returned set is the union of:
+
+    * initializer names
+    * all node inputs and outputs
+    * graph inputs and outputs
+
+    Useful for validating user-supplied tensor references (e.g. keys in
+    ``TensorQuantOverrides``) against the actual graph. Note: this does not
+    recurse into subgraphs (``If``/``Loop``/``Scan`` bodies); callers that need
+    that should walk the subgraphs themselves.
+
+    :param model: ONNX ModelProto to inspect.
+    :return: set of tensor names present in the model's main graph.
+    """
+    names: set[str] = {init.name for init in model.graph.initializer}
+    for node in model.graph.node:
+        names.update(node.input)
+        names.update(node.output)
+    names.update(vi.name for vi in model.graph.input)
+    names.update(vi.name for vi in model.graph.output)
+    return names
+
+
 def get_tensor_to_consumer(model: onnx.ModelProto) -> dict[str, list[onnx.NodeProto]]:
     onnx_model = ONNXModel(model)
     tensor_to_consumer = {}

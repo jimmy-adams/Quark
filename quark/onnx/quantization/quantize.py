@@ -81,6 +81,7 @@ from .quant_utils import (
     check_model_quantizable,
     fp32_nodes,
     get_all_target_nodes,
+    get_all_tensor_names,
     get_eltwise_op,
     get_exclude_nodes,
     get_matmul_nodes_without_weights,
@@ -89,6 +90,104 @@ from .quant_utils import (
 )
 
 logger = ScreenLogger(__name__)
+
+
+def prune_stale_tensor_quant_overrides(
+    model: onnx.ModelProto,
+    extra_options: dict[str, Any],
+) -> list[str]:
+    """Drop ``TensorQuantOverrides`` entries whose tensor name is not present in ``model``.
+
+    Pruning keeps the override map consistent with the graph and avoids the
+    onnxruntime error
+    ``Tensor 'X' in TensorQuantOverrides is not present in the model``. Since
+    pre-process honors user-supplied override keys (the referenced tensors are
+    not folded away), a stale entry is almost always a typo in the override key.
+
+    :param model: the (post-pre-process) model to validate against.
+    :param extra_options: ``quantize_static`` extra_options dict; mutated in-place.
+    :return: list of tensor names that were dropped (empty if nothing to prune).
+    """
+    overrides = extra_options.get("TensorQuantOverrides")
+    if not overrides:
+        return []
+
+    valid_tensor_names = get_all_tensor_names(model)
+    stale = [name for name in list(overrides) if name not in valid_tensor_names]
+    if not stale:
+        return []
+
+    for name in stale:
+        del overrides[name]
+
+    sample = ", ".join(stale[:5]) + (" ..." if len(stale) > 5 else "")
+    logger.warning(
+        f"Dropped {len(stale)} TensorQuantOverrides entr{'y' if len(stale) == 1 else 'ies'} "
+        f"whose tensor(s) are not present in the model "
+        f"(likely a typo in the override key): [{sample}]."
+    )
+    return stale
+
+
+def apply_align_eltwise_quant_type(
+    model: onnx.ModelProto,
+    extra_options: dict[str, Any],
+    *,
+    enable_npu_cnn: bool,
+    enable_npu_transformer: bool,
+    enable_dpu: bool,
+    quant_format: Any,
+    activation_type: Any,
+) -> None:
+    """Inject ``activation_type`` overrides for eltwise op inputs when ``AlignEltwiseQuantType`` is set.
+
+    No-op when ``AlignEltwiseQuantType`` is not enabled. When enabled but the
+    surrounding configuration does not support it (any of ``enable_npu_cnn`` /
+    ``enable_npu_transformer`` / ``enable_dpu`` is True, or ``quant_format`` is
+    not ``ExtendedQuantFormat.QDQ``), emit a warning and return without
+    injecting anything.
+
+    Otherwise, for every eltwise input tensor in ``model``, set its
+    ``TensorQuantOverrides`` quant_type to ``activation_type`` (updating any
+    existing user-supplied override or inserting a new entry).
+
+    Must be called AFTER ``apply_pre_process`` so that ``get_eltwise_op``
+    reflects the final tensor names; otherwise tensors that get folded away
+    during pre-process would be injected as dangling override keys.
+
+    :param model: the (post-pre-process) model to walk for eltwise inputs.
+    :param extra_options: ``quantize_static`` extra_options dict; mutated in-place.
+    :param enable_npu_cnn: NPU CNN flag from ``quantize_static``.
+    :param enable_npu_transformer: NPU transformer flag from ``quantize_static``.
+    :param enable_dpu: DPU flag from ``quantize_static``.
+    :param quant_format: active ``QuantFormat`` / ``ExtendedQuantFormat``.
+    :param activation_type: activation quant_type to write into the overrides.
+    """
+    if not extra_options.get("AlignEltwiseQuantType"):
+        return
+
+    if enable_npu_cnn or enable_npu_transformer or enable_dpu or quant_format != ExtendedQuantFormat.QDQ:
+        logger.warning(
+            "The parameter AlignEltwiseQuantType only takes effect "
+            "when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False "
+            "and enable_npu_transformer is False and enable_dpu is False."
+        )
+        return
+
+    if extra_options.get("TensorQuantOverrides") is None:
+        extra_options["TensorQuantOverrides"] = {}
+    eltwise_tensors = get_eltwise_op(model)
+    for tensor_name in eltwise_tensors:
+        if tensor_name in extra_options["TensorQuantOverrides"]:
+            for override in extra_options["TensorQuantOverrides"][tensor_name]:
+                override["quant_type"] = activation_type
+        else:
+            extra_options["TensorQuantOverrides"][tensor_name] = [{"quant_type": activation_type}]
+    logger.info(
+        "The parameter AlignEltwiseQuantType takes effect, "
+        "the weights of nodes will be quantized with the activation quant type "
+        "if the operation type is in [Mul, Div, Add, Sub, Min, Max]."
+    )
 
 
 @log_errors
@@ -302,34 +401,6 @@ def quantize_static(
             )
             return None
 
-    if extra_options.get("AlignEltwiseQuantType"):
-        if (
-            enable_npu_cnn is False
-            and enable_npu_transformer is False
-            and enable_dpu is False
-            and quant_format == ExtendedQuantFormat.QDQ
-        ):
-            if extra_options.get("TensorQuantOverrides") is None:
-                extra_options["TensorQuantOverrides"] = {}
-            eltwise_tensors = get_eltwise_op(float_model)
-            for tensor_name in eltwise_tensors:
-                if tensor_name in extra_options["TensorQuantOverrides"]:
-                    for override in extra_options["TensorQuantOverrides"][tensor_name]:
-                        override["quant_type"] = activation_type
-                else:
-                    extra_options["TensorQuantOverrides"][tensor_name] = [{"quant_type": activation_type}]
-            logger.info(
-                "The parameter AlignEltwiseQuantType takes effect, "
-                "the weights of nodes will be quantized with the activation quant type "
-                "if the operation type is in [Mul, Div, Add, Sub, Min, Max]."
-            )
-        else:
-            logger.warning(
-                "The parameter AlignEltwiseQuantType only takes effect "
-                "when quant_format is ExtendedQuantFormat.QDQ and enable_npu_cnn is False "
-                "and enable_npu_transformer is False and enable_dpu is False."
-            )
-
     if extra_options.get("TensorQuantOverrides") and quant_format is QuantFormat.QDQ:
         logger.warning(
             "The option 'TensorQuantOverrides' is enabled, the quant_format will be forced to ExtendedQuantFormat.QDQ, "
@@ -386,6 +457,24 @@ def quantize_static(
     topo_model.topological_sort()
     float_model = cache_onnx_model_and_infer_shapes(
         topo_model.model, cache_path, use_external_data_format, encrypt_algo, secret_key
+    )
+
+    # Drop TensorQuantOverrides entries whose tensor names are not present in
+    # the (post-pre-process) graph. Almost always typos in user-supplied keys.
+    prune_stale_tensor_quant_overrides(float_model, extra_options)
+
+    # AlignEltwiseQuantType eltwise-input override injection. Run AFTER pre-process
+    # (and after prune) so that get_eltwise_op() sees the final tensor names;
+    # otherwise tensors folded away during pre-process (e.g., Shape->Gather
+    # feeding an Add) would be injected as dangling override keys.
+    apply_align_eltwise_quant_type(
+        float_model,
+        extra_options,
+        enable_npu_cnn=enable_npu_cnn,
+        enable_npu_transformer=enable_npu_transformer,
+        enable_dpu=enable_dpu,
+        quant_format=quant_format,
+        activation_type=activation_type,
     )
 
     save_and_restore = extra_options.get("SaveAndRestore")
