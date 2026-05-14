@@ -388,6 +388,7 @@ fd
 fewshot
 fid
 FID
+filesystem
 Filesystem
 finetune
 finetuned
@@ -800,8 +801,10 @@ OSTQuant
 OutputIndex
 OutputQDQ
 overfitting
+parallelize
 param
 params
+passthrough
 pb
 pdi
 PDI
@@ -1013,6 +1016,7 @@ ROCMExecutionProvider
 ROI
 ROIs
 RoPE
+Roofline
 rotation
 Rotation
 RotationConfig
@@ -1040,6 +1044,7 @@ SaveTensorHistFig
 sb
 ScaleType
 schemas
+SCP
 sd
 sdxl
 SDXL

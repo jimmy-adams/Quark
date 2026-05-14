@@ -25,6 +25,66 @@ As shown in the code, just create a quantization configuration and use it to ini
 
 The next section will provide a detailed list of all parameters in the quantization configuration.
 
+
+
+Extra Options — Categorized Summary
+------------------------------------
+
+The table below groups all ``extra_options`` keys into functional categories.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 3 20 30 47
+
+   * - #
+     - Category
+     - Description
+     - Parameters
+   * - 1
+     - Preprocessing & Graph Optimization
+     - Model simplification, operator fusion (LayerNorm, Gelu, InstanceNorm), BatchNorm folding, and format/layout conversion steps applied to the graph before quantization begins.
+     - ``PreprocessYAML``, ``SkipPreprocess``, ``OptimizeModel``, ``SimplifyModel``, ``SimplifyModelOptions``, ``ConvertFP16ToFP32``, ``ConvertNCHWToNHWC``, ``ConvertOpsetVersion``, ``ConvertBNToConv``, ``ConvertReduceMeanToGlobalAvgPool``, ``SplitLargeKernelPool``, ``ConvertSplitToSlice``, ``ConvertClipToRelu``, ``FuseInstanceNorm``, ``FuseL2Norm``, ``FuseGelu``, ``FuseLayerNorm``, ``FoldBatchNorm``, ``FoldRelu``, ``ReplaceClip6Relu``
+   * - 2
+     - Quantization Target Selection
+     - Determines the scope of quantization: which operator types, named nodes, or subgraphs are targeted, and whether to quantize weights only or all tensors.
+     - ``OpTypesToQuantize``, ``NodesToQuantize``, ``ExtraOpTypesToQuantize``, ``QuantizeAllOpTypes``, ``WeightsOnly``, ``MatMulConstBOnly``, ``EnableSubgraph``
+   * - 3
+     - QDQ Node Management
+     - Controls insertion style of QuantizeLinear/DequantizeLinear (QDQ) pairs and removal of redundant QDQ nodes between adjacent operators, especially for DPU/NPU fusion patterns.
+     - ``AddQDQPairToWeight``, ``ForceQuantizeNoInputCheck``, ``DedicatedQDQPair``, ``EnableDualQuantNodePairs``, ``OpTypesToExcludeOutputQuantization``, ``NodesToExcludeOutputQuantization``, ``QDQOpTypePerChannelSupportToAxis``, ``RemoveQDQConvClip``, ``RemoveQDQConvRelu``, ``RemoveQDQConvLeakyRelu``, ``RemoveQDQConvPRelu``, ``RemoveQDQConvGelu``, ``RemoveQDQMulAdd``, ``RemoveQDQBetweenOps``, ``RemoveQDQInstanceNorm``, ``RemoveFusedQDQ``
+   * - 4
+     - Calibration Configuration
+     - Tunes calibration behaviour: range symmetry, moving-average smoothing, percentile thresholds, random-data input, per-tensor overrides, parallelism, memory/disk trade-offs, and save-restore checkpointing.
+     - ``CalibTensorRangeSymmetric``, ``CalibMovingAverage``, ``CalibMovingAverageConstant``, ``Percentile``, ``LWPMetric``, ``PercentileCandidates``, ``UseRandomData``, ``RandomDataReaderInputShape``, ``RandomDataReaderInputDataRange``, ``MinMSEModePof2Scale``, ``WeightCalibrateMethod``, ``MinMSEModeFloatScale``, ``CalibDataSize``, ``CalibWorkerNum``, ``CalibOptimizeMem``, ``CalibOptimizeDisk``, ``SaveTensorHistFig``, ``CalibPassthroughOpTypes``, ``TensorQuantOverrides``, ``SaveAndRestore``
+   * - 5
+     - Bias Handling
+     - Specifies whether and how bias tensors are quantized (int32, int16, or same as weight) and whether the bias scale is aligned to input × weight scale.
+     - ``QuantizeBias``, ``Int32Bias``, ``Int16Bias``, ``AdjustBiasScale``
+   * - 6
+     - Scale & Numeric Type
+     - Controls scale representation format (float32, float16, int16/power-of-two) and whether activations or weights are mapped to a reduced numeric range before casting.
+     - ``Int16Scale``, ``QuantizeFP16``, ``UseFP32Scale``, ``ActivationScaled``, ``WeightScaled``, ``UseUnsignedReLU``
+   * - 7
+     - DPU/NPU Hardware Adaptation
+     - Replaces operators with DPU-compatible approximations (SimulateDPU) and iteratively adjusts quantization positions (shift, alignment) to satisfy NPU hardware constraints.
+     - ``SimulateDPU``, ``ConvertLeakyReluToDPUVersion``, ``ConvertSigmoidToHardSigmoid``, ``ConvertHardSigmoidToDPUVersion``, ``ConvertAvgPoolToDPUVersion``, ``ConvertClipToDPUVersion``, ``ConvertReduceMeanToDPUVersion``, ``ConvertSoftmaxToDPUVersion``, ``NPULimitationCheck``, ``MaxLoopNum``, ``AdjustShiftCut``, ``AdjustShiftBias``, ``AdjustShiftRead``, ``AdjustShiftWrite``, ``AdjustHardSigmoid``, ``AdjustShiftSwish``, ``AlignConcat``, ``AlignPool``, ``AlignPad``, ``AlignSlice``, ``AlignTranspose``, ``AlignReshape``
+   * - 8
+     - BF16 / BFP / MX Quantization
+     - Options specific to floating-point block quantization formats (BFloat16, BFP16, MX): boundary clipping, replacing QDQ with Cast for inference speed, block-axis refinement, and Vaiml compiler export.
+     - ``BF16WithClip``, ``BF16QDQToCast``, ``RefineBlockAxis``, ``EnableVaimlBF16``
+   * - 9
+     - MatMul NBits (LLM Weight-Only)
+     - Enables n-bit (typically 4-bit) weight-only quantization for MatMul ops, with algorithm choice (DEFAULT / GPTQ / HQQ), group size, and accuracy-level sub-parameters.
+     - ``UseMatMulNBits``, ``MatMulNBitsParams``
+   * - 10
+     - Runtime & Infrastructure
+     - Configures ORT execution providers for calibration, initializer deduplication, custom op libraries, fixed output shapes, temp directories, and cryptographic protection of model data.
+     - ``ExecutionProviders``, ``RemoveInputInit``, ``CopySharedInit``, ``CopyBiasInit``, ``AlignEltwiseQuantType``, ``FixShapes``, ``TmpDir``, ``UserCustomOpLibPath``, ``EncryptionAlgorithm``, ``CryptoMode``
+   * - 11
+     - Debug, Logging & Evaluation
+     - Controls log verbosity and debug output, and optionally evaluates quantization quality by computing cosine similarity and L2 loss against the original float model.
+     - ``DebugMode``, ``PrintSummary``, ``IgnoreWarnings``, ``LogSeverityLevel``, ``EvalMetrics``, ``EvalDataReader``
+
 Quantization Configuration
 --------------------------
 

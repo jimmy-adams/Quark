@@ -66,6 +66,7 @@ extensions = [
     'myst_nb',
     'notfound.extension',
     'quark_version_substitution',
+    'sphinx_design',
     'sphinx.ext.autodoc',
     'sphinx.ext.coverage',
     'sphinx.ext.doctest',
