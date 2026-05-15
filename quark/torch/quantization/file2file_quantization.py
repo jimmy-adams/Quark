@@ -716,20 +716,43 @@ def _recover_fp8_weights(
     with safe_open(safetensor_path, framework="pt", device=device_str) as f:  # type: ignore[no-untyped-call]
         all_keys = set(f.keys())
 
+        # Build sibling-scale names set: DeepSeek-V4 stores scales as "{base}.scale"
+        # (e.g. "layers.0.ffn.experts.0.w1.scale") rather than "{weight}_scale_inv".
+        sibling_scale_keys: set[str] = set()
+        for tensor_name in all_keys:
+            if not tensor_name.endswith("_scale_inv") and not tensor_name.endswith(".weight"):
+                parent_module_name, _, leaf_attr = tensor_name.rpartition(".")
+                if leaf_attr == "scale" and f"{parent_module_name}.weight" in all_keys:
+                    sibling_scale_keys.add(tensor_name)
+
         for weight_name in all_keys:
             # Skip scale_inv tensors, they are used during dequantization
             if weight_name.endswith("_scale_inv"):
                 continue
 
+            # Skip DeepSeek-V4 sibling scale tensors (handled during weight dequantization)
+            if weight_name in sibling_scale_keys:
+                continue
+
             scale_inv_name = f"{weight_name}_scale_inv"
+            if weight_name.endswith(".weight"):
+                weight_base_name = weight_name.removesuffix(".weight")
+                sibling_scale_name = f"{weight_base_name}.scale"
+            else:
+                sibling_scale_name = None
+
             # Keep excluded layers in original model format (e.g., FP8 weight + scale_inv)
             if keep_excluded_layers_as_original_model_state and weight_name in keep_input_model_format_tensor_name_set:
                 recovered_tensors[weight_name] = f.get_tensor(weight_name)
                 if scale_inv_name in all_keys:
+                    # DeepSeek-V3 / standard FP8: scale stored as "{weight}_scale_inv"
                     quark_scale_name = f"{weight_name}_scale"
                     recovered_tensors[quark_scale_name] = f.get_tensor(scale_inv_name)
+                elif sibling_scale_name is not None and sibling_scale_name in all_keys:
+                    # DeepSeek-V4: scale stored as "{base}.scale" alongside "{base}.weight"
+                    quark_scale_name = f"{weight_name}_scale"
+                    recovered_tensors[quark_scale_name] = f.get_tensor(sibling_scale_name)
                 continue
-
             if _is_linear_weight_tensor(weight_name):
                 if scale_inv_name in all_keys:
                     # Load weight and scale_inv from current file, dequantize
@@ -742,6 +765,18 @@ def _recover_fp8_weights(
                     )
                     fp8_weight_count += 1
                     # Free tensors immediately after dequantization
+                    del weight, scale_inv
+                    _empty_cache_if_cuda(device)
+                elif sibling_scale_name is not None and sibling_scale_name in all_keys:
+                    # DeepSeek-V4 naming: scale stored as "{base}.scale" alongside "{base}.weight"
+                    weight = f.get_tensor(weight_name)
+                    scale_inv = f.get_tensor(sibling_scale_name)
+                    recovered_tensors[weight_name] = _weight_dequant_fp8(
+                        weight,
+                        scale_inv,
+                        model_dtype=model_dtype,
+                    )
+                    fp8_weight_count += 1
                     del weight, scale_inv
                     _empty_cache_if_cuda(device)
                 elif scale_inv_cache is not None and scale_inv_name in scale_inv_cache:

@@ -580,6 +580,95 @@ def test_recover_fp8_weights_uses_cross_file_scale_inv_cache(monkeypatch: pytest
     assert emptied_devices == ["cpu"]
 
 
+def test_recover_fp8_weights_dequantizes_dsv4_sibling_scale(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify that FP8 recovery dequantizes DeepSeek-V4 weights using the sibling .scale tensor."""
+    weight_name = "model.layers.0.ffn.experts.0.w1.weight"
+    sibling_scale_name = "model.layers.0.ffn.experts.0.w1.scale"
+    expected_weight = torch.full((2, 2), 6.0, dtype=torch.float16)
+    tensor_map = {
+        weight_name: torch.ones((2, 2), dtype=torch.float8_e4m3fn),
+        sibling_scale_name: torch.full((2, 2), 3.0, dtype=torch.float32),
+    }
+    recorded_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    emptied_devices: list[str] = []
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        assert framework == "pt"
+        assert isinstance(device, str)
+        return _FakeSafeOpen(tensor_map=tensor_map)
+
+    def fake_weight_dequant_fp8(
+        weight: torch.Tensor,
+        scale_inv: torch.Tensor,
+        block_size: int = 128,
+        *,
+        model_dtype: torch.dtype,
+    ) -> torch.Tensor:
+        assert block_size == 128
+        recorded_calls.append((weight, scale_inv, model_dtype))
+        return expected_weight
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization._weight_dequant_fp8", fake_weight_dequant_fp8)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda device: emptied_devices.append(str(device)),
+    )
+
+    recovered_tensors = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.float16,
+    )
+
+    assert len(recorded_calls) == 1
+    # FP8 tensors do not support torch.equal; compare via uint8 view
+    assert torch.equal(recorded_calls[0][0].view(torch.uint8), tensor_map[weight_name].view(torch.uint8))
+    assert torch.equal(recorded_calls[0][1], tensor_map[sibling_scale_name])
+    assert recorded_calls[0][2] == torch.float16
+    assert torch.equal(recovered_tensors[weight_name], expected_weight)
+    # Sibling scale tensor must NOT appear in recovered output (it is consumed, not stored)
+    assert sibling_scale_name not in recovered_tensors
+    assert emptied_devices == ["cpu"]
+
+
+def test_recover_fp8_weights_keeps_excluded_dsv4_layers_with_sibling_scale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify excluded DeepSeek-V4 layers are kept in original FP8 format with their sibling scale."""
+    weight_name = "model.layers.0.ffn.experts.0.w1.weight"
+    sibling_scale_name = "model.layers.0.ffn.experts.0.w1.scale"
+    tensor_map = {
+        weight_name: torch.ones((2, 2), dtype=torch.float8_e4m3fn),
+        sibling_scale_name: torch.full((2, 2), 4.0, dtype=torch.float32),
+    }
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        assert framework == "pt"
+        assert isinstance(device, str)
+        return _FakeSafeOpen(tensor_map=tensor_map)
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+
+    recovered_tensors = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        model_dtype=torch.float16,
+        keep_original_model_state_tensor_names_set={weight_name},
+    )
+
+    assert weight_name in recovered_tensors
+    expected_quark_scale_name = f"{weight_name}_scale"
+    assert expected_quark_scale_name in recovered_tensors
+    assert torch.equal(recovered_tensors[expected_quark_scale_name], tensor_map[sibling_scale_name])
+
+
 @pytest.mark.parametrize(
     ("quant_method", "expected_dispatch"),
     [

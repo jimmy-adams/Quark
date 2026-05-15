@@ -152,6 +152,10 @@ module = ["quark.contrib.onnx_utils.*"]
 ignore_errors = true
 
 [[tool.mypy.overrides]]
+module = ["quark.contrib.llm_eval.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
 module = [
   "accelerate.*",
   "bokeh.*",

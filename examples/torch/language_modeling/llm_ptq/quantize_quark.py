@@ -87,6 +87,27 @@ if "CUDA_VISIBLE_DEVICES" not in os.environ:
 # LLMTemplate.register_scheme("int8_wo", config=int8_wo_scheme)
 # print(f"[INFO]: Registered quantization scheme 'int8_wo'")
 
+# --- DeepSeek V4 Template ---
+# Registers layer-name patterns for DeepSeek-V4 (e.g., DeepSeek-V4-Flash).
+# Use with --quant_scheme mxfp4 --file2file_quantization when quantizing
+# from an FP8 SGLang checkpoint; Quark's recovery path handles both the
+# standard DeepSeek-V3 "_scale_inv" and the V4 ".scale" sibling-scale format.
+deepseek_v4_template = LLMTemplate(
+    model_type="deepseek_v4",
+    kv_layers_name=["*wkv"],
+    q_layer_name=["*wq_a", "*wq_b"],
+    exclude_layers_name=[
+        "embed",
+        "head",
+        "*attn*",
+        "*ffn.gate*",
+        "hc_*",
+        "mtp.*",
+    ],
+)
+LLMTemplate.register_template(deepseek_v4_template)
+logger.info(f"Registered template '{deepseek_v4_template.model_type}'")
+
 
 def _get_hf_model_config(model_dir: str) -> dict:
     """Read config.json from the model directory without loading the model."""
