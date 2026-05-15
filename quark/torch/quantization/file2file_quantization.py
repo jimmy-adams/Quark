@@ -59,6 +59,7 @@ from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTenso
 from quark.torch.quantization.config.type import Dtype, ScaleType
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
 from quark.torch.utils.llm.config import get_quantization_config
+from quark.torch.utils.numerics import to_e8m0_uint8
 from quark.torch.utils.pack import create_pack_method
 
 logger = ScreenLogger(__name__)
@@ -951,9 +952,8 @@ def _single_stage_quantize_weight(
     quantized_tensors[tensor_name] = pack_method.pack(quantized_weight, False)
 
     if weight_config.scale_format == "e8m0":
-        # Convert scale to e8m0 format (MXFP4 standard)
-        scale_e8m0 = (torch.log2(quantizer.scale).round().to(torch.int16).clamp(-127, 127) + 127).to(torch.uint8)
-        quantized_tensors[tensor_name + "_scale"] = scale_e8m0.contiguous()
+        # Convert scale to e8m0 format (MXFP4 standard).
+        quantized_tensors[tensor_name + "_scale"] = to_e8m0_uint8(quantizer.scale).contiguous()
     else:
         quantized_tensors[tensor_name + "_scale"] = quantizer.scale.contiguous()
 

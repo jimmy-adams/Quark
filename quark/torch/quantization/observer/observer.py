@@ -31,6 +31,7 @@ from quark.torch.quantization.utils import (
     reshape_to_blocks,
     t_exponent,
 )
+from quark.torch.utils.numerics import safe_max, safe_min
 
 logger = ScreenLogger(__name__)
 
@@ -117,6 +118,11 @@ class ObserverBase(BaseObserverBase, nn.Module):
             if self.scale_calculation_mode is None or self.scale_calculation_mode == "even":
                 scale = even_round(amax, dtype)
             elif self.scale_calculation_mode == "floor":
+                # The masked_fill below is load-bearing: torch.log2(0) -> -inf,
+                # pow(2, -inf - emax) -> exact 0, which masked_fill then replaces
+                # with eps. Do NOT route this through safe_log2 — that would
+                # produce a tiny finite scale (~2**(-126-emax)) that slips past
+                # the `scale == 0.0` check and breaks test_per_block_simple_scale.
                 scale = torch.pow(2, torch.floor(torch.log2(amax)) - emax)
                 scale = scale.masked_fill(scale == 0.0, eps)
             elif self.scale_calculation_mode == "ceil":
@@ -1161,14 +1167,26 @@ class PerTensorHistogramObserver(UniformScalingObserver):
                 x = x[torch.where(x != 0)]
 
             assert isinstance(x, torch.Tensor)
+            # safe_max/safe_min guard against the all-zero + skip_zeros path where
+            # x is empty; without them .max()/.min() would raise RuntimeError.
             if self.symmetric is not None and self.symmetric is False:
-                x_max = x.max().item()
-                x_min = x.min().item()
+                x_max = safe_max(x)
+                x_min = safe_min(x)
             else:
-                if torch.min(x) < 0.0:
+                if x.numel() > 0 and torch.min(x) < 0.0:
                     x = x.abs()
-                x_max = x.max().item()
+                x_max = safe_max(x)
                 x_min = 0.0
+
+            # Constant-valued input (x_min == x_max) would make torch.histc /
+            # linspace degenerate. Nudge x_max enough that linspace produces
+            # strictly increasing bins in fp32 — the gap between consecutive
+            # fp32 values near |x_min| is |x_min| * eps_fp32, so the span must
+            # exceed num_bins * |x_min| * eps_fp32 to avoid bin collisions.
+            if x_min == x_max:
+                eps_fp32 = torch.finfo(torch.float32).eps
+                span = max(abs(x_min), 1.0) * self._num_bins * eps_fp32
+                x_max = x_min + max(span, torch.finfo(torch.float32).tiny)
 
             if self.calib_bin_edges.nelement() == 0 and self.calib_hist.nelement() == 0:
                 self.calib_hist = torch.histc(x, bins=self._num_bins, min=x_min, max=x_max)

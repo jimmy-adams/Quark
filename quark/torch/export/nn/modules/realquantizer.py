@@ -12,6 +12,7 @@ from quark.torch.quantization.config.type import Dtype, QSchemeType
 from quark.torch.quantization.utils import calculate_qmin_qmax
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase, SequentialQuantize
 from quark.torch.utils import create_pack_method
+from quark.torch.utils.numerics import to_e8m0_uint8
 from quark.torch.quantization.constants import INT_QUANT_DTYPES, PER_GROUP_INT_TRANSPOSE_DTYPES
 from quark.torch.quantization.observer.tqt_observer import TQTObserver
 from quark.torch.quantization.observer.lsq_observer import LSQObserver
@@ -293,7 +294,7 @@ class StaticScaledRealQuantizer(StaticRealQuantizer):
     # Try to convert scale to int8 and transpose scale
     def maybe_convert_and_transpose_scale(self) -> None:
         if getattr(self.qspec, "scale_format", None) == "e8m0":
-            self.scale = (torch.log2(self.scale).round().to(torch.int16).clamp(-127, 127) + 127).to(torch.uint8)
+            self.scale = to_e8m0_uint8(self.scale)
 
         if getattr(self.qspec.dtype, "value", None) in ["int8", "uint8", "int4", "uint4", "int2"]:
             if self.scale.ndim > 2:
