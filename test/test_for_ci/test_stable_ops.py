@@ -19,10 +19,10 @@ import pytest
 import torch
 
 import quark.torch.kernel.hw_emulation.extensions  # noqa: F401  # triggers prod stable-ABI JIT build that registers quark_test_stable_ops
-from quark.common.utils.torch_utils import _torch_supports_stable_abi
+from quark.common.utils.torch_utils import torch_supports_stable_abi
 
 pytestmark = pytest.mark.skipif(
-    not _torch_supports_stable_abi(),
+    not torch_supports_stable_abi(),
     reason="test_stable_ops.py requires PyTorch >= 2.10 (stable ABI).",
 )
 

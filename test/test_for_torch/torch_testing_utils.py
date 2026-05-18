@@ -16,7 +16,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from quark.common.utils.testing_utils import run_op_variants as _run_op_variants
-from quark.common.utils.torch_utils import _torch_supports_stable_abi
+from quark.common.utils.torch_utils import torch_supports_stable_abi
 from quark.torch.kernel.hw_emulation import extensions
 
 
@@ -59,7 +59,7 @@ def _get_legacy_torch_kernel() -> Any:
     ``RuntimeWarning`` is emitted in that case so dual-variant tests degrade
     visibly (but quietly) to a stable-ABI-only run.
     """
-    if not _torch_supports_stable_abi():
+    if not torch_supports_stable_abi():
         return extensions.legacy_kernel_ext
     kernel = extensions._compile_torch_legacy_library()
     if kernel is None:

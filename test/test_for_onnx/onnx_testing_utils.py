@@ -16,7 +16,7 @@ import torch.nn as nn
 import quark.onnx.algorithm.finetuning.create_torch.base_fn_quantizers as _bfq
 from quark.common.utils.log import ScreenLogger
 from quark.common.utils.testing_utils import run_op_variants
-from quark.common.utils.torch_utils import _torch_supports_stable_abi
+from quark.common.utils.torch_utils import torch_supports_stable_abi
 
 logger = ScreenLogger(__name__)
 
@@ -25,7 +25,7 @@ logger = ScreenLogger(__name__)
 def _ensure_torch_legacy_library() -> None:
     # No-op on torch < 2.10: pybind11 surface already lives in the ORT lib
     # that ``compile_library`` built at import time.
-    if not _torch_supports_stable_abi():
+    if not torch_supports_stable_abi():
         return
     try:
         from quark.onnx.operators.custom_ops.build_custom_ops import _compile_torch_legacy_library

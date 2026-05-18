@@ -472,7 +472,7 @@ function Check-KernelBinaries {
     }
 
     # Probe torch version directly: importing ``quark.onnx`` has logging
-    # side effects we don't want in CI step output. Mirrors ``_torch_supports_stable_abi``.
+    # side effects we don't want in CI step output. Mirrors ``torch_supports_stable_abi``.
     ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
     ${supportsStableAbi} = (& "${pythonCmd}" -c "import torch; v = torch.__version__.split('+', 1)[0].split('.'); print((int(v[0]), int(v[1])) >= (2, 10))" 2>$null) | Out-String
     ${supportsStableAbi} = ${supportsStableAbi}.Trim()

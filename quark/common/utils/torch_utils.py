@@ -35,7 +35,7 @@ def is_torch_higher_or_equal(min_version: str) -> bool:
         return False
 
 
-def _torch_supports_stable_abi() -> bool:
+def torch_supports_stable_abi() -> bool:
     """Return ``True`` when the running PyTorch has the ``torch::stable`` headers.
 
     The stable-ABI custom-ops surface (``torch.ops.quark_custom_ops``) is only

@@ -655,12 +655,12 @@ def test_run_op_variants():
     # capability probe to make this assertion torch-version-independent.
     with (
         patch("quark.common.utils.testing_utils.is_torch_available", return_value=True),
-        patch("quark.common.utils.testing_utils._torch_supports_stable_abi", return_value=True),
+        patch("quark.common.utils.testing_utils.torch_supports_stable_abi", return_value=True),
         pytest.raises(RuntimeError, match="legacy_ctx is None"),
     ):
         run_op_variants(pipeline, stable_ctx=_noop_ctx())
 
-    with patch("quark.common.utils.testing_utils._torch_supports_stable_abi", return_value=False):
+    with patch("quark.common.utils.testing_utils.torch_supports_stable_abi", return_value=False):
         out = run_op_variants(pipeline, stable_ctx=_noop_ctx())
         np.testing.assert_array_equal(out, np.array([1, 2, 3]))
 

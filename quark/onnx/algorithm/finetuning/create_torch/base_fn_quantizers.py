@@ -12,7 +12,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
-from quark.common.utils.torch_utils import _torch_supports_stable_abi
+from quark.common.utils.torch_utils import torch_supports_stable_abi
 from quark.onnx.operators.custom_ops import get_legacy_torch_library_path, get_library_path
 
 
@@ -56,7 +56,7 @@ def _load_legacy_ops(gpu: bool = False) -> Any:
     test-only ``libcustom_ops_torch_legacy{_gpu}``; on older torch the
     surface ships inside ``libcustom_ops{_gpu}``.
     """
-    if _torch_supports_stable_abi():
+    if torch_supports_stable_abi():
         base = "custom_ops_torch_legacy"
         library_dir = os.path.split(get_legacy_torch_library_path())[0]
     else:
@@ -85,7 +85,7 @@ def _resolve_ops() -> tuple[Any, Any]:
     both entries fall back to :class:`FakeCustomTorchOps` so a stable-ABI
     failure can't silently route to the legacy pybind11 surface.
     """
-    if _torch_supports_stable_abi():
+    if torch_supports_stable_abi():
         try:
             _ = torch.ops.quark_custom_ops.mx
             ops = torch.ops.quark_custom_ops

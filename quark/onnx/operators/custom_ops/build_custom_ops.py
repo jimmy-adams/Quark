@@ -2,6 +2,18 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+"""JIT loader / fallback compiler for the ONNX custom-ops extensions.
+
+JIT/AOT call-site contract: source lists and include paths are sourced
+exclusively from :mod:`quark.common.torch_cpp_build_specs.onnx_ops` via the
+per-artifact ``*_sources(*, use_cuda)`` and ``*_include_paths()`` helpers
+(``ort_lib_jit_sources``, ``torch_legacy_jit_sources``,
+``onnx_ops_jit_stable_abi_sources``, ``stable_abi_include_paths``,
+``ort_include_paths``). Section helpers (``ort_glue_sources``,
+``shared_kernel_sources_*``, …) are not part of the call-site contract and
+must not be composed inline here; see
+:mod:`quark.common.torch_cpp_build_specs` for the full policy.
+"""
 
 import base64
 import glob
@@ -12,18 +24,28 @@ import platform
 import site
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import torch
 from torch.utils.cpp_extension import _get_build_directory, load
 
+from quark.common.torch_cpp_build_specs import (
+    ONNX_OPS_JIT_STABLE_ABI_NAME,
+    ORT_WINDOWS_DEFINE,
+    TORCH_TARGET_VERSION_DEFINE,
+)
+from quark.common.torch_cpp_build_specs.onnx_ops import (
+    onnx_ops_jit_stable_abi_sources,
+    ort_include_paths,
+    ort_lib_jit_sources,
+    stable_abi_include_paths,
+    torch_legacy_jit_sources,
+)
+from quark.common.torch_cpp_ext import compose_compile_flags
 from quark.common.utils.log import ScreenLogger, log_errors
-from quark.common.utils.torch_utils import _torch_supports_stable_abi
+from quark.common.utils.torch_utils import torch_supports_stable_abi
 
 logger = ScreenLogger(__name__)
-
-path = Path(__file__).parent
 
 folder_name = "lib"
 
@@ -41,23 +63,9 @@ def compile_custom_op_cpu_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """JIT-compile the CPU ORT custom-ops library; includes pybind11 torch surface iff ``-DTORCH_OP``."""
-    extra_cflags.append("-DNO_GPU")  # It has a higher priority than USE_ROCM
+    extra_cflags.append("-DNO_GPU")  # higher priority than USE_ROCM
     try:
-        sources_list = [
-            str(path / "src/custom_op_library.cc"),
-            str(path / "src/custom_op_qdq.cc"),
-            str(path / "src/custom_op_in.cc"),
-            str(path / "src/custom_op_bfp.cc"),
-            str(path / "src/custom_op_mx.cc"),
-            str(path / "src/custom_op_lstm.cc"),
-            str(path / "src/bfp/cpu/bfp.cc"),
-            str(path / "src/bfp/cpu/bfp_kernel.cc"),
-            str(path / "src/mx/cpu/mx.cc"),
-            str(path / "src/mx/cpu/mx_kernel.cc"),
-        ]
-        if "-DTORCH_OP" in extra_cflags:
-            sources_list.append(str(path / "src/legacy/torch_ops.cc"))  # pragma: no cover
-
+        sources_list = ort_lib_jit_sources(use_cuda=False, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags)
         logger.info("Start compiling CPU version of custom ops library (JIT fallback).")
         load(
             name=name,
@@ -65,7 +73,7 @@ def compile_custom_op_cpu_legacy(
             build_directory=build_directory,
             extra_cuda_cflags=extra_cuda_cflags,
             extra_cflags=extra_cflags,
-            extra_include_paths=[str(path / "include"), str(path / "src")],
+            extra_include_paths=stable_abi_include_paths(),
             verbose=False,
         )
         logger.info("CPU version of custom ops library compiled successfully (JIT fallback).")
@@ -74,34 +82,22 @@ def compile_custom_op_cpu_legacy(
             logger.info("CPU version of custom ops library compiled successfully (JIT fallback).")
         else:
             logger.warning(f"CPU version of custom ops library compilation failed: {str(e)}")
-    extra_cflags.remove("-DNO_GPU")  # Restore original cflags
+    extra_cflags.remove("-DNO_GPU")
 
 
 def compile_custom_op_gpu_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """JIT-compile the GPU ORT custom-ops library; includes pybind11 torch surface iff ``-DTORCH_OP``."""
+    # cpp_extension auto-defines USE_ROCM on HIP; legacy kernels gate on
+    # USE_CUDA vs USE_ROCM separately, so we do NOT add -DUSE_CUDA on ROCm.
     if torch.version.hip:
-        pass  # The macro USE_ROCM will be added by cpp_extension automaically
+        pass
     else:
         extra_cflags.append("-DUSE_CUDA")
         extra_cuda_cflags.append("-DUSE_CUDA")
     try:
-        sources_list = [
-            str(path / "src/custom_op_library.cc"),
-            str(path / "src/custom_op_qdq.cc"),
-            str(path / "src/qdq/cuda/quantize_linear.cu"),
-            str(path / "src/custom_op_in.cc"),
-            str(path / "src/custom_op_bfp.cc"),
-            str(path / "src/custom_op_mx.cc"),
-            str(path / "src/custom_op_lstm.cc"),
-            str(path / "src/bfp/cuda/bfp.cc"),
-            str(path / "src/bfp/cuda/bfp_kernel.cu"),
-            str(path / "src/mx/cuda/mx.cc"),
-            str(path / "src/mx/cuda/mx_kernel.cu"),
-        ]
-        if "-DTORCH_OP" in extra_cflags:
-            sources_list.append(str(path / "src/legacy/torch_ops.cc"))  # pragma: no cover
+        sources_list = ort_lib_jit_sources(use_cuda=True, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags)
         logger.info("Start compiling GPU version of custom ops library (JIT fallback).")
         load(
             name=name,
@@ -109,7 +105,7 @@ def compile_custom_op_gpu_legacy(
             build_directory=build_directory,
             extra_cuda_cflags=extra_cuda_cflags,
             extra_cflags=extra_cflags,
-            extra_include_paths=[str(path / "include"), str(path / "src")],
+            extra_include_paths=stable_abi_include_paths(),
             verbose=False,
         )
         logger.info("GPU version of custom ops library compiled successfully (JIT fallback).")
@@ -129,11 +125,7 @@ def compile_custom_op_cpu_torch_legacy(
     """Build the CPU half of the test-only ``libcustom_ops_torch_legacy``: pybind11 + raw kernels, no ORT glue."""
     extra_cflags.append("-DNO_GPU")
     try:
-        sources_list = [
-            str(path / "src/legacy/torch_ops.cc"),
-            str(path / "src/bfp/cpu/bfp_kernel.cc"),
-            str(path / "src/mx/cpu/mx_kernel.cc"),
-        ]
+        sources_list = torch_legacy_jit_sources(use_cuda=False)
         logger.info("Start compiling CPU version of torch-legacy custom ops library (JIT fallback).")
         load(
             name=name,
@@ -141,7 +133,7 @@ def compile_custom_op_cpu_torch_legacy(
             build_directory=build_directory,
             extra_cuda_cflags=extra_cuda_cflags,
             extra_cflags=extra_cflags,
-            extra_include_paths=[str(path / "include"), str(path / "src")],
+            extra_include_paths=stable_abi_include_paths(),
             verbose=False,
         )
         logger.info("CPU version of torch-legacy custom ops library compiled successfully (JIT fallback).")
@@ -163,11 +155,7 @@ def compile_custom_op_gpu_torch_legacy(
         extra_cflags.append("-DUSE_CUDA")
         extra_cuda_cflags.append("-DUSE_CUDA")
     try:
-        sources_list = [
-            str(path / "src/legacy/torch_ops.cc"),
-            str(path / "src/bfp/cuda/bfp_kernel.cu"),
-            str(path / "src/mx/cuda/mx_kernel.cu"),
-        ]
+        sources_list = torch_legacy_jit_sources(use_cuda=True)
         logger.info("Start compiling GPU version of torch-legacy custom ops library (JIT fallback).")
         load(
             name=name,
@@ -175,7 +163,7 @@ def compile_custom_op_gpu_torch_legacy(
             build_directory=build_directory,
             extra_cuda_cflags=extra_cuda_cflags,
             extra_cflags=extra_cflags,
-            extra_include_paths=[str(path / "include"), str(path / "src")],
+            extra_include_paths=stable_abi_include_paths(),
             verbose=False,
         )
         logger.info("GPU version of torch-legacy custom ops library compiled successfully (JIT fallback).")
@@ -375,48 +363,23 @@ def _compile_custom_ops_stable_abi() -> None:
     is_cuda = torch.cuda.is_available()
     is_windows = platform.system().lower() == "windows"
 
-    src = path / "src"
-    inc = path / "include"
-
-    # CPU kernels are always linked: ``torch_ops.cc`` dispatches on runtime
-    # tensor device, so a CUDA build still routes CPU inputs to CPU kernels.
-    sources = [
-        str(src / "torch_ops.cc"),
-        str(src / "bfp" / "cpu" / "bfp_kernel.cc"),
-        str(src / "mx" / "cpu" / "mx_kernel.cc"),
-    ]
-    if is_cuda:
-        sources.extend(
-            [
-                str(src / "bfp" / "cuda" / "bfp_kernel.cu"),
-                str(src / "mx" / "cuda" / "mx_kernel.cu"),
-            ]
-        )
-
-    define_flags = [
-        "-DTORCH_TARGET_VERSION=0x020a000000000000",
-        "-DUSE_CUDA" if is_cuda else "-DNO_GPU",
-    ]
-    if is_windows:
-        define_flags.append("-DORT_DLL_IMPORT")
-        extra_cflags = ["/O2", "/std:c++17", *define_flags]
-    else:
-        extra_cflags = ["-O3", "-fdiagnostics-color=always", "-std=c++17", *define_flags]
-    extra_cuda_cflags = ["-O3", *define_flags, "-DUSE_CUDA"]
-
-    include_paths = [
-        str(inc),
-        str(src),
-    ]
+    sources = onnx_ops_jit_stable_abi_sources(use_cuda=is_cuda)
+    extra_cflags, extra_cuda_cflags = compose_compile_flags(
+        use_cuda=is_cuda,
+        is_windows=is_windows,
+        debug=False,
+        extra_defines=[TORCH_TARGET_VERSION_DEFINE],
+        extra_windows_defines=[ORT_WINDOWS_DEFINE],
+    )
 
     logger.info("Compiling stable ABI custom ops via JIT. First-time compilation may take a few minutes...")
     try:
         load(
-            name="quark_custom_ops_stable_abi",
+            name=ONNX_OPS_JIT_STABLE_ABI_NAME,
             sources=sources,
             extra_cflags=extra_cflags,
             extra_cuda_cflags=extra_cuda_cflags,
-            extra_include_paths=include_paths,
+            extra_include_paths=stable_abi_include_paths(),
             is_python_module=False,
             verbose=False,
         )
@@ -426,24 +389,26 @@ def _compile_custom_ops_stable_abi() -> None:
 
 
 def _ort_lib_cflags() -> tuple[list[str], list[str]]:
-    """Cflags for the ORT lib JIT; adds ``-DTORCH_OP`` on torch < 2.10 so the artifact also carries the pybind11 surface."""
-    extra_cflags: list[str] = []
-    include_path_prefix = "-I" + str(path)
-    ort_include = "/include/onnxruntime-1.17.0/onnxruntime"
-    extra_cflags.append(include_path_prefix + "/include")
-    extra_cflags.append(include_path_prefix + "/src")
-    extra_cflags.append(include_path_prefix + ort_include)
-    extra_cflags.append(include_path_prefix + ort_include + "/core/session")
-    extra_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
-    if not _torch_supports_stable_abi():
+    """Cflags for the legacy ORT lib JIT: ORT include ``-I`` flags + defines.
+
+    ORT headers go through ``extra_cflags`` (not ``extra_include_paths``) on
+    purpose: torch.cpp_extension's HIP path hipifies every header it finds in
+    ``extra_include_paths``, which generates ``_hip.h`` siblings of ORT headers
+    and breaks builds where the same TU pulls in both the original and the
+    hipified copy. Routing via ``-I`` bypasses the hipify scan while keeping
+    the headers on the compiler's search path.
+    """
+    ort_cflags = [f"-I{p}" for p in ort_include_paths()]
+    extra_cflags: list[str] = [*ort_cflags]
+    if not torch_supports_stable_abi():
         extra_cflags.append("-DTORCH_OP")
     if platform.system().lower() == "windows":
-        extra_cflags.append("-DORT_DLL_IMPORT")
+        extra_cflags.append(ORT_WINDOWS_DEFINE)
 
-    extra_cuda_cflags: list[str] = []
-    extra_cuda_cflags.append(include_path_prefix + ort_include)
-    extra_cuda_cflags.append(include_path_prefix + ort_include + "/core/session")
-    extra_cuda_cflags.append(include_path_prefix + "/include/gsl-4.0.0")
+    # Same ``-I`` set on the nvcc/hipcc command line so ``.cu``/``.hip`` TUs in
+    # the legacy GPU build can find ORT headers without resurrecting the
+    # hipify-scanned path above.
+    extra_cuda_cflags: list[str] = [*ort_cflags]
     return extra_cuda_cflags, extra_cflags
 
 
@@ -483,12 +448,7 @@ def _compile_torch_legacy_library() -> None:
     """JIT-compile the test-only ``libcustom_ops_torch_legacy{,_gpu}``; only invoked on torch >= 2.10."""
     # ``-DTORCH_LEGACY_LIB`` selects the matching ``LIBRARY_FILE_NAME`` arm in
     # ``src/legacy/torch_ops.cc`` so the pybind11 module name matches the .so.
-    extra_cflags = [
-        "-I" + str(path / "include"),
-        "-I" + str(path / "src"),
-        "-DTORCH_OP",
-        "-DTORCH_LEGACY_LIB",
-    ]
+    extra_cflags = ["-DTORCH_OP", "-DTORCH_LEGACY_LIB"]
     extra_cuda_cflags: list[str] = ["-DTORCH_LEGACY_LIB"]
 
     _load_or_compile(
@@ -523,7 +483,7 @@ def compile_library() -> None:
     logging.basicConfig(level=logging.INFO, force=True)
     logger.info("Checking custom ops library ...")
 
-    if _torch_supports_stable_abi():
+    if torch_supports_stable_abi():
         _compile_custom_ops_stable_abi()
         _compile_ort_library()
         logger.info("PyTorch %s: deferring torch-legacy build to first test consumer.", torch.__version__)

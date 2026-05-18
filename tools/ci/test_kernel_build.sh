@@ -85,7 +85,7 @@ check_kernel_binaries() {
     libcustom_ops_torch_legacy_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/custom_ops_torch_legacy"
     custom_ops_stable_abi_dir="${HOME}/.cache/torch_extensions/${detected_extension_subdir}/quark_custom_ops_stable_abi"
 
-    supports_stable_abi=$(python -c "from quark.common.utils.torch_utils import _torch_supports_stable_abi; print(_torch_supports_stable_abi())")
+    supports_stable_abi=$(python -c "from quark.common.utils.torch_utils import torch_supports_stable_abi; print(torch_supports_stable_abi())")
     echo "PyTorch supports stable-ABI custom ops: ${supports_stable_abi}"
 
     # PyTorch >= 2.10 produces the stable-ABI build; older torch produces the

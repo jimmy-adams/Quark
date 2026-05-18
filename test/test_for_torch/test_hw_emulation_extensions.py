@@ -33,7 +33,7 @@ def test_jit_compile_stable_abi_returns_none_on_failure(supports_stable_abi, loa
     underlying ``torch.utils.cpp_extension.load`` call raises, so the
     importer can fall back to the legacy variant instead of crashing."""
     with (
-        mock.patch.object(extensions, "_torch_supports_stable_abi", return_value=supports_stable_abi),
+        mock.patch.object(extensions, "torch_supports_stable_abi", return_value=supports_stable_abi),
         mock.patch.object(extensions, "load", side_effect=load_side_effect) as load_mock,
     ):
         result = extensions._jit_compile_stable_abi()
@@ -69,7 +69,7 @@ def test_initialize_kernels_returns_legacy_on_old_torch():
     """When stable-ABI support is unavailable the initializer must build
     the legacy variant and return it in the first slot of the tuple."""
     with (
-        mock.patch.object(extensions, "_torch_supports_stable_abi", return_value=False),
+        mock.patch.object(extensions, "torch_supports_stable_abi", return_value=False),
         mock.patch.object(extensions, "_compile_torch_legacy_library", return_value=mock.sentinel.legacy) as build_mock,
     ):
         legacy, stable = extensions._initialize_kernels()

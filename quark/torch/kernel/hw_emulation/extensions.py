@@ -2,49 +2,37 @@
 # Copyright (C) 2023 - 2026 Advanced Micro Devices, Inc. All rights reserved.
 # SPDX-License-Identifier: MIT
 #
+"""JIT loader / fallback compiler for the torch ``hw_emulation`` extension.
+
+JIT/AOT call-site contract: source lists and include paths are sourced
+exclusively from :mod:`quark.common.torch_cpp_build_specs.torch_ops` via the
+per-artifact ``*_sources(*, use_cuda)`` and ``*_include_paths()`` helpers.
+Inline ``Path(...) / "csrc/..."`` literals and ad-hoc compositions of section
+helpers are not allowed here; see
+:mod:`quark.common.torch_cpp_build_specs` for the full policy.
+"""
 
 import os
 import platform
 import time
 from pathlib import Path
-from types import TracebackType
 from typing import Any
 
 import torch
 from torch.utils.cpp_extension import _get_build_directory, load
 
+from quark.common.torch_cpp_build_specs import TORCH_TARGET_VERSION_DEFINE
+from quark.common.torch_cpp_build_specs.torch_ops import (
+    legacy_hw_emulation_sources,
+    torch_include_paths,
+    torch_ops_sources,
+)
+from quark.common.torch_cpp_ext import compose_compile_flags, set_rocm_user_architecture
 from quark.common.utils.log import ScreenLogger
-from quark.common.utils.torch_utils import _torch_supports_stable_abi
+from quark.common.utils.torch_utils import torch_supports_stable_abi
 
 logger = ScreenLogger(__name__)
 path = Path(__file__).parent
-
-
-class set_rocm_user_architecture:
-    """Fetches set of detected devices for local machine only, to prevent the processing of all HIP architectures."""
-
-    def __enter__(self) -> None:
-        """Assigns the detected gpu architectures to PYTORCH_ROCM_ARCH environment variable, to ensure kernel compilation for only the detected HIP architectures."""
-        if (torch.version.hip is not None) and (os.getenv("PYTORCH_ROCM_ARCH") is None):
-            num_devices = torch.cuda.device_count()
-            detected_architectures = set()
-            for device in range(num_devices):
-                device_properties = torch.cuda.get_device_properties(device)
-                if hasattr(device_properties, "gcnArchName"):
-                    user_arch = (device_properties.gcnArchName).split(":", 1)[0]
-                    detected_architectures.add(user_arch)
-            if detected_architectures:
-                os.environ["PYTORCH_ROCM_ARCH"] = ";".join(detected_architectures)
-
-    def __exit__(
-        self, exc_type: type[BaseException] | None, exc_value: BaseException | None, exc_traceback: TracebackType | None
-    ) -> None:
-        """Unsets the PYTORCH_ROCM_ARCH environment variable to prevent future complications or issues."""
-        if exc_type is None:
-            if (torch.version.hip is not None) and (os.getenv("PYTORCH_ROCM_ARCH") is not None):
-                os.environ.pop("PYTORCH_ROCM_ARCH", None)
-        else:
-            logger.error("Exception Occurred of type %s.", exc_value, exc_info=(exc_type, exc_value, exc_traceback))
 
 
 def compile_kernel_legacy(
@@ -63,21 +51,10 @@ def compile_kernel_legacy(
         if not os.path.exists(compile_dir):
             os.makedirs(compile_dir)
 
-        sources = [
-            str(path / "csrc/legacy/python_function_export.cpp"),
-            str(path / "csrc/legacy/mx/cpu/funcs.cpp"),
-            str(path / "csrc/legacy/tqt/tqt_op.cpp"),
-        ]
+        is_cuda = torch.cuda.is_available()
+        sources = legacy_hw_emulation_sources(use_cuda=is_cuda)
 
-        if torch.cuda.is_available():
-            sources.append(str(path / "csrc/legacy/fake_tensor_cuda_hip.cu"))
-            sources.append(str(path / "csrc/mx/cuda/funcs.cu"))
-            sources.append(str(path / "csrc/tqt/tqt.cu"))
-            sources.append(str(path / "csrc/tqt/cu_utils.cc"))
-
-            sources.append(str(path / "csrc/legacy/mxfp4/dequantize.cu"))
-            sources.append(str(path / "csrc/legacy/mxfp4/fake.cu"))
-
+        if is_cuda:
             extra_cflags.append("-DUSE_CUDA")
             extra_cuda_cflags.append("-DUSE_CUDA")
 
@@ -102,10 +79,7 @@ def compile_kernel_legacy(
                 build_directory=compile_dir,
                 extra_cuda_cflags=extra_cuda_cflags,
                 extra_cflags=extra_cflags,
-                extra_include_paths=[
-                    str(path / "csrc"),
-                    str(path.parent.parent / "include"),
-                ],
+                extra_include_paths=torch_include_paths(),
                 verbose=verbose_flag,
             )
     except Exception as e:
@@ -121,7 +95,7 @@ def _jit_compile_stable_abi() -> Any:
     ``torch.ops.quark_hw_emulation`` packet, or ``None`` on torch < 2.10 or
     compile failure.
     """
-    if not _torch_supports_stable_abi():
+    if not torch_supports_stable_abi():
         logger.info(
             f"PyTorch {torch.__version__} is too old for stable-ABI JIT compilation "
             f"(requires >= 2.10); skipping stable-ABI JIT."
@@ -132,38 +106,13 @@ def _jit_compile_stable_abi() -> Any:
     is_windows = platform.system().lower() == "windows"
 
     try:
-        sources = [
-            str(path / "csrc/python_function_export.cpp"),
-            str(path / "csrc/mx/cpu/funcs.cpp"),
-            str(path / "csrc/tqt/tqt_op.cpp"),
-            str(path / "csrc/stable_ops_bindings.cpp"),
-            str(path.parent.parent / "utils" / "pyinit_stub.cpp"),
-        ]
-        if is_cuda:
-            sources.extend(
-                [
-                    str(path / "csrc/fake_tensor_cuda_hip.cu"),
-                    str(path / "csrc/mx/cuda/funcs.cu"),
-                    str(path / "csrc/mxfp4/dequantize.cu"),
-                    str(path / "csrc/mxfp4/fake.cu"),
-                    str(path / "csrc/tqt/tqt.cu"),
-                ]
-            )
-
-        define_flags = [
-            "-DTORCH_TARGET_VERSION=0x020a000000000000",
-            "-DUSE_CUDA" if is_cuda else "-DNO_GPU",
-        ]
-        if is_windows:  # pragma: no cover - Linux-only CI
-            extra_cflags = ["/O2", "/std:c++17", *define_flags]
-        else:
-            extra_cflags = ["-O3", "-fdiagnostics-color=always", "-std=c++17", *define_flags]
-        extra_cuda_cflags = ["-O3", *define_flags, "-DUSE_CUDA"]
-
-        include_paths = [
-            str(path / "csrc"),
-            str(path.parent.parent / "include"),
-        ]
+        sources = torch_ops_sources(use_cuda=is_cuda)
+        extra_cflags, extra_cuda_cflags = compose_compile_flags(
+            use_cuda=is_cuda,
+            is_windows=is_windows,
+            debug=False,
+            extra_defines=[TORCH_TARGET_VERSION_DEFINE],
+        )
 
         with set_rocm_user_architecture():
             logger.info(
@@ -174,7 +123,7 @@ def _jit_compile_stable_abi() -> Any:
                 sources=sources,
                 extra_cflags=extra_cflags,
                 extra_cuda_cflags=extra_cuda_cflags,
-                extra_include_paths=include_paths,
+                extra_include_paths=torch_include_paths(),
                 is_python_module=False,
                 verbose=False,
             )
@@ -206,10 +155,10 @@ def _initialize_kernels() -> tuple[Any, Any]:
     ``_compile_torch_legacy_library`` (used by dual-variant tests). On older
     torch only legacy is built and a build failure is fatal.
     """
-    if _torch_supports_stable_abi():
+    if torch_supports_stable_abi():
         return None, _jit_compile_stable_abi()
 
-    # Branch only reachable in tests that patch _torch_supports_stable_abi.
+    # Branch only reachable in tests that patch torch_supports_stable_abi.
     legacy = _compile_torch_legacy_library()
     if legacy is None:
         raise RuntimeError(
