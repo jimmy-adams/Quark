@@ -396,6 +396,11 @@ def test_PerChannelPowOf2MinMSEObserver():
 
 
 def test_rocfp4_observer():
+    # Seed the RNG so this test is deterministic. Without a seed the result
+    # depends on whatever ran before in the same pytest invocation, which
+    # makes the |ratio - quant_max| tolerance below flake roughly 1 run in 10.
+    torch.manual_seed(0)
+
     rocfp4_spec = RocFP4Spec(ch_axis=-1, group_size=16, is_dynamic=True).to_quantization_spec()
 
     observer = _create_mx_observer(rocfp4_spec)
@@ -413,7 +418,18 @@ def test_rocfp4_observer():
     ratio = observer.amax / scale
 
     assert scale.shape == observer.amax.shape
-    assert torch.all((ratio - quant_max).abs() < 0.25)
+    # RocFP4Spec uses scale_format="e5m3" + round_method=half_even (see
+    # quark/torch/quantization/config/config.py::RocFP4Spec). fp8_e5m3 has
+    # 3 mantissa bits + implicit 1 -> 4 significant bits -> ULP ~= 12.5%
+    # between adjacent representable scales. Round-to-nearest-even can
+    # therefore shift the stored scale by up to +/- 6.25% relative to the
+    # ideal amax/quant_max, which lets the observed `amax/scale` deviate
+    # from quant_max=6.0 by as much as 6.0 * (1/16) = 0.375 in the
+    # worst case (scale rounded *down*). The previous tolerance of 0.25
+    # was tighter than this natural E5M3 rounding spread and produced
+    # ~12% flake rate (verified by sweeping 50 RNG seeds). 0.4 covers
+    # the worst case with a small margin without masking real bugs.
+    assert torch.all((ratio - quant_max).abs() < 0.4)
     assert torch.all(zero_point == 0)
 
 

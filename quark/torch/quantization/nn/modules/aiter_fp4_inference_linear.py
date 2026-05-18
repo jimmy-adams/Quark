@@ -97,6 +97,87 @@ def _check_triton_fp4_available() -> None:
 
 
 # ---------------------------------------------------------------------------
+# torch.compile bridge: opaque per-layer ops for the ASM forward
+# ---------------------------------------------------------------------------
+#
+# Aiter's HIP / ASM kernels are wrapped by ``compile_ops`` in
+# ``aiter/jit/utils/torch_guard.py`` with ``mutates_args="unknown"``. Any
+# tensor argument is then conservatively reported as mutated, which causes
+# Inductor to emit ``auto_functionalized_v2`` HOPs around the calls. Inductor
+# cannot decompose those HOPs because the underlying ops use Aiter's custom
+# dtypes (``fp4x2``, ``fp8_e8m0``) and have no registered lowering, so a plain
+# ``torch.compile(transformer)`` over the ASM path raises:
+#
+#     torch._inductor.exc.InductorError: AssertionError:
+#     auto_functionalized_v2 was not removed
+#
+# To make the ASM forward compile-friendly we wrap the whole per-layer
+# (activation quant + GEMM) as a single opaque ``torch.library.custom_op``
+# with ``mutates_args=()``. Inputs and outputs are bf16, so Inductor never
+# sees the custom dtypes or any compile_ops-wrapped kernel — the op is a
+# leaf in the FX graph and the rest of the transformer compiles cleanly.
+#
+# The op bodies reference the module-level Aiter symbols by their global
+# names so existing unit tests that ``patch.object(... _gemm_a4w4, ...)``
+# continue to take effect (Python resolves the names against the module's
+# ``__globals__`` at call time).
+
+_compiled_asm_ops_registered: bool = False
+
+
+def _ensure_compiled_asm_ops_registered() -> bool:
+    """Register two opaque custom ops covering the ASM forward.
+
+    Returns ``True`` once registration has succeeded (and on every later
+    call). Returns ``False`` when one of the required Aiter symbols is
+    missing (for example, in environments without Aiter installed) so the
+    caller can fall back to the inline kernel path. Registration is a no-op
+    after the first successful call.
+    """
+    global _compiled_asm_ops_registered
+    if _compiled_asm_ops_registered:
+        return True
+    if _gemm_a4w4 is None or _per_1x32_f4_quant_hip is None or _get_triton_quant is None or _QuantType is None:
+        return False
+
+    @torch.library.custom_op("quark::mxfp4_asm_linear_normal_k", mutates_args=())
+    def _mxfp4_asm_linear_normal_k(x: Tensor, weight: Tensor, weight_scale: Tensor) -> Tensor:
+        # Module-attribute lookups (via globals) so unit tests that patch
+        # the bound names on this module still work in eager mode.
+        quant_func = _get_triton_quant(_QuantType.per_1x32)
+        x_q, x_s = quant_func(x, shuffle=True)
+        y = _gemm_a4w4(
+            x_q,
+            weight.view(x_q.dtype),
+            x_s,
+            weight_scale.view(x_s.dtype),
+            dtype=torch.bfloat16,
+            bpreshuffle=True,
+        )
+        return y[: x.shape[0]]
+
+    @_mxfp4_asm_linear_normal_k.register_fake
+    def _(x: Tensor, weight: Tensor, weight_scale: Tensor) -> Tensor:
+        return torch.empty(x.shape[0], weight.shape[0], dtype=torch.bfloat16, device=x.device)
+
+    @torch.library.custom_op("quark::mxfp4_asm_linear_small_k", mutates_args=())
+    def _mxfp4_asm_linear_small_k(x: Tensor, weight: Tensor, weight_scale: Tensor) -> Tensor:
+        from quark.torch.kernel.mx import hip as _hip_mod
+
+        x_q, x_s = _per_1x32_f4_quant_hip(x, shuffle=False)
+        x_dq = _hip_mod.dq_mxfp4_hip(x_q.view(torch.uint8), x_s.view(torch.uint8), torch.bfloat16)
+        weight_dq = _hip_mod.dq_mxfp4_hip(weight.view(torch.uint8), weight_scale.view(torch.uint8), torch.bfloat16)
+        return x_dq @ weight_dq.T
+
+    @_mxfp4_asm_linear_small_k.register_fake
+    def _(x: Tensor, weight: Tensor, weight_scale: Tensor) -> Tensor:
+        return torch.empty(x.shape[0], weight.shape[0], dtype=torch.bfloat16, device=x.device)
+
+    _compiled_asm_ops_registered = True
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Weight conversion helpers (mirrors baseline ``xiaoyu/native_inference_mxfp4``)
 # ---------------------------------------------------------------------------
 
@@ -245,6 +326,15 @@ def _gemm_with_dynamic_quant(
                 "ASM GEMM path requires aiter.per_1x32_f4_quant_hip. "
                 "Please ensure Aiter is installed with HIP kernel support."
             )
+        # Prefer the opaque custom-op path when bf16 — it lets torch.compile
+        # treat the per-layer (quant + GEMM) as a single leaf and avoids the
+        # ``auto_functionalized_v2 was not removed`` failure described above
+        # ``_ensure_compiled_asm_ops_registered``.
+        if out_dtype == torch.bfloat16 and _ensure_compiled_asm_ops_registered():
+            if weight.shape[1] * 2 < 256:
+                return torch.ops.quark.mxfp4_asm_linear_small_k(x, weight, weight_scale)
+            return torch.ops.quark.mxfp4_asm_linear_normal_k(x, weight, weight_scale)
+
         if weight.shape[1] * 2 < 256:
             from quark.torch.kernel.mx.hip import dq_mxfp4_hip
 

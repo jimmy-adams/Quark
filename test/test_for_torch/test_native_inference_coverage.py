@@ -1624,6 +1624,204 @@ class TestAiterMXFP4GemmWithDynamicQuant:
         assert kwargs["bpreshuffle"] is True
 
 
+class TestEnsureCompiledAsmOpsRegistered:
+    """Coverage for the torch.compile bridge entry point."""
+
+    def test_returns_true_when_already_registered(self):
+        """Hits the early-return short-circuit (line 139)."""
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        with patch.object(fp4, "_compiled_asm_ops_registered", True):
+            assert fp4._ensure_compiled_asm_ops_registered() is True
+
+    def test_returns_false_when_aiter_kernel_missing(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        with (
+            patch.object(fp4, "_compiled_asm_ops_registered", False),
+            patch.object(fp4, "_gemm_a4w4", None),
+            patch.object(fp4, "_per_1x32_f4_quant_hip", object()),
+            patch.object(fp4, "_get_triton_quant", object()),
+            patch.object(fp4, "_QuantType", object()),
+        ):
+            assert fp4._ensure_compiled_asm_ops_registered() is False
+
+
+def _force_register_compiled_asm_ops():
+    """Register the opaque ops once for the test process if not already.
+
+    Registration requires all four Aiter symbols to be non-None at predicate
+    evaluation time; the bodies use module-attribute lookups so each test can
+    plug in its own mocks afterwards. After this returns the
+    ``torch.ops.quark.mxfp4_asm_linear_*`` ops are available regardless of
+    later patching.
+    """
+    from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+    if fp4._compiled_asm_ops_registered:
+        return
+    with (
+        patch.object(fp4, "_gemm_a4w4", object()),
+        patch.object(fp4, "_per_1x32_f4_quant_hip", object()),
+        patch.object(fp4, "_get_triton_quant", object()),
+        patch.object(fp4, "_QuantType", object()),
+    ):
+        fp4._ensure_compiled_asm_ops_registered()
+
+
+class TestMxfp4AsmOpaqueOpBodies:
+    """Cover the two ``torch.library.custom_op`` bodies and their fakes.
+
+    These exercise the kernels through the registered opaque ops so the
+    code under test is both the op body (eager dispatch) and the registered
+    fake (FakeTensor dispatch).
+    """
+
+    def test_normal_k_op_body_dispatches_quant_and_gemm(self):
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        _force_register_compiled_asm_ops()
+
+        x = torch.randn(3, 256, dtype=torch.bfloat16)
+        weight = torch.ones(4, 128, dtype=torch.uint8)
+        weight_scale = torch.ones(4, 8, dtype=torch.uint8)
+        x_q = torch.ones(32, 128, dtype=torch.uint8)
+        x_s = torch.ones(32, 8, dtype=torch.uint8)
+        returned = torch.arange(32 * 4, dtype=torch.bfloat16).view(32, 4)
+        quant_type = SimpleNamespace(per_1x32="per_1x32")
+
+        def fake_get_triton_quant(kind):
+            assert kind == "per_1x32"
+
+            def fq(inp, *, shuffle):
+                assert shuffle is True
+                return x_q, x_s
+
+            return fq
+
+        with (
+            patch.object(fp4, "_gemm_a4w4", MagicMock(return_value=returned)) as mg,
+            patch.object(fp4, "_get_triton_quant", fake_get_triton_quant),
+            patch.object(fp4, "_QuantType", quant_type),
+        ):
+            out = torch.ops.quark.mxfp4_asm_linear_normal_k(x, weight, weight_scale)
+
+        assert torch.equal(out, returned[:3])
+        _, kwargs = mg.call_args
+        assert kwargs["dtype"] is torch.bfloat16
+        assert kwargs["bpreshuffle"] is True
+
+    def test_normal_k_fake_returns_bf16_empty_with_correct_shape(self):
+        """Hits the register_fake body (line 168)."""
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        _force_register_compiled_asm_ops()
+
+        with FakeTensorMode():
+            x = torch.empty(3, 256, dtype=torch.bfloat16)
+            w = torch.empty(4, 128, dtype=torch.uint8)
+            ws = torch.empty(4, 8, dtype=torch.uint8)
+            out = torch.ops.quark.mxfp4_asm_linear_normal_k(x, w, ws)
+
+        assert out.shape == (3, 4)
+        assert out.dtype is torch.bfloat16
+
+    def test_small_k_op_body_quants_dequants_and_matmuls(self):
+        """Hits the small-K op body (lines 176, 178-179, 182, 185)."""
+        from quark.torch.kernel.mx import hip as hip_mod
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        _force_register_compiled_asm_ops()
+
+        x = torch.randn(2, 64, dtype=torch.bfloat16)
+        weight = torch.ones(3, 32, dtype=torch.uint8)
+        weight_scale = torch.ones(3, 2, dtype=torch.uint8)
+        x_q = torch.ones(2, 32, dtype=torch.uint8)
+        x_s = torch.ones(2, 2, dtype=torch.uint8)
+        x_dq = torch.arange(128, dtype=torch.bfloat16).view(2, 64)
+        w_dq = torch.arange(192, dtype=torch.bfloat16).view(3, 64)
+
+        def fake_quant(inp, *, shuffle):
+            assert shuffle is False
+            return x_q, x_s
+
+        def fake_dq(tensor, scale, dtype):
+            assert dtype is torch.bfloat16
+            if torch.equal(tensor, x_q):
+                return x_dq
+            if torch.equal(tensor, weight):
+                return w_dq
+            raise AssertionError("unexpected tensor passed to dq_mxfp4_hip")
+
+        with (
+            patch.object(fp4, "_per_1x32_f4_quant_hip", fake_quant),
+            patch.object(hip_mod, "dq_mxfp4_hip", fake_dq),
+        ):
+            out = torch.ops.quark.mxfp4_asm_linear_small_k(x, weight, weight_scale)
+
+        assert torch.equal(out, x_dq @ w_dq.T)
+
+    def test_small_k_fake_returns_bf16_empty_with_correct_shape(self):
+        """Hits the register_fake body (line 189)."""
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        _force_register_compiled_asm_ops()
+
+        with FakeTensorMode():
+            x = torch.empty(2, 64, dtype=torch.bfloat16)
+            w = torch.empty(3, 32, dtype=torch.uint8)
+            ws = torch.empty(3, 2, dtype=torch.uint8)
+            out = torch.ops.quark.mxfp4_asm_linear_small_k(x, w, ws)
+
+        assert out.shape == (2, 3)
+        assert out.dtype is torch.bfloat16
+
+    def test_gemm_with_dynamic_quant_small_k_dispatches_to_opaque_op(self):
+        """Hits the small-K opaque-op route in _gemm_with_dynamic_quant (line 352)."""
+        from quark.torch.kernel.mx import hip as hip_mod
+        from quark.torch.quantization.nn.modules import aiter_fp4_inference_linear as fp4
+
+        _force_register_compiled_asm_ops()
+
+        x = torch.randn(2, 64, dtype=torch.bfloat16)
+        weight = torch.ones(3, 32, dtype=torch.uint8)
+        weight_scale = torch.ones(3, 2, dtype=torch.uint8)
+        x_q = torch.ones(2, 32, dtype=torch.uint8)
+        x_s = torch.ones(2, 2, dtype=torch.uint8)
+        x_dq = torch.arange(128, dtype=torch.bfloat16).view(2, 64)
+        w_dq = torch.arange(192, dtype=torch.bfloat16).view(3, 64)
+
+        def fake_quant(inp, *, shuffle):
+            assert shuffle is False
+            return x_q, x_s
+
+        def fake_dq(tensor, scale, dtype):
+            if torch.equal(tensor, x_q):
+                return x_dq
+            if torch.equal(tensor, weight):
+                return w_dq
+            raise AssertionError("unexpected tensor passed to dq_mxfp4_hip")
+
+        with (
+            patch.object(fp4, "_fp4_kernels_available", True),
+            patch.object(fp4, "_gemm_a4w4", object()),
+            patch.object(fp4, "_per_1x32_f4_quant_hip", fake_quant),
+            patch.object(fp4, "_get_triton_quant", object()),
+            patch.object(fp4, "_QuantType", object()),
+            patch.object(fp4, "_compiled_asm_ops_registered", True),
+            patch.object(hip_mod, "dq_mxfp4_hip", fake_dq),
+        ):
+            out = fp4._gemm_with_dynamic_quant(
+                x,
+                weight,
+                weight_scale,
+                use_asm_gemm=True,
+                out_dtype=torch.bfloat16,
+            )
+
+        assert torch.equal(out, x_dq @ w_dq.T)
+
+
 class TestAiterMXFP4NativeInferenceLinear:
     def _make_state(self) -> _KernelState:
         return _KernelState(
