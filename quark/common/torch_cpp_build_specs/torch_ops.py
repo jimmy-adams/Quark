@@ -20,8 +20,9 @@ from pathlib import Path
 _QUARK_ROOT = Path(__file__).resolve().parent.parent.parent
 _HW = _QUARK_ROOT / "torch" / "kernel" / "hw_emulation"
 _CSRC = _HW / "csrc"
-# pyinit_stub exports the PyInit_ symbol Windows setuptools requires.
-_PYINIT_STUB = _QUARK_ROOT / "torch" / "utils" / "pyinit_stub.cpp"
+# pyinit_stub exports the PyInit_ symbol Windows setuptools requires; lives
+# under quark/common/csrc so future native extensions can share the shim.
+_PYINIT_STUB = _QUARK_ROOT / "common" / "csrc" / "pyinit_stub.cpp"
 _TORCH_INCLUDE = _QUARK_ROOT / "torch" / "include"
 
 

@@ -345,7 +345,10 @@ function Verify-QuarkImportWithKernelBuild {
     Push-Location
     try {
         ${pythonCmd} = "${env:CONDA_PREFIX}\python.exe"
-        ${kernelImportCode} = "import quark.torch.kernel; import quark.onnx.operators.custom_ops"
+        # Bare import passes even when the stable-ABI JIT silently failed
+        # (loader swallows the exception and leaves kernel_ext=None) -- assert
+        # the kernel actually loaded so wheel-packaging regressions fail here.
+        ${kernelImportCode} = "import quark.torch.kernel; import quark.onnx.operators.custom_ops; from quark.torch.kernel.hw_emulation import extensions; assert extensions.kernel_ext is not None, 'hw_emulation kernel_ext is None -- kernel extension failed to load'"
         ${vsCommand} = "`"${pythonCmd}`" -c `"${kernelImportCode}`""
         Invoke-WithVisualStudio -Command ${vsCommand}
 

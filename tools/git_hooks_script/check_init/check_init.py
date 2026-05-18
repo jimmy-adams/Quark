@@ -33,6 +33,7 @@ ignore_directories = [
     "test",
     "tools",
     "quark/experimental/cli/torch_llm/llm_ptq/models",
+    "quark/common/csrc",
     "quark/onnx/operators/custom_ops",
     "quark/torch/include",
     "quark/torch/kernel/hw_emulation/csrc",

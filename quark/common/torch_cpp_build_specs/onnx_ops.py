@@ -20,8 +20,8 @@ _QUARK_ROOT = Path(__file__).resolve().parent.parent.parent
 _BASE = _QUARK_ROOT / "onnx" / "operators" / "custom_ops"
 _SRC = _BASE / "src"
 _INC = _BASE / "include"
-# pyinit_stub is shared across stable-ABI extensions; lives under torch/utils.
-_PYINIT_STUB = _QUARK_ROOT / "torch" / "utils" / "pyinit_stub.cpp"
+# pyinit_stub is shared across stable-ABI extensions; lives under common/csrc.
+_PYINIT_STUB = _QUARK_ROOT / "common" / "csrc" / "pyinit_stub.cpp"
 
 
 # --- Section helpers (composed by the per-artifact builders below). ---
