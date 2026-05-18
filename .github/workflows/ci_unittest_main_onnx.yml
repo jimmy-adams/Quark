@@ -47,7 +47,7 @@ jobs:
       matrix:
         accelerator-version: ["rocm-7.1"]
         python-version: ["3.11", "3.12"]           # The **TWO** last minor releases (not patch versions - e.g. 3.11.1 and 3.11.2) BEFORE the latest release (e.g., 3.12)
-        onnxruntime-version: ["1.23.2"]            # The **PREVIOUS** minor release (not patch versions - e.g. 1.21.0 and 1.21.1) BEFORE the latest release (e.g., 1.22.2)
+        onnxruntime-version: ["1.24.2"]            # The **PREVIOUS** minor release (not patch versions - e.g. 1.21.0 and 1.21.1) BEFORE the latest release (e.g., 1.25.1)
         torch-version: ["2.10.0"]                  # The latest version
         transformers-version: ["4.57.6","5.2.0"]   # The **TWO** last minor releases (not patch versions - e.g. 4.55.4 and 4.55.5) BEFORE the latest release (e.g., 4.57.6)
         os-version: ["ubuntu-22.04"]

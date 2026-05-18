@@ -92,7 +92,7 @@ jobs:
       id: select_onnxruntime_version
       run: |
         # ALL Supported versions must be selected by default
-        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.23.2\",\"1.24.2\"' }}]" >> ${GITHUB_OUTPUT}
+        echo "selected_onnxruntime_version=[${{ inputs.onnxruntime-version || '\"1.24.2\",\"1.25.1\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_onnxruntime_version=$(grep 'selected_onnxruntime_version' ${GITHUB_OUTPUT})"
     - name: Select image version for the new image
       id: select_image_version

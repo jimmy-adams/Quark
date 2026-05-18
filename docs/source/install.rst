@@ -44,11 +44,11 @@ We will install Quark from PyPI, which will pull in required dependencies.
 
    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
 
-Next, if you are using the ONNX-to-ONNX flow in Quark, please install ONNX Runtime. We recommend using an ONNX Runtime version ≥ 1.22.2 and ≤ 1.24.2 for compatibility.
+Next, if you are using the ONNX-to-ONNX flow in Quark, please install ONNX Runtime. We recommend using an ONNX Runtime version ≥ 1.22.2 and ≤ 1.25.1 for compatibility.
 
 .. code-block:: bash
 
-   pip install "onnxruntime>=1.22.2,<=1.24.2"
+   pip install "onnxruntime>=1.22.2,<=1.25.1"
 
 Next, if you are using the OnnxRuntime Gen AI (OGA) Flow for LLM models, please install ONNX Runtime Gen AI.
 
@@ -157,7 +157,7 @@ If neither of these combinations is available on your system, you may install wi
 Install ONNX Runtime
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-ONNX Runtime version >=1.23.2 and <=1.24.2 is required.
+ONNX Runtime version >=1.22.2 and <=1.25.1 is required.
 
 Windows
 """""""
