@@ -30,6 +30,75 @@ from quark.onnx.utils.file_utils import save_quantized_info
 logger = ScreenLogger(__name__)
 
 
+def _log_named_values(title: str, rows: list[tuple[str, Any]], label_width: int = 50) -> None:
+    """
+    Log named values in a formatted manner.
+
+    Args:
+        title: The title to display before the values.
+        rows: A list of tuples containing (label, value) pairs to be logged.
+        label_width: The width for formatting labels. Defaults to 50.
+
+    Returns:
+        None
+    """
+    lines = [f"{f'{label} ---':>{label_width}} {value}" for label, value in rows]
+    logger.info("\n".join([title, *lines]))
+
+
+def _log_time_info() -> None:
+    """
+    Log current time information.
+
+    Returns:
+        None
+    """
+    logger.info(f"Time information:\n{datetime.now()}")
+
+
+def _log_os_cpu_info() -> None:
+    """
+    Log OS and CPU information.
+
+    Returns:
+        None
+    """
+    _log_named_values(
+        "OS and CPU information:",
+        [
+            ("system", platform.system()),
+            ("node", platform.node()),
+            ("release", platform.release()),
+            ("version", platform.version()),
+            ("machine", platform.machine()),
+            ("processor", platform.processor()),
+        ],
+    )
+
+
+def _log_tools_version_info() -> None:
+    """
+    Log tools version information including Python, ONNX, ONNX Runtime, and Quark ONNX versions.
+
+    Returns:
+        None
+    """
+    _log_named_values(
+        "Tools version information:",
+        [
+            ("python", platform.python_version()),
+            ("onnx", onnx.__version__),  # type: ignore[attr-defined]
+            ("onnxruntime", ort.__version__),
+            ("quark.onnx", __version__),
+        ],
+    )
+
+
+def _log_quantized_config_info(**config: Any) -> None:
+    """Log quantization configuration as ``label --- value`` rows in caller order."""
+    _log_named_values("Quantized Configuration information:", list(config.items()))
+
+
 def print_quantize_static_info(
     model_input: str | Path | onnx.ModelProto,
     model_output: str | Path | None,
@@ -68,94 +137,46 @@ def print_quantize_static_info(
     print os_cpu, time, tool_version, quantized_configuration information.
     """
 
-    def _print_time_info() -> None:
-        """
-        print time information.
-        """
-        now = datetime.now()
-        print("[QUARK_INFO]: Time information:")
-        print(now)
-
-    def _print_os_cpu_info() -> None:
-        """
-        print os_cpu information.
-        """
-        system_info = platform.system()
-        node_info = platform.node()
-        release_info = platform.release()
-        version_info = platform.version()
-        machine_info = platform.machine()
-        processor_info = platform.processor()
-        print("[QUARK_INFO]: OS and CPU information:")
-        print("{:>50}".format("system ---"), system_info)
-        print("{:>50}".format("node ---"), node_info)
-        print("{:>50}".format("release ---"), release_info)
-        print("{:>50}".format("version ---"), version_info)
-        print("{:>50}".format("machine ---"), machine_info)
-        print("{:>50}".format("processor ---"), processor_info)
-
-    def _print_tools_version_info() -> None:
-        """
-        print tools version information.
-        """
-        python_version = platform.python_version()
-        onnx_version = onnx.__version__  # type: ignore[attr-defined]
-        onnxruntime_version = ort.__version__
-        quark_onnx_version = __version__
-        print("[QUARK_INFO]: Tools version information:")
-        print("{:>50}".format("python ---"), python_version)
-        print("{:>50}".format("onnx ---"), onnx_version)
-        print("{:>50}".format("onnxruntime ---"), onnxruntime_version)
-        print("{:>50}".format("quark.onnx ---"), quark_onnx_version)
-
-    def _print_quantized_config_info() -> None:
-        """
-        print quantized configuration information.
-        """
-        print("[QUARK_INFO]: Quantized Configuration information:")
-        print(
-            "{:>50}".format("model_input ---"),
-            type(model_input) if isinstance(model_input, onnx.ModelProto) else model_input,
-        )
-        print("{:>50}".format("model_output ---"), model_output)
-        print("{:>50}".format("calibration_data_reader ---"), calibration_data_reader)
-        print("{:>50}".format("calibration_data_path ---"), calibration_data_path)
-        print("{:>50}".format("quant_format ---"), quant_format)
-        print("{:>50}".format("input_nodes ---"), input_nodes)
-        print("{:>50}".format("output_nodes ---"), output_nodes)
-        print("{:>50}".format("op_types_to_quantize ---"), op_types_to_quantize)
-        print("{:>50}".format("extra_op_types_to_quantize ---"), extra_op_types_to_quantize)
-        print("{:>50}".format("per_channel ---"), per_channel)
-        print("{:>50}".format("reduce_range ---"), reduce_range)
-        print("{:>50}".format("activation_type ---"), activation_type)
-        print("{:>50}".format("weight_type ---"), weight_type)
-        print("{:>50}".format("nodes_to_quantize ---"), nodes_to_quantize)
-        print("{:>50}".format("nodes_to_exclude ---"), nodes_to_exclude)
-        print("{:>50}".format("subgraphs_to_exclude ---"), subgraphs_to_exclude)
-        print("{:>50}".format("optimize_model ---"), optimize_model)
-        print("{:>50}".format("use_external_data_format ---"), use_external_data_format)
-        print("{:>50}".format("calibrate_method ---"), calibrate_method)
-        print("{:>50}".format("execution_providers ---"), execution_providers)
-        print("{:>50}".format("enable_npu_cnn ---"), enable_npu_cnn)
-        print("{:>50}".format("enable_npu_transformer ---"), enable_npu_transformer)
-        print("{:>50}".format("specific_tensor_precision ---"), specific_tensor_precision)
-        print("{:>50}".format("debug_mode ---"), debug_mode)
-        print("{:>50}".format("convert_fp16_to_fp32 ---"), convert_fp16_to_fp32)
-        print("{:>50}".format("convert_nchw_to_nhwc ---"), convert_nchw_to_nhwc)
-        print("{:>50}".format("include_cle ---"), include_cle)
-        print("{:>50}".format("include_sq ---"), include_sq)
-        print("{:>50}".format("include_rotation ---"), include_rotation)
-        print("{:>50}".format("include_fast_ft ---"), include_fast_ft)
-        print("{:>50}".format("extra_options ---"), extra_options)
-
     if crypto_mode:
         return  # Print nothing in crypto mode
 
     try:
-        _print_time_info()
-        _print_os_cpu_info()
-        _print_tools_version_info()
-        _print_quantized_config_info()
+        _log_time_info()
+        _log_os_cpu_info()
+        _log_tools_version_info()
+        _log_quantized_config_info(
+            model_input=type(model_input) if isinstance(model_input, onnx.ModelProto) else model_input,
+            model_output=model_output,
+            calibration_data_reader=calibration_data_reader,
+            calibration_data_path=calibration_data_path,
+            quant_format=quant_format,
+            input_nodes=input_nodes,
+            output_nodes=output_nodes,
+            op_types_to_quantize=op_types_to_quantize,
+            extra_op_types_to_quantize=extra_op_types_to_quantize,
+            per_channel=per_channel,
+            reduce_range=reduce_range,
+            activation_type=activation_type,
+            weight_type=weight_type,
+            nodes_to_quantize=nodes_to_quantize,
+            nodes_to_exclude=nodes_to_exclude,
+            subgraphs_to_exclude=subgraphs_to_exclude,
+            optimize_model=optimize_model,
+            use_external_data_format=use_external_data_format,
+            calibrate_method=calibrate_method,
+            execution_providers=execution_providers,
+            enable_npu_cnn=enable_npu_cnn,
+            enable_npu_transformer=enable_npu_transformer,
+            specific_tensor_precision=specific_tensor_precision,
+            debug_mode=debug_mode,
+            convert_fp16_to_fp32=convert_fp16_to_fp32,
+            convert_nchw_to_nhwc=convert_nchw_to_nhwc,
+            include_cle=include_cle,
+            include_sq=include_sq,
+            include_rotation=include_rotation,
+            include_fast_ft=include_fast_ft,
+            extra_options=extra_options,
+        )
     except Exception:
         pass
 
@@ -179,75 +200,27 @@ def print_quantize_dynamic_info(
     print os_cpu, time, tool_version, quantized_configuration information.
     """
 
-    def _print_time_info() -> None:
-        """
-        print time information.
-        """
-        now = datetime.now()
-        print("[QUARK_INFO]: Time information:")
-        print(now)
-
-    def _print_os_cpu_info() -> None:
-        """
-        print os_cpu information.
-        """
-        system_info = platform.system()
-        node_info = platform.node()
-        release_info = platform.release()
-        version_info = platform.version()
-        machine_info = platform.machine()
-        processor_info = platform.processor()
-        print("[QUARK_INFO]: OS and CPU information:")
-        print("{:>50}".format("system ---"), system_info)
-        print("{:>50}".format("node ---"), node_info)
-        print("{:>50}".format("release ---"), release_info)
-        print("{:>50}".format("version ---"), version_info)
-        print("{:>50}".format("machine ---"), machine_info)
-        print("{:>50}".format("processor ---"), processor_info)
-
-    def _print_tools_version_info() -> None:
-        """
-        print tools version information.
-        """
-        python_version = platform.python_version()
-        onnx_version = onnx.__version__  # type: ignore[attr-defined]
-        onnxruntime_version = ort.__version__
-        quark_onnx_version = __version__
-        print("[QUARK_INFO]: Tools version information:")
-        print("{:>50}".format("python ---"), python_version)
-        print("{:>50}".format("onnx ---"), onnx_version)
-        print("{:>50}".format("onnxruntime ---"), onnxruntime_version)
-        print("{:>50}".format("quark.onnx ---"), quark_onnx_version)
-
-    def _print_quantized_config_info() -> None:
-        """
-        print quantized configuration information.
-        """
-        print("[QUARK_INFO]: Quantized Configuration information:")
-        print(
-            "{:>50}".format("model_input ---"),
-            type(model_input) if isinstance(model_input, onnx.ModelProto) else model_input,
-        )
-        print("{:>50}".format("model_output ---"), model_output)
-        print("{:>50}".format("op_types_to_quantize ---"), op_types_to_quantize)
-        print("{:>50}".format("per_channel ---"), per_channel)
-        print("{:>50}".format("reduce_range ---"), reduce_range)
-        print("{:>50}".format("weight_type ---"), weight_type)
-        print("{:>50}".format("nodes_to_quantize ---"), nodes_to_quantize)
-        print("{:>50}".format("nodes_to_exclude ---"), nodes_to_exclude)
-        print("{:>50}".format("subgraphs_to_exclude ---"), subgraphs_to_exclude)
-        print("{:>50}".format("use_external_data_format ---"), use_external_data_format)
-        print("{:>50}".format("debug_mode ---"), debug_mode)
-        print("{:>50}".format("extra_options ---"), extra_options)
-
     if crypto_mode:
         return  # Print nothing in crypto mode
 
     try:
-        _print_time_info()
-        _print_os_cpu_info()
-        _print_tools_version_info()
-        _print_quantized_config_info()
+        _log_time_info()
+        _log_os_cpu_info()
+        _log_tools_version_info()
+        _log_quantized_config_info(
+            model_input=type(model_input) if isinstance(model_input, onnx.ModelProto) else model_input,
+            model_output=model_output,
+            op_types_to_quantize=op_types_to_quantize,
+            per_channel=per_channel,
+            reduce_range=reduce_range,
+            weight_type=weight_type,
+            nodes_to_quantize=nodes_to_quantize,
+            nodes_to_exclude=nodes_to_exclude,
+            subgraphs_to_exclude=subgraphs_to_exclude,
+            use_external_data_format=use_external_data_format,
+            debug_mode=debug_mode,
+            extra_options=extra_options,
+        )
     except Exception:
         pass
 

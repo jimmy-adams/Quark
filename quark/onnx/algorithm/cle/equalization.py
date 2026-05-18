@@ -189,7 +189,7 @@ def _cross_layer_equalize(
         else:
             # Handle the case where head_b_data is None
             # You might want to set a default value or skip the operation
-            print("Warning: head_b_data is None, skipping scaling operation")
+            logger.warning("head_b_data is None, skipping scaling operation")
         if head_b_data is not None:
             head_b_initializer = numpy_helper.from_array(head_b_data, head_w_b[1].name)
         model.initializer.remove(head_w_b[1])
