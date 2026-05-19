@@ -12,18 +12,32 @@ Skill system for Quark task routing, PTQ planning, workflow orchestration, and g
 
 ## Directory Layout
 
+Every layer is subdivided by **backend scope**: `shared/`, `torch/`, `onnx/`. Skills under `<scope>/` carry the matching name infix (`quark-torch-*` / `quark-onnx-*` / bare `quark-*`).
+
 ```text
 .claude/
-├── skills/                 # User-facing entry stubs (auto-discovered by Claude Code)
-└── skills-impl/            # This directory — actual skill bodies
-    ├── l0-foundation/      # quark-env-preflight, quark-workspace-validate
-    ├── l1-atomic/          # quark-router, quark-install, quark-pytorch-install,
-    │                       # quark-model-intake, quark-torch-quant-plan,
-    │                       # quark-llm-eval, quark-export, quark-debug
-    ├── l2-workflows/       # quark-llm-ptq-workflow
-    ├── l3-recipes/         # (placeholder for deployment-specific compositions)
-    ├── meta/               # quark-skill-sync, quark-doc-drift-check, quark-eval-runner
-    └── shared/             # contracts/, templates/
+├── skills/                          # User-facing entry stubs (1:1 with implementations)
+└── skills-impl/                     # This directory — actual skill bodies
+    ├── l0-foundation/
+    │   └── shared/                  # quark-env-preflight, quark-workspace-validate
+    ├── l1-atomic/
+    │   ├── shared/                  # quark-install
+    │   ├── torch/                   # quark-torch-router, quark-torch-install,
+    │   │                            # quark-torch-model-intake, quark-torch-quant-plan,
+    │   │                            # quark-torch-llm-eval, quark-torch-export,
+    │   │                            # quark-torch-debug, quark-torch-result-validator,
+    │   │                            # quark-torch-file2file-quantization
+    │   └── onnx/                    # (empty — owned by ONNX team)
+    ├── l2-workflows/
+    │   ├── torch/                   # quark-torch-llm-ptq-workflow
+    │   └── onnx/                    # (empty — owned by ONNX team)
+    ├── l3-recipes/                  # (placeholder for deployment-specific compositions)
+    ├── meta/
+    │   ├── shared/                  # quark-skill-creator
+    │   ├── torch/                   # quark-torch-skill-sync, quark-torch-doc-drift-check,
+    │   │                            # quark-torch-eval-runner
+    │   └── onnx/                    # (empty — owned by ONNX team)
+    └── shared/                      # contracts/, templates/ (cross-skill resources, not skills)
 ```
 
 Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skills/README.md). Sample prompts live in [`examples/agent_skills/prompts/`](../../examples/agent_skills/prompts/). To add or modify a skill, see [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -42,25 +56,27 @@ Skill-system narrative docs live in [`docs/agent_skills/`](../../docs/agent_skil
 
 ### User-facing (entry points in `.claude/skills/`)
 
-| Skill | Triggers on |
-|-------|-------------|
-| `quark-ptq` | "quantize my model", "FP8", "INT4", full PTQ pipeline |
-| `quark-env-preflight` | "check my environment", "what GPU do I have" |
-| `quark-install` | "install Quark", "pip install amd-quark" |
-| `quark-pytorch-install` | "install PyTorch", "torch version mismatch" |
-| `quark-model-intake` | "analyze my model", "is this model supported" |
-| `quark-export` | "export model", "convert to GGUF/ONNX" |
-| `quark-debug` | error messages, stack traces, "PTQ failed" |
+| Skill | Backend | Triggers on |
+|-------|---------|-------------|
+| `quark-torch-ptq` | torch | "quantize my model", "FP8", "INT4", full PTQ pipeline |
+| `quark-torch-install` | torch | "install PyTorch", "torch version mismatch" |
+| `quark-torch-model-intake` | torch | "analyze my model", "is this model supported" |
+| `quark-torch-export` | torch | "export model", "convert to GGUF/ONNX (output)" |
+| `quark-torch-debug` | torch | torch tracebacks, "PTQ failed", CUDA OOM |
+| `quark-torch-result-validator` | torch | "validate quantized output", "verify exported weights" |
+| `quark-torch-llm-eval` | torch | "evaluate this model", "run gsm8k/mmlu" |
+| `quark-torch-file2file-quantization` | torch | "file2file", large safetensors, low-memory quant |
+| `quark-install` | shared | "install Quark", "pip install amd-quark" |
+| `quark-env-preflight` | shared | "check my environment", "what GPU do I have" |
 
 ### Internal (no entry point, referenced by workflows)
 
-- `quark-router` — intent routing (L1)
-- `quark-workspace-validate` — path validation (L0)
-- `quark-torch-quant-plan` — scheme selection (L1)
-- `quark-llm-eval` — LLM quality evaluation, e.g. perplexity, MMLU (L1)
-- `quark-llm-ptq-workflow` — Torch LLM PTQ orchestrator (L2, backs `quark-ptq`)
-- `quark-skill-sync`, `quark-doc-drift-check`, `quark-eval-runner` — governance (meta)
-- `quark-skill-creator` — authoring assistant for new skills, enforces format contract (meta)
+- `quark-torch-router` (L1/torch) — intent routing
+- `quark-workspace-validate` (L0/shared) — path validation
+- `quark-torch-quant-plan` (L1/torch) — scheme selection
+- `quark-torch-llm-ptq-workflow` (L2/torch) — Torch LLM PTQ orchestrator (backs `quark-torch-ptq`)
+- `quark-torch-skill-sync` / `quark-torch-doc-drift-check` / `quark-torch-eval-runner` (meta/torch) — governance
+- `quark-skill-creator` (meta/shared) — authoring assistant for new skills, enforces format contract
 
 ## Core Contracts
 

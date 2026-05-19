@@ -44,13 +44,13 @@ Required characteristics:
 
 Examples:
 
-- `quark-router`
-- `quark-pytorch-install`
+- `quark-torch-router`
+- `quark-torch-install`
 - `quark-install`
-- `quark-model-intake`
+- `quark-torch-model-intake`
 - `quark-torch-quant-plan`
-- `quark-export`
-- `quark-debug`
+- `quark-torch-export`
+- `quark-torch-debug`
 
 ### L2 Workflows
 
@@ -65,7 +65,7 @@ Required characteristics:
 
 Examples:
 
-- `quark-llm-ptq-workflow`
+- `quark-torch-llm-ptq-workflow`
 
 ### L3 Recipes
 
@@ -95,15 +95,16 @@ Required characteristics:
 
 Examples:
 
-- `quark-skill-sync`
-- `quark-eval-runner`
-- `quark-doc-drift-check`
+- `quark-torch-skill-sync`
+- `quark-torch-eval-runner`
+- `quark-torch-doc-drift-check`
 
 ## Naming Rules
 
 - Use lowercase kebab-case for skill identifiers.
 - Prefix all skills with `quark-`.
-- Prefer verbs or action-bearing nouns after the prefix: `quark-install`, `quark-debug`.
+- **Backend-specific skills carry a backend infix**: `quark-<backend>-<verb>` (e.g. `quark-torch-ptq`, `quark-onnx-ptq`). Backend-agnostic shared skills use the bare form `quark-<verb>` (e.g. `quark-install`, `quark-env-preflight`).
+- Prefer verbs or action-bearing nouns after the prefix / backend infix: `quark-install`, `quark-torch-debug`.
 - Reserve `*-workflow` suffix for L2 orchestrators only.
 - Reserve `*-recipe` suffix for L3 recipes that target a specific deployment context.
 - Reserve `*-sync`, `*-eval-*`, and `*-drift-*` style names for `meta` governance skills.
@@ -111,14 +112,24 @@ Examples:
 
 ## Directory Rules
 
-Each skill lives in its own directory:
+Each skill lives in its own directory, grouped first by layer and then by **backend scope**:
 
 ```text
-.claude/skills-impl/<layer>/<skill-name>/
+.claude/skills-impl/<layer>/<scope>/<skill-name>/
+                              ↑
+                       shared | torch | onnx
 └── SKILL.md
 ```
 
-Optional adjacent files are allowed for examples, checklists, and helper notes, but shared conventions must live under `.claude/skills-impl/shared/`.
+`<scope>` applies to **every layer including `meta/`** — drift checks, sync, and smoke-tests target backend-specific upstream source and CLI flags, so they must be partitioned by backend just like atomic skills. Only truly backend-agnostic skills (e.g. `quark-install` which installs the `amd-quark` package itself, format/template tooling) live under `shared/`.
+
+The skill name's backend infix must match the parent `<scope>/` directory:
+
+- `<scope>/torch/quark-torch-*/`
+- `<scope>/onnx/quark-onnx-*/`
+- `<scope>/shared/quark-*/` (no infix)
+
+Optional adjacent files are allowed for examples, checklists, and helper notes, but cross-skill shared conventions and contract schemas live under `.claude/skills-impl/shared/`.
 
 ## Release Gate For MVP
 

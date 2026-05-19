@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "session_context",
-  "description": "Per-session user intent and routing decision. Owned exclusively by quark-router. Hardware, workspace, and install facts live in their own artifacts referenced via the *_ref fields.",
+  "description": "Per-session user intent and routing decision. Owned exclusively by quark-torch-router. Hardware, workspace, and install facts live in their own artifacts referenced via the *_ref fields.",
   "type": "object",
   "required": [
     "user_goal",
@@ -16,11 +16,11 @@
     "workflow": {
       "type": "string",
       "enum": [
-        "quark-llm-ptq-workflow",
-        "quark-pytorch-install",
+        "quark-torch-llm-ptq-workflow",
+        "quark-torch-install",
         "quark-install",
-        "quark-export",
-        "quark-debug"
+        "quark-torch-export",
+        "quark-torch-debug"
       ]
     },
     "constraints": {
@@ -59,7 +59,7 @@
         "string",
         "null"
       ],
-      "description": "Path to pytorch_install_result.json once quark-pytorch-install has run."
+      "description": "Path to pytorch_install_result.json once quark-torch-install has run."
     },
     "quark_install_result_ref": {
       "type": [

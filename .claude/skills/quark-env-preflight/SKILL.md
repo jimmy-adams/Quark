@@ -6,4 +6,4 @@ description: >
   assumption is unconfirmed. Also trigger before any install/quantization step where hardware facts are missing.
 ---
 
-Read and follow the instructions in `.claude/skills-impl/l0-foundation/quark-env-preflight/SKILL.md`.
+Read and follow the instructions in `.claude/skills-impl/l0-foundation/shared/quark-env-preflight/SKILL.md`.

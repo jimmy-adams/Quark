@@ -15,9 +15,9 @@ This doc covers two layers: the **governance loop** (when and how to react to up
 
 ### Loop
 
-1. Run `quark-doc-drift-check` to identify likely documentation or contract drift.
-2. If drift is confirmed, run `quark-skill-sync` to classify affected skills and update dependency references.
-3. Run `quark-eval-runner` on the four MVP evaluation classes.
+1. Run `quark-torch-doc-drift-check` to identify likely documentation or contract drift.
+2. If drift is confirmed, run `quark-torch-skill-sync` to classify affected skills and update dependency references.
+3. Run `quark-torch-eval-runner` on the four MVP evaluation classes.
 4. Publish a `validation_report.md` summarizing pass, fail, and follow-up work.
 
 ### Required Outputs

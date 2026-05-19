@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "pytorch_install_result",
-  "description": "Outcome of quark-pytorch-install: which PyTorch build was installed and whether it verified.",
+  "description": "Outcome of quark-torch-install: which PyTorch build was installed and whether it verified.",
   "type": "object",
   "required": [
     "status",

@@ -10,4 +10,4 @@ description: >
   "register LLMTemplate externally".
 ---
 
-Read and follow the instructions in `.claude/skills-impl/l1-atomic/quark-torch-file2file-quantization/SKILL.md`.
+Read and follow the instructions in `.claude/skills-impl/l1-atomic/torch/quark-torch-file2file-quantization/SKILL.md`.

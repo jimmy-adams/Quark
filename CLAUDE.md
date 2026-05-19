@@ -30,12 +30,12 @@ User-facing skills:
 
 | Skill | Triggers on |
 |-------|-------------|
-| `quark-ptq` | "quantize my model", "FP8", "INT4", full PTQ pipeline |
+| `quark-torch-ptq` | "quantize my model", "FP8", "INT4", full PTQ pipeline |
 | `quark-env-preflight` | "check my environment", "what GPU do I have" |
 | `quark-install` | "install Quark", "pip install amd-quark" |
-| `quark-pytorch-install` | "install PyTorch", "torch version mismatch" |
-| `quark-debug` | error messages, stack traces, "PTQ failed" |
-| `quark-export` | "export model", "convert to GGUF/ONNX" |
-| `quark-model-intake` | "analyze my model", "is this model supported" |
+| `quark-torch-install` | "install PyTorch", "torch version mismatch" |
+| `quark-torch-debug` | error messages, stack traces, "PTQ failed" |
+| `quark-torch-export` | "export model", "convert to GGUF/ONNX" |
+| `quark-torch-model-intake` | "analyze my model", "is this model supported" |
 
 See [.claude/skills-impl/README.md](.claude/skills-impl/README.md) for the full skill list and layering rules, and [.claude/skills-impl/CONTRIBUTING.md](.claude/skills-impl/CONTRIBUTING.md) for how to add a new skill.
