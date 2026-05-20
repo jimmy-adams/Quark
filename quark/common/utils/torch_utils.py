@@ -14,23 +14,21 @@ from packaging import version
 
 
 def is_torch_higher_or_equal(min_version: str) -> bool:
-    """Return ``True`` when the running PyTorch is ``>= min_version``.
+    """Return ``True`` when the running PyTorch's base release is ``>= min_version``.
 
-    Robust against local-version suffixes (``+cu124``, ``+rocm7.1``, ``+cpu``)
-    and malformed strings - any parse failure degrades to ``False``. The
-    version-compare logic is deliberately consolidated here so both runtime
+    Compares ``.base_version`` (e.g. ``"2.10.0"`` from ``"2.10.0.dev20260101"``)
+    so PEP 440 pre-release/dev/post segments don't gate below their final
+    release — torch nightly and ``rcN`` builds carry the stable-ABI headers
+    from the same branch as ``2.10.0``, so they must gate identically.
+
+    Local-version suffixes (``+cu124``, ``+rocm7.1``) are stripped before
+    parsing; any parse failure degrades to ``False``. Shared by the runtime
     capability probes and the pytest skip decorator
-    (``require_torch_higher_or_equal`` in
-    ``quark.common.utils.testing_utils``) share one implementation.
-
-    The stable-ABI custom-ops surface (``torch.ops.quark_custom_ops``) is
-    only registered on PyTorch >= 2.10, so callers that need to gate on
-    that capability should pass ``"2.10"`` here (or - for tests - apply
-    the ``@require_torch_higher_or_equal("2.10")`` decorator instead).
+    (``require_torch_higher_or_equal`` in ``quark.common.utils.testing_utils``).
     """
     try:
-        running = version.parse(torch.__version__.split("+", 1)[0])
-        return running >= version.parse(min_version)
+        running_base = version.parse(torch.__version__.split("+", 1)[0]).base_version
+        return version.parse(running_base) >= version.parse(min_version)
     except (version.InvalidVersion, AttributeError, TypeError):
         return False
 

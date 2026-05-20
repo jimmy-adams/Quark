@@ -29,6 +29,16 @@ _V = "quark.common.utils.torch_utils"
         ("2.11.1", "2.10", True),
         ("2.9.0+cpu", "2.10", False),
         ("2.10.0", "2.10.1", False),
+        # Pre-release/dev/post within the same base release must gate True —
+        # nightly + rcN ship the stable-ABI headers from the 2.10 branch.
+        # A strict PEP 440 compare would say False; ``.base_version`` dodges that.
+        ("2.10.0.dev20260101", "2.10", True),
+        ("2.10.0rc1", "2.10", True),
+        ("2.10.0a1", "2.10", True),
+        ("2.10.0.post1", "2.10", True),
+        # The carve-out is scoped to the same base release: nightlies of an
+        # OLDER major.minor still gate False.
+        ("2.9.0.dev20260101", "2.10", False),
         # Parse failures on either side degrade to False rather than raising.
         ("not-a-version", "2.10", False),
         ("2.10.0", "not-a-version", False),
