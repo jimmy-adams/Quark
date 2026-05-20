@@ -119,7 +119,10 @@ function Set-Conda {
 
     ${condaBin} = "${CondaDir}\condabin\conda.bat"
     Write-Host "Creating conda environment ${CondaEnvName} with Python ${PythonVersion}..."
-    & "${condaBin}" create --override-channels -c conda-forge -y -n ${CondaEnvName} "python=${PythonVersion}"
+    # ``pip`` is requested explicitly because the conda-forge ``python`` package no
+    # longer pulls it in by default; without it, downstream Install-Requirements /
+    # Install-OnnxRuntime calls fail with ``pip.exe is not recognized``.
+    & "${condaBin}" create --override-channels -c conda-forge -y -n ${CondaEnvName} "python=${PythonVersion}" pip
     if (${LASTEXITCODE} -ne 0) {
         Write-Error "Failed to create conda environment ${CondaEnvName}"
         exit 1
@@ -130,6 +133,20 @@ function Set-Conda {
     ${env:PATH} = "${env:CONDA_PREFIX}\Scripts;${env:CONDA_PREFIX}\Library\bin;${env:PATH}"
     ${env:CONDA_DEFAULT_ENV} = "${CondaEnvName}"
     ${env:CONDA_PREFIX} = "${CondaDir}\envs\${CondaEnvName}"
+
+    # Safety net: if pip.exe is somehow missing from the freshly-created env (e.g.
+    # a prebuilt CI image with a pre-existing env where pip was never installed),
+    # install it via conda before any pip-based step runs. Mirrors the Linux
+    # ``install_quark.sh`` set_conda safety net.
+    ${pipExe} = "${env:CONDA_PREFIX}\Scripts\pip.exe"
+    if (-not (Test-Path ${pipExe})) {
+        Write-Host "[Set-Conda] pip.exe missing from ${env:CONDA_PREFIX}; installing it into the env."
+        & "${condaBin}" install -y -n ${CondaEnvName} pip
+        if (${LASTEXITCODE} -ne 0) {
+            Write-Error "Failed to install pip into ${CondaEnvName}"
+            exit 1
+        }
+    }
 
     # Install PyTorch first to ensure correct accelerator variant is selected
     # This must happen before other dependencies that may depend on PyTorch
