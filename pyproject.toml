@@ -227,6 +227,10 @@ source = [
     "*/quark/onnx/tools/*",
     "*/quark/torch/kernel/mx/triton.py",
     "*/test/*",
+    # Residual in-source test scaffolds (run as __main__ scripts, not collected by pytest).
+    "*/quark/onnx/algorithm/finetuning/torch_utils_test.py",
+    "*/quark/onnx/algorithm/finetuning/create_torch/create_model_test.py",
+    "*/quark/onnx/optimizations/model_transformer_test.py",
   ]
   # concurrency = multiprocessing
 
