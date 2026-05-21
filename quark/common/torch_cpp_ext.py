@@ -9,6 +9,7 @@ Source lists live in ``quark.common.torch_cpp_build_specs``; this module is back
 
 from __future__ import annotations
 
+import contextlib
 import os
 import platform
 import site
@@ -168,6 +169,89 @@ def load_stable_abi_library(
             return True
 
     return False
+
+
+def jit_compile_legacy_library(
+    *,
+    name: str,
+    build_directory: str | None,
+    sources: Sequence[str],
+    include_paths: Sequence[str],
+    label: str,
+    use_cuda: bool,
+    extra_cflags: list[str],
+    extra_cuda_cflags: list[str],
+    import_error_is_success: bool = False,
+) -> None:
+    """Shared legacy (pybind11) JIT build pipeline for the onnx custom-ops wrappers.
+
+    ``use_cuda=True`` appends ``-DUSE_CUDA`` to both cflags lists *only* off-HIP:
+    on HIP, cpp_extension auto-defines ``USE_ROCM`` and legacy kernels gate
+    ``USE_CUDA`` separately, so adding it would mis-route the build. CPU
+    builds append ``-DNO_GPU`` instead. All appends are reverted on exit.
+
+    ``import_error_is_success=True`` flips ``ImportError`` into a success
+    log — ``-DNO_GPU`` pybind11 builds raise it when the ``.so`` has no
+    python init, which is the expected CPU-only outcome.
+
+    GPU compile failures (``use_cuda=True``) additionally emit a backend-aware
+    hint naming the env vars most likely to matter (CUDA vs HIP); see
+    :func:`_gpu_env_hint`. CPU failures don't get the hint because the
+    underlying exception is already self-explanatory and there's no
+    equivalent env-var checklist for the host C++ toolchain.
+    """
+    from torch.utils.cpp_extension import load
+
+    appended: list[tuple[list[str], str]] = []
+    if not use_cuda:
+        extra_cflags.append("-DNO_GPU")
+        appended.append((extra_cflags, "-DNO_GPU"))
+    elif not torch.version.hip:
+        extra_cflags.append("-DUSE_CUDA")
+        extra_cuda_cflags.append("-DUSE_CUDA")
+        appended.extend([(extra_cflags, "-DUSE_CUDA"), (extra_cuda_cflags, "-DUSE_CUDA")])
+
+    flavour = "GPU" if use_cuda else "CPU"
+    try:
+        logger.info(f"Start compiling {flavour} version of {label} library (JIT fallback).")
+        load(
+            name=name,
+            sources=list(sources),
+            build_directory=build_directory,
+            extra_cuda_cflags=extra_cuda_cflags,
+            extra_cflags=extra_cflags,
+            extra_include_paths=list(include_paths),
+            verbose=False,
+        )
+        logger.info(f"{flavour} version of {label} library compiled successfully (JIT fallback).")
+    except Exception as e:
+        if import_error_is_success and isinstance(e, ImportError):
+            logger.info(f"{flavour} version of {label} library compiled successfully (JIT fallback).")
+        else:
+            suffix = ", the custom ops can only run on the CPU." if use_cuda else ""
+            logger.warning(f"{flavour} version of {label} library compilation failed: {e}{suffix}")
+            if use_cuda:
+                logger.warning(_gpu_env_hint())
+    finally:
+        for lst, flag in appended:
+            with contextlib.suppress(ValueError):
+                lst.remove(flag)
+
+
+def _gpu_env_hint() -> str:
+    """Backend-aware env-var checklist appended after GPU compile failures.
+
+    Names the variables most likely to be the actual fix; the exception text
+    one line above remains the primary diagnostic. HIP vs CUDA is dispatched
+    on ``torch.version.hip`` to avoid pointing CUDA users at ROCm vars and
+    vice versa.
+    """
+    if torch.version.hip:
+        return (
+            "If the failure looks environment-related, check ROCM_PATH, "
+            "PYTORCH_ROCM_ARCH, and HSA_OVERRIDE_GFX_VERSION."
+        )
+    return "If the failure looks environment-related, check CUDA_HOME, TORCH_CUDA_ARCH_LIST, and that nvcc is on PATH."
 
 
 def compose_compile_flags(

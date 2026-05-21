@@ -194,6 +194,156 @@ def test_load_stable_abi_library_returns_false_when_all_sources_missing(
     assert seen == expected_gpu_flavours_queried
 
 
+# --- jit_compile_legacy_library ---
+
+
+_FAKE_LEGACY_KWARGS = dict(
+    name="quark_test_legacy",
+    build_directory="/fake/build",
+    sources=["/fake/a.cc", "/fake/a.cu"],
+    include_paths=["/fake/include"],
+    label="test",
+)
+
+
+@pytest.fixture
+def jit_legacy_patches():
+    """Patch lazy-imported ``cpp_extension.load`` + ``torch.version.hip`` so the HIP branch is reachable on CPU CI."""
+    with (
+        patch("torch.utils.cpp_extension.load") as load,
+        patch(f"{C}.torch") as mock_torch,
+    ):
+        mock_torch.version.hip = None
+        yield SimpleNamespace(load=load, torch=mock_torch)
+
+
+def _snapshot_load_kwargs(mock_load) -> dict[str, list[str]]:
+    """Capture ``extra_*`` lists at the moment ``load`` is called; the
+    helper's ``finally`` block restores them, so post-call assertions on
+    the caller's list would always see them empty."""
+    snapshot: dict[str, list[str]] = {}
+    mock_load.side_effect = lambda **kwargs: snapshot.update(
+        {k: list(v) for k, v in kwargs.items() if k.startswith("extra_")}
+    )
+    return snapshot
+
+
+@pytest.mark.parametrize(
+    "use_cuda,hip,want_cflag_defines,want_cuda_cflag_defines",
+    [
+        pytest.param(False, None, {"-DNO_GPU"}, set(), id="cpu_appends_no_gpu"),
+        pytest.param(True, None, {"-DUSE_CUDA"}, {"-DUSE_CUDA"}, id="gpu_non_hip_appends_use_cuda_to_both"),
+        # HIP: cpp_extension auto-defines ``USE_ROCM`` and legacy kernels gate
+        # ``USE_CUDA`` separately, so appending it would mis-route the build.
+        pytest.param(True, "5.7", set(), set(), id="gpu_hip_appends_nothing"),
+    ],
+)
+def test_jit_legacy_flag_append_and_restore(
+    jit_legacy_patches, use_cuda, hip, want_cflag_defines, want_cuda_cflag_defines
+):
+    jit_legacy_patches.torch.version.hip = hip
+    extra_cflags: list[str] = []
+    extra_cuda_cflags: list[str] = []
+    snapshot = _snapshot_load_kwargs(jit_legacy_patches.load)
+    torch_cpp_ext.jit_compile_legacy_library(
+        **_FAKE_LEGACY_KWARGS,
+        use_cuda=use_cuda,
+        extra_cflags=extra_cflags,
+        extra_cuda_cflags=extra_cuda_cflags,
+    )
+    all_defines = {"-DUSE_CUDA", "-DNO_GPU"}
+    assert set(snapshot["extra_cflags"]) & all_defines == want_cflag_defines
+    assert set(snapshot["extra_cuda_cflags"]) & all_defines == want_cuda_cflag_defines
+    # Caller-owned lists must be untouched on return so subsequent compile
+    # passes can't inherit stale defines.
+    assert extra_cflags == []
+    assert extra_cuda_cflags == []
+
+
+@pytest.mark.parametrize(
+    "import_error_is_success,exception",
+    [
+        # Two distinct except-branches: ImportError + opt-in routes to the
+        # info-log success path; anything else routes to the warning path.
+        pytest.param(True, ImportError("no init"), id="import_error_treated_as_success"),
+        pytest.param(False, OSError("no compiler"), id="non_import_error_swallowed_as_warning"),
+    ],
+)
+def test_jit_legacy_failures_never_propagate(jit_legacy_patches, import_error_is_success, exception):
+    # Propagating would brick ``import quark.onnx`` on a host that can't build.
+    jit_legacy_patches.load.side_effect = exception
+    torch_cpp_ext.jit_compile_legacy_library(
+        **_FAKE_LEGACY_KWARGS,
+        use_cuda=False,
+        extra_cflags=[],
+        extra_cuda_cflags=[],
+        import_error_is_success=import_error_is_success,
+    )
+
+
+@pytest.mark.parametrize(
+    "use_cuda,hip,import_error_is_success,exception,expect_hint_substrs",
+    [
+        # GPU + CUDA host: name CUDA-side env vars only.
+        pytest.param(
+            True, None, False, OSError("no compiler"), ("CUDA_HOME", "TORCH_CUDA_ARCH_LIST", "nvcc"), id="gpu_cuda"
+        ),
+        # GPU + HIP host: name ROCm-side env vars only — pointing HIP users
+        # at CUDA_HOME would be misleading.
+        pytest.param(True, "5.7", False, OSError("no compiler"), ("ROCM_PATH", "PYTORCH_ROCM_ARCH"), id="gpu_hip"),
+        # CPU failure: no GPU hint — the underlying exception is already
+        # actionable and there's no env-var checklist for the host toolchain.
+        pytest.param(False, None, False, OSError("no compiler"), (), id="cpu_no_hint"),
+        # ImportError-as-success on CPU: routed to the info-log branch, so the
+        # warning + hint must not fire at all.
+        pytest.param(False, None, True, ImportError("no init"), (), id="cpu_import_error_success_no_hint"),
+    ],
+)
+def test_jit_legacy_gpu_env_hint(
+    jit_legacy_patches, use_cuda, hip, import_error_is_success, exception, expect_hint_substrs
+):
+    jit_legacy_patches.torch.version.hip = hip
+    jit_legacy_patches.load.side_effect = exception
+    with patch(f"{C}.logger.warning") as mock_warn:
+        torch_cpp_ext.jit_compile_legacy_library(
+            **_FAKE_LEGACY_KWARGS,
+            use_cuda=use_cuda,
+            extra_cflags=[],
+            extra_cuda_cflags=[],
+            import_error_is_success=import_error_is_success,
+        )
+    hint_calls = [c for c in mock_warn.call_args_list if "environment-related" in str(c)]
+    if not expect_hint_substrs:
+        assert hint_calls == []
+        return
+    assert len(hint_calls) == 1, f"expected exactly one env-hint warning, got: {mock_warn.call_args_list}"
+    hint_text = str(hint_calls[0])
+    for substr in expect_hint_substrs:
+        assert substr in hint_text, f"missing {substr!r} in hint: {hint_text}"
+    # Cross-backend leakage check: HIP hosts must not be told to check
+    # CUDA_HOME and CUDA hosts must not be told to check ROCM_PATH.
+    forbidden = "ROCM_PATH" if hip is None else "CUDA_HOME"
+    assert forbidden not in hint_text
+
+
+def test_jit_legacy_forwards_load_kwargs(jit_legacy_patches):
+    # Pins the contract the onnx wrappers depend on: sources / include_paths /
+    # build_directory / name reach ``cpp_extension.load`` unchanged. Keeps the
+    # "ORT headers stay out of extra_include_paths" regression transitive.
+    torch_cpp_ext.jit_compile_legacy_library(
+        **_FAKE_LEGACY_KWARGS,
+        use_cuda=False,
+        extra_cflags=[],
+        extra_cuda_cflags=[],
+    )
+    kwargs = jit_legacy_patches.load.call_args.kwargs
+    assert kwargs["name"] == _FAKE_LEGACY_KWARGS["name"]
+    assert kwargs["sources"] == _FAKE_LEGACY_KWARGS["sources"]
+    assert kwargs["build_directory"] == _FAKE_LEGACY_KWARGS["build_directory"]
+    assert kwargs["extra_include_paths"] == _FAKE_LEGACY_KWARGS["include_paths"]
+    assert kwargs["verbose"] is False
+
+
 # --- set_rocm_user_architecture ---
 #
 # Each test patches ``torch_cpp_ext.torch.version`` so the HIP-gated branch

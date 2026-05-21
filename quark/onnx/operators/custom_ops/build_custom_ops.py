@@ -41,7 +41,7 @@ from quark.common.torch_cpp_build_specs.onnx_ops import (
     stable_abi_include_paths,
     torch_legacy_jit_sources,
 )
-from quark.common.torch_cpp_ext import compose_compile_flags
+from quark.common.torch_cpp_ext import compose_compile_flags, jit_compile_legacy_library
 from quark.common.utils.log import ScreenLogger, log_errors
 from quark.common.utils.torch_utils import torch_supports_stable_abi
 
@@ -63,59 +63,33 @@ def compile_custom_op_cpu_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """JIT-compile the CPU ORT custom-ops library; includes pybind11 torch surface iff ``-DTORCH_OP``."""
-    extra_cflags.append("-DNO_GPU")  # higher priority than USE_ROCM
-    try:
-        sources_list = ort_lib_jit_sources(use_cuda=False, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags)
-        logger.info("Start compiling CPU version of custom ops library (JIT fallback).")
-        load(
-            name=name,
-            sources=sources_list,
-            build_directory=build_directory,
-            extra_cuda_cflags=extra_cuda_cflags,
-            extra_cflags=extra_cflags,
-            extra_include_paths=stable_abi_include_paths(),
-            verbose=False,
-        )
-        logger.info("CPU version of custom ops library compiled successfully (JIT fallback).")
-    except Exception as e:
-        if isinstance(e, ImportError):
-            logger.info("CPU version of custom ops library compiled successfully (JIT fallback).")
-        else:
-            logger.warning(f"CPU version of custom ops library compilation failed: {str(e)}")
-    extra_cflags.remove("-DNO_GPU")
+    jit_compile_legacy_library(
+        name=name,
+        build_directory=build_directory,
+        sources=ort_lib_jit_sources(use_cuda=False, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags),
+        include_paths=stable_abi_include_paths(),
+        label="custom ops",
+        use_cuda=False,
+        extra_cflags=extra_cflags,
+        extra_cuda_cflags=extra_cuda_cflags,
+        import_error_is_success=True,
+    )
 
 
 def compile_custom_op_gpu_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """JIT-compile the GPU ORT custom-ops library; includes pybind11 torch surface iff ``-DTORCH_OP``."""
-    # cpp_extension auto-defines USE_ROCM on HIP; legacy kernels gate on
-    # USE_CUDA vs USE_ROCM separately, so we do NOT add -DUSE_CUDA on ROCm.
-    if torch.version.hip:
-        pass
-    else:
-        extra_cflags.append("-DUSE_CUDA")
-        extra_cuda_cflags.append("-DUSE_CUDA")
-    try:
-        sources_list = ort_lib_jit_sources(use_cuda=True, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags)
-        logger.info("Start compiling GPU version of custom ops library (JIT fallback).")
-        load(
-            name=name,
-            sources=sources_list,
-            build_directory=build_directory,
-            extra_cuda_cflags=extra_cuda_cflags,
-            extra_cflags=extra_cflags,
-            extra_include_paths=stable_abi_include_paths(),
-            verbose=False,
-        )
-        logger.info("GPU version of custom ops library compiled successfully (JIT fallback).")
-    except Exception as e:
-        logger.warning(
-            "GPU version of custom ops library compilation failed:"
-            + str(e)
-            + ", the custom ops can only run on the CPU."
-        )
-        logger.warning("Please check if the GPU environment variables are set correctly.")
+    jit_compile_legacy_library(
+        name=name,
+        build_directory=build_directory,
+        sources=ort_lib_jit_sources(use_cuda=True, include_legacy_torch_ops="-DTORCH_OP" in extra_cflags),
+        include_paths=stable_abi_include_paths(),
+        label="custom ops",
+        use_cuda=True,
+        extra_cflags=extra_cflags,
+        extra_cuda_cflags=extra_cuda_cflags,
+    )
 
 
 @log_errors
@@ -123,56 +97,33 @@ def compile_custom_op_cpu_torch_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """Build the CPU half of the test-only ``libcustom_ops_torch_legacy``: pybind11 + raw kernels, no ORT glue."""
-    extra_cflags.append("-DNO_GPU")
-    try:
-        sources_list = torch_legacy_jit_sources(use_cuda=False)
-        logger.info("Start compiling CPU version of torch-legacy custom ops library (JIT fallback).")
-        load(
-            name=name,
-            sources=sources_list,
-            build_directory=build_directory,
-            extra_cuda_cflags=extra_cuda_cflags,
-            extra_cflags=extra_cflags,
-            extra_include_paths=stable_abi_include_paths(),
-            verbose=False,
-        )
-        logger.info("CPU version of torch-legacy custom ops library compiled successfully (JIT fallback).")
-    except Exception as e:
-        if isinstance(e, ImportError):
-            logger.info("CPU version of torch-legacy custom ops library compiled successfully (JIT fallback).")
-        else:
-            logger.warning(f"CPU version of torch-legacy custom ops library compilation failed: {str(e)}")
-    extra_cflags.remove("-DNO_GPU")
+    jit_compile_legacy_library(
+        name=name,
+        build_directory=build_directory,
+        sources=torch_legacy_jit_sources(use_cuda=False),
+        include_paths=stable_abi_include_paths(),
+        label="torch-legacy custom ops",
+        use_cuda=False,
+        extra_cflags=extra_cflags,
+        extra_cuda_cflags=extra_cuda_cflags,
+        import_error_is_success=True,
+    )
 
 
 def compile_custom_op_gpu_torch_legacy(
     name: str, build_directory: str | None, extra_cuda_cflags: list[str], extra_cflags: list[str]
 ) -> None:
     """Build the GPU half of the test-only ``libcustom_ops_torch_legacy``: CUDA kernels + pybind11, no ORT glue."""
-    if torch.version.hip:
-        pass
-    else:
-        extra_cflags.append("-DUSE_CUDA")
-        extra_cuda_cflags.append("-DUSE_CUDA")
-    try:
-        sources_list = torch_legacy_jit_sources(use_cuda=True)
-        logger.info("Start compiling GPU version of torch-legacy custom ops library (JIT fallback).")
-        load(
-            name=name,
-            sources=sources_list,
-            build_directory=build_directory,
-            extra_cuda_cflags=extra_cuda_cflags,
-            extra_cflags=extra_cflags,
-            extra_include_paths=stable_abi_include_paths(),
-            verbose=False,
-        )
-        logger.info("GPU version of torch-legacy custom ops library compiled successfully (JIT fallback).")
-    except Exception as e:
-        logger.warning(
-            "GPU version of torch-legacy custom ops library compilation failed:"
-            + str(e)
-            + ", the custom ops can only run on the CPU."
-        )
+    jit_compile_legacy_library(
+        name=name,
+        build_directory=build_directory,
+        sources=torch_legacy_jit_sources(use_cuda=True),
+        include_paths=stable_abi_include_paths(),
+        label="torch-legacy custom ops",
+        use_cuda=True,
+        extra_cflags=extra_cflags,
+        extra_cuda_cflags=extra_cuda_cflags,
+    )
 
 
 # Backward-compatible aliases.

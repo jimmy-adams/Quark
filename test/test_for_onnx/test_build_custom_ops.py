@@ -276,9 +276,8 @@ class TestCompileStableAbi:
 
 
 class TestCompileLegacy:
-    # Both CPU and GPU legacy compile paths dispatch on ``-DTORCH_OP`` in
-    # extra_cflags: with the flag the pybind11 surface joins the ORT lib
-    # (torch < 2.10), without it the slim ORT-only build ships (torch >= 2.10).
+    # JIT pipeline behaviour lives in test_torch_cpp_ext_helpers.py; tests
+    # here only pin onnx-specific wiring (sources spec, label, policy flags).
     @pytest.mark.parametrize("torch_op", [True, False], ids=["with_torch_op", "without_torch_op"])
     @pytest.mark.parametrize(
         "fn_name,use_cuda",
@@ -288,23 +287,17 @@ class TestCompileLegacy:
         ],
     )
     def test_legacy_sources_track_torch_op_flag(self, fn_name, use_cuda, torch_op):
+        # ``-DTORCH_OP`` gates the pybind11 surface into the ORT lib on torch < 2.10.
         extra_cflags = ["-DTORCH_OP"] if torch_op else []
-        with patch(f"{_B}.load") as mock_load, patch(f"{_B}.torch") as mt:
-            mt.version.hip = None
+        with patch(f"{_B}.jit_compile_legacy_library") as mock_helper:
             _get(fn_name)("libcustom_ops", "/fake/build", [], extra_cflags)
-        assert set(mock_load.call_args[1]["sources"]) == set(
-            ort_lib_jit_sources(use_cuda=use_cuda, include_legacy_torch_ops=torch_op)
-        )
-
-    @patch(f"{_B}.load", side_effect=ImportError("ok"))
-    def test_cpu_import_error_is_success(self, _):
-        _get("compile_custom_op_cpu_legacy")("x", "/fake", [], ["-DTORCH_OP"])
-
-    @patch(f"{_B}.load", side_effect=OSError("no compiler"))
-    def test_gpu_compile_failure(self, _):
-        with patch(f"{_B}.torch") as mt:
-            mt.version.hip = None
-            _get("compile_custom_op_gpu_legacy")("x", "/fake", [], ["-DTORCH_OP"])
+        kwargs = mock_helper.call_args.kwargs
+        assert set(kwargs["sources"]) == set(ort_lib_jit_sources(use_cuda=use_cuda, include_legacy_torch_ops=torch_op))
+        assert kwargs["use_cuda"] is use_cuda
+        assert kwargs["label"] == "custom ops"
+        # CPU wrappers opt into ImportError-as-success because ``-DNO_GPU``
+        # pybind11 builds raise it when the ``.so`` has no python init.
+        assert kwargs.get("import_error_is_success", False) is (not use_cuda)
 
     @pytest.mark.parametrize("fn_name", ["compile_custom_op_cpu_legacy", "compile_custom_op_gpu_legacy"])
     def test_legacy_compile_keeps_ort_headers_out_of_extra_include_paths(self, fn_name):
@@ -312,10 +305,9 @@ class TestCompileLegacy:
         # failure: torch.cpp_extension's HIP path hipifies every header found
         # in ``extra_include_paths``, so ORT headers must reach the compiler
         # via ``-I`` cflags only (see ``_ort_lib_cflags``).
-        with patch(f"{_B}.load") as mock_load, patch(f"{_B}.torch") as mt:
-            mt.version.hip = None
+        with patch(f"{_B}.jit_compile_legacy_library") as mock_helper:
             _get(fn_name)("libcustom_ops", "/fake/build", [], [])
-        assert set(ort_include_paths()).isdisjoint(mock_load.call_args[1]["extra_include_paths"])
+        assert set(ort_include_paths()).isdisjoint(mock_helper.call_args.kwargs["include_paths"])
 
     def test_ort_lib_cflags_routes_ort_headers_through_dash_I(self):
         # Pair of the regression test above: every ORT root must reach the
@@ -337,37 +329,14 @@ class TestCompileTorchLegacy:
     )
     def test_torch_legacy_sources_match_jit_spec(self, fn_name, use_cuda):
         # pybind11 + shared kernels only; no ORT glue in the test-only artifact.
-        with patch(f"{_B}.load") as mock_load, patch(f"{_B}.torch") as mt:
-            mt.version.hip = None
+        with patch(f"{_B}.jit_compile_legacy_library") as mock_helper:
             _get(fn_name)("libcustom_ops_torch_legacy", "/fake/build", [], [])
-        assert set(mock_load.call_args[1]["sources"]) == set(torch_legacy_jit_sources(use_cuda=use_cuda))
-
-    @patch(f"{_B}.load", side_effect=ImportError("ok"))
-    def test_cpu_torch_legacy_import_error_is_success(self, _):
-        _get("compile_custom_op_cpu_torch_legacy")("x", "/fake", [], [])
-
-    @patch(f"{_B}.load", side_effect=OSError("no compiler"))
-    def test_cpu_torch_legacy_compile_failure_is_warning(self, _):
-        # Non-ImportError exceptions warn and do not propagate.
-        _get("compile_custom_op_cpu_torch_legacy")("x", "/fake", [], [])
-
-    @patch(f"{_B}.load")
-    def test_gpu_torch_legacy_hip_skips_cuda_flag(self, _mock_load):
-        # cpp_extension auto-adds ``USE_ROCM`` on ROCm; helper must not also append ``-DUSE_CUDA``.
-        fn = _get("compile_custom_op_gpu_torch_legacy")
-        extra_cflags: list[str] = []
-        extra_cuda_cflags: list[str] = []
-        with patch(f"{_B}.torch") as mt:
-            mt.version.hip = "5.7"
-            fn("libcustom_ops_torch_legacy_gpu", "/fake/build", extra_cuda_cflags, extra_cflags)
-        assert "-DUSE_CUDA" not in extra_cflags
-        assert "-DUSE_CUDA" not in extra_cuda_cflags
-
-    @patch(f"{_B}.load", side_effect=OSError("no compiler"))
-    def test_gpu_torch_legacy_compile_failure_is_warning(self, _):
-        with patch(f"{_B}.torch") as mt:
-            mt.version.hip = None
-            _get("compile_custom_op_gpu_torch_legacy")("x", "/fake", [], [])
+        kwargs = mock_helper.call_args.kwargs
+        assert set(kwargs["sources"]) == set(torch_legacy_jit_sources(use_cuda=use_cuda))
+        assert kwargs["use_cuda"] is use_cuda
+        assert kwargs["label"] == "torch-legacy custom ops"
+        # Same CPU-only opt-in as the ORT legacy wrappers above.
+        assert kwargs.get("import_error_is_success", False) is (not use_cuda)
 
 
 class TestModifyRecord:
