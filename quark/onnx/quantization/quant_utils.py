@@ -2371,6 +2371,17 @@ def insert_quant_nodes_at_boundaries(
             continue
         node_name = stage_infos[0]["node_name"]
 
+        """
+        # Comment out this to make sure all nodes have target QDQ pairs
+        input_signatures = {info["stage_signature"] for info in stage_infos if info["tensor_type"] == "input"}
+        output_signatures = {info["stage_signature"] for info in stage_infos if info["tensor_type"] == "output"}
+        if input_signatures == output_signatures:
+            logger.debug(
+                f"Skipping boundary insertion for node {node_name}: input and output activations share the same quantization signature."
+            )
+            continue
+        """
+
         template_index = -1
         for index, info in enumerate(stage_infos):
             if nodes_with_mixed_precision and node_name not in nodes_with_mixed_precision:

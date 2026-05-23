@@ -468,7 +468,8 @@ def _get_mixed_precision_nodes(
             continue
         for node in model.graph.node:
             if node.op_type in op_types:
-                node_names.add(node.name)
+                node_name = node.name or node.op_type
+                node_names.add(node_name)
 
     return sorted(node_names)
 
