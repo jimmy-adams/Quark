@@ -135,6 +135,22 @@ def _list_accelerator_versions(os_name: str, os_version: str, accelerator: str) 
     return result
 
 
+_IMAGE_TYPE_PLACEHOLDER = "<image_type>"
+
+
+def _resolve_image_name(image_name: str, image_type: str) -> str:
+    """Substitute ``<image_type>`` in a base-image template with the concrete type.
+
+    Lets a single ``supported_images.json`` entry serve all of ``base``,
+    ``runtime``, ``devel`` when the underlying registry images share a common
+    naming pattern (e.g. ``nvidia/cuda:12.8.1-<image_type>-ubuntu22.04`` ->
+    ``nvidia/cuda:12.8.1-{base,runtime,devel}-ubuntu22.04``). Entries without
+    the placeholder pass through unchanged, so heterogeneous naming (e.g. the
+    ROCm ``-complete`` suffix on devel only) keeps working as-is.
+    """
+    return image_name.replace(_IMAGE_TYPE_PLACEHOLDER, image_type)
+
+
 def _split_name_from_version(name_with_version: str, empty_version_as_none: bool | None = False) -> list[str]:
     """Split a name-version string into separate name and version components.
 
@@ -244,8 +260,9 @@ def get_dockerfile_base_image(os_version: str, accelerator: str, image_type: str
         image_types = set(data[os_name][os_version_split][accelerator_name][accelerator_version][image]["image_type"])
         logger.debug(f"Image '{image}' supports types: {image_types}")
         if image_type in image_types:
-            logger.debug(f"Found matching base image: {image}")
-            return image
+            resolved = _resolve_image_name(image, image_type)
+            logger.debug(f"Found matching base image: {image} -> resolved: {resolved}")
+            return resolved
     logger.error(
         f"No base image found for (os_version={os_version}, accelerator={accelerator}, image_type={image_type})"
     )
