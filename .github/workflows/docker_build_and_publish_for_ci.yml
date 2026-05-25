@@ -67,8 +67,12 @@ jobs:
     - name: Select accelerator version for the new image
       id: select_accelerator_version
       run: |
-        # ALL Supported versions must be selected by default
-        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-7.1\"' }}]" >> ${GITHUB_OUTPUT}
+        # ALL Supported versions must be selected by default.
+        # rocm-6.4 is handled in a separate build-rocm-64-docker-images job
+        # below because supported_images.json caps it at torch 2.9.0/2.9.1 +
+        # onnxruntime 1.22.2, which is incompatible with the default
+        # pytorch/onnxruntime cross-product below.
+        echo "selected_accelerator_version=[${{ inputs.accelerator-version || '\"cpu\",\"rocm-7.1\",\"cuda-12.8.1\"' }}]" >> ${GITHUB_OUTPUT}
         echo "Setting selected_accelerator_version=$(grep 'selected_accelerator_version' ${GITHUB_OUTPUT})"
     - name: Select operating system version for the new image
       id: select_os_version
@@ -123,6 +127,41 @@ jobs:
       python-version: ${{ matrix.python-version }}
       pytorch-version: ${{ matrix.pytorch-version }}
       onnxruntime-version: ${{ matrix.onnxruntime-version }}
+      image-name: "amd_quark"
+      image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
+      tag-as-latest: true
+      transformers-version: "5.2.0"
+
+    secrets:
+      XCOARTIFACTORY_REGISTRY: "${{ secrets.XCOARTIFACTORY_REGISTRY }}"
+      XCOARTIFACTORY_USERNAME: "${{ secrets.XCOARTIFACTORY_USERNAME }}"
+      XCOARTIFACTORY_SECRET: "${{ secrets.XCOARTIFACTORY_SECRET }}"
+      QUARK_CLASSIC_REPO_ONLY: "${{ secrets.QUARK_CLASSIC_REPO_ONLY }}"
+
+  # Separate job from build-docker-images because rocm-6.4 has a narrower set
+  # of supported versions per supported_images.json (torch 2.9.0/2.9.1 only,
+  # onnxruntime 1.22.2 only) -- folding it into the main cross-product matrix
+  # would generate invalid combos that fail manage_docker_image.py validation.
+  # Needed primarily to test-install the universal py3-none-any wheel under
+  # ROCm 6.4 (row 4 of the wheel matrix in issue 4625), since pre-stable-ABI
+  # torch on rocm6.4 has no cp-wheel build path.
+  # Note: job id cannot contain `.` (GitHub Actions rejects it at workflow
+  # load with a generic startup_failure), hence `rocm-64` not `rocm-6.4`.
+  build-rocm-64-docker-images:
+    needs: parse_workflow_inputs
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_python_version) }}
+        os-version: ${{ fromJson(needs.parse_workflow_inputs.outputs.selected_os_version) }}
+    uses: ./.github/workflows/_docker_build_and_publish.yml
+    with:
+      accelerator-version: "rocm-6.4"
+      image-type: "base"
+      os-version: ${{ matrix.os-version }}
+      python-version: ${{ matrix.python-version }}
+      pytorch-version: "2.9.1"
+      onnxruntime-version: "1.22.2"
       image-name: "amd_quark"
       image-version: ${{ needs.parse_workflow_inputs.outputs.selected_image_version }}
       tag-as-latest: true
