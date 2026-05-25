@@ -914,8 +914,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
     :param int activation_type: Bitwidth setting for activations.QuantType.QInt8.
     :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
-    :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
-    :param bool optimize_disk: Whether to optimize disk usage. Default is False.
+    :param bool optimize_mem: Whether to optimize memory consumption. Default is False.
+    :param bool optimize_disk: Whether to optimize disk usage. Default is True.
     """
 
     def __init__(
@@ -928,8 +928,8 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         symmetric: bool = False,
         num_bins: int = 2048,
         percentile: float = 99.999,
-        optimize_mem: bool = True,
-        optimize_disk: bool = False,
+        optimize_mem: bool = False,
+        optimize_disk: bool = True,
         worker_num: int = 1,
         lwp_metric: str = "mae",
         activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
@@ -1337,7 +1337,7 @@ def create_calibrator_float_scale(
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
         optimize_disk = True if "optimize_disk" not in extra_options else extra_options["optimize_disk"]
-        optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
+        optimize_mem = False if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         if optimize_disk and optimize_mem:
             optimize_mem = False
             logger.warning(
