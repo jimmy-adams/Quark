@@ -176,7 +176,6 @@ unit_test() {
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/contrib \
-                    --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     ${CONTRIB_TESTS_FOLDER} \
@@ -191,7 +190,6 @@ unit_test() {
                     set -o pipefail
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --cov=quark/contrib \
-                        --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -238,7 +236,6 @@ unit_test() {
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/torch \
                     --cov=quark/common \
-                    --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_torch/ \
@@ -255,7 +252,6 @@ unit_test() {
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --cov=quark/torch \
                         --cov=quark/common \
-                        --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -276,7 +272,6 @@ unit_test() {
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/onnx \
                     --cov=quark/common \
-                    --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_onnx/ \
@@ -293,7 +288,6 @@ unit_test() {
                     pytest "${PYTEST_LOG_FLAGS[@]}" \
                         --cov=quark/onnx \
                         --cov=quark/common \
-                        --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -313,7 +307,6 @@ unit_test() {
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/experimental/cli \
-                    --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/test_for_cli/ \
@@ -367,7 +360,6 @@ unit_test() {
                     --cov=quark/onnx \
                     --cov=quark/torch \
                     --cov=quark/common \
-                    --cov=quark/__init__.py \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
                     test/ \
@@ -386,7 +378,6 @@ unit_test() {
                         --cov=quark/onnx \
                         --cov=quark/torch \
                         --cov=quark/common \
-                        --cov=quark/__init__.py \
                         --cov-append \
                         -m "require_dual_gpu" \
                         --durations=${QUARK_PYTEST_DURATIONS} \
@@ -405,7 +396,6 @@ unit_test() {
                 set -o pipefail
                 pytest "${PYTEST_LOG_FLAGS[@]}" \
                     --cov=quark/experimental/cli \
-                    --cov=quark/__init__.py \
                     --cov-append \
                     -m "not require_dual_gpu" \
                     --durations=${QUARK_PYTEST_DURATIONS} \
