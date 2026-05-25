@@ -539,6 +539,7 @@ Json
 JSONEncoder
 JsonExporterConfig
 jupyter
+KD
 kimi
 Kimi
 Kligys
@@ -892,6 +893,7 @@ Pytorch's
 PytorchPass
 PyYAML
 qat
+QAD
 QAT
 QBFloat
 QBFP
