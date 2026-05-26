@@ -158,7 +158,6 @@ def _initialize_kernels() -> tuple[Any, Any]:
     if torch_supports_stable_abi():
         return None, _jit_compile_stable_abi()
 
-    # Branch only reachable in tests that patch torch_supports_stable_abi.
     legacy = _compile_torch_legacy_library()
     if legacy is None:
         raise RuntimeError(
