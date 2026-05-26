@@ -552,6 +552,7 @@ LayerNorm
 LayerNormalization
 layerwise
 Layerwise
+LayerWise
 LayerWiseMethod
 LayerwisePercentile
 LayerWisePercentile
@@ -742,6 +743,7 @@ NPY
 NSGAII
 num
 NumBatches
+NumBins
 NumIterations
 NumIterLR
 numpy

@@ -709,6 +709,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
     :param PowerOfTwoMethod method: Calibration method. Default is ``PowerOfTwoMethod.MinMSE``.
     :param bool symmetric: Whether to make the range of tensor symmetric (central point is 0). Default is ``True``.
     :param str minmse_mode: Mode for the MinMSE method. Default is ``"All"``.
+    :param int num_bins: Number of histogram bins for histogram-based MSE computation. Default is 2048.
     :param float percentile: Percentile value for calibration, a float between 0 and 100. Default is ``99.999``.
     :param bool optimize_mem: Whether to optimize memory consumption. Default is True.
     :param int worker_num: Number of workers to do the data collection. Default is 1.
@@ -725,6 +726,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         method: PowerOfTwoMethod = PowerOfTwoMethod.MinMSE,
         symmetric: bool = True,
         minmse_mode: str = "All",
+        num_bins: int = 2048,
         percentile: float = 99.999,
         optimize_mem: bool = True,
         worker_num: int = 1,
@@ -754,6 +756,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         self.activation_type = activation_type
         self.use_external_data_format = use_external_data_format
         self.minmse_mode = minmse_mode
+        self.num_bins = num_bins
         self.percentile = percentile
         self.optimize_mem = optimize_mem
         self.worker_num = worker_num
@@ -792,6 +795,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                 method=self.method,
                 symmetric=self.symmetric,
                 minmse_mode=self.minmse_mode,
+                num_bins=self.num_bins,
                 percentile=self.percentile,
                 optimize_mem=self.optimize_mem,
                 worker_num=self.worker_num,
@@ -809,6 +813,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         cache_dir = os.path.dirname(self.augmented_model_path)  # For caching tensors
         cache_capacity = 0
 
+        per_batch_process = self.collector.all_with_histogram or self.collector.mostcommon_minmse
+
         pbar = tqdm(range(data_size))
         for _ in pbar:
             inputs = data_reader.get_next()
@@ -818,12 +824,12 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
             fixed_outputs: list[str | np.ndarray[Any, Any]] = []
 
             if self.optimize_mem:
-                append_mode = not self.collector.mostcommon_minmse
-                fixed_outputs, cached_nbytes = caching_data_on_disk(self.infer_session, inputs, cache_dir, append_mode)  # type: ignore
+                fixed_outputs, cached_nbytes = caching_data_on_disk(  # type: ignore
+                    self.infer_session, inputs, cache_dir, not per_batch_process
+                )
             else:
                 outputs = self.infer_session.run(None, inputs)
                 sanitize_model_outputs(outputs)
-
                 cached_nbytes = 0
                 for output_index, output in enumerate(outputs):
                     # Copy np.ndarray only for graph outputs that are also graph inputs to workaround bug:
@@ -834,7 +840,7 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
                         fixed_outputs.append(output)
                     cached_nbytes += output.nbytes
 
-            if not self.collector.mostcommon_minmse:
+            if not per_batch_process:
                 self.intermediate_outputs.append(fixed_outputs)
                 cache_capacity += cached_nbytes
             else:
@@ -850,8 +856,8 @@ class PowOfTwoCalibrater(CalibraterBase):  # type: ignore
         # explicitly release the session that will no longer be used
         del self.infer_session
 
-        if self.collector.mostcommon_minmse:
-            # For most common mode, it did not cache data in self.intermediate_outputs,
+        if per_batch_process:
+            # For most common and histogram modes, data is processed per-batch;
             # no need to call self.clear_collected_data() and just return directly
             return None
 
@@ -1210,6 +1216,7 @@ def create_calibrator_power_of_two(
     elif calibrate_method == PowerOfTwoMethod.MinMSE:
         symmetric = True if "symmetric" not in extra_options else extra_options["symmetric"]
         minmse_mode = "All" if "minmse_mode" not in extra_options else extra_options["minmse_mode"]
+        num_bins = 2048 if "num_bins" not in extra_options else extra_options["num_bins"]
         percentile = 99.999 if "percentile" not in extra_options else extra_options["percentile"]
         optimize_mem = True if "optimize_mem" not in extra_options else extra_options["optimize_mem"]
         worker_num = 1 if "worker_num" not in extra_options else extra_options["worker_num"]
@@ -1222,6 +1229,7 @@ def create_calibrator_power_of_two(
             method=calibrate_method,
             symmetric=symmetric,
             minmse_mode=minmse_mode,
+            num_bins=num_bins,
             percentile=percentile,
             optimize_mem=optimize_mem,
             worker_num=worker_num,
