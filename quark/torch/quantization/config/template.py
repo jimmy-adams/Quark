@@ -4,7 +4,7 @@
 #
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import torch.nn as nn
 
@@ -373,6 +373,38 @@ class QuantizationSchemeCollection:
     def get_scheme(self, scheme_name: str) -> QuantizationScheme:
         """Get a quantization scheme by name."""
         return self._schemes[scheme_name]
+
+
+# Substrings that mark a user pattern as targeting a self-attention container
+# (and therefore valid as the base spec for kv/q projections within it).
+_ATTN_TOKENS = ("self_attn", "self_attention", "attn", "attention")
+
+
+def _resolve_projection_base_spec(config: QConfig, projection_pattern: str) -> QLayerConfig:
+    """Resolve the base ``QLayerConfig`` for a kv/q projection pattern.
+
+    Pure structural scan over ``layer_quant_config`` keys. Two ways to match:
+
+    1. The user pattern's last segment equals this projection's leaf — catches
+       direct writes like ``{"*k_proj": ...}`` or ``model.layers.5.self_attn.k_proj``.
+    2. The user pattern contains a self-attention token — catches ``*self_attn*``,
+       ``*layers.0.self_attn.*``, chatglm ``*self_attention*``, dbrx
+       ``*norm_attn_norm.attn.*``.
+
+    Falls back to ``global_quant_config`` when both miss. Out of scope:
+    non-attention overrides (``*mlp*``), per-layer differentiation, and
+    positional broad overrides like ``*model.layers.0.*`` that don't carry an
+    attention token. The broader fix is to stop synthesising entries back into
+    ``layer_quant_config`` and compose ``kv_cache_quant_config`` at real-layer
+    resolution time instead.
+    """
+    proj_leaf = projection_pattern.rsplit(".", 1)[-1].strip("*")
+    for pattern, spec in config.layer_quant_config.items():
+        if proj_leaf and pattern.endswith(proj_leaf):
+            return spec
+        if any(token in pattern for token in _ATTN_TOKENS):
+            return spec
+    return cast(QLayerConfig, config.global_quant_config)
 
 
 class LLMTemplate:
@@ -829,23 +861,31 @@ class LLMTemplate:
             spec = FP8E4M3PerTensorSpec(observer_method="min_max", is_dynamic=False).to_quantization_spec()
 
             for layer_name in self.kv_layers_name:
-                # Get the layer quantization configuration
+                # Canonical resolver first; returns None for excluded patterns,
+                # global for "no override matched", or the user spec otherwise.
                 layer_quant_config = get_layer_quant_config(config, nn.Linear, layer_name)
+                if layer_quant_config is not None and layer_quant_config is config.global_quant_config:
+                    layer_quant_config = _resolve_projection_base_spec(config, layer_name)
+
+                # exclude applies to weight/input only; kv-cache (output) is
+                # independent — matches the runtime exclude-with-kv branch in
+                # get_layer_quant_config.
                 if layer_quant_config is None:
-                    continue
-                layer_config = QLayerConfig(
-                    weight=layer_quant_config.weight,
-                    input_tensors=layer_quant_config.input_tensors,
+                    weight = None
+                    input_tensors = None
+                else:
+                    weight = layer_quant_config.weight
+                    input_tensors = layer_quant_config.input_tensors
+                    config.layer_quant_config[layer_name] = QLayerConfig(
+                        weight=weight,
+                        input_tensors=input_tensors,
+                        output_tensors=spec,
+                    )
+                config.kv_cache_quant_config[layer_name] = QLayerConfig(
+                    weight=weight,
+                    input_tensors=input_tensors,
                     output_tensors=spec,
                 )
-                config.layer_quant_config[layer_name] = layer_config
-                # Create a separate config for KV cache
-                kv_cache_config = QLayerConfig(
-                    weight=layer_quant_config.weight,
-                    input_tensors=layer_quant_config.input_tensors,
-                    output_tensors=spec,
-                )
-                config.kv_cache_quant_config[layer_name] = kv_cache_config
         else:
             raise ValueError(f"Unsupported KV cache quantization scheme: {kv_cache_scheme}")
         return config
@@ -859,10 +899,11 @@ class LLMTemplate:
                 if isinstance(self.q_layer_name, str):
                     self.q_layer_name = [self.q_layer_name]
                 for q_layer_name in self.q_layer_name:
-                    # Get the layer quantization configuration
                     layer_quant_config = get_layer_quant_config(config, nn.Linear, q_layer_name)
                     if layer_quant_config is None:
                         continue
+                    if layer_quant_config is config.global_quant_config:
+                        layer_quant_config = _resolve_projection_base_spec(config, q_layer_name)
                     config.layer_quant_config[q_layer_name] = QLayerConfig(
                         weight=layer_quant_config.weight,
                         input_tensors=layer_quant_config.input_tensors,

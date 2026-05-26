@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 
+
 import pytest
 import torch.nn as nn
 
@@ -553,6 +554,135 @@ def test_fp8_kv_cache_scheme():
     assert isinstance(config, QConfig)
     assert len(config.layer_quant_config) > 0
     assert len(config.kv_cache_quant_config) > 0
+
+
+def test_kv_cache_inherits_layer_override_spec():
+    """KV projection layers must inherit weight/input spec from a user layer override.
+
+    Regression for: when global=mxfp4, user passes ``layer_config={'*self_attn*': 'fp8'}``
+    and ``kv_cache_scheme='fp8'``, the resulting ``layer_quant_config['*k_proj']`` and
+    ``kv_cache_quant_config['*k_proj']`` weight/input must be fp8, not the global mxfp4.
+    """
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(
+        scheme="mxfp4",
+        kv_cache_scheme="fp8",
+        layer_config={"*self_attn*": "fp8"},
+        exclude_layers=["lm_head"],
+    )
+
+    for pattern in ("*k_proj", "*v_proj"):
+        layer_cfg = config.layer_quant_config[pattern]
+        assert layer_cfg.weight.dtype == Dtype.fp8_e4m3
+        assert layer_cfg.input_tensors.dtype == Dtype.fp8_e4m3
+        assert layer_cfg.output_tensors.dtype == Dtype.fp8_e4m3
+        kv_cfg = config.kv_cache_quant_config[pattern]
+        assert kv_cfg.weight.dtype == Dtype.fp8_e4m3
+        assert kv_cfg.input_tensors.dtype == Dtype.fp8_e4m3
+        assert kv_cfg.output_tensors.dtype == Dtype.fp8_e4m3
+
+
+def test_resolve_projection_base_spec_matches_self_attn_override():
+    """User override targeting the self_attn container must propagate to kv projections."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(
+        scheme="mxfp4",
+        layer_config={"*self_attn*": "fp8"},
+        exclude_layers=["lm_head"],
+    )
+    # Strip the kv entries that get_config already synthesised (`*k_proj`, `*v_proj`);
+    # we want to exercise the helper against the user override only.
+    config.layer_quant_config = {k: v for k, v in config.layer_quant_config.items() if k == "*self_attn*"}
+    spec = template_module._resolve_projection_base_spec(config, "*k_proj")
+    assert spec.weight.dtype == Dtype.fp8_e4m3
+    assert spec.input_tensors.dtype == Dtype.fp8_e4m3
+
+
+def test_resolve_projection_base_spec_empty_layer_config_falls_back_to_global():
+    """Empty ``layer_quant_config`` is the no-override case — fall back to global."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(scheme="mxfp4", exclude_layers=["lm_head"])
+    config.layer_quant_config = {}
+    spec = template_module._resolve_projection_base_spec(config, "*k_proj")
+    assert spec is config.global_quant_config
+
+
+def test_resolve_projection_base_spec_ignores_non_attention_override():
+    """An MLP-only override must NOT be picked up as the kv projection base spec."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(scheme="mxfp4", exclude_layers=["lm_head"])
+    fp8_spec = template_module.FP8Scheme().config
+    config.layer_quant_config = {"*mlp*": fp8_spec}
+    spec = template_module._resolve_projection_base_spec(config, "*k_proj")
+    assert spec is config.global_quant_config
+
+
+def test_resolve_projection_base_spec_matches_direct_leaf_override():
+    """User writing ``*k_proj`` directly (no self_attn token) must still be the base."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(scheme="mxfp4", exclude_layers=["lm_head"])
+    fp8_spec = template_module.FP8Scheme().config
+    config.layer_quant_config = {"*k_proj": fp8_spec, "*v_proj": fp8_spec}
+    spec = template_module._resolve_projection_base_spec(config, "*k_proj")
+    assert spec.weight.dtype == Dtype.fp8_e4m3
+    assert spec.input_tensors.dtype == Dtype.fp8_e4m3
+
+
+def test_resolve_projection_base_spec_leaf_only_v_falls_back_for_k():
+    """User overriding only ``*v_proj`` must NOT bleed into ``*k_proj`` resolution."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(scheme="mxfp4", exclude_layers=["lm_head"])
+    fp8_spec = template_module.FP8Scheme().config
+    config.layer_quant_config = {"*v_proj": fp8_spec}
+    spec = template_module._resolve_projection_base_spec(config, "*k_proj")
+    assert spec is config.global_quant_config
+
+
+def test_kv_cache_applies_even_when_kv_pattern_is_excluded():
+    """exclude applies to weight/input only; kv-cache output is still wired
+    (matches runtime exclude-with-kv branch in get_layer_quant_config)."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(
+        scheme="mxfp4",
+        kv_cache_scheme="fp8",
+        exclude_layers=["lm_head", "*k_proj"],
+    )
+    # Weight quant is excluded → no layer_quant_config entry.
+    assert "*k_proj" not in config.layer_quant_config
+    # But kv-cache (output) is still wired with weight/input cleared.
+    assert "*k_proj" in config.kv_cache_quant_config
+    kv = config.kv_cache_quant_config["*k_proj"]
+    assert kv.weight is None
+    assert kv.input_tensors is None
+    assert kv.output_tensors.dtype == Dtype.fp8_e4m3
+    # Non-excluded sibling still gets the full kv entry.
+    assert "*v_proj" in config.kv_cache_quant_config
+    assert "*v_proj" in config.layer_quant_config
+
+
+def test_kv_cache_inherits_self_attn_override_spec():
+    """User sets *self_attn*→fp8 atop an mxfp4 base; k_proj/v_proj kv-cache
+    entries must inherit weight+input from the self_attn override (fp8), not
+    from the mxfp4 global. Locks the bug fixed in _set_kv_cache_config /
+    _resolve_projection_base_spec."""
+    template = LLMTemplate.get("qwen3")
+    config = template.get_config(
+        scheme="mxfp4",
+        kv_cache_scheme="fp8",
+        layer_config={"*self_attn*": "fp8"},
+    )
+    for pattern in ("*k_proj", "*v_proj"):
+        assert pattern in config.layer_quant_config, pattern
+        entry = config.layer_quant_config[pattern]
+        # Weight/input must come from self_attn fp8 override, NOT mxfp4 global.
+        assert entry.weight.dtype == Dtype.fp8_e4m3, pattern
+        assert entry.input_tensors.dtype == Dtype.fp8_e4m3, pattern
+        # Output (kv-cache) is fp8 per_tensor.
+        assert entry.output_tensors.dtype == Dtype.fp8_e4m3, pattern
+        # kv_cache_quant_config mirrors the same spec.
+        kv = config.kv_cache_quant_config[pattern]
+        assert kv.weight.dtype == Dtype.fp8_e4m3, pattern
+        assert kv.output_tensors.dtype == Dtype.fp8_e4m3, pattern
 
 
 def test_unsupported_kv_cache_scheme():
