@@ -283,13 +283,52 @@ if is_triton_available():
         block_size: int = 128,
         *,
         model_dtype: torch.dtype,
+        chunk_rows: int | None = None,
     ) -> torch.Tensor:
         """
         Dequantize FP8 weight tensor using inverse scale with Triton kernel.
+
+        :param chunk_rows: When set, treat ``x`` as the row-wise concatenation
+            of ``x.size(0) // chunk_rows`` independently-quantized presharded
+            TP chunks and dequantize each chunk with its own scale slice.
+            Required for checkpoints whose ``chunk_rows`` is not a multiple
+            of ``block_size`` (e.g. MiMo-V2.5-Pro fused QKV with
+            ``chunk_rows=3392``, ``block_size=128``) — otherwise scale
+            blocks straddling chunk boundaries silently apply the wrong
+            chunk's scale to the next chunk's first rows. Default ``None``
+            preserves the previous (full-tensor) behavior.
         """
         assert x.is_contiguous() and s.is_contiguous(), "Input tensors must be contiguous"
         assert x.dim() == 2 and s.dim() == 2, "Input tensors must have 2 dimensions"
         M, N = x.size()
+
+        if chunk_rows is not None:
+            assert M % chunk_rows == 0, (
+                f"x rows ({M}) must be a multiple of chunk_rows ({chunk_rows}) for presharded dequant"
+            )
+            n_chunks = M // chunk_rows
+            chunk_scale_rows = (chunk_rows + block_size - 1) // block_size
+            assert s.size(0) == n_chunks * chunk_scale_rows, (
+                f"scale rows ({s.size(0)}) must equal n_chunks ({n_chunks}) * "
+                f"ceil(chunk_rows / block_size) ({chunk_scale_rows}) "
+                f"for presharded dequant"
+            )
+            y = torch.empty_like(x, dtype=model_dtype)
+
+            def chunk_grid(meta: dict[str, int]) -> tuple[int, int]:
+                return (
+                    triton.cdiv(chunk_rows, meta["BLOCK_SIZE"]),
+                    triton.cdiv(N, meta["BLOCK_SIZE"]),
+                )
+
+            for ci in range(n_chunks):
+                cw = x[ci * chunk_rows : (ci + 1) * chunk_rows].contiguous()
+                cs = s[ci * chunk_scale_rows : (ci + 1) * chunk_scale_rows].contiguous()
+                cy = torch.empty_like(cw, dtype=model_dtype)
+                _weight_dequant_kernel[chunk_grid](cw, cs, cy, chunk_rows, N, BLOCK_SIZE=block_size)
+                y[ci * chunk_rows : (ci + 1) * chunk_rows] = cy
+            return y
+
         y = torch.empty_like(x, dtype=model_dtype)
 
         def grid(meta: dict[str, int]) -> tuple[int, int]:
@@ -658,6 +697,27 @@ def _collect_tensor_names_matching_quark_exclude(
     return excluded_tensor_names
 
 
+def _resolve_presharded_chunk_rows(
+    weight_name: str,
+    presharded_weights: dict[str, int] | None,
+) -> int | None:
+    """Look up the presharded ``chunk_rows`` for ``weight_name``.
+
+    ``presharded_weights`` maps fnmatch-style globs to per-chunk row counts.
+    Used to thread layout information into ``_weight_dequant_fp8`` for
+    presharded TP checkpoints whose chunk row count is not a multiple of
+    the FP8 block size (e.g. MiMo-V2.5-Pro fused QKV: chunk_rows=3392,
+    block_size=128, 3392 % 128 = 64 != 0). Without this, ``_weight_dequant_fp8``
+    silently corrupts the rows on each side of every chunk boundary.
+    """
+    if not presharded_weights:
+        return None
+    for pattern, cr in presharded_weights.items():
+        if fnmatch.fnmatch(weight_name, pattern):
+            return int(cr)
+    return None
+
+
 def _recover_fp8_weights(
     safetensor_path: str,
     quant_config: QConfig,
@@ -669,6 +729,7 @@ def _recover_fp8_weights(
     weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
     keep_original_model_state_tensor_names_set: set[str] | None = None,
+    presharded_weights: dict[str, int] | None = None,
 ) -> dict[str, torch.Tensor]:
     """
     Recover weights from FP8 quantized format.
@@ -700,6 +761,16 @@ def _recover_fp8_weights(
         dequantization and keep source tensors unchanged. Defaults to ``None``.
     :param torch.dtype model_dtype: Floating-point dtype to use for dequantized FP8
         output tensors. Defaults to explicit ``torch.float32``.
+    :param dict[str, int] | None presharded_weights: Optional ``{glob: chunk_rows}``
+        map identifying weight tensors stored in a presharded TP layout
+        (i.e. row-wise concatenation of ``n_chunks`` chunks of
+        ``chunk_rows`` rows each, with each chunk's ``_scale_inv``
+        computed independently). Required when ``chunk_rows`` is not a
+        multiple of the FP8 block size — without this hint,
+        ``_weight_dequant_fp8`` corrupts the rows around every chunk
+        boundary. Globs are matched via ``fnmatch.fnmatch`` against the
+        full safetensor weight name (e.g.
+        ``"*.self_attn.qkv_proj.weight"``).
 
     :return: Dictionary of tensor name to tensor with dequantized weights.
     :rtype: dict[str, torch.Tensor]
@@ -713,6 +784,14 @@ def _recover_fp8_weights(
     fp8_weight_count = 0
     device_str = str(device)
     keep_input_model_format_tensor_name_set = keep_original_model_state_tensor_names_set or set()
+
+    # Fall back to a hint embedded in the source model's quantization_config
+    # if the caller did not pass one explicitly. This lets model authors
+    # advertise presharded layouts via config.json without any API change.
+    if presharded_weights is None:
+        embedded = hf_quant_config_dict.get("presharded_weights")
+        if isinstance(embedded, dict):
+            presharded_weights = {str(k): int(v) for k, v in embedded.items()}
 
     with safe_open(safetensor_path, framework="pt", device=device_str) as f:  # type: ignore[no-untyped-call]
         all_keys = set(f.keys())
@@ -755,6 +834,11 @@ def _recover_fp8_weights(
                     recovered_tensors[quark_scale_name] = f.get_tensor(sibling_scale_name)
                 continue
             if _is_linear_weight_tensor(weight_name):
+                chunk_rows = _resolve_presharded_chunk_rows(weight_name, presharded_weights)
+                # Pass ``chunk_rows`` only when explicitly set, so callers that
+                # monkeypatch ``_weight_dequant_fp8`` with the previous
+                # signature (no ``chunk_rows`` kwarg) are not broken.
+                _extra_kwargs = {"chunk_rows": chunk_rows} if chunk_rows is not None else {}
                 if scale_inv_name in all_keys:
                     # Load weight and scale_inv from current file, dequantize
                     weight = f.get_tensor(weight_name)
@@ -763,6 +847,7 @@ def _recover_fp8_weights(
                         weight,
                         scale_inv,
                         model_dtype=model_dtype,
+                        **_extra_kwargs,
                     )
                     fp8_weight_count += 1
                     # Free tensors immediately after dequantization
@@ -788,6 +873,7 @@ def _recover_fp8_weights(
                         weight,
                         scale_inv,
                         model_dtype=model_dtype,
+                        **_extra_kwargs,
                     )
                     fp8_weight_count += 1
                     del weight, scale_inv
@@ -824,6 +910,7 @@ def _load_safetensor_with_recover(
     weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
     keep_original_model_state_tensor_names_set: set[str] | None = None,
+    presharded_weights: dict[str, int] | None = None,
 ) -> dict[str, torch.Tensor]:
     """
     Load tensors from a safetensor file, automatically recovering quantized weights if needed.
@@ -878,6 +965,7 @@ def _load_safetensor_with_recover(
                 model_dtype=model_dtype,
                 weight_map=weight_map,
                 scale_inv_cache=scale_inv_cache,
+                presharded_weights=presharded_weights,
             )
 
         elif hf_quant_method == "compressed-tensors":
@@ -1097,6 +1185,7 @@ def _quantize_and_save_safetensor_shard(
     hf_model_config: dict[str, Any] | None = None,
     source_weight_map: dict[str, str] | None = None,
     scale_inv_cache: dict[str, torch.Tensor] | None = None,
+    presharded_weights: dict[str, int] | None = None,
 ) -> None:
     """
     Quantize weights in a single safetensors shard file and save the result.
@@ -1145,6 +1234,7 @@ def _quantize_and_save_safetensor_shard(
         scale_inv_cache=scale_inv_cache,
         keep_original_model_state_tensor_names_set=keep_original_model_state_tensor_names_set,
         model_dtype=model_dtype,
+        presharded_weights=presharded_weights,
     )
 
     if weight_converters:
@@ -1260,6 +1350,7 @@ def quantize_model_per_safetensor(
     *legacy_device_args: str | torch.device,
     weight_converters: list[Any] | None = None,
     device: str | torch.device | None = None,
+    presharded_weights: dict[str, int] | None = None,
 ) -> None:
     """
     Quantize model weights by processing each safetensors file independently.
@@ -1347,6 +1438,7 @@ def quantize_model_per_safetensor(
             hf_model_config=hf_model_config,
             source_weight_map=source_weight_map,
             scale_inv_cache=scale_inv_cache,
+            presharded_weights=presharded_weights,
         )
 
     # Free the cache after processing

@@ -246,6 +246,7 @@ class ModelQuantizer:
         *legacy_device_args: str | torch.device,
         weight_converters: list[Any] | None = None,
         device: str | torch.device | None = None,
+        presharded_weights: dict[str, int] | None = None,
     ) -> None:
         """
         Quantize model weights by processing each safetensors file independently (file-to-file mode).
@@ -311,6 +312,7 @@ class ModelQuantizer:
             keep_excluded_layers_as_original_model_state=keep_excluded_layers_as_original_model_state,
             weight_converters=weight_converters,
             device=device,
+            presharded_weights=presharded_weights,
         )
         logger.info(f"File-to-file quantization completed. Output saved to {save_path}")
 
