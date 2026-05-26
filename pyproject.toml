@@ -242,6 +242,8 @@ source = [
     "*/quark/onnx/optimizations/model_transformer.py",
     "*/quark/onnx/optimizations/convert_transforms.py",
     "*/quark/onnx/optimizations/transforms.py",
+    "*/quark/onnx/optimizations/convert_transforms_pipeline.py",
+    "*/quark/onnx/optimizations/transforms_pipeline.py",
     "*/quark/onnx/postprocess/simulation/simulate_dpu_softmax.py",
   ]
   # concurrency = multiprocessing
