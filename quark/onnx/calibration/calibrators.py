@@ -913,7 +913,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
     :param int worker_num: Number of workers to do the data collection. Default is 1.
     :param str lwp_mtric: A str value which is use to judge the percentile's metric. One of ['mae', 'mse']. Defaults to ``"mae"``.
     :param int activation_type: Bitwidth setting for activations.QuantType.QInt8.
-    :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.9999]``.
+    :param List[float] percentile_candidates: Percentile candidates. Defaults to ``[99.99, 99.999, 99.99999]``.
     :param bool optimize_mem: Whether to optimize memory consumption. Default is False.
     :param bool optimize_disk: Whether to optimize disk usage. Default is True.
     """
@@ -933,7 +933,7 @@ class LayerWisePercentileCalibrater(PercentileCalibrater):
         worker_num: int = 1,
         lwp_metric: str = "mae",
         activation_type: QuantType | ExtendedQuantType = QuantType.QInt8,
-        percentile_candidates: list[float] = [99.99, 99.999, 99.9999],
+        percentile_candidates: list[float] = [99.99, 99.999, 99.99999],
     ):
         super().__init__(
             model_input,
