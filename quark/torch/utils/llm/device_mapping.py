@@ -309,10 +309,6 @@ def create_auto_adjusted_device_map(
     Create a device map by first using accelerate's infer_auto_device_map to preview allocation,
     then adjusting if the last GPU has too many layers.
 
-    Note:
-        Currently only supports text-only large language models (LLMs).
-        Multimodal models (e.g., vision-language models) are not supported.
-
     This approach:
     1. Preview: Uses accelerate's infer_auto_device_map to get initial allocation
     2. Check: Analyzes if last GPU is overloaded (> max_layer_imbalance layers more than second-to-last)
@@ -335,6 +331,18 @@ def create_auto_adjusted_device_map(
         return "auto"  # type: ignore[return-value]
 
     num_layers = getattr(config, "num_hidden_layers", None)
+    if num_layers is None:
+        # Wrapped multimodal configs keep the LM hyperparameters under a nested
+        # sub-config; the attribute name varies by vendor:
+        #   - `text_config`     — Kimi-K2.5, Qwen3.5-MoE, Mllama, Llama-4 Scout, Gemma-3
+        #   - `language_config` — DeepSeek-VL
+        # Try each before giving up and using greedy auto.
+        for sub_config_attr in ("text_config", "language_config"):
+            sub_config = getattr(config, sub_config_attr, None)
+            if sub_config is not None:
+                num_layers = getattr(sub_config, "num_hidden_layers", None)
+                if num_layers is not None:
+                    break
     if num_layers is None:
         logger.warning("Cannot determine num_hidden_layers from config, falling back to 'auto'")
         return "auto"  # type: ignore[return-value]

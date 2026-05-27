@@ -52,13 +52,12 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.
             in_features,
             out_features,
             bias=bias_1d is not None,
-            device=weight_2d.device,
+            device=torch.device("meta"),
             dtype=weight_2d.dtype,
         )
-        with torch.no_grad():
-            linear.weight.copy_(weight_2d)
-            if bias_1d is not None:
-                linear.bias.copy_(bias_1d)
+        linear.weight = nn.Parameter(weight_2d, requires_grad=weight_2d.requires_grad)
+        if bias_1d is not None:
+            linear.bias = nn.Parameter(bias_1d, requires_grad=bias_1d.requires_grad)
         return linear
 
     class QuarkExperts(nn.Module):

@@ -261,13 +261,14 @@ def _load_from_compressed_tensors(
                     f"which is not implemented for the moment. Please open an issue."
                 )
 
-            # Log device_map distribution and estimated model size for diagnostics.
-            dist = Counter(str(v) for v in device_map.values())
-            logger.info(f"device_map distribution: {dist}")
-            total_param_bytes = sum(
-                p.numel() * torch.tensor([], dtype=p.dtype).element_size() for _, p in model.named_parameters()
-            )
-            logger.info(f"Estimated model size from meta parameters: {total_param_bytes / 1024**3:.2f} GiB")
+        # Log device_map distribution and estimated model size for diagnostics.
+        assert isinstance(device_map, dict)
+        dist = Counter(str(v) for v in device_map.values())
+        logger.info(f"device_map distribution: {dist}")
+        total_param_bytes = sum(
+            p.numel() * torch.tensor([], dtype=p.dtype).element_size() for _, p in model.named_parameters()
+        )
+        logger.info(f"Estimated model size from meta parameters: {total_param_bytes / 1024**3:.2f} GiB")
 
         # device_map is now a dict — build param→device lookup.
         param_to_device = {}

@@ -382,6 +382,9 @@ class ModelQuantizer:
         elif quantize is None:
             quantize = True
 
+        def uses_shared_storage(parameter: torch.Tensor) -> bool:
+            return parameter.untyped_storage().nbytes() > parameter.numel() * parameter.element_size()
+
         # Lists the FakeQuantizeBase names which are modified calling
         # `FakeQuantizeBase.to_frozen_module`.
         frozen_names = []
@@ -417,13 +420,23 @@ class ModelQuantizer:
                                     and not has_sequential_weight_quantizer
                                 ):
                                     # Normal models: store fake-quantized weight
-                                    module.weight.data = module.get_quant_weight(module.weight)
+                                    quantized_weight = module.get_quant_weight(module.weight)
+                                    if uses_shared_storage(module.weight):
+                                        module.weight.copy_(quantized_weight)
+                                    else:
+                                        module.weight.data = quantized_weight
+                                    del quantized_weight
                                 elif (
                                     "bias_quantizer" in subname
                                     and module.bias is not None
                                     and not has_sequential_bias_quantizer
                                 ):
-                                    module.bias.data = module.get_quant_bias(module.bias)
+                                    quantized_bias = module.get_quant_bias(module.bias)
+                                    if uses_shared_storage(module.bias):
+                                        module.bias.copy_(quantized_bias)
+                                    else:
+                                        module.bias.data = quantized_bias
+                                    del quantized_bias
 
                             frozen_quantized_module = submodule.to_frozen_module(frozen_params=quantize)
 

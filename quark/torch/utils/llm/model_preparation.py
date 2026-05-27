@@ -4,6 +4,7 @@
 #
 import os
 import random
+import sys
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -48,8 +49,11 @@ if is_transformers_available() and is_transformers_version_higher_or_equal("4.51
     from transformers.models.llama4.modeling_llama4 import Llama4TextMoe  # type: ignore[attr-defined]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0"):
+    # Loader handle for the multi-GPU MoE worker throttle (see ``_throttled_hf_loader``).
+    import transformers.core_model_loading as _hf_loader_module  # type: ignore[no-redef]
     from transformers.initialization import no_init_weights
 elif is_transformers_available():  # pragma: no cover
+    _hf_loader_module = None  # type: ignore[assignment]
     from transformers.modeling_utils import no_init_weights  # type: ignore[attr-defined, no-redef]
 
 if is_transformers_available() and is_transformers_version_higher_or_equal("5.0.0"):
@@ -91,6 +95,112 @@ from .module_replacement.replacement_utils import (
 )
 
 logger = ScreenLogger(__name__)
+
+
+# Throttle the HF loader once the model is estimated to produce more quantized
+# linears than this. Calibrated so GLM-5 / GLM-4.7 / Qwen3.5-397B trigger,
+# Qwen3-30B / Mixtral-8x7B do not.
+_HUGE_MOE_LINEAR_THRESHOLD = 30000
+_VM_MAX_MAP_COUNT_SAFE = 1048576
+_VM_MAX_MAP_COUNT_RECOMMENDED = 4194304
+
+
+def _estimate_quantized_linears(config: object | None) -> int:
+    """Rough count of nn.Linear layers Quark will wrap, derived from HF config.
+
+    Used as a size signal for the HF loader throttle. Probes the common alias
+    set (``n_routed_experts`` / ``num_local_experts`` / ``num_experts``) and
+    unwraps one level of ``text_config`` for VLM/multimodal wrappers.
+    Returns 0 if the config doesn't expose ``num_hidden_layers``.
+    """
+    if config is None:
+        return 0
+    text_config = getattr(config, "text_config", None) or config
+    num_layers = getattr(text_config, "num_hidden_layers", None)
+    if not isinstance(num_layers, int) or num_layers <= 0:
+        return 0
+    num_experts = (
+        getattr(text_config, "n_routed_experts", None)
+        or getattr(text_config, "num_local_experts", None)
+        or getattr(text_config, "num_experts", None)
+        or 0
+    )
+    if not isinstance(num_experts, int) or num_experts < 0:
+        num_experts = 0
+    first_k_dense = getattr(text_config, "first_k_dense_replace", 0) or 0
+    if not isinstance(first_k_dense, int) or first_k_dense < 0:
+        first_k_dense = 0
+    if num_experts > 0:
+        num_dense = min(first_k_dense, num_layers)
+        num_moe = num_layers - num_dense
+    else:
+        num_dense, num_moe = num_layers, 0
+    # attn Q/K/V/O (4) + dense MLP gate/up/down (3); MoE adds router (1) + experts × 3.
+    return num_dense * 7 + num_moe * (5 + num_experts * 3)
+
+
+def _warn_vm_max_map_count(num_linears: int) -> None:
+    """Warn if ``vm.max_map_count`` is too low for the huge MoE about to be loaded."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        with open("/proc/sys/vm/max_map_count") as f:
+            current = int(f.read().strip())
+    except (OSError, ValueError):
+        return
+    if current >= _VM_MAX_MAP_COUNT_SAFE:
+        return
+    logger.warning(
+        "vm.max_map_count = %d is too low for huge multi-GPU MoE quantization "
+        "(~%d quantized linears). Calibration may abort with misleading OOM / "
+        "HSA_STATUS_ERROR_OUT_OF_RESOURCES errors. Fix: 'sudo sysctl -w vm.max_map_count=%d'.",
+        current,
+        num_linears,
+        _VM_MAX_MAP_COUNT_RECOMMENDED,
+    )
+
+
+def _hf_loader_target_workers(is_multi_gpu: bool, config: object | None) -> int | None:
+    """Worker count to apply to the HF parallel weight loader, or ``None`` for HF default.
+
+    ``QUARK_HF_LOADER_WORKERS`` overrides everything. Otherwise auto-throttle to 1
+    when the model spans >1 GPU and exceeds ``_HUGE_MOE_LINEAR_THRESHOLD`` quantized
+    linears (e.g. GLM-5, Qwen3.5-397B); also warns about ``vm.max_map_count``.
+    """
+    env_override = os.environ.get("QUARK_HF_LOADER_WORKERS")
+    if env_override is not None:
+        return max(1, int(env_override))
+    if not is_multi_gpu:
+        return None
+    num_linears = _estimate_quantized_linears(config)
+    if num_linears <= _HUGE_MOE_LINEAR_THRESHOLD:
+        return None
+    _warn_vm_max_map_count(num_linears)
+    logger.info(
+        "Throttling HF loader to 1 worker for huge multi-GPU MoE (~%d linears); "
+        "override with QUARK_HF_LOADER_WORKERS=N.",
+        num_linears,
+    )
+    return 1
+
+
+def _set_hf_loader_workers(target: int | None) -> int | None:
+    """Set ``GLOBAL_WORKERS = target`` if applicable; return previous value to restore later.
+
+    No-op (returns ``None``) if ``target`` is ``None``, transformers is too old, or
+    the loader module doesn't expose ``GLOBAL_WORKERS``.
+    """
+    if target is None or _hf_loader_module is None or not hasattr(_hf_loader_module, "GLOBAL_WORKERS"):
+        return None
+    saved = _hf_loader_module.GLOBAL_WORKERS
+    _hf_loader_module.GLOBAL_WORKERS = target
+    return saved
+
+
+def _restore_hf_loader_workers(saved: int | None) -> None:
+    """Inverse of ``_set_hf_loader_workers``; safe to call with ``None``."""
+    if saved is not None and _hf_loader_module is not None:
+        _hf_loader_module.GLOBAL_WORKERS = saved
 
 
 def get_tokenizer(
@@ -274,6 +384,11 @@ def get_model(
         model.eval()
         return model, None
 
+    # ``--multi_gpu`` and ``--multi_device`` both produce multi-GPU placement; treat
+    # either as triggering the huge-MoE HF loader throttle (avoids HIP allocator
+    # deadlock / post-load caching_allocator_warmup OOM on GPU 0).
+    is_multi_gpu = bool(multi_gpu) or multi_device
+    _hf_loader_saved = _set_hf_loader_workers(_hf_loader_target_workers(is_multi_gpu, config))
     try:
         if config.model_type == "mllama":
             model = MllamaForConditionalGeneration.from_pretrained(
@@ -386,6 +501,8 @@ def get_model(
         )
         logger.exception(error_msg)
         raise
+    finally:
+        _restore_hf_loader_workers(_hf_loader_saved)
     if multi_device and hasattr(model, "hf_device_map"):
         logger.info(f"hf_device_map: {model.hf_device_map}")
     # For certain models, the attribute model.config._name_or_path is an empty string; enforce the setting here.

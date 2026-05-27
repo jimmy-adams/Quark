@@ -13,6 +13,7 @@ from quark.common.utils.testing_utils import require_accelerate, require_torch_m
 from quark.torch.utils.llm.device_mapping import (
     _log_device_map_distribution,
     check_need_rebalance,
+    create_auto_adjusted_device_map,
     get_no_split_modules,
     preview_device_map,
     rebalance_device_map,
@@ -226,3 +227,51 @@ def test_tied_parameters_are_mapped_to_the_same_gpu(qwen2_5_configuration):
     )
 
     assert device_map["model.embed_tokens"] == device_map["lm_head"] == 0
+
+
+# =============================================================================
+# Tests for create_auto_adjusted_device_map num_hidden_layers fallback
+# =============================================================================
+@pytest.mark.parametrize(
+    "sub_config_attr",
+    ["text_config", "language_config"],
+    ids=["text_config", "language_config"],
+)
+def test_create_auto_adjusted_device_map_sub_config_fallback(monkeypatch, capfd, sub_config_attr):
+    """``num_hidden_layers`` is read from nested sub-configs when missing on the top-level.
+
+    Covers both naming conventions: ``text_config`` (Kimi-K2.5, Qwen3.5-MoE, Mllama, Llama-4, Gemma-3)
+    and ``language_config`` (DeepSeek-VL).
+    """
+
+    class StubSubConfig:
+        num_hidden_layers = 32
+
+    class StubConfig:
+        pass
+
+    config = StubConfig()
+    setattr(config, sub_config_attr, StubSubConfig())
+
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 2)
+
+    # Preview fails (no real model), so the function returns "auto" via the preview-failure path
+    # rather than the missing-num_hidden_layers path. The assertion below verifies the fallback was hit.
+    result = create_auto_adjusted_device_map(config, num_gpus=2)
+    assert result == "auto"
+    assert "Cannot determine num_hidden_layers" not in capfd.readouterr().err
+
+
+def test_create_auto_adjusted_device_map_no_num_hidden_layers(monkeypatch, capfd):
+    """When neither top-level nor sub-configs expose ``num_hidden_layers``, fall back to ``auto`` with a warning."""
+
+    class StubConfig:
+        pass
+
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 2)
+
+    # ScreenLogger sets propagate=False and writes to stderr, so capture via capfd rather than caplog.
+    result = create_auto_adjusted_device_map(StubConfig(), num_gpus=2)
+
+    assert result == "auto"
+    assert "Cannot determine num_hidden_layers" in capfd.readouterr().err

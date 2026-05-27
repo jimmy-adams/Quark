@@ -208,28 +208,45 @@ class TestQuarkExpertsBranchCoverage:
         expected = torch.sigmoid(gate_up[:, :2]) * gate_up[:, 2:]
         torch.testing.assert_close(out, expected)
 
-    def test_init_copies_transposed_gated_and_non_gated_weights_with_bias(self):
-        gated_quark = QuarkExperts(self._DummyGatedHFExperts())
+    def test_init_reuses_transposed_gated_and_non_gated_weights_with_bias(self):
+        gated_hf_experts = self._DummyGatedHFExperts()
+        gated_quark = QuarkExperts(gated_hf_experts)
         gated_expert = getattr(gated_quark, "0")
-        expected_gated = self._DummyGatedHFExperts().gate_up_proj[0].transpose(0, 1)
-        expected_gate_bias = self._DummyGatedHFExperts().gate_up_proj_bias[0]
+        expected_gated = gated_hf_experts.gate_up_proj[0].transpose(0, 1)
+        expected_gate_bias = gated_hf_experts.gate_up_proj_bias[0]
         torch.testing.assert_close(gated_expert.gate_proj.weight, expected_gated[:2])
         torch.testing.assert_close(gated_expert.up_proj.weight, expected_gated[2:])
         torch.testing.assert_close(gated_expert.gate_proj.bias, expected_gate_bias[:2])
         torch.testing.assert_close(gated_expert.up_proj.bias, expected_gate_bias[2:])
-        expected_down = self._DummyGatedHFExperts().down_proj[0].transpose(0, 1)
+        expected_down = gated_hf_experts.down_proj[0].transpose(0, 1)
         torch.testing.assert_close(gated_expert.down_proj.weight, expected_down)
-        torch.testing.assert_close(gated_expert.down_proj.bias, self._DummyGatedHFExperts().down_proj_bias[0])
+        torch.testing.assert_close(gated_expert.down_proj.bias, gated_hf_experts.down_proj_bias[0])
+        gated_source_weight_storage_pointer = gated_hf_experts.gate_up_proj.untyped_storage().data_ptr()
+        assert gated_expert.gate_proj.weight.untyped_storage().data_ptr() == gated_source_weight_storage_pointer
+        assert gated_expert.up_proj.weight.untyped_storage().data_ptr() == gated_source_weight_storage_pointer
+        assert (
+            gated_expert.down_proj.weight.untyped_storage().data_ptr()
+            == gated_hf_experts.down_proj.untyped_storage().data_ptr()
+        )
 
-        nongated_quark = QuarkExperts(self._DummyNonGatedHFExperts())
+        nongated_hf_experts = self._DummyNonGatedHFExperts()
+        nongated_quark = QuarkExperts(nongated_hf_experts)
         nongated_expert = getattr(nongated_quark, "0")
-        expected_up = self._DummyNonGatedHFExperts().up_proj[0].transpose(0, 1)
-        expected_up_bias = self._DummyNonGatedHFExperts().up_proj_bias[0]
+        expected_up = nongated_hf_experts.up_proj[0].transpose(0, 1)
+        expected_up_bias = nongated_hf_experts.up_proj_bias[0]
         torch.testing.assert_close(nongated_expert.up_proj.weight, expected_up)
         torch.testing.assert_close(nongated_expert.up_proj.bias, expected_up_bias)
-        expected_down_nongated = self._DummyNonGatedHFExperts().down_proj[0].transpose(0, 1)
+        expected_down_nongated = nongated_hf_experts.down_proj[0].transpose(0, 1)
         torch.testing.assert_close(nongated_expert.down_proj.weight, expected_down_nongated)
-        torch.testing.assert_close(nongated_expert.down_proj.bias, self._DummyNonGatedHFExperts().down_proj_bias[0])
+        torch.testing.assert_close(nongated_expert.down_proj.bias, nongated_hf_experts.down_proj_bias[0])
+        assert (
+            nongated_expert.up_proj.weight.untyped_storage().data_ptr()
+            == nongated_hf_experts.up_proj.untyped_storage().data_ptr()
+        )
+        assert (
+            nongated_expert.down_proj.weight.untyped_storage().data_ptr()
+            == nongated_hf_experts.down_proj.untyped_storage().data_ptr()
+        )
 
     def test_apply_gate_prefers_custom_callable(self):
         quark = QuarkExperts(self._DummyGatedHFExperts())

@@ -386,6 +386,23 @@ You can run the following Python scripts in the current path. Here we use Llama 
    - To avoid memory limitations, GPU users can add the `--multi_gpu` argument when running the model on multiple GPUs.
    - CPU users should add the `--device cpu` argument.
 
+Multi-GPU Loading of Very Large MoE Models
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For very large MoE models (e.g., GLM-5, Qwen3.5-MoE, Kimi-K2.5, DeepSeek-V3) placed across multiple GPUs, Quark automatically throttles the Hugging Face parallel safetensors loader to a single worker. This avoids contention on the HIP/CUDA caching allocator on GPU 0, which would otherwise surface as ``HSA_STATUS_ERROR_OUT_OF_RESOURCES`` (ROCm) or a hang during ``caching_allocator_warmup``.
+
+The throttle engages only when the model is placed on multiple GPUs (``--multi_gpu`` or ``--multi_device``) **and** exceeds an internal size threshold (~30 000 quantized ``nn.Linear`` modules). Single-GPU runs and smaller models are unaffected. To override the worker count, set the ``QUARK_HF_LOADER_WORKERS`` environment variable:
+
+.. code-block:: bash
+
+   export QUARK_HF_LOADER_WORKERS=4   # any positive integer
+
+On Linux, also ensure ``vm.max_map_count`` is at least ``1048576`` (``4194304`` recommended). Quark prints a warning when the value is too low. Raise it with:
+
+.. code-block:: bash
+
+   sudo sysctl -w vm.max_map_count=4194304
+
 Recipe 1: Evaluation of Llama Float16 Model without Quantization
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
