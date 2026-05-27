@@ -170,12 +170,18 @@ jobs:
               eval_tasks: "gsm8k"
               eval_ppl: true
               eval_lm_eval_limit: 1000
-              eval_vllm_image_name: "rocm/vllm-dev:nightly"
-              eval_vllm_version: "0.19.1rc1.dev83+g83d09d36b"
-              eval_vllm_accelerator_version: rocm-7.2.1
+              # Pin to a private nightly_main snapshot whose preinstalled vLLM
+              # (0.16.0rc2.dev119+g31d992d21) already supports MiniMax-M2.1 +
+              # Quark mxfp4 weights. The rolling rocm/vllm-dev:nightly tag has
+              # a too-new vLLM whose mxfp4 MoE oracle (PR #33807) does not list
+              # this (weight, activation, MI325) combo, and v0.13.0 from source
+              # is too old (minimax_m2.py lacks the quark mxfp4 weight loader).
+              eval_vllm_image_name: "rocm/vllm-dev:nightly_main_20260211"
+              eval_vllm_selector_vllm_version: "0.16.0rc2.dev119+g31d992d21"
+              eval_vllm_accelerator_version: rocm-7.0
               eval_vllm_os_version: ubuntu-22.04
               eval_vllm_python_version: "3.12"
-              eval_vllm_pytorch_version: "2.10.0"
+              eval_vllm_pytorch_version: "2.9.1"
               eval_vllm_reinstall_from_source: "false"
               eval_vllm_env_vars: "VLLM_DISABLE_COMPILE_CACHE=1"
               eval_vllm_serve_args: "--max-model-len 32768"

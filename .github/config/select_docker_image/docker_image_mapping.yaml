@@ -129,6 +129,20 @@ mappings:
     is_public: true
     description: Public nightly vLLM ROCm image for MiniMax
 
+  - image_name: rocm/vllm-dev:nightly_main_20260211
+    vllm_version: "0.16.0rc2.dev119+g31d992d21"
+    accelerator_version: rocm-7.0
+    os_version: ubuntu-22.04
+    python_version: "3.12"
+    pytorch_version: "2.9.1"
+    onnxruntime_version: null
+    transformers_version: null
+    registry: docker.io
+    image: rocm/vllm-dev
+    tag: "nightly_main_20260211"
+    is_public: false
+    description: Private nightly_main vLLM ROCm image for Qwen3.5 Day0 evaluation
+
   - image_name: rocm/vllm-private:nightly-dpskv3.2-mxfp4
     vllm_version: null
     accelerator_version: rocm-7.1
