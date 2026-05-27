@@ -138,7 +138,7 @@ def is_transformers_version_lower(target_version: str) -> bool:
     parsed = _parse_version_safe(_transformers_version)
     if parsed is None:
         return False
-    return parsed <= version.parse(target_version)
+    return parsed < version.parse(target_version)
 
 
 def is_accelerate_available() -> bool:  # pragma: no cover
