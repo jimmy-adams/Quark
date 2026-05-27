@@ -5,6 +5,7 @@
 
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import onnxruntime
@@ -204,6 +205,12 @@ def tensor_quantize(output_dir):
 
 
 class TestTensorQuantize(unittest.TestCase):
+    def _qconfig(self, **extra_options):
+        return QConfig(
+            global_config=QLayerConfig(input_tensors=XInt8Spec(), weight=XInt8Spec()),
+            **extra_options,
+        )
+
     @use_temporary_directory
     def test_qconfig_to_dict(self, tmpdir: str):
         quant_config = prepare_config()
@@ -219,6 +226,19 @@ class TestTensorQuantize(unittest.TestCase):
         output = tensor_quantize(tmpdir)
         comp_equal = np.allclose(output, output_golden, atol=1e-1)
         self.assertEqual(comp_equal, True)
+
+    def test_qconfig_ignore_warnings_defaults_true(self):
+        with patch("warnings.simplefilter") as simplefilter:
+            ModelQuantizer(self._qconfig())
+
+        simplefilter.assert_any_call("ignore", ResourceWarning)
+        simplefilter.assert_any_call("ignore", UserWarning)
+
+    def test_qconfig_ignore_warnings_can_be_disabled(self):
+        with patch("warnings.simplefilter") as simplefilter:
+            ModelQuantizer(self._qconfig(IgnoreWarnings=False))
+
+        simplefilter.assert_not_called()
 
 
 if __name__ == "__main__":

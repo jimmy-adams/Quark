@@ -66,7 +66,7 @@ class ModelQuantizer:
         elif isinstance(config, QConfig):
             self.config = config  # type: ignore
 
-            if "IgnoreWarnings" in self.config.extra_options and self.config.extra_options["IgnoreWarnings"]:
+            if self.config.extra_options.get("IgnoreWarnings", True):
                 warnings.simplefilter("ignore", ResourceWarning)
                 warnings.simplefilter("ignore", UserWarning)
         else:
