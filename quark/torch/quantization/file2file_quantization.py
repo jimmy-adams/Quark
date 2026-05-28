@@ -55,6 +55,7 @@ from quark.common.utils.import_utils import (
     is_triton_available,
 )
 from quark.common.utils.log import ScreenLogger
+from quark.torch.kernel import mx as _quark_mx
 from quark.torch.quantization.config.config import QConfig, QLayerConfig, QTensorConfig
 from quark.torch.quantization.config.type import Dtype, ScaleType
 from quark.torch.quantization.tensor_quantize import FakeQuantizeBase
@@ -167,6 +168,24 @@ def _apply_weight_converters(
         if not matched:
             converted_tensors[tensor_name] = tensor
     return converted_tensors
+
+
+def _peek_dtype_str(f: Any, tensor_name: str) -> str | None:
+    """Return the safetensors dtype string for ``tensor_name`` without loading
+    the tensor, or ``None`` if peeking fails."""
+    try:
+        return f.get_slice(tensor_name).get_dtype()  # type: ignore[no-any-return]
+    except Exception:
+        return None
+
+
+def _peek_shape(f: Any, tensor_name: str) -> tuple[int, ...] | None:
+    """Return the safetensors shape for ``tensor_name`` without loading the
+    tensor, or ``None`` if peeking fails."""
+    try:
+        return tuple(f.get_slice(tensor_name).get_shape())  # type: ignore[no-untyped-call]
+    except Exception:
+        return None
 
 
 def _is_linear_weight_tensor(tensor_name: str) -> bool:
@@ -298,8 +317,13 @@ if is_triton_available():
             chunk's scale to the next chunk's first rows. Default ``None``
             preserves the previous (full-tensor) behavior.
         """
-        assert x.is_contiguous() and s.is_contiguous(), "Input tensors must be contiguous"
+        assert x.is_contiguous(), "Input weight tensor must be contiguous"
         assert x.dim() == 2 and s.dim() == 2, "Input tensors must have 2 dimensions"
+        # Upcast UE8M0 (float8_e8m0fnu) scales to fp32 for the Triton kernel
+        # for DSV4 FP8 attention weights that ship with e8m0 sibling scales
+        if hasattr(torch, "float8_e8m0fnu") and s.dtype == torch.float8_e8m0fnu:
+            s = s.to(torch.float32).contiguous()
+        assert s.is_contiguous(), "Scale tensor must be contiguous"
         M, N = x.size()
 
         if chunk_rows is not None:
@@ -526,6 +550,67 @@ def _load_weight_map(model_dir_path: str) -> dict[str, str] | None:
             index_data = json.load(f)
         return index_data.get("weight_map", {})
     return None
+
+
+# Safetensors dtypes recognized as packed-byte containers for FP4 nibbles
+# (2 FP4 elements per byte). The standard convention is U8; deepseek-native
+# DSV4 uses I8 for its expert weights.
+_SAFETENSORS_FP4_PACKED_DTYPES = frozenset({"I8", "U8"})
+# MXFP4 block size (OCP MX standard): 32 FP4 elements share one e8m0 scale.
+_MXFP4_BLOCK_SIZE = 32
+
+
+def _is_mxfp4_source_pattern(
+    weight_dtype_str: str | None,
+    scale_dtype_str: str | None,
+    weight_shape: tuple[int, ...] | None,
+    scale_shape: tuple[int, ...] | None,
+) -> bool:
+    """Detect a (weight, scale) pair that matches the MXFP4 wire format:
+    I8/U8 packed weight + F8_E8M0 scale with 1x32 block ratio along the inner
+    dim. Used to recognize DSV4 expert weights stored in the deepseek
+    sibling-``.scale`` convention.
+
+    Logical FP4 width = packed_width * 2 (two nibbles per byte). MXFP4 has one
+    scale per 32 FP4 elements, so scale_width == packed_width / 16.
+    """
+    if weight_dtype_str not in _SAFETENSORS_FP4_PACKED_DTYPES:
+        return False
+    if scale_dtype_str != "F8_E8M0":
+        return False
+    if weight_shape is None or scale_shape is None:
+        return False
+    if len(weight_shape) < 2 or len(scale_shape) < 2:
+        return False
+    # 1×32 block: outer dim matches
+    if weight_shape[-2] != scale_shape[-2]:
+        return False
+    # 1×32 block: inner ratio is exactly 16 (packed bytes per scale)
+    if weight_shape[-1] != scale_shape[-1] * (_MXFP4_BLOCK_SIZE // 2):
+        return False
+    return True
+
+
+def _dequantize_mxfp4_source(
+    weight_packed: torch.Tensor,
+    scale_e8m0: torch.Tensor,
+    model_dtype: torch.dtype,
+) -> torch.Tensor:
+    """Dequantize an MXFP4-packed weight (DSV4 convention) to ``model_dtype``.
+
+    ``weight_packed`` is the raw byte buffer (I8 or U8) holding 2 FP4 nibbles
+    per byte. ``scale_e8m0`` is the F8_E8M0 sibling scale at 1×32 block ratio.
+    Output shape doubles along the inner dim (unpacked FP4 elements).
+    """
+    weight_packed = weight_packed.contiguous()
+    if weight_packed.dtype == torch.int8:
+        weight_packed = weight_packed.view(torch.uint8)
+    # The HIP MX kernel does not yet accept ``torch.float8_e8m0fnu``;
+    # bit-reinterpret the e8m0 scale to uint8
+    scale_e8m0 = scale_e8m0.contiguous()
+    if hasattr(torch, "float8_e8m0fnu") and scale_e8m0.dtype == torch.float8_e8m0fnu:
+        scale_e8m0 = scale_e8m0.view(torch.uint8)
+    return _quark_mx.dq_mxfp4(weight_packed, scale_e8m0, model_dtype)
 
 
 def _build_cross_file_scale_inv_cache(
@@ -782,6 +867,7 @@ def _recover_fp8_weights(
 
     recovered_tensors: dict[str, torch.Tensor] = {}
     fp8_weight_count = 0
+    fp4_weight_count = 0
     device_str = str(device)
     keep_input_model_format_tensor_name_set = keep_original_model_state_tensor_names_set or set()
 
@@ -821,8 +907,35 @@ def _recover_fp8_weights(
             else:
                 sibling_scale_name = None
 
+            # Detect MXFP4 source pattern on the (weight, sibling .scale) pair:
+            # I8/U8 packed weight + F8_E8M0 scale at the 1×32 block ratio.
+            # DSV4 expert weights ship this way, need to avoid feeding
+            # the I8 bytes to the FP8 dequant kernel
+            is_mxfp4_source = (
+                sibling_scale_name is not None
+                and sibling_scale_name in all_keys
+                and _is_mxfp4_source_pattern(
+                    _peek_dtype_str(f, weight_name),
+                    _peek_dtype_str(f, sibling_scale_name),
+                    _peek_shape(f, weight_name),
+                    _peek_shape(f, sibling_scale_name),
+                )
+            )
+
             # Keep excluded layers in original model format (e.g., FP8 weight + scale_inv)
             if keep_excluded_layers_as_original_model_state and weight_name in keep_input_model_format_tensor_name_set:
+                if is_mxfp4_source:
+                    # MXFP4 packed bytes + e8m0 sibling scale:
+                    # Bit-reinterpret I8 to U8 so downstream MXFP4 consumers see
+                    # the standard U8 container, and rename the scale to
+                    # `<weight>_scale` without dequantize.
+                    weight_tensor = f.get_tensor(weight_name)
+                    if weight_tensor.dtype == torch.int8:
+                        weight_tensor = weight_tensor.contiguous().view(torch.uint8)
+                    recovered_tensors[weight_name] = weight_tensor
+                    quark_scale_name = f"{weight_name}_scale"
+                    recovered_tensors[quark_scale_name] = f.get_tensor(sibling_scale_name)
+                    continue
                 recovered_tensors[weight_name] = f.get_tensor(weight_name)
                 if scale_inv_name in all_keys:
                     # DeepSeek-V3 / standard FP8: scale stored as "{weight}_scale_inv"
@@ -839,7 +952,17 @@ def _recover_fp8_weights(
                 # monkeypatch ``_weight_dequant_fp8`` with the previous
                 # signature (no ``chunk_rows`` kwarg) are not broken.
                 _extra_kwargs = {"chunk_rows": chunk_rows} if chunk_rows is not None else {}
-                if scale_inv_name in all_keys:
+
+                if is_mxfp4_source:
+                    # Non-excluded MXFP4 source weight: dequantize to ``model_dtype``
+                    assert sibling_scale_name is not None
+                    weight = f.get_tensor(weight_name)
+                    scale = f.get_tensor(sibling_scale_name)
+                    recovered_tensors[weight_name] = _dequantize_mxfp4_source(weight, scale, model_dtype)
+                    fp4_weight_count += 1
+                    del weight, scale
+                    _empty_cache_if_cuda(device)
+                elif scale_inv_name in all_keys:
                     # Load weight and scale_inv from current file, dequantize
                     weight = f.get_tensor(weight_name)
                     scale_inv = f.get_tensor(scale_inv_name)
@@ -894,7 +1017,10 @@ def _recover_fp8_weights(
                 # Copy non-linear tensors as-is
                 recovered_tensors[weight_name] = f.get_tensor(weight_name)
 
-    logger.info(f"Dequantized {fp8_weight_count} FP8 weights, total tensors: {len(recovered_tensors)}")
+    logger.info(
+        f"Dequantized {fp8_weight_count} FP8 weights and {fp4_weight_count} MXFP4 weights, "
+        f"total tensors: {len(recovered_tensors)}"
+    )
 
     return recovered_tensors
 
@@ -1571,6 +1697,59 @@ def _export_quant_config(
         json.dump(hf_model_config, f, ensure_ascii=False, indent=4)
 
 
+def _build_exclude_aware_from_quark_source(
+    quant_config: QConfig,
+    source_quantization_config: dict[str, Any],
+    excluded_module_names: set[str],
+    pretrained_model_path: str,
+) -> QConfig:
+    """Refine ``quant_config`` from a Quark-exported source.
+
+    For each excluded module, look up its description in the source's
+    ``layer_quant_config`` / ``global_quant_config`` / ``exclude`` and propagate
+    verbatim.
+
+    :param QConfig quant_config: The Quark quant config being refined (mutated in place).
+    :param dict[str, Any] source_quantization_config: The source ``quantization_config``
+        dict; must have ``quant_method == "quark"``.
+    :param set[str] excluded_module_names: Resolved-exact module names that this Quark
+        run wants excluded from re-quantization.
+    :param str pretrained_model_path: Path to the source checkpoint directory.
+    :return: The refined ``quant_config`` with ``exclude`` and ``layer_quant_config``
+        updated for each excluded module.
+    :rtype: QConfig
+    """
+    source_layer_qc = source_quantization_config.get("layer_quant_config") or {}
+    source_global_qc = source_quantization_config.get("global_quant_config")
+    source_exclude = set(source_quantization_config.get("exclude") or [])
+
+    non_quantized_module_names = _convert_linear_weight_tensor_names_to_module_names(
+        _get_non_quantized_tensor_names_from_model_safetensors(pretrained_model_path)
+    )
+
+    retained_exclude_names: list[str] = []
+    layer_quant_config: dict[str, QLayerConfig] = {}
+
+    for module_name in excluded_module_names:
+        if module_name in source_exclude or module_name in non_quantized_module_names:
+            # Source already kept this module unquantized
+            retained_exclude_names.append(module_name)
+        elif module_name in source_layer_qc:
+            # Source has an explicit per-layer entry; copy verbatim.
+            layer_quant_config[module_name] = QLayerConfig.from_dict(source_layer_qc[module_name])
+        elif source_global_qc is not None:
+            layer_quant_config[module_name] = QLayerConfig.from_dict(source_global_qc)
+        else:
+            # No description available, fall back to plain exclude (loader sees raw bytes).
+            retained_exclude_names.append(module_name)
+
+    quant_config.exclude = sorted(retained_exclude_names)
+    if quant_config.layer_quant_config is None:
+        quant_config.layer_quant_config = {}
+    quant_config.layer_quant_config.update(layer_quant_config)
+    return quant_config
+
+
 def _build_exclude_aware_quant_config(
     pretrained_model_path: str,
     quant_config: QConfig,
@@ -1616,9 +1795,12 @@ def _build_exclude_aware_quant_config(
         quant_config.exclude = sorted(excluded_module_names)
         return quant_config
 
-    # Currently only FP8 formats with dynamic input quantization are supported
-    # for reconstructing per-layer quant configs from the source model.
     source_quantization_config = hf_model_config.get("quantization_config", {})
+
+    if source_quantization_config.get("quant_method") == "quark":
+        return _build_exclude_aware_from_quark_source(
+            quant_config, source_quantization_config, excluded_module_names, pretrained_model_path
+        )
 
     SUPPORTED_FMT_TO_DTYPE = {
         "e4m3": "fp8_e4m3",
@@ -1651,6 +1833,14 @@ def _build_exclude_aware_quant_config(
             "but 'weight_block_size' is not set in the model's quantization_config."
         )
 
+    # Weight ``scale_type`` describes the on-disk scale storage dtype, so it follows
+    # the source (``scale_fmt: "ue8m0"`` → e8m0, else fp32) and lets downstream
+    # consumers pick the ``weight_scale`` parameter dtype from the per-layer config.
+    # Prefer an explicit source ``scale_type`` if present.
+    source_scale_fmt = source_quantization_config.get("scale_fmt")
+    derived_weight_scale_type = "float8_e8m0fnu" if source_scale_fmt in ("ue8m0", "e8m0") else "float32"
+    weight_scale_type = source_quantization_config.get("scale_type") or derived_weight_scale_type
+
     weight_tensor_quant_config = {
         "ch_axis": source_quantization_config.get("ch_axis", None),
         "dtype": dtype_str,
@@ -1660,10 +1850,12 @@ def _build_exclude_aware_quant_config(
         "observer_cls": "PerBlock2DMinMAXObserver",
         "qscheme": "per_block",
         "round_method": source_quantization_config.get("round_method", "half_even"),
-        "scale_type": source_quantization_config.get("scale_type", None),
+        "scale_type": weight_scale_type,
         "symmetric": source_quantization_config.get("symmetric", True),
     }
 
+    # Activation scales are runtime-computed; leave ``scale_type`` unset so the
+    # observer picks its default at runtime (avoids inventing source metadata).
     is_input_dynamic = source_quantization_config.get("activation_scheme") == "dynamic"
     input_tensor_quant_config = {
         "ch_axis": -1,
@@ -1674,7 +1866,7 @@ def _build_exclude_aware_quant_config(
         "observer_cls": "PerGroupMinMaxObserver",
         "qscheme": "per_group",
         "round_method": source_quantization_config.get("round_method", "half_even"),
-        "scale_type": source_quantization_config.get("scale_type", None),
+        "scale_type": source_quantization_config.get("scale_type"),
         "symmetric": source_quantization_config.get("symmetric", True),
     }
 

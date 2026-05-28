@@ -24,6 +24,7 @@ from quark.torch.quantization.file2file_quantization import (
     _export_quant_config,
     _get_model_dtype_from_hf_model_config,
     _get_non_quantized_tensor_names_from_model_safetensors,
+    _is_mxfp4_source_pattern,
     _load_safetensor_with_recover,
     _quantize_and_save_safetensor_shard,
     _recover_compressed_tensors_weights,
@@ -36,11 +37,18 @@ from quark.torch.quantization.weight_convert import Chunk, WeightConverter
 
 
 class _FakeSlice:
-    def __init__(self, dtype_name: str) -> None:
+    def __init__(self, dtype_name: str, shape: tuple[int, ...] | None = None) -> None:
         self._dtype_name = dtype_name
+        self._shape = shape
 
     def get_dtype(self) -> str:
         return self._dtype_name
+
+    def get_shape(self) -> list[int]:
+        """Return the configured shape; raises if no shape was set at construction."""
+        if self._shape is None:
+            raise AttributeError("get_shape was not configured on this _FakeSlice")
+        return list(self._shape)
 
 
 class _FakeSafeOpen:
@@ -65,7 +73,11 @@ class _FakeSafeOpen:
         return self.tensor_map[tensor_name]
 
     def get_slice(self, tensor_name: str) -> _FakeSlice:
-        return _FakeSlice(self.dtype_name_map[tensor_name])
+        # Shape is sourced from the real tensor when available so MXFP4-pattern
+        # detection (which peeks shape via ``_peek_shape``) works in tests
+        # without callers having to supply a separate shape map.
+        shape = tuple(self.tensor_map[tensor_name].shape) if tensor_name in self.tensor_map else None
+        return _FakeSlice(self.dtype_name_map[tensor_name], shape=shape)
 
 
 def _build_minimal_quant_config(exclude: list[str] | None = None) -> QConfig:
@@ -1258,6 +1270,268 @@ def test_build_exclude_aware_quant_config_splits_retained_exclude_and_layer_conf
     assert "model.layers.1.q_proj" in updated_config.layer_quant_config
 
 
+@pytest.mark.parametrize(
+    ("source_scale_fmt", "expected_scale_type"),
+    [
+        pytest.param("ue8m0", "float8_e8m0fnu", id="ue8m0-deepseek-v4-flash"),
+        pytest.param("e8m0", "float8_e8m0fnu", id="e8m0-alias"),
+        pytest.param(None, "float32", id="absent-deepseek-v3-kimi-minimax"),
+        pytest.param("other", "float32", id="unrecognized-falls-back-to-fp32"),
+    ],
+)
+def test_build_exclude_aware_quant_config_maps_source_scale_fmt_to_scale_type(
+    monkeypatch: pytest.MonkeyPatch,
+    source_scale_fmt: str | None,
+    expected_scale_type: str,
+) -> None:
+    """Verify the ``scale_fmt`` (source HF-FP8 field) to ``scale_type`` (Quark per-layer
+    config field) mapping inside ``_build_exclude_aware_quant_config``. DSV4 sets
+    ``scale_fmt: "ue8m0"`` and ships F8_E8M0 weight scales on disk; DSV3 / Kimi-K2 /
+    MiniMax-M2 omit ``scale_fmt`` and ship F32 weight scales.
+    """
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {"model.layers.0.q_proj.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: set(),
+    )
+
+    hf_quantization_config: dict[str, object] = {
+        "fmt": "e4m3",
+        "activation_scheme": "dynamic",
+        "weight_block_size": [128, 128],
+    }
+    if source_scale_fmt is not None:
+        hf_quantization_config["scale_fmt"] = source_scale_fmt
+
+    updated_config = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=_build_minimal_quant_config(exclude=["*.q_proj"]),
+        hf_model_config={"quantization_config": hf_quantization_config},
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated_config.layer_quant_config is not None
+    per_layer = updated_config.layer_quant_config["model.layers.0.q_proj"]
+    assert per_layer.weight is not None and not isinstance(per_layer.weight, list)
+    # Weight ``scale_type`` follows the source ``scale_fmt`` (on-disk storage hint).
+    assert per_layer.weight.scale_type is ScaleType[expected_scale_type]
+    # Input ``scale_type`` stays None regardless of source ``scale_fmt``: dynamic
+    # activation scales are runtime-computed, so the observer picks the default.
+    assert per_layer.input_tensors is not None and not isinstance(per_layer.input_tensors, list)
+    assert per_layer.input_tensors.scale_type is None
+
+
+def test_scale_type_float8_e8m0fnu_round_trips_and_yields_torch_dtype() -> None:
+    """The new ``ScaleType.float8_e8m0fnu`` enum member must (a) serialize as its
+    name in ``to_dict``, (b) deserialize back to the same enum member, and
+    (c) expose ``torch.float8_e8m0fnu`` via ``to_torch_dtype()`` on torch builds
+    that support it. This is what lets downstream applications read the per-layer
+    config and allocate the right ``weight_scale`` parameter dtype directly.
+    """
+    from quark.torch.quantization.config.config import QTensorConfig
+    from quark.torch.quantization.config.type import Dtype, QSchemeType, RoundType
+    from quark.torch.quantization.observer import PerBlock2DMinMAXObserver
+
+    spec = QTensorConfig(
+        dtype=Dtype.fp8_e4m3,
+        qscheme=QSchemeType.per_block,
+        block_size=[128, 128],
+        round_method=RoundType.half_even,
+        scale_type=ScaleType.float8_e8m0fnu,
+        observer_cls=PerBlock2DMinMAXObserver,
+        is_dynamic=False,
+    )
+    serialized = spec.to_dict()
+    assert serialized["scale_type"] == "float8_e8m0fnu"
+    rebuilt = QTensorConfig.from_dict(serialized)
+    assert rebuilt.scale_type is ScaleType.float8_e8m0fnu
+
+    if hasattr(torch, "float8_e8m0fnu"):
+        assert ScaleType.float8_e8m0fnu.to_torch_dtype() is torch.float8_e8m0fnu
+    else:
+        with pytest.raises(RuntimeError, match="requires torch >= 2.5"):
+            ScaleType.float8_e8m0fnu.to_torch_dtype()
+
+
+def _make_quark_source_qc_with_per_layer_e8m0(module_name: str) -> dict[str, object]:
+    """Build a minimal Quark-exported ``quantization_config`` dict with one explicit
+    per-layer FP8-per-block entry whose ``weight.scale_type == "float8_e8m0fnu"``
+    (the DSV4-Flash flavor). Used by the round-trip tests below.
+    """
+    fp8_per_block_weight = {
+        "ch_axis": None,
+        "dtype": "fp8_e4m3",
+        "group_size": None,
+        "block_size": [128, 128],
+        "is_dynamic": False,
+        "observer_cls": "PerBlock2DMinMAXObserver",
+        "qscheme": "per_block",
+        "round_method": "half_even",
+        "scale_type": "float8_e8m0fnu",
+        "symmetric": True,
+    }
+    fp8_per_group_input = {
+        "ch_axis": -1,
+        "dtype": "fp8_e4m3",
+        "group_size": 128,
+        "block_size": None,
+        "is_dynamic": True,
+        "observer_cls": "PerGroupMinMaxObserver",
+        "qscheme": "per_group",
+        "round_method": "half_even",
+        "scale_type": None,
+        "symmetric": True,
+    }
+    per_layer_config = {
+        "input_tensors": fp8_per_group_input,
+        "output_tensors": None,
+        "weight": fp8_per_block_weight,
+        "bias": None,
+        "target_device": None,
+    }
+    return {
+        "quant_method": "quark",
+        "layer_quant_config": {module_name: per_layer_config},
+        "global_quant_config": None,
+        "exclude": [],
+    }
+
+
+def test_build_exclude_aware_quant_config_quark_source_copies_per_layer_e8m0_entry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Quark-source round-trip: when the source ``layer_quant_config`` already has a
+    per-layer entry for an excluded module, the entry must be copied verbatim,
+    preserving ``weight.scale_type == ScaleType.float8_e8m0fnu`` end-to-end.
+    """
+    module_name = "model.layers.0.q_proj"
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {f"{module_name}.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: set(),
+    )
+
+    updated = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=_build_minimal_quant_config(exclude=["*.q_proj"]),
+        hf_model_config={"quantization_config": _make_quark_source_qc_with_per_layer_e8m0(module_name)},
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated.layer_quant_config is not None
+    per_layer = updated.layer_quant_config[module_name]
+    assert per_layer.weight is not None and not isinstance(per_layer.weight, list)
+    # The headline invariant: source ``float8_e8m0fnu`` propagates verbatim.
+    assert per_layer.weight.scale_type is ScaleType.float8_e8m0fnu
+    assert list(per_layer.weight.block_size) == [128, 128]
+    # Input spec is round-tripped too.
+    assert per_layer.input_tensors is not None and not isinstance(per_layer.input_tensors, list)
+    assert per_layer.input_tensors.scale_type is None
+    assert per_layer.input_tensors.is_dynamic is True
+    # No leftover entry in ``exclude`` for this quantized module.
+    assert module_name not in updated.exclude
+
+
+def test_build_exclude_aware_quant_config_quark_source_falls_back_to_global(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the source has no per-layer entry for an excluded module, but does have
+    a ``global_quant_config``, that global scheme is copied, preserving its
+    ``scale_type``.
+    """
+    module_name = "model.layers.0.ffn.experts.0.w1"
+    mxfp4_common = {
+        "dtype": "fp4",
+        "qscheme": "per_group",
+        "ch_axis": -1,
+        "group_size": 32,
+        "block_size": None,
+        "observer_cls": "PerBlockMXObserver",
+        "scale_type": "float",
+        "scale_format": "e8m0",
+        "round_method": "half_even",
+        "scale_calculation_mode": "even",
+        "symmetric": None,
+    }
+    mxfp4_weight = {**mxfp4_common, "is_dynamic": False}
+    mxfp4_input = {**mxfp4_common, "is_dynamic": True}
+    quark_source_qc = {
+        "quant_method": "quark",
+        "layer_quant_config": {},
+        "global_quant_config": {
+            "input_tensors": mxfp4_input,
+            "output_tensors": None,
+            "weight": mxfp4_weight,
+            "bias": None,
+            "target_device": None,
+        },
+        "exclude": [],
+    }
+
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {f"{module_name}.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: set(),
+    )
+
+    updated = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=_build_minimal_quant_config(exclude=["*.experts.*"]),
+        hf_model_config={"quantization_config": quark_source_qc},
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert updated.layer_quant_config is not None
+    per_layer = updated.layer_quant_config[module_name]
+    assert per_layer.weight is not None and not isinstance(per_layer.weight, list)
+    assert per_layer.weight.dtype.name == "fp4"
+    assert per_layer.weight.scale_format == "e8m0"
+    assert per_layer.weight.group_size == 32
+    assert module_name not in updated.exclude
+
+
+def test_build_exclude_aware_quant_config_quark_source_preserves_source_exclude(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Linear modules already in the source's ``exclude`` list (i.e. unquantized in
+    source) must stay in our output ``exclude``
+    """
+    module_name = "model.layers.0.q_proj"
+    quark_source_qc = {
+        "quant_method": "quark",
+        "layer_quant_config": {},
+        "global_quant_config": None,
+        "exclude": [module_name],
+    }
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._collect_tensor_names_matching_quark_exclude",
+        lambda *_args, **_kwargs: {f"{module_name}.weight"},
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._get_non_quantized_tensor_names_from_model_safetensors",
+        lambda *_args, **_kwargs: set(),
+    )
+
+    updated = _build_exclude_aware_quant_config(
+        pretrained_model_path="unused",
+        quant_config=_build_minimal_quant_config(exclude=["*.q_proj"]),
+        hf_model_config={"quantization_config": quark_source_qc},
+        keep_excluded_layers_as_original_model_state=True,
+    )
+
+    assert module_name in updated.exclude
+    assert updated.layer_quant_config == {} or module_name not in updated.layer_quant_config
+
+
 def test_export_config_calls_export_quant_config(monkeypatch: pytest.MonkeyPatch) -> None:
     call_record = {"copy_called": False, "index_called": False, "quant_called": False}
 
@@ -1329,3 +1603,363 @@ def test_recover_compressed_tensors_weights_decompresses_real_model() -> None:
         torch.float32,
         torch.bfloat16,
     )
+
+
+def test_is_mxfp4_source_pattern_matches_dsv4_expert() -> None:
+    """The DSV4 expert wire format (I8/U8 packed bytes + F8_E8M0 sibling
+    scale at the 1x32 block ratio) must match the MXFP4 pattern predicate.
+    The inner-dim ratio is exactly 16 (16 packed bytes hold 32 FP4 nibbles).
+    """
+    # I8 container (deepseek-native DSV4 convention)
+    assert _is_mxfp4_source_pattern(
+        weight_dtype_str="I8",
+        scale_dtype_str="F8_E8M0",
+        weight_shape=(256, 16),  # logical FP4 inner-dim = 32 -> 32/32 = 1 scale per row
+        scale_shape=(256, 1),
+    )
+    # U8 container (standard Quark/SGLang MXFP4 storage)
+    assert _is_mxfp4_source_pattern(
+        weight_dtype_str="U8",
+        scale_dtype_str="F8_E8M0",
+        weight_shape=(512, 32),  # 32 bytes = 64 nibbles = 2 MXFP4 blocks
+        scale_shape=(512, 2),
+    )
+
+
+def test_is_mxfp4_source_pattern_rejects_non_mxfp4_inputs() -> None:
+    """The predicate must reject (weight, scale) pairs that don't match the
+    MXFP4 wire format: wrong container dtype, wrong scale dtype, wrong shape
+    ratio, missing shapes, or 1-D inputs."""
+    # Wrong weight dtype (F16, not a packed-byte container)
+    assert not _is_mxfp4_source_pattern("F16", "F8_E8M0", (256, 16), (256, 1))
+    # Wrong scale dtype (F32, not e8m0)
+    assert not _is_mxfp4_source_pattern("I8", "F32", (256, 16), (256, 1))
+    # Wrong shape ratio: inner ratio is 8 instead of the required 16
+    assert not _is_mxfp4_source_pattern("U8", "F8_E8M0", (256, 8), (256, 1))
+    # Outer dim mismatch
+    assert not _is_mxfp4_source_pattern("U8", "F8_E8M0", (256, 16), (128, 1))
+    # Missing shapes (peek failed)
+    assert not _is_mxfp4_source_pattern("U8", "F8_E8M0", None, (256, 1))
+    assert not _is_mxfp4_source_pattern("U8", "F8_E8M0", (256, 16), None)
+    # 1-D inputs
+    assert not _is_mxfp4_source_pattern("U8", "F8_E8M0", (256,), (256,))
+
+
+def test_recover_fp8_weights_keeps_excluded_mxfp4_expert_via_case_a(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An MXFP4 expert weight in the exclude set must be passed through
+    with the I8 byte container bit-reinterpreted as U8 (Quark/SGLang
+    convention) and its sibling ``.scale`` renamed to ``<weight>_scale``. No
+    dequantize kernel is called.
+    """
+    weight_name = "model.layers.0.ffn.experts.0.w1.weight"
+    sibling_scale_name = "model.layers.0.ffn.experts.0.w1.scale"
+    weight_bytes = torch.full((256, 16), 42, dtype=torch.int8)  # MXFP4-packed I8
+    scale_bytes = torch.full((256, 1), 0x7F, dtype=torch.uint8)  # e8m0 stand-in
+    tensor_map = {
+        weight_name: weight_bytes,
+        sibling_scale_name: scale_bytes,
+    }
+    dtype_name_map = {
+        weight_name: "I8",
+        sibling_scale_name: "F8_E8M0",
+    }
+    dequant_calls: list[str] = []
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        return _FakeSafeOpen(tensor_map=tensor_map, dtype_name_map=dtype_name_map)
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._weight_dequant_fp8",
+        lambda *a, **k: dequant_calls.append("called") or torch.empty(0),
+    )
+
+    recovered = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        model_dtype=torch.bfloat16,
+        keep_original_model_state_tensor_names_set={weight_name},
+    )
+
+    # Weight present, bit-reinterpreted to U8 (NOT dequantized)
+    assert weight_name in recovered
+    assert recovered[weight_name].dtype is torch.uint8
+    assert torch.equal(recovered[weight_name], weight_bytes.view(torch.uint8))
+    # Scale renamed to Quark convention; original sibling key gone
+    assert f"{weight_name}_scale" in recovered
+    assert torch.equal(recovered[f"{weight_name}_scale"], scale_bytes)
+    assert sibling_scale_name not in recovered
+    # FP8 dequant must NOT have been invoked
+    assert not dequant_calls
+
+
+@pytest.mark.skipif(
+    not hasattr(torch, "float8_e8m0fnu"),
+    reason="torch.float8_e8m0fnu requires torch >= 2.5",
+)
+def test_recover_fp8_weights_case_a_preserves_real_float8_e8m0fnu_scale_dtype(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pass-through must preserve the source's ``float8_e8m0fnu`` scale
+    dtype label on the renamed ``_scale`` output, not silently downcast or
+    re-interpret it. The scale output is what differentiates the
+    pass-through path from the re-quantize path (which emits uint8-stored
+    e8m0);
+    """
+    weight_name = "model.layers.0.ffn.experts.0.w1.weight"
+    sibling_scale_name = "model.layers.0.ffn.experts.0.w1.scale"
+
+    scale_e8m0 = torch.full((256, 1), 0x7F, dtype=torch.uint8).view(torch.float8_e8m0fnu)
+    weight_bytes = torch.full((256, 16), 42, dtype=torch.int8)
+    tensor_map = {
+        weight_name: weight_bytes,
+        sibling_scale_name: scale_e8m0,
+    }
+    dtype_name_map = {
+        weight_name: "I8",
+        sibling_scale_name: "F8_E8M0",
+    }
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        return _FakeSafeOpen(tensor_map=tensor_map, dtype_name_map=dtype_name_map)
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+
+    recovered = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=True,
+        model_dtype=torch.bfloat16,
+        keep_original_model_state_tensor_names_set={weight_name},
+    )
+
+    # Scale dtype label preserved as float8_e8m0fnu (not converted to uint8 / fp32)
+    out_scale = recovered[f"{weight_name}_scale"]
+    assert out_scale.dtype is torch.float8_e8m0fnu
+    # Underlying bytes are byte-identical to source
+    assert torch.equal(out_scale.view(torch.uint8), scale_e8m0.view(torch.uint8))
+
+
+@pytest.mark.skipif(
+    not hasattr(torch, "float8_e8m0fnu"),
+    reason="torch.float8_e8m0fnu requires torch >= 2.5",
+)
+def test_weight_dequant_fp8_e8m0_upcast_preserves_scale_values_bitexactly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Numeric-equivalence test for the e8m0 to fp32 upcast inside
+    ``_weight_dequant_fp8``. The triton kernel
+    is monkey-patched to capture the ``s`` argument it sees; then verify
+    that the captured fp32 tensor's values match exactly what e8m0 to fp32
+    direct conversion produces.
+
+    Also asserts the kernel never sees a ``float8_e8m0fnu`` tensor (which
+    triton's ``tl.load`` cannot consume).
+    """
+    import types
+
+    import quark.common.utils.import_utils as import_utils
+    import quark.torch.quantization.file2file_quantization as f2f
+
+    # Hand-picked e8m0 byte values spanning the range. e8m0 encodes 2^(b-127);
+    # 0x7F = 2^0 = 1.0, 0x80 = 2^1 = 2.0, 0x7E = 2^-1 = 0.5, 0x00 = 2^-127 (subnormal).
+    e8m0_bytes = torch.tensor([[0x7F, 0x80, 0x7E, 0x00]], dtype=torch.uint8)
+    scale_e8m0 = e8m0_bytes.view(torch.float8_e8m0fnu)
+    # The expected fp32 after upcast, what `.to(torch.float32)` should produce
+    # for this exact e8m0 input.
+    expected_fp32 = scale_e8m0.to(torch.float32)
+
+    captured: dict[str, torch.Tensor] = {}
+
+    # Fake triton stack so _weight_dequant_fp8 takes the triton branch.
+    fake_triton = types.ModuleType("triton")
+    fake_tl = types.ModuleType("triton.language")
+    fake_triton.__path__ = []
+    fake_triton.cdiv = lambda a, b: (a + b - 1) // b
+    fake_triton.jit = lambda fn: fn
+    fake_triton.language = fake_tl
+    fake_tl.constexpr = object()
+
+    class _CapturingKernel:
+        def __getitem__(self, _grid):  # type: ignore[no-untyped-def]
+            def launcher(
+                _x: torch.Tensor,
+                s: torch.Tensor,
+                _y: torch.Tensor,
+                _m: int,
+                _n: int,
+                *,
+                BLOCK_SIZE: int,
+            ) -> None:
+                captured["s"] = s
+
+            return launcher
+
+    monkeypatch.setitem(sys.modules, "triton", fake_triton)
+    monkeypatch.setitem(sys.modules, "triton.language", fake_tl)
+    monkeypatch.setattr(import_utils, "is_triton_available", lambda: True)
+    # Re-import the module so the `is_triton_available()` gate now picks up
+    # the real `_weight_dequant_fp8` triton branch with our patched kernel.
+    importlib.reload(f2f)
+    monkeypatch.setattr(f2f, "_weight_dequant_kernel", _CapturingKernel(), raising=False)
+
+    # 1×4 weight, 1×4 scale (one-block-per-element to keep things simple);
+    weight = torch.zeros((1, 4), dtype=torch.float8_e4m3fn)
+    f2f._weight_dequant_fp8(weight, scale_e8m0, model_dtype=torch.float32)
+
+    # The kernel was launched with the upcasted scale, not the original e8m0.
+    assert "s" in captured, "triton kernel launcher was not invoked"
+    received = captured["s"]
+    assert received.dtype is torch.float32, (
+        f"kernel must receive fp32 scale (triton cannot load e8m0), got {received.dtype}"
+    )
+    # Bit-exact value preservation through the upcast.
+    assert torch.equal(received, expected_fp32), (
+        f"e8m0 to fp32 upcast must preserve values bit-exactly. "
+        f"Got {received.tolist()}, expected {expected_fp32.tolist()}"
+    )
+
+
+def test_recover_fp8_weights_dequantizes_mxfp4_expert_via_case_b(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A non-excluded MXFP4 expert weight must be routed through
+    ``_dequantize_mxfp4_source`` (not the FP8 triton kernel) so the downstream
+    re-quantizer sees a bf16/fp16 tensor of the unpacked logical shape.
+    """
+    weight_name = "model.layers.0.ffn.experts.0.w1.weight"
+    sibling_scale_name = "model.layers.0.ffn.experts.0.w1.scale"
+    weight_bytes = torch.full((256, 16), 42, dtype=torch.uint8)
+    scale_bytes = torch.full((256, 1), 0x7F, dtype=torch.uint8)
+    tensor_map = {
+        weight_name: weight_bytes,
+        sibling_scale_name: scale_bytes,
+    }
+    dtype_name_map = {
+        weight_name: "U8",
+        sibling_scale_name: "F8_E8M0",
+    }
+    dequant_calls: list[tuple[torch.Tensor, torch.Tensor, torch.dtype]] = []
+    # Unpacked logical shape: inner dim doubles (2 FP4 nibbles per byte)
+    dequant_output = torch.zeros((256, 32), dtype=torch.bfloat16)
+    fp8_dequant_calls: list[str] = []
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        return _FakeSafeOpen(tensor_map=tensor_map, dtype_name_map=dtype_name_map)
+
+    def fake_dq_mxfp4(weight: torch.Tensor, scale: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
+        dequant_calls.append((weight, scale, dtype))
+        return dequant_output
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._weight_dequant_fp8",
+        lambda *a, **k: fp8_dequant_calls.append("called") or torch.empty(0),
+    )
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda _d: None,
+    )
+    # Patch the kernel module's dq_mxfp4 used by _dequantize_mxfp4_source.
+    monkeypatch.setattr("quark.torch.kernel.mx.dq_mxfp4", fake_dq_mxfp4)
+
+    recovered = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.bfloat16,
+    )
+
+    # MXFP4-path dequant called exactly once, FP8-path dequant not at all.
+    assert len(dequant_calls) == 1
+    assert not fp8_dequant_calls
+    # The recovered weight is the kernel output (bf16, unpacked inner dim).
+    assert weight_name in recovered
+    assert recovered[weight_name].dtype is torch.bfloat16
+    assert recovered[weight_name].shape == (256, 32)
+    # Sibling scale must NOT leak into the output dict — it was consumed.
+    assert sibling_scale_name not in recovered
+
+
+def test_recover_fp8_weights_routes_real_fp8_attn_through_existing_path_when_mxfp4_experts_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An FP8 attention linear (F8_E4M3 weight + F32 sibling scale)
+    in the same shard as MXFP4 expert weights must still flow through the
+    existing ``_weight_dequant_fp8`` path. The MXFP4 detector must reject the
+    FP8 (weight, scale) pair on dtype grounds.
+    """
+    attn_weight = "model.layers.0.attn.wq_a.weight"
+    attn_scale = "model.layers.0.attn.wq_a.scale"
+    expert_weight = "model.layers.0.ffn.experts.0.w1.weight"
+    expert_scale = "model.layers.0.ffn.experts.0.w1.scale"
+
+    tensor_map = {
+        attn_weight: torch.ones((128, 128), dtype=torch.float8_e4m3fn),
+        attn_scale: torch.full((1, 1), 0.5, dtype=torch.float32),
+        expert_weight: torch.full((256, 16), 42, dtype=torch.uint8),
+        expert_scale: torch.full((256, 1), 0x7F, dtype=torch.uint8),
+    }
+    dtype_name_map = {
+        attn_weight: "F8_E4M3",
+        attn_scale: "F32",
+        expert_weight: "U8",
+        expert_scale: "F8_E8M0",
+    }
+    fp8_dequant_calls: list[torch.Tensor] = []
+    mxfp4_dequant_calls: list[torch.Tensor] = []
+    fp8_output = torch.full((128, 128), 3.0, dtype=torch.bfloat16)
+    mxfp4_output = torch.zeros((256, 32), dtype=torch.bfloat16)
+
+    def fake_safe_open(_path: str, framework: str, device: str) -> _FakeSafeOpen:
+        return _FakeSafeOpen(tensor_map=tensor_map, dtype_name_map=dtype_name_map)
+
+    def fake_weight_dequant_fp8(
+        weight: torch.Tensor,
+        _scale: torch.Tensor,
+        block_size: int = 128,
+        *,
+        model_dtype: torch.dtype,
+    ) -> torch.Tensor:
+        fp8_dequant_calls.append(weight)
+        return fp8_output
+
+    def fake_dq_mxfp4(weight: torch.Tensor, _scale: torch.Tensor, _dtype: torch.dtype) -> torch.Tensor:
+        mxfp4_dequant_calls.append(weight)
+        return mxfp4_output
+
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization.safe_open", fake_safe_open)
+    monkeypatch.setattr("quark.torch.quantization.file2file_quantization._weight_dequant_fp8", fake_weight_dequant_fp8)
+    monkeypatch.setattr(
+        "quark.torch.quantization.file2file_quantization._empty_cache_if_cuda",
+        lambda _d: None,
+    )
+    monkeypatch.setattr("quark.torch.kernel.mx.dq_mxfp4", fake_dq_mxfp4)
+
+    recovered = _recover_fp8_weights(
+        safetensor_path="dummy.safetensors",
+        quant_config=_build_minimal_quant_config(),
+        hf_quant_config_dict={"quant_method": "fp8"},
+        device="cpu",
+        keep_excluded_layers_as_original_model_state=False,
+        model_dtype=torch.bfloat16,
+    )
+
+    # FP8 attn weight went through the FP8 triton path.
+    assert len(fp8_dequant_calls) == 1
+    assert torch.equal(recovered[attn_weight], fp8_output)
+    # MXFP4 expert went through the MX path.
+    assert len(mxfp4_dequant_calls) == 1
+    assert torch.equal(recovered[expert_weight], mxfp4_output)
+    # Neither sibling scale leaks into the output.
+    assert attn_scale not in recovered
+    assert expert_scale not in recovered

@@ -342,6 +342,7 @@ class ScaleType(BaseScaleType):
     - `float16`: Scale values are float16 numbers.
     - `bfloat16`: Scale values are bfloat16 numbers.
     - `float8_e5m3`: Scale values are 8-bit floating point with 5 exponent bits and 3 mantissa bits (no sign bit).
+    - `float8_e8m0fnu`: Scale values are 8-bit floating point with 8 exponent bits and 0 mantissa bits — i.e. positive power-of-2 values. Requires torch >= 2.5.
     """
 
     float = "float"
@@ -350,6 +351,7 @@ class ScaleType(BaseScaleType):
     float16 = "float16"
     bfloat16 = "bfloat16"
     float8_e5m3 = "float8_e5m3"
+    float8_e8m0fnu = "float8_e8m0fnu"
 
     def to_torch_dtype(self) -> torch.dtype:
         if self.value == "float16":
@@ -360,6 +362,12 @@ class ScaleType(BaseScaleType):
             return torch.float32
         elif self.value == "float8_e5m3":
             return torch.uint8
+        elif self.value == "float8_e8m0fnu":
+            if not hasattr(torch, "float8_e8m0fnu"):
+                raise RuntimeError(
+                    "ScaleType.float8_e8m0fnu requires torch >= 2.5 (torch.float8_e8m0fnu is not available in this torch build)."
+                )
+            return torch.float8_e8m0fnu
         else:
             raise ValueError(
                 "ScaleType.float and ScaleType.pof2 could be implemented with various torch dtype. The method `ScaleType.to_torch_dtype` should not be called with these values."
