@@ -113,10 +113,10 @@ bfloat
 BFloat
 bfp
 BFP
-BFP's
 BFPAttributes
 BFPFixNeuron
 BFPQuantizeDequantize
+BFP's
 BGR
 BiasCorrection
 BiasTargetQuantType
@@ -203,8 +203,6 @@ Controlnet
 ControlNet
 conv
 Conv
-Conv's
-Conv’s
 ConvertAvgPoolToDPUVersion
 ConvertBNToConv
 ConvertClipToDPUVersion
@@ -221,6 +219,8 @@ ConvertSoftmaxToDPUVersion
 ConvertSplitToSlice
 convolutional
 Convolutional
+Conv's
+Conv’s
 Convs
 convsersion
 ConvTranspose
@@ -626,15 +626,15 @@ mem
 MemOptLevel
 MERCHANTABILITY
 metastate
-metric's
 MetricContext
+metric's
 mha
 MHA
 MI355
 MicroeXponent
-MicroeXponent's
 microexponents
 Microexponents
+MicroeXponent's
 MicroeXponents
 Microscaling
 microsoft
@@ -724,8 +724,8 @@ nhwc
 NhwcConv
 nn
 NodeProto
-NodesToQuantize
 NodesToExcludeOutputQuantization
+NodesToQuantize
 nohup
 NoInputQDQShared
 NonMaxSuppression
@@ -736,8 +736,8 @@ Normalizations
 np
 npu
 NPU
-NPU's
 NPULimitationCheck
+NPU's
 NPUs
 npy
 NPY
@@ -760,7 +760,6 @@ ok
 OLMo
 onnx
 Onnx
-ONNX's
 ONNXAdapterPass
 OnnxExporterConfig
 ONNXPass
@@ -768,8 +767,9 @@ ONNXPatternPass
 onnxruntime
 OnnxRuntime
 ONNXRuntime
-onnxruntime's
 ONNXRuntimeError
+onnxruntime's
+ONNX's
 onnxslim
 OnnxSlim
 onnxutils
@@ -844,7 +844,6 @@ PowerOfTwoMethod
 powof
 ppl
 PPL
-PR's
 pre
 Pre
 Prec
@@ -871,6 +870,7 @@ programmatically
 proj
 proto
 protobuf
+PR's
 PRs
 ps
 pseudocode
@@ -894,8 +894,8 @@ Pythonic
 PYTHONPATH
 pytorch
 Pytorch
-Pytorch's
 PytorchPass
+Pytorch's
 PyYAML
 qat
 QAD
@@ -931,14 +931,15 @@ QTensorConfig
 QTensorConfigs
 quant
 Quant
+QuantConfig
 QuantConv
 QuantFormat
 QuantGranularity
 quantizable
 quantizaiton
-quantization's
 QuantizationConfig
 QuantizationMode
+quantization's
 QuantizationSpec
 QuantizeAllOpTypes
 QuantizeBias
@@ -958,6 +959,7 @@ quants
 QuantScheme
 QuantStub
 QuantType
+QuarkFakeQuantWorker
 quarot
 QuaRot
 QuarotConfig
@@ -1138,8 +1140,8 @@ TargetOpType
 TargetQuantType
 TargetTensors
 TBD
-tensor's
 TensorQuantOverrides
+tensor's
 TensorsRangeFile
 testdata
 testenc
@@ -1264,6 +1266,7 @@ xcoartifactory
 xdit
 xDiT
 xfuser
+xGPU
 xilinx
 xint
 Xint

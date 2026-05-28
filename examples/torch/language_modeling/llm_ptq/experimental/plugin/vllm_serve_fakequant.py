@@ -13,6 +13,7 @@ from common import find_repo_root
 from packaging import version
 from vllm.entrypoints.openai.api_server import run_server
 from vllm.entrypoints.openai.cli_args import make_arg_parser
+from vllm.platforms import current_platform
 
 vllm_version = version.parse(vllm.__version__)
 if vllm_version <= version.parse("0.11.0"):
@@ -25,10 +26,18 @@ else:
 additional_env_vars = {
     "QUANT_DATASET",
     "QUANT_CALIB_SIZE",
+    "QUANT_CALIB_SEQLEN",
     "QUANT_CFG",
 }
 
-RayDistributedExecutor.ADDITIONAL_ENV_VARS.update(additional_env_vars)
+if hasattr(RayDistributedExecutor, "ADDITIONAL_ENV_VARS"):
+    # vLLM <= 0.16 copies custom env vars via the executor class attribute.
+    RayDistributedExecutor.ADDITIONAL_ENV_VARS.update(additional_env_vars)
+else:
+    # vLLM >= 0.19 copies them from current_platform.additional_env_vars.
+    merged_env_vars = set(getattr(current_platform, "additional_env_vars", []))
+    merged_env_vars.update(additional_env_vars)
+    current_platform.additional_env_vars = sorted(merged_env_vars)
 
 
 def main() -> None:
@@ -39,7 +48,7 @@ def main() -> None:
         "--quant-cfg",
         type=str,
         default=None,
-        help="Path to Quark quantization config JSON file or scheme name",
+        help="Quark quantization config, which can be a JSON file path, scheme name, or inline JSON payload.",
     )
     parser.add_argument(
         "--quant-dataset",
@@ -52,6 +61,12 @@ def main() -> None:
         type=str,
         default="512",
         help="Number of calibration samples",
+    )
+    parser.add_argument(
+        "--quant-calib-seqlen",
+        type=str,
+        default="",
+        help="Calibration sequence length for get_calib_dataloader (e.g. 2048). Empty = Quark default (512 for pileval).",
     )
     parser = make_arg_parser(parser)
 
@@ -67,11 +82,17 @@ def main() -> None:
     # Parse arguments
     args = parser.parse_args()
 
-    # Set quantization env vars from CLI args so Ray workers receive them via ADDITIONAL_ENV_VARS
+    # Set quantization env vars from CLI args so distributed workers receive them.
     if args.quant_cfg is not None:
         os.environ["QUANT_CFG"] = args.quant_cfg
+    else:
+        os.environ.pop("QUANT_CFG", None)
     os.environ["QUANT_DATASET"] = args.quant_dataset
     os.environ["QUANT_CALIB_SIZE"] = str(args.quant_calib_size)
+    if str(args.quant_calib_seqlen).strip():
+        os.environ["QUANT_CALIB_SEQLEN"] = str(int(args.quant_calib_seqlen))
+    else:
+        os.environ.pop("QUANT_CALIB_SEQLEN", None)
 
     # Quark fake-quant uses observers that are incompatible with torch.compile + CUDA graph.
     # Enforce eager to avoid dynamo graph breaks during warmup.

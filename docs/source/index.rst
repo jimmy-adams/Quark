@@ -136,6 +136,7 @@ Key Features
    :maxdepth: 1
 
    Quark CLI <quark_cli>
+   Mix Precision Auto-Search <mix_precision>
    Built-in Profiling <builtin_profiling>
    ONNX Examples <onnx/onnx_examples>
 

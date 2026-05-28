@@ -10,11 +10,16 @@ import sys
 from common import find_repo_root
 from vllm import LLM, SamplingParams
 
+from quark.common.utils.log import ScreenLogger
+
 # Ensure workers can import our custom worker module when using spawn
 repo_root = find_repo_root()
 if repo_root not in sys.path:
     sys.path.insert(0, repo_root)
 os.environ["PYTHONPATH"] = os.environ.get("PYTHONPATH", "") + ":" + f"{repo_root}"
+
+
+logger = ScreenLogger(__name__)
 
 
 def main() -> None:
@@ -79,15 +84,18 @@ def main() -> None:
     quant_calib_size = os.environ.get("QUANT_CALIB_SIZE", "512")
 
     if quant_cfg:
-        print("[QUARK] Quantization enabled:")
-        print(f"  QUANT_CFG: {quant_cfg}")
-        print(f"  QUANT_DATASET: {quant_dataset}")
-        print(f"  QUANT_CALIB_SIZE: {quant_calib_size}")
+        logger.info("[QUARK] Quantization enabled:")
+        logger.info("  QUANT_CFG: %s", quant_cfg)
+        logger.info("  QUANT_DATASET: %s", quant_dataset)
+        logger.info("  QUANT_CALIB_SIZE: %s", quant_calib_size)
+        if not args.enforce_eager:
+            logger.warning("[QUARK] Overriding --enforce-eager to True because QUANT_CFG is set")
+        args.enforce_eager = True
     else:
-        print("[QUARK] Quantization disabled (QUANT_CFG not set)")
+        logger.info("[QUARK] Quantization disabled (QUANT_CFG not set)")
 
     # Initialize LLM with custom worker
-    print(f"\n[QUARK] Loading model: {args.model}")
+    logger.info("[QUARK] Loading model: %s", args.model)
     llm = LLM(
         model=args.model,
         worker_cls="quark.experimental.plugin.fakequant_worker.QuarkFakeQuantWorker",
@@ -96,7 +104,7 @@ def main() -> None:
         enforce_eager=args.enforce_eager,
         trust_remote_code=True,
     )
-
+    # from tests.evals.gsm8k.gsm8k_eval import evaluate_gsm8k, evaluate_gsm8k_offline
     # Prepare prompts
     if args.prompts:
         prompts = args.prompts
@@ -111,17 +119,17 @@ def main() -> None:
     )
 
     # Generate
-    print(f"\n[QUARK] Generating with {len(prompts)} prompt(s)...")
+    logger.info("[QUARK] Generating with %d prompt(s)...", len(prompts))
     outputs = llm.generate(prompts, sampling_params)
 
     # Print results
-    print("\n[QUARK] Generation results:")
+    logger.info("[QUARK] Generation results:")
     print("=" * 80)
     for i, output in enumerate(outputs):
         prompt = output.prompt
         generated_text = output.outputs[0].text
-        print(f"\nPrompt {i + 1}: {prompt!r}")
-        print(f"Generated: {generated_text!r}")
+        logger.info("\nPrompt %d: %r", i + 1, prompt)
+        logger.info("Generated: %r", generated_text)
         print("-" * 80)
 
 
