@@ -312,6 +312,7 @@ jobs:
   #       --shm-size 16G \
   #       --group-add 1 \
   #       --group-add 2 \
+  #       -v /sys:/sys:ro \
   #       -v /scratch:/scratch \
   #       -e CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES} \
   #       -e LOCAL_MODEL_CACHE=${LOCAL_MODEL_CACHE} \

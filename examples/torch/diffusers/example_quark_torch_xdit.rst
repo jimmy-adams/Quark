@@ -273,6 +273,7 @@ docker pull rocm/pytorch-xdit:v26.3
        -e OMP_NUM_THREADS=16 \
        -e CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 \
        -e HF_HOME=/app/huggingface_models \
+       -v /sys:/sys:ro \
        -v $HF_HOME:/app/huggingface_models \
        rocm/pytorch-xdit:v26.3
 

@@ -116,7 +116,7 @@ runs:
           accelerator_notes="# CPU-only mode (no accelerator flags for the docker container)"
         elif [[ "${accelerator_base}" == "rocm" ]]; then
           echo "Using docker run with ROCm support."
-          docker_cmd="${docker_cmd} --group-add 1 --group-add 2 --device=/dev/kfd --device=/dev/dri"
+          docker_cmd="${docker_cmd} --group-add 1 --group-add 2 --device=/dev/kfd --device=/dev/dri -v /sys:/sys:ro"
           accelerator_notes="# Added ROCm accelerator support for the docker container"
         elif [[ "${accelerator_base}" == "cuda" ]]; then
           echo "Using docker run with CUDA support."

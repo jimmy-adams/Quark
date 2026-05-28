@@ -391,6 +391,7 @@ jobs:
           --shm-size 16G \
           --group-add 1 \
           --group-add 2 \
+          -v /sys:/sys:ro \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \
@@ -494,6 +495,7 @@ jobs:
           --shm-size 64G \
           --group-add 1 \
           --group-add 2 \
+          -v /sys:/sys:ro \
           -v /scratch:/scratch \
           -v /group/amdneuralopt:/group/amdneuralopt \
           -e HF_HOME=${HF_HOME} \

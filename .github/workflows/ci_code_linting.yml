@@ -80,6 +80,7 @@ jobs:
         docker_cmd="$docker_cmd --group-add 2"
         docker_cmd="$docker_cmd --device=/dev/kfd"
         docker_cmd="$docker_cmd --device=/dev/dri"
+        docker_cmd="$docker_cmd -v /sys:/sys:ro"
         docker_cmd="$docker_cmd -v /scratch:/scratch"
         docker_cmd="$docker_cmd -e CONDA_PKGS_DIRS=\${CONDA_PKGS_DIRS}"
         docker_cmd="$docker_cmd -e PIP_CACHE_DIR=\${PIP_CACHE_DIR}"
